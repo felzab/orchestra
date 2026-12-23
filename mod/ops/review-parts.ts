@@ -3,15 +3,17 @@
 import type { EngineInterface } from 'claude-code'
 import { onOneLine } from '../core/order.ts'
 import { guidePages } from '../core/pages.ts'
-import { agentsFolder, amendmentsFile, byHandFile, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
+import { agentsFolder, amendmentsFile, byHandFile, logFolder, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { tableOf } from '../core/requirement-table.ts'
 import {
   type Amendment,
   asAmendment,
   asHelper,
+  asLogLine,
   asPlan,
   asRuling,
   asWork,
+  isOfKind,
   type Plan,
 } from '../core/records.ts'
 import { fenceOf } from '../core/report.ts'
@@ -21,7 +23,7 @@ import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/ty
 import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { questionTexts, readerTexts as texts } from '../text/review-orders.ts'
 import { tableTexts } from '../text/requirement-table.ts'
-import { lastReport, wasRead } from './review-span.ts'
+import { lastReport, readersOf } from './review-span.ts'
 
 /** What a part throws where a file it needs cannot be read, which ends the call that names the file and is no fault. */
 export class PartShut extends Error {
@@ -45,7 +47,7 @@ export function readerParts($: EngineInterface): readonly BriefPart[] {
   const carries = (one: Carried) => ({ reading }: Facts): boolean => reading.reader.carries.includes(one)
   return [
     part('what is read', () => true, (facts) => describeSpan($, facts)),
-    part('its writer', isInWritersTree, (facts) => describeWriter($, facts)),
+    part('its writer', ({ reading }) => reading.stage === 'slice', (facts) => describeWriter($, facts)),
     part('intent', carries('intent'), (facts) => describeIntent($, facts)),
     part(
       'published',
@@ -60,10 +62,6 @@ const block = (heading: string, lines: readonly string[]): string => `## ${headi
 const listOf = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 /** A text of somebody's as it stands, in which nothing opens a heading or a list of the order. */
 const fenced = (text: string): string => `${fenceOf(text)}\n${text.trimEnd()}\n${fenceOf(text)}`
-
-/** A slice of a writer's is read where the writer worked, and everything else from the folder of the stage. */
-const isInWritersTree = ({ reading: { stage, tree, folder } }: Facts): boolean =>
-  stage === 'slice' && tree !== null && !tree.startsWith(`${folder}/`)
 
 /** The order would lack what such a file holds without a word. */
 function unshut<T>({ items, unreadable: [shut] }: { readonly items: readonly T[]; readonly unreadable: readonly Unreadable[] }) {
@@ -84,7 +82,7 @@ async function readPlan($: EngineInterface, folder: string): Promise<Plan> {
   return plan.kind === 'found' ? plan.value : { format: 1, sessions: [] }
 }
 
-async function describeSpan($: EngineInterface, { job, folder, scope, reading }: Facts): Promise<string> {
+async function describeSpan($: EngineInterface, { job, item, folder, scope, reading }: Facts): Promise<string> {
   const { stage, commit, tree, paths, reader, folder: own } = reading
   const { flows, items, files, checklists, carries } = reader
   const { workspace } = scope.place
@@ -97,7 +95,12 @@ async function describeSpan($: EngineInterface, { job, folder, scope, reading }:
   // What the readers of the items held against the rest stands in the order of the whole for these files alone.
   const isBeside = files.length > 0 && job === 'review-code'
   const forFiles = isBeside ? ['logic', 'words'].filter((one) => checklists?.includes(one)) : []
-  const titles = new Map((plan.items ?? []).map(({ id, title }) => [id, title]))
+  const known = new Map((plan.items ?? []).map((one) => [one.id, one]))
+  const lines = items.map((id) => {
+    const { title = '', flows: of = [], paths: theirs = [] } = known.get(id) ?? {}
+    const named = `${id} ${onOneLine(title)}`
+    return stage === 'slice' ? named : texts.item(named, of.map(onOneLine), theirs.map(oneWord))
+  })
   const where =
     commit === null
       ? texts.copies(tree ?? own)
@@ -107,11 +110,14 @@ async function describeSpan($: EngineInterface, { job, folder, scope, reading }:
   return block(texts.before, [
     listOf([
       where,
-      ...(commit === null ? [] : [texts.change(`${own}/change.diff`)]),
+      // Whoever uses the result as a newcomer has no source.
+      ...(job === 'exercise' ? [texts.unopened] : commit === null ? [] : [texts.change(`${own}/change.diff`)]),
+      // Of a part of a review nobody else says what it is for.
+      ...(stage === 'slice' && item.stage !== undefined ? [texts.authors(`${own}/messages.txt`)] : []),
       ...(stage === 'slice' && held.length > 0 ? [texts.pages(held)] : []),
       ...(rules === null ? [] : [texts.projectRules(rules)]),
       ...(flows.length === 0 ? [] : [texts.flows(flows.map(onOneLine))]),
-      ...(items.length === 0 ? [] : [texts.items(items.map((id) => `${id} ${onOneLine(titles.get(id) ?? '')}`))]),
+      ...(items.length === 0 ? [] : [texts.items(lines)]),
       ...(files.length === 0 ? [] : [texts.files(files.map(oneWord))]),
       ...(forFiles.length === 0 ? [] : [texts.forFiles(forFiles)]),
       ...(readings.pages.length === 0 ? [] : [texts.readings(readings.pages)]),
@@ -125,18 +131,23 @@ const oneWord = (path: string): string => path.replace(/\s*[\r\n]+\s*/g, ' ')
 
 /** The pages of the last reports of those who read these items by themselves, and the items that nobody has read so. */
 async function findReadings($: EngineInterface, folder: string, items: readonly string[]) {
-  const helpers = unshut(await readEntries($, agentsFolder(folder), asHelper)).map(({ value }) => value)
-  const readers = helpers.filter(({ item, job, report }) => items.includes(item ?? '') && job?.startsWith('review-') === true && report !== null)
+  const [work, agents] = await Promise.all([readJson($, workFile(folder), asWork), readEntries($, agentsFolder(folder), asHelper)])
+  if (work.kind === 'unreadable') throw new PartShut(work.file)
+  const helpers = unshut(agents).map(({ value }) => value)
+  const read = items.map((id) => ({ id, readers: work.kind === 'found' ? readersOf({ work: work.value, helpers }, id) : [] }))
   return {
-    pages: readers.map(({ name, rounds = 1 }) => reportPage(folder, name, rounds)),
-    unread: items.filter((id) => !wasRead({ helpers }, id)),
+    pages: read.flatMap(({ readers }) => readers.map(({ name, rounds = 1 }) => reportPage(folder, name, rounds))),
+    unread: read.filter(({ readers }) => readers.length === 0).map(({ id }) => id),
   }
 }
 
 async function describeWriter($: EngineInterface, { folder, item, reading }: Facts): Promise<string> {
   const agents = unshut(await readEntries($, agentsFolder(folder), asHelper)).map(({ value }) => value)
   const id = /\/agent-([^/]+)$/.exec(reading.tree ?? '')?.[1]
-  const writer = agents.find((one) => one.item === item.id && one.agentId === id)
+  // Its tree is gone once it has landed.
+  const log = item.landed === undefined ? [] : unshut(await readLines($, logFolder(folder), asLogLine))
+  const by = log.find((line) => isOfKind(line, 'landed') && line.commit === item.landed)?.agent
+  const writer = agents.find((one) => one.item === item.id && (one.agentId === id || one.name === by))
   const report = writer === undefined ? null : await lastReport($, folder, writer)
   if (report === null || 'unstructured' in report) return ''
   const { riskiestLine, notTested = [] } = report
@@ -148,8 +159,8 @@ async function describeWriter($: EngineInterface, { folder, item, reading }: Fac
 }
 
 function describeQuestions({ reading: { reader } }: Facts): string {
-  const { questions } = reader
-  const ofEach = (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
+  const { questions, asks } = reader
+  const ofEach = asks.length === 0 ? [] : (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
   const others = (['spareTest', 'shown', 'misuse', 'ways', 'intent'] as const).filter((one) => questions.includes(one))
   return block(texts.questions, [
     ...(ofEach.length === 0 ? [] : [`${texts.forEach}\n${listOf(ofEach.map((one) => questionTexts[one]))}`]),
@@ -189,14 +200,14 @@ async function describeIntent($: EngineInterface, { job, session, folder }: Fact
   return block(texts.intent, [
     ...(files.length === 0 ? [] : [listOf(files)]),
     ...(request.kind === 'found' ? [texts.request, fenced(request.value)] : []),
-    ...(rows.length === 0 ? [] : [`${texts.table}\n${rows.map(tableTexts.row).join('\n')}`]),
+    ...(rows.length === 0 ? [] : [`${texts.table(planFile(folder))}\n${rows.map(tableTexts.row).join('\n')}`]),
     own.length === 0 ? texts.noAmendment : `${texts.amendments}\n${listOf(own.map(describeAmendment))}`,
     ...(standing.length === 0
       ? []
       : [
           `${texts.rulings}\n${listOf(
-            standing.map(({ ruling: { number, question, answer } }) =>
-              texts.ruling(number, question === null ? null : onOneLine(question), onOneLine(answer)),
+            standing.map(({ ruling: { number, question, answer, note } }) =>
+              texts.ruling(number, question === null ? null : onOneLine(question), onOneLine(answer), note === null ? null : onOneLine(note)),
             ),
           )}`,
         ]),

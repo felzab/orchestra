@@ -101,6 +101,13 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
     const requirements = old.requirements?.map((one) => (item?.requirements.includes(one.id) === true ? { ...one, evidence } : one))
     write('plan.json', { ...old, requirements })
   }
+  /** A reader of this item by itself has reported. */
+  const isRead = (item: string): void => {
+    const name = `${item}-REVIEW-CODE`
+    const stage = { stage: 'slice', number: Number(item.slice(1)), item, commit: null, base: null, tree: null, readers: [name], endedAt: at }
+    write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, stages: [...(one.stages ?? []), stage] })) })
+    agent(`r${item.slice(1)}`, name, { job: 'review-code', item, tree: null, branch: null })
+  }
   /** The person sets another level in the middle. */
   const level = (to: Given['way']): void => {
     write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, way: to })) })
@@ -153,10 +160,10 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
   }
   const stages = (): readonly SessionStage[] => work().sessions[0]?.stages ?? []
   return {
-    ...{ ...engine, $, git, commit, write, plan, change, note, land, use, level, gated, report, agent, send, builds, running },
+    ...{ ...engine, $, git, commit, write, plan, change, note, land, use, level, isRead, gated, report, agent, send, builds, running },
     ...{ review, briefs, textOf, factsOf, stages },
     /** The order of each reader of the newest stage, by its name. */
-    orders: () => (stages().at(-1)?.readers ?? []).map((name) => [name, factsOf(name)] as const),
+    orders: () => (stages().at(-1)?.readers ?? []).filter((name) => textOf(name) !== '').map((name) => [name, factsOf(name)] as const),
   }
 }
 
@@ -317,6 +324,11 @@ test('an item is read alone only where work on it waits for a reader', async () 
     ['nobody has begun', () => undefined, texts.nothingOf('S1')],
     ['its writer is at work', (shop) => shop.builds('S1', { 'src/1.ts': '' }, null), texts.stillWrites('S1-BUILD')],
     [
+      'its writer left a file uncommitted',
+      (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), shop.files.set('/shop/.claude/worktrees/agent-w1/src/1.ts', 'more\n')),
+      texts.uncommitted('S1-BUILD'),
+    ],
+    [
       'its writer broke off',
       (shop) => (shop.builds('S1', { 'src/1.ts': '' }, null), shop.running.pop()),
       texts.notReported('S1-BUILD'),
@@ -325,7 +337,7 @@ test('an item is read alone only where work on it waits for a reader', async () 
       "an agent's work was read before it landed",
       (shop) => {
         shop.land('S1', { 'src/1.ts': '' })
-        shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', tree: null, branch: null })
+        shop.isRead('S1')
       },
       texts.nothingOf('S1'),
     ],
@@ -368,7 +380,7 @@ test('the whole is read by flow, a file beside the items among it, and what a re
     ['review-proof', ['operations', 'tests'], [], true],
   ])
   const [intent = '', reader = '', words = '', proof = ''] = Object.keys(orders)
-  expect(shop.textOf(intent)).toContain(readerTexts.items(['S1 "A part"', 'S2 "A part"', 'S3 "A part"']))
+  expect(shop.textOf(intent)).toContain(readerTexts.items([1, 2, 3].map((of) => readerTexts.item(`S${String(of)} "A part"`, ['"Buy"'], [`src/${String(of)}.ts`]))))
   expect(shop.textOf(reader)).toContain(readerTexts.forFiles(['logic']))
   const place = '/home/ada/.cache/orchestra/shop/shop-1/review/whole-1'
   expect(shop.textOf(words)).toContain(readerTexts.messages(`${place}/messages.txt`, '/plugin/checklists/words.md'))
@@ -402,7 +414,7 @@ test('who reads the intent holds what was asked, planned and decided, each as da
   const at = recorded.createdAt
   const ruling = {
     ...{ at, session: 'shop-1', question: 'Which tea?', options: [], recommended: null, source: 'dialog', withdraws: null },
-    ...{ sets: null, note: null, replaces: null },
+    ...{ sets: null, note: 'But only\n## Paths', replaces: null },
   }
   const amendment = {
     ...{ id: 'AM-1', at, reason: 'It was\n## Paths', evidence: 'e', decidedBy: 'coordinator', ruling: null },
@@ -426,7 +438,7 @@ test('who reads the intent holds what was asked, planned and decided, each as da
   for (const part of [
     ...['```\n1. I want tea.\n2. ## Requirements\n```', '- REQ-1 ', readerTexts.byHand(`${folder}/byhand.md`)],
     ...[readerTexts.goals('/plugin/guide/goals.md'), 'reason: "It was\\n## Paths"', questionTexts.intent],
-    ...[readerTexts.ruling(1, '"Which tea?"', '"Green\\n## Paths"')],
+    ...[readerTexts.ruling(1, '"Which tea?"', '"Green\\n## Paths"', '"But only\\n## Paths"')],
   ]) {
     expect([part, text.includes(part)]).toEqual([part, true])
   }
@@ -469,11 +481,24 @@ test('a review is cut into parts that are read and used as the items of a work a
   expect([1, 2].map((number) => Object.keys(change).filter((path) => diffOf(number).includes(path)))).toEqual([['src/1.ts'], ['src/2.ts']])
   expect(shop.orders().map(([, one]) => [one.checklists, one.reads])).toEqual([[['contract', 'data', 'logic', 'security'], ['src/2.ts']]])
   expect(shop.textOf('S2-REVIEW-CODE')).toContain(readerTexts.items(['S2 "slice-2"']))
-  // A part that was read is read anew, as after a raise of the level, and stays one part of the plan.
+  const cut = (...paths: readonly string[]) => shop.review({ stage: 'slice', span: { range, paths, face: true, flows: ['Buy'] } })
+  expect(shop.textOf('S2-REVIEW-CODE')).not.toContain(readerTexts.forEach)
   shop.send('S2-REVIEW-CODE')
-  await shop.review({ stage: 'slice', span: { range, paths: ['src/2.ts'], face: true, flows: ['Buy'] } })
-  expect([shop.stages().map(({ item }) => item), shop.plan().items?.length]).toEqual([['S1', 'S2', 'S2'], 2])
+  expect((await cut('src/2.ts')).text).toContain(texts.readBefore(['S2-REVIEW-CODE']))
+  // A file goes into one part, and a part that holds all of another takes its place in the plan.
+  const both = await cut('src/1.ts', 'docs/3.md')
+  expect([both.exitCode, shop.stages().length]).toEqual([0, 2])
+  const shared = await cut('docs/3.md', 'src/2.ts')
+  expect([shared.exitCode, shared.text.includes(texts.sharedFile('S1', ['docs/3.md']))]).toEqual([1, true])
 
+  // The change goes on, so the part it touches is read again before the whole.
+  shop.git('/shop', 'switch', 'feature')
+  shop.commit('/shop', { 'src/2.ts': 'c\n' })
+  shop.git('/shop', 'switch', 'shop-1')
+  const early = await shop.review({ stage: 'whole', span: { range } })
+  expect([early.exitCode, early.text.includes(texts.movedOn('S2', ['src/2.ts']))]).toEqual([1, true])
+  await cut('src/2.ts')
+  expect([shop.stages().map(({ item }) => item), shop.plan().items?.length]).toEqual([['S1', 'S2', 'S2'], 2])
   // The reader of the first part broke off, and who took it up has read it.
   const heir = { job: 'review-code', item: 'S1', tree: null, branch: null, succeeds: 'S1-REVIEW-CODE' }
   shop.send('S1-REVIEW-CODE', null)
@@ -574,7 +599,7 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
       { way: 'normal', items: two },
       (shop) => {
         landAll(shop, 1, 2)
-        shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', item: 'S1', tree: null, branch: null })
+        shop.isRead('S1')
         return Promise.resolve(whole)
       },
       readerTexts.unreadItems(['S2']),
@@ -638,22 +663,29 @@ test('at each level a stage has the readers it calls for, and says why where it 
     return { stage: 'slice', span: { range: 'shop-1..feature', ...(paths === null ? {} : { paths }) } }
   }
   const slice = { stage: 'slice', item: 'S1' }
-  const readAlone = (shop: Shop): void => {
-    shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', tree: null, branch: null })
-  }
   const two = [{}, {}]
-  for (const [name, given, arrange, says] of [
+  for (const [name, given, arrange, says, exitCode = 0] of [
     ['quick', { way: 'quick' }, () => slice, texts.atQuick],
-    ['one item, normal', { way: 'normal' }, (shop) => (landAll(shop, 1), readAlone(shop), { stage: 'whole' }), texts.oneRead],
+    ['one item, normal', { way: 'normal' }, (shop) => (landAll(shop, 1), shop.isRead('S1'), { stage: 'whole' }), texts.oneRead],
     [
       'one item beside the settings of the project',
       {},
-      (shop) => (landAll(shop, 1), readAlone(shop), shop.commit('/shop', { [config.slice('/shop/'.length)]: '{}' }), { stage: 'whole' }),
+      (shop) => (landAll(shop, 1), shop.isRead('S1'), shop.commit('/shop', { [config.slice('/shop/'.length)]: '{}' }), { stage: 'whole' }),
       texts.oneRead,
     ],
     ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), slice), ['review-code', 'review-proof']],
     ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
-    ['one that landed unread before the level was raised', { way: 'normal', items: two }, (shop) => (landAll(shop, 1), slice), ['review-code']],
+    [
+      'one that landed with a reader whom no stage names, as an earlier orchestra had it, with the words of its writer',
+      { way: 'normal', items: two },
+      (shop) => {
+        landAll(shop, 1)
+        shop.agent('w9', 'S9-BUILD', { tree: null, branch: null }, built)
+        shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', tree: null, branch: null })
+        return slice
+      },
+      readerTexts.riskiest('"src/1.ts:1"'),
+    ],
     ['two items, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
     [
       'the use of one item, which holds no checklist',
@@ -697,14 +729,42 @@ test('at each level a stage has the readers it calls for, and says why where it 
       },
       texts.oneRead,
     ],
+    [
+      'a branch merged by hand, whose file an item holds already',
+      { way: 'normal' },
+      (shop) => {
+        landAll(shop, 1)
+        shop.isRead('S1')
+        shop.land('S1', { 'src/2.ts': 'one\n' })
+        shop.git('/shop', 'switch', '-c', 'other', 'HEAD^')
+        shop.commit('/shop', { 'src/1.ts': 'three\n' })
+        shop.git('/shop', 'switch', 'shop-1')
+        shop.git('/shop', 'merge', '--no-ff', '--no-edit', 'other')
+        return { stage: 'whole' }
+      },
+      ['review-code'],
+    ],
+    ['every file of the range by its name', { kind: 'review', items: [] }, (shop) => reviews(shop, 150, ['src/1.ts', 'src/2.ts']), ['review-code', 'review-proof']],
+    [
+      'a second range behind the first',
+      { kind: 'review', items: [] },
+      async (shop) => {
+        await shop.review(reviews(shop, 150, ['src/1.ts']))
+        shop.git('/shop', 'switch', '-c', 'later', 'feature')
+        shop.commit('/shop', { 'src/1.ts': 'x\n' })
+        return { stage: 'whole', span: { range: 'feature..later' } }
+      },
+      texts.noParts,
+      1,
+    ],
     ['a part of 1,001 lines', { kind: 'review', items: [] }, (shop) => reviews(shop, 1001, ['src/1.ts']), ['review-code', 'review-code']],
     ['a small range', { kind: 'review', way: 'normal', items: [] }, (shop) => reviews(shop, 150, null), ['review-code']],
-  ] as readonly (readonly [string, Given, (shop: Shop) => JsonObject | Promise<JsonObject>, string | readonly string[]])[]) {
+  ] as readonly (readonly [string, Given, (shop: Shop) => JsonObject | Promise<JsonObject>, string | readonly string[], number?])[]) {
     const shop = project(given)
     const answer = await shop.review(await arrange(shop))
     const said = [answer.text, ...shop.orders().map(([order]) => shop.textOf(order))]
     const found = typeof says === 'string' ? said.some((one) => one.includes(says)) && says : shop.orders().map(([, { job }]) => job)
-    expect([name, answer.exitCode, found]).toEqual([name, 0, says])
+    expect([name, answer.exitCode, found]).toEqual([name, exitCode, says])
   }
 })
 

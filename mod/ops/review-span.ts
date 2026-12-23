@@ -2,6 +2,7 @@
 // range of commits that stands already, or files in no commit.
 import type { EngineInterface } from 'claude-code'
 import { findJob } from '../core/jobs.ts'
+import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { agentsFolder, logFolder, planFile, reportFile, reportPage, workFile } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
@@ -24,7 +25,7 @@ import type { Call, Outcome } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
-import { commitAt, git, isIn } from '../io/git.ts'
+import { ask, commitAt, git, isIn } from '../io/git.ts'
 import type { Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
@@ -69,6 +70,8 @@ export interface Target
   readonly ahead: readonly string[]
   /** What landed behind the commit that is read. */
   readonly later: readonly string[]
+  /** The parts of a review whose files all stand in this one, which takes their place. */
+  readonly replaces: readonly string[]
 }
 
 type Checks = readonly { readonly check: string; readonly exitCode: number }[]
@@ -89,7 +92,7 @@ export const askedIn = ({ input }: Call): Asked => input as unknown as Asked
 /** What every target but one of an item alone has in common. */
 const nothing = {
   ...{ item: null, items: [], changed: [], outside: [], changedLines: 0, writersTree: null, only: [] },
-  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], ahead: [], later: [] },
+  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], ahead: [], later: [], replaces: [] },
 } satisfies Partial<Target>
 
 export async function readStand($: EngineInterface, call: Call, live: Live): Promise<Stand | Outcome> {
@@ -117,7 +120,7 @@ export function findTarget($: EngineInterface, call: Call, stand: Stand, kept: S
   const { item, span } = askedIn(call)
   if (stand.live.kind === 'review') {
     if (item !== undefined) return Promise.resolve(texts.itemInReview)
-    return span === undefined ? Promise.resolve(texts.spanMissing) : ofRange($, call, stand, span)
+    return span === undefined ? Promise.resolve(texts.spanMissing) : ofRange($, call, stand, span, kept)
   }
   if (span !== undefined) return Promise.resolve(texts.spanElsewhere)
   return item === undefined ? ofSession($, call, stand, kept) : ofItem($, call, stand, item)
@@ -143,9 +146,17 @@ const landedHere = ({ log, live }: Stand): readonly (Landed & { readonly item: s
   )
 }
 
-/** Whether anybody has read this item by itself. */
-export const wasRead = ({ helpers }: Pick<Stand, 'helpers'>, id: string): boolean =>
-  helpers.some((one) => one.item === id && one.job?.startsWith('review-') === true && one.report !== null)
+/**
+ * Who has read this item by itself and reported: those whom a stage of the work names, and whoever took one's reading up. A
+ * reader whom no stage names counts for nobody, neither here nor at the end of the session.
+ */
+export function readersOf({ work, helpers }: Pick<Stand, 'work' | 'helpers'>, id: string): readonly Helper[] {
+  const names = work.sessions
+    .flatMap(({ stages = [] }) => stages)
+    .flatMap(({ stage, item, readers }) => (stage === 'slice' && item === id ? readers : []))
+  const all = helpers.map(({ name, succeeds = null }) => ({ name, succeeds }))
+  return helpers.filter(({ name, report }) => report !== null && lineOf(all, name).some((one) => names.includes(one)))
+}
 
 /** The report of an agent's last round, or `null` where it has none. */
 export async function lastReport($: EngineInterface, folder: string, { name, rounds = 1 }: Helper): Promise<Report | null> {
@@ -170,13 +181,16 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   const writers = helpers.filter((one) => one.item === id && isWriter(one))
   const open = writers.length === 0 ? [] : await unlandedWork($, call, live.work)
   const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
+  const leftOf = new Map(open.map((one) => [one.agent, one]))
   const [writer] = writers
-    .filter(({ name }) => open.some(({ agent, commit }) => agent === name && commit !== null))
+    .filter(({ name }) => (leftOf.get(name)?.commit ?? null) !== null || leftOf.get(name)?.isUncommitted === true)
     .sort((one, other) => sentAt(other) - sentAt(one))
-  const left = open.find(({ agent }) => agent === writer?.name)
-  if (writer !== undefined && typeof left?.commit === 'string') {
+  const left = leftOf.get(writer?.name ?? '')
+  if (writer !== undefined && left !== undefined) {
     const { commit, tree } = left
     if (left.isRunning) return texts.stillWrites(writer.name)
+    // Who reads in its tree would judge what does not land.
+    if (left.isUncommitted || commit === null) return texts.uncommitted(writer.name)
     const report = await lastReport($, live.folder, writer)
     if (report === null) return texts.notReported(writer.name)
     const base = await mergeBase($, workspace, `refs/heads/${branch}`, commit)
@@ -191,7 +205,7 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
 
   // A writer's work was read before it landed, so of what has landed only the coordinator's own is read alone, but where
   // nobody has read the item, as at a level that sends out no reader and was raised since.
-  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || one.agent === null || !wasRead(stand, id)))
+  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || one.agent === null || readersOf(stand, id).length === 0))
   const commits = await newestFirst($, workspace, landings.map(({ commit }) => commit))
   const oldest = commits.at(-1)
   if (oldest === undefined) return texts.nothingOf(id)
@@ -235,7 +249,11 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   const items = parts.filter(({ id, landed }) => landed !== undefined && pathsOf.has(id))
   const undos = undosIn(log)
   const { unrecorded } = await readMade($, call, { beganAt, branch, landings: landingsIn(log), undos })
-  const strays = (await Promise.all(unrecorded.map(({ id }) => changedPaths($, workspace, `${id}^`, id)))).flat()
+  // A branch that was merged by hand is in no landing, whoever's files it touched.
+  const merges = await ask($, workspace, ['rev-list', '--first-parent', '--merges', `${beganAt}..${commit}`], 'throws')
+  const named = new Set([...landingsIn(log).map((one) => one.commit), ...undos.map(({ revert }) => revert)])
+  const byHand = [...unrecorded.map(({ id }) => id), ...merges.split('\n').filter((id) => id !== '' && !named.has(id))]
+  const strays = (await Promise.all(byHand.map((id) => changedPaths($, workspace, `${id}^`, id)))).flat()
   // What came in by a merge is in no landing either.
   const held = landings.flatMap(({ paths }) => paths)
   const outside = changed.filter((path) => strays.includes(path) || !held.includes(path))
@@ -316,38 +334,57 @@ async function ofRange(
   $: EngineInterface,
   call: Call,
   { plan, live }: Stand,
-  { range, paths: given, face, flows }: NonNullable<Asked['span']>,
+  { range, paths: given = [], face, flows }: NonNullable<Asked['span']>,
+  kept: SessionStage | null,
 ): Promise<Target | string> {
   const { workspace } = call.place
   const { stage } = askedIn(call)
   const [, from = '', to = ''] = /^(.*?)\.{2,3}(.*)$/s.exec(range) ?? []
   if (from === '' && to === '') return texts.noRange(range)
-  const [begins, commit] = await Promise.all(
+  const [begins, tip] = await Promise.all(
     [from, to].map((one) => commitAt($, workspace, `${one === '' ? 'HEAD' : one}^{commit}`)),
   )
-  if (typeof begins !== 'string' || typeof commit !== 'string') return texts.noRange(range)
+  if (typeof begins !== 'string' || typeof tip !== 'string') return texts.noRange(range)
   // A branch that went on beside the change is no part of it.
-  const base = await mergeBase($, workspace, begins, commit)
-  if (base === null) return texts.noRange(range)
+  const base = kept?.base ?? (await mergeBase($, workspace, begins, tip))
+  if (base === null) return texts.noStart(range)
+  const commit = kept?.commit ?? tip
   const all = await spanOf($, workspace, { base, commit })
   if (all.paths.length === 0) return texts.emptyRange(range)
-  const shared = { ...nothing, commit, base, tree: 'worktree', isInCommit: true } as const
+  const shared = { ...nothing, commit, base, tree: 'worktree', isInCommit: true, later: commit === tip ? [] : [texts.newer(range)] } as const
 
+  // A work can review one range after the other, and each has parts of its own.
+  const read = new Map((live.session.stages ?? []).filter((one) => one.stage === 'slice').map((one) => [one.item, one]))
+  const parts = (plan.items ?? []).filter(
+    (one) => one.stage === 'slice' && one.dropped === undefined && (read.get(one.id)?.base ?? base) === base,
+  )
   if (stage === 'slice') {
-    const only = (given ?? []).map((path) => path.replaceAll('\\', '/').replace(/^\.\/|\/$/g, ''))
+    const only = given.map((path) => path.replaceAll('\\', '/').replace(/^\.\/|\/$/g, ''))
     const strange = only.filter((path) => !all.paths.some((one) => one === path || one.startsWith(`${path}/`)))
     if (strange.length > 0) return texts.notInRange(strange, range)
     const { paths, changedLines } = only.length === 0 ? all : await spanOf($, workspace, { base, commit, paths: only })
+    const replaces: string[] = []
+    for (const part of parts) {
+      const files = all.paths.filter((path) => part.paths.includes(path))
+      const both = files.filter((path) => paths.includes(path))
+      if (both.length > 0 && both.length < files.length) return texts.sharedFile(part.id, both)
+      if (both.length > 0) replaces.push(part.id)
+    }
+    const isOnePart = paths.length === all.paths.length
     // It stands for each item of the plan whose paths it holds, and the whole range for all of them.
-    const named = given === undefined ? partsOf(plan, live.kind).filter((one) => !isStage(one)).flatMap((one) => one.paths) : only
+    const named = isOnePart ? partsOf(plan, live.kind).filter((one) => !isStage(one)).flatMap((one) => one.paths) : only
     return {
-      ...{ ...shared, only, changed: paths, changedLines, isOnePart: given === undefined },
+      ...{ ...shared, only, changed: paths, changedLines, isOnePart, replaces },
       on: { paths: [...new Set([...paths, ...named])], ...(face === true ? { face } : {}), ...(flows === undefined ? {} : { flows: [...new Set(flows)] }) },
     }
   }
-  const parts = (plan.items ?? []).filter((one) => one.stage === 'slice' && one.dropped === undefined)
   if (parts.length === 0) return texts.noParts
-  const isOnePart = parts.some((one) => isOneOfOnePart(plan, one, live.kind))
+  for (const { id, paths } of parts) {
+    const seen = read.get(id)?.commit ?? commit
+    const moved = seen === commit ? [] : await changedPaths($, workspace, seen, commit, paths)
+    if (moved.length > 0) return texts.movedOn(id, moved)
+  }
+  const isOnePart = parts.length === 1 && partsOf(plan, live.kind).every(isStage)
   return {
     ...{ ...shared, on: { paths: [] }, items: parts, changed: all.paths, changedLines: all.changedLines, isOnePart },
     // Nothing lands here, so the one part is used by itself where it is used at all.

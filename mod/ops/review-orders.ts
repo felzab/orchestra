@@ -23,7 +23,7 @@ import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../tex
 import { giveCall, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, lookAtReaders } from './review-end.ts'
 import { PartShut } from './review-parts.ts'
-import { askedIn, findTarget, gateRefusal, readStand, type Stand, type Target, unusedRefusal, wasRead } from './review-span.ts'
+import { askedIn, findTarget, gateRefusal, readersOf, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
 
 export { readerParts } from './review-parts.ts'
 
@@ -88,7 +88,7 @@ async function orderOnce(
   const target = isLow ? await look(null) : found
   if (typeof target === 'string') return refuse(target)
 
-  const open = isLow ? null : (standing ?? (isShared ? null : findOpen(stand, stage, (id) => isSame(stand, target, id))))
+  const open = isLow ? null : (standing ?? (isShared ? null : findOpen(stand, stage, (id) => isSame(target, id))))
   const come = open === null ? null : open === standing ? begun : await step(steps.look, () => howFar($, stand, open))
   if (come !== null && 'kind' in come) return come
   const isFresh = come?.hasBegun === false
@@ -96,7 +96,7 @@ async function orderOnce(
   const isRead = come !== null && (stage === 'whole' ? come.hasReport : [come.unsent, come.held, come.atWork, come.silent].flat().length === 0)
   if (open !== null && come !== null && !isFresh && !isRead) {
     const calls = await step(steps.look, () => callsFor($, call, stand, come.unsent))
-    return refuse([texts.stillOut(nameOf(open)), texts.awaited(nameOf(open), come), ...calls].join('\n\n'))
+    return refuse([texts.stillOut(nameOf(open), stage === 'whole'), texts.awaited(nameOf(open), come), ...calls].join('\n\n'))
   }
   const rest = isRead && stage === 'whole' ? open : null
   const kept = isFresh ? open : rest
@@ -105,6 +105,8 @@ async function orderOnce(
 
   const chosen = await step(steps.choose, () => chooseReaders($, call, { lists, stand, target, rest }))
   if ('kind' in chosen) return tell(chosen, null, later)
+  const before = stage === 'slice' && (open === null || isRead) ? readersBefore(stand, target, open, chosen.length) : null
+  if (before !== null) return tell(ran([texts.readBefore(before)]))
   // What stood at a stage before has passed.
   const isAsked = !isPassed && rest === null
   const red = isAsked ? await step(steps.gate, () => gateRefusal($, call, stand, target)) : null
@@ -128,11 +130,20 @@ const findOpen = ({ live }: Stand, kind: Stage, isIt: (item: string) => boolean)
   (live.session.stages ?? []).findLast(({ stage, item, endedAt }) => stage === kind && endedAt === undefined && isIt(item)) ??
   null
 
-/** Whether a stage read this target: the plan's item, or a part of a review that shares a file with it. */
-function isSame({ plan }: Stand, { on }: Target, id: string): boolean {
-  if ('id' in on) return on.id === id
-  const part = plan.items?.find((one) => one.id === id)
-  return part !== undefined && isStage(part) && part.paths.some((path) => on.paths.includes(path))
+/** Whether a stage read this target: the plan's item, or a part of a review that this one takes the place of. */
+const isSame = ({ on, replaces }: Target, id: string): boolean => ('id' in on ? on.id === id : replaces.includes(id))
+
+/**
+ * Who has read this item or this part at this very commit, as many as are called for now, or `null`. Where it has other
+ * files by now, or the level calls for a second reader, it is read once more.
+ */
+function readersBefore({ live, plan }: Stand, target: Target, open: SessionStage | null, count: number): readonly string[] | null {
+  const { on, commit, base } = target
+  const last = live.session.stages?.findLast((one) => one.stage === 'slice' && isSame(target, one.item))
+  if (last === undefined || (last.endedAt === undefined && last !== open)) return null
+  const part = plan.items?.find((one) => one.id === last.item)
+  const areSame = 'id' in on || on.paths.every((path) => part?.paths.includes(path) === true)
+  return areSame && last.commit === commit && last.base === base && last.readers.length >= count ? last.readers : null
 }
 
 /** Whether a stage of the whole was read at a lower level than the session has by now: `thorough` has readers of the intent. */
@@ -292,7 +303,7 @@ function whyNobody({ stage, way, kind, items }: ReadersAsked, stand: Stand): str
   const [first] = items
   if (first === undefined) return texts.nothingLanded
   if (stage === 'exercise') return texts.oneUsed(first.id)
-  return wasRead(stand, first.id) ? texts.oneRead : texts.oneUnread(first.id, kind === 'review')
+  return readersOf(stand, first.id).length > 0 ? texts.oneRead : texts.oneUnread(first.id, kind === 'review')
 }
 
 // The writing
@@ -330,11 +341,13 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     // A part of a review had no item yet as its readers were chosen.
     const reader = stage === 'slice' ? { ...planned, items: [item.id] } : planned
     const { job, items, flows, files } = reader
+    // What an earlier reader left stands in the notes, whoever changed it.
+    const asked = isRest ? { ...reader, files: [] } : reader
     const found = await step(steps.writeOrder, () => nextName($, folder, item.id, job))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     const { name } = found
     const tree = next.tree === null ? target.writersTree : `${place}/tree`
-    const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader }
+    const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader: asked }
     const outcome = await writeBrief(
       $,
       call,
@@ -387,12 +400,11 @@ async function noteItem(
   $: EngineInterface,
   call: Call,
   { live, work, plan }: Stand,
-  { target: { on }, kept, number }: { readonly target: Target; readonly kept: SessionStage | null; readonly number: number },
+  { target: { on, replaces }, kept, number }: { readonly target: Target; readonly kept: SessionStage | null; readonly number: number },
 ): Promise<PlannedItem | Outcome> {
   const { stage } = askedIn(call)
   const used = work.sessions.flatMap(({ stages = [] }) => stages.map(({ item }) => item))
-  const isFree = ({ id: own, paths }: PlannedItem): boolean =>
-    stage === 'slice' ? paths.some((path) => on.paths.includes(path)) : !used.includes(own)
+  const isFree = ({ id: own }: PlannedItem): boolean => (stage === 'slice' ? replaces.includes(own) : !used.includes(own))
   const id = kept?.item ?? plan.items?.find((one) => one.stage === stage && one.dropped === undefined && isFree(one))?.id
   const made: { item: PlannedItem | null } = { item: null }
   const written = await changeJson($, call, planFile(live.folder), asPlan, (old) => {
@@ -401,7 +413,9 @@ async function noteItem(
     const item = { ...blank, ...on, id: id ?? `S${String(highest + 1)}`, title: nameOf({ stage, number }), stage }
     made.item = item
     const fresh: Plan = { format: 1, sessions: [] }
-    return { ...(old ?? fresh), items: id === undefined ? [...items, item] : items.map((one) => (one.id === id ? item : one)) }
+    // Two parts that became one stand once.
+    const without = (one: PlannedItem): PlannedItem => (replaces.includes(one.id) ? { ...one, dropped: texts.partOf(item.id) } : one)
+    return { ...(old ?? fresh), items: id === undefined ? [...items, item] : items.map((one) => (one.id === id ? item : without(one))) }
   })
   return endUnwritten(written) ?? made.item ?? failed(texts.noSession)
 }

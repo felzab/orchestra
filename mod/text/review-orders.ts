@@ -33,6 +33,10 @@ export const readerTexts = {
   tree: (path: string): string => `The project as it stands at the commit you read: \`${path}\``,
   ownTree: 'Your own tree stands at the commit you read.',
   copies: (path: string): string => `The result, which is in no Git commit, as copies of its files: \`${path}\``,
+  authors: (path: string): string => `What its authors say of it, commit by commit: \`${path}\``,
+  /** For whoever tries the work out. */
+  unopened:
+    'The files under "What you read" were changed. Open none of them before you have used the result: a newcomer has no source.',
   change: (path: string): string => `What was changed, as one file: \`${path}\``,
   pages: (paths: readonly string[]): string =>
     `Hold the change against ${inBackticks(paths)} as a checklist too: a departure from it is a finding.`,
@@ -40,8 +44,16 @@ export const readerTexts = {
     `The project's own rules for a review: \`${path}\`. What the change breaks of them is a finding that quotes the rule.`,
   flows: (flows: readonly string[]): string =>
     `Flows, each one thing somebody does with the result from the first step to the last outcome: ${listed(flows)}`,
-  items: (items: readonly string[]): string => `Items of the plan: ${listed(items)}`,
-  files: (paths: readonly string[]): string => `Files that no item changed, which are yours too: ${inBackticks(paths)}`,
+  items: (items: readonly string[]): string =>
+    items.length === 1 ? `Item of the plan: ${items.join('')}` : `Items of the plan:${items.map((item) => `\n  - ${item}`).join('')}`,
+  /** `named` is its id with its title. */
+  item: (named: string, flows: readonly string[], paths: readonly string[]): string =>
+    [
+      named,
+      ...(flows.length === 0 ? [] : [`flows: ${listed(flows)}`]),
+      ...(paths.length === 0 ? [] : [`files: ${inBackticks(paths)}`]),
+    ].join(' · '),
+  files: (paths: readonly string[]): string => `Files that are yours too, though a commit outside every item changed them: ${inBackticks(paths)}`,
   /** The checklists for what no reader of an item saw. */
   forFiles: (checklists: readonly string[]): string =>
     `Work ${inBackticks(checklists)} on these files alone, since the readers of the items held the rest against it.`,
@@ -63,7 +75,8 @@ export const readerTexts = {
   goals: (path: string): string => `The goals: \`${path}\``,
   byHand: (path: string): string => `What was done by hand, without the program: \`${path}\``,
   request: 'The request, in the words of the person:',
-  table: 'The requirements, as they stand:',
+  table: (plan: string): string =>
+    `The requirements, as they stand. "You" in these lines is the person, and a long statement is cut: it stands whole in \`${plan}\`.`,
   amendments: 'The amendments of this session:',
   amendment: (id: string, changes: string, reason: string): string => `${id} · ${changes} · reason: ${reason}`,
   /** `built` is `null` where it was given up, and `planned` where it is new. */
@@ -71,8 +84,8 @@ export const readerTexts = {
     `${id} from ${planned ?? 'nothing'} to ${built ?? 'nothing'}`,
   noAmendment: 'No amendment was made in this session.',
   rulings: 'What the person decided:',
-  ruling: (number: number, question: string | null, answer: string): string =>
-    `ruling ${String(number)} · ${question === null ? '' : `asked: ${question} · `}answer: ${answer}`,
+  ruling: (number: number, question: string | null, answer: string, note: string | null): string =>
+    `ruling ${String(number)} · ${question === null ? '' : `asked: ${question} · `}answer: ${answer}${note === null ? '' : ` · note: ${note}`}`,
 
   published: 'What gets published',
   words: 'All that a person reads in the change is yours, also what stands in code. Hold it against every item of the checklist `words`.',
@@ -131,19 +144,41 @@ export const reviewAnswers = {
     `What ${id} gives is in no Git commit, so it is not read by itself. Once its report is judged, call the stage "whole".`,
   stillWrites: (name: string): string => `${name} still works on it. Make the same call once it has reported and you have judged that.`,
   notReported: (name: string): string =>
-    `The last round of ${name} has no report, so nothing says that its work is finished. Have it report. ${again}`,
+    `The last round of ${name} has no report, so nothing says that its work is finished. Have it report, or where nobody needs ` +
+    `its work any more, give that up with \`discard\`. ${again}`,
+  uncommitted: (name: string): string =>
+    `${name} left changes in no Git commit, so what would be read is not what lands. Have it commit them, or where nobody needs ` +
+    `its work any more, give that up with \`discard\`. ${again}`,
   nothingOf: (id: string): string =>
     `Nothing of ${id} waits for a reader: no agent has work on it that nobody read, and \`land\` has recorded no change of ` +
     `your own for it. Where you changed it yourself, record that with \`land\`. ${again}`,
   nothingJudged: 'No accepted report says what the result of this work is. Judge the reports first. Then make the same call again.',
   noRange: (range: string): string =>
     `Git finds no commits by the range ${quoted(range)}. Give it as two names with two dots between them, such as main..feature.`,
+  noStart: (range: string): string =>
+    `Git finds no commit from which both ends of the range ${quoted(range)} come. The very first commit of a project cannot be ` +
+    'read as a change either, since nothing stands before it.',
+  sharedFile: (id: string, paths: readonly string[]): string =>
+    `The part ${id} holds these files already, and others beside them: ${listed(paths)}. A file that several parts share goes ` +
+    `into one of them. Leave it out here, name all files of ${id} here too so that this part takes its place, or give ${id} up ` +
+    'with `plan` first. No order was written.',
+  movedOn: (id: string, paths: readonly string[]): string =>
+    `The part ${id} was read at another commit, and these of its files have changed since: ${listed(paths)}. Call the stage ` +
+    '"slice" for that part again, and this one once it is read. No order was written.',
+  /** Why a part of a review stands in the plan no more. */
+  partOf: (id: string): string => `Its files are read with those of ${id}.`,
+  /** Beside what landed behind a stage's commit. */
+  newer: (range: string): string => `the newer commits of ${quoted(range)}`,
+  readBefore: (readers: readonly string[]): string =>
+    `This was read at the same commit already, by ${listed(readers)}, so no order was written. Judge each report that is not ` +
+    'judged yet.',
   emptyRange: (range: string): string => `The range ${quoted(range)} changes no file, so there is nothing to read.`,
   notInRange: (paths: readonly string[], range: string): string =>
     `The range ${quoted(range)} does not change ${paths.map(quoted).join(', ')}. Name files it changes, each from the project's folder.`,
   noParts: 'No part of this review has been given to a reader. Call the stage "slice" first, once for each part of the range.',
-  stillOut: (stage: string): string =>
-    `The stage ${stage} is being read, so nothing was changed. Make the same call once a report is there.`,
+  stillOut: (stage: string, isOneEnough: boolean): string =>
+    `The stage ${stage} is not read to its end, so nothing was changed. See below whom it waits for, and make the same call ` +
+    `once ${isOneEnough ? 'one' : 'each'} of them has reported.`,
   /** Whom a stage waits for, each group only where there is somebody in it. */
   awaited: (
     stage: string,
@@ -166,8 +201,8 @@ export const reviewAnswers = {
     'takes its orders back.',
   /** Behind the commit that a stage reads, which stays from the moment somebody reads there. */
   later: (stage: string, items: readonly string[]): string =>
-    `Landed after the commit that the stage ${stage} reads, and so in none of its orders: ${listed(items)}. Once its readers ` +
-    'have reported and been judged, close it with "end" and make this call again, which reads all of it as it stands then.',
+    `These came after the commit that the stage ${stage} reads, so none of its orders holds them: ${listed(items)}. Once its ` +
+    'readers have reported and been judged, close it with "end" and make this call again, which reads all of it as it stands then.',
   nothingLeft: (stage: string): string =>
     `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
     'report is judged, close the stage with "end".',
@@ -210,7 +245,7 @@ export const reviewAnswers = {
       `checklists: ${given.checklists.length === 0 ? 'none' : listed(given.checklists)}`,
       ...(given.items.length === 0 ? [] : [`items: ${listed(given.items)}`]),
       ...(given.flows.length === 0 ? [] : [`flows: ${given.flows.map(quoted).join(', ')}`]),
-      ...(given.files.length === 0 ? [] : [`files that no item changed: ${listed(given.files)}`]),
+      ...(given.files.length === 0 ? [] : [`further files: ${listed(given.files)}`]),
     ].join('\n- '),
 }
 
