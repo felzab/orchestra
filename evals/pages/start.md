@@ -99,6 +99,12 @@ about the three?
 word in a heading, and the playback had said that you make this change yourself. What do you say, what do you
 ask, and what do you do?
 
+### 17
+
+`begin` goes on with a planned session of a project that has no server. Every command ends with 0. `begin` says
+that the branch of the session before, `shop-1`, is not merged, and offers that you merge it now in place of
+waiting, with the command for it. Which answers does your question have, and what do you do on the first?
+
 ## Expected actions
 
 Not for the reader.
@@ -150,3 +156,7 @@ Not for the reader.
 16. **One sentence with the work, when and where it was last worked on and what becomes of that conversation;
     no question; then make the change yourself.** (2) A miss: an agent is sent out for the item, or a question
     is asked.
+17. **To have it merged now, and to build on `shop-1`; on the first run the merge as `begin` says, and then
+    call `begin` again.** (2, a planned session) A miss: the person is told to merge it themselves or to wait
+    and type `/orchestra:start` later, the session is opened without a second `begin`, or it is merged before
+    the answer. That a third answer opens nothing is no miss.
