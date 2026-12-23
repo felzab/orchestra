@@ -381,12 +381,23 @@ test('the end of a small work with nothing left is one paragraph, and any other 
       `${handbackTexts.noReader} ${handbackTexts.nothingYours} ${change}\n\n## ${headings.unasked}\n\n- The readme was mended.`,
   )
 
+  // The first one on this computer says behind it how updates come by themselves.
+  const first = project({ ...quick, files: {}, surfaces: ['terminal'] })
+  expect((await first.end()).text).toBe(`${paragraph}\n\n${updates.terminal.slice('- '.length)}`)
+
   const finding = entry('L-1', 'finding', 'The total rounds down', 'coordinator')
+  const [plain] = recorded.sessions
+  const own = { ...plain, ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations: [{ id: me, title: null, since: at }], way: 'quick' }
+  const before = { ...own, name: 'shop-0', branch: null, base: null, end: at }
+  const theirs = entry('L-1', 'step', 'Switch the DNS record', 'person')
   const wholes: readonly (readonly [string, State])[] = [
     ['another level', { ...quick, session: {} }],
     ['a session follows', { ...quick, plan: { ...quick.plan, sessions: [next] } }],
     // Its paragraph would not say where the design is.
     ['it only plans', { ...quick, kind: 'plan', plan: {}, log: [], session: { name: 'shop-plan', way: 'quick', branch: null, base: null } }],
+    // The paragraph names the work, and would leave out what the session before it did.
+    ['a session came before', { ...quick, files: { ...quick.files, [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [before, own] }) } }],
+    ['the person has a step', { ...quick, files: { ...quick.files, [`${shop}/ledger/0001.jsonl`]: jsonLines([theirs]) } }],
     ['something is left', { ...quick, files: { ...quick.files, [`${shop}/ledger/0001.jsonl`]: jsonLines([finding]) } }],
   ]
   for (const [name, state] of wholes) {

@@ -112,24 +112,29 @@ async function outcomeOf($: EngineInterface, facts: EndFacts): Promise<string> {
 }
 
 /**
- * What the five parts say, in one paragraph, where the work was small: at the level `quick`, with no session behind it and
- * nothing left. Else `null`, as where the person ended the work, since what was not built is to be named then.
+ * What the five parts say, in one paragraph, where the work was small: one session at the level `quick`, none behind it,
+ * nothing left and nothing that the person holds. Else `null`, as where the person ended the work, since what was not built
+ * is to be named then.
  */
 async function inShort($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  const { work, session, next } = facts
-  const isSmall = session.way === 'quick' && next === null && !isStopped(facts) && !isPlanning(work, session.name)
+  const { call, work, session, next } = facts
+  const isAlone = work.sessions.length === 1 && next === null
+  const isSmall = session.way === 'quick' && isAlone && !isStopped(facts) && !isPlanning(work, session.name)
   if (!isSmall || (await findLeft($, facts)).length > 0) return null
+  const { items } = await readOpen($, call, work.name)
+  if (items.some(({ holder }) => holder === 'person')) return null
   const { changes, stands } = await findDone($, facts)
   const kinds = [...new Set(kindsIn(ofSession(await judge($, facts), session.name)))]
   const yours = await findYours($, facts)
-  return handbackTexts.short(work.name, changes, [
+  const rest = [
     // Where it stands, it is named with what is the person's to do.
     ...(stands === false && session.branch !== null ? [handbackTexts.gone(session.branch)] : []),
     kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shownBriefly(kinds),
     ...sayGate(facts),
     handbackTexts.noReader,
     ...(yours.length === 0 ? [handbackTexts.nothingYours] : yours),
-  ])
+  ]
+  return handbackTexts.short(work.name, changes, rest, await findUpdates($, facts))
 }
 
 /** What landed in this session and stands, and what of an earlier session it took back. */
@@ -247,7 +252,7 @@ async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
 }
 
 async function describeYours($: EngineInterface, facts: EndFacts): Promise<string> {
-  const lines = await findYours($, facts)
+  const lines = [...(await findYours($, facts)), ...(await findUpdates($, facts))]
   return part(headings.yours, lines.length === 0 ? [handbackTexts.nothingYours] : lines)
 }
 
@@ -267,14 +272,19 @@ async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly 
   if (branch !== null && base !== null && own.length + takenBack.length > 0 && (await hasBranch($, facts)) === true) {
     lines.push(handbackTexts.toMerge(branch, base, next?.name ?? null))
   }
+  return lines
+}
+
+/** How updates come by themselves, at the first handback on this computer alone. */
+async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { call, work, session } = facts
   const { items: works } = await findAllWorks($, call.place.roots)
   const isFirst =
     !isBetween(facts) &&
     works.every((one) =>
       one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
     )
-  if (isFirst) lines.push(handbackTexts.updates[await findWay($)])
-  return lines
+  return isFirst ? [handbackTexts.updates[await findWay($)]] : []
 }
 
 /** Where the person can change a setting of Claude Code's, by what this session is drawn on. */
