@@ -11,6 +11,7 @@ import { parseAs } from '../core/segments.ts'
 import type { Form, JsonObject, JsonValue, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { readHeld } from './holder.ts'
+import { readTier } from './plan-tier.ts'
 import { changeJson, readJson, readLines, readText } from './store.ts'
 
 /** Something in a file that does not count. */
@@ -26,7 +27,10 @@ type Values = Readonly<Record<EntryName, Setting>>
 
 export interface Settings {
   readonly inForce: Values
-  /** What each file alone gives: its value, or the default where it holds none that counts. */
+  /**
+   * What each file alone gives: its value, or the default where it holds none that counts. Here and in `defaults` the
+   * default of the weekly stop is right on every plan only where no stop is stored, or with `needsDefaultStop`.
+   */
   readonly byFile: Readonly<Record<SettingsFile, Values>>
   /** What counts where nobody set anything. */
   readonly defaults: Values
@@ -50,8 +54,16 @@ export function settingsPath(scope: Scope, file: SettingsFile): string {
 /**
  * Every value in force with its source, and what in the files does not count. It writes nothing. `about` names the work
  * whose rulings count, and without it that is the one that stands in this folder.
+ *
+ * The weekly stop's default depends on the person's plan. Claude Code is asked for that only where no stop is stored, or
+ * where the caller has to name the default beside a stored one, as `config` does when it changes the stop.
  */
-export async function readSettings($: EngineInterface, scope: Scope, about: string | null = null): Promise<Settings> {
+export async function readSettings(
+  $: EngineInterface,
+  scope: Scope,
+  about: string | null = null,
+  needsDefaultStop = false,
+): Promise<Settings> {
   const [project, person, ruled, copy] = await Promise.all([
     readLayer($, scope, 'project'),
     readLayer($, scope, 'person'),
@@ -59,13 +71,15 @@ export async function readSettings($: EngineInterface, scope: Scope, about: stri
     // Its `defaultBranch` is "the line of work changes land on", by Claude Code's own declarations (`VcsWorkingCopy`).
     $.vcs.detect({ path: scope.place.workspace }),
   ])
-  const layers: Layers = {
+  const stored: Layers = {
     session: ruled.session,
     rulings: ruled.rulings,
     project: project.values,
     person: person.values,
     defaultBranch: copy?.defaultBranch ?? null,
   }
+  const isPlanAsked = needsDefaultStop || settingOf('usageStopPercent', stored).source === 'default'
+  const layers: Layers = isPlanAsked ? { ...stored, tier: await readTier($) } : stored
   return {
     inForce: valuesOf(layers),
     byFile: {
@@ -205,28 +219,25 @@ async function readRulings($: EngineInterface, scope: Scope, about: string | nul
 // A change
 
 /**
- * Replaces the named values of one file and keeps whatever else stands there. `null` takes an entry out. A change that
- * would leave the file as it is makes none.
+ * Replaces the named values of one file and keeps whatever else stands there. `null` alone takes an entry out: a value
+ * that is the default is kept too, since a later release may change the default and not what somebody chose. A change
+ * that would leave the file as it is makes none. `isAnswered` says that the set-up window was shown: the file is then made
+ * also without a value, since by it a later start knows that the person has seen the window.
  */
 export function changeSettings(
   $: EngineInterface,
   scope: Scope,
   file: SettingsFile,
   values: JsonObject,
+  { isAnswered }: { readonly isAnswered: boolean },
 ): Promise<Written> {
   const path = settingsPath(scope, file)
-  const fields = Object.entries(values).map(
-    ([name, value]) => [name, isLeftOut(file, name, value) ? undefined : value] as const,
-  )
+  const fields = Object.entries(values).map(([name, value]) => [name, value ?? undefined] as const)
   return changeJson($, scope, path, asObject, (old) =>
-    fields.some(([name, value]) => !isSame(old?.[name], value)) ? Object.fromEntries(fields) : null,
+    (isAnswered && old === null) || fields.some(([name, value]) => !isSame(old?.[name], value))
+      ? Object.fromEntries(fields)
+      : null,
   )
-}
-
-/** The person's file holds only what differs from a default, so that a later release can better a default. */
-function isLeftOut(file: SettingsFile, name: string, value: JsonValue): boolean {
-  if (value === null) return true
-  return file === 'person' && isEntry(name) && isSame(value, configSchema.properties[name].default)
 }
 
 export const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>

@@ -38,6 +38,17 @@ export async function findBothWorks(
   return { here: withoutCopies(roots, { ...read, items: waiting }), all: withoutCopies(roots, read) }
 }
 
+/**
+ * Whether a session has ended in this conversation and none is open in it, so that the next one would carry the whole of
+ * that one along. The records say it, since a conversation taken up again in a new process remembers nothing.
+ */
+export function hasEndedHere(works: readonly Work[], conversation: string): boolean {
+  const here = works
+    .flatMap(({ sessions }) => sessions)
+    .filter(({ conversations }) => conversations.some(({ id }) => id === conversation))
+  return here.length > 0 && here.every(({ end }) => end !== null)
+}
+
 interface NamedWork {
   /** The name of its folder, which a copy's record does not bear. */
   readonly name: string

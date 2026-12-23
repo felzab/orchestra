@@ -16,7 +16,7 @@ import {
   workFolder,
   writtenFolder,
 } from '../core/paths.ts'
-import { asHeld, asHelper, asLogLine, asStarted } from '../core/records.ts'
+import { asHeld, asHelper, asLogLine, asStarted, asWaitingEntry } from '../core/records.ts'
 import type { Call, Form, JsonObject, Operation, Outcome, Roots, Scope, Unreadable } from '../core/types.ts'
 import { isUnderWay, runs } from '../io/agents.ts'
 import { setUpBefore } from '../io/home-branch.ts'
@@ -233,6 +233,13 @@ async function list($: EngineInterface, scope: Scope, work: string | null): Prom
     if (unread.length === 0 && !folders.has(work)) return removeTexts.noWork(work)
     const started = await entriesNaming($, work, `${roots.data}/started`, asStarted, unread)
     beside.set(work, [...(beside.get(work) ?? []), ...started])
+    // A later work of this name would find its own entries of the same ids taken.
+    const waiting = `${roots.data}/waiting`
+    for (const { name, kind } of await entriesOf($, waiting, unread)) {
+      if (kind === 'dir') {
+        beside.get(work)?.push(...(await entriesNaming($, work, `${waiting}/${name}`, asWaitingEntry, unread)))
+      }
+    }
     shared.push(...(await entriesNaming($, work, heldFolder(roots), asHeld, unread)))
   }
   if (unread.length > 0) return removeTexts.notListed(unread)

@@ -13,7 +13,7 @@ const statusWords: Readonly<Record<GivenReport['status'], string>> = {
   'needs-answer': 'waiting for an answer',
 }
 
-const verdictWords: Readonly<Record<Verdict['verdict'], string>> = {
+export const verdictWords: Readonly<Record<Verdict['verdict'], string>> = {
   met: 'met',
   'met-in-part': 'met in part',
   'not-met': 'not met',

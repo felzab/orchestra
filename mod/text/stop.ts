@@ -4,7 +4,7 @@ import type { LedgerEntry } from '../core/records.ts'
 import { inConversation } from './holder.ts'
 
 /** `A`, `A and B`, `A, B and C`. */
-const listed = (names: readonly string[]): string =>
+export const listed = (names: readonly string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
 
 const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)

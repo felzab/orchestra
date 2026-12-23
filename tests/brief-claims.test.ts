@@ -155,7 +155,7 @@ test("where another agent's order or its record cannot be read, the order is ref
   }
 })
 
-test('an order is refused beside a writer that ended without landing, and goes out once that work is gone', async () => {
+test('an order is refused beside a writer that ended without landing, and goes out once that work is kept or gone', async () => {
   const folder = shopOf(['src/a.ts'], ['src/a.ts'])
   await brief(folder, first)
   start(folder)
@@ -169,6 +169,14 @@ test('an order is refused beside a writer that ended without landing, and goes o
   }
   const { exitCode, text } = await brief(folder, other)
   expect([exitCode, text]).toEqual([1, expect.stringContaining('"S1-BUILD"')])
+
+  const record = `${shop}/agents/S1-BUILD.json`
+  const plain = folder.files.get(record) ?? ''
+  folder.files.set(record, JSON.stringify({ ...(JSON.parse(plain) as object), keptAt: recorded.createdAt }))
+  expect((await brief(folder, other)).exitCode).toBe(0)
+  folder.files.delete(briefFile(shop, 'S2-BUILD'))
+  folder.files.set(record, plain)
+
   expect(folder.git.run('/shop', ['merge', '--no-ff', '--no-edit', 'worktree-agent-a1']).exitCode).toBe(0)
   expect((await brief(folder, other)).exitCode).toBe(0)
 })

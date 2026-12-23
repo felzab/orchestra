@@ -1,12 +1,13 @@
 // What `end` asks, prints and does beside its own work, and the order of the reader it sends out.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { PlannedItem, PlannedSession, Work } from '../mod/core/records.ts'
-import type { EndFacts, EndPart, EndStep, RefusalFacts } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
-import { writeBrief } from '../mod/ops/brief.ts'
+import { readFacts } from '../mod/core/order.ts'
+import type { PlannedSession, Work } from '../mod/core/records.ts'
+import type { EndFacts, EndPart, EndStep } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { readingParts } from '../mod/ops/end-reading.ts'
 import { end } from '../mod/ops/end.ts'
+import { readingTexts } from '../mod/text/end-reading.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { callOf, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -23,42 +24,137 @@ function folderOf(more: Readonly<Record<string, string>> = {}) {
   return { ...engine, $: { ...engine.$, ...own } as unknown as EngineInterface, next }
 }
 
-test('an order is written for an item that stands in no plan', async () => {
-  const { $, files } = folderOf()
-  const scope = await makeScope($, run)
-  const item: PlannedItem = { id: 'shop-2', title: 'The plan of shop-2', paths: [], requirements: [], premises: [] }
-  const input = { item: 'shop-2', job: 'read-plan' }
-  const [session] = recorded.sessions
-  if (session === undefined) throw new Error('the record holds a session')
-  const none = { items: [], unreadable: [] }
-  const facts: RefusalFacts = {
-    item,
-    job: 'read-plan',
-    session,
-    input,
-    folder: shop,
-    scope,
-    isPlanSession: false,
-    history: () => Promise.resolve({ git: 'missing' }),
-    orders: () => Promise.resolve(none),
+/** An entry of the ledger that a finding of the reading opened. */
+const finding = { id: 'L-1', at: recorded.createdAt, kind: 'finding', text: 'The path src/gone.ts is missing.', holder: 'coordinator' }
+
+/**
+ * The project with a next session of which REQ-3 to REQ-6 are lines, and an earlier reader whose order named REQ-5.
+ * Amendments changed REQ-1, a line of this session, REQ-3 in an earlier one, REQ-4 and REQ-5.
+ */
+function readable(more: Readonly<Record<string, string>> = {}) {
+  const one = (id: string, session: string) => ({ id, session, statement: 'It adds up.', source: 'sentence 1', proof: 'A test' })
+  const plan = {
+    format: 1,
+    sessions: [{ number: 2, name: 'shop-2', state: 'planned', specification: 'specs/shop-2.md', preconditions: [] }],
+    requirements: [one('REQ-1', 'shop-1'), ...['REQ-3', 'REQ-4', 'REQ-5', 'REQ-6'].map((id) => one(id, 'shop-2'))],
   }
-  const read = {
-    kind: 'read' as const,
-    facts,
-    told: [],
-    held: 'shop',
-    job: 'read-plan' as const,
-    work: recorded,
-    requirements: [],
-    earlier: null,
-    handedOn: [],
+  const order = ['Agent: S1-READ-PLAN', 'Job: read-plan', 'Item: S1 · The plan', '', '## Notes', '', '    REQ-5, REQ-31'].join('\n')
+  const engine = folderOf({
+    [`${shop}/plan.json`]: JSON.stringify(plan),
+    [`${shop}/amendments.jsonl`]: [
+      amendment('AM-1', '2025-12-01T00:00:00+00:00', 'REQ-3'),
+      amendment('AM-2', '2025-12-02T00:00:00+00:00', 'REQ-5'),
+      amendment('AM-3', '2026-01-02T00:00:00+00:00', 'REQ-1', 'REQ-4'),
+    ].join(''),
+    [`${shop}/briefs/S1-READ-PLAN.md`]: order,
+    [`${shop}/agents/S1-READ-PLAN.json`]: reader('S1-READ-PLAN', 1),
+    ...more,
+  })
+  const { $, files } = engine
+  return {
+    ...engine,
+    end: () =>
+      answerCall($, { operations: [end($, readingParts($), [])], holds: [] }, callOf('end', 'coordinator'), { ...run }),
+    /** The orders of this ending, each with its text. */
+    orders: () => [...files].filter(([path]) => path.startsWith(`${shop}/briefs/shop-1-`)).map(([, text]) => text),
+    append: (path: string, line: string) => files.set(path, (files.get(path) ?? '') + line),
   }
-  const call = { ...scope, input, caller: 'coordinator' as const, agentId: null, origin: null, isTyped: false, notes: [] }
-  const outcome = await writeBrief($, call, read, { parts: [], refusals: [], rules: [] })
-  expect(outcome.kind).toBe('ran')
-  const orders = [...files.keys()].filter((path) => path.startsWith(`${shop}/briefs/`))
-  expect(orders).toHaveLength(1)
-  expect(files.get(orders[0] ?? '')).toContain('The plan of shop-2')
+}
+
+/** An agent on the job `read-plan` that began on the third of December, and in which round it last filed a report. */
+const reader = (name: string, reported: number | null, rounds = 1): string =>
+  JSON.stringify({
+    name,
+    session: 'shop-1',
+    state: 'ended',
+    report: reported === null ? null : `${shop}/reports/${name}.${String(reported)}.md`,
+    rounds,
+    dispatchedAt: '2025-12-03T00:00:00+00:00',
+  })
+
+const amendment = (id: string, at: string, ...ids: readonly string[]): string => {
+  const words = { statement: 'It adds up.', proof: 'A test' }
+  const changes = ids.map((requirement) => ({ requirement, planned: words, built: words }))
+  const more = { reason: 'So.', evidence: 'Seen.', decidedBy: 'coordinator', specificationLines: [], costOfReversal: 'None' }
+  return `${JSON.stringify({ id, at, changes, ...more })}\n`
+}
+
+test('one reader gets the note and each unread changed line, and the session stays open until its findings are closed', async () => {
+  const one = readable()
+  const told = await one.end()
+  expect(told.exitCode).toBe(1)
+  expect(one.orders()).toHaveLength(1)
+  const [order = ''] = one.orders()
+  expect(readFacts(order, 'shop-1-READ-PLAN')).toMatchObject({ job: 'read-plan', item: 'shop-1' })
+  for (const path of [`${shop}/notes/shop-1.md`, `${shop}/specs/shop-2.md`]) expect(order).toContain(path)
+  expect(order.match(/REQ-\d+/g)).toEqual(['REQ-3', 'REQ-4'])
+  expect(told.text).toContain('"name": "shop-1-READ-PLAN"')
+  // Its agent never began, as where a stop held it back.
+  expect(await one.end()).toEqual(told)
+
+  // It ended without a report, so it read nothing for the next one either.
+  one.files.set(`${shop}/agents/shop-1-READ-PLAN.json`, reader('shop-1-READ-PLAN', null))
+  expect((await one.end()).text).toContain('"name": "shop-1-READ-PLAN-2"')
+  expect(one.orders().map((text) => text.match(/REQ-\d+/g)?.length)).toEqual([2, 2])
+
+  const judge = (agent: string, round: number, verdict: string): void => {
+    const line = { at: recorded.createdAt, kind: 'judged', session: 'shop-1', conversation: me, agent, round, verdict }
+    one.append(`${shop}/log/0001.jsonl`, `${JSON.stringify(line)}\n`)
+  }
+  // Sent back, it owes a round more, and where that one ends without a report a new reader goes out.
+  const second = 'shop-1-READ-PLAN-2'
+  one.files.set(`${shop}/agents/${second}.json`, reader(second, 1))
+  expect(await one.end()).toEqual({ exitCode: 1, text: readingTexts.notJudged(second) })
+  judge(second, 1, 'sent-back')
+  expect(await one.end()).toEqual({ exitCode: 1, text: expect.stringContaining('`SendMessage`') })
+  one.files.set(`${shop}/agents/${second}.json`, reader(second, 1, 2))
+  expect((await one.end()).text).toContain('"name": "shop-1-READ-PLAN-3"')
+  expect(one.orders().map((text) => text.match(/REQ-\d+/g)?.length)).toEqual([2, 2, 2])
+
+  // What was accepted is the report of the round before.
+  const name = 'shop-1-READ-PLAN-3'
+  judge(name, 1, 'accepted')
+  one.files.set(`${shop}/agents/${name}.json`, reader(name, 2, 2))
+  expect(await one.end()).toEqual({ exitCode: 1, text: readingTexts.notJudged(name) })
+  judge(name, 2, 'accepted')
+  const ledger = `${shop}/ledger/0001.jsonl`
+  one.append(ledger, `${JSON.stringify({ ...finding, event: 'open', from: `${name} 1 F1` })}\n`)
+  one.append(ledger, `${JSON.stringify({ ...finding, id: 'L-2', event: 'open', from: 'S1-BUILD 1 F1' })}\n`)
+  // A line of the next specification is changed for that finding.
+  one.append(`${shop}/amendments.jsonl`, amendment('AM-4', '2026-01-03T00:00:00+00:00', 'REQ-6'))
+  const open = await one.end()
+  expect([open.exitCode, open.text.includes('L-1: '), open.text.includes('L-2')]).toEqual([1, true, false])
+  const close = { id: 'L-1', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'The note.' }
+  one.append(ledger, `${JSON.stringify(close)}\n`)
+  expect((await one.end()).exitCode).toBe(0)
+  expect(one.orders()).toHaveLength(3)
+})
+
+test('a line that was read is read again once a later amendment changed it, and with none left the note alone is', async () => {
+  const path = `${shop}/amendments.jsonl`
+  const read = amendment('AM-2', '2025-12-02T00:00:00+00:00', 'REQ-5')
+  for (const [text, ids] of [
+    [read + amendment('AM-3', '2025-12-04T00:00:00+00:00', 'REQ-5'), ['REQ-5']],
+    [read, []],
+  ] as const) {
+    const one = readable({ [path]: text })
+    await one.end()
+    expect([ids, one.orders()[0]?.match(/REQ-\d+/g) ?? []]).toEqual([ids, ids])
+  }
+})
+
+test('where no session comes next, and at the level quick, nobody reads, and what cannot be read is named', async () => {
+  const quick = worked(me, { way: 'quick' }).files?.[`${shop}/work.json`] ?? ''
+  for (const [file, text, exitCode] of [
+    ['plan.json', JSON.stringify({ format: 1, sessions: [] }), 0],
+    ['work.json', quick, 0],
+    ['amendments.jsonl', '{\n', 1],
+  ] as const) {
+    const one = readable({ [`${shop}/${file}`]: text })
+    const answer = await one.end()
+    expect([file, answer.exitCode, one.orders()]).toEqual([file, exitCode, []])
+    if (exitCode === 1) expect(answer.text).toContain(`${shop}/${file}`)
+  }
 })
 
 /** Calls `end` with two bars, two sections and two steps planted, one of each broken but the bars, and gives what each saw. */
