@@ -24,6 +24,8 @@ export interface KeptAnswer {
   recommended: string | null
   answer: string
   note: string | null
+  /** When it was given. `open` writes it only into a session that began no earlier, and so into none that was open then. */
+  at: string
 }
 
 declare module 'claude-code' {
@@ -74,8 +76,8 @@ declare module 'claude-code' {
       /** What the person answered while a typed start counted and no work was open yet. A new start empties it. */
       keptAnswers: KeptAnswer[]
       /**
-       * Whether the set-up's questions were given out: true until `config` with `done`, or the next turn. Their answers
-       * are no rulings.
+       * Whether the set-up's questions were given out: true until the first dialog after that was drawn, `config` with
+       * `done`, or the next turn. Their answers are no rulings.
        */
       setUpOpen: boolean
       /** What the text at a turn's end has named, each thing with its state then. */
