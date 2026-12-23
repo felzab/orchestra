@@ -49,6 +49,7 @@ function folderOf(files: Given['files'] = {}, given: Given = {}, programs: Progr
     ...engine.$,
     plugin: { name: 'orchestra', root: '/plugin' },
     session: { ...engine.$.session, redact: (text: string) => Promise.resolve(text) },
+    agent: { list: () => Promise.resolve([]) },
     process: {
       run: (argv: readonly string[]) => {
         ran.push(argv)
