@@ -169,6 +169,8 @@ export interface SessionStage {
   readonly tree: 'worktree' | 'copy' | null
   /** The names of the agents its orders are for. */
   readonly readers: readonly string[]
+  /** Those of them that got what another one had named as unread, each with the name of that one. */
+  readonly further?: readonly { readonly name: string; readonly of: string }[]
   /** How many readings of a fix were prepared. */
   readonly fixes?: number
   /** When it was closed. */
@@ -917,10 +919,11 @@ const work = object<Work>(
                 base: textOrNull,
                 tree: orNull({ enum: ['worktree', 'copy'] }),
                 readers: listOf(text),
+                further: listOf(object<{ readonly name: string; readonly of: string }>({ name: text, of: text })),
                 fixes: { type: 'integer', minimum: 0 },
                 endedAt: time,
               },
-              ['fixes', 'endedAt'],
+              ['further', 'fixes', 'endedAt'],
             ),
           ),
         },
