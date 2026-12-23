@@ -57,10 +57,11 @@ function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Sett
   const info = async () => ({ ...(await engine.$.session.info()), ...(scratchpadDir === undefined ? {} : { scratchpadDir }) })
   const session = { ...engine.$.session, info }
   const $ = { ...engine.$, plugin: { root: '/plugin' }, fs, process, session } as unknown as EngineInterface
-  const ask = (...items: readonly JsonObject[]) =>
-    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', { title: 'The header', items }), run)
+  const askWith = (title: string, ...items: readonly JsonObject[]) =>
+    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', { title, items }), run)
+  const ask = (...items: readonly JsonObject[]) => askWith('The header', ...items)
   const pages = () => [...engine.files.keys()].filter((path) => /\/pages\/(?!decide)/.test(path))
-  return { ...engine, ask, pages }
+  return { ...engine, ask, askWith, pages }
 }
 
 test('a page holds each text as it was given, each picture once and no path', async () => {
@@ -103,11 +104,11 @@ test('a page holds each text as it was given, each picture once and no path', as
 test('a page of more than 4 MiB stands whole or not at all, and leaves no part', async () => {
   const large = `${png}${'0123456789'.repeat(400_000)}`
   // Three bytes each, and 4 MiB is no multiple of three: of the two cuts through this text at least one lies within a sign.
-  const draft = '€'.repeat(3_000_000)
+  const title = '€'.repeat(3_000_000)
   const item: JsonObject = {
     kind: 'approve',
     question: 'Does it fit?',
-    exhibits: [{ file: '/shop/large.png', text: 'The header.' }, { text: draft }],
+    exhibits: [{ file: '/shop/large.png', text: 'The header.' }],
   }
   for (const [platform, fault, told] of [
     ['linux', undefined, /-1\.html/],
@@ -117,7 +118,7 @@ test('a page of more than 4 MiB stands whole or not at all, and leaves no part',
     ['windows', 'held', /could not change \S+-1\.html: another program holds it/],
   ] as const) {
     const folder = computer({ platform, fault, files: { '/shop/large.png': large } })
-    const { exitCode, text } = await folder.ask(item)
+    const { exitCode, text } = await folder.askWith(title, item)
     const isWhole = fault === undefined
     expect(text).toMatch(told)
     expect([platform, exitCode, folder.pages().length]).toEqual([platform, isWhole ? 0 : 1, isWhole ? 1 : 0])
@@ -125,7 +126,7 @@ test('a page of more than 4 MiB stands whole or not at all, and leaves no part',
     expect(faultsIn(folder)).toHaveLength(fault === 'join' ? 1 : 0)
     if (!isWhole) continue
     const page = folder.files.get(folder.pages()[0] ?? '') ?? ''
-    expect([page.includes(btoa(large)), page.includes(draft), page.endsWith(foot)]).toEqual([true, true, true])
+    expect([page.includes(btoa(large)), page.includes(title), page.endsWith(foot)]).toEqual([true, true, true])
   }
 })
 

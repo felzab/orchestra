@@ -87,8 +87,9 @@ export const reportPage = (folder: string, name: string, round: number): string 
 export const messagesFile = (folder: string, name: string): string => `${folder}/messages/${name}.md`
 /** What a session leaves for the next one. */
 export const noteFile = (folder: string, session: string): string => `${folder}/notes/${session}.md`
+export const askedFolder = (folder: string): string => `${folder}/asked`
 /** What a page put to the person, in each of its rounds. */
-export const askedFile = (folder: string, page: string): string => `${folder}/asked/${page}.json`
+export const askedFile = (folder: string, page: string): string => `${askedFolder(folder)}/${page}.json`
 
 // Under the cache root
 

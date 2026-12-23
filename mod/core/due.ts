@@ -101,14 +101,14 @@ export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
 }
 
 const roundOf = ({ rounds = 1 }: Helper): number => rounds
-const hasReport = ({ filed }: DueFacts, name: string, round: number): boolean =>
+const hasReport = ({ filed }: Pick<DueFacts, 'filed'>, name: string, round: number): boolean =>
   filed.includes(`${name}.${String(round)}.json`)
 
 /**
  * Of each agent of this session that has ended, the newest report above the last round that was judged, as `judge` finds
  * it: a round can end without a report behind one nobody judged, and a judgement takes in the rounds before it.
  */
-function findUnjudged(facts: DueFacts) {
+export function findUnjudged(facts: Pick<DueFacts, 'session' | 'helpers' | 'running' | 'filed' | 'log'>) {
   const { session, helpers, running, log } = facts
   if (log === null) return []
   return helpers.flatMap((helper) => {
