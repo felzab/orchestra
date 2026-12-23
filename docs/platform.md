@@ -793,7 +793,7 @@ otherwise. Each name ends in `.json`.
   In `.artifact-comment` the link, the thread, the token and the time are invented.
   The share of the weekly limit is 50, and a hash that Claude Code adds to an agent's result is all zeros.
 - **Their releases.** Those in `wsl/` come from 2.1.346, one release below the lowest the plugin needs. The 15 cases of
-  `AskUserQuestion` are later: 2.1.352 in `wsl/` and 2.1.354 in `windows/`.
+  `AskUserQuestion` and the two pastes are later: 2.1.352 in `wsl/` and 2.1.354 in `windows/`.
 - **Made by a host, not by keys:** `note`, `unanswered-marked`, `response` and `replied-in-chat`. They show what Claude
   Code hands on where a host answers so, and not that a dialog offers it
   ([The fields of the ask tool's result](#what-was-tried-beside-the-drives)).
