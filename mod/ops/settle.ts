@@ -345,6 +345,10 @@ async function write(
   const statementOf = (requirement: string): string =>
     standing.plan?.requirements?.find(({ id }) => id === requirement)?.statement ?? ''
   for (const { requirement, holder } of carry) {
+    // That it is not met is its holder's from now on.
+    const unmet = standing.entries.filter((entry) => entry.kind === 'finding' && entry.requirement === requirement)
+    const left = unmet.filter(({ id }) => !close.some((one) => one.id === id))
+    over.push(...left.map(({ id }) => ({ id, how: 'moot', evidence: holder })))
     const opened = standing.entries.find((entry) => entry.kind === 'step' && entry.requirement === requirement)
     if (isSessionName(standing.work.name, holder)) {
       // Whoever was to see to it need not any more.

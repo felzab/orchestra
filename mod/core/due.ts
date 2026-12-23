@@ -2,11 +2,21 @@
 import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
-import { readyItems } from './ready.ts'
-import { type Helper, isOfKind, type LedgerEntry, type LogLine, type Plan, type Session } from './records.ts'
+import { acceptedOf, idleItems, readyItems } from './ready.ts'
+import {
+  type Helper,
+  isOfKind,
+  type LedgerEntry,
+  type LogLine,
+  type Plan,
+  type Session,
+  type Work,
+} from './records.ts'
 
 /** What was read of the work. What could not be read is missing here, and the rest is named all the same. */
 export interface DueFacts {
+  /** `null` where its record could not be read. */
+  readonly work: Pick<Work, 'kind' | 'sessions'> | null
   readonly session: Session
   readonly isWeekHeld: boolean
   readonly isAway: boolean
@@ -48,11 +58,13 @@ export function nameDue(
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
     .filter(({ holder }) => holder === 'coordinator')
-    .map(({ id, agent = '' }) => ({ key: `question ${id}`, id, agent }))
+    .map(({ id, agent = '' }) => ({ key: `question ${id}`, id, agent, hasEnded: hasEnded(facts, agent) }))
   const isHeld = facts.isAway || facts.session.stoppedAt !== null
-  const unasked = questions
+  const open = questions
     .filter(({ holder, askedAt }) => !isHeld && holder === 'person' && askedAt === undefined)
-    .map(({ id }) => ({ key: `unasked ${id}` }))
+    .map(({ id }) => id)
+  // One thing, since the sentence counts them: one that did not fit into a dialog is named again with those that are left.
+  const unasked = open.length === 0 ? [] : [{ key: `unasked ${open.join(' ')}` }]
 
   const isTold = ({ key }: Due): boolean => told.includes(`${mark}${key}`)
   const fresh = <T extends Due>(all: readonly T[]): readonly T[] => all.filter((one) => !isTold(one))
@@ -61,10 +73,10 @@ export function nameDue(
     ...fresh(reports).map(({ name, round }) => dueTexts.unjudged(name, round)),
     ...fresh(entries).map(({ entry, why }) => dueTexts.entry(entry.id, why, asOneLine(entry.text))),
     ...(begin.length === 0 ? [] : [dueTexts.ready(begin)]),
-    ...fresh(accepted).map(({ item, name }) => dueTexts.accepted(item, name)),
+    ...fresh(accepted).map(({ sentence }) => sentence),
     ...fresh(sentBack).map(({ item, name }) => dueTexts.sentBack(item, name)),
-    ...fresh(asking).map(({ id, agent }) => dueTexts.question(id, agent)),
-    ...(fresh(unasked).length === 0 ? [] : [dueTexts.unasked(unasked.length)]),
+    ...fresh(asking).map((one) => dueTexts.question(one.id, one.agent, one.hasEnded)),
+    ...fresh(unasked).map(() => dueTexts.unasked(open.length)),
   ]
   const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...sentBack, ...asking, ...unasked]
   return {
@@ -80,8 +92,8 @@ export function nameDue(
 /** What of the work has a next step: a report to judge, one that was judged, and an item that can begin. */
 function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
-  const { accepted, sentBack, done } = findJudged(facts, reports)
-  const ready = findReady(facts, new Set([...[...reports, ...sentBack].map(({ item }) => item), ...done]))
+  const { accepted, sentBack } = findJudged(facts, reports)
+  const ready = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
   return { reports, accepted, sentBack, ready }
 }
 
@@ -103,6 +115,8 @@ export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
 const roundOf = ({ rounds = 1 }: Helper): number => rounds
 const hasReport = ({ filed }: Pick<DueFacts, 'filed'>, name: string, round: number): boolean =>
   filed.includes(`${name}.${String(round)}.json`)
+const hasEnded = ({ helpers, running }: DueFacts, name: string): boolean =>
+  helpers.some((one) => one.name === name) && !running.includes(name)
 
 /**
  * Of each agent of this session that has ended, the newest report above the last round that was judged, as `judge` finds
@@ -189,18 +203,12 @@ function readJudgements({ helpers, log }: DueFacts): readonly Judgement[] {
 /**
  * The items whose judged report still waits for its next step: the landing of a writer's accepted one, once no agent is
  * at work on the item and what its readers reported is judged, and a report that was sent back until an agent has taken it
- * up. `done` are the items whose writer's report is accepted, whether or not anything of it is left to land. While the
- * person's stop stands all are silent. `reports` are the unjudged ones.
+ * up. While the person's stop stands all are silent. `reports` are the unjudged ones.
  */
 function findJudged(facts: DueFacts, reports: readonly { readonly item: string | null }[]) {
-  const { session, plan, helpers, running, unlanded, entries, orders } = facts
+  const { session, plan, helpers, running, unlanded, entries, orders, log } = facts
   const judged = session.stoppedAt === null ? readJudgements(facts) : []
   const open = (plan?.items ?? []).filter(({ dropped }) => dropped === undefined)
-  const due = (item: string, { agent: { name }, round, verdict }: Judgement) => ({
-    key: `${verdict} ${item} ${name} ${String(round)}`,
-    item,
-    name,
-  })
   const isAtWork = (id: string): boolean => helpers.some(({ item, name }) => item === id && running.includes(name))
   const waits = (name: string, held: string): boolean =>
     entries.some(({ kind, agent }) => kind === held && agent === name)
@@ -221,40 +229,70 @@ function findJudged(facts: DueFacts, reports: readonly { readonly item: string |
       isAtWork(id) ||
       orders.some((order) => order.item === id && order.name !== name && isLater(order.name)) ||
       waits(name, 'message')
-    return isTakenUp ? [] : [due(id, last)]
+    return isTakenUp ? [] : [{ key: `sent-back ${id} ${name} ${String(last.round)}`, item: id, name }]
   })
-  const done = open.flatMap(({ id }) => {
-    const work = judged.findLast(({ agent }) => agent.item === id && agent.type === 'orchestra:writer')
-    return work?.verdict === 'accepted' && !work.isOver ? [due(id, work)] : []
+  const accepted = open.flatMap(({ id }) => {
+    const work = session.stoppedAt === null ? acceptedOf(id, { helpers, log: log ?? [] }) : null
+    if (work === null) return []
+    const { name } = work.agent
+    const isTakenUp =
+      isAtWork(id) ||
+      [...reports, ...sentBack].some((one) => one.item === id) ||
+      orders.some((order) => order.succeeds === name && isOut(order.name)) ||
+      waits(name, 'message')
+    if (isTakenUp || unlanded?.some((one) => one.name === name) !== true) return []
+    const step = landingOf(id, work, facts)
+    return step === null ? [] : [step]
   })
-  const accepted = done.filter(
-    ({ item, name }) =>
-      !isAtWork(item) &&
-      ![...reports, ...sentBack].some((one) => one.item === item) &&
-      !orders.some((order) => order.succeeds === name && isOut(order.name)) &&
-      unlanded?.some((one) => one.name === name) === true,
-  )
-  return { accepted, sentBack, done: done.map(({ item }) => item) }
+  return { accepted, sentBack }
 }
 
 /**
- * The items an agent can be sent out for, but those in `others`, whose report is still to be judged, was sent back or is
- * accepted. None while new agents are held: by the person's stop, by the week, or where a dispatch waits for a free place.
- * Without the log nobody knows whose report is accepted, so then none is named either.
+ * What is to be done with the accepted work of an item: it is merged, or first something is settled that keeps it back. That
+ * is each important finding of the item's agents, an id not met among them, that is the coordinator's still and that this
+ * landing would not close as fixed. `null` where only the person's answer to one is waited for, which is named by itself.
+ */
+function landingOf(item: string, { agent, round }: NonNullable<ReturnType<typeof acceptedOf>>, facts: DueFacts) {
+  const { helpers, entries, log } = facts
+  const { name } = agent
+  const again = log?.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
+  const begun = Date.parse(again?.at ?? agent.dispatchedAt ?? '')
+  const agents = helpers.filter((one) => one.item === item).map((one) => one.name)
+  const isGiven = (entry: LedgerEntry): boolean =>
+    entry.item !== undefined && (entry.item !== item || Date.parse(entry.at) < begun)
+  const open = entries.filter(
+    (entry) => entry.class === 'important' && agents.includes(entry.from?.split(' ')[0] ?? '') && !isGiven(entry),
+  )
+  const ids = open.filter(({ kind, holder }) => kind === 'finding' && holder === 'coordinator').map(({ id }) => id)
+  const state = `${item} ${name} ${String(round)}`
+  if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids) }
+  if (open.some(({ kind }) => kind === 'question')) return null
+  // The program files the last text of an agent that ended without the call.
+  const isText = agent.state === 'ended'
+  return {
+    key: `accepted ${state}`,
+    sentence: isText ? dueTexts.acceptedText(item, name, round) : dueTexts.accepted(item, name),
+  }
+}
+
+/**
+ * The items an agent can be sent out for, but those in `others`, whose report is still to be judged or was sent back. None
+ * while new agents are held: by the person's stop, by the week, or where a dispatch waits for a free place. Without the log
+ * nobody knows whose report is accepted, and without the work's record what is left, so then none is named either.
  */
 function findReady(
-  { session, isWeekHeld, plan, unlanded, entries, log, orders }: DueFacts,
+  { work, session, isWeekHeld, plan, helpers, unlanded, entries, log, orders }: DueFacts,
   others: ReadonlySet<string | null>,
 ) {
   const waiting = entries.filter(({ kind }) => kind === 'dispatch')
   const isFull = waiting.some(({ trigger }) => trigger === 'slot')
   if (session.stoppedAt !== null || isWeekHeld || isFull) return []
-  if (plan === null || unlanded === null || log === null) return []
+  if (work === null || plan === null || unlanded === null || log === null) return []
   const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
   // One whose dispatch waits is named by that entry.
   const held = orders.filter(({ name }) => waiting.some(({ agent }) => agent === name)).map(({ item }) => item)
+  const idle = idleItems(plan, { work, helpers, log })
   return readyItems(plan, unlanded, claimed)
-    .filter(({ id }) => !others.has(id) && !held.includes(id))
-    .filter(({ id, paths }) => paths.length > 0 || !orders.some(({ item }) => item === id))
+    .filter(({ id }) => !others.has(id) && !held.includes(id) && !idle.has(id))
     .map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id }))
 }

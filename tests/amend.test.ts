@@ -164,8 +164,15 @@ test('one entry holds each requirement a decision of the person adds, alters and
 })
 
 test('the last amendment of a requirement decides, and new words take back that it is not built', async () => {
-  const folder = folderOf()
+  const about = { at: recorded.createdAt, event: 'open', kind: 'finding', text: 'Not yet met.', holder: 'coordinator' }
+  const unmet = ['REQ-1', 'REQ-2'].map((id, index) => ({ ...about, id: `L-${String(index + 1)}`, requirement: id }))
+  const ledger = `${shop}/ledger/0001.jsonl`
+  const folder = folderOf({ [ledger]: unmet.map((one) => `${JSON.stringify(one)}\n`).join('') })
   expect((await callAmend(folder, [{ requirement: 'REQ-1', notBuilt: true }])).exitCode).toBe(0)
+  const closes = (folder.files.get(ledger) ?? '').trim().split('\n').slice(2)
+  expect(closes.map((one) => JSON.parse(one) as object)).toMatchObject([
+    { id: 'L-1', event: 'close', how: 'moot', evidence: 'AM-1' },
+  ])
   expect(planned(folder, 1)?.notBuilt).toBe('AM-1')
   const marked = lineOf(1, { statement: 'Not built, by AM-1: It does 1.' })
   expect(folder.files.get(own)?.split('\r\n')[3]).toBe(marked)
