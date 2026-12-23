@@ -66,8 +66,10 @@ async function runDiscard($: EngineInterface, call: Call): Promise<Outcome> {
   const folder = workFolder(roots, work)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return failed(nameFile(record.file))
-  if (record.kind === 'missing' || findOpenSession(record.value) === null) return failed(discardTexts.noSession)
-  let about: Owner = { work, folder }
+  if (record.kind === 'missing') return failed(discardTexts.noSession)
+  // The handback says that what is left can be removed, and by then the session has ended.
+  const last = findOpenSession(record.value) === null ? record.value.sessions.at(-1)?.name : undefined
+  let about: Owner = { work, folder, ...(last === undefined ? {} : { endedIn: last }) }
   if (named !== undefined && named !== work) {
     const other = workFolder(roots, named)
     const found = await readJson($, workFile(other), asWork)
@@ -85,7 +87,7 @@ async function runDiscard($: EngineInterface, call: Call): Promise<Outcome> {
 interface Owner {
   readonly work: string
   readonly folder: string
-  /** The last session of a work that has ended, whose log takes the line though this conversation holds another work. */
+  /** The work's last session where none is open, whose log takes the line though this conversation may hold another work. */
   readonly endedIn?: string
 }
 

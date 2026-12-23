@@ -310,12 +310,14 @@ test('an agent that runs, or of which that cannot be read, keeps its work', asyn
   }
 })
 
-test('a name no agent has, an agent without a tree and a session that has ended are told so', async () => {
+test('a name no agent has, an agent without a tree and a conversation that holds no work are told so', async () => {
+  const free = shop()
+  free.files.delete(held)
   const cases = [
     [shop(), 'S9-BUILD', discardTexts.noAgent],
     [shop(), `../agents/${name}`, discardTexts.noAgent],
     [shop({}, { tree: null, branch: null }), name, discardTexts.nothing(name)],
-    [shop({ end: recorded.createdAt }), name, discardTexts.noSession],
+    [free, name, discardTexts.noSession],
   ] as const
   for (const [made, agent, text] of cases) {
     // The made-up disk follows no "..", so the record lies there by that very name.
@@ -492,6 +494,17 @@ test("a kept copy is locked against Claude Code's own clean-up, beside a lock of
   const { text, exitCode } = await refused.call(name, { keep: true })
   expect([text, exitCode]).toEqual([`${discardTexts.stays(name)}\n\n${discardTexts.notLocked('fatal: planted')}`, 0])
   expect(refused.files.get(record)).toContain('keptAt')
+})
+
+test('once the session has ended its conversation can still give up what an agent left, or keep it', async () => {
+  const made = shop({ end: recorded.createdAt })
+  made.write('a.ts')
+  expect(await made.call(name, { keep: true })).toEqual({ text: discardTexts.stays(name), exitCode: 0 })
+  expect(made.treeStands()).toBe(true)
+  const { text, exitCode } = await made.call()
+  expect([exitCode, made.treeStands(), made.kept()]).toEqual([0, false, [[branch, unfinished, ['a.ts']]]])
+  expect(text).toContain(discardTexts.kept([{ branch, tip: made.git.commitOf(branch) ?? '' }], true))
+  expect(made.discarded()).toMatchObject([{ agent: name, session: 'shop-1', conversation: me, reason }])
 })
 
 test('the work of an agent of an ended work is given up in the log of that work', async () => {
