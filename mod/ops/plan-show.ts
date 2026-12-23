@@ -33,6 +33,7 @@ import {
 import { type TableRow, tableOf } from '../core/requirement-table.ts'
 import { savingsDue } from '../core/savings.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import { findWaste } from '../core/waste.ts'
 import { readOrders } from '../io/agents.ts'
 import { look, readHeld } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
@@ -69,11 +70,11 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   const { folder, work, plan } = found.value
   const judged = await judgePlan($, folder, work, plan)
   const gaps = await step(planShowStep, () => nameGaps($, folder, judged))
-  const saving = await lookForSavings($, call, folder, work, plan)
+  const savings = await lookForSavings($, call, folder, work, plan)
   const parts = [
     describePlan(plan, judged.rows, 'all'),
     gaps.length === 0 ? [planShowTexts.noGaps] : [planShowTexts.gapsHeading, ...gaps.map((line) => `- ${line}`)],
-    saving === null ? [] : [saving],
+    savings,
   ]
   const text = parts
     .filter((lines) => lines.length > 0)
@@ -83,8 +84,9 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /**
- * Whether the plan is due to be read for savings, as the sentence that says so, or `null`. What the look found is noted in
- * the log. Where the log or a record cannot be read nothing is said, since what was noted already is then not known.
+ * Each sign that the session takes more than it needs, and whether the plan is due to be read for savings, a sentence each.
+ * What the look found is noted in the log. Where the log or a record cannot be read nothing is said, since what was noted
+ * already is then not known.
  */
 async function lookForSavings(
   $: EngineInterface,
@@ -92,25 +94,27 @@ async function lookForSavings(
   folder: string,
   work: Work,
   plan: Plan,
-): Promise<string | null> {
+): Promise<readonly string[]> {
   const session = findOpenSession(work)
   // Another conversation can neither send the reader out nor note that it was asked for.
-  if (session === null || (await look($, call)).kind !== 'holds') return null
+  if (session === null || (await look($, call)).kind !== 'holds') return []
   const [agents, orders, log] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readOrders($, folder),
     readLines($, logFolder(folder), asLogLine),
   ])
-  if ([agents, orders, log].some(({ unreadable }) => unreadable.length > 0)) return null
+  if ([agents, orders, log].some(({ unreadable }) => unreadable.length > 0)) return []
   const helpers = agents.items.map(({ value }) => value)
   const read = orders.items.flatMap(({ name, text }) => {
     const facts = readFacts(text, name)
     return facts === null ? [] : [{ ...facts, name }]
   })
-  const found = savingsDue({ work, session, plan, helpers, orders: read, log: log.items })
-  if (found === null) return null
-  if (!found.isNoted) await logLine($, call, 'savings', { why: found.why, agents: found.agents }, work.name)
-  return found.sentence
+  const facts = { work, session, plan, helpers, orders: read, log: log.items }
+  const signs = findWaste(facts)
+  for (const { sign, job, parts } of signs) await logLine($, call, 'waste', { sign, job, parts }, work.name)
+  const due = savingsDue(facts)
+  if (due !== null && !due.isNoted) await logLine($, call, 'savings', { why: due.why, agents: due.agents }, work.name)
+  return [...signs, ...(due === null ? [] : [due])].flatMap(({ sentence }) => sentence ?? [])
 }
 
 /** What `status` prints of the plan. A file that cannot be read is named by the health block. */

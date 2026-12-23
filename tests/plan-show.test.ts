@@ -6,7 +6,8 @@ import { answerCall } from '../mod/ops/do.ts'
 import { planShow } from '../mod/ops/plan-show.ts'
 import { gapLines } from '../mod/text/plan-gaps.ts'
 import { planShowTexts } from '../mod/text/plan-show.ts'
-import { callOf, data, makeCaller, recorded, run, worked } from './caller.ts'
+import { wasteTexts } from '../mod/text/savings.ts'
+import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const at = recorded.createdAt
@@ -61,11 +62,14 @@ interface Changed {
 }
 
 /**
- * Calls `plan-show` from a conversation that does not hold the folder. The plan is sound but for `changed`: the first
+ * A folder that `holder` works in, whose `show` calls `plan-show`. The plan is sound but for `changed`: the first
  * sentence is built now, the second in a later session, on no item yet, and the third is context. One answer holds for its
  * question alone.
  */
-function show({ requirements, items, plan, rulings = [], amendments = [], session = {}, files = {} }: Changed) {
+function shopOf(
+  { requirements, items, plan, rulings = [], amendments = [], session = {}, files = {} }: Changed,
+  holder = 'other',
+) {
   const lines = (list: readonly object[]): string => list.map((one) => `${JSON.stringify(one)}\n`).join('')
   const sound: Plan = {
     format: 1,
@@ -77,7 +81,7 @@ function show({ requirements, items, plan, rulings = [], amendments = [], sessio
   }
   const engine = makeCaller({
     files: {
-      ...worked('other', session).files,
+      ...worked(holder, session).files,
       [`${shop}/plan.json`]: JSON.stringify(sound),
       [`${shop}/request.md`]: '1. I want a till.\n2. It prints.\n\n## 2026-01-03\n\n3. The shop is small.\n',
       [`${shop}/rulings.jsonl`]: lines([ruling(1, { reach: 'question' }), ...rulings]),
@@ -85,8 +89,10 @@ function show({ requirements, items, plan, rulings = [], amendments = [], sessio
       ...files,
     },
   })
-  return answerCall(engine.$, { operations: [planShow(engine.$)], holds: [] }, callOf('plan-show', 'coordinator'), run)
+  const registry = { operations: [planShow(engine.$)], holds: [] }
+  return { ...engine, show: () => answerCall(engine.$, registry, callOf('plan-show', 'coordinator'), run) }
 }
+const show = (changed: Changed) => shopOf(changed).show()
 
 const none: PlanGaps = { sentences: [], rulings: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [] }
 
@@ -222,5 +228,20 @@ test('what cannot be read may hold a wish, so it is named with exit code 1', asy
   for (const file of ['rulings.jsonl', 'amendments.jsonl', 'ledger/0001.jsonl', 'plan.json']) {
     const { text, exitCode } = await show({ files: { [`${shop}/${file}`]: '{"number": 1,\n' } })
     expect([file, text.includes(`${shop}/${file}`), exitCode]).toEqual([file, true, 1])
+  }
+})
+
+test('a sign of waste stands beside the plan once, for the conversation that holds the folder, and changes no exit code', async () => {
+  const [one, two] = [requirement(1), requirement(2, { source: 'derived: L-1' })]
+  const plan = { context: [2, 3] }
+  const grown = { requirements: [one, two], items: [item('S1', ['REQ-1']), item('S2', ['REQ-2'])], plan }
+  for (const [holder, sentences] of [['other', []], [me, [wasteTexts.grown(1, 2, ['S2'])]]] as const) {
+    const { show, files } = shopOf({ requirements: [one], plan }, holder)
+    const sound = await show()
+    expect([holder, sound.exitCode, sound.text.endsWith(planShowTexts.noGaps)]).toEqual([holder, 0, true])
+    files.set(`${shop}/plan.json`, shopOf(grown).files.get(`${shop}/plan.json`) ?? '')
+    const [first, second] = [await show(), await show()]
+    expect([holder, first]).toEqual([holder, { ...second, text: [second.text, ...sentences].join('\n\n') }])
+    expect([second.exitCode, second.text.endsWith(planShowTexts.noGaps)]).toEqual([0, true])
   }
 })
