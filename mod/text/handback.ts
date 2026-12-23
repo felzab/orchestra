@@ -58,6 +58,16 @@ const toChange = 'If you want something changed, type `/orchestra:start` and wha
 /** How many of the statements that were shown to hold are named. */
 const statementsShown = 5
 
+/** The item an agent worked on. `hasLanded` is whether its work stands in the session's branch, so that it is named as done. */
+interface ItemOfAgent {
+  readonly title: string
+  readonly isLeftOut: boolean
+  readonly hasLanded: boolean
+}
+
+const workOn = ({ title, isLeftOut, hasLanded }: ItemOfAgent): string =>
+  `${hasLanded ? 'Further work' : 'Work'} on "${withoutStop(title)}"${isLeftOut ? ', which was left out of the plan' : ''}`
+
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
 
@@ -176,22 +186,20 @@ export const handbackTexts = {
     `- The agent ${agent} filed a report that nobody read before the work ended: \`${page}\`. To hear what it says, tell ` +
     'Claude to read it.',
   /**
-   * What an agent left that is in no landing. `title` is that of its item, or `null` where the plan holds none. How old it
-   * is stands nowhere, since the person may read this days later.
+   * What an agent left that is in no landing. `item` is `null` where the plan holds none. How old it is stands nowhere,
+   * since the person may read this days later.
    */
   agent: (
     { agent, tree, branch, commit, isUncommitted }: Omit<Left, 'age'>,
-    title: string | null,
-    isLeftOut: boolean,
+    item: ItemOfAgent | null,
   ): string => {
     const held = [
       ...(commit === null ? [] : [`Git commit ${commit.slice(0, 7)}`]),
       ...(isUncommitted ? ['changes in no Git commit yet'] : []),
     ].join(' and ')
     const where = `${held}, ${tree ?? `on the Git branch ${branch ?? ''}`}`
-    if (title === null) return `- The agent ${asOneLine(agent)} left work that is not merged (${where}).`
-    const what = `Work on "${withoutStop(title)}"${isLeftOut ? ', which was left out of the plan,' : ''}`
-    return `- ${what} is not merged (agent ${asOneLine(agent)}, ${where}).`
+    if (item === null) return `- The agent ${asOneLine(agent)} left work that is not merged (${where}).`
+    return `- ${workOn(item)}${item.isLeftOut ? ',' : ''} is not merged (agent ${asOneLine(agent)}, ${where}).`
   },
   unknownWork: "- Git could not say whether an agent's work is still unmerged.",
   /** What the next start does with a tree or a branch that stays, or that the person said to keep it. */

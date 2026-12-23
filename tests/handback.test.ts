@@ -275,9 +275,9 @@ test('each thing of the session stands once under its heading, and last how the 
   expect(colours).toBe('- The colours are to be picked. This is for the session `shop-2`.')
   expect(exported).toBe('- It exports. This is for the session `shop-2`.')
   const inCopy = (id: string): string => `changes in no Git commit yet, /shop/.claude/worktrees/agent-${id}`
-  // One of the two things it was to meet is still wanted.
+  // It has landed, and one of the two things it was to meet is still wanted.
   expect(mine).toBe(
-    `- Work on "The till" is not merged (agent S1-BUILD, ${inCopy('a7')}). ` +
+    `- Further work on "The till" is not merged (agent S1-BUILD, ${inCopy('a7')}). ` +
       'It stays, and the next `/orchestra:start` in this folder asks what is to become of it.',
   )
   expect(kept).toBe(
