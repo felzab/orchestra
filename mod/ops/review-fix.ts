@@ -22,6 +22,7 @@ import { appliesRule, checklistsOf } from '../io/checklists.ts'
 import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
+import { commitsIn } from '../io/ledger.ts'
 import { readJson, readLines } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
@@ -37,6 +38,8 @@ interface Fix {
   readonly by: { readonly name: string; readonly tree: string; readonly left: string } | null
   /** The commits it is made of: those of the agent's branch, or the coordinator's for that item that still stand, with this one the last. */
   readonly own: readonly string[]
+  /** What the merge of an agent's work brought, the end of its branch first. A finding they closed counts as closed by it. */
+  readonly brought: readonly string[]
 }
 
 /** A reader of a stage who is asked, and what of its findings the fix mends. */
@@ -81,15 +84,17 @@ export async function readFix($: EngineInterface, call: Call): Promise<Outcome> 
   const [shut] = ledger.unreadable
   if (shut !== undefined) return endUnreadable(shut)
   // A landing of the coordinator's own closes what it mends before anybody has read it.
+  const closerOf = (evidence: string): string | null => {
+    const isNamed = (one: string): boolean => commitsIn(evidence).some((named) => one.startsWith(named))
+    return fix.own.find(isNamed) ?? (fix.brought.some(isNamed) ? fix.commit : null)
+  }
   const mended: readonly Mended[] = [
     ...openEntries(ledger.items).map((entry) => ({ entry, closedBy: null })),
-    ...ledger.items.flatMap((line, at) =>
-      line.event === 'close' && fix.own.includes(line.evidence)
-        ? openEntries(ledger.items.slice(0, at))
-            .filter(({ id }) => id === line.id)
-            .map((entry) => ({ entry, closedBy: line.evidence }))
-        : [],
-    ),
+    ...ledger.items.flatMap((line, at) => {
+      const closedBy = line.event === 'close' ? closerOf(line.evidence) : null
+      if (closedBy === null) return []
+      return openEntries(ledger.items.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ entry, closedBy }))
+    }),
   ]
   const found: (Finder & { readonly out: readonly string[] })[] = []
   for (const stage of stages) {
@@ -154,11 +159,16 @@ async function findFix($: EngineInterface, call: Call, { folder, session }: Live
     const lost = log.unreadable.find(({ cause }) => cause !== 'broken')
     if (lost !== undefined) return nameFile(lost)
     const landed = log.items.filter((line) => isOfKind(line, 'landed'))
-    const item = landed.find((line) => line.commit === commit)?.item ?? null
+    const landing = landed.find((line) => line.commit === commit)
+    const item = landing?.item ?? null
     const undos = undosIn(log.items)
     const isPart = (line: Landed): boolean => line.agent === null && line.item === item && isStanding(undos, line.commit)
     const own = item === null ? [] : landed.filter(isPart)
-    return { commit, item, by: null, own: [...own.map((line) => line.commit).filter((one) => one !== commit), commit] }
+    const tip = typeof landing?.agent === 'string' ? await commitAt($, workspace, `${commit}^2`) : null
+    return {
+      ...{ commit, item, by: null, own: [...own.map((line) => line.commit).filter((one) => one !== commit), commit] },
+      brought: tip === null ? [] : [tip, ...(await commitsBetween($, workspace, `${commit}^1`, tip))],
+    }
   }
   // On Windows the file opens under the name in other letters too, so the record's own name counts from here on.
   const { name, item = null, branch = null, tree = null } = record.value
@@ -169,11 +179,11 @@ async function findFix($: EngineInterface, call: Call, { folder, session }: Live
   const from = await git($, workspace, ['merge-base', session.branch === null ? 'HEAD' : `refs/heads/${session.branch}`, commit])
   if (from === 'missing' || from.exitCode !== 0) return texts.nothingNew(name)
   const left = from.stdout.trim()
-  return { commit, item, by: { name, tree, left }, own: await commitsIn($, workspace, left, commit) }
+  return { commit, item, by: { name, tree, left }, own: await commitsBetween($, workspace, left, commit), brought: [] }
 }
 
 /** The commits that `to` holds and `from` does not. */
-async function commitsIn($: EngineInterface, folder: string, from: string, to: string): Promise<readonly string[]> {
+async function commitsBetween($: EngineInterface, folder: string, from: string, to: string): Promise<readonly string[]> {
   return (await ask($, folder, ['rev-list', `${from}..${to}`], 'throws')).split('\n').filter((line) => line !== '')
 }
 
@@ -206,7 +216,10 @@ async function findersOf(
       }
     }
     if (stage.commit !== null) read.push(stage.commit)
-    const span = await spanFor($, call, fix, stage, read)
+    // Whoever read the branch to its end has seen what its merge brought.
+    const [end = ''] = fix.brought
+    const isAllRead = read.includes(end) && own.every(({ closedBy }) => closedBy !== null)
+    const span = isAllRead ? null : await spanFor($, call, fix, stage, read)
     const isAsked = ({ closedBy }: Mended): boolean => closedBy === null || span?.commits.includes(closedBy) === true
     // The ledger holds the closes in their order, and the open ones stand before them.
     const newest = own.at(-1)?.closedBy ?? null
@@ -253,7 +266,7 @@ async function spanFor(
     else if (merged !== 'missing' && merged.exitCode === 0) base = merged.stdout.trim()
     const before = merged === null ? await treeAt($, workspace, one) : base
     if (before === (await treeAt($, workspace, commit))) return null
-    if (base !== by.left) commits = await commitsIn($, workspace, one, commit)
+    if (base !== by.left) commits = await commitsBetween($, workspace, one, commit)
   }
   return { change: { base, commit }, commits }
 }

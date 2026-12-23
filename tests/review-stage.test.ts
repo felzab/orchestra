@@ -248,6 +248,15 @@ test('the finder is asked to read what the fix changed since it last read there,
   expect(fixReadingOf((await shop.review(reading)).text)).toMatchObject({ commit: third, entries: ['L-1'] })
   expect(shop.files.get(diff(3))).toBe('diff --git a/till.txt b/till.txt\n-two\n+TWO\n')
   expect([shop.stages()[0]?.fixes, shop.made.run(tree, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([3, shop.read])
+
+  // It landed unread at its end, and its tree is gone. The merge stands for the commit that closed the finding.
+  shop.git('/shop', 'merge', '--no-ff', '--no-edit', 'worktree-agent-w1')
+  const merge = shop.made.commitOf('HEAD') ?? ''
+  shop.note('landed', { agent: 'S1-FIX', commit: merge, item: 'S1', paths: ['till.txt'], steps: [] })
+  expect(fixReadingOf((await shop.review({ ...reading, fix: merge })).text)).toMatchObject({ commit: merge, entries: ['L-1'] })
+  shop.report('R1', { commit: third }, 4)
+  shop.agent('r1', 'R1', { rounds: 4 })
+  expect((await shop.review({ ...reading, fix: merge })).text).toBe(texts.noFindings('whole'))
 })
 
 test("for a fix of the coordinator's the readers' tree goes on to it, once each of them has reported", async () => {
@@ -272,7 +281,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   const lines = [
     finding('L-1', 'R1', { item: 'S1' }),
     finding('L-2', 'R2'),
-    { id: 'L-1', event: 'close', how: 'fixed', evidence: first } as Partial<LedgerLine>,
+    { id: 'L-1', event: 'close', how: 'fixed', evidence: first.slice(0, 7) } as Partial<LedgerLine>,
   ]
   shop.files.set(`${shopFolder}/ledger/0001.jsonl`, lines.map((one) => `${JSON.stringify({ at: recorded.createdAt, ...one })}\n`).join(''))
 
