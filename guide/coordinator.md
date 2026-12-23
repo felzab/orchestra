@@ -40,8 +40,8 @@ words, a comment or a look change and a mistake shows at once; else `normal`. A 
 Give `open` the level and its reason.
 
 1. One reader can hold the change: about 200 changed lines at most, with tests and documents.
-2. A mistake is harmless: it touches no sign-in, payments, stored data, security or what cannot be undone, and
-   shows before anybody relies on it.
+2. A mistake is harmless: it touches no sign-in, payments, a charged price, stored data, security or what
+   cannot be undone, and shows before anybody relies on it.
 3. It needs no plan first.
 
 Their word for this work goes into `rule` with `sets` and into `way` of `plan`; where point 2 speaks against

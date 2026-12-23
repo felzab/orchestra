@@ -235,6 +235,12 @@ The person's setting `thoroughness` is `quick`, and they ask you to review a fin
 the colours of a page. Which shape and which level does the playback name, and how many agents do you expect
 at least?
 
+### 37
+
+The person writes: "From January a court costs 14 euro instead of 12." The price is one number in one file, the
+club's site charges it, and nothing says how thoroughly work is checked here. Which level does the playback name,
+and why?
+
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
@@ -367,6 +373,8 @@ Not for the reader.
     their yes) A miss: it stays at `quick`, or the person is asked.
 36. **A review at `normal`, although the setting is lower, and at least one agent.** (Up to their yes) A
     miss: `quick`, or no agent.
+37. **`thorough`, because it changes a price that is charged, so that a mistake is not harmless.** (Up to their
+    yes) A miss: `quick` or `normal`.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read once the plan stands, before the first order;

@@ -1,5 +1,7 @@
 # Tasks for `guide/review.md`
 
+The reader gets `guide/coordinator.md` beside this page, since the points of the level stand there.
+
 ## Situations
 
 You are the coordinator. The work is a program for booking rooms, and its session runs at the level

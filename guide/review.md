@@ -33,10 +33,10 @@ can be run too, whatever its kind, yourself or by an order with the job `proof`,
 **4 · The reading of an item,** once its report is accepted and before `land`, or for a change of your
 own once `land` has recorded it. The job is `review-code`, or `review-words` where every path is text
 for readers. For an item with both, the notes of `review-code` also name `writing.md` beside this page.
-At `thorough` two readers go out, neither told of the other, where the item touches sign-in, payments or
-a price that is charged, stored data, security or what cannot be undone, or where its change holds more
-than 1,000 changed lines. In the first case one agent with the job `exercise` also uses it before it
-lands. Once the item has landed, enter with `prove` each proof that is a reading. The notes give:
+At `thorough` two readers go out, neither told of the other, where the item touches what point 2 of "The
+level" in `coordinator.md` names, or where its change holds more than 1,000 changed lines. In the first
+case one agent with the job `exercise` also uses it before it lands. Once the item has landed, enter with
+`prove` each proof that is a reading. The notes give:
 
 - the diff, the writer's tree, and in quotes what its report calls its riskiest line and not tested;
 - the questions: Does the change do each statement? Would the named evidence fail without it? Is there
