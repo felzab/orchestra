@@ -161,11 +161,12 @@ async function build(
     await step(showSteps.keepRound, () => addRound($, call, live, found, numbered('sha256'))),
   )
   if (unkept !== null) return unkept
-  const named = items.flatMap(({ entry }) => (entry === undefined ? [] : [entry]))
-  const left = unanswered.filter((entry) => !named.includes(entry))
-  const unmarked = endUnwritten(await step(showSteps.markAsked, () => markAsked($, call, named, left)))
-  if (unmarked !== null) return unmarked
   const path = `${folder}/${name}`
   const { what, told } = await step(showSteps.publish, () => publishWay($, call, { path, link }))
+  const named = items.flatMap(({ entry }) => (entry === undefined ? [] : [entry]))
+  const put = what === 'wait' ? [] : named
+  const left = [...new Set([...unanswered, ...named])].filter((entry) => !put.includes(entry))
+  const unmarked = endUnwritten(await step(showSteps.markAsked, () => markAsked($, call, put, left)))
+  if (unmarked !== null) return unmarked
   return ran([showTexts.built(page, round, path), showTexts.toDo(what), ...masked, ...told])
 }

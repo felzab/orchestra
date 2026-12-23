@@ -3,12 +3,16 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { toHex } from '../mod/core/time.ts'
+import { dueLine } from '../mod/events/due.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findUnreadable } from '../mod/io/health.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
 import { closeByRuling, readForPerson } from '../mod/io/questions.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { show } from '../mod/ops/show.ts'
+import { dueTexts } from '../mod/text/due.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { showPublishTexts } from '../mod/text/show-publish.ts'
 import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const png = '\x89PNG\r\n\x1a\n'
@@ -186,6 +190,27 @@ test('a session has one page, whose rounds follow each other under one link, and
   const next = second.kept().find((one) => one.page !== page)
   expect(next && [next.link, statesOf(next)]).toEqual([null, [[1, 'waiting']]])
   expect(second.files.get(`${asked}/aaaa.json`)).toBe(JSON.stringify(earlier))
+})
+
+test('a page built while the person is away puts no question, and the same call once they are back puts each', async () => {
+  const folder = shop()
+  const path = `${data}/shop/work.json`
+  const here = folder.files.get(path) ?? ''
+  await folder.ask(pageOf('L-1', 'L-4'))
+  folder.files.set(path, JSON.stringify({ ...recorded, away: { since: at, words: null } }))
+  const page = pageOf('L-1', 'L-2')
+  const { exitCode, text } = await folder.ask(page)
+  expect([exitCode, text.includes(showPublishTexts.away), await folder.put()]).toEqual([0, true, []])
+
+  folder.files.set(path, here)
+  // A conversation that lost the answer of `show` meanwhile hears of them at the end of its first turn.
+  const $ = { ...folder.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const scope = await makeScope($, run)
+  const live = await findLiveSession($, scope)
+  expect(live && (await dueLine($, scope, live))).toContain(dueTexts.unasked(4))
+
+  expect((await folder.ask(page)).text).toContain(`Publish this file with the page tools: ${folder.built().at(-1) ?? ''}`)
+  expect(await folder.put()).toEqual(['L-1', 'L-2'])
 })
 
 test('after a call that was cut off between its writes, the same call again puts right which questions were put', async () => {

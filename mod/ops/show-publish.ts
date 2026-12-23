@@ -7,7 +7,8 @@ import { readSettings } from '../io/config.ts'
 import { showPublishTexts as texts } from '../text/show-publish.ts'
 
 export interface PublishWay {
-  readonly what: 'publish' | 'ask' | 'file'
+  /** `wait` while the person is away: its questions are then not put to them yet. */
+  readonly what: 'publish' | 'ask' | 'file' | 'wait'
   /** The sentences for the coordinator. */
   readonly told: readonly string[]
 }
@@ -18,6 +19,7 @@ export async function publishWay(
   scope: Scope,
   { path, link }: { readonly path: string; readonly link: string | null },
 ): Promise<PublishWay> {
+  if ((await readAway($, scope)) !== null) return { what: 'wait', told: [texts.away] }
   const { inForce, unsure } = await readSettings($, scope)
   // What cannot be read may be a "never", and a publish cannot be taken back.
   if (unsure.includes('publishPages')) return { what: 'file', told: [texts.file(path, texts.unread)] }
@@ -29,6 +31,5 @@ export async function publishWay(
     ...(link === null ? [texts.first(path), texts.handOver, texts.declare] : [texts.later(path, link), texts.newPage]),
     texts.reply,
   ]
-  if ((await readAway($, scope)) !== null) return { what: 'file', told: [texts.away(path), ...told] }
   return { what: value === 'ask' ? 'ask' : 'publish', told }
 }
