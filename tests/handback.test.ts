@@ -6,6 +6,7 @@ import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { handbackParts } from '../mod/ops/handback.ts'
+import { endTexts } from '../mod/text/end.ts'
 import { handbackTexts } from '../mod/text/handback.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -144,7 +145,13 @@ test('each thing of the session stands once under its heading, and last how the 
         requirement('REQ-7', 'It hums.', { notBuilt: 'AM-2', session: 'shop-2' }),
         requirement('REQ-8', 'It folds.', { notBuilt: 'AM-2', session: 'shop-2' }),
       ],
-      items: [item('S1', 'The till', ['REQ-1', 'REQ-7'], 'b2'), item('S2', 'The drawer.', ['REQ-2', 'REQ-8']), item('S3', 'The shelf', [])],
+      items: [
+        item('S1', 'The till', ['REQ-1', 'REQ-7'], 'b2'),
+        item('S2', 'The drawer.', ['REQ-2', 'REQ-8']),
+        item('S3', 'The shelf', []),
+        // What it was to meet went to another item before it was struck.
+        { ...item('S4', 'The rack', []), dropped: 'The shelf does it.' },
+      ],
     },
     log: [
       landing('S1', 'b1', 'src/a.ts'),
@@ -222,10 +229,13 @@ test('each thing of the session stands once under its heading, and last how the 
     for (const [agentId, name, more] of [
       ['a7', 'S1-BUILD', {}],
       ['a8', 'S2-BUILD', { item: 'S2', keptAt: at }],
+      ['a9', 'S4-BUILD', { item: 'S4' }],
+      ['a6', 'S3-BUILD', { item: 'S3', state: 'stopped' }],
     ] satisfies [string, string, Partial<Helper>][]) {
       const tree = `/shop/.claude/worktrees/agent-${agentId}`
       one.made.run('/shop', ['worktree', 'add', '-b', `worktree-agent-${agentId}`, tree])
-      one.files.set(`${tree}/own.ts`, 'new\n')
+      // In the copy of the one that was stopped Git names nothing.
+      if (agentId !== 'a6') one.files.set(`${tree}/own.ts`, 'new\n')
       const written = agentFiles(agentId, name, { state: 'reported', ...more })
       for (const [path, text] of Object.entries(written)) one.files.set(path, text)
     }
@@ -262,21 +272,23 @@ test('each thing of the session stands once under its heading, and last how the 
     '- Blue or red?\n- The work is on the Git branch `shop-1`. ' +
       'If it is not in `main` yet, tell Claude to merge it before the session `shop-2` begins.',
   )
-  const [found, bank, colours, exported, mine, kept, ...others] = under(headings.left).split('\n')
+  const [found, bank, colours, exported, mine, kept, struck, unused, ...others] = under(headings.left).split('\n')
   expect(found).toBe('- The total rounds down. Claude has this.')
   expect(bank).toBe('- The bank opens the account. The bank has this.')
   expect(colours).toBe('- The colours are to be picked. This is for the session `shop-2`.')
   expect(exported).toBe('- It exports. This is for the session `shop-2`.')
   const inCopy = (id: string): string => `changes in no Git commit yet, /shop/.claude/worktrees/agent-${id}`
-  // One of the two things it was to meet is still wanted.
+  // It has landed, and one of the two things it was to meet is still wanted.
   expect(mine).toBe(
-    `- Work on "The till" is not merged (agent S1-BUILD, ${inCopy('a7')}). ` +
+    `- Further work on "The till" is not merged (agent S1-BUILD, ${inCopy('a7')}). ` +
       'It stays, and the next `/orchestra:start` in this folder asks what is to become of it.',
   )
   expect(kept).toBe(
     `- Work on "The drawer", which was left out of the plan, is not merged (agent S2-BUILD, ${inCopy('a8')}). ` +
       'It stays, as you said. Once you no longer need it, tell Claude to remove it.',
   )
+  expect(struck).toStartWith('- Work on "The rack", which was left out of the plan, is not merged (agent S4-BUILD, ')
+  expect(unused).toBe(`- For "The shelf": ${endTexts.stopped('S3-BUILD', '/shop/.claude/worktrees/agent-a6')}`)
   // The one that comes next stands under how it goes on.
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(

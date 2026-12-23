@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
 import { agentsFolder, amendmentsFile, reportPage } from '../core/paths.ts'
-import { asAmendment, asHelper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
+import { asAmendment, asHelper, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Call, EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -300,11 +300,11 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
   return part(headings.left, lines.length === 0 ? [none] : lines)
 }
 
-/** Whether nothing of what the item was to meet is wanted any more. */
-function isLeftOut({ requirements }: PlannedItem, plan: Plan | null): boolean {
+/** Whether the item was given up, or nothing of what it was to meet is wanted any more. */
+function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): boolean {
   const isOut = (id: string): boolean =>
     plan?.requirements?.some((one) => one.id === id && (one.dropped !== undefined || one.notBuilt !== undefined)) === true
-  return requirements.length > 0 && requirements.every(isOut)
+  return dropped !== undefined || (requirements.length > 0 && requirements.every(isOut))
 }
 
 async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
@@ -331,15 +331,19 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
   const carried = (await judge($, facts))
     .filter(({ requirement, state }) => state === 'carried' && isSession(requirement.carried?.holder))
     .map(({ requirement: { statement, carried: to } }) => handbackTexts.held(statement, to?.holder ?? '', true))
-  const trees = unlanded?.map((one) => {
-    const record = agents.items.find(({ value }) => value.name === one.agent)?.value
-    const item = plan?.items?.find(({ id }) => id === record?.item)
-    return [
-      handbackTexts.agent(one, item?.title ?? null, item !== undefined && isLeftOut(item, plan)),
-      handbackTexts.stays(record?.keptAt !== undefined),
+  const recordOf = (agent: string | null): Helper | undefined => agents.items.find(({ value }) => value.name === agent)?.value
+  const itemOf = (agent: string | null): Parameters<typeof handbackTexts.agent>[1] => {
+    const item = plan?.items?.find(({ id }) => id === recordOf(agent)?.item)
+    if (item === undefined) return null
+    return { title: item.title, isLeftOut: isLeftOut(item, plan), hasLanded: item.landed !== undefined }
+  }
+  const trees = unlanded?.map((one) =>
+    [
+      handbackTexts.agent(one, itemOf(one.agent)),
+      handbackTexts.stays(recordOf(one.agent)?.keptAt !== undefined),
       ...(next === null && one.branch !== null ? [handbackTexts.branch(one.branch, one.commit !== null)] : []),
-    ].join(' ')
-  })
+    ].join(' '),
+  )
   // The next one stands under how it goes on, and in a session that only plans each stands under what was done.
   const planned =
     next === null || isPlanning(work, session.name)
@@ -350,7 +354,7 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
   const stays = (facts.stays ?? [])
     .filter(({ agent }) => unlanded?.some((one) => one.agent === agent) !== true)
     // Orchestra's own sentences, where Git's words or a list may stand on lines below, which belong to the same entry.
-    .map(({ text }) => `- ${text.replaceAll('\n', '\n  ')}`)
+    .map(({ agent, text }) => handbackTexts.copy(itemOf(agent), text.replaceAll('\n', '\n  ')))
   const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
   const left = [...entries, ...reports, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
