@@ -71,7 +71,7 @@ export const stopTexts = {
   /** The entries that waited for the person to go on, which the coordinator makes again now. */
   waited: (entries: readonly LedgerEntry[]): string =>
     [
-      'These waited for the stop to be lifted, or for a free place; make each again now:',
+      'These waited for the stop to be lifted, for a free place or for the week to begin anew; make each again now:',
       ...entries.map(({ id, text }) => `- ${id}: ${text}`),
     ].join('\n'),
 
@@ -110,4 +110,5 @@ export const stopSteps = {
   write: 'write the stop into work.json',
   agents: "find orchestra's agents that run",
   ledger: 'read the ledger',
+  week: 'read whether the week holds new agents',
 }
