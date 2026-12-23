@@ -668,7 +668,8 @@ test('the one work that was stopped is gone on with, and the answer says where i
   expect(exitCode).toBe(0)
   expect(folder.asked).toEqual([])
   expect(text).toStartWith("'shop' was last worked on in the conversation 'Booking 2'")
-  expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
+  const goesOn = workTexts.goesOnInSession('shop', 'shop-1', 'thorough')
+  expect(text).toContain(`${goesOn}\n${workTexts.request(`${shop}/request.md`)}`)
   expect(text).toEndWith(looked)
   // Who was there before is said once.
   expect(text.split('last worked on')).toHaveLength(2)
@@ -775,7 +776,7 @@ test('beside a damaged plan begin names the file, and asks for no new one in its
   const given = { ...betweenSessions(), [`${shop}/plan.json`]: '{"format":' }
   const { text, exitCode } = await call(folderOf(given), 'begin', {})
   expect(exitCode).toBe(0)
-  expect(text).toContain(`${workTexts.goesOnBetween('shop', null)}\n\n${looked}`)
+  expect(text).toContain(`${workTexts.goesOnBetween('shop', null)}\n${workTexts.request(`${shop}/request.md`)}\n\n${looked}`)
   expect(text).toContain(`${looked}\n\n${workTexts.unreadables}\n- ${shop}/plan.json: `)
 })
 

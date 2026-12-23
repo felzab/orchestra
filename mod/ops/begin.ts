@@ -1,7 +1,7 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
-import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
+import { byHandFile, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
@@ -285,9 +285,12 @@ async function goOn(
   }
   const unlogged = endUnwritten(logged)
   const said = ran([
-    open === null
-      ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
-      : workTexts.goesOnInSession(name, open.name, open.way),
+    [
+      open === null
+        ? workTexts.goesOnBetween(name, findNext(state, planFile(folder), isFull))
+        : workTexts.goesOnInSession(name, open.name, open.way),
+      workTexts.request(requestFile(folder)),
+    ].join('\n'),
     await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)]),
     others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,

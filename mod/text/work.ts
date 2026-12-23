@@ -78,6 +78,7 @@ export const workTexts = {
       : `These wait: ${quoted(waiting)}. Go on with one by /orchestra:do begin work=<its name>.`),
   goesOnInSession: (work: string, session: string, way: Session['way']): string =>
     `This conversation goes on with the work "${work}", in its session "${session}". Its level of checking is ${way}.`,
+  request: (path: string): string => `The person's request, in their own words, stands in ${path}.`,
   /** `next` is the name of the planned session that comes next, and `null` where the plan cannot be read. */
   goesOnBetween: (work: string, next: string | Unplanned | null): string => {
     const goesOn = `This conversation goes on with the work "${work}".`
