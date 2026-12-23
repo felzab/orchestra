@@ -5,7 +5,7 @@ import { asPolicy, type Policy } from '../core/records.ts'
 import { entryId, timeAt, toHex } from '../core/time.ts'
 import type { Approval, JsonValue, Scope } from '../core/types.ts'
 import { approvalTexts, shownAs } from '../text/command-approval.ts'
-import { readSettings } from './config.ts'
+import { readSettings, type Settings } from './config.ts'
 import { look } from './holder.ts'
 import { askWhole, showLines } from './long-question.ts'
 import { readEntries, writeJson } from './store.ts'
@@ -64,8 +64,7 @@ async function waitFor($: EngineInterface, scope: Scope, other: Scope): Promise<
 /** Shows every command of the project's file that has no answer yet, this one among them, and keeps a yes or a no. */
 async function ask($: EngineInterface, scope: Scope, command: string): Promise<void> {
   const { inForce } = await readSettings($, scope)
-  const named = [inForce['tree.setup'], inForce.gate, inForce['land.steps']].flatMap(({ value }) => commandsIn(value))
-  const answers = await answersTo($, scope, [...named, command])
+  const answers = await answersTo($, scope, [...commandsOf(inForce), command])
   // Another call may have had its answer since this one looked.
   if (answers.get(command) !== 'unasked') return
   const shown = [...answers].filter(([, answer]) => answer === 'unasked').map(([one]) => one)
@@ -87,6 +86,10 @@ async function ask($: EngineInterface, scope: Scope, command: string): Promise<v
   }
   for (const one of shown) await noteAnswer($, scope, one, true)
 }
+
+/** Every command of the project's file, in the order they come to run. */
+export const commandsOf = (inForce: Settings['inForce']): readonly string[] =>
+  [inForce['tree.setup'], inForce.gate, inForce['land.steps']].flatMap(({ value }) => commandsIn(value))
 
 /** The commands in a value of the project's file: a string is one, and a list holds each with its paths. */
 export function commandsIn(value: JsonValue): readonly string[] {

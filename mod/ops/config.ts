@@ -9,11 +9,13 @@ import {
   type SettingsFile,
 } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
+import { commandsOf, withoutYes } from '../io/command-approval.ts'
 import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
 import { configTexts } from '../text/config.ts'
 import { configFileTexts } from '../text/config-file.ts'
+import { configProjectTexts } from '../text/config-project.ts'
 import { faultTexts } from '../text/faults.ts'
 import { storeTexts } from '../text/store.ts'
 import { noteByHand } from '../text/work.ts'
@@ -83,7 +85,10 @@ async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
   const set = (call.input.set ?? {}) as JsonObject
   const names = Object.keys(set).filter(isEntry)
   const before = await readSettings($, call, null, set.usageStopPercent !== undefined)
-  return names.length === 0 ? { kind: 'ran', text: listOf(before) } : change($, call, set, names, before)
+  if (names.length > 0) return change($, call, set, names, before)
+  // By this Claude knows which of them to name to the person before the work begins.
+  const isNew = await withoutYes($, call, [...new Set(commandsOf(before.inForce))])
+  return { kind: 'ran', text: [listOf(before), ...(isNew.length === 0 ? [] : [configProjectTexts.withoutYes(isNew)])].join('\n') }
 }
 
 function listOf({ inForce, refused }: Settings): string {

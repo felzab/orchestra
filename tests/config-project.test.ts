@@ -77,6 +77,9 @@ test('one yes covers each command that is handed over, which stand in one commit
     },
   ]) {
     const desk = shop(before === null ? {} : { [settings]: JSON.stringify(before) })
+    // What the file holds without a yes is named beside the settings, and nothing once it has one.
+    const last = async () => (await desk.call({})).text.split('\n').at(-1)
+    expect((await last()) === texts.withoutYes(['npm run format'])).toBe(before !== null)
     const { text, exitCode } = await desk.call({ project, words: `Yes, go on. ${token}` })
     expect([exitCode, desk.branch(), desk.held()]).toEqual([0, oneCommit, after])
     expect(text).toContain(texts.committed('shop-1'))
@@ -98,7 +101,7 @@ test('one yes covers each command that is handed over, which stand in one commit
       oneCommit,
       allowed.length,
     ])
-    expect(logged(desk)).toEqual(['configured'])
+    expect([logged(desk), (await last())?.startsWith('tree.setup: ')]).toEqual([['configured'], true])
   }
 })
 

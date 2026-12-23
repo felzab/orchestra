@@ -11,6 +11,10 @@ export const configProjectTexts = {
   /** The message of the commit. */
   message: "chore: save the project's commands for orchestra",
 
+  /** Behind the list of the settings. */
+  withoutYes: (commands: readonly string[]): string =>
+    `For this folder no yes is stored for these commands of the project's file: ${named(commands)}. Orchestra asks for it ` +
+    'before the first of them runs.',
   noWords: (commands: readonly string[]): string =>
     `The person has not said yes to this yet: ${named(commands)}. Nothing was saved. Name each command to them as it ` +
     'stands, and once they agree make the same call with their yes in the field "words".',
