@@ -26,6 +26,7 @@ import {
 } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { findBothWorks, findShut, hasEndedHere } from '../io/works.ts'
+import { awayTexts } from '../text/away.ts'
 import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
@@ -240,7 +241,8 @@ async function goOn(
   // This conversation held no work as the person's prompt came, so nothing has ended their being away yet.
   if (call.isTyped) {
     const back = await follow($, call, workSteps.endAway, async () => [(await endAway($, call)) ?? ''])
-    call.notes.unshift(...back.filter((text) => text !== ''))
+    const said = back.filter((text) => text !== '')
+    if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
   }
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))

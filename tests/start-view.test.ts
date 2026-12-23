@@ -7,6 +7,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -299,6 +300,12 @@ test('begin names accept-edits and auto mode in default mode, and in no other', 
     folder.state.set('mode', mode)
     expect((await begin(folder)).text.includes(startViewTexts.defaultMode), String(mode)).toBe(mode === 'default')
   }
+})
+
+test("the line on the person's return is Claude's to pass on where Claude called", async () => {
+  const work = recordOf({ away: { since: at, words: 'good night' }, sessions: [session(inOther)] })
+  const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
+  expect(text).toStartWith(`${awayTexts.tell}\n\nYou count as back.`)
 })
 
 test('begin says that nobody can answer where a script typed the start, and never to a person who is there', async () => {
