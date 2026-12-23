@@ -85,7 +85,7 @@ test('only questions the dialog cannot put get a page', async () => {
     ['nine in words', several(9), true],
     ['a before and an after', page({ ...approval, exhibits: beforeAndAfter }), true],
     ['a drafted text to edit', page({ ...approval, exhibits: [{ text: 'Hi' }] }), true],
-    ['a picture on an option', page({ ...choice, options: options(2).map((one) => ({ ...one, exhibits: [picture('/shop/c.webp')] })) }), true],
+    ['a picture on an option', page({ ...choice, options: options(2).map((one, index) => (index === 0 ? one : { ...one, exhibits: [picture('/shop/c.webp')] })) }), true],
     ['five options', page({ ...choice, options: options(5) }), true],
   ] as const) {
     const folder = shop()
@@ -115,8 +115,10 @@ test('a conversation without a session gets no page', async () => {
   for (const given of [worked(me, { end: at }), {}]) {
     const folder = shop(given)
     const before = new Map(folder.files)
-    const { exitCode, text } = await folder.ask(several(9))
-    expect([exitCode, text.includes('No session of a work is open')]).toEqual([1, true])
+    for (const input of [several(9), { page: 'k3f9', link: 'https://claude.ai/x' }]) {
+      const { exitCode, text } = await folder.ask(input)
+      expect([exitCode, text.includes('No session of a work is open in this conversation, so nothing was built or kept')]).toEqual([1, true])
+    }
     expect(folder.files).toEqual(before)
   }
 })
@@ -133,7 +135,9 @@ const whole: JsonObject = {
       recommended: 'C',
       reason: 'It is the shortest.',
       entry: 'L-1',
-      options: options(3).map((one) => ({ ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] })),
+      options: options(3).map((one, index) =>
+        index > 0 ? one : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+      ),
     },
     { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Hi', where: 'The inbox' }] },
   ],
@@ -142,7 +146,7 @@ const whole: JsonObject = {
 test('each fault of one kind is named with its place in one answer, and nothing is written', async () => {
   const folder = shop()
   expect((await folder.ask(whole)).exitCode).toBe(0)
-  // Taken, though nothing keeps a link yet.
+  // Well formed, though this session has no page of that name.
   expect((await folder.ask({ page: 'k3f9', link: 'https://claude.ai/x' })).exitCode).not.toBe(2)
 
   expect(faultsIn(folder)).toEqual([])

@@ -1,0 +1,87 @@
+// What the coordinator or the person reads where `prove` is called.
+import type { PlannedRequirement } from '../core/records.ts'
+import type { RequirementState } from '../core/requirement-table.ts'
+import { planTexts } from './plan.ts'
+import { secretStrings } from './secrets.ts'
+import { noteByHand } from './work.ts'
+
+type Kind = NonNullable<PlannedRequirement['kind']>
+const listed = (names: readonly string[]): string => names.join(', ')
+/** A text of the caller's, so that a line break in it cannot word a line of orchestra's own. */
+const quoted = (words: string): string => JSON.stringify(words)
+const short = (commit: string): string => commit.slice(0, 12)
+
+/** What each field is, as the tool shows it and a misfit names it. */
+export const proveFields = {
+  entries: 'The proofs. Where one is refused none is taken.',
+  requirements: 'The ids of the requirements that this proof covers.',
+  requirement: 'an id such as REQ-7',
+  kind: 'What sort of proof it is. It proves a requirement only where the plan names the same kind for it.',
+  what:
+    'For a test, a command, a driven run or an evaluation: the command. For a reading: the name of the agent whose report ' +
+    'it is, such as S1-READ. For a look of the person: the ruling, such as "ruling 3".',
+  exitCode: 'The exit code of the command. A driven run gives this or "result".',
+  result: 'What was read or seen, on one line. A reading and a look need it.',
+  commit:
+    'The commit it ran on, by its digits, such as 4d5e6f7. It is needed where the session has a Git branch, and is not ' +
+    'kept for a reading, for a look and where nothing has to be merged.',
+}
+
+export const proveTexts = {
+  // What the schema cannot say. Each is a clause without a full stop.
+  lacks: (field: string, kind: Kind): string => `"${field}" is missing: a proof of the kind ${kind} needs it`,
+
+  // Why a call is refused
+  refused: (faults: readonly string[]): string => `No proof was taken, since one in this call is refused:\n${faults.map((fault) => `- ${fault}`).join('\n')}`,
+  /** `place` is the entry of the call. */
+  inEntry: (place: number, fault: string): string => `"entries[${String(place)}]": ${fault}`,
+  noRequirement: (id: string): string => `The plan holds no requirement ${id}.`,
+  isOver: (id: string, state: RequirementState): string => `${id} is ${state} in the plan, so nothing is to be proven.`,
+  onNoItem: (id: string): string => `${id} is on no item. Place it on one with \`plan\` first.`,
+  failedRun: (kind: Kind, exitCode: number): string =>
+    kind === 'driven'
+      ? `A driven run with the exit code ${String(exitCode)} is not taken. Where the flow was used wrongly and refused as it ` +
+        'should, give what it answered in "result" and leave "exitCode" out. Otherwise mend the cause and prove it again.'
+      : `The exit code ${String(exitCode)} shows that it does not hold. Mend the cause, and give the proof that ends with 0.`,
+  notLanded: (id: string, item: string): string =>
+    `The work on ${item}, which ${id} is on, is not merged yet. Merge it with \`land\`, and prove ${id} on that commit or a later one.`,
+  noCommit: (branch: string): string =>
+    `"commit" is missing: name the commit of the Git branch "${branch}" on which it ran.`,
+  unknownCommit: (commit: string): string => `Git knows no commit ${commit} here, or several that begin so.`,
+  /** `landed` is what was merged for the item in this session, and `null` where an earlier one merged it. */
+  notOnBranch: (commit: string, branch: string, landed: { readonly item: string; readonly as: string } | null): string =>
+    `The commit ${short(commit)} is not on the Git branch "${branch}", on which this session works` +
+    (landed === null ? '. ' : ` and on which ${landed.item} was merged as ${short(landed.as)}. `) +
+    'Run the proof on a commit of that branch.',
+  beforeLanding: (commit: string, item: string, landing: string): string =>
+    `The commit ${short(commit)} does not hold ${short(landing)}, with which ${item} was merged. Run the proof on that ` +
+    'commit or a later one of the branch.',
+  noReport: (name: string): string => `No agent ${quoted(name)} has filed a report in this work.`,
+  noRuling: (what: string): string =>
+    `${quoted(what)} names no decision of the person that stands. A look is proven by one, such as "ruling 3".`,
+  noSession: 'No session of a work is open in this conversation, so nothing was proven.',
+  noPlan: 'The work has no plan yet. Write its requirements and items with `plan` first.',
+
+  // What it answers
+  proven: (ids: readonly string[]): string => `Proven: ${listed(ids)}.`,
+  /** `asked` is the kind the plan names. */
+  beside: (id: string, given: Kind, asked: Kind): string =>
+    `The proof of the kind ${given} stands beside ${id} and does not prove it alone: the plan asks for one of the kind ${asked}.`,
+  maskedIn: planTexts.maskedIn,
+}
+
+/** The names of the steps, as the answer gives them where one breaks. */
+export const proveSteps = {
+  maskTexts: 'take secrets out of the proofs',
+  judge: 'compare the proofs with what was merged, reported and decided',
+  writePlan: 'write the proofs into the plan',
+}
+
+export const proveByHand: readonly string[] = [
+  `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
+  'Run each proof on the newest commit of the branch of the session, once the work on its item is merged there.',
+  'Count a reading only where the report stands in reports/, and a look only where the decision stands in rulings.jsonl.',
+  'For each requirement write its id, the kind of the proof, the command or the place, the exit code or what was read, and ' +
+    'the commit.',
+  noteByHand,
+]

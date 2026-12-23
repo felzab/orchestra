@@ -112,8 +112,8 @@ export const workTexts = {
     '/orchestra:start.',
   next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,
   preconditions:
-    '  Before it begins each of these has to hold, and none was checked. Run each command through the shell tool: it ' +
-    'holds where the command ends with exit code 0.',
+    '  Before it begins each of these has to hold. Run each command through the shell tool: it holds where the command ' +
+    'ends with exit code 0. What was found of each requirement stands below.',
   /** The plan's words stand quoted, so that a line break in them cannot word a line of orchestra's own. */
   precondition: ({ text, command, requirement }: Precondition): string =>
     [

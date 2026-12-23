@@ -12,6 +12,7 @@ import {
   matchQuestion,
   type PersonQuestion,
   readForPerson,
+  readQuestions,
 } from '../io/questions.ts'
 import { recordRulings } from '../io/rulings.ts'
 import { readJson } from '../io/store.ts'
@@ -89,13 +90,10 @@ interface Dialog {
 }
 
 /**
- * The fields of the ask tool that are read, as Claude Code checks and gives them:
+ * The fields of the ask tool's result that are read, as Claude Code gives them:
  * https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion". What each answer looks like is recorded in
  * checks/payloads/.
  */
-interface Asked {
-  readonly questions: readonly { readonly question: string; readonly options: readonly { readonly label: string }[] }[]
-}
 interface Answered {
   readonly answers?: Readonly<Record<string, string>>
   readonly annotations?: Readonly<Record<string, { readonly notes?: string; readonly unanswered?: string }>>
@@ -124,18 +122,16 @@ function readDialog(e: ToolCallInput, { deny, isError, result }: ToolCallResult)
   const { answers = {}, annotations = {}, response, afkTimeoutMs } = isError === true ? {} : (result as Answered)
   const answered: DialogAnswer[] = []
   const open: PersonQuestion[] = []
-  for (const { question, options } of (e as unknown as Asked).questions) {
-    const labels = options.map(({ label }) => label)
-    const recommended = labels.find((label) => /\(recommended\)/i.test(label)) ?? null
+  for (const { meanings, ...asked } of readQuestions(e) ?? []) {
+    const { question } = asked
     const { notes = null, unanswered } = annotations[question] ?? {}
-    const asked = { question, options: labels, recommended }
     const answer = afkTimeoutMs === undefined && unanswered === undefined ? (answers[question] ?? '') : ''
     // The person wrote nothing where all is blank.
     if (answer.trim() === '' || answer === skipped) {
       const words = [notes, response].filter((one) => typeof one === 'string')
-      open.push({ ...asked, note: words.length === 0 ? null : words.join('\n') })
+      open.push({ ...asked, meanings, note: words.length === 0 ? null : words.join('\n') })
     }
-    else answered.push({ ...asked, answer, note: notes })
+    else answered.push({ ...asked, options: [...asked.options], answer, note: notes })
   }
   return { wasDrawn: isError !== true || !refusedUnseen.test(String(result)), answered, open }
 }

@@ -1,0 +1,122 @@
+// What the person and Claude read while the person is away: as they leave, where something is held for them, on their
+// phone, and as they are back.
+
+const counted = (count: number, one: string, many: string): string =>
+  count === 1 ? `1 ${one}` : `${String(count)} ${many}`
+
+/** On one line, and no longer than a line of a phone can hold twice. */
+const short = (text: string): string => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line
+}
+
+const toAuto = 'Switch to auto mode before you go if the work should go on.'
+const asksForAll = `In this mode agents can change no file and run almost no command until you are back. ${toAuto}`
+
+/** A permission prompt that was refused, with how often it came. */
+export interface RefusedPrompt {
+  readonly tool: string
+  readonly about: string
+  readonly count: number
+}
+
+const refused = (prompts: readonly RefusedPrompt[], more: number): string =>
+  [
+    ...prompts.map(({ tool, about, count }) => `${tool} (${short(about)})${count === 1 ? '' : `, ${String(count)} times`}`),
+    ...(more === 0 ? [] : [`and ${counted(more, 'other', 'others')}`]),
+  ].join('; ')
+
+export const awayTexts = {
+  // The call
+  state: 'on where the person said that they go or stay away. off where they are here after all.',
+  words: 'With on: the words by which the person said so, as they wrote them. "/orchestra:away" where they typed that alone.',
+  /** Clauses in lower case without a full stop. */
+  noWords: '"words" is missing: with "on" it holds the person\'s own words, since nothing else makes them away',
+
+  // The reply to a call with `on`, written for the person but for the two sentences to Claude
+  tell: 'Tell the person this in your reply:',
+  goesOn:
+    "You count as away now. The approved plan goes on: agents keep working, and what they finish goes into this session's Git branch.",
+  goesOnBetween: 'You count as away now. No session is open, so nothing runs until you are back.',
+  goesOnHeld: 'You count as away now. Your weekly stop holds new work back; what runs now is finished.',
+  goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
+  /** Where Claude Code brings no permission prompt to orchestra, as on a Team or Enterprise sign-in. */
+  heldQuestions:
+    "Every question to you is kept until you are back. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
+  held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you.',
+  endsBy: 'Your next message ends this, unless it says that you stay away or good night.',
+  /** By the permission mode, for each in which Claude Code asks about what an agent does all the time. */
+  modes: {
+    default: asksForAll,
+    plan: asksForAll,
+    acceptEdits: `In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
+  } as Readonly<Partial<Record<string, string>>>,
+  phone:
+    'To hear on your phone when nothing goes on without you, connect Remote Control and switch on "Push when Claude decides" in Claude Code\'s /config.',
+  stillHere:
+    'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',
+
+  noWork: 'Orchestra works on nothing in this folder, so there is nothing to hold while you are away.',
+  notAway: 'Nobody counted as away, so nothing changed.',
+
+  // While they are away, for Claude or an agent
+  noDialog: 'The person is away, so this dialog did not open.',
+  /** A question Claude asked with the ask tool. `ids` names the entries. */
+  kept: (ids: readonly string[]): string =>
+    `It is kept as an open question for them in the ledger: ${ids.join(', ')}. Go on with what does not wait for it, and ask once they are back.`,
+  notKept: (questions: readonly string[]): string =>
+    `This could not be written into the ledger, so ask it yourself once they are back: ${questions.map((one) => JSON.stringify(one)).join(', ')}.`,
+  noPrompt: (isListed: boolean): string =>
+    'The person is away and nobody else can allow this call, so it was refused. ' +
+    (isListed ? 'It is listed for them. ' : 'It could not be listed for them, so name it in your report or reply. ') +
+    'Go on with what does not need it, and look for no other way to the same end.',
+
+  // On their phone
+  waits: (work: string, questions: number): string =>
+    questions === 0
+      ? `Nothing runs in "${work}" now, and Claude waits for you.`
+      : `Nothing runs in "${work}" now: ${counted(questions, 'question waits', 'questions wait')} for you.`,
+
+  // As they are back
+  /** `asksLater` where no turn of Claude's follows, so that nobody waits for a dialog. */
+  back: (found: {
+    readonly questions: number
+    readonly asksLater: boolean
+    readonly prompts: readonly RefusedPrompt[]
+    readonly morePrompts: number
+    readonly landed: readonly string[]
+    /** Whether a file that may hold more of it could not be read. */
+    readonly isCut: boolean
+  }): string => {
+    const { questions, asksLater, prompts, morePrompts, landed, isCut } = found
+    return [
+      asksLater
+        ? 'You count as back, so questions and permission prompts wait for you again. If you are still away, type /orchestra:away.'
+        : 'You count as back.',
+      ...(questions === 0
+        ? []
+        : [
+            `${counted(questions, 'question waits', 'questions wait')} for you${asksLater ? '; Claude asks once you write to it' : ''}.`,
+          ]),
+      ...(prompts.length === 0 ? [] : [
+            `These needed your permission and were not run: ${refused(prompts, morePrompts)}. Tell Claude which of them may run.`,
+          ]),
+      ...(landed.length === 0 ? [] : [`Finished meanwhile, now in the session's Git branch: ${landed.join(', ')}.`]),
+      ...(isCut ? ['Part of what waited could not be read; /orchestra:status names the file.'] : []),
+    ].join(' ')
+  },
+  /** The same in front of the person's message, for the model. */
+  forClaude: (back: string): string =>
+    'The person was away until this message, and counts as back now. Where the message shows that they stay away, call ' +
+    '`away` with `state` at `on` and their words before anything else, and tell them that they still count as away and ' +
+    `the rest of this. Otherwise open your reply by telling them this: ${back}`,
+}
+
+/** The steps, as a fault names the one that broke. */
+export const awaySteps = {
+  readWork: 'read the work this conversation holds',
+  maskWords: "take secrets out of the person's words",
+  write: 'write into work.json whether the person is away',
+  endAway: 'count the person as back',
+  keep: "keep the person's question in the ledger",
+}

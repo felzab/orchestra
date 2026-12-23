@@ -416,8 +416,6 @@ interface Undone {
   /** The commit that was taken back, and the one that takes it back. */
   readonly landing: string
   readonly revert: string
-  /** The landing's own commit, also where an undo was taken back, or `null` where the log has lost its line. */
-  readonly landed: string | null
   /** The item whose work it was, or `null` where the plan holds none. */
   readonly item: PlannedItem | null
   /** Whether what was taken back is itself an undo, so that the work stands again. */
@@ -451,6 +449,11 @@ export interface EndFacts {
   readonly endsWork: string | null
   /** Whether the end stands recorded already and this call gives the handback again. */
   readonly isAgain: boolean
+  /**
+   * What the clearing of the agents' trees left, one sentence each, with the agent's name, `null` where only the log knows
+   * of the tree. Only a section is given it.
+   */
+  readonly stays?: readonly { readonly agent: string | null; readonly text: string }[]
 }
 
 /**

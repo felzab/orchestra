@@ -1,7 +1,7 @@
 // What `show` answers.
 export const showTexts = {
   noSession:
-    'No session of a work is open in this conversation, so no page was built. Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.',
+    'No session of a work is open in this conversation, so nothing was built or kept. Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.',
   /** `faults` name each picture and each entry that is wrong, by its place in the input. */
   faulty: (faults: readonly string[]): string =>
     `No page was built:\n${faults.map((fault) => `- ${fault}`).join('\n')}`,
@@ -11,6 +11,11 @@ export const showTexts = {
   namedTwice: (place: string, entry: string): string => `"${place}.entry": an item before it names ${entry} already`,
 
   noPageNeeded: 'These need no page; ask them in the dialog, at most four at a time.',
+
+  /** With `page` and `link`. */
+  otherPage: (page: string): string =>
+    `"${page}" is not the page of this session, so its link was not kept. The answer to show with "items" names the page.`,
+  linkKept: (page: string): string => `The link is kept. Each later round of the page "${page}" comes with it.`,
 
   built: (page: string, round: number, path: string): string =>
     `Round ${String(round)} of the page "${page}" is built: ${path}`,
@@ -22,8 +27,13 @@ export const showTexts = {
 export const showSteps = {
   findSession: 'find the open session',
   readEntries: 'look for the open questions',
+  maskTexts: 'take secrets out of the texts',
   readPictures: 'read the pictures',
+  keepLink: 'keep the link of the page',
+  readAsked: 'read what this session asked before',
   build: 'build the page',
   write: "write the page's file",
+  keepRound: 'keep what the page asks',
+  markAsked: 'note when the open questions were put',
   publish: 'find out what is to be done with the page',
 }

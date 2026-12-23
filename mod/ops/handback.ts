@@ -5,7 +5,7 @@ import { minutesBetween } from '../core/holder.ts'
 import { standingNotes } from '../core/noted.ts'
 import { agentsFolder, amendmentsFile } from '../core/paths.ts'
 import { asAmendment, asHelper, isOfKind, type Plan } from '../core/records.ts'
-import { type RequirementState, stateOf } from '../core/requirement-table.ts'
+import type { RequirementState } from '../core/requirement-table.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, readLines } from '../io/store.ts'
@@ -16,15 +16,16 @@ import { listBranches } from '../io/workspace.ts'
 import { handbackSteps, handbackTexts } from '../text/handback.ts'
 import { unlandedTexts } from '../text/unlanded-section.ts'
 import { agentKinds } from './agents-section.ts'
+import { readTable } from './plan-show.ts'
 import { type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 const { headings, line, part } = handbackTexts
 
 export function handbackParts($: EngineInterface): readonly EndPart[] {
   return [
-    { kind: 'section', name: handbackSteps.outcome, text: (facts) => Promise.resolve(outcomeOf(facts)) },
+    { kind: 'section', name: handbackSteps.outcome, text: (facts) => outcomeOf($, facts) },
     { kind: 'section', name: handbackSteps.done, text: (facts) => describeDone($, facts) },
-    { kind: 'section', name: handbackSteps.checked, text: (facts) => Promise.resolve(checksOf(facts)) },
+    { kind: 'section', name: handbackSteps.checked, text: (facts) => checksOf($, facts) },
     { kind: 'section', name: handbackSteps.yours, text: (facts) => describeYours($, facts) },
     { kind: 'section', name: handbackSteps.left, text: (facts) => describeLeft($, facts) },
     { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts) },
@@ -58,14 +59,15 @@ const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== nul
  * Each requirement with its state. What was passed on to a session of the plan is open again where the person ended the
  * work, since that session never comes.
  */
-function judge(facts: EndFacts): readonly Judged[] {
-  const { plan, work } = facts
+async function judge($: EngineInterface, facts: EndFacts): Promise<readonly Judged[]> {
+  const { folder, plan, work } = facts
+  if (plan === null) return []
   const isLost = ({ carried }: Requirement): boolean =>
-    isStopped(facts) && plan?.sessions.some(({ name }) => name === carried?.holder) === true
-  return (plan?.requirements ?? []).map((requirement) => {
-    const state = stateOf(requirement, plan?.items ?? [], work.sessions)
-    return { requirement, state: state === 'carried' && isLost(requirement) ? 'open' : state }
-  })
+    isStopped(facts) && plan.sessions.some(({ name }) => name === carried?.holder)
+  return (await readTable($, folder, work, plan)).map(({ requirement, state }) => ({
+    requirement,
+    state: state === 'carried' && isLost(requirement) ? 'open' : state,
+  }))
 }
 
 /** Those of one session. A requirement that names none is from a plan that has no sessions, so it is this one's. */
@@ -77,9 +79,9 @@ function count<T>(values: readonly T[]): readonly (readonly [T, number])[] {
   return [...new Set(values)].map((one) => [one, values.filter((value) => value === one).length] as const)
 }
 
-function outcomeOf(facts: EndFacts): string {
+async function outcomeOf($: EngineInterface, facts: EndFacts): Promise<string> {
   const { work, session, plan, next } = facts
-  const all = judge(facts)
+  const all = await judge($, facts)
   const own = ofSession(all, session.name)
   const lines: string[] = []
   if (!isBetween(facts)) {
@@ -151,7 +153,7 @@ async function describeDone($: EngineInterface, facts: EndFacts): Promise<string
     }
   } else if (session.branch === null && changes.length === 0) {
     // Nothing lands where the session has no branch, so what was planned and proven says what was made.
-    const proven = ofSession(judge(facts), session.name).flatMap(({ requirement: { id }, state }) =>
+    const proven = ofSession(await judge($, facts), session.name).flatMap(({ requirement: { id }, state }) =>
       state === 'proven' ? [id] : [],
     )
     const made = items.filter(({ requirements }) => requirements.some((id) => proven.includes(id)))
@@ -166,9 +168,9 @@ async function describeDone($: EngineInterface, facts: EndFacts): Promise<string
   return part(headings.done, [...changes, ...where, '', handbackTexts.files(folder, isPlanSession)])
 }
 
-function checksOf(facts: EndFacts): string {
+async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
   const { session, lines } = facts
-  const all = judge(facts)
+  const all = await judge($, facts)
   const kinds = ofSession(all, session.name).flatMap(({ requirement: { kind, evidence = [] }, state }) => {
     const shown = kind ?? evidence.at(-1)?.kind
     return state === 'proven' && shown !== undefined ? [shown] : []
@@ -183,7 +185,7 @@ function checksOf(facts: EndFacts): string {
     const later = lines.slice(lines.indexOf(gate) + 1)
     // One undo has a line for each commit it took back.
     const count = landingsIn(later).length + new Set(undosIn(later).map(({ revert }) => revert)).size
-    said.push('', handbackTexts.gate(gate.commit, gate.commands) + (count === 0 ? '' : ` ${handbackTexts.sinceGate(count)}`))
+    said.push('', handbackTexts.gate(gate) + (count === 0 ? '' : ` ${handbackTexts.sinceGate(count)}`))
   }
   // A session without a branch builds nothing that the project's checks could look at.
   else if (session.branch !== null) said.push('', handbackTexts.noGate)
@@ -233,7 +235,7 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
     .filter(({ kind, holder }) => holder !== 'person' && kind !== 'claim' && !agentKinds.includes(kind))
     .map(({ text, holder }) => handbackTexts.held(text, holder, isSession(holder)))
   // What the person or somebody outside took over is left for as long as its step in the ledger is open.
-  const carried = judge(facts)
+  const carried = (await judge($, facts))
     .filter(({ requirement, state }) => state === 'carried' && isSession(requirement.carried?.holder))
     .map(({ requirement: { statement, carried: to } }) => handbackTexts.held(statement, to?.holder ?? '', true))
   const trees = unlanded?.map(({ at, ...one }) => {
@@ -246,7 +248,10 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
   })
   // None of them comes where the person ended the work.
   const planned = next === null ? [] : plannedIn(facts).map(({ name, builds }) => handbackTexts.session(name, builds, null))
-  const left = [...entries, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...planned]
+  const stays = (facts.stays ?? [])
+    .filter(({ agent }) => unlanded?.some((one) => one.agent === agent) !== true)
+    .map(({ text }) => line(text))
+  const left = [...entries, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   const lines = [...ledger.unreadable.map(nameFile), ...left]
   return part(headings.left, lines.length === 0 ? [handbackTexts.nothingLeft] : lines)
 }

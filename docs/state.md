@@ -160,6 +160,9 @@ anew from [the example](#workworkjson):
 
 ### The project's folder was moved or renamed
 
+Where no other work waits in the new folder, open it and type `/orchestra:start`: it asks whether this folder is the
+one of an unfinished work whose folder is gone, and your yes changes all that follows. Otherwise, by hand:
+
 Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
 the old path or begins with it, as that of a worktree inside the project does, write the new one in its
 place, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Do the same with `target` in each file
@@ -249,7 +252,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` and an item's `landed` in it, and Claude's `plan` call adds items, each with its requirements |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` and an item's `landed` in it, and Claude's `plan` call adds items, each with its requirements. Its `prove` call adds what shows that a requirement holds |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Orchestra, at each answer you give Claude in a dialog, and where Claude records what you said in the chat. Something in it that looks like a secret is taken out first |
@@ -261,7 +264,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and an agent. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
 | `<work>/reports/<NAME>.<round>.json` | [What an agent reported in one round](#workreportsnameroundjson), as data | Orchestra, at the agent's `report` call. Where the agent ended its round without one, orchestra writes it at that end, with the agent's last text filed as it stands |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, each time it writes that file. A change made by hand to the data is not shown here |
-| `<work>/asked/<page>.json` | [What a page that put decisions to you asked](#workaskedpagejson), each time it was given out | Nothing yet |
+| `<work>/asked/<page>.json` | [What a page that put decisions to you asked](#workaskedpagejson), each time it was given out | Orchestra, at each `show` call that builds a page, and at the one that hands over the page's link |
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
 | `<work>/notes/<session>.md` | The one short note a session leaves for the next, at most 6,000 bytes | Orchestra, from what was noted, at each `/orchestra:do end` of a session behind which another is planned. A change made by hand is written over at the next such call |
@@ -512,12 +515,12 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].dropped` | an object or `null` | That it was given up |
 | `requirements[].dropped.ruling` | a whole number, 1 or more | The number of your answer that says so |
 | `requirements[].notBuilt` | text of the form AM-7, or `null` | The change in `amendments.jsonl` that says it is not built |
-| `requirements[].evidence` | a list or `null` | What showed that it holds |
+| `requirements[].evidence` | a list or `null` | What `prove` was given to show that it holds. Nothing is taken off this list |
 | `requirements[].evidence[].at` | a time | When |
 | `requirements[].evidence[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look` | What sort of proof it was |
 | `requirements[].evidence[].what` | text | The command, or the place that was read |
 | `requirements[].evidence[].result` | text | The exit code, or what was read there |
-| `requirements[].evidence[].commit` | text or `null` | The commit it was shown on |
+| `requirements[].evidence[].commit` | text or `null` | The commit it was shown on, where one was asked for |
 | `requirements[].evidence[].landing` | text or `null` | What `landed` of its item held then. The evidence counts only while it holds the same |
 | `items` | a list or `null` | The pieces of work an agent is sent out for |
 | `items[].id` | text of the form S7 | Its id. Never give one a second time |
@@ -590,7 +593,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `rounds[].round` | a whole number, 1 or more | Which time |
 | `rounds[].at` | a time | When |
 | `rounds[].state` | one of `waiting`, `answered`, `replaced` | Whether it waits for your answers, has them, or a later one took its place |
-| `rounds[].items` | a list | What the page asked, each with its number |
+| `rounds[].items` | a list | What the page asked, each with its number, and each picture by the path of its file and its SHA-256 in `sha256`. The pictures themselves are not kept here, and what looks like a secret is taken out |
 
 ### `<work>/log/<k>.jsonl`
 
@@ -603,7 +606,7 @@ Each precondition has a `command`, a `requirement` or both.
 
 Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
 orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
-Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five behind `ownEdit`:
+Nothing yet writes `briefed`, `dispatched`, `heldBack` and the five behind `ownEdit`:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
@@ -621,7 +624,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
 - `reported`: an agent filed its report.
 - `sentBack`: an agent was sent back to file its report.
 - `ended`: an agent ended without a report, failed or was stopped.
-- `messaged`: a message went to an agent or came from one.
+- `messaged`: a message started an agent again that had ended. `agent` is the agent's name, and `round` the round it
+  began.
 - `stopped`: you stopped the agents, or let them finish.
 - `stopLifted`: you went on after a stop.
 - `treeMade`: an agent got its own copy of the project. `agentId` is Claude Code's id of the agent, `path` the
@@ -630,12 +634,15 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
 - `landed`: an agent's work came into the session's branch. `agent` is the agent's name, or `null` for a change Claude
   made itself, `commit` the new commit,
   `item` the item of the plan, or `null`, `paths` the changed files, and `steps` each step that ran, with its
-  `command` and its `exitCode`.
+  `command` and its `exitCode`. A change Claude made itself has a line for each of its commits, and no steps there,
+  since they run once the line is written.
 - `undone`: a landing was taken back. `landing` is the commit taken back, and `revert` the new one that does it.
+  Several commits of one change that Claude made itself go together, each with a line of its own and the same `revert`.
 - `discarded`: an agent's work was put aside. `agent` is the agent's name, `branches` each branch that was kept,
   with its name as `branch` and its last commit as `tip`, and `reason` says why.
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
-  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`.
+  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`. `notRun`
+  names each command that was due beside them and that you had not allowed to run. Where none ran there is no line.
 - `changedOutside`: files of the project's folder or of the work's own changed while agents worked, and not by
   orchestra. `paths` is each file's whole path, and `agents` the names of the agents that worked then. Where a
   submodule moved to another commit and no file in it is changed beside that, its folder is named. A file that

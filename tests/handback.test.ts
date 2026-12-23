@@ -1,9 +1,8 @@
 // The handback: what the last reply of a session tells the person, from the files as they stand.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, LogLine, Plan, Session, Work } from '../mod/core/records.ts'
+import type { Helper, Plan, Session } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { handbackParts } from '../mod/ops/handback.ts'
@@ -29,12 +28,13 @@ interface State {
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
 function project({ session, plan, log = [], files = {}, surfaces = [], listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
+  const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const engine = inProject(
     makeCaller({
       files: {
         ...worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session }).files,
         [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
-        [`${shop}/log/0001.jsonl`]: jsonLines(log.map((one) => ({ at, session: 'shop-1', conversation: me, ...one }))),
+        ...(log.length === 0 ? {} : { [`${shop}/log/0001.jsonl`]: jsonLines(log.map(filled)) }),
         ...files,
       },
     }),
@@ -53,33 +53,12 @@ function project({ session, plan, log = [], files = {}, surfaces = [], listed }:
   const operations = [end($, handbackParts($), [])]
   return {
     ...engine,
-    end: (caller: Caller = 'coordinator'): Promise<Answer> =>
-      answerCall($, { operations, holds: [] }, callOf('end', caller), { ...run }),
-    /** The handback where the person ends the work here, which nothing but the facts says. */
-    stop: async (): Promise<string> => {
-      const read = (name: string) => JSON.parse(engine.files.get(`${shop}/${name}`) ?? '') as unknown
-      const work = read('work.json') as Work
-      const [own] = work.sessions
-      if (own === undefined) throw new Error('the record holds a session')
-      const call = { ...(await makeScope($, run)), input: {}, agentId: null, origin: null, isTyped: false, notes: [] }
-      const facts = {
-        call: { ...call, caller: 'coordinator' as const },
-        folder: shop,
-        work,
-        session: own,
-        plan: read('plan.json') as Plan,
-        next: null,
-        lines: (engine.files.get(`${shop}/log/0001.jsonl`) ?? '')
-          .split('\n')
-          .filter((line) => line !== '')
-          .map((line) => JSON.parse(line) as LogLine),
-        endsWork: 'Leave it there.',
-        isAgain: false,
-      }
-      const said: (string | null)[] = []
-      for (const one of handbackParts($)) if (one.kind === 'section') said.push(await one.text(facts))
-      return said.filter((one) => one !== null).join('\n\n')
-    },
+    end: (caller: Caller = 'coordinator', input: JsonObject = {}): Promise<Answer> =>
+      answerCall($, { operations, holds: [] }, callOf('end', caller, input), { ...run }),
+    /** The handback where the person ends the work here. */
+    stop: async (): Promise<string> =>
+      (await answerCall($, { operations, holds: [] }, callOf('end', 'coordinator', { endsWork: 'Leave it there.' }), { ...run }))
+        .text,
   }
 }
 
@@ -179,6 +158,7 @@ test('each thing of the session stands once under its heading, and last how the 
           { command: 'pnpm lint', exitCode: 1, seconds: 1, output: 'o' },
           { command: 'pnpm e2e', exitCode: null, seconds: 1, output: 'o' },
         ],
+        notRun: ['pnpm audit'],
       },
       { kind: 'undone', landing: 'c1', revert: 'c2' },
       { kind: 'undone', landing: 'a1', revert: 'a3' },
@@ -218,7 +198,7 @@ test('each thing of the session stands once under its heading, and last how the 
           id: 'AM-2',
           at,
           changes: [
-            { requirement: 'REQ-1', planned: words('It adds'), built: words('It adds up') },
+            { requirement: 'REQ-1', planned: words('It adds'), built: words('It adds up.') },
             { requirement: 'REQ-2', planned: words('It prints'), built: null, dropped: true },
           ],
           reason: 'Nobody prints',
@@ -266,7 +246,7 @@ test('each thing of the session stands once under its heading, and last how the 
   )
   expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n')
   expect(under(headings.checked)).toEndWith(
-    'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish. ' +
+    'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish, `pnpm audit` did not run, since you have not said yes to it. ' +
       '7 changes came after that and were not checked by them.',
   )
   expect(under(headings.yours)).toBe(
@@ -366,7 +346,7 @@ test('where Git does not answer, nothing is said of the branch, and what needs n
     listed: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: planted' }),
     files: agentFiles('a7', 'S1-BUILD', { state: 'reported' }),
   })
-  expect(partsOf(await silent.stop()).get(headings.left)).toBe(
+  expect(partsOf(await silent.stop()).get(headings.left)).toStartWith(
     "- Git could not say whether an agent's work is still unmerged.",
   )
 })
@@ -380,8 +360,25 @@ test('where the person ends the work, each requirement nobody closed is named in
         requirement('REQ-2', 'It prints.'),
         requirement('REQ-3', 'It exports.', { carried: { holder: 'shop-2', ruling: null }, session: 'shop-2' }),
         requirement('REQ-4', 'It counts stock.', { session: 'shop-2' }),
+        // What landed was built to its old words.
+        requirement('REQ-5', 'It rounds up.'),
       ],
-      items: [item('S1', 'The till', ['REQ-1', 'REQ-2'], 'b1')],
+      items: [item('S1', 'The till', ['REQ-1', 'REQ-2', 'REQ-5'], 'b1')],
+    },
+    files: {
+      [`${shop}/amendments.jsonl`]: jsonLines([
+        {
+          ...{ id: 'AM-1', at, reason: 'The tax asks for it', evidence: 'Seen.', decidedBy: 'coordinator', ruling: null },
+          changes: [
+            {
+              requirement: 'REQ-5',
+              planned: { statement: 'It rounds down.', proof: 'A test' },
+              built: { statement: 'It rounds up.', proof: 'A test' },
+            },
+          ],
+          ...{ specificationLines: [], costOfReversal: 'None' },
+        },
+      ]),
     },
   })
   const tree = '/shop/.claude/worktrees/agent-a7'
@@ -392,7 +389,7 @@ test('where the person ends the work, each requirement nobody closed is named in
   for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD', { state: 'reported' }))) one.files.set(path, text)
   const parts = partsOf(await one.stop())
   expect(parts.get(headings.outcome)).toContain(handbackTexts.workStopped('shop'))
-  expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.`)
+  expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.\n- It rounds up.`)
   expect(parts.get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
   expect(parts.get(headings.left)).toContain(handbackTexts.branch('worktree-agent-a7', true))
   expect(parts.get(headings.left)).not.toContain('shop-2')

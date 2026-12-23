@@ -6,6 +6,7 @@ import { countFaults, releaseIn, isOlder } from '../core/health.ts'
 import {
   agentsFolder,
   amendmentsFile,
+  askedFolder,
   issuesFolder,
   ledgerFolder,
   logFolder,
@@ -17,6 +18,7 @@ import {
 } from '../core/paths.ts'
 import {
   asAmendment,
+  asAsked,
   asHelper,
   asIssue,
   asIssueDraft,
@@ -185,6 +187,7 @@ function readWorkFiles($: EngineInterface, folder: string): readonly Promise<Gat
     readEntries($, agentsFolder(folder), asHelper),
     // The page beside each report is no `.json` file, so it stays out.
     readEntries($, reportsFolder(folder), asReport),
+    readEntries($, askedFolder(folder), asAsked),
     readLines($, amendmentsFile(folder), asAmendment),
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, logFolder(folder), asIs),

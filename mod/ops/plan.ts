@@ -364,10 +364,10 @@ function writeIds(
   })
 }
 
-async function readNumbers(
+export async function readNumbers(
   $: EngineInterface,
   folder: string,
-): Promise<{ readonly sentences: Numbers; readonly rulings: Numbers }> {
+): Promise<{ readonly sentences: Numbers & { readonly isMissing: boolean }; readonly rulings: Numbers }> {
   const path = requestFile(folder)
   const [request, { items, unreadable }] = await Promise.all([
     readText($, path),
@@ -384,6 +384,7 @@ async function readNumbers(
           : request.kind === 'missing'
             ? planTexts.noRequest(path)
             : nameFile(request.file),
+      isMissing: request.kind === 'missing',
     },
     rulings: { known: items.map(({ number }) => number), shut: shut === undefined ? null : nameFile(shut) },
   }

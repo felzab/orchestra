@@ -1,0 +1,233 @@
+// Which proof counts for a requirement: on which commit it ran, what it rests on, and what a call leaves in the plan.
+import { expect, test } from 'claude-code/testing'
+import type { Plan, PlannedItem, PlannedRequirement, Session, Work } from '../mod/core/records.ts'
+import { tableOf } from '../mod/core/requirement-table.ts'
+import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { prove } from '../mod/ops/prove.ts'
+import { proveTexts } from '../mod/text/prove.ts'
+import { callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+
+const folder = `${data}/shop`
+const planPath = `${folder}/plan.json`
+
+/**
+ * A project in whose session `shop-1` this conversation works. S1 holds REQ-1 and REQ-2 and has landed, S2 holds REQ-3 and
+ * has not, S3 holds REQ-4 and changes no file, REQ-5 was dropped, and REQ-6 is on no item.
+ */
+function shop(change: Partial<Session> = {}) {
+  const session = { conversations: [{ id: me, title: null, since: recorded.createdAt }], ...change }
+  const engine = inProject(makeCaller({ files: worked(me, cutAt('0a1b2c3', session)).files ?? {} }))
+  const { files, made } = engine
+  const git = (...args: readonly string[]): string => {
+    const { exitCode, stdout } = made.run('/shop', args)
+    expect([args, exitCode]).toEqual([args, 0])
+    return stdout.trim()
+  }
+  let count = 0
+  const commit = (): string => {
+    count += 1
+    files.set(`/shop/${String(count)}.txt`, `${String(count)}\n`)
+    git('add', '-A')
+    git('commit', '-m', 'Work')
+    return git('rev-parse', 'HEAD')
+  }
+  const base = git('rev-parse', 'HEAD')
+  git('switch', '-c', 'shop-1')
+  /** Lands the work of an agent on S1, as `land` does. */
+  const land = (inSession = 'shop-1'): { readonly own: string; readonly landing: string } => {
+    git('switch', '-c', `agent-${String(count)}`)
+    const own = commit()
+    git('switch', 'shop-1')
+    git('merge', '--no-ff', '--no-edit', git('for-each-ref', '--format=%(refname)', '--contains', own))
+    const landing = git('rev-parse', 'HEAD')
+    const about = { at: recorded.createdAt, kind: 'landed', session: inSession, conversation: me }
+    const line = { ...about, agent: 'S1-BUILD', commit: landing, item: 'S1', paths: [], steps: [] }
+    const log = `${folder}/log/0001.jsonl`
+    files.set(log, `${files.get(log) ?? ''}${JSON.stringify(line)}\n`)
+    setLanded(landing)
+    return { own, landing }
+  }
+  const requirement = (number: number, more: Partial<PlannedRequirement> = {}): PlannedRequirement => ({
+    ...{ id: `REQ-${String(number)}`, statement: 'It adds up.', source: 'derived: the till', proof: 'A test' },
+    ...{ kind: 'test', session: 'shop-1', ...more },
+  })
+  const item = (id: string, requirements: readonly string[], paths: readonly string[]): PlannedItem => ({
+    ...{ id, title: 'The till', paths, requirements, premises: [] },
+  })
+  const plan: Plan = {
+    format: 1,
+    sessions: [],
+    requirements: [...[1, 2, 3, 4].map((number) => requirement(number)), requirement(5, { dropped: { ruling: 1 } }), requirement(6)],
+    items: [
+      item('S1', ['REQ-1', 'REQ-2', 'REQ-5'], ['src/till.ts']),
+      item('S2', ['REQ-3'], ['src/tax.ts']),
+      item('S3', ['REQ-4'], []),
+    ],
+  }
+  files.set(planPath, JSON.stringify(plan))
+  const read = (): Plan => JSON.parse(files.get(planPath) ?? '') as Plan
+  const setLanded = (landed: string | undefined): void => {
+    const now = read()
+    const items = now.items?.map((one) => (one.id === 'S1' ? { ...one, landed } : one))
+    files.set(planPath, JSON.stringify({ ...now, items }))
+  }
+  const ruling = (number: number, withdraws: number | null) => ({
+    ...{ number, at: recorded.createdAt, session: 'shop-1', question: null, options: [], recommended: null },
+    ...{ answer: `Answer ${String(number)}`, reach: 'question', source: 'chat', withdraws, sets: null },
+  })
+  files.set(`${folder}/rulings.jsonl`, [ruling(1, null), ruling(2, null), ruling(3, 2)].map((one) => `${JSON.stringify(one)}\n`).join(''))
+  files.set(`${folder}/reports/S1-READ.2.json`, '{}')
+  return {
+    files,
+    git,
+    base,
+    commit,
+    land,
+    setLanded,
+    prove: (...entries: readonly JsonObject[]): Promise<Answer> =>
+      answerCall(engine.$, { operations: [prove(engine.$)], holds: [] }, callOf('prove', 'coordinator', { entries }), run),
+    evidence: (id: string) => read().requirements?.find((one) => one.id === id)?.evidence ?? [],
+    states: () => {
+      const work = JSON.parse(files.get(`${folder}/work.json`) ?? '') as Work
+      const rows = tableOf({ plan: read(), work, amendments: [], rulings: [] })
+      return rows.slice(0, 4).map(({ state }) => state)
+    },
+  }
+}
+
+const tested = (id: string, commit?: string, more: JsonObject = {}): JsonObject => ({
+  ...{ requirements: [id], kind: 'test', what: 'pnpm test', exitCode: 0 },
+  ...(commit === undefined ? {} : { commit }),
+  ...more,
+})
+
+test('a proof counts on a commit of the branch that holds the landing, and on what stands, and else its reason is named', async () => {
+  const { base, land, commit, git, prove, files } = shop()
+  const { own, landing } = land()
+  const later = commit()
+  git('switch', '-c', 'aside', landing)
+  const aside = commit()
+  git('switch', 'shop-1')
+  const read = (what: string): JsonObject => ({
+    ...{ requirements: ['REQ-1'], kind: 'reading', what, result: 'Nothing found', commit: 'dead1' },
+  })
+  const seen = (what: string): JsonObject => ({ requirements: ['REQ-1'], kind: 'look', what, result: 'Fits' })
+  const before = (at: string): string => proveTexts.beforeLanding(at, 'S1', landing)
+  const cases: readonly (readonly [string, JsonObject, string | null])[] = [
+    ['the landing itself', tested('REQ-1', landing), null],
+    ['a later commit, by its first digits', tested('REQ-1', later.slice(0, 8)), null],
+    ["the writer's own commit", tested('REQ-1', own), before(own)],
+    ["the session's base", tested('REQ-1', base), before(base)],
+    [
+      'a commit beside the branch',
+      tested('REQ-1', aside),
+      proveTexts.notOnBranch(aside, 'shop-1', { item: 'S1', as: landing }),
+    ],
+    ['one Git does not know', tested('REQ-1', 'f'.repeat(40)), proveTexts.unknownCommit('f'.repeat(40))],
+    ['none', tested('REQ-1'), proveTexts.noCommit('shop-1')],
+    ['an evaluation counts as one that ran', tested('REQ-1', base, { kind: 'evaluation' }), before(base)],
+    ['a driven run that answers in words', { ...read('/till'), kind: 'driven', commit: later }, null],
+    ['an exit code other than 0', tested('REQ-1', later, { exitCode: 1 }), proveTexts.failedRun('test', 1)],
+    ['an item that has not landed', tested('REQ-3', later), proveTexts.notLanded('REQ-3', 'S2')],
+    ['an item that changes no file', tested('REQ-4'), null],
+    ['on no item', tested('REQ-6', later), proveTexts.onNoItem('REQ-6')],
+    ['dropped', tested('REQ-5', later), proveTexts.isOver('REQ-5', 'dropped')],
+    ['not in the plan', tested('REQ-7', later), proveTexts.noRequirement('REQ-7')],
+    ['a report that stands', read('S1-READ'), null],
+    ['one nobody filed', read('S2-READ'), proveTexts.noReport('S2-READ')],
+    ['a decision that stands', seen('ruling 1'), null],
+    ['one that was taken back', seen('ruling 2'), proveTexts.noRuling('ruling 2')],
+    ['one that is not there', seen('ruling 9'), proveTexts.noRuling('ruling 9')],
+  ]
+  const plan = files.get(planPath) ?? ''
+  for (const [name, entry, fault] of cases) {
+    files.set(planPath, plan)
+    const { text, exitCode } = await prove(entry)
+    expect([name, exitCode, files.get(planPath) === plan]).toEqual([name, fault === null ? 0 : 1, fault !== null])
+    // Nothing ran on a commit that is given with a reading, so it is not kept.
+    if (name === 'a report that stands') expect(files.get(planPath)).not.toContain('dead1')
+    if (fault !== null) expect([name, text]).toEqual([name, expect.stringContaining(proveTexts.refused([proveTexts.inEntry(0, fault)]))])
+  }
+  // The damaged line may be the one that takes the decision back.
+  const rulings = `${folder}/rulings.jsonl`
+  files.set(rulings, `${files.get(rulings) ?? ''}{"number": 4,\n`)
+  expect((await prove(seen('ruling 1'))).text).toContain(rulings)
+})
+
+test('a call is taken whole or not at all, and what it shows holds until the item lands again', async () => {
+  const { land, prove, states, evidence, setLanded } = shop()
+  const { landing: first } = land()
+  const both = { ...tested('REQ-1', first.slice(0, 8)), requirements: ['REQ-1', 'REQ-2'] }
+  const refused = await prove(both, tested('REQ-3', first), tested('REQ-4'))
+  expect(refused).toEqual({
+    exitCode: 1,
+    text: expect.stringContaining(proveTexts.refused([proveTexts.inEntry(1, proveTexts.notLanded('REQ-3', 'S2'))])),
+  })
+  expect(states()).toEqual(['built', 'built', 'open', 'open'])
+
+  expect(await prove(both, tested('REQ-4'))).toEqual({ exitCode: 0, text: proveTexts.proven(['REQ-1', 'REQ-2', 'REQ-4']) })
+  expect(states()).toEqual(['proven', 'proven', 'open', 'proven'])
+  expect(evidence('REQ-1')).toEqual([
+    { at: expect.any(String), kind: 'test', what: 'pnpm test', result: '0', commit: first, landing: first },
+  ])
+  // The same once more changes nothing.
+  await prove(both)
+  expect(evidence('REQ-1')).toHaveLength(1)
+
+  const { landing: second } = land()
+  expect(states()).toEqual(['built', 'built', 'open', 'proven'])
+  await prove(tested('REQ-1', second))
+  expect(states()).toEqual(['proven', 'built', 'open', 'proven'])
+  // As an undo of the second landing leaves the item: what was shown for the first counts again.
+  setLanded(first)
+  expect(states()).toEqual(['proven', 'proven', 'open', 'proven'])
+})
+
+test('a proof of another kind than the plan names stands beside it and proves nothing alone', async () => {
+  const { land, prove, states, evidence } = shop()
+  const { landing } = land()
+  const used = { requirements: ['REQ-1'], kind: 'driven', what: '/till', result: 'It said why not', commit: landing }
+  expect(await prove(used)).toEqual({ exitCode: 0, text: proveTexts.beside('REQ-1', 'driven', 'test') })
+  expect([evidence('REQ-1').length, states()[0]]).toEqual([1, 'built'])
+})
+
+test('without a branch a command and its exit code are enough, and of an earlier session only the branch is asked', async () => {
+  const free = shop({ branch: null, base: null })
+  expect((await free.prove(tested('REQ-3'))).exitCode).toBe(0)
+  expect(free.states()[2]).toBe('proven')
+  // The session whose requirement it is has one, so its item has to land first, whoever proves it.
+  const second = shop({ branch: null, base: null })
+  const file = `${folder}/work.json`
+  const work = JSON.parse(second.files.get(file) ?? '') as Work
+  const [now] = work.sessions
+  const sessions = [{ ...now, branch: 'shop-1', end: recorded.createdAt }, { ...now, number: 2, name: 'shop-2' }]
+  second.files.set(file, JSON.stringify({ ...work, sessions }))
+  expect((await second.prove(tested('REQ-3'))).text).toContain(proveTexts.notLanded('REQ-3', 'S2'))
+
+  // The landing was squashed into the base, so that no branch holds it any more.
+  const { land, git, base, commit, prove, states } = shop()
+  const { landing } = land('shop-0')
+  git('switch', '-c', 'next', base)
+  git('branch', '-D', 'shop-1')
+  git('switch', '-c', 'shop-1')
+  const later = commit()
+  expect([(await prove(tested('REQ-1', later))).exitCode, states()[0]]).toEqual([0, 'proven'])
+  // The branch itself is asked all the same.
+  expect((await prove(tested('REQ-1', landing))).text).toContain(proveTexts.notOnBranch(landing, 'shop-1', null))
+})
+
+test('a proof without what its kind needs is refused by the field', async () => {
+  const { prove } = shop()
+  const cases = [
+    ['test', 'exitCode'],
+    ['evaluation', 'exitCode'],
+    ['driven', 'exitCode'],
+    ['look', 'result'],
+  ] as const
+  for (const [kind, field] of cases) {
+    const { text, exitCode } = await prove({ requirements: ['REQ-1'], kind, what: 'pnpm test' })
+    expect([kind, exitCode]).toEqual([kind, 2])
+    expect(text).toContain(proveTexts.lacks(`entries[0].${field}`, kind))
+  }
+})

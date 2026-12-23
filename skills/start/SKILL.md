@@ -57,8 +57,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 - **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
 - **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
   answers. Where `begin` names works whose folder is gone, ask in the same question whether this folder is
-  one of theirs: the first of them as answers, four answers in all at most, the others by name in the
-  question. A yes is `begin` with that work in `work`.
+  one of theirs: the first of them as answers, each with the date `begin` gives, four answers in all at
+  most, the others by name in the question. A yes is `begin` with that work in `work`.
 - **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
   page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts; say
   the playback all the same. Where a session is open in this very conversation and the words change what
@@ -82,6 +82,9 @@ here.
    Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
    with the other work's name in `work` where the tree is of another work.
 
+The program records each answer by itself. Where `begin` then goes on with a work that waited, it does
+not record one given before that: hand that one to `rule`.
+
 The playback comes after all answers and holds them. Where it waits for a yes, it ends the turn.
 Where work follows it in the same turn, the reply that ends the turn holds it again, since what you
 write before a tool call may not reach the person.
@@ -90,18 +93,19 @@ write before a tool call may not reach the person.
 
 - **First, what earlier works left open in this project,** each entry with its work and its holder, as
   `begin` lists them.
-- **The base branch.** Before new work: how far it is behind the remote's, and that your `open` brings it
-  up after the yes. Where it cannot, or the remote did not answer, say so and ask nothing. Name each
+- **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
+  bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing. Name each
   merged branch that `begin` deleted.
 - **The project's own commands,** where the session gets a branch. For each of `gate`, which checks the
   work, and `tree.setup`, which prepares a fresh copy, that the project's settings leave out, read the
   command from the lockfile, the scripts and the CI workflow, and name it: "To prepare a fresh copy I will
   run `npm ci`, and to check the work `npm test`. Your yes also writes both into the file
   `.claude/orchestra/config.json` in this project, as a Git commit of its own." Name too each command
-  those settings hold that has no yes yet. Where the tests read a file that Git ignores, name
-  `.worktreeinclude`, which lists what a fresh copy brings along. Where you find none, say nothing. Right
-  after `open` hand those the person's yes covered, and no other, to `config` in the field
-  `project`. For a planned session these are the ones the plan's approval named.
+  those settings hold that has no yes yet; `config` without a field names them. Where the tests read a
+  file that Git ignores, name `.worktreeinclude`, which lists what a fresh copy brings along. Where you
+  find none, say nothing. Right after `open` hand those the person's yes covered, and no other, to
+  `config` in the field `project`, with their yes in `words`. For a planned session these are the ones
+  the plan's approval named, handed over as its specification says.
 
 ## 5. A folder that has to be copied, or a no
 

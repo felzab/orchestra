@@ -3,10 +3,10 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { JsonObject } from '../mod/core/types.ts'
+import type { EndFacts, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { waitingSteps } from '../mod/ops/end-waiting.ts'
+import { leaveForProject } from '../mod/ops/end-waiting.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { settleTexts } from '../mod/text/settle.ts'
@@ -49,6 +49,7 @@ const session = { ...recorded.sessions[0], conversations: [{ id: me, title: null
 const shopIn = async (folder: string, entries: readonly object[]): Promise<Record<string, string>> => ({
   [`${data}/held/${await keyOf(folder)}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
   [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, workspace: folder, sessions: [session] }),
+  [`${data}/shop/request.md`]: '',
   [ledger]: entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''),
 })
 
@@ -137,20 +138,20 @@ test('a second end adds what a first one could not write, and nothing is left wh
   const work = { ...recorded, workspace: '/again' }
   const leave = async (next: object | null) => {
     const call = { ...(await makeScope($, run)), notes: [] }
-    const facts = { call, work, next } as unknown as Parameters<ReturnType<typeof waitingSteps>[0]['run']>[0]
-    return waitingSteps($)[0]?.run(facts)
+    return leaveForProject($, { call, work, next } as unknown as EndFacts)
   }
-  expect(await leave({ name: 'shop-2' })).toBeNull()
+  expect(await leave({ name: 'shop-2' })).toEqual({ text: null, isWhole: true })
   expect(listed()).toEqual(['old-L-1.json', 'cut.json'])
 
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 1000)
   const half = await leave(null)
-  expect(half).toContain(endWaitingTexts.left(['shop-L-2']))
-  expect(half).toContain(endWaitingTexts.notLeft(['shop-L-1']))
+  expect(half.isWhole).toBe(false)
+  expect(half.text).toContain(endWaitingTexts.left(['shop-L-2']))
+  expect(half.text).toContain(endWaitingTexts.notLeft(['shop-L-1']))
   const second = files.get(`${list}/shop-L-2.json`)
   expect(second).toBeDefined()
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 0)
-  expect(await leave(null)).toContain('shop-L-1, shop-L-2')
+  expect((await leave(null)).text).toContain('shop-L-1, shop-L-2')
   expect(files.get(`${list}/shop-L-2.json`)).toBe(second)
   expect(files.has(`${list}/shop-L-1.json`)).toBe(true)
 })
