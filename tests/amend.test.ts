@@ -11,6 +11,7 @@ import type { Engine } from './engine.ts'
 
 const shop = `${data}/shop`
 const planPath = `${shop}/plan.json`
+const workPath = `${shop}/work.json`
 const entriesPath = `${shop}/amendments.jsonl`
 const rulingsPath = `${shop}/rulings.jsonl`
 const own = `${shop}/specs/shop-1.md`
@@ -180,10 +181,28 @@ test('a specification that is missing, or whose line is missing or says somethin
     const folder = folderOf({ [own]: text, [next]: null })
     const answer = await callAmend(folder, [{ requirement: 'REQ-1', statement: 'It does it twice.' }])
     expect(answer.exitCode).toBe(0)
-    expect(answer.text).toContain(amendTexts.notFound(own, 'REQ-1'))
+    expect(answer.text).toContain(`${own} holds no line of REQ-1`)
     expect(folder.files.get(own) ?? null).toBe(text)
     expect(entriesIn(folder)[0]?.specificationLines).toEqual([])
   }
+  // While a work is planned no session has it yet, and its line stands in the list of the design.
+  const list = `${shop}/design/requirements.md`
+  const statement = 'It does it twice.'
+  const early = folderOf({
+    [planPath]: JSON.stringify({ ...plan, sessions: [], requirements: [row(1, { session: undefined })] }),
+    ...{ [list]: `${lineOf(1)}\n`, [own]: null, [next]: null },
+  })
+  expect((await callAmend(early, [{ requirement: 'REQ-1', statement }])).text).toContain(amendTexts.lines([list]))
+  expect(early.files.get(list)).toBe(`${lineOf(1, { statement })}\n`)
+  expect(entriesIn(early)[0]?.specificationLines).toEqual([lineOf(1)])
+  // A line there hides none that is missing in the session's own specification, and both lines are one in the entry.
+  const later = folderOf({ [list]: `${lineOf(1)}\n${lineOf(2)}\n`, [own]: `${lineOf(1)}\n` })
+  const left = await callAmend(later, [{ requirement: 'REQ-1', statement }, { requirement: 'REQ-2', dropped: true }], { ruling: 4 })
+  const given = lineOf(2, { statement: 'Given up, by ruling 4: It does 2.', source: 'sentence 1, ruling 4' })
+  expect(left.text).toContain(`${own} holds no line of REQ-2`)
+  expect(left.text).toContain(`\n${given}`)
+  expect(entriesIn(later)[0]?.specificationLines).toEqual([lineOf(1), lineOf(2)])
+
   // A work of one session has none, so nothing is said of it.
   const small = { ...plan, sessions: [], requirements: [row(1)] }
   const folder = folderOf({ [planPath]: JSON.stringify(small), [own]: null, [next]: null })
@@ -227,6 +246,12 @@ test('a call that may not be made, or changes nothing, is refused by name and ch
     expect([told, answer.exitCode]).toEqual([told, 1])
     for (const path of [planPath, own, next, entriesPath]) expect(folder.files.get(path)).toBe(before.get(path))
   }
+  // Between two sessions it would stand in no session's handback.
+  const between = worked(me, { end: recorded.createdAt }).files?.[workPath] ?? null
+  const waiting = folderOf({ [workPath]: between })
+  expect((await callAmend(waiting, one(1))).exitCode).toBe(1)
+  expect(waiting.files.has(entriesPath)).toBe(false)
+
   const { $ } = folderOf()
   const bare = callOf('amend', 'coordinator', { changes: one(1), evidence: why.evidence, costOfReversal: 'A day.' })
   const answer = await answerCall($, { operations: [amend($)], holds: [] }, bare, run)

@@ -5,7 +5,7 @@
 // by the same call: it finds its entry, which is the last one of its requirements, and does what is left. So the entry
 // holds all that the later writes need, each old line of a specification among it.
 import type { EngineInterface } from 'claude-code'
-import { lineBreaks } from '../core/order.ts'
+import { findOpenSession } from '../core/holder.ts'
 import { amendmentsFile, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { lacksReason } from '../core/plan-change.ts'
 import {
@@ -21,7 +21,14 @@ import {
 } from '../core/records.ts'
 import { readRequirementLine } from '../core/requirement-lines.ts'
 import { readSource, standingRulings } from '../core/sources.ts'
-import { amendLine, amendRequirement, changesWords, type GivenChange, holdsWords } from '../core/specification-line.ts'
+import {
+  amendLine,
+  amendRequirement,
+  changesWords,
+  type GivenChange,
+  holdsWords,
+  writeLine,
+} from '../core/specification-line.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
@@ -34,6 +41,7 @@ import { planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { line } from './plan.ts'
 
 /** The fields of a call, which the dispatch has held to the schema. */
 interface Given {
@@ -44,12 +52,7 @@ interface Given {
   readonly ruling?: number
 }
 
-const lineOf = (description: string): Schema => ({
-  type: 'string',
-  minLength: 1,
-  pattern: `^[^${lineBreaks}]+$`,
-  description,
-})
+const lineOf = (description: string): Schema => ({ ...line, description })
 const flagOf = (description: string): Schema => ({ type: 'boolean', description })
 
 export function amend($: EngineInterface): Operation {
@@ -100,7 +103,7 @@ export function amend($: EngineInterface): Operation {
       'Ask the person first where the requirement comes from their request or an answer of theirs, or is to be given up.',
       `Write no key, password or other secret into a file, and put "${secretStrings.removed}" in its place.`,
       "Write one line for the change into byhand.md: the id of each requirement, its old words word for word, its new words or that it is not built or given up, the reason with what shows it, who decided with the ruling's number, and what going back would cost.",
-      "Put the new words into the requirement's line in the specification, below specs/ of the work's folder, where one stands.",
+      "Put the new words into the requirement's line wherever it stands below design/ and specs/ of the work's folder.",
       'The plan still holds the old words, so give the new ones in the notes of each order that holds the requirement, and by SendMessage to each agent that has such an order.',
       noteByHand,
     ],
@@ -117,6 +120,8 @@ async function runAmend($: EngineInterface, call: Call): Promise<Outcome> {
   if (work.kind === 'unreadable') return endUnreadable(work.file)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
+  // An amendment belongs to the session it was made in, whose handback tells the person of it.
+  if (findOpenSession(work.value) === null) return refuse(amendTexts.noSession(name))
   const masked = await step(amendSteps.maskTexts, () => maskValue($, call, call.input, ''))
   // Two calls at once would read the same highest number.
   return inTurn('the numbers of amendments', () => record($, call, folder, masked))
@@ -170,7 +175,9 @@ async function record($: EngineInterface, call: Call, folder: string, masked: Ma
     at: timeAt(await $.clock.now()),
     changes: changes.map((change) => entryOf(change, requirements)),
     ...{ reason, evidence, decidedBy: ruling === null ? 'coordinator' : 'person', ruling },
-    specificationLines: files.flatMap(({ lines }) => lines.filter((line) => isPlanned(line) && nowOf(line) !== line)),
+    specificationLines: [
+      ...new Set(files.flatMap(({ lines }) => lines.filter((line) => isPlanned(line) && nowOf(line) !== line))),
+    ],
     costOfReversal,
   }
 
@@ -324,7 +331,7 @@ function faultsIn(
 
 // The specifications
 
-/** A specification, with each of its lines without its end. */
+/** A file that holds requirements, with each of its lines without its end. */
 interface Specification {
   readonly path: string
   readonly lines: readonly string[]
@@ -332,19 +339,26 @@ interface Specification {
   readonly isLater: boolean
 }
 
-/** Those the plan names and those in specs/, since `plan` can have given a requirement to another session than its line's. */
+/**
+ * Those the plan names and all in design/ and specs/: before the cut a requirement's line stands in the design alone, and
+ * `plan` can have given it to another session than its line's.
+ */
 async function readSpecifications(
   $: EngineInterface,
   folder: string,
   { sessions }: Plan,
 ): Promise<readonly Specification[] | Unreadable> {
-  const listed = await reach($, `${folder}/specs`, $.fs.list(`${folder}/specs`))
-  if (listed.kind === 'unreadable') return listed.file
-  const names = (listed.kind === 'found' ? listed.value : []).map(({ name }) => name).filter((name) => name.endsWith('.md'))
+  const paths: string[] = []
+  for (const inside of ['design', 'specs']) {
+    const listed = await reach($, `${folder}/${inside}`, $.fs.list(`${folder}/${inside}`))
+    if (listed.kind === 'unreadable') return listed.file
+    const names = (listed.kind === 'found' ? listed.value : []).map(({ name }) => name)
+    paths.push(...names.filter((name) => name.endsWith('.md')).map((name) => `${inside}/${name}`))
+  }
   const pathOf = (session: Plan['sessions'][number]): string => session.specification ?? `specs/${session.name}.md`
   const later = new Set(sessions.filter(({ state }) => state === 'planned').map(pathOf))
   const files: Specification[] = []
-  for (const path of new Set([...names.map((name) => `specs/${name}`), ...sessions.map(pathOf)])) {
+  for (const path of new Set([...paths, ...sessions.map(pathOf)])) {
     const found = await readText($, `${folder}/${path}`)
     if (found.kind === 'unreadable') return found.file
     if (found.kind === 'missing') continue
@@ -368,8 +382,10 @@ function findStale(
     }),
   )
   const named = sessions.find(({ name }) => name === one.session)?.specification ?? null
-  if (holding.length === 0) return named === null ? [] : [amendTexts.notFound(`${folder}/${named}`, one.id)]
-  return holding.filter(({ isRight }) => !isRight).map(({ path }) => amendTexts.notFound(path, one.id))
+  const own = `${folder}/${named ?? ''}`
+  const isMissing = named !== null && !holding.some(({ path }) => path === own)
+  const stale = [...holding.filter(({ isRight }) => !isRight).map(({ path }) => path), ...(isMissing ? [own] : [])]
+  return stale.map((path) => amendTexts.notFound(path, one.id, writeLine(one)))
 }
 
 /** What rests on the changed requirements: the ones that need them, and the later specifications that cite them. */

@@ -62,6 +62,12 @@ export function amendLine(line: string, one: PlannedRequirement, ruling: number 
   return writeRequirementLine({ ...read, statement: statementOf(one), kind, proof, source })
 }
 
+/** The line of this requirement where none stands that could be changed. */
+export function writeLine(one: PlannedRequirement): string {
+  const { id, source, kind = null, proof, needs = [] } = one
+  return writeRequirementLine({ id, statement: statementOf(one), source, kind, proof, needs })
+}
+
 function statementOf({ statement, notBuilt, dropped }: PlannedRequirement): string {
   if (dropped !== undefined) return `${lineTexts.dropped(dropped.ruling)}${statement}`
   return notBuilt === undefined ? statement : `${lineTexts.notBuilt(notBuilt)}${statement}`

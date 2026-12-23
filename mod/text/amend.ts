@@ -5,6 +5,9 @@ const listed = (names: readonly string[]): string => names.join(', ')
 /** `field` is a field of the call, as `changes[0]`. Those of a refused call are clauses without a full stop. */
 export const amendTexts = {
   // A call that is refused
+  noSession: (work: string): string =>
+    `No session of the work "${work}" is open, and each tells the person what was amended in it. So nothing was changed. ` +
+    'Open the next session with `open`, then make the same call again.',
   missing: (field: string): string => `"${field}" is missing: an amendment says why, what shows it and what going back costs`,
   notInPlan: (field: string, id: string): string =>
     `"${field}" names ${id}, which the plan does not hold: \`plan\` adds a requirement and gives its id`,
@@ -35,8 +38,9 @@ export const amendTexts = {
     'these words do not allow it, ask the person now.',
   lines: (paths: readonly string[]): string =>
     `The specification was changed in place, and the amendment keeps the old words: ${listed(paths)}.`,
-  notFound: (path: string, id: string): string =>
-    `${path} holds no line of ${id} in the words of the plan, so nothing was changed there. Put the new words there yourself.`,
+  /** `line` is the whole line as the plan has it now. */
+  notFound: (path: string, id: string, line: string): string =>
+    `${path} holds no line of ${id} in the words of the plan, so nothing was changed there. Write it there yourself:\n${line}`,
   /** `needing` are requirements, each with those it needs. */
   needed: (needing: readonly { readonly id: string; readonly needs: readonly string[] }[]): string =>
     'Look whether each of these still holds, since it needs what changed: ' +
