@@ -201,4 +201,13 @@ test('each answer of the person is followed, whichever way the next fix would be
   expect(await holds(away)).toMatchObject({ sentence: texts.unanswered('S1', 'L-2') })
   expect([away.asked.length, (await away.entries()).map(({ id }) => id)]).toEqual([1, ['L-1', 'L-2']])
   await expectLanding(away, 'not answered', 'S1-BUILD', texts.open('S1', ['L-1']))
+  // Their yes holds for what the question named, and for what was found since they are asked anew.
+  await away.find('L-5', 'R1')
+  const line = { number: 1, at: '2026-01-02T04:00:00+00:00', session: 'shop-1', options: [], recommended: null, reach: 'question' }
+  const chat = { source: 'chat', withdraws: null, sets: null, note: null, replaces: null }
+  away.append('rulings.jsonl', { ...line, ...chat, question: away.asked[0] ?? '', answer: texts.accept })
+  away.append('ledger/0001.jsonl', { id: 'L-2', at: line.at, event: 'close', how: 'answered', evidence: 'ruling 1' })
+  await expectLanding(away, 'found since', 'S1-BUILD', texts.open('S1', ['L-5']))
+  expect(await holds(away)).toMatchObject({ trigger: 'rounds' })
+  expect(away.asked.slice(1)).toEqual([[texts.asks('S1', 'The till', 2), texts.still, '- The sum is off (L-5)', texts.means].join('\n')])
 })

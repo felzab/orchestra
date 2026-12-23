@@ -8,6 +8,11 @@ interface About {
   readonly isReview?: boolean
 }
 
+/** How Claude puts the question on another round itself: its first line finds the answer, and a yes covers what it names. */
+const anew =
+  'put the question to them once more with the ask tool, with the same first line, and below it each finding that is open on ' +
+  'the item now, in the words of the ledger'
+
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
 export const coveredTexts = {
@@ -97,16 +102,16 @@ export const coveredTexts = {
   // What the coordinator reads where no further fix begins
   unanswered: (item: string, entry: string | null): string =>
     `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
-    `of it starts. ${entry === null ? '' : `Their question is ${entry}: put it to them once more with the ask tool, in the same words. `}` +
+    `of it starts. ${entry === null ? '' : `It is ${entry}: ${anew}. `}` +
     'Go on with what does not need it.',
   accepted: (item: string, ruling: number): string =>
     `The person lets what is open on ${item} stay (ruling ${String(ruling)}), so no further fix of it starts. Go on with the ` +
-    'item as it stands, and close with `settle`, as moot, what waits in the ledger for that fix. Where a later finding on it ' +
-    'has to be mended, put the question to them once more, in the same words.',
+    'item as it stands, and close with `settle`, as moot, what waits in the ledger for that fix. Where something else on it ' +
+    'has to be mended later, order that as usual, and orchestra asks the person anew.',
   ownWords: (item: string, ruling: number, words: string): string =>
     `Asked whether another round of fixes of ${item} begins, the person answered in their own words (ruling ${String(ruling)}): ` +
-    `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of the two answers: put the ` +
-    'question to them once more with the ask tool, in the same words.',
+    `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of the two answers: ` +
+    `${anew}.`,
   unrecorded: (item: string, why: string): string =>
     `The person was asked about another round of fixes of ${item}, and their answer could not be written down, so no further ` +
     `fix of it starts. ${why}`,

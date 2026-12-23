@@ -69,9 +69,13 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string):
       const { inForce } = await readSettings($, scope)
       if (rounds < Number(inForce.reviewFixRounds.value)) return null
       const answer = answerTo(texts.asks(id, item.title, rounds), await readRulings($, folder))
-      if (answer !== null) return await follow($, scope, stand, id, answer)
-      const open = findingsOn(id, stand)
-      return open.length === 0 ? null : await askPerson($, scope, stand, { item, rounds, open })
+      const isAccepted = answer !== null && isOption(answer.answer, texts.accept)
+      if (answer !== null && !isAccepted) return wordOn(id, answer)
+      // A yes holds for what the person had before them, so they are asked anew for what was found since.
+      const now = isAccepted ? await letStand($, scope, stand) : stand
+      const open = findingsOn(id, now)
+      if (open.length > 0) return await askPerson($, scope, now, { item, rounds, open })
+      return isAccepted ? wordOn(id, answer) : null
     } catch (error) {
       if (error instanceof FileShut) return nameFile(error.file)
       throw error
@@ -94,17 +98,10 @@ const answerTo = (head: string, rulings: readonly Ruling[]): Ruling | null =>
 /** Whether an answer is this option, also where Claude put the question itself and marked one as recommended. */
 const isOption = (answer: string, option: string): boolean => answer.replace(/ \([^)]*\)$/, '').trim() === option
 
-async function follow(
-  $: EngineInterface,
-  scope: Scope,
-  stand: Stand,
-  id: string,
-  { answer, number }: Pick<Ruling, 'answer' | 'number'>,
-): Promise<string | null> {
+/** What an answer means for the next fix. */
+function wordOn(id: string, { answer, number }: Pick<Ruling, 'answer' | 'number'>): string | null {
   if (isOption(answer, texts.another)) return null
-  if (!isOption(answer, texts.accept)) return texts.ownWords(id, number, answer)
-  await letStand($, scope, stand)
-  return texts.accepted(id, number)
+  return isOption(answer, texts.accept) ? texts.accepted(id, number) : texts.ownWords(id, number, answer)
 }
 
 /** What is open on an item once its last round is over. */
@@ -137,31 +134,43 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
     return texts.unrecorded(id, endUnwritten(recorded ?? { kind: 'stopped' })?.text ?? '')
   }
   const [number = 0] = recorded.numbers
-  return follow($, scope, stand, id, { answer: words, number })
+  if (isOption(words, texts.accept)) await noteStanding($, scope, stand, open.map((entry) => ({ entry, number })))
+  return wordOn(id, { answer: words, number })
 }
 
 /**
  * Notes on each finding that the person lets stand by the answer "Accept what is left" that they hold it, with the ruling,
- * whoever put the question to them. What was found or taken up since the answer is not among it. It gives the work as it
- * stands then.
+ * whoever put the question to them: each that the question named, unless it was taken up again since the answer. It gives
+ * the work as it stands then.
  */
 export async function letStand($: EngineInterface, scope: Scope, stand: Stand): Promise<Stand> {
   const mended = (stand.plan.items ?? []).map((item) => ({ item, rounds: countRounds(item.id, stand) }))
   if (mended.every(({ rounds }) => rounds === 0)) return stand
   const rulings = await readRulings($, stand.folder)
-  const change = mended.flatMap(({ item, rounds }) =>
+  const stays = mended.flatMap(({ item, rounds }) =>
     Array.from({ length: rounds }, (_, index) => answerTo(texts.asks(item.id, item.title, index + 1), rulings)).flatMap(
       (ruling) => {
         if (ruling === null || !isOption(ruling.answer, texts.accept)) return []
         const isSince = (at: string): boolean => Date.parse(at) > Date.parse(ruling.at)
         return findingsOn(item.id, stand)
+          .filter(({ text }) => ruling.question?.includes(asOneLine(text)) === true)
           .filter(({ id }) => !stand.ledger.some((line) => line.id === id && isSince(line.at)))
-          .map(({ id }) => ({ id, fields: { holder: 'person', ruling: ruling.number, item: null } }))
+          .map((entry) => ({ entry, number: ruling.number }))
       },
     ),
   )
-  if (change.length === 0) return stand
+  if (stays.length === 0) return stand
+  await noteStanding($, scope, stand, stays)
+  return readStand($, stand.folder)
+}
+
+async function noteStanding(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+  stays: readonly { readonly entry: LedgerEntry; readonly number: number }[],
+): Promise<void> {
+  const change = stays.map(({ entry: { id }, number }) => ({ id, fields: { holder: 'person', ruling: number, item: null } }))
   const written = await enter($, scope, { change }, stand.work.name)
   if (written?.kind !== 'entered') throw new Error('what the person lets stand could not be written down')
-  return readStand($, stand.folder)
 }
