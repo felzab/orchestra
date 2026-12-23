@@ -39,8 +39,9 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   const isChosen = asked.some((name) => settings.inForce[name].source !== 'default')
   const noLimit = week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []
   const list = listOf(settings, asked, week)
+  const used = week.kind === 'read' ? week.percent : null
   // The set-up changes what the person set, and a word for this session or work alone is none of that.
-  const questions = asked.map((name) => ({ name, ...texts.questions[name](settings.byFile.person[name].value) }))
+  const questions = asked.map((name) => ({ name, ...texts.questions[name](settings.byFile.person[name].value, used) }))
   const forTool = questions.map(({ header, question, options }) => ({
     header,
     question,

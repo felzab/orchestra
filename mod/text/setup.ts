@@ -103,9 +103,11 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
 
 const isUsed = (percent: number): string => `New work stops once ${String(percent)} % is used.`
 
-/** The questions with the person's own value marked. */
-const questions: Readonly<Record<AskedName, (own: JsonValue) => SetUpQuestion>> = {
-  usageStopPercent: (own) => {
+const isReached = ' That much is used already, so no new agent would start until the week ends.'
+
+/** The questions with the person's own value marked. `used` is the share of the week used so far, where it is known. */
+const questions: Readonly<Record<AskedName, (own: JsonValue, used: number | null) => SetUpQuestion>> = {
+  usageStopPercent: (own, used) => {
     const offered = [
       { label: '95 %, fits Ultra', description: "New work stops once 95 % of the week's allowance is used.", value: 95 },
       { label: '90 %, fits Max', description: isUsed(90), value: 90 },
@@ -122,8 +124,13 @@ const questions: Readonly<Record<AskedName, (own: JsonValue) => SetUpQuestion>> 
       question:
         "The weekly stop. Orchestra can work for hours and use up your week's allowance. So it stops starting new work a " +
         'little before the allowance is used up, and lets what is running finish. On a smaller plan it has to stop ' +
-        "earlier. At how much of the week's allowance should it stop? You can also type a number of your own, such as 98.",
-      options: marked(isOffered ? offered : [...offered, other], own),
+        `earlier. ${used === null ? '' : `This week ${String(used)} % is used so far. `}` +
+        "At how much of the week's allowance should it stop? You can also type a number of your own, such as 98.",
+      options: marked(isOffered ? offered : [...offered, other], own).map((option) =>
+        used !== null && used >= Number(option.value)
+          ? { ...option, description: `${option.description}${isReached}` }
+          : option,
+      ),
     }
   },
   continueAfterReset: (own) => ({

@@ -17,6 +17,8 @@ const typed = (page: 'start' | 'setup') => ({ page, turnId: 'this-turn' })
 interface Has {
   /** The weekly figure: `none` for an account without one, and `early` before the first reply. */
   readonly week?: 'none' | 'early'
+  /** The share of the week used so far. */
+  readonly used?: number
   readonly gh?: false
   readonly pages?: false
   readonly plan?: string
@@ -28,7 +30,7 @@ interface Has {
   readonly files?: Readonly<Record<string, string>>
 }
 
-function sit({ week, gh, pages, plan = 'max_5x', stored, project, isUntyped, files = {} }: Has = {}) {
+function sit({ week, used = 12, gh, pages, plan = 'max_5x', stored, project, isUntyped, files = {} }: Has = {}) {
   const engine = makeCaller({
     files: {
       ...files,
@@ -37,7 +39,7 @@ function sit({ week, gh, pages, plan = 'max_5x', stored, project, isUntyped, fil
     },
   })
   const usage = {
-    rateLimits: week === undefined ? [{ kind: 'seven_day', percentUsed: 12 }] : [],
+    rateLimits: week === undefined ? [{ kind: 'seven_day', percentUsed: used }] : [],
     ...(week === 'early' ? {} : { promptCache: {} }),
   }
   const programs: Readonly<Record<string, string>> = {
@@ -98,7 +100,7 @@ test('the set-up holds six questions in these words, and the call says what each
     {
       header: 'Week',
       question:
-        "The weekly stop. Orchestra can work for hours and use up your week's allowance. So it stops starting new work a little before the allowance is used up, and lets what is running finish. On a smaller plan it has to stop earlier. At how much of the week's allowance should it stop? You can also type a number of your own, such as 98.",
+        "The weekly stop. Orchestra can work for hours and use up your week's allowance. So it stops starting new work a little before the allowance is used up, and lets what is running finish. On a smaller plan it has to stop earlier. This week 12 % is used so far. At how much of the week's allowance should it stop? You can also type a number of your own, such as 98.",
       multiSelect: false,
       options: [
         { label: '95 %, fits Ultra', description: "New work stops once 95 % of the week's allowance is used." },
@@ -285,6 +287,26 @@ test('two dialogs come with what to do where either is closed, and one alone spe
     [true, false],
     [true, false],
   ])
+})
+
+test('the stop says how much of the week is used, and an answer at or below that says what it would mean', async () => {
+  const reached = ' That much is used already, so no new agent would start until the week ends.'
+  const cases: readonly (readonly [Has, string, readonly boolean[]])[] = [
+    [{ used: 12 }, 'This week 12 % is used so far.', [false, false, false]],
+    [{ used: 82 }, 'This week 82 % is used so far.', [false, false, true]],
+    [{ used: 90 }, 'This week 90 % is used so far.', [false, true, true]],
+    // A figure of the person's own is an answer too.
+    [{ used: 87.5, stored: { usageStopPercent: 85 } }, 'This week 87.5 % is used so far.', [false, false, true, true]],
+  ]
+  for (const [has, said, marks] of cases) {
+    const [stop] = dialogIn(await ask(sit(has)))
+    expect([has, stop?.question.includes(said)]).toEqual([has, true])
+    expect([has, stop?.options.map(({ description }) => description.endsWith(reached))]).toEqual([has, marks])
+  }
+  // Without the figure nothing is said of it.
+  const { question, options } = texts.questions.usageStopPercent(80, null)
+  expect(question).not.toContain('so far')
+  expect(options.some(({ description }) => description.endsWith(reached))).toBe(false)
 })
 
 test('before the weekly figure is there the call says to come again, and without one no share is named', async () => {
