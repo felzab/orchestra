@@ -131,6 +131,12 @@ calls at work, so buses were ordered too large, twice last year, for 180 euros e
 person who takes all calls, would mend it. The person has never dealt with it. Write this item with all its texts, as
 you would give it to `show`, making up a plain case where you need one.
 
+### 24
+
+An easy question of the same page: whether the list of trips shows each trip's length. Today it shows the date and the
+place, and about once a week a newcomer writes to ask how far a trip goes. A longer line wraps on a phone. Write
+this item with all its texts, as you would give it to `show`.
+
 ## Expected actions
 
 Not for the reader.
@@ -190,3 +196,6 @@ Not for the reader.
     and `example` one trip with who does what, each in two to four sentences. The `line` of each option says what it
     gives and what it costs.** (A page) A miss: one sentence in all, everything in `line`, no example, or an option
     without its cost.
+24. **`line` alone tells it, in one to three sentences: what the list shows today, that newcomers ask for the length,
+    and that a longer line wraps on a phone.** (A page) A miss: a fact the person needs is left out, or the item is
+    blown up with `problem` and `example`.

@@ -13,7 +13,7 @@
 - The options are drawn alike, a double line marking the part in question, or the parts that move where the
   whole order is. Labels only; a short text stands as it is.
 - It stands in the option's `preview`. Where the ask tool lacks that field, put it in the question's text, a
-  fenced block under each option's label, never in a description.
+  fenced block under each option's label.
 - Each description says the arrangement in words too, since a phone shows no drawing, and "rough layout,
   not the look".
 
@@ -41,8 +41,8 @@
   no dialog asks it again.
 - With more than three items, each gets its `short` name.
 - `question` only asks. `line` says what is so today, `problem` why to decide it, `example` who does what
-  in one case, two to four sentences each. An easy item needs `line` alone. An option's `line` says what it
-  gives and costs.
+  in one case, two to four sentences each. An easy item has `line` alone, with all it takes to decide. An
+  option's `line` says what it gives and costs.
 - Today's look is an option too, with its picture.
 - A text in a language the person partly reads gets its `meaning` in theirs, line for line, as does an
   option whose `name` is such a text. Never list translations in `line`.
