@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper } from '../mod/core/records.ts'
 import { clearLanded } from '../mod/io/after-landing.ts'
+import { endTexts } from '../mod/text/end.ts'
 import { agentFiles, cutAt, data, landingOf, makeCaller, me, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -76,6 +77,21 @@ test('what may not go stays and is named, the others go, and the landing stands'
     const cleared = (await clear()).join('\n')
     for (const word of says) expect([file, cleared]).toEqual([file, expect.stringContaining(word)])
     expect([file, left()]).toEqual([file, { trees: stay, branches: stay }])
+  }
+})
+
+test('a copy the person said to keep stays, that of the agent that landed too, and is named while something of it is left', async () => {
+  for (const id of ['a5', 'a7'] as const) {
+    const { files, does, clear, left } = shop()
+    const record = JSON.parse(files.get(recordOf(names[id])) ?? '') as Helper
+    files.set(recordOf(names[id]), JSON.stringify({ ...record, keptAt: '2026-01-02T03:04:05+00:00' }))
+    expect([id, await clear()]).toEqual([id, [endTexts.kept(names[id], branchOf(id), treeOf(id))]])
+    expect([id, left()]).toEqual([id, { trees: [id], branches: [id] }])
+    // Somebody removed the copy by hand, and then the branch.
+    does('/shop', 'worktree', 'remove', treeOf(id))
+    expect([id, await clear()]).toEqual([id, [endTexts.kept(names[id], branchOf(id), null)]])
+    does('/shop', 'branch', '-D', branchOf(id))
+    expect([id, await clear()]).toEqual([id, []])
   }
 })
 
