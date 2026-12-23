@@ -135,7 +135,8 @@ const stage: Required<SessionStage> = {
   commit: '0123abc',
   base: '0a1b2c3',
   tree: 'worktree',
-  readers: ['S9-READ'],
+  readers: ['S9-READ', 'S9-READ-2'],
+  further: [{ name: 'S9-READ-2', of: 'S9-READ' }],
   fixes: 1,
   endedAt: at,
 }
@@ -461,7 +462,7 @@ const cases: readonly Case[] = [
       ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits', 'stages'].map(
         (name) => `sessions.0.${name}`,
       ),
-      ...['fixes', 'endedAt'].map((name) => `sessions.0.stages.0.${name}`),
+      ...['further', 'fixes', 'endedAt'].map((name) => `sessions.0.stages.0.${name}`),
       'away',
       'away.told',
     ],
