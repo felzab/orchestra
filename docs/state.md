@@ -635,7 +635,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
 - `discarded`: an agent's work was put aside. `agent` is the agent's name, `branches` each branch that was kept,
   with its name as `branch` and its last commit as `tip`, and `reason` says why.
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
-  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`.
+  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`. `notRun`
+  names each command that was due beside them and that you had not allowed to run. Where none ran there is no line.
 - `changedOutside`: files of the project's folder or of the work's own changed while agents worked, and not by
   orchestra. `paths` is each file's whole path, and `agents` the names of the agents that worked then. Where a
   submodule moved to another commit and no file in it is changed beside that, its folder is named. A file that

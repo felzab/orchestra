@@ -183,7 +183,7 @@ function checksOf(facts: EndFacts): string {
     const later = lines.slice(lines.indexOf(gate) + 1)
     // One undo has a line for each commit it took back.
     const count = landingsIn(later).length + new Set(undosIn(later).map(({ revert }) => revert)).size
-    said.push('', handbackTexts.gate(gate.commit, gate.commands) + (count === 0 ? '' : ` ${handbackTexts.sinceGate(count)}`))
+    said.push('', handbackTexts.gate(gate) + (count === 0 ? '' : ` ${handbackTexts.sinceGate(count)}`))
   }
   // A session without a branch builds nothing that the project's checks could look at.
   else if (session.branch !== null) said.push('', handbackTexts.noGate)
