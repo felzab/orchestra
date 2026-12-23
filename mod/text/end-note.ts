@@ -29,13 +29,15 @@ export const endNoteTexts = {
     reopenedBy: 'What would reopen it',
   } satisfies Readonly<Record<DetailField, string>>,
   detail: (label: string, text: string): string => `  - ${label}: ${text}`,
-  nothing: 'Nothing was noted in this session.',
+  /** True too where something was done unasked, which stands in the handback alone. */
+  nothing: 'Nothing was noted for the next session.',
 
   // Why the session goes on
   tooLong: (session: string, size: number, most: number, longest: readonly Sized[]): string =>
     `The session ${session} goes on, since its note for the next session would take ${bytes(size)} and may take ` +
     `${bytes(most)} at most. The longest: ${longest.map((one) => `entry ${String(one.number)} with ${bytes(one.size)}`).join(', ')}. ` +
-    'Call note with a shorter entry and the number of the old one in "replaces", then end the session again.',
+    'Each of these has to be filed again in fewer words, by note with the old entry\'s number in "replaces"; Claude can ' +
+    'do that. Then end the session again.',
 }
 
 /** The name of the step, as the answer gives it where it breaks. */

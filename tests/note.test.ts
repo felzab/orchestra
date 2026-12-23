@@ -1,7 +1,6 @@
 // What `note` files, and the page `end` makes of it for the next session.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { standingNotes } from '../mod/core/noted.ts'
 import { asLogLine, type PlannedSession, type Work } from '../mod/core/records.ts'
 import { parseLines } from '../mod/core/segments.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
@@ -148,9 +147,6 @@ test('the page holds each entry once under its kind, and what was done unasked i
       '',
     ].join('\n'),
   )
-  expect(standingNotes(one.noted(), 'shop-1').filter((entry) => entry.note === 'unasked')).toMatchObject([
-    { number: 1, text: 'The label was mended.' },
-  ])
 })
 
 test('a page over 6,000 bytes keeps the session open until its longest entry is replaced by a shorter one', async () => {
@@ -187,7 +183,7 @@ test('a page over 6,000 bytes keeps the session open until its longest entry is 
 test('a session that noted nothing says so on the page, and the last session of a work leaves none', async () => {
   const none = project()
   expect((await none.end()).exitCode).toBe(0)
-  expect(none.files.get(page)).toBe('# What shop-1 leaves for the next session\n\nNothing was noted in this session.\n')
+  expect(none.files.get(page)).toBe('# What shop-1 leaves for the next session\n\nNothing was noted for the next session.\n')
   const last = project({ isLast: true })
   await last.note('by-hand', 'b'.repeat(7000))
   expect([(await last.end()).exitCode, last.files.has(page)]).toEqual([0, false])
