@@ -1,5 +1,6 @@
 // When a session will be done, which agents it still takes and what they take of the week, from measured figures alone.
 import type { Job } from './jobs.ts'
+import { hasNothingLeft } from './ready.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Work } from './records.ts'
 import { readSource } from './sources.ts'
 
@@ -69,7 +70,8 @@ function placesOf(stand: Stand): Places | null {
     item.requirements.some((id) => readSource(known.get(id)?.source ?? '')?.derived === 'the review')
   const isOwn = (item: PlannedItem): boolean => {
     const owners = item.requirements.flatMap((id) => known.get(id)?.session ?? [])
-    return item.dropped === undefined && (owners.length === 0 || owners.includes(name))
+    const isEmpty = stand.plan !== null && hasNothingLeft(item, stand.plan, [name])
+    return item.dropped === undefined && !isEmpty && (owners.length === 0 || owners.includes(name))
   }
   const own = items.filter((item) => isOwn(item) && !isReview(item))
   if (own.length === 0) return null

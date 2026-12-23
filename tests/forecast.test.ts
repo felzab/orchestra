@@ -287,6 +287,10 @@ test('the agents to come are those of the level that have not gone out yet', () 
   const read = [agent('S1', 'review-code'), agent('S2', 'review-code')]
   expect(jobsOf(parts, read, 'normal', review)).toEqual(['null review-code'])
   const none = [item('S1', { dropped: 'No.' }), item('S4', { requirements: ['REQ-2'] })]
+  // The person took over all that one item was to build, and its session still has the other.
+  const taken = { ...requirement, id: 'REQ-3', source: 'sentence 1', session: 'shop-2', carried: { holder: 'person', ruling: 1 } }
+  const beside = { items: [item('S1', { requirements: ['REQ-3'] }), item('S2')], requirements: [taken] }
+  expect(jobsOf(beside)).toEqual(['S2 build', 'S2 review-code'])
   expect(jobsOf({ ...two, items: none })).toBeNull()
 })
 
