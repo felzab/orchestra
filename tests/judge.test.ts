@@ -111,11 +111,11 @@ const judgedIn = ({ files }: ReturnType<typeof makeShop>): readonly JsonObject[]
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 
 test('what a report leaves open stands in the ledger, and the answer names it with its route', async () => {
-  const made = makeShop()
+  const made = makeShop({ isCompacted: true, model: 'claude-sonnet-5' })
   const besides = 'The footer has a wrong year.'
   const wrong = 'src/till.ts does not exist'
   const findings = [finding('Rounds twice', 'important'), finding('Slow'), finding('A longer name', 'optional')]
-  made.report({ requirements: [met, inPart], findings, wrongInBrief: [wrong], besides: [besides] })
+  made.report({ requirements: [met, inPart], findings, wrongInBrief: [wrong], besides: [besides], notVerified: ['A phone', 'A Mac'] })
   const { text, exitCode } = await made.judge()
   expect(exitCode).toBe(0)
 
@@ -150,6 +150,8 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     judgeTexts.fixOrTurnDown,
     '- L-4, optional: A longer name (src/cart.ts :: total)',
     judgeTexts.besides(['L-5']),
+    judgeTexts.untried(2, reportPage(shop, name, 1)),
+    judgeTexts.compacted(name),
   ])
   expect(judgedIn(made)).toMatchObject([{ agent: name, round: 1, verdict: 'accepted', reason: null }])
 })
@@ -171,11 +173,13 @@ test('the landing is named only where the report is accepted, calls each id met,
     ['landed', {}, [met],({ made }) => made.run('/shop', ['merge', '--no-ff', '--no-edit', branch]), false],
   ]
   for (const [state, input, requirements, prepare, isNamed] of cases) {
-    const made = makeShop()
+    const made = makeShop({ isCompacted: true, model: 'claude-opus-5-5' })
     made.report({ requirements })
     prepare?.(made)
     const { text, exitCode } = await made.judge(input)
     expect([state, exitCode, text.includes(landing)]).toEqual([state, 0, isNamed])
+    // Any other model reads its rules again.
+    expect(text).not.toContain(judgeTexts.compacted(name))
     expect(judgedIn(made)).toMatchObject([{ verdict: input.verdict ?? 'accepted', reason: input.reason ?? null }])
   }
 })
@@ -200,10 +204,16 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   // The ids alone pass the limit, so everything else is a count.
   const many = makeShop()
   const ids = Array.from({ length: 70 }, (_, index) => `REQ-${String(index + 100)}`)
-  many.report({ requirements: ids.map((id) => ({ ...inPart, id })), findings, wrongInBrief: ['one', 'two'] })
+  many.report({
+    requirements: ids.map((id) => ({ ...inPart, id })),
+    findings,
+    wrongInBrief: ['one', 'two'],
+    notVerified: ['A phone'],
+  })
   const crowded = (await many.judge()).text
   expect(ids.filter((id) => !crowded.includes(`${id} (`))).toEqual([])
   expect(crowded).toContain(judgeTexts.moreWrong(2, reportPage(shop, name, 1)))
+  expect(crowded).toContain(judgeTexts.untried(1, reportPage(shop, name, 1)))
   expect(crowded).toContain(judgeTexts.leftOut({ important: 3, minor: 32, optional: 5 }, ledger))
 })
 
@@ -231,8 +241,14 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   expect(again.text).toContain(judgeTexts.settled(['L-3']))
 
   // The next round meets the id, and names the one finding again and the one that was closed as fixed.
-  report({ requirements: [met, { ...inPart, verdict: 'met' }], findings: [...findings].reverse() }, 2)
+  const second = [finding('Slow'), finding('Rounds twice', 'minor')]
+  report({ requirements: [met, { ...inPart, verdict: 'met' }], findings: second }, 2)
+  // Sent back, the claim that it is met counts for nothing.
+  await judge({ verdict: 'sent-back', reason: 'REQ-2 still fails.' })
+  expect(openIds()).toContain('L-1')
   await judge()
+  // An entry that is kept has the class of the latest report.
+  expect(openEntries(lines()).find(({ id }) => id === 'L-2')).toMatchObject({ class: 'minor' })
   const closed = lines().filter((line): line is LedgerClose => line.event === 'close' && line.id === 'L-1')
   expect(closed).toMatchObject([{ how: 'fixed', evidence: reportPage(shop, name, 2) }])
   expect(openIds()).toEqual(['L-2', 'L-4', 'L-5'])
@@ -246,7 +262,7 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   report({ requirements: [met], findings }, 3)
   expect((await judge()).text).toContain(judgeTexts.settled(['L-2']))
   expect(openIds()).toEqual(['L-4', 'L-5'])
-  expect(judgedIn(made).map(({ round }) => round)).toEqual([1, 2, 3])
+  expect(judgedIn(made).map(({ round }) => round)).toEqual([1, 2, 2, 3])
 
   // What `undo` opened again has another text, and is found by its place in the earlier report.
   write({ id: 'L-5', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'abc1234' })
@@ -258,7 +274,40 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   // A line nobody can read may be the one that says what stands.
   files.set(`${ledger}/0001.jsonl`, `${files.get(`${ledger}/0001.jsonl`) ?? ''}no line\n`)
   const shut = await judge()
-  expect([shut.exitCode, shut.text.includes(`${ledger}/0001.jsonl`), judgedIn(made).length]).toEqual([1, true, 4])
+  expect([shut.exitCode, shut.text.includes(`${ledger}/0001.jsonl`), judgedIn(made).length]).toEqual([1, true, 5])
+})
+
+test('a round that was not judged before the agent went on is taken in with the next, and judged where that has no report', async () => {
+  const besides = 'The footer has a wrong year.'
+  const made = makeShop()
+  const { judge, lines, report } = made
+  const openFrom = () => openEntries(lines()).map(({ id, from }) => [id, from])
+  report({ requirements: [inPart], findings: [finding('Slow'), finding('Rounds twice')], besides: [besides] })
+  report({ requirements: [{ ...inPart, verdict: 'met' }], findings: [finding('Rounds twice')] }, 2)
+  const { text } = await judge()
+  // The later round answers for the requirement, and what both rounds name stands once.
+  expect(openFrom()).toEqual([
+    ['L-1', `${name} 2 F1`],
+    ['L-2', `${name} 1 F1`],
+    ['L-3', `${name} 1 B1`],
+  ])
+  expect(text).toContain(judgeTexts.earlier(['L-2', 'L-3']))
+  // Taken in, the first round opens nothing again that was mended since.
+  made.write({ id: 'L-1', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'abc1234' })
+  report({ requirements: [], findings: [] }, 3)
+  await judge()
+  expect(openFrom().map(([id]) => id)).toEqual(['L-2', 'L-3'])
+
+  // The next round ended by an error. What it may have left half done is no landing.
+  const broken = makeShop()
+  broken.report({ requirements: [met], findings: [finding('Slow')] })
+  broken.report({}, 2)
+  broken.files.delete(reportFile(shop, name, 2))
+  const answer = await broken.judge()
+  expect([answer.exitCode, answer.text.split('\n')[0]]).toEqual([0, judgeTexts.judged(name, 1, true)])
+  expect(answer.text).not.toContain(judgeTexts.landing(name, 'S1'))
+  expect(broken.lines()).toMatchObject([{ id: 'L-1', from: `${name} 1 F1` }])
+  expect((await broken.judge()).text).toContain(judgeTexts.noReport(name, 2))
 })
 
 test('a report filed as text names each id of its order as not answered, and neither an entry nor a landing', async () => {
@@ -278,6 +327,13 @@ test('a report filed as text names each id of its order as not answered, and nei
     exitCode: 0,
   })
   expect([made.lines(), judgedIn(made).length]).toEqual([[], 1])
+
+  // An order nobody can read just now is named, since the ids stand nowhere else.
+  const order = briefFile(shop, name)
+  const read = made.$.fs.read
+  made.$.fs.read = ((path: string) =>
+    path === order ? Promise.reject(new Error('EBUSY: resource busy, open failed: EBUSY')) : read(path)) as typeof read
+  expect((await made.judge()).text).toContain(order)
 })
 
 test('no report is judged of an agent that runs, has filed none or is not of this session, nor sent back without a reason', async () => {
