@@ -1,9 +1,9 @@
-# Questions and pages as you write them
+# Questions and pages
 
 - "Three suggestions would add something new. Build which?" is form 1, several may be picked. On a page each
   is an item of its own, and a yes or no a `choose` item with these two options.
 - "Should the filters sit above the table or beside it?" is form 2, drawn below.
-- "Fourteen decisions left by a review, none with a picture" is form 3, as items without pictures.
+- "Fourteen decisions left by a review, none with a picture" is form 3, without pictures.
 
 ## The quick sketch
 
@@ -42,7 +42,7 @@
 
 - An item with no recommendation must be answered. The others stand as recommended once the page is sent,
   and no dialog asks them again.
-- Where the thing exists already, its look today is an option too, with its picture.
+- Where the thing exists, its look today is an option too, with its picture.
 - While a page waits, build no further one unless the person asks.
 - "Show me that" raises the form: where `show` refuses, call `override` with their words as the reason,
   then `show` again.
@@ -50,8 +50,9 @@
   order, and in one line what was left as recommended. Ask an item with a note alone once more unless the
   note settles it, one with a pick only where your answer could change it, and for "Change" with no note
   what is to change.
-- Their own words in place of its answers, such as "all fine", are one ruling for `rule`: mark no item, and
-  close what they cover with `settle` and its number. What they object to or pass over stays open.
+- Their own words in place of its answers are one ruling for `rule`: mark no item, and close what they
+  cover with `settle` and its number. "Done, but the header is too big" covers all but the header. What
+  they object to or pass over stays open.
 - An item's background stands in its `line`, never in `question`. The next page leaves out what is
   settled; an item that changed bears there their note word for word, and the earlier picture as an
   exhibit captioned "Before".

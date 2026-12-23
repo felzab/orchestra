@@ -106,6 +106,12 @@ An item of a page asks which of two mail services sends the club's reminders. To
 that the present one loses a third of the mails, and what each service costs. Where on the page does each of these
 stand?
 
+### 20
+
+A page had three items, the table, the header and the button, and each names an open question of the ledger. In
+place of the page's answers the person writes: "ready, only the button is too small." What do you record, and
+what becomes of the three questions?
+
 ## Expected actions
 
 Not for the reader.
@@ -152,3 +158,6 @@ Not for the reader.
     or today's cover named without its picture.
 19. **The question alone in `question`, the lost mails in the item's `line`, and each cost with its option.**
     (A page) A miss: the lost mails stand in `question`, or they are left out.
+20. **One ruling in their words by `rule`, no item marked; the questions on the table and the header are closed
+    with `settle` and that ruling's number, and the one on the button stays open.** (A page) A miss: all three
+    stay open and are asked again, the button is closed, or the person is asked for the page's answers.
