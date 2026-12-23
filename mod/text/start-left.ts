@@ -10,7 +10,9 @@ export interface Asked extends Left {
 }
 
 export const startLeftTexts = {
-  waits: 'Still open in this project, left by works that have ended:',
+  waits:
+    'Still open in this project, left by works that have ended. Once one is done or answered, close it with `settle` by ' +
+    'its name:',
 
   /** For the model, before the lines of `asked`. */
   ask:

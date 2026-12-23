@@ -1,6 +1,14 @@
 // Which items of the plan an agent can be sent out for now.
 import { isDeclared } from './declared.ts'
-import type { Helper, Plan, PlannedItem } from './records.ts'
+import {
+  type Helper,
+  isOfKind,
+  type LogLine,
+  type Plan,
+  type PlannedItem,
+  type PlannedRequirement,
+  type Work,
+} from './records.ts'
 
 /**
  * The items that can begin, in the plan's order: each that has neither landed nor was given up, whose every item in
@@ -21,4 +29,55 @@ export function readyItems(plan: Plan, helpers: readonly Helper[], claimed: read
       !taken.has(one.id) &&
       !claimed.some((path) => isDeclared(one, path)),
   )
+}
+
+/** What is known of a work and its agents. */
+export interface Sent {
+  readonly work: Pick<Work, 'kind' | 'sessions'>
+  /** The record of each agent. */
+  readonly helpers: readonly Helper[]
+  readonly log: readonly LogLine[]
+  /** The orders written for them. */
+  readonly orders: readonly { readonly item: string | null }[]
+}
+
+/**
+ * The items no agent is to be sent out for though `readyItems` may give them: each whose writer's report is accepted, since
+ * its work is to be landed or was put in place without a landing, each of which nothing is left to build, and each that an
+ * order names and of which nothing ever lands, as one without paths and any in a review.
+ */
+export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
+  const { kind, sessions } = sent.work
+  const begun = sessions.map(({ name }) => name)
+  const isRead = ({ id, paths }: PlannedItem): boolean =>
+    (paths.length === 0 || kind === 'review') && sent.orders.some(({ item }) => item === id)
+  const isIdle = (item: PlannedItem): boolean =>
+    isAccepted(item.id, sent) || isRead(item) || hasNothingLeft(item, plan, begun)
+  return new Set((plan.items ?? []).filter(isIdle).map(({ id }) => id))
+}
+
+/**
+ * Whether the item holds requirements and each was dropped, is not built or was carried to somebody else. `begun` are the
+ * names of the sessions that have begun, since such a one owes what was carried to it.
+ */
+function hasNothingLeft({ requirements: ids }: PlannedItem, { requirements = [] }: Plan, begun: readonly string[]): boolean {
+  const held = requirements.filter(({ id }) => ids.includes(id))
+  const isElsewhere = ({ dropped, notBuilt, carried }: PlannedRequirement): boolean =>
+    dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))
+  return held.length > 0 && held.every(isElsewhere)
+}
+
+/**
+ * Whether the last judged report of this item's writers is accepted, and its agent neither began another round since nor
+ * had its work landed or given up. After a landing that was undone the item is to be built anew.
+ */
+function isAccepted(item: string, { helpers, log }: Sent): boolean {
+  const writers = helpers.filter((one) => one.item === item && one.type === 'orchestra:writer')
+  const last = log.findLastIndex((line) => isOfKind(line, 'judged') && writers.some(({ name }) => name === line.agent))
+  const judged = log[last]
+  if (judged === undefined || !isOfKind(judged, 'judged') || judged.verdict !== 'accepted') return false
+  const isEnd = (later: LogLine): boolean =>
+    (isOfKind(later, 'landed') || isOfKind(later, 'discarded')) && later.agent === judged.agent
+  const { rounds = 1 } = writers.find(({ name }) => name === judged.agent) ?? {}
+  return rounds <= judged.round && !log.slice(last + 1).some(isEnd)
 }

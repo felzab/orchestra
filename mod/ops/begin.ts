@@ -26,6 +26,7 @@ import {
 } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { findBothWorks, findShut, hasEndedHere } from '../io/works.ts'
+import { awayTexts } from '../text/away.ts'
 import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
@@ -63,7 +64,7 @@ export function begin($: EngineInterface): Operation {
       `Read ${heldByHand}. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.`,
       `Write this conversation into that file: ${mineByHand}. In agents/ set state to stopped for each agent that is recorded as running and runs no more.`,
       'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
-      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on or slot.',
+      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on, slot or, where the week lets new agents start, reset.',
       'Where the person typed /orchestra:start and work.json has the field away, take that field out.',
       "Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.",
       'Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.',
@@ -223,7 +224,12 @@ async function goOn(
   const isFull = hasEndedHere(all.items, call.place.conversation)
   if (known !== undefined && findOpenSession(known) === null && isFull) {
     const { next } = await readState($, call, known)
-    if (next !== null) return { kind: 'failed', text: workTexts.beginsElsewhere(next.name) }
+    if (next !== null) {
+      // The start is used up, as where the folder is taken: one that still counted would take it back unasked from the
+      // conversation that begins the session.
+      await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
+      return { kind: 'failed', text: workTexts.beginsElsewhere(next.name) }
+    }
   }
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
@@ -235,7 +241,8 @@ async function goOn(
   // This conversation held no work as the person's prompt came, so nothing has ended their being away yet.
   if (call.isTyped) {
     const back = await follow($, call, workSteps.endAway, async () => [(await endAway($, call)) ?? ''])
-    call.notes.unshift(...back.filter((text) => text !== ''))
+    const said = back.filter((text) => text !== '')
+    if (said.length > 0) call.notes.unshift(...(call.caller === 'person' ? [] : [awayTexts.tell]), ...said)
   }
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
