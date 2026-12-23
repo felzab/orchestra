@@ -60,9 +60,9 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
   reported. Then give each of those that runs no more, and whose work is still needed, a successor, and
   go on with the next item that is ready.
-- **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or open
-  its next session. For the second, write the plan's entry as `begin` says and call `begin` again, which
-  says whether that session may begin in this conversation.
+- **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or plan
+  a further session. For the second, call `plan` with that one session in `sessions`, as `begin` says, and
+  then `begin` again, which says whether that session may begin in this conversation.
 - **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
 - **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
   answers. Where `begin` names works whose folder is gone, ask in the same question whether this folder is
@@ -70,8 +70,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   most, the others by name in the question. A yes is `begin` with that work in `work`.
 - **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
   page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts; say
-  the playback all the same. Where a session is open in this very conversation and the words change what
-  it makes, hand them to `open` with that work's name instead.
+  the playback all the same, before you call `open`. Where a session is open in this very conversation and
+  the words change what it makes, hand them to `open` with that work's name instead.
 
 ## 3. Ask in this order
 
@@ -81,7 +81,8 @@ here.
 1. What to make, where no request was typed.
 2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`.
 3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
-   questions. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
+   questions. Call it only once the questions above are answered, since the set-up no longer counts as due
+   after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
    the person closes it, leave that call out and say in your next reply which values hold, as `config`
    prints them. The set-up does not come back by itself.
 4. The choices of the work, in one batch of at most four questions.
@@ -104,7 +105,9 @@ write before a tool call may not reach the person.
   `begin` lists them.
 - **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
   bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing. Name each
-  merged branch that `begin` deleted.
+  merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say
+  in the playback that the new work begins without it, and that "merge it first" or "build on it" changes
+  that. For the first merge it as `ending.md` says, for the second give that branch to `open` in `base`.
 - **The project's own commands,** where the session gets a branch. For each of `gate`, which checks the
   work, and `tree.setup`, which prepares a fresh copy, that the project's settings leave out, read the
   command from the lockfile, the scripts and the CI workflow, and name it: "To prepare a fresh copy I will
