@@ -24,7 +24,7 @@ export function unreadCheck($: EngineInterface): LandingCheck {
     if (stand.session.way === 'quick') return null
     if (item === null) return texts.noItem(agent.name)
     const gap = await gapOfBranch($, scope, stand, { item, branch, landCommits: agent.landCommits ?? [] })
-    return gap === null ? null : texts.gap(gap, { by: agent.name })
+    return gap === null ? null : texts.gap(gap, { by: agent.name, isReview: stand.work.kind === 'review' })
   })
 }
 

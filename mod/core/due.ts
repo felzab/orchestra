@@ -314,10 +314,10 @@ function landingOf(
   const state = `${item} ${name} ${String(round)}`
   const isOut = gap !== null && isBeingRead(gap, facts, reports)
   // It was mended already, so its reader says next whether what was found is gone.
-  if (gap?.kind === 'changed') return isOut ? null : unreadStep(gap, name, state)
+  if (gap?.kind === 'changed') return isOut ? null : unreadStep(facts, gap, name, state)
   const ids = holding.filter(({ holder }) => holder !== 'person').map(({ id }) => id)
   if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids) }
-  if (gap !== null) return isOut ? null : unreadStep(gap, name, state)
+  if (gap !== null) return isOut ? null : unreadStep(facts, gap, name, state)
   if (holding.length > 0) return null
   if (reason !== null) return { key: `held ${state} ${reason}`, sentence: dueTexts.heldBack(item, reason) }
   // The program files the last text of an agent that ended without the call.
@@ -332,13 +332,13 @@ function landingOf(
 function findUnreadOwn(facts: DueFacts, reports: ReturnType<typeof findUnjudged>) {
   if (facts.session.stoppedAt !== null) return []
   return (facts.own ?? []).flatMap(({ gap, by }) =>
-    isBeingRead(gap, facts, reports) || reports.some(({ item }) => item === gap.item) ? [] : [unreadStep(gap, by, `${gap.item ?? ''} ${by}`)],
+    isBeingRead(gap, facts, reports) || reports.some(({ item }) => item === gap.item) ? [] : [unreadStep(facts, gap, by, `${gap.item ?? ''} ${by}`)],
   )
 }
 
-const unreadStep = (gap: Gap, by: string, state: string) => ({
+const unreadStep = ({ work }: DueFacts, gap: Gap, by: string, state: string) => ({
   key: `unread ${state} ${gap.kind} ${gap.kind === 'waits' ? gap.names.join(' ') : ''}`,
-  sentence: coveredTexts.gap(gap, { by }),
+  sentence: coveredTexts.gap(gap, { by, isReview: work?.kind === 'review' }),
 })
 
 /**

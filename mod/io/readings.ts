@@ -11,6 +11,7 @@ import {
   type Readings,
   tipsOf,
 } from '../core/covered.ts'
+import { isDeclared } from '../core/declared.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import {
@@ -202,18 +203,33 @@ export async function gapOfBranch(
     const base = (await ask($, workspace, ['merge-base', session, newest])).trim()
     return spanOf($, workspace, { base, commit: newest })
   })
-  const about = stand.readings.filter(({ items, isReread }) => isReread || items.includes(item.id))
   return findGap(
     {
-      ...{ item: item.id, isRepair: isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
-      trees: await treesOf($, scope, about),
+      ...{ item: item.id, parts: partsAround(stand, item), isRepair: isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
+      trees: await treesOf($, scope, readingsOn(stand, item)),
     },
     stand,
   )
 }
 
-/** Whether what an agent does on the item mends something: the item has landed, or no agent was ever sent to build it. */
-export const isRepair = ({ id, landed }: Pick<PlannedItem, 'id' | 'landed'>, { helpers }: Pick<Stand, 'helpers'>): boolean =>
+/** The parts of a review that hold every file of the item, in their order. */
+export const partsAround = ({ plan, work }: Pick<Stand, 'plan' | 'work'>, { paths }: PlannedItem): readonly string[] =>
+  work.kind !== 'review' || paths.length === 0
+    ? []
+    : (plan.items ?? []).filter((one) => one.stage === 'slice' && paths.every((path) => isDeclared(one, path))).map(({ id }) => id)
+
+/** The readings that can be about the item: its own, those of a part around it, and any of a fix, whose commit says which. */
+export function readingsOn(stand: Stand, item: PlannedItem): readonly Reading[] {
+  const ids = [item.id, ...partsAround(stand, item)]
+  return stand.readings.filter(({ isReread, items }) => isReread || items.some((id) => ids.includes(id)))
+}
+
+/**
+ * Whether what an agent does on the item mends something: the item has landed, or no agent was ever sent to build it. In a
+ * review everything that lands repairs what it found.
+ */
+export const isRepair = ({ id, landed }: Pick<PlannedItem, 'id' | 'landed'>, { helpers, work }: Pick<Stand, 'helpers' | 'work'>): boolean =>
+  work.kind === 'review' ||
   landed !== undefined ||
   helpers.filter(({ item, type }) => item === id && type === 'orchestra:writer').every(({ job }) => job === 'fix')
 

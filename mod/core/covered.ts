@@ -48,6 +48,8 @@ export interface Readings {
 /** What is asked of one item. */
 export interface ItemAsked {
   readonly item: string
+  /** The parts of a review that hold its files, since what repairs the reviewed change is read as such a part. */
+  readonly parts?: readonly string[]
   /** Git's id of all that each commit of `tipsOf` holds, of which one is to be read, `null` where any reading counts. */
   readonly tips: readonly string[] | null
   /** The same of each commit somebody read, by that commit. One that git does not know any more is missing. */
@@ -78,7 +80,7 @@ export const tipsOf = (commits: readonly string[], landCommits: readonly string[
 
 /** The first thing that is missing before this item counts as read, or `null`. */
 export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap | null {
-  const { item, tips, trees, isRepair, needed, isUsed } = asked
+  const { item, parts = [], tips, trees, isRepair, needed, isUsed } = asked
   if (needed === 0) return null
   const isOfTip = ({ commit }: Reading): boolean => tips?.includes(trees.get(commit ?? '') ?? '') === true
   const isReadAgain = readings.some(
@@ -86,7 +88,7 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
   )
   if (isRepair && isReadAgain) return null
 
-  const slices = ordered.filter(({ stage }) => stage.stage === 'slice' && stage.item === item)
+  const slices = ordered.filter(({ stage }) => stage.stage === 'slice' && [item, ...parts].includes(stage.item))
   const isRead = (one: Ordered): boolean => one.readers.length - lacking(one, readings).length >= needed
   const read = slices.filter(isRead)
   const newest = slices.at(-1)

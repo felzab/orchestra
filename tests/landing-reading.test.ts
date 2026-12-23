@@ -144,6 +144,18 @@ test("a repair of what has landed waits for the finder's own reading, and its la
   }
 })
 
+test('in a review what an agent repairs lands once a reader of that part has read it', async () => {
+  const items = [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The sum', { paths: ['src/S1.ts'] })]
+  const made = await reviewed({ kind: 'review', plan: { items } })
+  await made.read(['R1'], tipOf(made))
+  // An open finding is the result of a review, and holds nothing.
+  await made.find('L-1', 'R1', { item: 'S2' })
+  const built = await made.build('S2-BUILD', { item: 'S2' })
+  await expectLanding(made, 'not read', 'S2-BUILD', texts.gap({ kind: 'changed', item: 'S2' }, { by: 'S2-BUILD', isReview: true }))
+  await made.readAgain('R1', built, ['L-9'])
+  await expectLanding(made, 'read', 'S2-BUILD', null)
+})
+
 test('a repair whose own reader calls the finding open does not land, and one of another cause does', async () => {
   const made = await landedOnce()
   const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] })

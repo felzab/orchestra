@@ -9,7 +9,7 @@ import { changedPaths, countCommit, treeAt } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
-import { FileShut, isRepair, neededFor, readStand, type Stand, treesOf } from '../io/readings.ts'
+import { FileShut, isRepair as mends, neededFor, partsAround, readingsOn, readStand, type Stand, treesOf } from '../io/readings.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
@@ -91,9 +91,10 @@ async function findUnread(
 ): Promise<{ readonly gaps: readonly Missing[]; readonly outside: readonly string[] }> {
   const { work, session } = stand
   if (session.way === 'quick' || work.kind === 'plan') return { gaps: [], outside: [] }
-  const items = work.kind === 'review' ? await findUnreadParts($, scope, stand) : await findUnreadItems($, scope, stand)
+  const parts = work.kind === 'review' ? await findUnreadParts($, scope, stand) : []
+  const items = await findUnreadItems($, scope, stand)
   const stages = await findUnreadStages($, scope, stand)
-  return { gaps: [...items, ...stages.gaps], outside: stages.outside }
+  return { gaps: [...parts, ...items, ...stages.gaps], outside: stages.outside }
 }
 
 /** The landings of this session that stand, each of an item. */
@@ -116,7 +117,7 @@ export async function findUnreadItems(
     const written = landings.filter((one) => one.item === item.id && one.agent !== null)
     if (own.length + (isOwnAlone ? 0 : written.length) === 0) continue
     const missed =
-      (await missedOfOwn($, scope, stand, item, own, written.length > 0)) ??
+      (await missedOfOwn($, scope, stand, item, own, written.length > 0 || stand.work.kind === 'review')) ??
       (isOwnAlone ? null : await missedOfWritten($, scope, stand, item, written))
     if (missed !== null) missing.push(missed)
   }
@@ -130,7 +131,7 @@ async function missedOfOwn(
   stand: Stand,
   item: PlannedItem,
   own: readonly Landed[],
-  hasWriter: boolean,
+  isRepair: boolean,
 ): Promise<Missing | null> {
   const { workspace } = scope.place
   const commits = await newestFirst($, workspace, own.map(({ commit }) => commit))
@@ -140,7 +141,8 @@ async function missedOfOwn(
     paths: [...new Set(own.flatMap(({ paths }) => paths))],
     changedLines: (await Promise.all(commits.map((one) => countCommit($, workspace, one)))).reduce((sum, count) => sum + count, 0),
   }))
-  const gap = findGap({ item: item.id, tips: [tip], trees: await readersOf($, scope, stand, item, tip), isRepair: hasWriter, ...needs }, stand)
+  const parts = partsAround(stand, item)
+  const gap = findGap({ item: item.id, parts, tips: [tip], trees: await readersOf($, scope, stand, item, tip), isRepair, ...needs }, stand)
   return gap === null ? null : { gap, by: tip }
 }
 
@@ -165,14 +167,14 @@ async function missedOfWritten(
   const listed = end === null ? '' : await ask($, workspace, ['rev-list', `${commit}^1..${end}`], 'throws')
   const ends = tipsOf(listed.split('\n').filter((id) => id !== ''), landCommits)
   const tips = end === null ? null : await Promise.all((ends.length === 0 ? [end] : ends).map((id) => treeAt($, workspace, id)))
-  const trees = new Map(await treesOf($, scope, stand.readings.filter(({ items, isReread }) => isReread || items.includes(item.id))))
+  const trees = new Map(await treesOf($, scope, readingsOn(stand, item)))
   // Read on the session's branch, where it stands among all else.
   for (const reader of (await readersOf($, scope, stand, item, commit)).keys()) trees.set(reader, tips?.[0] ?? '')
   const before = landingsIn(stand.log)
   const isLater = before.findIndex((one) => one.item === item.id) < before.findIndex((one) => one.commit === commit)
   const { needed, isUsed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
   const isOnePart = isOneOfOnePart(stand.plan, item, stand.work.kind)
-  const asked = { item: item.id, tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
+  const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || mends({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
   const gap = findGap(asked, stand)
   return gap === null ? null : { gap, by: commit, isLetThrough: isLetThrough(stand, item, commit) }
 }
@@ -181,13 +183,13 @@ async function missedOfWritten(
 async function readersOf(
   $: EngineInterface,
   { place }: Scope,
-  { readings }: Stand,
-  { id }: PlannedItem,
+  stand: Stand,
+  item: PlannedItem,
   commit: string,
 ): Promise<ReadonlyMap<string, string>> {
   const found = new Map<string, string>()
-  for (const one of readings) {
-    if (one.commit === null || !(one.items.includes(id) || one.commit === commit)) continue
+  for (const one of readingsOn(stand, item)) {
+    if (one.commit === null) continue
     if (one.isReread ? one.commit === commit : await isIn($, place.workspace, commit, one.commit, 'no')) found.set(one.commit, commit)
   }
   return found
@@ -210,7 +212,9 @@ async function findUnreadParts($: EngineInterface, scope: Scope, stand: Stand): 
   const parts = partsOf(stand.plan, 'review')
   if (parts.length === 0) return [{ gap: null, by: '' }]
   const missing: Missing[] = []
-  for (const item of parts) {
+  const landed = landedHere(stand).map(({ item }) => item)
+  // What repairs the reviewed change is no part of it, and is asked about by what landed.
+  for (const item of parts.filter((one) => isStage(one) || !landed.includes(one.id))) {
     const span = lastStage(stand, item)
     const needs = await neededFor($, scope, stand, item, () =>
       span === null

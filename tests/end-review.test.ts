@@ -229,6 +229,13 @@ test("a change of the coordinator's own is read up to its last commit, and what 
   expect(await ask(made)).toBeNull()
 })
 
+/** A review with one part, and an item that repairs what was found in it. */
+const repaired = { items: [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The sum', { paths: ['src/S1.ts'] })] }
+async function reviewAll(made: Reviewed): Promise<void> {
+  await made.read(['R1'], tip(made))
+  await made.read(['W1'], tip(made), whole)
+}
+
 test('where nothing is built neither the check nor a landing is asked for, and in a review an open finding keeps nothing', async () => {
   const files = settings('pnpm test')
   const readRange = async (made: Reviewed): Promise<void> => {
@@ -265,7 +272,25 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       { kind: 'review', files, plan: { items: [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The drawer', { stage: 'slice' })] } },
       // The whole was read before the second part was cut.
       async (made) => { await made.read(['R1'], tip(made)); await made.read(['W1'], tip(made), whole); await made.read(['R2'], tip(made), { item: 'S2' }) },
-      () => wholeUnread,
+      () => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '', isReview: true })),
+    ],
+    [
+      'a review whose finding the coordinator repaired on an item of its own',
+      { kind: 'review', plan: repaired },
+      async (made) => { await reviewAll(made); await made.change('src/S1.ts', 'S2') },
+      (made) => stays(texts.gap({ kind: 'changed', item: 'S2' }, { by: tip(made), isReview: true })),
+    ],
+    [
+      'the same, once the reader of that part has read the repair',
+      { kind: 'review', plan: repaired },
+      async (made) => { await reviewAll(made); await made.readAgain('R1', await made.change('src/S1.ts', 'S2'), ['L-9']) },
+      () => null,
+    ],
+    [
+      'the same, once that part was read anew',
+      { kind: 'review', plan: repaired },
+      async (made) => { await reviewAll(made); await made.read(['R2'], await made.change('src/S1.ts', 'S2')) },
+      () => null,
     ],
     [
       'a review whose part was read, with two important findings',

@@ -25,8 +25,8 @@ export const coveredTexts = {
       case 'changed':
         return (
           `${coveredTexts.of(gap.item)}changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
-          `fault was found, and send its reader the message. Where nobody found a fault, call \`review\` with the stage \`slice\` ` +
-          `and the item ${gap.item}.`
+          'fault was found, and send its reader the message. Where nobody found a fault, or that call finds nothing new, call ' +
+          `\`review\` with the stage \`slice\` and ${isReview ? 'the range in "span" that ends with that change' : `the item ${gap.item}`}.`
         )
       case 'waits':
         return gap.names.length === 0
@@ -35,8 +35,9 @@ export const coveredTexts = {
               'is there. Send out each that has not begun, and judge each that has reported.'
       case 'unread': {
         const verb = gap.stage === 'exercise' ? 'tried out by anybody' : 'read by all that its level asks for'
-        const call = isReview && gap.stage === 'slice' ? 'and its files in "span"' : gap.item === null ? null : `and the item ${gap.item}`
-        return `${what} was not ${verb} yet. Call \`review\` with the stage \`${gap.stage}\`${call === null ? '' : ` ${call}`}.`
+        const range = gap.stage === 'slice' ? 'and the range in "span", with "paths" only where it is one part of several' : 'and the same range in "span"'
+        const call = isReview ? ` ${range}` : gap.item === null ? '' : ` and the item ${gap.item}`
+        return `${what} was not ${verb} yet. Call \`review\` with the stage \`${gap.stage}\`${call}.`
       }
     }
   },
