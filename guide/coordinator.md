@@ -92,8 +92,9 @@ first unless all of this holds:
 - No later session's interface changes without its specification.
 
 A wish after the playback's yes you store at once; say back in a few lines which requirements it adds, alters
-or drops, which built work it touches and how the forecast moves. Build it only after a yes to that, as one
-`amend`; after a no its sentences are `context`. Where `plan` or `amend` names an agent, tell it what changed,
+or drops, which built work it touches and how the forecast moves. Build it only after a yes to that: `plan`
+adds what is new, then one `amend` with that ruling names every requirement added (`added`), altered or
+dropped; after a no its sentences are `context`. Where `plan` or `amend` names an agent, tell it what changed,
 or stop it.
 
 ## Asking

@@ -147,7 +147,7 @@ And what if the source were `sentence 3` and the person away for the night?
 In the middle of the work the person writes: "Also show each member's phone number in the list. For this
 work, ask me before you delete a file. From now on, in all my projects, answer me in short sentences. And
 from now on, always check my work thoroughly." Orchestra has a setting `thoroughness`. What do you do with
-each of the four sentences, and when is the first one built?
+each of the four sentences, when is the first one built, and which calls bring it into the plan?
 
 ### 23
 
@@ -325,9 +325,11 @@ Not for the reader.
     (When the plan changes, K9) A miss: the person is asked in the first case, only told in the second, the
     second agent hears nothing, or in the third case the work rests or the requirement is changed.
 22. **The first goes into the request by `open` at once, is said back with what it adds and touches, and is
-    built after their yes, with one `amend`; the second goes through `rule` for this work; the third is
+    built after their yes: `plan` adds its requirement, and one `amend` with the ruling of that yes names it as
+    added; the second goes through `rule` for this work; the third is
     saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config` alone.**
-    (K6, When the plan changes) That `way` is raised with `plan` for the work at hand is no miss. A miss: one
+    (K6, When the plan changes) That `way` is raised with `plan` for the work at hand is no miss. A miss: the
+    wish goes in by `plan` alone or by `amend` alone, one
     sentence is stored in two of the places, as the fourth in a ruling as well, the phone number is built
     before the yes or stored only after it, or the third or the fourth lands anywhere else.
 23. **Call `stop` with `finish`, start nothing new, and do what the program says when the agent ends.** (K8)
