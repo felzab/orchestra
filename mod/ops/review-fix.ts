@@ -1,7 +1,263 @@
-// Has a fix read by the reader who found the fault.
+// Prepares the reading of a fix by the reader who found the fault: what the fix changed as one file, the tree to read it in,
+// and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
+import { ledgerFolder, logFolder, reportFile } from '../core/paths.ts'
+import {
+  asHelper,
+  asLedgerLine,
+  asLogLine,
+  asReport,
+  isOfKind,
+  type LedgerEntry,
+  openEntries,
+  type SessionStage,
+} from '../core/records.ts'
+import { fixMessage } from '../core/review-message.ts'
 import type { Call, Outcome } from '../core/types.ts'
+import { isName, recordFile, runs } from '../io/agents.ts'
+import { treeAt } from '../io/changed-count.ts'
+import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen-copy.ts'
+import { ask, commitAt, git, isIn } from '../io/git.ts'
+import { findLiveSession, type Live } from '../io/holder.ts'
+import { readJson, readLines } from '../io/store.ts'
+import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
+import { lookAtReaders } from './review-end.ts'
 
-export function readFix(_$: EngineInterface, _call: Call): Promise<Outcome> {
-  return Promise.resolve({ kind: 'failed', text: 'Not built yet.' })
+/** The fix as it was named. */
+interface Fix {
+  readonly commit: string
+  /** The plan's item it was made for, or `null` where none is known. */
+  readonly item: string | null
+  /** The agent that made it with its branch's place, or `null` for the coordinator's own. */
+  readonly by: { readonly name: string; readonly tree: string; readonly left: string } | null
+  /** The commits it is made of: those of the agent's branch, or the coordinator's for that item, with this one the last. */
+  readonly own: readonly string[]
+}
+
+/** A reader of a stage who is asked, and what of its findings the fix mends. */
+interface Finder {
+  readonly stage: SessionStage
+  /** Its name and that of each agent that took its work up, of whom the last is asked. */
+  readonly chain: readonly string[]
+  readonly entries: readonly string[]
+  /** Those it has called closed already, by the newest commit that closed any. */
+  readonly confirmed: readonly string[]
+  /** What of the fix is new to it, or `null` where nothing is. */
+  readonly span: Shown | null
+}
+
+/** What a reader's file shows, and the commits of the fix among it. */
+interface Shown {
+  readonly change: Parameters<typeof writeDiff>[3]
+  readonly commits: readonly string[]
+}
+
+/** A finding the fix may mend, with the commit that closed it, or `null` where it is open. */
+interface Mended {
+  readonly entry: LedgerEntry
+  readonly closedBy: string | null
+}
+
+const failed = (text: string): Outcome => ({ kind: 'failed', text })
+
+export async function readFix($: EngineInterface, call: Call): Promise<Outcome> {
+  const { stage: kind, item = null, fix: named } = call.input as {
+    readonly stage: string
+    readonly item?: string
+    readonly fix: string
+  }
+  const live = await step(stageSteps.look, () => findLiveSession($, call))
+  if (live === null) return failed(texts.noSession)
+  const stages = (live.session.stages ?? []).filter((one) => one.stage === kind && (item === null || one.item === item))
+  if (stages.length === 0) return failed(texts.noStage(kind))
+  const fix = await step(stageSteps.findFix, () => findFix($, call, live, named))
+  if (typeof fix === 'string') return failed(fix)
+  const ledger = await step(stageSteps.findFix, () => readLines($, ledgerFolder(live.folder), asLedgerLine))
+  const [shut] = ledger.unreadable
+  if (shut !== undefined) return endUnreadable(shut)
+  // A landing of the coordinator's own closes what it mends before anybody has read it.
+  const mended: readonly Mended[] = [
+    ...openEntries(ledger.items).map((entry) => ({ entry, closedBy: null })),
+    ...ledger.items.flatMap((line, at) =>
+      line.event === 'close' && fix.own.includes(line.evidence)
+        ? openEntries(ledger.items.slice(0, at))
+            .filter(({ id }) => id === line.id)
+            .map((entry) => ({ entry, closedBy: line.evidence }))
+        : [],
+    ),
+  ]
+  const found: (Finder & { readonly out: readonly string[] })[] = []
+  for (const stage of stages) {
+    const { chains, out, unreadable } = await step(stageSteps.look, () => lookAtReaders($, live, stage))
+    const [lost] = unreadable
+    if (lost !== undefined) return endUnreadable(lost)
+    const own = await step(stageSteps.findFix, () => findersOf($, call, live, stage, { chains, fix, mended }))
+    found.push(...own.map((one) => ({ ...one, out })))
+  }
+  const asked = found.filter(({ entries }) => entries.length > 0)
+  // Each commit needs a reader, so one that came after all was called closed goes to whoever called it so.
+  const again = found.filter(({ span, confirmed }) => span !== null && confirmed.length > 0)
+  const finders = asked.length > 0 ? asked : again.map((one) => ({ ...one, entries: one.confirmed }))
+  if (finders.length === 0) return failed(texts.noFindings(kind))
+  for (const { stage, out } of finders) {
+    if (stage.commit === null) return failed(texts.noCommit)
+    // Under one who still reads there the files would change.
+    if (fix.by === null && out.length > 0) return failed(texts.stillRead(nameOf(stage), out))
+  }
+  // A message counts from the last report on, so one of two fixes sent within a round would never be read.
+  const busy = finders.flatMap(({ chain, out }) => out.filter((name) => chain.includes(name)))
+  if (busy.length > 0) return failed(texts.finderReads(busy))
+
+  const said: string[] = []
+  const moved = new Set<string>()
+  for (const { stage, chain, entries, span } of finders) {
+    const name = chain.at(-1) ?? ''
+    if (span === null) {
+      said.push(`${name}: ${fix.by === null ? texts.readBefore(named) : texts.nothingNew(fix.by.name)}`)
+      continue
+    }
+    const folder = folderOf(call, live, stage)
+    const written = await step(stageSteps.record, () => noteReading($, call, live, stage, fix.by === null))
+    if (typeof written === 'object') return failed(ran([...said, written.text]).text)
+    if (fix.by === null && !moved.has(folder)) {
+      const why = await step(stageSteps.move, () => moveTree($, call, folder, fix.commit))
+      if (why !== null) return failed(ran([...said, why]).text)
+      if (stage.endedAt !== undefined) said.push(texts.openAgain(nameOf(stage)))
+      moved.add(folder)
+    }
+    const diff = `${folder}/fix-${String(written)}.diff`
+    const why = await step(stageSteps.write, () => writeDiff($, call, diff, span.change))
+    if (why !== null) return failed(ran([...said, why]).text)
+    const tree = fix.by?.tree ?? `${folder}/tree`
+    said.push(texts.send(name, fixMessage({ commit: fix.commit, tree, diff, entries })))
+  }
+  return { ...ran(said), kind: finders.every(({ span }) => span === null) ? 'failed' : 'ran' }
+}
+
+/** The fix of this agent, or the one that is this commit, or why it cannot be read. */
+async function findFix($: EngineInterface, call: Call, { folder, session }: Live, named: string): Promise<Fix | string> {
+  const { workspace } = call.place
+  const record = isName(named) ? await readJson($, recordFile(folder, named), asHelper) : null
+  if (record?.kind === 'unreadable') return nameFile(record.file)
+  if (record?.kind !== 'found') {
+    const commit = await commitAt($, workspace, `${named}^{commit}`)
+    if (commit === null) return texts.noFix(named)
+    const log = await readLines($, logFolder(folder), asLogLine)
+    // A damaged line passes, as for `land`.
+    const lost = log.unreadable.find(({ cause }) => cause !== 'broken')
+    if (lost !== undefined) return nameFile(lost)
+    const landed = log.items.filter((line) => isOfKind(line, 'landed'))
+    const item = landed.find((line) => line.commit === commit)?.item ?? null
+    const own = landed.filter((line) => line.agent === null && item !== null && line.item === item)
+    return { commit, item, by: null, own: [...own.map((line) => line.commit).filter((one) => one !== commit), commit] }
+  }
+  // On Windows the file opens under the name in other letters too, so the record's own name counts from here on.
+  const { name, item = null, branch = null, tree = null } = record.value
+  if (branch === null || tree === null) return texts.noCommit
+  if (await runs($, record.value)) return texts.runs(name)
+  const commit = await commitAt($, workspace, `refs/heads/${branch}`)
+  if (commit === null || !(await $.fs.exists(`${tree}/.git`))) return texts.treeGone(name)
+  const from = await git($, workspace, ['merge-base', session.branch === null ? 'HEAD' : `refs/heads/${session.branch}`, commit])
+  if (from === 'missing' || from.exitCode !== 0) return texts.nothingNew(name)
+  const left = from.stdout.trim()
+  return { commit, item, by: { name, tree, left }, own: await commitsIn($, workspace, left, commit) }
+}
+
+/** The commits that `to` holds and `from` does not. */
+async function commitsIn($: EngineInterface, folder: string, from: string, to: string): Promise<readonly string[]> {
+  return (await ask($, folder, ['rev-list', `${from}..${to}`], 'throws')).split('\n').filter((line) => line !== '')
+}
+
+/**
+ * Each reader of the stage with a finding that the fix mends: one given to the fix's item, or to none so far. One that is
+ * closed is asked about where the commit that closed it is new to the reader, so that nobody is asked twice.
+ */
+async function findersOf(
+  $: EngineInterface,
+  call: Call,
+  { folder }: Live,
+  stage: SessionStage,
+  { chains, fix, mended }: {
+    readonly chains: readonly (readonly string[])[]
+    readonly fix: Fix
+    readonly mended: readonly Mended[]
+  },
+): Promise<readonly Finder[]> {
+  const isMended = ({ kind, item }: LedgerEntry): boolean =>
+    kind === 'finding' && (item === undefined ? fix.by === null || fix.item === stage.item : item === fix.item)
+  const finders = chains.map(async (chain): Promise<Finder> => {
+    const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
+    if (own.length === 0) return { stage, chain, entries: [], confirmed: [], span: null }
+    const read: string[] = []
+    for (const name of chain.toReversed()) {
+      const record = await readJson($, recordFile(folder, name), asHelper)
+      for (let round = record.kind === 'found' ? (record.value.rounds ?? 1) : 0; round > 0; round -= 1) {
+        const report = await readJson($, reportFile(folder, name, round), asReport)
+        if (report.kind === 'found' && report.value.commit !== undefined) read.push(report.value.commit)
+      }
+    }
+    if (stage.commit !== null) read.push(stage.commit)
+    const span = await spanFor($, call, fix, stage, read)
+    const isAsked = ({ closedBy }: Mended): boolean => closedBy === null || span?.commits.includes(closedBy) === true
+    // The ledger holds the closes in their order, and the open ones stand before them.
+    const newest = own.at(-1)?.closedBy ?? null
+    const idsOf = (some: readonly Mended[]): readonly string[] => some.map(({ entry }) => entry.id)
+    const confirmed = own.filter((one) => one.closedBy === newest && !isAsked(one))
+    return { stage, chain, entries: idsOf(own.filter(isAsked)), confirmed: idsOf(confirmed), span }
+  })
+  return Promise.all(finders)
+}
+
+/**
+ * What of the fix is new to a reader of the stage that `read` these commits, the newest first, or `null` where nothing is.
+ * Of what it read only the stage's own commit and one of this fix count: the file for another fix showed that one alone.
+ *
+ * On the branch of an agent that is what came since the commit it last read there, or since the branch left the session's.
+ * Where the session's branch was merged into it since, what that brought is none of the fix: it is told apart by the tree
+ * git gives a merge of the two.
+ */
+async function spanFor(
+  $: EngineInterface,
+  call: Call,
+  { commit, by, own }: Fix,
+  stage: SessionStage,
+  read: readonly string[],
+): Promise<Shown | null> {
+  const { workspace } = call.place
+  const isHeld = (one: string, other: string): Promise<boolean> => isIn($, workspace, one, other, 'no')
+  if (by === null) {
+    let last: string | null = null
+    const seen = read.filter((one) => own.includes(one) || one === stage.commit)
+    for (const one of seen) if (last === null && (await isHeld(one, commit))) last = one
+    const fresh: string[] = []
+    for (const one of own) if ((await isHeld(one, commit)) && (last === null || !(await isHeld(one, last)))) fresh.push(one)
+    return fresh.length === 0 ? null : { change: { commits: fresh }, commits: fresh }
+  }
+  if (by.left === commit) return null
+  let base = by.left
+  let commits = own
+  const one = read.find((seen) => own.includes(seen))
+  if (one !== undefined) {
+    const merged = (await isHeld(by.left, one)) ? null : await git($, workspace, ['merge-tree', '--write-tree', one, by.left])
+    // At a conflict, and from a git before 2.38, the reader gets all that the branch holds.
+    if (merged === null) base = one
+    else if (merged !== 'missing' && merged.exitCode === 0) base = merged.stdout.trim()
+    const before = merged === null ? await treeAt($, workspace, one) : base
+    if (before === (await treeAt($, workspace, commit))) return null
+    if (base !== by.left) commits = await commitsIn($, workspace, one, commit)
+  }
+  return { change: { base, commit }, commits }
+}
+
+/** Counts one more reading of a fix, whose number it gives. A tree the reading needs opens a closed stage again. */
+async function noteReading($: EngineInterface, call: Call, live: Live, stage: SessionStage, needsTree: boolean) {
+  const count = { number: 0 }
+  const written = await changeStage($, call, live, stage, (old) => {
+    count.number = (old.fixes ?? 0) + 1
+    if (!needsTree) return { ...old, fixes: count.number }
+    // JSON leaves out a field that is `undefined`.
+    return { ...old, fixes: count.number, tree: 'worktree', endedAt: undefined }
+  })
+  return endUnwritten(written) ?? count.number
 }

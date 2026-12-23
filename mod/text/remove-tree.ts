@@ -1,4 +1,4 @@
-// What is said of an agent's copy of the project that was not removed, or not whole.
+// What is said of a copy of the project that was not removed, or not whole: an agent's, and one that readers read.
 import { workTexts } from './work.ts'
 
 const namesShown = 10
@@ -48,4 +48,18 @@ export const treeTexts = {
     `The agent's Git branch ${branch} stays, since a commit came to it in the meantime.`,
   branchLeft: (branch: string, words: string): string =>
     `The agent's Git branch ${branch} stays, since Git did not allow it to go. It said:\n${workTexts.quote(words.trim())}`,
+}
+
+/** The same of the copy that the readers of a stage of the review read. Its place goes with the session's working files. */
+export const stageTreeTexts = {
+  stays: (path: string, reason: string): string =>
+    `Orchestra did not remove the copy of the project that the reviewers read, at ${path}. ${reason}`,
+  folderLeft: (path: string, words: string | null): string =>
+    `Something is still left in the folder ${path}, in which the reviewers read. Git no longer knows it, and orchestra ` +
+    "deletes it with the session's other working files." +
+    (words === null ? '' : ` Git said:\n${workTexts.quote(words.trim())}`),
+  notListed: (path: string): string =>
+    `Git does not know the folder ${path} as a copy of the project, so orchestra has not deleted it. It lies among the ` +
+    "session's working files, which orchestra deletes some days after the session's end. Move out before then what you " +
+    'want to keep.',
 }
