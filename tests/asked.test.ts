@@ -3,12 +3,17 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { JsonObject } from '../mod/core/types.ts'
 import { toHex } from '../mod/core/time.ts'
+import { dueLine } from '../mod/events/due.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findUnreadable } from '../mod/io/health.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
 import { closeByRuling, readForPerson } from '../mod/io/questions.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { show } from '../mod/ops/show.ts'
+import { dueTexts } from '../mod/text/due.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { showTexts } from '../mod/text/show.ts'
 import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const png = '\x89PNG\r\n\x1a\n'
@@ -186,6 +191,37 @@ test('a session has one page, whose rounds follow each other under one link, and
   const next = second.kept().find((one) => one.page !== page)
   expect(next && [next.link, statesOf(next)]).toEqual([null, [[1, 'waiting']]])
   expect(second.files.get(`${asked}/aaaa.json`)).toBe(JSON.stringify(earlier))
+})
+
+test('while the person is away no page takes the place of theirs, and the same call once they are back puts each question', async () => {
+  const page = pageOf('L-1', 'L-2')
+  /** A page is given out, the person leaves, a further page is asked for, and they come back. */
+  const leaveAndReturn = async () => {
+    const folder = shop()
+    const path = `${data}/shop/work.json`
+    await folder.ask(pageOf('L-1', 'L-4'))
+    const here = folder.files.get(path) ?? ''
+    folder.files.set(path, JSON.stringify({ ...(JSON.parse(here) as object), away: { since: at, words: null } }))
+    const before = new Map(folder.files)
+    const { exitCode, text } = await folder.ask(page)
+    const isUnwritten = [...folder.files].every(([file, held]) => before.get(file) === held)
+    folder.files.set(path, here)
+    return { ...folder, told: [exitCode, text, isUnwritten] }
+  }
+  const answered = await leaveAndReturn()
+  const block = `orchestra answers ${answered.kept()[0]?.page ?? ''} round 1\n1 fits\n2 fits`
+  await answerCall(answered.$, makeRegistry(answered.$), callOf('answers', 'coordinator', { block }), run)
+  expect(await answered.open()).toEqual(['L-2', 'L-3'])
+  expect(answered.told).toEqual([1, showTexts.away, true])
+
+  // A conversation that lost the answer of `show` meanwhile hears of the two that were never put.
+  const folder = await leaveAndReturn()
+  const $ = { ...folder.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const scope = await makeScope($, run)
+  const live = await findLiveSession($, scope)
+  expect(live && (await dueLine($, scope, live))).toContain(dueTexts.unasked(2))
+  expect((await folder.ask(page)).exitCode).toBe(0)
+  expect(await folder.put()).toEqual(['L-1', 'L-2'])
 })
 
 test('after a call that was cut off between its writes, the same call again puts right which questions were put', async () => {
