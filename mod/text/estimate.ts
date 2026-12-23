@@ -57,7 +57,6 @@ export const estimateTexts = {
 
   noItem: `${noEnd}, since the plan has no item for this session.`,
   noSession: `${noEnd}, since no session of the work is open.`,
-  inCircle: `${noEnd}, since items of the plan wait for each other in a circle.`,
   /** `jobs` are those on which no agent of the work has reported. */
   notMeasured: (jobs: readonly string[]): string =>
     `${noEnd}, since no agent of this work has reported yet that ${jobs.map((job) => doing(job, 1)).join(' or that ')}.`,

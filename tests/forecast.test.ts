@@ -146,7 +146,6 @@ test('the end is the one the plan gives by hand, and without a measured figure f
   const build = ['build', 'build'] as const
   const reads = ['review-code', 'build', 'review-code', 'build', 'review-code', 'review-code'] as const
   const whole = ['review-intent', 'review-code', 'review-words', 'review-proof', 'exercise'] as const
-  const circle = five.items?.map((one) => (one.id === 'S2' ? { ...one, after: ['S4'] } : one)) ?? []
   const landed = five.items?.map((one) => ({ ...one, landed: '0a1b2c3' })) ?? []
   const reported = measures.map(({ helper }) => helper)
   const over = { way: 'quick', plan: { items: landed }, helpers: reported } as const
@@ -188,7 +187,6 @@ test('the end is the one the plan gives by hand, and without a measured figure f
       { ...over, kind: 'review', way: 'normal', plan: { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] } },
       [ends(20), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare)],
     ],
-    ['a circle', { plan: { items: circle } }, [estimateTexts.inCircle]],
     ['no item', { plan: {} }, [estimateTexts.noItem]],
     ['all done', over, [estimateTexts.nothingLeft]],
     // Every item landed and was read, and what was found is being repaired.
