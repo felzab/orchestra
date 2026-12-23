@@ -291,6 +291,8 @@ test('the agents to come are those of the level that have not gone out yet', () 
   const taken = { ...requirement, id: 'REQ-3', source: 'sentence 1', session: 'shop-2', carried: { holder: 'person', ruling: 1 } }
   const beside = { items: [item('S1', { requirements: ['REQ-3'] }), item('S2')], requirements: [taken] }
   expect(jobsOf(beside)).toEqual(['S2 build', 'S2 review-code'])
+  // With nothing else to do nobody is called for, which is not the same as a session without an item.
+  expect(jobsOf({ ...beside, items: [item('S1', { requirements: ['REQ-3'] })] })).toEqual([])
   expect(jobsOf({ ...two, items: none })).toBeNull()
 })
 

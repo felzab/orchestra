@@ -7,7 +7,10 @@ import { makeScope } from '../mod/events/session.ts'
 import { fetchBase } from '../mod/io/base-level.ts'
 import { settleBranch } from '../mod/io/merged-branch.ts'
 import { branchSection } from '../mod/ops/branch-section.ts'
-import { cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { branchTexts } from '../mod/text/merged-branch.ts'
+import { callOf, cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit, type MadeUpGit } from './git.ts'
 
 type Run = (...args: string[]) => string
@@ -321,6 +324,13 @@ test('after the end the branch goes here where nothing on it can be lost, and th
     expect([name, { here, there, on }]).toEqual([name, { ...left, there: isThere }])
     expect(answer ?? '').toMatch(said)
   }
+})
+
+test('a start says how work that is not merged gets into the base, and the end leaves that to its handback', async () => {
+  const shop = makeShop({ pull: null, session: ended })
+  const { text } = await answerCall(shop.$, makeRegistry(shop.$), callOf('begin', 'coordinator'), run)
+  expect(text).toContain(`main does not hold all its commits. ${branchTexts.toMerge('main')}`)
+  expect(await settle(shop)).toEndWith('main does not hold all its commits.')
 })
 
 test('status names the branch of an ended session that stands here, and asks neither GitHub nor the remote', async () => {

@@ -46,8 +46,9 @@ export const became: Readonly<Record<RequirementState, string>> = {
   dropped: 'given up on your word',
 }
 
-/** Who has an entry that no session and not Claude holds. */
-const hasIt = (who: string): string => `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
+/** Who has an entry that no session and not Claude holds: somebody by name, or the address of a report. */
+const hasIt = (who: string): string =>
+  who.startsWith('http') ? `It is reported at ${who}.` : `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
 
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
@@ -103,7 +104,7 @@ export const handbackTexts = {
   noneShown: 'There is no recorded proof that the result does what you asked for.',
   /** In a session that only plans. */
   nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',
-  planRead: 'The plan was read by another agent, and what it found is repaired or stands below as still open.',
+  planRead: 'The plan was read by another agent, and what it found is settled or stands below as still open.',
   unshown: 'Not shown to hold:',
   gate: ({ commit, commands, notRun = [] }: LogFields<'gateRan'>): string => {
     const said = [
@@ -129,7 +130,7 @@ export const handbackTexts = {
     (next === null ? 'when you want it there.' : `before the session \`${next}\` begins.`),
   nothingLeft: 'Nothing is left.',
   /** Where sessions are still planned, which another part names. */
-  nothingBeside: 'Nothing beside the sessions that are planned.',
+  nothingBeside: 'Only the planned sessions are left.',
   held: (text: string, holder: string, isSession: boolean): string => {
     const who = holder === 'coordinator' ? 'Claude' : asOneLine(holder)
     const has = isSession ? `This is for the session \`${who}\`.` : hasIt(who)
@@ -145,7 +146,9 @@ export const handbackTexts = {
   listedYours: (text: string, isQuestion: boolean, name: string): string =>
     [`- ${sentence(text)}`, ...(isQuestion ? [endWaitingTexts.answer] : []), endWaitingTexts.named(name)].join(' '),
   /** `page` is the path of a report that nobody judged before the person ended the work. */
-  notLookedAt: (agent: string, page: string): string => `- Nobody looked at the report of the agent ${agent}: \`${page}\`.`,
+  notLookedAt: (agent: string, page: string): string =>
+    `- The agent ${agent} filed a report that nobody read before the work ended: \`${page}\`. To hear what it says, tell ` +
+    'Claude to read it.',
   /** `line` is the entry of `status`, whose heading there says that it is an agent's. */
   agent: (line: string): string => `${line.replace(/^- /, '- The agent ')}.`,
   unknownWork: "- Git could not say whether an agent's work is still unmerged.",

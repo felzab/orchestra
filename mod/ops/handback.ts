@@ -245,7 +245,7 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
     readOpen($, call, work.name),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
-    findUnread($, facts),
+    findUnread($, { folder, work: work.name, session }),
     $.clock.now(),
   ])
   const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true

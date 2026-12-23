@@ -359,6 +359,7 @@ test('what an ended work leaves is named once, with who has it, where it stands 
         entry('L-3', 'finding', 'The total rounds down', 'coordinator'),
         entry('L-4', 'step', 'The bank opens the account', 'the bank'),
         entry('L-5', 'step', 'The colours are to be picked', 'shop-2'),
+        entry('L-8', 'upstream', 'The library rounds down', 'https://example.org/issues/7'),
         // Both waited for agents of this work.
         entry('L-6', 'question', 'Which currency is meant?', 'coordinator', { agent: 'S1-BUILD' }),
         entry('L-7', 'action', 'Measure again', 'coordinator', { trigger: 'reset' }),
@@ -376,9 +377,10 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     "- The total rounds down. It is in this project's list as `shop-L-3`.",
     "- The bank opens the account. The bank has this. It is in this project's list as `shop-L-4`.",
     "- The colours are to be picked. It is in this project's list as `shop-L-5`.",
+    "- The library rounds down. It is reported at https://example.org/issues/7. It is in this project's list as `shop-L-8`.",
   ])
-  expect(text).toStartWith('5 things are still open. ')
-  for (const id of [1, 2, 3, 4, 5]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)
+  expect(text).toStartWith('6 things are still open. ')
+  for (const id of [1, 2, 3, 4, 5, 8]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {

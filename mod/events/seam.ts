@@ -1,19 +1,19 @@
 // The compaction of the main conversation at a seam, the end of a turn that left nothing to say, and what the coordinator
 // reads after any compaction.
 import type { EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
-import { findUnjudged } from '../core/due.ts'
 import { StepFailed } from '../core/fault.ts'
-import { agentsFolder, ledgerFolder, logFolder, reportsFolder, rulingsFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine } from '../core/records.ts'
+import { ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
+import { asHelper } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { findRunning, findStarted, recordFile } from '../io/agents.ts'
 import { tellWaiting } from '../io/asked.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { changeJson, reach, readEntries, readLines } from '../io/store.ts'
+import { changeJson } from '../io/store.ts'
 import { isOwnWindow } from '../io/window.ts'
 import { ran } from '../io/work.ts'
 import type { Run } from '../ops/do.ts'
+import { findUnread } from '../ops/end-waiting.ts'
 import { endSteps } from '../text/report.ts'
 import { seamTexts } from '../text/seam.ts'
 import { workToLose } from './holder.ts'
@@ -81,25 +81,11 @@ async function isFull($: EngineInterface, { work, folder }: Live): Promise<boole
 async function waitsForCoordinator(
   $: EngineInterface,
   scope: Scope,
-  { work, folder, session }: Live,
+  live: Live,
 ): Promise<boolean> {
-  const { items: entries } = await readOpen($, scope, work)
+  const { items: entries } = await readOpen($, scope, live.work)
   if (entries.some(({ kind, holder }) => kind === 'question' && holder === 'coordinator')) return true
-  const reports = reportsFolder(folder)
-  const [helpers, { agents }, filed, log] = await Promise.all([
-    readEntries($, agentsFolder(folder), asHelper),
-    findRunning($, work, folder),
-    reach($, reports, $.fs.list(reports)),
-    readLines($, logFolder(folder), asLogLine),
-  ])
-  const unjudged = findUnjudged({
-    session,
-    helpers: helpers.items.map(({ value }) => value),
-    running: agents.map(({ name }) => name),
-    filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
-    log: log.items,
-  })
-  return unjudged.length > 0
+  return (await findUnread($, live)).items.length > 0
 }
 
 /**
