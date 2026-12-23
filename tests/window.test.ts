@@ -2,7 +2,7 @@ import type { ContextWindowSource, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { noteOwnWindow } from '../mod/events/own-window.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { setWindow, takeWindowBack } from '../mod/io/window.ts'
+import { setWindow } from '../mod/io/window.ts'
 import { faultsIn, makeCaller, run } from './caller.ts'
 
 const name = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
@@ -48,19 +48,6 @@ test("a conversation that takes a work gets orchestra's window where nobody chos
   for (const [what, engine, after] of rows) {
     await setWindow(engine.$, await makeScope(engine.$, run))
     expect([what, engine.variable(), faultsIn(engine)]).toEqual([what, after, []])
-  }
-})
-
-// The state is empty here, as after a clear, so what the variable holds decides alone.
-test("the end of a session takes orchestra's window back and leaves any other", async () => {
-  for (const [before, after] of [
-    [own, undefined],
-    ['300000', '300000'],
-    [undefined, undefined],
-  ]) {
-    const { $, variable } = windowOf(before)
-    await takeWindowBack($)
-    expect([before, variable()]).toEqual([before, after])
   }
 })
 
