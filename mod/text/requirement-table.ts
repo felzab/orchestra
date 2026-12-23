@@ -25,12 +25,12 @@ const passedOn = (holder: string, isSession: boolean): string =>
 export const tableTexts = {
   counts: (counted: readonly (readonly [RequirementState, number])[]): string =>
     `The requirements: ${counted.map(([state, number]) => `${String(number)} ${became[state]}`).join('; ')}.`,
-  row: ({ requirement, state, item, session, proof, isToSession }: TableRow): string => {
+  row: ({ requirement, state, item, session, proof, isAhead, isToSession }: TableRow): string => {
     const { id, statement, carried } = requirement
     const parts = [
       state === 'carried' && carried !== undefined ? passedOn(carried.holder, isToSession) : became[state],
-      item ?? 'not yet given to any part of the plan',
-      session === null ? 'in no session' : asOneLine(session),
+      ...(item === null && isAhead ? [] : [item ?? 'not yet given to any part of the plan']),
+      session === null ? 'in no session' : `${isAhead ? 'for the session ' : ''}${asOneLine(session)}`,
       ...(proof === undefined ? [] : [tableTexts.proof(proof)]),
     ]
     return `- ${id} ${shortened(statement)}: ${parts.join(' · ')}`

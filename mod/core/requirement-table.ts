@@ -84,6 +84,8 @@ export interface TableRow {
   readonly state: RequirementState
   readonly item: string | null
   readonly session: string | null
+  /** Whether it is open and its session has not begun, which cuts its work into items only then. */
+  readonly isAhead: boolean
   /** Whether it was passed on to a session of the plan. */
   readonly isToSession: boolean
   /** The newest evidence that proves it, where one does. */
@@ -97,11 +99,13 @@ export function tableOf(facts: TableFacts): readonly TableRow[] {
   return (plan.requirements ?? []).map((requirement) => {
     const { id } = requirement
     const state = stateOf(requirement, facts)
+    const session = ownerOf(requirement, work)
     return {
       requirement,
       state,
       item: itemOf(id, plan)?.id ?? null,
-      session: ownerOf(requirement, work),
+      session,
+      isAhead: state === 'open' && session !== null && !work.sessions.some(({ name }) => name === session),
       isToSession: plan.sessions.some(({ name }) => name === requirement.carried?.holder),
       proof: state === 'proven' ? proofOf(requirement, facts) : undefined,
       isDue: state === 'built' || (state === 'open' && newWords(id, amendments) !== undefined),

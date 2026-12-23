@@ -86,15 +86,16 @@ const reworded = (...ids: readonly string[]): Amendment => {
   }
 }
 
-/** The work `shop` with these requirements, all on S1, whose work landed as `b2`, and with these sessions. */
+/** The work `shop` with these requirements, all on S1, whose work landed as `b2`, but for the `loose`, and these sessions. */
 function workOf(
   requirements: readonly Requirement[],
   { amended, rulings = [], sessions, request = '1. It adds up.\n' }: Given = {},
+  loose: readonly Requirement[] = [],
 ) {
   const file = `${shop}/work.json`
   const item = { id: 'S1', title: 'The till', paths: [], requirements: requirements.map(({ id }) => id), premises: [] }
   const planned = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }
-  const plan = { format: 1, sessions: [planned], requirements, items: [{ ...item, landed: 'b2' }] }
+  const plan = { format: 1, sessions: [planned], requirements: [...requirements, ...loose], items: [{ ...item, landed: 'b2' }] }
   const engine = makeCaller({
     files: {
       ...worked(me, begun).files,
@@ -140,6 +141,7 @@ test('each state is printed with the item, the session and what proves it', asyn
       numbered(7, shown('b2')),
     ],
     { amended: reworded('REQ-6', 'REQ-7') },
+    [numbered(8, { session: 'shop-3' }), numbered(9)],
   )
   const { text } = await call('plan-show')
   const proof = 'shown by the test pnpm test, which ended with exit code 0, at the Git commit b2'
@@ -152,10 +154,15 @@ test('each state is printed with the item, the session and what proves it', asyn
     ['still open', ''],
     ['shown to hold', ` · ${proof}`],
   ].map(([state = '', behind = ''], index) => `- REQ-${String(index + 1)} "It adds up.": ${state} · S1 · shop-1${behind}`)
+  // A session cuts its work into items only once it has begun.
+  lines.push(
+    '- REQ-8 "It adds up.": still open · for the session shop-3',
+    '- REQ-9 "It adds up.": still open · not yet given to any part of the plan · shop-1',
+  )
   expect(text).toContain(
     [
       'The requirements: 1 built and not shown to hold; 2 shown to hold; 1 left out by a change of the plan; ' +
-        '1 passed on; 1 given up on your word; 1 still open.',
+        '1 passed on; 1 given up on your word; 3 still open.',
       ...lines,
     ].join('\n'),
   )
