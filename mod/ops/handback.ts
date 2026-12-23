@@ -354,7 +354,7 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
   const stays = (facts.stays ?? [])
     .filter(({ agent }) => unlanded?.some((one) => one.agent === agent) !== true)
     // Orchestra's own sentences, where Git's words or a list may stand on lines below, which belong to the same entry.
-    .map(({ text }) => `- ${text.replaceAll('\n', '\n  ')}`)
+    .map(({ agent, text }) => handbackTexts.copy(itemOf(agent), text.replaceAll('\n', '\n  ')))
   const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
   const left = [...entries, ...reports, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]

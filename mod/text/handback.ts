@@ -201,6 +201,8 @@ export const handbackTexts = {
     if (item === null) return `- The agent ${asOneLine(agent)} left work that is not merged (${where}).`
     return `- ${workOn(item)}${item.isLeftOut ? ',' : ''} is not merged (agent ${asOneLine(agent)}, ${where}).`
   },
+  /** Any other copy that stays, mostly one in which Git names nothing. `told` is what `end` says of it, with the agent. */
+  copy: (item: ItemOfAgent | null, told: string): string => `- ${item === null ? '' : `${workOn(item)}: `}${told}`,
   unknownWork: "- Git could not say whether an agent's work is still unmerged.",
   /** What the next start does with a tree or a branch that stays, or that the person said to keep it. */
   stays: (isKept: boolean): string =>
