@@ -12,8 +12,5 @@ export const endPlanTexts = {
     'out with `amend`; what the person asked for only by their decision.',
 }
 
-/** The names of the steps, as the answer gives them where one breaks. */
-export const endPlanSteps = {
-  gaps: 'look for what the plan leaves out',
-  owed: 'look for requirements that are not shown to hold',
-}
+/** The name of the step, as the answer gives it where it breaks. */
+export const endPlanStep = 'look for what the plan leaves out or nobody has shown to hold'
