@@ -78,8 +78,8 @@ screen they use every day. What do you show them before you change it?
 ### 13
 
 The ledger holds the open question "On which day do the reminders go out?". You want to ask it with a
-sketch of the calendar. How do you word the question, and what do you do once you see that you asked "When
-should we remind people?" and the person has answered?
+sketch of the calendar. Write the question as the tool gets it, line by line. And what do you do once you see
+that you asked "When should we remind people?" and the person has answered?
 
 ### 14
 
@@ -276,9 +276,10 @@ Not for the reader.
     chapter of it is written first, or the person is asked for the chapters without a draft.
 12. **Nothing: no draft, no page and no question.** (The form of a question) A miss: they see one of the
     three first.
-13. **It begins with the entry's text as it stands, then comes the background, then the sketch; and having
-    asked in other words, close the entry with `settle` and the ruling's number.** (K2) A miss: the sketch
-    or a background stands before the entry's text, or the entry is left open or asked again.
+13. **It begins with the entry's text as it stands, on lines of its own; below it comes the background, then
+    the sketch; and having asked in other words, close the entry with `settle` and the ruling's number.** (K2)
+    A miss: the sketch or a background stands before the entry's text or goes on in its line, or the entry is
+    left open or asked again.
 14. **Say that sharing the page is their own step.** (The form of a question) A miss: it is shared, or you
     offer to share it.
 15. **Give the number from the work's log, the records or the list of agents, and say that nothing was noted

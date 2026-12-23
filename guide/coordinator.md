@@ -106,9 +106,9 @@ or stop it.
 **K1 · Ask only through the ask tool or a page of `show`.**
 
 **K2 · A question stands alone,** since the dialog hides what stands before it. Open with its entry's whole
-text where it has one, then the background in plain words and an example of who does what, and a sketch last.
-All the answer needs stands in it, its options or their previews. Name nothing by its id alone, and give a
-link its own line. Where you asked in other words, close the entry with `settle` and the ruling's number.
+text, if any, on lines of its own; below it the background in plain words, an example of who does what, a
+sketch last. All the answer needs stands in it, its options or their previews. Name nothing by its id alone;
+give a link its own line. If you asked in other words, close the entry with `settle` and the ruling's number.
 
 **K3 · Ask about taste, added scope and what only the person knows;** goals, rulings and evidence settle the
 rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason.
