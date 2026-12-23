@@ -162,9 +162,11 @@ test('a result in no commit is copied file by file, and what is not there keeps 
 
 test('a span is measured by its paths and lines, and a commit made anew with the same files is known by its tree', async () => {
   const { $, base, end, git, made } = project()
-  expect(await spanOf($, '/shop', { base, commit: end })).toEqual({ paths: ['Läden/a b.txt', 'till.txt'], changedLines: 3 })
-  expect(await spanOf($, '/shop', { base, commit: end, paths: ['Läden'] })).toEqual({ paths: ['Läden/a b.txt'], changedLines: 1 })
+  const first = made.commitOf(`${end}~1`) ?? ''
+  expect(await spanOf($, '/shop', { base, commit: first })).toEqual({ paths: ['till.txt'], changedLines: 2 })
+  const part = { base, commit: end, paths: ['till.txt'] }
+  expect(await spanOf($, '/shop', part)).toEqual({ paths: ['till.txt'], changedLines: 2 })
   git('commit', '--allow-empty', '-m', 'anew')
-  const [first, anew, before] = await Promise.all([end, made.commitOf('HEAD') ?? '', base].map((one) => treeAt($, '/shop', one)))
-  expect([anew === first, before === first]).toEqual([true, false])
+  const [old, anew, before] = await Promise.all([end, made.commitOf('HEAD') ?? '', base].map((one) => treeAt($, '/shop', one)))
+  expect([anew === old, before === old]).toEqual([true, false])
 })

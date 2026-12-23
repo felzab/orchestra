@@ -9,7 +9,7 @@ import type { Call, Scope, Written } from '../core/types.ts'
 import { frozenTexts as texts } from '../text/frozen-copy.ts'
 import { workTexts } from '../text/work.ts'
 import { behindDashes, changedPaths } from './changed-count.ts'
-import { ask, commitAt } from './git.ts'
+import { ask } from './git.ts'
 import { findLiveSession, type Live } from './holder.ts'
 import { findStageTree, halfMadeLock, refusalIn, removeTree, runGit } from './remove-tree.ts'
 import { changeJson, inTurn, reach, writeText } from './store.ts'
@@ -29,12 +29,12 @@ export async function spanOf(
   folder: string,
   { base, commit, paths = [] }: Span,
 ): Promise<{ readonly paths: readonly string[]; readonly changedLines: number }> {
-  const counting = ['--literal-pathspecs', 'diff', '--numstat', '-z', base, commit, ...behindDashes(paths)]
+  const counting = ['--literal-pathspecs', 'diff', '--numstat', base, commit, ...behindDashes(paths)]
   const [changed, counts] = await Promise.all([
     changedPaths($, folder, base, commit, paths),
     ask($, folder, counting, 'throws'),
   ])
-  return { paths: changed, changedLines: countLines(counts.replaceAll('\0', '\n'), []) }
+  return { paths: changed, changedLines: countLines(counts, []) }
 }
 
 /** What is said of a stage: its kind with its number, as its folder is named. */
@@ -107,7 +107,7 @@ export function moveTree($: EngineInterface, scope: Scope, folder: string, commi
   const tree = `${folder}/tree`
   return inTurn(folder, async () => {
     const unmade = await placeTree($, scope, tree, commit)
-    if (unmade !== null || (await commitAt($, tree, 'HEAD')) === commit) return unmade
+    if (unmade !== null) return unmade
     const refusal = refusalIn(await runGit($, tree, ['checkout', '--force', '--detach', commit]))
     return refusal === null ? null : texts.notMoved(tree, refusal)
   })
