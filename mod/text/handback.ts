@@ -4,6 +4,7 @@ import type { Amendment, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import { endWaitingTexts } from './end-waiting.ts'
 import { listed } from './stop.ts'
+import type { Left } from './unlanded-section.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
 const sentence = (text: string): string => {
@@ -53,6 +54,9 @@ const hasIt = (who: string): string =>
 
 /** Claude begins nothing once the session has ended, so this is how the person asks for more. */
 const toChange = 'If you want something changed, type `/orchestra:start` and what it is.'
+
+/** How many of the statements that were shown to hold are named. */
+const statementsShown = 5
 
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
@@ -112,8 +116,15 @@ export const handbackTexts = {
     `The plan, the reports and the log of the work are in \`${folder}\`.`,
 
   // How it was checked
-  shown: (kinds: readonly (readonly [Kind, number])[]): string =>
-    `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
+  /** `statements` are what was shown to hold, of which the first few are named. */
+  shown: (kinds: readonly (readonly [Kind, number])[], statements: readonly string[]): string => {
+    const more = statements.length - statementsShown
+    return [
+      `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
+      ...statements.slice(0, statementsShown).map(handbackTexts.line),
+      ...(more > 0 ? [`- and ${String(more)} more`] : []),
+    ].join('\n')
+  },
   /** The same in the paragraph of a small work. */
   shownBriefly: (kinds: readonly Kind[]): string => `It was shown to hold ${listed(kinds.map((kind) => shownBy[kind]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
@@ -164,13 +175,29 @@ export const handbackTexts = {
   notLookedAt: (agent: string, page: string): string =>
     `- The agent ${agent} filed a report that nobody read before the work ended: \`${page}\`. To hear what it says, tell ` +
     'Claude to read it.',
-  /** `line` is the entry of `status`, whose heading there says that it is an agent's. */
-  agent: (line: string): string => `${line.replace(/^- /, '- The agent ')}.`,
+  /**
+   * What an agent left that is in no landing. `title` is that of its item, or `null` where the plan holds none. How old it
+   * is stands nowhere, since the person may read this days later.
+   */
+  agent: (
+    { agent, tree, branch, commit, isUncommitted }: Omit<Left, 'age'>,
+    title: string | null,
+    isLeftOut: boolean,
+  ): string => {
+    const held = [
+      ...(commit === null ? [] : [`Git commit ${commit.slice(0, 7)}`]),
+      ...(isUncommitted ? ['changes in no Git commit yet'] : []),
+    ].join(' and ')
+    const where = `${held}, ${tree ?? `on the Git branch ${branch ?? ''}`}`
+    if (title === null) return `- The agent ${asOneLine(agent)} left work that is not merged (${where}).`
+    const what = `Work on "${withoutStop(title)}"${isLeftOut ? ', which was left out of the plan,' : ''}`
+    return `- ${what} is not merged (agent ${asOneLine(agent)}, ${where}).`
+  },
   unknownWork: "- Git could not say whether an agent's work is still unmerged.",
   /** What the next start does with a tree or a branch that stays, or that the person said to keep it. */
   stays: (isKept: boolean): string =>
     isKept
-      ? 'It stays, as you said.'
+      ? 'It stays, as you said. Once you no longer need it, tell Claude to remove it.'
       : 'It stays, and the next `/orchestra:start` in this folder asks what is to become of it.',
   /** Once the work has ended, only Git still takes in what the branch holds. */
   branch: (branch: string, hasCommit: boolean): string =>
@@ -213,11 +240,16 @@ export const handbackTexts = {
   next: (session: string, builds: string | null): string =>
     `Next is \`${session}\`. ${builds === null ? '' : `${whatItBuilds(builds)} `}` +
     'Open a new conversation in this folder and type `/orchestra:start`.',
-  /** https://code.claude.com/docs/en/remote-control, "Start a new session from your phone or browser" */
-  fromPhone:
-    'From your phone: in the Claude app open **Code**, tap this computer under **Devices**, choose this folder and type ' +
-    '`/orchestra:start`. For that the desktop app has to be open on this computer, and in its settings **Remote Control** ' +
-    'has to stand on **Continue and start new sessions**.',
+  /**
+   * What only the computer can do stands first. https://code.claude.com/docs/en/remote-control, "Start a new session from
+   * your phone or browser", and for the setting https://code.claude.com/docs/en/desktop, "Choose what Remote Control does".
+   */
+  fromPhone: (folder: string): string =>
+    'To go on from your phone, first prepare this computer: keep it awake, leave the desktop app open, and in the ' +
+    "app's settings, under **Code** or **Claude Code**, set **Use Remote Control from your phone and other devices** to " +
+    `**Continue and start new sessions**. If \`${folder}\` is not in the **Folders** list of the settings, add it. ` +
+    `Then, on the phone, open **Code** in the Claude app, tap this computer under **Devices**, choose \`${folder}\` and ` +
+    'type `/orchestra:start`.',
 }
 
 /** The names of the parts, as the stored report of a fault gives them. */
