@@ -794,7 +794,7 @@ test('a result in no commit is read from copies, by who fits its files, and the 
     for (const path of [`/shop/${file}`, `/shop/${draft}`, '/shop/server/.env', '/home/ada/contract.pdf']) shop.files.set(path, 'Tea.\n')
     shop.commit('/shop', { 'src/old.ts': 'old\n' })
     const early = await shop.review({ stage: 'whole' })
-    expect([name, early.exitCode, early.text.includes(texts.nothingJudged)]).toEqual([name, 1, true])
+    expect([name, early.exitCode, early.text.includes(texts.nothingNamed)]).toEqual([name, 1, true])
     shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: `See ${file}, \`Entwürfe/plan.md:3\`, \`https://example.com/tea.html\` and \`docs/gone.md\`. It rests on \`src/old.ts\`, \`server/.env\` and \`/home/ada/contract.pdf\`.` })
     const page = `${folder}/reports/S1-RESEARCH.1.md`
     shop.files.set(page, 'The report.\n')
@@ -810,6 +810,14 @@ test('a result in no commit is read from copies, by who fits its files, and the 
     expect([name, shop.files.get(`${tree}/${file}`)]).toEqual([name, 'Better tea.\n'])
     expect([...shop.files.keys()].filter((path) => path.startsWith(tree)).sort()).toEqual([`${tree}${page}`, `${tree}/${draft}`, `${tree}/${file}`].sort())
   }
+})
+
+test('a result the coordinator wrote itself is read where the plan names its file', async () => {
+  const shop = project({ kind: 'question', way: 'normal', items: [{ paths: ['docs/answer.md'] }] })
+  expect((await shop.review({ stage: 'whole' })).text).toContain(texts.nothingNamed)
+  shop.files.set('/shop/docs/answer.md', 'Green.\n')
+  expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+  expect(shop.orders().map(([, { reads }]) => reads)).toEqual([['docs/answer.md']])
 })
 
 test('a call that breaks off leaves no open stage without orders, and the same call then goes through', async () => {

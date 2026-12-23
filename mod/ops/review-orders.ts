@@ -269,8 +269,8 @@ async function chooseReaders(
     const found = await checklistsOf(lists.rules, { ...facts, ...(checklists === null ? {} : { checklists }) })
     const [missing] = found.unreadable
     if (missing !== undefined) return endUnreadable(missing)
-    // Whoever tries the work out needs none. A reader without one would have nothing to look for.
-    if (found.items.length === 0 && job !== 'exercise') continue
+    // Whoever tries the work out needs none. A reader with neither a list nor a question would have nothing to look for.
+    if (found.items.length === 0 && job !== 'exercise' && draft.plan.questions.length === 0) continue
     readers.push({ ...draft, paths, isFace, lists: found.items.map((path) => path.replace(/^.*\/|\.md$/g, '')) })
   }
   return readers.length === 0 ? ran([texts.nobody]) : readers

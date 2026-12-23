@@ -156,6 +156,9 @@ export const reviewAnswers = {
     `Nothing of ${id} waits for a reader: no agent has work on it that nobody read, and \`land\` has recorded no change of ` +
     `your own for it. Where you changed it yourself, record that with \`land\`. ${again}`,
   nothingJudged: 'No accepted report says what the result of this work is. Judge the reports first. Then make the same call again.',
+  nothingNamed:
+    'No agent reported on this work, and the plan names no file that holds its result. Where you made the result yourself, ' +
+    'write it into a file and name that with `plan` under "paths" of its item. Then make the same call again.',
   noRange: (range: string): string =>
     `Git finds no commits by the range ${quoted(range)}. Give it as two names with two dots between them, such as main..feature.`,
   noStart: (range: string): string =>

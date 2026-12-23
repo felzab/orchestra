@@ -342,7 +342,14 @@ async function ofResults(
   const pages: string[] = []
   const words = new Set<string>()
   const items: PlannedItem[] = []
+  const isSent = ({ id }: PlannedItem): boolean => helpers.some((one) => one.item === id && one.session === live.session.name)
   for (const item of parts) {
+    // What the coordinator wrote itself stands where the plan says, and nobody reports on it.
+    if (!isSent(item) && item.paths.length > 0) {
+      items.push(item)
+      for (const path of item.paths) words.add(path)
+      continue
+    }
     const accepted = helpers
       .filter((one) => one.item === item.id && one.session === live.session.name)
       .flatMap((one) => {
@@ -363,7 +370,7 @@ async function ofResults(
       }
     }
   }
-  if (items.length === 0) return texts.nothingJudged
+  if (items.length === 0) return parts.some(isSent) ? texts.nothingJudged : texts.nothingNamed
   const found: string[] = []
   const lost: string[] = []
   const left: string[] = []
@@ -378,6 +385,7 @@ async function ofResults(
     else found.push(path)
   }
   const results = [...new Set([...pages, ...found])]
+  if (results.length === 0) return texts.nothingNamed
   // By its files a result has a reader of code or none, each by its path from the project's folder where it lies there.
   const changed = results.map((path) => (path.startsWith(`${workspace}/`) ? path.slice(workspace.length + 1) : path))
   return {
