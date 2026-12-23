@@ -62,17 +62,33 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
 }
 
 /**
- * The text with `~` in the place of the home folder, whose name is mostly the person's. Each slash counts as the other, and
- * on Windows so do upper and lower case, and Git Bash's `/c/Users/ada`. A folder whose name only begins so stays.
+ * The text with `~` in the place of the home folder, whose name is mostly the person's, however it is written: with either
+ * slash, in an address (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), by its short name on Windows (`ANNALE~1`), and
+ * as Claude Code names its folder of a project (`C--Users-anna-bakery`). A folder whose name only begins so stays.
  */
 export function withoutHome(text: string, home: string, isWindows: boolean): string {
-  const [first = '', ...below] = home.split(/[\\/]+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const names = below.filter((name) => name !== '')
-  if (names.length === 0) return text
-  const start = isWindows && first.endsWith(':') ? `(?:${first}|/(?:mnt/)?${first.slice(0, -1)})` : first
-  const shape = `${[start, ...names].join(String.raw`[\\/]+`)}${String.raw`(?![\p{L}\p{M}\p{N}_-]|\.[\p{L}\p{N}])`}`
-  return text.replace(new RegExp(shape, isWindows ? 'giu' : 'gu'), '~')
+  const [drive = '', ...parts] = home.replace(/[\\/]+$/, '').split(/[\\/]+/)
+  const name = parts.pop()
+  if (name === undefined) return text
+  const letter = drive.replace(':', '')
+  const start = letter === '' ? '' : `(?:${letter}(?::|%3A)|/(?:mnt/)?${letter})`
+  const last = isWindows ? String.raw`(?:${spell(name)}|[^\\/\s~]{1,8}~\d(?:\.\w{1,3})?)` : spell(name)
+  const path = [start, ...parts.map(spell), last].join(String.raw`(?:[\\/]|%5C|%2F)+`)
+  const flags = isWindows ? 'giu' : 'gu'
+  return text
+    .replace(new RegExp(path + nameEnds, flags), '~')
+    .replace(new RegExp(`(?<![A-Za-z0-9])${[drive, ...parts, name].join('/').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`, flags), '~')
+    .replace(/\/mnt\/[a-z]\/Users\/[\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}_-]/giu, '~')
 }
+
+/** Each sign of a name as it is and as an address has it. */
+const spell = (name: string): string =>
+  Array.from(name, (sign) => `(?:${[sign, encodeURIComponent(sign)].map(escape).join('|')})`).join('')
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** No name goes on here. The scripts named are written without a space, so that a word of theirs can follow a path. */
+const nameEnds = String.raw`(?!\.?(?![\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}])[\p{L}\p{M}\p{N}_-])`
 
 /** The text as the person is shown it, each entry a line. `last` is the one on an update. */
 export const linesOf = ({ title, body, link }: IssueText, opening: readonly string[], last: string): readonly string[] =>

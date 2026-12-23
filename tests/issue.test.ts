@@ -358,7 +358,21 @@ test("the person's home folder reads as ~ in the title and in each part of the t
   const cases: readonly (readonly [text: string, home: string, isWindows: boolean, told: string])[] = [
     [String.raw`At C:\Users\anna\bakery, "c:/users/ANNA/a.ts" and C:\\Users\\anna.`, 'C:\\Users\\anna', true, String.raw`At ~\bakery, "~/a.ts" and ~.`],
     ['At /c/Users/anna/a.ts and /mnt/c/Users/anna', 'C:/Users/anna/', true, 'At ~/a.ts and ~'],
+    // Claude Code's folder of a project, in which each sign but a letter and a digit is a "-".
+    [String.raw`~\.claude\projects\C--Users-anna-bakery and c--users-annabel`, 'C:/Users/anna', true, String.raw`~\.claude\projects\~-bakery and c--users-annabel`],
+    ['~/.claude/projects/-Users-anna-lee-bakery', '/Users/anna.lee', false, '~/.claude/projects/~-bakery'],
+    ['The non-root user', '/root', false, 'The non-root user'],
+    // An address, as Node and as an editor write it.
+    ['file:///C:/Users/Anna%20L%C3%B6w/a.mjs', 'C:\\Users\\Anna Löw', true, 'file:///~/a.mjs'],
+    ['file:///c%3A/Users/anna/a.ts and C%3A%5CUsers%5Canna', 'C:/Users/anna', true, 'file:///~/a.ts and ~'],
+    // The short names of Windows.
+    [String.raw`C:\Users\ANNALE~1\AppData and C:\Users\ANNA~2.LEE\x`, 'C:/Users/anna lee', true, String.raw`~\AppData and ~\x`],
+    // Windows as Linux within it sees it, where the name can be another one.
+    ['/mnt/c/Users/Anna.Lee/shop, /mnt/d/Users/b.', '/home/anna', false, '~/shop, ~.'],
+    // Languages that put no space behind it.
+    [String.raw`C:\Users\annaに保存 C:\Users\anna에서`, 'C:/Users/anna', true, '~に保存 ~에서'],
     // Other folders, whose names only begin so.
+    [String.raw`C:\Users\annaб C:\Users\annaé`, 'C:/Users/anna', true, String.raw`C:\Users\annaб C:\Users\annaé`],
     [String.raw`C:\Users\annabel C:\Users\anna-old C:\Users\anna.lee`, 'C:/Users/anna', true, String.raw`C:\Users\annabel C:\Users\anna-old C:\Users\anna.lee`],
     ['/home/a.b+c/x, /home/axb+c and /HOME/a.b+c', '/home/a.b+c', false, '~/x, /home/axb+c and /HOME/a.b+c'],
     ['/home/anna', '/', false, '/home/anna'],
