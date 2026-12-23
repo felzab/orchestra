@@ -269,8 +269,7 @@ interface Answer {
 }
 
 /** What a thumb and the keys alone can show, on the page as a phone has it. */
-async function drive(browser: string, folder: string, file: string): Promise<readonly Finding[]> {
-  const { call, close } = connect(browser, folder)
+async function drive(call: ReturnType<typeof connect>['call'], file: string): Promise<readonly Finding[]> {
   const { targetId } = await call('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = (await call('Target.attachToTarget', { targetId, flatten: true })) as { readonly sessionId: string }
   const send = (method: string, params?: object) => call(method, params, sessionId)
@@ -361,7 +360,6 @@ async function drive(browser: string, folder: string, file: string): Promise<rea
   await turn(390, 844)
   const told = `[...${cards}[0].querySelectorAll('.panel > .answer')].filter((answer) => answer.checkVisibility({ visibilityProperty: true })).map((answer) => answer.querySelector('input').value)`
   check('narrow again, the list is away and the recommended option is told', await evaluate(`[${row('2')}.checkVisibility(), ...${told}]`), [false, 'B'])
-  await close()
   console.log(`by touch and keys: ${String(count)} checks, ${String(findings.length)} missed`)
   return findings
 }
@@ -391,9 +389,15 @@ try {
     console.error(`the word "${word}" shows nowhere`)
   }
   writeFileSync(file, page)
-  for (const { name, seen, wanted } of await drive(browser, folder, file)) {
-    missed += 1
-    console.error(`by touch and keys: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
+  const { call, close } = connect(browser, folder)
+  try {
+    for (const { name, seen, wanted } of await drive(call, file)) {
+      missed += 1
+      console.error(`by touch and keys: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
+    }
+  } finally {
+    // A browser that still runs would keep the folder from being deleted.
+    await close()
   }
 } finally {
   // The browser's last processes let go of the profile a moment after it ended.
