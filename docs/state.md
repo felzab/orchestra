@@ -665,10 +665,9 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `judged`: Claude judged an agent's report. `agent` is the agent's name, `round` its round, `verdict` is `accepted` or
   `sent-back`, and `reason` says why, or is `null`.
 - `noted`: something for the note a session leaves. `number` counts over the whole work, `note` is `most-important`,
-  `mishap`, `rejected`, `by-hand`, `unasked` or `savings`, `text` is the note itself, and `replaces` the number of an earlier one
+  `mishap`, `rejected`, `by-hand` or `unasked`, `text` is the note itself, and `replaces` the number of an earlier one
   that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
   the rule it leaves, and may hold `job`, the kind of work it came with. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
-  A `savings` is a change that a reading of the plan for savings proposed, and holds `fate`: what became of it.
 - `ending`: you answered a question that the end of a session asked, or said that the whole work ends. `step` names
   which of them, and `words` holds what you said.
 - `counted`: the first time the session's work was reckoned. `minutes` is the time its agents were expected to take,

@@ -696,7 +696,7 @@ interface Judged {
 type Noted = JsonObject & {
   /** Counted over the work. */
   readonly number: number
-  readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked' | 'savings'
+  readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked'
   readonly text: string
   /** The job a mishap came with, whose later orders of the session then hold its rule. */
   readonly job?: string
@@ -1146,7 +1146,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   noted: object<Noted>(
     {
       number: ordinal,
-      note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked', 'savings'] },
+      note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked'] },
       text,
       job: text,
       replaces: ordinal,
