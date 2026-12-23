@@ -380,7 +380,7 @@ test('a log that cannot be read keeps a session open only where its note is stil
 })
 
 test('a person who is away is told of the end once', async () => {
-  const away = { since: at, words: null }
+  const away = { since: at }
   const one = project({ work: { away } })
   const message = `${endTexts.ended('shop-1')} ${endTexts.readReply}`
   for (const time of ['first', 'second']) {

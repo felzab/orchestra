@@ -1,12 +1,15 @@
 // The line the program submits at the end of a turn where something is due. The coordinator reads it as a prompt, and the
-// person sees it in the conversation, so it says first who wrote it.
+// person sees it in the conversation, so `opening` says first who wrote it.
 import { listed } from './stop.ts'
 
 /** What follows on the same line begins a sentence of its own. */
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
+/** In front of each prompt the program submits, once. */
+export const opening = 'Orchestra wrote this for Claude, not the person, who need do nothing.'
+
 export const dueTexts = {
-  opening: 'Orchestra wrote this for Claude, not the person, who need do nothing. Due now:',
+  opening: 'Due now:',
   unjudged: (name: string, round: number): string => `Judge the report of ${name}, round ${String(round)}.`,
   /** An entry of the ledger whose trigger has come. `why` is one of the six below, and `text` stands on one line. */
   entry: (id: string, why: string, text: string): string => `${id} waits no longer, since ${why}: ${closed(text)}`,

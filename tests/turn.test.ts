@@ -4,7 +4,7 @@ import { answerCommand } from '../mod/events/command.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { dueTexts } from '../mod/text/due.ts'
+import { dueTexts, opening } from '../mod/text/due.ts'
 import { broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
@@ -55,7 +55,7 @@ test('one message answers a page and ends being away, and what it answered count
   state.set('heldWork', 'shop')
   const at = '2026-01-02T03:04:05+00:00'
   const work = `${data}/shop/work.json`
-  files.set(work, JSON.stringify({ ...(JSON.parse(files.get(work) ?? '') as object), away: { since: at, words: 'Good night.' } }))
+  files.set(work, JSON.stringify({ ...(JSON.parse(files.get(work) ?? '') as object), away: { since: at } }))
   const asked = ['L-1', 'L-2'].map((id) => ({ id, at, event: 'open', kind: 'question', text: `${id}?`, holder: 'person' }))
   files.set(`${data}/shop/ledger/0001.jsonl`, asked.map((line) => `${JSON.stringify(line)}\n`).join(''))
   const items = [{ number: 1, kind: 'approve', question: 'L-1?', line: 'The mail.', entry: 'L-1' }]
@@ -128,7 +128,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   } as unknown as EngineInterface
   const end = (reason: 'answer' | 'aborted' | 'error'): Promise<void> =>
     noteTurnEnd($, { answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: 'one', reason }, run)
-  const text = `${dueTexts.opening} ${dueTexts.question('L-1', 'S1-BUILD')}`
+  const text = `${opening} ${dueTexts.opening} ${dueTexts.question('L-1', 'S1-BUILD')}`
 
   await end('aborted')
   await end('error')
