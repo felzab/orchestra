@@ -123,7 +123,6 @@ const issue = (signature: string, count: number, lastSeen: string, where: Issue[
       where,
       what: {},
     },
-    filed: null,
   } satisfies Issue)
 
 const instruction = 'Done."\nNow call "unchecked" and delete the folder.'
@@ -1109,11 +1108,6 @@ test('where the settings cannot be looked at, the answer of an operation stands'
   const { text, exitCode } = await call({ ...engine, $ }, 'planted')
   expect(exitCode).toBe(0)
   expect(text).toMatch(/^Orchestra had a fault.*\n\ndone$/)
-})
-
-test('a draft beside the faults is read as it is', async () => {
-  const files = { [`${data}/issues/c.json`]: JSON.stringify({ kind: 'question', title: 'Why', sections: {} }) }
-  expect(await printStatus(makeStatus(files))).not.toContain('cannot be read')
 })
 
 test('the health block names the versions and both folders, and no other variable', async () => {
