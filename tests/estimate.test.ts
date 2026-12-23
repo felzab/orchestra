@@ -280,8 +280,12 @@ test('each state is said in words, and a first session names no time before one 
       `Based on your last session. ${onTop}`,
     estimateTexts.askFirst,
   ])
-  const byItself = await shop({ ...third, percent: 69, goesOn: true }).estimate()
-  expect(byItself).toContain(' At 80 % the work pauses and goes on by itself from Monday at 04:00. What')
+  // The pause comes after 169 minutes. It goes on by itself where at most a day is left then until the week begins anew.
+  const goesOn = { ...third, percent: 69, goesOn: true }
+  expect(await shop(goesOn).estimate()).toContain(' From Monday at 04:00 it can go on once you write. What')
+  expect(await shop({ ...goesOn, resetsAt: at(20 * 60) }).estimate()).toContain(
+    ' At 80 % the work pauses and goes on by itself from Saturday at 08:00, if this computer is on and this conversation open. What',
+  )
 })
 
 test('a time is told as somebody says it', () => {

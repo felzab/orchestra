@@ -107,7 +107,7 @@ export interface Outlook {
     readonly need: WeekNeed
     readonly points: number
     readonly resetsAt: string | null
-    /** Whether the work then goes on by itself, as the person set it. */
+    /** Whether the work then goes on by itself, as the person set it and as the time of the reset lets it. */
     readonly goesOn: boolean
     readonly wasTold: boolean
   } | null
@@ -157,7 +157,10 @@ export async function readOutlook(
     hasExtra: session.mayUseCredits === true,
   }
   if (!isTooMuch(need)) return { ...outlook, tooMuch: null }
-  const { resetsAt, continueAfterReset: goesOn } = stand
+  const { resetsAt } = stand
+  // It goes on by itself where the reset lies at most a day ahead as the work pauses, which is before the whole need is met.
+  const pausesAt = now + ((endIn(likely) * (stand.stop - stand.share)) / need.need) * 60_000
+  const goesOn = stand.continueAfterReset && resetsAt !== null && Date.parse(resetsAt) - pausesAt <= 24 * 60 * 60_000
   return { ...outlook, tooMuch: { need, points, resetsAt, goesOn, wasTold: wasTold(need, lines, session.name) } }
 }
 

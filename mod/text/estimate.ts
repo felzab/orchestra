@@ -182,7 +182,7 @@ export const estimateTexts = {
         ? `at least ${percent(from * points)} % more`
         : shareWithin(from * points, likely * points, to * points, ' more')
     const anew = resetsAt === null ? 'the moment the week begins anew' : momentOf(resetsAt, ' at ')
-    const pause = goesOn ? ` and goes on by itself from ${anew}.` : `. From ${anew} it can go on once you write.`
+    const pause = goesOn ? ` and goes on by itself from ${anew}, if this computer is on and this conversation open.` : `. From ${anew} it can go on once you write.`
     return (
       `This will probably not fit into your week: ${percent(share)} % is used, and the rest needs ${need}. ` +
       `At ${String(stop)} % the work pauses${pause} What is finished by then stays.`
