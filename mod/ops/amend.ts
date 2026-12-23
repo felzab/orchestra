@@ -235,6 +235,9 @@ async function record($: EngineInterface, call: Call, folder: string, masked: Ma
   const { text } = ran([
     isNew ? amendTexts.recorded(id, ids) : amendTexts.already(id, ids),
     ruled === undefined ? null : amendTexts.ruled(ruled.number, ruled.question, ruled.answer),
+    ...changes
+      .filter(({ statement, proof }) => statement !== undefined && proof === undefined)
+      .map(({ requirement }) => amendTexts.proofStays(requirement, amended.get(requirement)?.proof ?? '')),
     outdated.length === 0 ? null : amendTexts.lines(outdated.map(({ path }) => path)),
     unmet.said,
     ...[...amended.values()].flatMap((one) => findStale(one, files, old, plan, folder)),
