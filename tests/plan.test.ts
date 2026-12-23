@@ -144,20 +144,26 @@ test('the marks the review is divided by stand with the item, and one that is wr
   // They stand in no writer's order, so none is older than the plan now.
   expect(await callPlan(folder, { items: [{ id: 'S1', ...marks }] })).toEqual({ exitCode: 0, text: planTexts.changed(['S1']) })
   expect(readPlan(folder).items?.[0]).toMatchObject(marks)
+  const unmarked = { id: 'S1', tier: false, face: false, flows: [] }
   const last = { title: 'The earlier proofs', paths: [], requirements: [], premises: [], stage: 'final' }
-  expect((await callPlan(folder, { items: [{ id: 'S1', face: false, flows: [] }, last] })).exitCode).toBe(0)
+  expect((await callPlan(folder, { items: [unmarked, last] })).exitCode).toBe(0)
   const [first, ...others] = readPlan(folder).items ?? []
-  expect([first?.tier, first?.face, first?.flows, others.at(-1)?.stage]).toEqual(['high', undefined, [], 'final'])
+  expect([first?.tier, first?.face, first?.flows, others.at(-1)?.stage]).toEqual([undefined, undefined, [], 'final'])
 
   const before = folder.files.get(planPath)
-  const wrongs: readonly (readonly [JsonObject, string])[] = [
+  const wrongs: readonly (readonly [object, string])[] = [
     [{ tier: 'urgent' }, '"items[0].tier" takes high'],
     [{ flows: ['Buy tea', ''] }, 'items[0].flows[1]'],
     [{ flows: ['Buy tea', 'Pay', 'Buy tea'] }, planTexts.flowTwice('items[0].flows[2]')],
     [{ stage: 'whole' }, planTexts.stageOfReview('items[0].stage', 'whole')],
+    [{ stage: 'final' }, planTexts.stageAlone('items[0].stage')],
+    ...[{ paths: ['src/a.ts'] }, { requirements: [requirement] }].map(
+      (given) => [{ id: undefined, ...last, ...given }, planTexts.stageAlone('items[0].stage')] as const,
+    ),
   ]
   for (const [given, says] of wrongs) {
-    const answer = await callPlan(folder, { items: [{ id: 'S1', ...given }] })
+    const input = JSON.parse(JSON.stringify({ items: [{ id: 'S1', ...given }] })) as JsonObject
+    const answer = await callPlan(folder, input)
     expect([given, answer]).toEqual([given, { exitCode: 2, text: expect.stringContaining(says) }])
   }
   expect(folder.files.get(planPath)).toBe(before)

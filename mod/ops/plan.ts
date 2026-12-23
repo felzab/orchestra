@@ -100,7 +100,7 @@ export function plan($: EngineInterface): Operation {
     ),
     after: listOf(itemId, 'The ids of all items that have to land before it begins.'),
     dropped: { ...line, description: 'Why the item is given up. One that has landed is not.' },
-    tier: { enum: ['high'], description: planFields.tier },
+    tier: { enum: ['high', false], description: planFields.tier },
     face: { type: 'boolean', description: planFields.face },
     flows: listOf({ ...line, pattern: `^\\S[^${lineBreaks}]*$` }, planFields.flows),
     stage: { enum: stages, description: planFields.stage },
@@ -180,6 +180,8 @@ function findPartial({ requirements = [], items = [] }: Given): string | null {
     const missing = (['title', 'paths', 'requirements', 'premises'] as const).find((name) => one[name] === undefined)
     if (one.id === undefined && missing !== undefined) return planTexts.partOfItem(`${field}.${missing}`)
     if (one.stage !== undefined && one.stage !== 'final') return planTexts.stageOfReview(`${field}.stage`, one.stage)
+    const isWork = one.id !== undefined || (one.paths ?? []).length + (one.requirements ?? []).length > 0
+    if (one.stage !== undefined && isWork) return planTexts.stageAlone(`${field}.stage`)
     const { flows = [] } = one
     const again = flows.findIndex((flow, place) => flows.indexOf(flow) !== place)
     if (again !== -1) return planTexts.flowTwice(`${field}.flows[${String(again)}]`)
