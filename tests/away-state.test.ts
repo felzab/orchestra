@@ -50,6 +50,8 @@ test('each notification goes out once in an absence, and none to a person who is
   for (const answer of [
     () => Promise.reject(new Error('PushNotification failed')),
     () => Promise.resolve({ deny: 'Not now.' }),
+    // As Claude Code answers without Remote Control, or where it takes the person to be at the keyboard.
+    () => Promise.resolve({ result: { pushSent: false }, text: 'Not sent.' }),
   ]) {
     const refused = await shopWith(isAway, {}, me, answer)
     await tellWhileAway(refused.$, refused.scope, 'waits', 'All waits.')
