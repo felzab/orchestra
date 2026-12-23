@@ -169,6 +169,15 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
       false,
     ],
     [
+      'an order whose agent a message waits for',
+      {
+        plan: planOf(item('S1')),
+        orders: [order('S1-BUILD')],
+        entries: [entry('L-1', 'message', { trigger: 'go-on', agent: 'S1-BUILD' })],
+      },
+      false,
+    ],
+    [
       'a claimed path',
       { plan: planOf(item('S1')), entries: [entry('L-1', 'claim', { text: 'src/S1.ts', holder: 'S2-BUILD' })] },
       false,

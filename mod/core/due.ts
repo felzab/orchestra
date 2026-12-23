@@ -293,8 +293,9 @@ function findReady(
   if (session.stoppedAt !== null || isWeekHeld || isFull) return []
   if (work === null || plan === null || unlanded === null || log === null) return []
   const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
-  // One whose dispatch waits is named by that entry.
-  const held = orders.filter(({ name }) => waiting.some(({ agent }) => agent === name)).map(({ item }) => item)
+  // One whose dispatch waits, or a message to its agent, is named by that entry.
+  const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message')
+  const held = orders.filter(({ name }) => starts.some(({ agent }) => agent === name)).map(({ item }) => item)
   const idle = idleItems(plan, { work, helpers, log })
   return readyItems(plan, unlanded, claimed)
     .filter(({ id }) => !others.has(id) && !held.includes(id) && !idle.has(id))
