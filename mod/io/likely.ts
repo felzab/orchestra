@@ -2,7 +2,23 @@
 import type { EngineInterface } from 'claude-code'
 import { type Forecast, forecastOf, minutesByJob, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { factorsOf, firstOf, isTooMuch, type Likely, likelyOf, type Parts, partsIn, wasTold, type WeekNeed } from '../core/likely.ts'
+import {
+  endIn,
+  factorsOf,
+  firstOf,
+  inTheirRounds,
+  isTooMuch,
+  type Likely,
+  likelyOf,
+  type Move,
+  moveOf,
+  type Parts,
+  partsIn,
+  saidIn,
+  wasTold,
+  type WeekNeed,
+} from '../core/likely.ts'
+import type { SaidEnd } from '../../types/index.d.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
@@ -83,8 +99,20 @@ export interface Outlook {
   readonly isStopped: boolean
   /** Whether the person's stop or the week holds something back. */
   readonly isHeld: boolean
+  /** Whether something waits in the ledger that the level calls for nobody to do, as a repair. */
+  readonly isWaiting: boolean
+  /** The end last told in this session, and how this one differs from it. */
+  readonly said: SaidEnd | null
+  readonly move: Move
   /** That the work takes the week past the stop, or `null` where it fits or that is not known. */
-  readonly tooMuch: { readonly need: WeekNeed; readonly points: number; readonly resetsAt: string | null; readonly wasTold: boolean } | null
+  readonly tooMuch: {
+    readonly need: WeekNeed
+    readonly points: number
+    readonly resetsAt: string | null
+    /** Whether the work then goes on by itself, as the person set it. */
+    readonly goesOn: boolean
+    readonly wasTold: boolean
+  } | null
 }
 
 /** `null` where the session has no item. */
@@ -96,7 +124,7 @@ export async function readOutlook(
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const known = { kind: work.kind, plan, session, helpers }
-  const forecast = forecastOf(known, minutesByJob(helpers, lines, session.name), now)
+  const forecast = forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, minutesByJob(helpers, lines, session.name), now)
   const parts = partsIn(known)
   if (forecast === null || parts === null) return null
   const { toCome, isDone, unmeasured } = forecast
@@ -109,24 +137,31 @@ export async function readOutlook(
   const isHeld = (toCome.length > 0 || isWaiting) && (isStopped || stand?.isHeld === true)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const factors = factorsOf(earlier, helpers, lines)
-  // Once all is done there is no end to name, and what a stop holds back has no time where only those at work now were measured.
-  const isUnknown = isDone || (isHeld && toCome.every((job) => unmeasured.includes(job)))
-  const likely = isUnknown ? null : likelyOf({ forecast, parts, factors, session: session.name, helpers, lines, now })
+  const reckoned = likelyOf({ forecast, parts, factors, session: session.name, helpers, lines, now, isHeld })
+  // Once all is done there is no end to name. What is still to come has no time where only those at work now were measured
+  // and a stop holds it back, or where these are late, so that nothing at all is left of what was counted.
+  const isLate = reckoned !== null && endIn(reckoned) < 1
+  const isUnknown = isDone || ((isHeld || isLate) && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job)))
+  const likely = isUnknown ? null : reckoned
   const points = pointsForEach(lines)
-  const outlook = { session, now, forecast, parts, likely, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld }
+  const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
+  const said = saidIn(kept, lines, session.name)
+  const outlook = {
+    ...{ session, now, forecast, parts, likely, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld, isWaiting },
+    ...{ said, move: likely === null ? 'same' : moveOf(likely, said, now) } as const,
+  }
   if (likely === null || isHeld || points === null || stand === null) return { ...outlook, tooMuch: null }
   const need: WeekNeed = {
     share: stand.share,
     stop: stand.stop,
     need: (likely.agents.likely ?? likely.agents.from) * points,
+    within: endIn(likely) < 1 || stand.resetsAt === null ? 1 : Math.min(1, (Date.parse(stand.resetsAt) - now) / 60_000 / endIn(likely)),
     hasExtra: session.mayUseCredits === true,
   }
   if (!isTooMuch(need)) return { ...outlook, tooMuch: null }
-  return { ...outlook, tooMuch: { need, points, resetsAt: stand.resetsAt, wasTold: wasTold(need, lines) } }
+  const { resetsAt, continueAfterReset: goesOn } = stand
+  return { ...outlook, tooMuch: { need, points, resetsAt, goesOn, wasTold: wasTold(need, lines, session.name) } }
 }
-
-/** The end an answer names, or the least where it names no likely one, in minutes from now. */
-export const endIn = ({ minutes }: Likely): number => minutes.likely ?? minutes.from
 
 export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boolean> {
   return (await look($, scope)).kind === 'holds'
@@ -134,8 +169,7 @@ export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boo
 
 /**
  * Notes what the coordinator was told: what was first counted and the end it was first told, each once a session, that the
- * work does not fit into the week, and the end of this answer. A line that cannot be written is written by the next
- * answer, so nobody is told.
+ * work does not fit into the week. A line that cannot be written is written by the next answer, so nobody is told.
  */
 export async function noteTold(
   $: EngineInterface,
@@ -156,7 +190,14 @@ export async function noteTold(
     const { stop, hasExtra } = tooMuch.need
     await logLine($, scope, 'weekFull', { stop, hasExtra }, work.name)
   }
-  await $.state.set({ plugin: 'orchestra', key: 'saidEnd' }, end)
+}
+
+/** Keeps the end an answer in this conversation told, by which the next one says that it has moved. */
+export async function keepSaid($: EngineInterface, { session, now, parts, likely, isHeld }: Outlook): Promise<void> {
+  if (likely === null || isHeld) return
+  const end = timeAt(now + endIn(likely) * 60_000)
+  const said = { session: session.name, end, at: timeAt(now), parts: parts.all, isLeast: likely.minutes.likely === null }
+  await $.state.set({ plugin: 'orchestra', key: 'saidEnd' }, said)
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */

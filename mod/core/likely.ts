@@ -1,14 +1,16 @@
 // What a session will really take: what `forecastOf` counts, corrected by what the last session took beyond its own count.
 // Over 36 moments of nine recorded sessions the count alone was off by about 6 times and this by about 1.7.
+import type { SaidEnd } from '../../types/index.d.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
-import { isUnderWay, toCome } from './forecast.ts'
+import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
 import { isStage } from './readers.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session } from './records.ts'
 
 /** How often an earlier session took what it had first counted, in minutes and in agents. */
 export interface Factors {
-  readonly minutes: number
+  /** `null` where it had measured nothing yet as it counted, so that its minutes say nothing of the next one's. */
+  readonly minutes: number | null
   readonly agents: number
 }
 
@@ -19,9 +21,7 @@ const heldFor = (parts: number, factor: number): number => Math.max(1, Math.min(
 
 /** Two stretches of work with at most so many minutes between them count as one. */
 const longestGap = 20
-/** An agent's round counts at most so many minutes. The longest on record took 252; a computer that slept makes one longer. */
-const longestRound = 300
-/** A count of fewer minutes than these says nothing of what comes, so it is taken as these. */
+/** A count of fewer minutes than these says nothing of what comes: a first session is asked before anything is measured. */
 const leastCount = 5
 
 /** The first line of this kind of the session, or `null`. */
@@ -30,30 +30,42 @@ export const firstOf = <K extends 'counted' | 'toldEnd'>(lines: readonly LogLine
 
 /**
  * The factors of the newest of these earlier sessions that left one, or `null`. A session leaves none that was written
- * before the count was, or that ended after one agent.
+ * before the count was, that ended after one agent, or that was cut short, so that fewer than half of the agents it had
+ * counted went out. Where none had measured minutes, those of the newest stand without them.
  */
 export function factorsOf(
   earlier: readonly Pick<Session, 'name'>[],
   helpers: readonly Helper[],
   lines: readonly LogLine[],
 ): Factors | null {
+  let unmeasured: Factors | null = null
   for (const { name } of earlier.toReversed()) {
     const counted = firstOf(lines, name, 'counted')
     const own = helpers.filter(({ session }) => session === name)
     if (counted === null || own.length < 2) continue
     const since = Date.parse(counted.at)
     const minutes = minutesAtWork(own, lines.filter(({ session }) => session === name), since)
-    if (minutes === 0) continue
-    return {
-      minutes: heldFor(counted.parts, minutes / Math.max(leastCount, counted.minutes)),
-      agents: heldFor(counted.parts, sentSince(own, since) / Math.max(1, counted.agents)),
-    }
+    const sent = sentSince(own, since)
+    if (minutes === 0 || sent * 2 < counted.agents) continue
+    const agents = heldFor(counted.parts, sent / Math.max(1, counted.agents))
+    if (counted.minutes >= leastCount) return { minutes: heldFor(counted.parts, minutes / counted.minutes), agents }
+    unmeasured ??= { minutes: null, agents }
   }
-  return null
+  return unmeasured
 }
 
 const sentSince = (helpers: readonly Helper[], since: number): number =>
   helpers.filter(({ dispatchedAt = '' }) => Date.parse(dispatchedAt) > since).length
+
+/**
+ * The agents, each as if it had gone out when its present round began, since what it took before that is behind it. A
+ * message begins a round and leaves the time of the first in the record.
+ */
+export const inTheirRounds = (helpers: readonly Helper[], lines: readonly LogLine[]): readonly Helper[] =>
+  helpers.map((one) => {
+    const last = lines.findLast(({ kind, agent }) => kind === 'messaged' && agent === one.name)
+    return last === undefined ? one : { ...one, dispatchedAt: last.at }
+  })
 
 /**
  * The minutes since then in which an agent ran, with the short gaps between them. A round whose end the log does not hold
@@ -86,7 +98,10 @@ export interface Parts {
   readonly open: number
   /** The agents the level calls for in all, those that have gone out among them. */
   readonly planned: number
-  /** Whether each of the two, who builds and who reads, has reported in this session or is called for by nobody. */
+  /**
+   * Whether each of the two, who builds and who reads, has reported in this session or is called for by nobody. What the
+   * coordinator built itself has landed without the first.
+   */
   readonly isBegun: boolean
 }
 
@@ -113,7 +128,7 @@ export function partsIn(stand: Stand): Parts | null {
     all: parts.length,
     open: parts.filter(isOpen).length,
     planned: whole.length,
-    isBegun: isMet(isMade) && isMet(isRead),
+    isBegun: (isMet(isMade) || parts.some(({ landed }) => landed !== undefined)) && isMet(isRead),
   }
 }
 
@@ -129,7 +144,7 @@ export interface Reach {
 }
 
 export interface Likely {
-  /** What it goes by: the count alone, the first parts of this session, or the session before. */
+  /** What it goes by: the count alone, the count by a fixed factor, or what the session before took. */
   readonly basis: 'count' | 'parts' | 'last'
   /** From now on. */
   readonly minutes: Reach
@@ -146,10 +161,12 @@ export interface Asked {
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
   readonly now: number
+  /** Whether a stop holds the work, so that nothing goes on before the end first told. */
+  readonly isHeld: boolean
 }
 
 /** The likely end, or `null` where nothing measured says one. */
-export function likelyOf({ forecast, parts, factors, session, helpers, lines, now }: Asked): Likely | null {
+export function likelyOf({ forecast, parts, factors, session, helpers, lines, now, isHeld }: Asked): Likely | null {
   const { minutes, toCome: called } = forecast
   if (minutes === null || (factors === null && !parts.isBegun)) return null
   const isSmall = parts.all <= few
@@ -158,15 +175,16 @@ export function likelyOf({ forecast, parts, factors, session, helpers, lines, no
     return { basis: 'count', minutes: least(minutes), agents: least(called.length) }
   }
   const guess = isSmall ? 1.5 : 5
-  const factor = factors ?? { minutes: guess, agents: guess }
+  const factor = { minutes: factors?.minutes ?? guess, agents: factors?.agents ?? guess }
   const reach = (count: number, times: number, least: number): Reach => {
     const likely = Math.max(count * heldFor(parts.all, times), least)
     if (isSmall) return { from: count, likely, to: Math.max(3 * count, likely) }
     // A guess by the first parts alone names what was counted as the least.
     return { from: factors === null ? count : likely / 2, likely, to: 1.5 * likely }
   }
-  // Neither falls below what was first told, or the end would jump back and forth as the count shrinks.
+  // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks.
   const told = firstOf(lines, session, 'toldEnd')
+  const isFloored = told !== null && called.length > 0 && !isHeld
   const counted = firstOf(lines, session, 'counted')
   const own = helpers.filter((one) => one.session === session)
   const agentsLeft =
@@ -174,18 +192,35 @@ export function likelyOf({ forecast, parts, factors, session, helpers, lines, no
       ? 0
       : counted.agents * heldFor(parts.all, factor.agents) - sentSince(own, Date.parse(counted.at))
   return {
-    basis: factors === null ? 'parts' : 'last',
-    minutes: reach(minutes, factor.minutes, told === null ? 0 : (Date.parse(told.end) - now) / 60_000),
+    basis: (factors?.minutes ?? null) === null ? 'parts' : 'last',
+    minutes: reach(minutes, factor.minutes, isFloored ? (Date.parse(told.end) - now) / 60_000 : 0),
     agents: reach(called.length, factor.agents, agentsLeft),
   }
 }
 
-/** Whether an end that is so many minutes away lies elsewhere than the one last named, by a quarter of these minutes. */
-export function hasMoved(minutes: number, said: string | null, now: number): boolean {
-  if (said === null) return true
-  const moved = Math.abs(minutes - (Date.parse(said) - now) / 60_000)
+/** The end an answer names, or the least where it names no likely one, in minutes from now. */
+export const endIn = ({ minutes }: Likely): number => minutes.likely ?? minutes.from
+
+/** The end last told in this session: as this conversation keeps it, or else the first one, which the log holds. */
+export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string): SaidEnd | null {
+  if (kept?.session === session) return kept
+  const told = firstOf(lines, session, 'toldEnd')
+  return told === null ? null : { session, end: told.end, at: told.at, parts: null, isLeast: false }
+}
+
+/** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
+export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
+
+/** It has moved where it lies elsewhere by a quarter of the minutes left. */
+export function moveOf(likely: Likely, said: SaidEnd | null, now: number): Move {
+  // Behind a least alone the first time is no other time than one told before.
+  if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
+  if (!said.isLeast && likely.minutes.likely === null) return 'gone'
+  const minutes = endIn(likely)
+  const moved = minutes - (Date.parse(said.end) - now) / 60_000
   // The times are told to five minutes, so a smaller move shows nowhere.
-  return moved >= Math.max(5, minutes / 4)
+  if (Math.abs(moved) < Math.max(5, minutes / 4)) return 'same'
+  return moved > 0 ? 'later' : 'earlier'
 }
 
 /** How the week stands and what the agents still to come are likely to take of it, in points. */
@@ -193,6 +228,8 @@ export interface WeekNeed {
   readonly share: number
   readonly stop: number
   readonly need: number
+  /** The share of it that falls into this week, from 0 to 1, since the week may begin anew before the work is done. */
+  readonly within: number
   /** Whether the session may go on with extra usage. */
   readonly hasExtra: boolean
 }
@@ -201,11 +238,11 @@ export interface WeekNeed {
  * Whether what is left takes the week past the stop. Above it the stop itself says what still goes out, and extra usage
  * carries the work past a stop of 100.
  */
-export const isTooMuch = ({ share, stop, need, hasExtra }: WeekNeed): boolean =>
-  share < stop && share + need > stop && !(stop === 100 && hasExtra)
+export const isTooMuch = ({ share, stop, need, within, hasExtra }: WeekNeed): boolean =>
+  share < stop && share + need * within > stop && !(stop === 100 && hasExtra)
 
-/** Whether the coordinator was told that in this work, and the stop and the extra usage are as they were then. */
-export const wasTold = ({ stop, hasExtra }: WeekNeed, lines: readonly LogLine[]): boolean => {
-  const last = lines.flatMap((line) => (isOfKind(line, 'weekFull') ? [line] : [])).at(-1)
+/** Whether the coordinator was told that in this session, and the stop and the extra usage are as they were then. */
+export const wasTold = ({ stop, hasExtra }: WeekNeed, lines: readonly LogLine[], session: string): boolean => {
+  const last = lines.flatMap((line) => (line.session === session && isOfKind(line, 'weekFull') ? [line] : [])).at(-1)
   return last?.stop === stop && last.hasExtra === hasExtra
 }

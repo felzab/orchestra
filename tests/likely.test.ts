@@ -1,6 +1,7 @@
 // The likely end, reckoned by hand: what the session before took, how it is held, and what a first session may say.
 import { expect, test } from 'claude-code/testing'
-import { type Asked, factorsOf, hasMoved, likelyOf, partsIn } from '../mod/core/likely.ts'
+import { type Asked, factorsOf, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn, wasTold } from '../mod/core/likely.ts'
+import { forecastOf, minutesByJob } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, PlannedItem } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -43,6 +44,10 @@ test('the factor is what the newest session that left one really took, within it
     ['a gap of 20 minutes counts and one of 21 does not', factorOf(past('s0', counted, [[-9000, -8900], [-8880, -8800], [-8779, -8759]])), { minutes: 2.2, agents: 1.5 }],
     ['8 is held at 5', factorOf(past('s0', { ...counted, minutes: 25 }, [[-9000, -8900], [-8900, -8800]])), { minutes: 5, agents: 1 }],
     ['a half is held at 1', factorOf(past('s0', { ...counted, minutes: 400 }, [[-9000, -8900], [-8900, -8800]])), { minutes: 1, agents: 1 }],
+    // A first session is asked before anything is measured, so its minutes say nothing, and an older one's may.
+    ['counted before anything was measured', factorOf(past('s0', { minutes: 0, agents: 1, parts: 1 }, [[-9000, -8960], [-8960, -8950]])), { minutes: null, agents: 2 }],
+    ['the same behind one that had measured', factorOf(two, past('s1', { ...counted, minutes: 0 }, [[-900, -800], [-800, -700]])), { minutes: 2, agents: 1 }],
+    ['cut short, 2 of 20 agents sent', factorOf(two, past('s1', { minutes: 300, agents: 20, parts: 9 }, [[-900, -885], [-885, -870]])), { minutes: 2, agents: 1 }],
     ['a first figure of two parts is held at 3', factorOf(past('s0', { minutes: 25, agents: 0, parts: 2 }, [[-9000, -8900], [-8900, -8800], [-8800, -8790], [-8800, -8790]])), { minutes: 3, agents: 3 }],
     // The night and the days between two agents are no work, and neither is what a computer that slept adds to a round.
     ['closed for days, once with an agent at work', factorOf(past('s0', counted, [[-9000, -8900], [-8890, null], [-4000, -3910]])), { minutes: 1.9, agents: 1.5 }],
@@ -63,7 +68,7 @@ test('the likely end and its range, with a session before and in a first one', (
   const ask = (given: Partial<Asked> & { readonly count?: number | null; readonly parts: Asked['parts'] }) =>
     likelyOf({
       ...{ forecast: { minutes: given.count === undefined ? 60 : given.count, toCome: ['build', 'review-code'] }, factors: null },
-      ...{ session: 'now', helpers: [], lines: [], now },
+      ...{ session: 'now', helpers: [], lines: [], now, isHeld: false },
       ...given,
     })
   const parts = (all: number, open: number, isBegun = true) => ({ all, open, planned: 2 * all, isBegun })
@@ -74,6 +79,10 @@ test('the likely end and its range, with a session before and in a first one', (
     ['a factor of 2', ask({ parts: parts(6, 6), factors }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     // Of 3 agents times 4 one has gone out since, so 11 are left.
     ['not before the end first told', ask({ parts: parts(6, 6), factors, ...told(200), helpers: [helper('A', 'now', -20)] }), { basis: 'last', minutes: { from: 100, likely: 200, to: 300 }, agents: { from: 5.5, likely: 11, to: 16.5 } }],
+    // With nobody to come, or while a stop holds the work, the end first told is no reason to name a later one.
+    ['the last one at work', ask({ parts: parts(6, 1), factors: { minutes: 5, agents: 1 }, forecast: { minutes: 5, toCome: [] }, ...told(320) }), { basis: 'last', minutes: { from: 12.5, likely: 25, to: 37.5 }, agents: { from: 0, likely: 0, to: 0 } }],
+    ['under a stop', ask({ parts: parts(6, 6), factors: { minutes: 2, agents: 1 }, lines: told(200).lines.slice(0, 1), isHeld: true }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 1, likely: 2, to: 3 } }],
+    ['a small work behind one that had measured nothing', ask({ parts: parts(1, 1), factors: { minutes: null, agents: 1 }, count: 50 }), { basis: 'parts', minutes: { from: 50, likely: 75, to: 150 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['once that has passed', ask({ parts: parts(6, 6), factors, lines: told(-1).lines.slice(0, 1) }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['a small work behind a large one', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 1 } }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['no job measured', ask({ parts: parts(6, 6), factors, count: null }), null],
@@ -86,12 +95,40 @@ test('the likely end and its range, with a session before and in a first one', (
 })
 
 test('the end has moved by a quarter of the minutes left, and not by a tenth', () => {
-  const said = at(100)
-  for (const [minutes, wanted] of [[110, false], [133, false], [134, true], [80, true], [81, false], [100, false]] as const) {
-    expect([minutes, hasMoved(minutes, said, now)]).toEqual([minutes, wanted])
+  const told = (minutes: number, isLeast = false) => ({ session: 'now', end: at(minutes), at: at(0), parts: 6, isLeast })
+  const likely = (minutes: number) => ({ basis: 'last', minutes: { from: 0, likely: minutes, to: 0 }, agents: { from: 0, likely: 0, to: 0 } }) as const
+  const least = { ...likely(0), minutes: { from: 100, likely: null, to: null } }
+  for (const [minutes, wanted] of [[110, 'same'], [133, 'same'], [134, 'later'], [80, 'earlier'], [81, 'same']] as const) {
+    expect([minutes, moveOf(likely(minutes), told(100), now)]).toEqual([minutes, wanted])
   }
   // Two times that are told alike are no move, however little is left.
-  expect([hasMoved(4, at(0), now), hasMoved(5, at(0), now), hasMoved(5, null, now)]).toEqual([false, true, true])
+  expect([moveOf(likely(4), told(0), now), moveOf(likely(5), told(0), now), moveOf(likely(5), null, now)]).toEqual(['same', 'later', 'first'])
+  // A new run has forgotten the end last told and takes the first one out of the log, and another session's end is none.
+  const lines = [line('toldEnd', 'now', -30, { end: at(50) })]
+  expect([saidIn(told(100), lines, 'now')?.end, saidIn(null, lines, 'now')?.end, saidIn(told(100), [], 'next')]).toEqual([at(100), at(50), null])
+  // A least is no time of the clock, so behind it the first time is told anew, and a time goes where only it is left.
+  expect([moveOf(likely(100), told(100, true), now), moveOf(least, told(100), now), moveOf(least, told(100, true), now)]).toEqual(['first', 'gone', 'same'])
+})
+
+test('what the week holds is reckoned up to its new beginning, and told once in each session', () => {
+  const need = { share: 69, stop: 80, need: 33, within: 1, hasExtra: false }
+  expect([isTooMuch(need), isTooMuch({ ...need, within: 60 / 500 })]).toEqual([true, false])
+  const lines = [line('weekFull', 'before', -900, { stop: 80, hasExtra: false })]
+  expect([wasTold(need, lines, 'before'), wasTold(need, lines, 'now')]).toEqual([true, false])
+})
+
+test('a night in a round makes no job long, and a round that a message began is not counted from the first', () => {
+  const builds = [30, 40, 600].map((minutes, index) => ({ name: `B${String(index)}`, minutes }))
+  const lines = builds.map(({ name, minutes }) => line('reported', 'now', minutes - 700, { agent: name, round: 1 }))
+  // The night counts as four of the middle one: 30, 40 and 160.
+  expect(minutesByJob(builds.map(({ name }) => helper(name, 'now', -700)), lines, 'now').get('build')).toBe(230 / 3)
+  expect(minutesByJob([helper('B2', 'now', -700)], lines, 'now').get('build')).toBe(300)
+
+  const again = [helper('A', 'now', -130, { item: 'S1', state: 'running', report: null })]
+  const item = { id: 'S1', title: 'S1', paths: ['src/a.ts'], requirements: [], premises: [] }
+  const left = (helpers: readonly Helper[]) =>
+    forecastOf({ kind: 'build', plan: { format: 1, sessions: [], items: [item] }, session: { name: 'now', way: 'quick', branch: 'now', stages: [] }, helpers }, new Map([['build', 40]]), now)?.minutes
+  expect([left(again), left(inTheirRounds(again, [line('messaged', 'now', -1, { agent: 'A', round: 2 })]))]).toEqual([0, 39])
 })
 
 test('the parts are counted over the whole plan of the session, and one is done once it has landed', () => {
@@ -110,6 +147,8 @@ test('the parts are counted over the whole plan of the session, and one is done 
   expect(of(built)).toEqual({ all: 3, open: 1, planned: 6, isBegun: false })
   expect(of([...built, helper('C', 'now', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(true)
   expect(of([...built, helper('C', 'before', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(false)
+  // What the coordinator built itself has landed, and no agent reports that it built it.
+  expect(of([helper('C', 'now', -90, { item: 'S1', job: 'review-code' })])?.isBegun).toBe(true)
   // Nobody reads at the lowest level, so nobody is waited for.
   expect(of(built, 'quick')?.isBegun).toBe(true)
   expect(of([built[0] ?? helper('A', 'now', -90)])?.open).toBe(2)

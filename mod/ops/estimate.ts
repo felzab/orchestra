@@ -2,12 +2,12 @@
 import type { EngineInterface } from 'claude-code'
 import { pointsForEach, standingSessions } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { hasMoved, type Likely } from '../core/likely.ts'
+import type { Likely } from '../core/likely.ts'
 import { modelOf } from '../core/model.ts'
 import type { LogLine } from '../core/records.ts'
 import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
-import { endIn, holdsFolder, noteTold, type Outlook, readOutlook, readOwn, readRecords } from '../io/likely.ts'
+import { holdsFolder, keepSaid, noteTold, type Outlook, readOutlook, readOwn, readRecords } from '../io/likely.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile, ran, refuse } from '../io/work.ts'
 import { estimateTexts, type Expected, type Paid } from '../text/estimate.ts'
@@ -73,6 +73,8 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   if (outlook === null) return ran([estimateTexts.noItem, ...besides])
   const isNoted = isHere && !isPerson
   if (isNoted) await noteTold($, call, records, outlook)
+  // The person who typed it here has read the end too, so the next line speaks of this one.
+  if (isHere) await keepSaid($, outlook)
   return ran([...describe(outlook, await readPaid($, call, records.lines), isNoted), ...besides])
 }
 
@@ -97,18 +99,22 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
       isMeasured && toCome.length > 0 ? estimateTexts.toCome(toCome, paid) : null,
     ]
   }
-  const count = toCome.length === 0 ? estimateTexts.lastOnes : estimateTexts.toCome(toCome, paid, unmeasured)
+  const count =
+    toCome.length === 0
+      ? [estimateTexts.lastOnes, ...estimateTexts.leftOut(unmeasured)].join(' ')
+      : estimateTexts.toCome(toCome, paid, unmeasured)
   if (isHeld) return [estimateTexts.held(likely.minutes, isStopped), count]
   return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count]
 }
 
-/** What the person is told: when it is done, and before it that the week does not hold it. */
-function tell({ parts, now, tooMuch }: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {
-  if (tooMuch === null || (isAsked && tooMuch.wasTold)) return [estimateTexts.ends(likely, { parts, points, now, isPaused: false })]
-  return [
-    estimateTexts.weekFull(tooMuch.need, likely.agents, tooMuch.points, tooMuch.resetsAt),
-    estimateTexts.ends(likely, { parts, points: null, now, isPaused: true }),
-  ]
+/** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */
+function tell(outlook: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {
+  const { parts, now, tooMuch, said, move } = outlook
+  const isFull = tooMuch !== null && !(isAsked && tooMuch.wasTold)
+  const hasGrown = said !== null && said.parts !== null && parts.all > said.parts
+  const moved = said === null || said.isLeast ? '' : estimateTexts.moved(move, said, now, hasGrown)
+  const end = estimateTexts.ends(likely, { parts, points: isFull ? null : points, now, isPaused: tooMuch !== null })
+  return [...(isFull ? [estimateTexts.weekFull(tooMuch, likely.agents)] : []), `${moved}${end}`]
 }
 
 /** What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already. */
@@ -117,20 +123,20 @@ const toAsk = ({ tooMuch }: Outlook): readonly string[] =>
 
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
- * yet or where it has moved, and once that the work does not fit into the week. `null` where neither is so. What a call of
- * `estimate` notes in the log is noted here too.
+ * yet or where it has moved, once that the work does not fit into the week, and that all have reported. `null` where none
+ * of these is so. What a call of `estimate` notes in the log is noted here too.
  */
 export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<string | null> {
   const own = await readOwn($, scope)
   if (own === null) return null
   const { records, outlook } = own
-  const { likely, isHeld, tooMuch, now } = outlook
-  const { value: said = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
-  const isNew = likely !== null && (hasMoved(endIn(likely), said, now) || (tooMuch !== null && !tooMuch.wasTold))
-  const isTold = isNew && !isHeld
+  const { likely, isHeld, isWaiting, tooMuch, move, forecast } = outlook
+  const isTold = likely !== null && !isHeld && (move !== 'same' || (tooMuch !== null && !tooMuch.wasTold))
   // Where the line is left out, the end last told stays the one a later move is measured by.
   await noteTold($, scope, records, isTold ? outlook : { ...outlook, likely: null })
+  if (forecast.isDone && !isWaiting) return estimateTexts.nameEnd(estimateTexts.nothingLeft)
   if (!isTold) return null
-  const told = tell(outlook, likely, true, pointsForEach(records.lines)).join(' ')
+  await keepSaid($, outlook)
+  const told = [...tell(outlook, likely, true, pointsForEach(records.lines)), ...estimateTexts.leftOut(forecast.unmeasured)].join(' ')
   return [estimateTexts.nameEnd(told), ...toAsk(outlook)].join(' ')
 }

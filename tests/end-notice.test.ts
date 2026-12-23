@@ -22,22 +22,33 @@ const line = (kind: string, minutes: number, given: object = {}): LogLine => ({
   ...given,
 })
 
+interface Given {
+  readonly said?: number
+  readonly percent?: number
+  readonly isStopped?: boolean
+  readonly log?: string
+  readonly items?: readonly string[]
+  readonly way?: 'quick' | 'normal'
+  /** For how many minutes S2 has been built, `null` where its agent has reported. */
+  readonly late?: number | null
+}
+
 /**
  * S1-BUILD ends, and S2 is still built for 60 of its 100 minutes. The session before took twice what it had counted, so 120
  * are left. `said` is the end last told.
  */
-function shop({ said, percent, isStopped = false, log = '' }: { readonly said?: number; readonly percent?: number; readonly isStopped?: boolean; readonly log?: string }) {
+function shop({ said, percent, isStopped = false, log = '', items, way = 'quick', late = 40 }: Given) {
   const [session] = recorded.sessions
   const sessions = [
     { ...session, name: 'shop-0', end: at(-600) },
-    { ...session, number: 2, way: 'quick', stoppedAt: isStopped ? at(-1) : null },
+    { ...session, number: 2, way, stoppedAt: isStopped ? at(-1) : null },
   ]
   const index = { agentId, workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me, dispatchedAt: at(-50) }
   const helpers = [
     agent('OLD-1', {}),
     agent('OLD-2', { dispatchedAt: at(-800) }),
     agent('S1-BUILD', { session: 'shop-1', item: 'S1', state: 'running', report: null, agentId, rounds: 1, dispatchedAt: at(-50) }),
-    agent('S2-BUILD', { session: 'shop-1', item: 'S2', state: 'running', report: null, dispatchedAt: at(-40) }),
+    agent('S2-BUILD', { session: 'shop-1', item: 'S2', ...(late === null ? {} : { state: 'running', report: null }), dispatchedAt: at(-(late ?? 90)) }),
   ]
   const lines = [
     line('usage', -950, { when: 'start', percent: 10, agents: 0, resetsAt }),
@@ -51,13 +62,13 @@ function shop({ said, percent, isStopped = false, log = '' }: { readonly said?: 
     files: {
       ...worked(me).files,
       [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, sessions }),
-      [`${data}/shop/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: (isStopped ? ['S2'] : ['S1', 'S2', 'S3', 'S4']).map(item) }),
+      [`${data}/shop/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: (items ?? (isStopped ? ['S2'] : ['S1', 'S2', 'S3', 'S4'])).map(item) }),
       [`${data}/started/${agentId}.json`]: JSON.stringify(index),
       ...Object.fromEntries(helpers.map((one) => [`${data}/shop/agents/${one.name}.json`, JSON.stringify(one)])),
       [`${data}/shop/log/0001.jsonl`]: `${lines.map((one) => JSON.stringify(one)).join('\n')}\n${log}`,
     },
   })
-  if (said !== undefined) engine.state.set('saidEnd', at(said))
+  if (said !== undefined) engine.state.set('saidEnd', { session: 'shop-1', end: at(said), at: at(-300), parts: 3, isLeast: false })
   const usage = () =>
     Promise.resolve({ rateLimits: percent === undefined ? [] : [{ kind: 'seven_day', percentUsed: percent, resetsAt }] })
   const own = { agent: { list: () => Promise.resolve([]) }, session: { ...engine.$.session, usage } }
@@ -75,9 +86,10 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   for (const [said, wanted] of [[undefined, true], [220, false], [180, false], [150, true]] as const) {
     const one = shop({ ...(said === undefined ? {} : { said }) })
     const text = await one.end()
-    expect([said, text.includes(`${opening}This will probably be done today around 15:20`)]).toEqual([said, wanted])
+    const before = said === undefined ? '' : 'Later than I said (around 14:30), since the plan has grown: '
+    expect([said, text.includes(`${opening}${before}This will probably be done today around 15:30`)]).toEqual([said, wanted])
     expect([said, text.includes(opening)]).toEqual([said, wanted])
-    expect([said, one.state.get('saidEnd')]).toEqual([said, wanted ? at(200) : at(said)])
+    expect([said, one.state.get('saidEnd')]).toMatchObject([said, { end: at(wanted ? 200 : said) }])
     // The count is noted either way, and the end only where it is told.
     expect([said, logged(one).filter((kind) => kind === 'counted').length]).toEqual([said, 2])
     expect([said, logged(one).includes('toldEnd')]).toEqual([said, wanted])
@@ -86,6 +98,16 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   const full = await shop({ said: 200, percent: 60 }).end()
   expect(full).toContain(`${opening}This will probably not fit into your week: 60 % is used`)
   expect(full).toContain(estimateTexts.askFirst)
+})
+
+test('the last end says that all have reported, and one that leaves agents out names them', async () => {
+  // S2 is at work for longer than its job takes, or for 60 more of its 100 minutes, and nobody has read yet.
+  const reader = { items: ['S2'], way: 'normal' } as const
+  expect(await shop({ ...reader }).end()).toContain('come on top. No time is counted yet for the one that checks the proofs."')
+  expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
+  expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
+  const last = { items: ['S2'], late: null, said: 300 }
+  expect(await shop(last).end()).toContain(`${opening}${estimateTexts.nothingLeft}`)
 })
 
 test('an end says nothing of it while the stop stands, and goes on where the records cannot be read', async () => {
