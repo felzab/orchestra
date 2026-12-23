@@ -984,6 +984,7 @@ test('a submodule in a worktree is listed, shown as changed and in the way as th
       madeUp.submodules.set('/shop/tree/lib', state)
       for (const [at, ...args] of [
         ['', 'status', '--porcelain', '-z'],
+        ['', 'status', '--porcelain', '-z', '--ignore-submodules=dirty'],
         ['/lib', 'status', '--porcelain'],
         ['', ...list],
         ['/..', 'worktree', 'remove', 'tree'],
