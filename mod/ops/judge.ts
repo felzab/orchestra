@@ -29,6 +29,7 @@ import {
   type PlannedRequirement,
   type Report,
 } from '../core/records.ts'
+import { isElsewhere } from '../core/ready.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
@@ -86,6 +87,8 @@ interface Judged {
   /** The work's folder. */
   readonly folder: string
   readonly isReview: boolean
+  /** The names of the work's sessions that have begun. */
+  readonly begun: readonly string[]
   readonly helper: Helper
   readonly round: number
   readonly report: Report
@@ -126,7 +129,8 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   const [report, ...earlier] = filed
   if (report === undefined) return failed(texts.noReport(name, rounds))
   const isReview = record.value.kind === 'review'
-  return { kind: 'found', work, folder, isReview, helper: read.value, round: report.round, report, earlier }
+  const begun = record.value.sessions.map((one) => one.name)
+  return { kind: 'found', work, folder, isReview, begun, helper: read.value, round: report.round, report, earlier }
 }
 
 async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
@@ -137,9 +141,8 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const found = await step(judgeSteps.readReport, () => findReport($, call, agent))
   if (found.kind !== 'found') return found
-  const { work, folder, isReview, helper, round, report, earlier } = found
+  const { work, folder, isReview, begun, helper, round, report, earlier } = found
   const { name } = helper
-  const given = 'unstructured' in report ? null : report
 
   const ledger = await step(judgeSteps.readLedger, () => readLines($, ledgerFolder(folder), asLedgerLine))
   // The line may be the one that says what stands already.
@@ -148,6 +151,11 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const page = reportPage(folder, name, round)
   const plan = await step(judgeSteps.readReport, () => readJson($, planFile(folder), asPlan))
   const planned = plan.kind === 'found' ? (plan.value.requirements ?? []) : []
+  // The agent answers each id of its order, also one that was left out of the plan since.
+  const gone = planned.filter((one) => isElsewhere(one, begun)).map(({ id }) => id)
+  const isOwed = ({ id, verdict }: GivenReport['requirements'][number]): boolean =>
+    verdict === 'met' || !gone.includes(id)
+  const given = 'unstructured' in report ? null : { ...report, requirements: report.requirements.filter(isOwed) }
   const own = given === null ? [] : entriesOf(given, helper, planned)
   const placed = findPlaces([...own, ...lateEntries(earlier, helper, own)], ledger.items, helper)
   const open = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
@@ -319,11 +327,14 @@ function findPlaces(
 }
 
 /**
- * Whether what ended in this way is open again once a later round names it: what was mended, and an important finding the
- * person decided on, since they may have asked for another round. What was no defect stays closed.
+ * Whether what ended in this way is open again once a later round names it: what was mended; an id not met whose words were
+ * changed or that was left out, and that is wanted now; and an important finding the person decided on, since they may have
+ * asked for another round. What was no defect stays closed.
  */
-const opensAnew = (how: string, { class: weight }: Reported): boolean =>
-  how === 'fixed' || ((how === 'answered' || how === 'ruled') && weight === 'important')
+const opensAnew = (how: string, { class: weight, requirement }: Reported): boolean =>
+  how === 'fixed' ||
+  (how === 'moot' && requirement !== undefined) ||
+  ((how === 'answered' || how === 'ruled') && weight === 'important')
 
 /** The close of each entry that an earlier round left for an id this report calls met. `page` is its evidence. */
 function closesOf({ name, requirements }: GivenReport, lines: readonly LedgerLine[], page: string) {

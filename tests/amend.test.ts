@@ -165,14 +165,10 @@ test('one entry holds each requirement a decision of the person adds, alters and
 
 test('the last amendment of a requirement decides, and new words take back that it is not built', async () => {
   const about = { at: recorded.createdAt, event: 'open', kind: 'finding', text: 'Not yet met.', holder: 'coordinator' }
-  const unmet = ['REQ-1', 'REQ-2'].map((id, index) => ({ ...about, id: `L-${String(index + 1)}`, requirement: id }))
+  const unmet = ['REQ-1', 'REQ-12', 'REQ-2'].map((id, index) => ({ ...about, id: `L-${String(index + 1)}`, requirement: id }))
   const ledger = `${shop}/ledger/0001.jsonl`
   const folder = folderOf({ [ledger]: unmet.map((one) => `${JSON.stringify(one)}\n`).join('') })
   expect((await callAmend(folder, [{ requirement: 'REQ-1', notBuilt: true }])).exitCode).toBe(0)
-  const closes = (folder.files.get(ledger) ?? '').trim().split('\n').slice(2)
-  expect(closes.map((one) => JSON.parse(one) as object)).toMatchObject([
-    { id: 'L-1', event: 'close', how: 'moot', evidence: 'AM-1' },
-  ])
   expect(planned(folder, 1)?.notBuilt).toBe('AM-1')
   const marked = lineOf(1, { statement: 'Not built, by AM-1: It does 1.' })
   expect(folder.files.get(own)?.split('\r\n')[3]).toBe(marked)
@@ -181,6 +177,16 @@ test('the last amendment of a requirement decides, and new words take back that 
   expect(planned(folder, 1)).toEqual(row(1))
   expect(folder.files.get(own)).toBe(files[own])
   expect(entriesIn(folder)[1]?.specificationLines).toEqual([marked])
+  // The finding that the old words are not met ends with them, and another proof alone leaves it.
+  const changes: readonly JsonObject[] = [{ proof: 'pnpm test', kind: 'test' }, { statement: 'It does 12 twice.' }]
+  for (const change of changes) {
+    expect((await callAmend(folder, [{ requirement: 'REQ-12', ...change }])).exitCode).toBe(0)
+  }
+  const closes = (folder.files.get(ledger) ?? '').trim().split('\n').slice(3)
+  expect(closes.map((one) => JSON.parse(one) as object)).toMatchObject([
+    { id: 'L-1', event: 'close', how: 'moot', evidence: 'AM-1' },
+    { id: 'L-2', event: 'close', how: 'moot', evidence: 'AM-4' },
+  ])
 })
 
 test('a specification that is missing, or whose line is missing or says something else, stops nothing', async () => {
