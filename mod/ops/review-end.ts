@@ -132,20 +132,20 @@ export async function lookAtReaders(
  * What the first readers named as unread in their newest report that answers this, where no further reader got it. What a
  * further one names in its turn is asked of nobody.
  */
-async function findUnread(
+export async function findUnread(
   $: EngineInterface,
   folder: string,
   { further = [] }: SessionStage,
   chains: Readers['chains'],
 ) {
-  const items: { readonly of: string; readonly what: string }[] = []
+  const items: { readonly of: string; readonly what: string; readonly left: string }[] = []
   const unreadable: Unreadable[] = []
   for (const chain of chains) {
     if (further.some(({ name, of }) => chain.includes(name) || chain.includes(of))) continue
     for (const name of chain.toReversed()) {
       const answer = await newestUnread($, folder, name)
       if (answer?.kind === 'unreadable') unreadable.push(answer.file)
-      if (answer?.kind === 'found') items.push(...answer.value.map(({ what }) => ({ of: name, what })))
+      if (answer?.kind === 'found') items.push(...answer.value.map((one) => ({ of: name, ...one })))
       if (answer !== null) break
     }
   }
