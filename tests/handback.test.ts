@@ -1,7 +1,7 @@
 // The handback: what the last reply of a session tells the person, from the files as they stand.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, Plan, Session } from '../mod/core/records.ts'
+import type { Helper, Plan, Session, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
@@ -16,6 +16,7 @@ const at = recorded.createdAt
 const jsonLines = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
 
 interface State {
+  readonly kind?: Work['kind']
   readonly session?: Partial<Session>
   readonly plan?: Partial<Plan>
   readonly log?: readonly (JsonObject & { readonly kind: string })[]
@@ -26,13 +27,16 @@ interface State {
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ session, plan, log = [], files = {}, surfaces = [], listed }: State) {
+function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
+  const mine = worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session })
+  const record = JSON.parse(mine.files?.[`${shop}/work.json`] ?? '') as Work
   const engine = inProject(
     makeCaller({
       files: {
-        ...worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session }).files,
+        ...mine.files,
+        [`${shop}/work.json`]: JSON.stringify({ ...record, kind }),
         [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
         ...(log.length === 0 ? {} : { [`${shop}/log/0001.jsonl`]: jsonLines(log.map(filled)) }),
         ...files,
@@ -126,7 +130,7 @@ test('each thing of the session stands once under its heading, and last how the 
   const amendment = { evidence: 'Seen.', ruling: null, specificationLines: [], costOfReversal: 'None' }
   const state: State = {
     plan: {
-      sessions: [{ ...next, builds: 'the back office.' }],
+      sessions: [{ ...next, builds: 'the back office.' }, { ...next, name: 'shop-3', builds: 'the shop window' }],
       requirements: [
         requirement('REQ-1', 'It adds up.', shown('b2')),
         requirement('REQ-2', 'It prints.', { dropped: { ruling: 1 } }),
@@ -232,6 +236,7 @@ test('each thing of the session stands once under its heading, and last how the 
   const more = [headings.amended, headings.unasked, headings.byHand, headings.next]
   expect([...parts.keys()]).toEqual([...five, ...more])
   const under = (heading: string): string => parts.get(heading) ?? ''
+  expect(typed[0]?.match(/has ended/g)).toHaveLength(1)
   expect(under(headings.outcome)).toStartWith('The session `shop-1` has ended.')
   expect(under(headings.outcome)).toContain('1 shown to hold, 1 given up on your word, 2 passed on.')
   expect(under(headings.outcome)).not.toContain('It counts stock')
@@ -260,7 +265,8 @@ test('each thing of the session stands once under its heading, and last how the 
   expect(exported).toBe('- It exports. This is for the session `shop-2`.')
   expect(mine).toMatch(/^- The agent S1-BUILD, .*agent-a7\).*`\/orchestra:start` in this folder asks/)
   expect(kept).toMatch(/^- The agent S2-BUILD, .*agent-a8\)\. It stays, as you said\.$/)
-  expect(others).toEqual(['- The session `shop-2`. What it builds: the back office.'])
+  // The one that comes next stands under how it goes on.
+  expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(
     '- Planned: It adds. Now: It adds up. Given up: It prints. You decided it: Nobody prints.',
   )
@@ -303,20 +309,76 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   const last = partsOf((await merged.end()).text)
   expect(last.get(headings.done)).toContain('Its Git branch `shop-1` is gone. Orchestra deletes it only once')
   expect(last.get(headings.yours)).toBe(handbackTexts.nothingYours)
-  expect(last.get(headings.left)).toBe('- The session `shop-2`.')
+  expect(last.get(headings.left)).toBe(handbackTexts.nothingBeside)
   expect(last.get(headings.next)).toStartWith('Next is `shop-2`. Open a new conversation')
 
-  const planning = project({
+  const plans: State = {
+    kind: 'plan',
     files,
-    plan: { sessions: [{ ...next, builds: 'The page.', specification: 'specs/shop-2.md' }] },
+    plan: {
+      sessions: [{ ...next, builds: 'The page.', specification: 'specs/shop-2.md' }, { ...next, name: 'shop-3', builds: 'The app' }],
+    },
     session: { name: 'shop-plan', branch: null, base: null },
-  })
-  const planned = partsOf((await planning.end()).text)
+  }
+  const planned = partsOf((await project(plans).end()).text)
   expect(planned.get(headings.done)).toStartWith(
-    `- The session \`shop-2\`. What it builds: The page. Its specification: \`${shop}/specs/shop-2.md\`.\n\n` +
+    `- The session \`shop-2\`. What it builds: The page. Its specification: \`${shop}/specs/shop-2.md\`.\n` +
+      '- The session `shop-3`. What it builds: The app.\n\n' +
       `The design is in \`${shop}/design\`.`,
   )
-  expect(planned.get(headings.left)).toBe('- The session `shop-2`. What it builds: The page.')
+  expect(planned.get(headings.left)).toBe(handbackTexts.nothingBeside)
+  expect(planned.get(headings.checked)).toBe(`${handbackTexts.nothingBuilt}\n${handbackTexts.noReader}`)
+
+  // Its readers had the drafts repaired, and the person has approved what came of that. The last reader has the note alone.
+  const reader = (name: string, on: string) =>
+    agentFiles(name, name, { session: 'shop-plan', state: 'reported', job: 'read-plan', item: on, report: 'reports/a.md' })
+  const words = { statement: 'It adds.', proof: 'A test' }
+  const change = { requirement: 'REQ-1', planned: words, built: { ...words, statement: 'It adds up.' } }
+  const repair = { id: 'AM-1', at, changes: [change], reason: 'The reader found it', evidence: 'Seen.', decidedBy: 'coordinator' }
+  const amendments = jsonLines([{ ...repair, ruling: null, specificationLines: [], costOfReversal: 'None' }])
+  for (const [item, says] of [['S3', handbackTexts.planRead], ['shop-plan', handbackTexts.noReader]] as const) {
+    const more = { ...files, ...reader('A-READ', item), [`${shop}/amendments.jsonl`]: amendments }
+    const read = partsOf((await project({ ...plans, files: more }).end()).text)
+    expect([item, read.get(headings.checked)]).toEqual([item, `${handbackTexts.nothingBuilt}\n${says}`])
+    expect([item, read.has(headings.amended)]).toEqual([item, false])
+  }
+  // The person had it build after all, so it is handed back like any other.
+  const turned = partsOf((await project({ ...plans, kind: 'build' }).end()).text)
+  expect(turned.get(headings.done)).toStartWith(handbackTexts.nothingDone)
+  expect(turned.get(headings.checked)).toBe(handbackTexts.noneShown)
+})
+
+test('what an ended work leaves is named once, with who has it, where it stands and where it is answered', async () => {
+  const one = project({
+    plan: { sessions: [next] },
+    files: {
+      [`${data}/barn/work.json`]: earlier,
+      [`${shop}/ledger/0001.jsonl`]: jsonLines([
+        entry('L-1', 'question', 'Blue or red?', 'person'),
+        entry('L-2', 'step', 'Call the bank', 'person'),
+        entry('L-3', 'finding', 'The total rounds down', 'coordinator'),
+        entry('L-4', 'step', 'The bank opens the account', 'the bank'),
+        entry('L-5', 'step', 'The colours are to be picked', 'shop-2'),
+        // Both waited for agents of this work.
+        entry('L-6', 'question', 'Which currency is meant?', 'coordinator', { agent: 'S1-BUILD' }),
+        entry('L-7', 'action', 'Measure again', 'coordinator', { trigger: 'reset' }),
+      ]),
+    },
+  })
+  const text = await one.stop()
+  const parts = partsOf(text)
+  expect(parts.get(headings.yours)?.split('\n')).toEqual([
+    '- Blue or red? Tell Claude your answer here, or in a new conversation type `/orchestra:start` and say it. ' +
+      "It is in this project's list as `shop-L-1`.",
+    "- Call the bank. It is in this project's list as `shop-L-2`.",
+  ])
+  expect(parts.get(headings.left)?.split('\n')).toEqual([
+    "- The total rounds down. It is in this project's list as `shop-L-3`.",
+    "- The bank opens the account. The bank has this. It is in this project's list as `shop-L-4`.",
+    "- The colours are to be picked. It is in this project's list as `shop-L-5`.",
+  ])
+  expect(text).toStartWith('5 things are still open. ')
+  for (const id of [1, 2, 3, 4, 5]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {
@@ -339,8 +401,8 @@ test('where Git does not answer, nothing is said of the branch, and what needs n
     })
     const parts = partsOf(await one.stop())
     expect(parts.get(headings.done)).not.toContain('Git')
-    expect(parts.get(headings.yours)).toBe('- Blue or red?')
-    expect(parts.get(headings.left)).toStartWith('- The total rounds down. Claude has this.')
+    expect(parts.get(headings.yours)).toStartWith('- Blue or red?')
+    expect(parts.get(headings.left)).toStartWith('- The total rounds down.')
   }
   const silent = project({
     listed: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: planted' }),

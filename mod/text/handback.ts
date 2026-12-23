@@ -2,6 +2,7 @@
 import { asOneLine } from '../core/order.ts'
 import type { Amendment, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
+import { endWaitingTexts } from './end-waiting.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
 const sentence = (text: string): string => {
@@ -44,6 +45,9 @@ export const became: Readonly<Record<RequirementState, string>> = {
   amended: 'left out by a change of the plan',
   dropped: 'given up on your word',
 }
+
+/** Who has an entry that no session and not Claude holds. */
+const hasIt = (who: string): string => `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
 
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
@@ -97,13 +101,16 @@ export const handbackTexts = {
   shown: (kinds: readonly (readonly [Kind, number])[]): string =>
     `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
+  /** In a session that only plans. */
+  nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',
+  planRead: 'The plan was read by another agent, and what it found is repaired or stands below as still open.',
   unshown: 'Not shown to hold:',
   gate: ({ commit, commands, notRun = [] }: LogFields<'gateRan'>): string => {
     const said = [
       ...commands.map(({ command, exitCode }) => [command, ended(exitCode)] as const),
       ...notRun.map((command) => [command, 'did not run, since you have not said yes to it'] as const),
     ].map(([command, how]) => `\`${asOneLine(command)}\` ${how}`)
-    return `The project's own checks last ran at the Git commit ${commit.slice(0, 7)}: ${said.join(', ')}.`
+    return `The project's own checks last ran in your folder as it stood then, at the Git commit ${commit.slice(0, 7)}: ${said.join(', ')}.`
   },
   /** Behind it, where something landed or was taken back later. */
   sinceGate: (changes: number): string =>
@@ -121,11 +128,24 @@ export const handbackTexts = {
     `- The work is on the Git branch \`${branch}\`. If it is not in \`${base}\` yet, tell Claude to merge it ` +
     (next === null ? 'when you want it there.' : `before the session \`${next}\` begins.`),
   nothingLeft: 'Nothing is left.',
+  /** Where sessions are still planned, which another part names. */
+  nothingBeside: 'Nothing beside the sessions that are planned.',
   held: (text: string, holder: string, isSession: boolean): string => {
     const who = holder === 'coordinator' ? 'Claude' : asOneLine(holder)
-    const has = isSession ? `This is for the session \`${who}\`.` : `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
+    const has = isSession ? `This is for the session \`${who}\`.` : hasIt(who)
     return `- ${sentence(text)} ${has}`
   },
+  /**
+   * What the ended work left in the project's list under this name. `holder` is somebody outside, or `null`: no session
+   * comes any more, and Claude works on nothing.
+   */
+  listed: (text: string, holder: string | null, name: string): string =>
+    [`- ${sentence(text)}`, ...(holder === null ? [] : [hasIt(asOneLine(holder))]), endWaitingTexts.named(name)].join(' '),
+  /** The same of what the person holds. */
+  listedYours: (text: string, isQuestion: boolean, name: string): string =>
+    [`- ${sentence(text)}`, ...(isQuestion ? [endWaitingTexts.answer] : []), endWaitingTexts.named(name)].join(' '),
+  /** `page` is the path of a report that nobody judged before the person ended the work. */
+  notLookedAt: (agent: string, page: string): string => `- Nobody looked at the report of the agent ${agent}: \`${page}\`.`,
   /** `line` is the entry of `status`, whose heading there says that it is an agent's. */
   agent: (line: string): string => `${line.replace(/^- /, '- The agent ')}.`,
   unknownWork: "- Git could not say whether an agent's work is still unmerged.",

@@ -50,7 +50,8 @@ const alone = ($: EngineInterface) => {
 /** What it answers. `said` stands in front of the handback, and `left` is all that is left. */
 const answerOf = (said: readonly string[] = [], left: string = handbackTexts.nothingLeft): string =>
   [ended, ...said, handbackTexts.part(handbackTexts.headings.left, [left])].join('\n\n')
-const second = handbackTexts.session('shop-2', undefined, null)
+/** The same where `shop-2` is planned next. */
+const second = handbackTexts.nothingBeside
 
 /** A session in which this conversation works, entered already, so that a call writes nothing before its handler does. */
 const session = (change: Partial<Work['sessions'][0]> = {}) =>
