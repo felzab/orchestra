@@ -1,0 +1,80 @@
+// What the coordinator reads of a ruling, for its reply to the person.
+import type { Ruling } from '../core/records.ts'
+import { noteByHand } from './work.ts'
+import { secretStrings } from './secrets.ts'
+
+const heldFor: Readonly<Record<Ruling['reach'], string>> = {
+  question: 'for this question alone',
+  session: 'for this session',
+  work: 'for this work',
+}
+
+export const ruleTexts = {
+  // The fields
+  words:
+    'What the person said, word for word. While a start is under way, call this only after open: before it, the words ' +
+    'would go to the work this conversation held until then.',
+  question: 'The question those words answer, as it was put, where they do not say by themselves what was decided.',
+  reach:
+    'What it holds for: what was asked alone, this session or this work. What they want from now on is no ruling: a ' +
+    "setting goes to config, and anything else into Claude's memory or a CLAUDE.md.",
+  number: 'A ruling that stands, by its number: with "reach" alone it gets that reach, and its words stay.',
+  sets: 'The settings those words give a value for this session or this work, such as {"reviewFixRounds": 3}.',
+  withdraw:
+    'What those words take back: a ruling by its number, or the yes to a command by the command as it stands in the settings.',
+
+  // What is wrong with them
+  toRecord: '"words" and "reach" are given together, with "question" where the words answer one and "sets" where they change a setting',
+  toWiden: '"number" is given with "reach" and nothing else, since the words of that ruling stay',
+  toWithdraw: '"withdraw" is given with "words" and nothing else',
+  fromNowOn: (names: readonly string[]): string =>
+    `"sets" gives a value for the reach session or work alone; from now on ${names.map((name) => `"${name}"`).join(', ')} ` +
+    'is changed with "set" of config, and no ruling is recorded for it',
+
+  // What it did
+  taken: (number: number, reach: Ruling['reach']): string =>
+    `Recorded as ruling ${String(number)}, and taken ${heldFor[reach]}.`,
+  withdrawn: (number: number, earlier: number): string =>
+    `Recorded as ruling ${String(number)}. Ruling ${String(earlier)} counts no more.`,
+  yesWithdrawn: (number: number, command: string): string =>
+    `Recorded as ruling ${String(number)}. The yes to this command is taken back, and orchestra shows it again before it runs: ${command}`,
+  yesStands: (number: number, command: string): string =>
+    `Recorded as ruling ${String(number)}, but the yes to this command still counts. Make the same call once more: ${command}`,
+  /** Where a value for the work is given while one for the session stands, which comes before it. */
+  outranked: (name: string): string =>
+    `An answer for this session alone comes first for "${name}", so this one counts from the next session on. To have ` +
+    'it count now, take that one back by its number.',
+  /** The level of the open session stands in its record, which `plan` alone changes. */
+  levelToo: (level: string): string =>
+    `Now call plan with "way" at "${level}" and the reason in "wayReason": only that changes the level of this session.`,
+  levelToChoose:
+    'Now choose the level yourself and call plan with "way" and the reason in "wayReason": only that changes the level of this session.',
+  /** Between two sessions, where `plan` takes no level. */
+  levelAtOpen: (level: string): string => `Give open "way" at "${level}" when it begins the session.`,
+
+  // What the person is shown of a value the coordinator gave or took back. The line on it stands behind.
+  noted: (reach: Ruling['reach'], line: string): string =>
+    `Claude noted a setting ${heldFor[reach]} alone, and your stored settings stay as they are. ${line}`,
+  takenBack: (line: string): string =>
+    `Claude took back a setting that was noted for a session or a work alone, and your stored settings stay as they are. ${line}`,
+
+  // Why it did nothing
+  notOpen: 'No work is open here yet, so this was not recorded. Make the same call again right after open.',
+  noSession: 'No session of this work is open yet. Make the same call again once open has begun it.',
+  notStanding: (number: number): string => `No ruling that still counts has the number ${String(number)}.`,
+  noYes: (command: string): string =>
+    `No yes to this command is stored for this folder; /orchestra:status names each one that is: ${command}`,
+}
+
+/** The names of the steps, as the answer gives them where one breaks. */
+export const ruleSteps = {
+  record: 'record what the person said',
+  askCredits: 'ask about paid usage, once what the person said was recorded',
+}
+
+export const ruleByHand: readonly string[] = [
+  `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
+  "Quote the person's words in one line of byhand.md, and say there whether they hold for this question, this session or this work.",
+  'To take back the yes to a command, delete the file in policies/ whose "question" is that command.',
+  noteByHand,
+]
