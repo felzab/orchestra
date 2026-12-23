@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, nameDue } from '../mod/core/due.ts'
+import { idleItems } from '../mod/core/ready.ts'
 import type { Helper, LedgerEntry, LogLine, PlannedItem } from '../mod/core/records.ts'
 import { dueLine } from '../mod/events/due.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -143,6 +144,28 @@ test('an item is no ready work while its dispatch waits, or once an agent was or
   for (const [what, facts, isReady] of states) {
     expect([what, nameIn(facts).line]).toEqual([what, said(isReady ? [dueTexts.ready(['S1'])] : [])])
   }
+})
+
+test('no agent is to be sent out for an item whose writer is accepted, nor for an ordered one without paths', () => {
+  const plan = { format: 1 as const, sessions: [], items: [item('S1')] }
+  const sent = { helpers: [helper('S1-BUILD')], log: [judged('S1-BUILD', 'accepted')], orders: [] }
+  const landed = line('landed', { agent: 'S1-BUILD', item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
+  const cases: readonly (readonly [string, Parameters<typeof idleItems>, boolean])[] = [
+    ['accepted', [plan, sent], true],
+    ['not judged', [plan, { ...sent, log: [] }], false],
+    ['sent back since', [plan, { ...sent, log: [...sent.log, judged('S1-BUILD', 'sent-back')] }], false],
+    ['a reader accepted', [plan, { ...sent, helpers: [helper('S1-BUILD', { type: 'orchestra:reviewer' })] }], false],
+    ['in its next round', [plan, { ...sent, helpers: [helper('S1-BUILD', { rounds: 2 })] }], false],
+    // As once that landing was undone.
+    ['landed since', [plan, { ...sent, log: [...sent.log, landed] }], false],
+    ['an order alone', [plan, { helpers: [], log: [], orders: [order('S1-BUILD')] }], false],
+    [
+      'an order of one without paths',
+      [{ ...plan, items: [item('S1', { paths: [] })] }, { helpers: [], log: [], orders: [order('S1-STUDY')] }],
+      true,
+    ],
+  ]
+  for (const [what, given, isIdle] of cases) expect([what, idleItems(...given).has('S1')]).toEqual([what, isIdle])
 })
 
 test('a judged report is named until its next step has begun', () => {
