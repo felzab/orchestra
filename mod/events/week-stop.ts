@@ -1,18 +1,117 @@
-// The stop at the person's share of the week, as a turn's end meets it.
+// The stop at the person's share of the week, as a turn's end meets it, and the timer that goes on after the reset.
 import type { EngineInterface } from 'claude-code'
+import { findWaiting } from '../core/due.ts'
 import type { Scope } from '../core/types.ts'
-import type { Live } from '../io/holder.ts'
+import { tellWhileAway } from '../io/away.ts'
+import { readSettings } from '../io/config.ts'
+import { findLiveSession, type Live } from '../io/holder.ts'
+import { isAny, noteStand, readStand, type WeekStand } from '../io/week-held.ts'
+import { isClosedByStart } from '../text/dispatch.ts'
+import { goOnStep, weekStopTexts } from '../text/week-stop.ts'
+import { readDue } from './due.ts'
+import { makeScope } from './session.ts'
+import { askPart } from './turn.ts'
+
+const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
+
+/** How far ahead a reset may lie for the session to go on by itself, in milliseconds. */
+const longest = 24 * 60 * 60_000
+/** How long after the reset it goes on, since this computer's clock may be ahead of Anthropic's. */
+const margin = 60_000
+
+/** Milliseconds from now to the reset, where it lies at most 24 hours ahead, or else `null`. */
+async function untilReset($: EngineInterface, resetsAt: string | null): Promise<number | null> {
+  const wait = Date.parse(resetsAt ?? '') - (await $.clock.now())
+  return wait >= 0 && wait <= longest ? wait : null
+}
 
 /**
  * Run after every turn of the main conversation. It gives the text on the stop, or `null`, and always `null` where the
  * turn did not end with an answer, since nothing is said then. What it notes in `toldDue` counts as told only once the
- * text went in: `noteTurnEnd` takes the note back otherwise. Not built yet: it gives `null`.
+ * text went in: `noteTurnEnd` takes the note back otherwise.
+ *
+ * At or above the stop each of three texts comes once for each reset of the week and each stop, since a person who raised
+ * theirs has to hear of the new one: that the session goes on, the message on the stop once no agent runs, and that
+ * message where the first was given before. Where the week began anew before the message came, one text says that the work
+ * waits for the person. None comes where nothing is left to start.
  */
-export function weekLine(
-  _$: EngineInterface,
-  _scope: Scope,
-  _live: Live,
-  _isAnswered: boolean,
+export async function weekLine(
+  $: EngineInterface,
+  scope: Scope,
+  live: Live,
+  isAnswered: boolean,
 ): Promise<string | null> {
-  return Promise.resolve(null)
+  const stand = await readStand($, scope)
+  timer?.cancel()
+  timer = null
+  const isReached = stand !== null && stand.share >= stand.stop
+  if (stand === null || !(isReached || stand.isHeld)) return null
+  await noteStand($, stand)
+  const wait = isReached ? await untilReset($, stand.resetsAt) : null
+  if (wait !== null) setTimer($, scope.place.conversation, wait)
+
+  const ofWeek = `week ${stand.resetsAt ?? ''} `
+  const { value: before = [] } = await $.state.get(toldDue)
+  // What an earlier week was told says nothing of this one.
+  const told = before.filter((key) => !isReached || !key.startsWith('week ') || key.startsWith(ofWeek))
+  if (told.length < before.length) await $.state.set(toldDue, told)
+  if (!isAnswered || live.session.stoppedAt !== null) return null
+
+  const ofStop = `at ${String(stand.stop)}`
+  const wasReckoned = told.includes(`${ofWeek}goes on ${ofStop}`)
+  const text = !stand.isHeld ? 'goes on' : wasReckoned ? 'stopped after all' : 'stopped'
+  // That the work waits names no reset, since the week that held it is over by then, so the next stop takes it out.
+  const key = isReached ? `${ofWeek}${text} ${ofStop}` : `week waits ${ofStop}`
+  const hadMessage = !isReached && told.some((one) => one.includes(' stopped ') && one.endsWith(ofStop))
+  if (hadMessage || told.includes(key)) return null
+  const facts = await readDue($, scope, live)
+  if (!isAny(findWaiting(facts)) || (stand.isHeld && facts.running.length > 0)) return null
+  const message = isReached ? messageOf(stand, wait !== null, wasReckoned) : weekStopTexts.waits
+  if (message === null) return null
+  await $.state.set(toldDue, [...told, key])
+  if (stand.isHeld) await tellWhileAway($, scope, 'week', message)
+  return weekStopTexts.passOn(message)
+}
+
+/** `null` where the session goes on by the person's yes to usage credits, of which nothing is reckoned. */
+function messageOf(stand: WeekStand, isNear: boolean, wasReckoned: boolean): string | null {
+  const { share, stop, resetsAt, continueAfterReset, end } = stand
+  if (stand.isHeld) return weekStopTexts.stopped(share, stop, { resetsAt, isNear, continueAfterReset }, wasReckoned)
+  return end === null ? null : weekStopTexts.goesOn(share, stop, end)
+}
+
+// The timer
+
+/** The one timer. It ends with this copy of the program, and nothing then goes on by itself. */
+let timer: { readonly cancel: () => void } | null = null
+
+/** Set whatever `continueAfterReset` says, since the person may turn it on until then. */
+function setTimer($: EngineInterface, conversation: string, wait: number): void {
+  timer = $.clock.after(wait + margin, () => {
+    timer = null
+    void goOn($, conversation)
+  })
+}
+
+/**
+ * Begins a turn that sends out what waited, where the conversation the timer was set in still holds the folder, the
+ * person lets it go on by itself and has not stopped it, and something is left to start. Whether the week holds is not
+ * asked: that turn's first reply brings the new figure, and each start is judged by it.
+ */
+async function goOn($: EngineInterface, conversation: string): Promise<void> {
+  // The signal of the turn's end that set the timer says nothing of this.
+  const { signal } = new AbortController()
+  await askPart($, { event: 'week.reset', signal }, goOnStep, async () => {
+    const scope = await makeScope($, { signal, budget: { remainingMs: 40_000 } })
+    // A timer outlives a clear, after which the same program serves another conversation.
+    if (scope.place.conversation !== conversation) return
+    const live = await findLiveSession($, scope)
+    if (live === null || live.session.stoppedAt !== null) return
+    if ((await readSettings($, scope)).inForce.continueAfterReset.value !== true) return
+    const waiting = findWaiting(await readDue($, scope, live))
+    if (!isAny(waiting)) return
+    // One that no start closes is named at that turn's end alone, which closes it, so that it goes out once.
+    const entries = waiting.entries.filter((entry) => entry.kind !== 'dispatch' || isClosedByStart(entry))
+    await $.prompt.submit({ text: weekStopTexts.begun(entries, waiting.items) })
+  })
 }

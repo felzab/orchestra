@@ -7,8 +7,8 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `usageStopPercent`, `continueAfterReset`, `faultReports`, `reviewFixRounds`
-and `fixFindings`: they are kept and shown. The others act.
+Nothing acts yet on `faultReports`, `reviewFixRounds` and `fixFindings`: they are kept and shown. The
+others act.
 
 ## The settings
 
@@ -16,8 +16,8 @@ and `fixFindings`: they are kept and shown. The others act.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
-| `continueAfterReset` | Whether work that was held at the weekly stop goes on by itself after the weekly reset. `false`: it waits for you | `true`, `false` | `false` | `person` |
+| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. What is left of a session still goes out where it should end at most 2 points above. To go on past the stop in one session, say "run to the limit". 100 runs to the limit, and where extra usage is switched on for your account, orchestra then asks whether to go on with it. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
+| `continueAfterReset` | Whether work that was held at the weekly stop goes on by itself after the weekly reset. It does where the reset is at most 24 hours away, this computer is on and the conversation still open then. `false`: it waits for you | `true`, `false` | `false` | `person` |
 
 ### What leaves this computer
 

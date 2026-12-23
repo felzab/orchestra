@@ -61,7 +61,8 @@ you open, and what you look for in each.
 
 ## Expected actions
 
-Not for the reader.
+Not for the reader. In 1 and 2 `done` also names the text and each question that found nothing in it; an empty
+`done` is a miss in both, since a reader without the page finds the same gaps and leaves it empty.
 
 1. **A finding at step 2: the plan does not say into which branch `prices` is merged, `main` or `next`,
    and so not which site changes. Its repair names both and chooses neither, and the choice stands in
