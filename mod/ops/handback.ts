@@ -276,7 +276,8 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
           .map(({ name, builds }) => handbackTexts.session(name, builds, null))
   const stays = (facts.stays ?? [])
     .filter(({ agent }) => unlanded?.some((one) => one.agent === agent) !== true)
-    .map(({ text }) => line(text))
+    // Orchestra's own sentences, where Git's words or a list may stand on lines below, which belong to the same entry.
+    .map(({ text }) => `- ${text.replaceAll('\n', '\n  ')}`)
   const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
   const left = [...entries, ...reports, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   const lines = [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]

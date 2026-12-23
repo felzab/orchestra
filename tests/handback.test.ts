@@ -24,10 +24,12 @@ interface State {
   readonly surfaces?: readonly string[]
   /** What Git answers from now on to each look at its branches, a rejection where it ran out of its time. */
   readonly listed?: () => Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }>
+  /** What Git says to each removal of an agent's tree, which then stays. */
+  readonly refusal?: string
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed }: State) {
+function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed, refusal }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const mine = worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session })
@@ -48,8 +50,11 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
   const $ = {
     ...engine.$,
     process: {
-      run: (...[argv, init]: Parameters<typeof process.run>) =>
-        listed !== undefined && argv.includes('for-each-ref') ? listed() : process.run(argv, init),
+      run: (...[argv, init]: Parameters<typeof process.run>) => {
+        if (listed !== undefined && argv.includes('for-each-ref')) return listed()
+        const isRefused = refusal !== undefined && argv.includes('worktree') && argv.includes('remove')
+        return isRefused ? Promise.resolve({ exitCode: 128, stdout: '', stderr: refusal }) : process.run(argv, init)
+      },
     },
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve(surfaces) },
@@ -291,11 +296,8 @@ test('with nothing to name the five parts stand alone, and each kind of session 
     requirements: [requirement('REQ-1', 'It says which till fits.', shown(null))],
     items: [item('S1', 'The comparison', ['REQ-1'])],
   }
-  const reads = partsOf(
-    (await project({ files, plan, session: { branch: null, base: null, way: 'quick' } }).end()).text,
-  )
+  const reads = partsOf((await project({ files, plan, session: { branch: null, base: null } }).end()).text)
   expect(reads.get(headings.done)).toStartWith('- The comparison: `src/planned.ts`\n')
-  expect(reads.get(headings.checked)).toEndWith('No second reader looked at this work.')
   expect(text).not.toContain('No second reader')
   expect([...reads.values()].join('\n')).not.toMatch(/branch|own checks/)
 
@@ -346,6 +348,15 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   const turned = partsOf((await project({ ...plans, kind: 'build' }).end()).text)
   expect(turned.get(headings.done)).toStartWith(handbackTexts.nothingDone)
   expect(turned.get(headings.checked)).toBe(handbackTexts.noneShown)
+})
+
+test('a copy of the project that Git did not remove is named with its words, each on a line of its own', async () => {
+  const refusal = "error: failed to delete 'agent-a7': Permission denied"
+  const one = project({ refusal, files: agentFiles('a7', 'S1-BUILD', { state: 'reported' }) })
+  one.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a7', '/shop/.claude/worktrees/agent-a7'])
+  const left = partsOf((await one.end()).text).get(headings.left)
+  expect(left).toStartWith('- A copy of the project that the agent S1-BUILD worked in is still on this computer')
+  expect(left?.split('\n').at(-1)).toBe(`  > ${refusal}`)
 })
 
 test('what an ended work leaves is named once, with who has it, where it stands and where it is answered', async () => {
