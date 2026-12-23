@@ -9,7 +9,7 @@ import type {
   TurnStepInput,
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { getsTree, typeOf, type Job } from '../core/jobs.ts'
+import { typeOf } from '../core/jobs.ts'
 import { agentCallOf, modelOf } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
 import { briefFile, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
@@ -38,7 +38,9 @@ import {
 } from '../io/store.ts'
 import { endUnwritten } from '../io/work.ts'
 import { type Asking, passes, refuse, type Run, withContext, withUnsaved } from '../ops/do.ts'
+import { getsOwnTree } from '../ops/brief.ts'
 import { markReportFault } from '../ops/report.ts'
+import { briefGitTexts } from '../text/brief-git.ts'
 import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { takeoverStrings } from '../text/takeover.ts'
@@ -190,7 +192,9 @@ export async function answerAgentCall<E extends ToolCallInput>(
   }
   const { layers } = settings
   const path = briefFile(live.folder, name)
-  const treeRoot = await treeRootFor($, scope, order.job)
+  const { root: treeRoot, refusal } = await treeFor($, scope, live.folder, order)
+  // The order names a tree, and without one the agent would work in the person's own folder.
+  if (fields.isolation === 'worktree' && refusal !== null) return deny(standing(refusal))
   let onward = e
   // There Claude Code can refuse a call that a hook changed after its review (docs/platform.md, "A rewritten `Agent` call
   // in auto mode").
@@ -301,15 +305,24 @@ async function askSetUp(steps: StartSteps, scope: Scope, { inForce }: Settings):
 }
 
 /**
- * The main checkout, under which the tree of an agent on this job is made, or `null` where the agent gets none. In a
- * linked worktree the tree lies under the main checkout (docs/platform.md, D24).
+ * `root` is the main checkout, under which the tree of the order's agent is made, or `null` where the agent gets none. In a
+ * linked worktree the tree lies under the main checkout (docs/platform.md, D24). `refusal` is the sentence on a Git that
+ * gives no answer, where the agent would get a tree. `folder` is the work's.
  */
-async function treeRootFor($: EngineInterface, scope: Scope, job: Job): Promise<string | null> {
-  if (!getsTree(job)) return null
+async function treeFor(
+  $: EngineInterface,
+  scope: Scope,
+  folder: string,
+  order: OrderRead,
+): Promise<{ readonly root: string | null; readonly refusal: string | null }> {
+  if (!(await getsOwnTree($, folder, order))) return { root: null, refusal: null }
   const { workspace } = scope.place
   const history = await historyOf($, workspace)
-  if (history.git !== 'yes') return null
-  return history.mainCheckout === null ? workspace : spellPath($, history.mainCheckout)
+  if (history.git === 'missing') return { root: null, refusal: briefGitTexts.gitMissing }
+  if (history.git === 'unreadable') return { root: null, refusal: briefGitTexts.gitUnreadable(history.refusal) }
+  if (history.git === 'no') return { root: null, refusal: null }
+  const root = history.mainCheckout === null ? workspace : await spellPath($, history.mainCheckout)
+  return { root, refusal: null }
 }
 
 /**
@@ -670,7 +683,7 @@ async function recordUnsent(
   const found = await orderedIn($, scope, name, e.subagentType)
   if (found === null) return
   const { live, order } = found
-  const treeRoot = await treeRootFor($, scope, order.job)
+  const { root: treeRoot } = await treeFor($, scope, live.folder, order)
   const { claimed, sending } = await claimRecord($, scope, live, { name, type: e.subagentType, order, treeRoot })
   if (claimed.kind === 'taken') return
   failOn([claimed])

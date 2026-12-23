@@ -177,6 +177,26 @@ export function pathRefusal($: EngineInterface): BriefRefusal {
 }
 
 /**
+ * Whether the agent of an order gets a tree of its own where the folder has git. A writer of the work's own documents alone
+ * gets none, since its drafts go into its scratch folder and nothing of the project changes. `folder` is the work's.
+ */
+export async function getsOwnTree(
+  $: EngineInterface,
+  folder: string,
+  { job, paths }: { readonly job: Job; readonly paths: readonly string[] },
+): Promise<boolean> {
+  if (!getsTree(job)) return false
+  return typeOf(job) !== 'writer' || paths.length === 0 || !(await areDocuments($, folder, paths))
+}
+
+/** Whether every path lies in the design/ or specs/ of the work, whose folder is given. A plan needs no git. */
+export async function areDocuments($: EngineInterface, folder: string, paths: readonly string[]): Promise<boolean> {
+  if (!paths.every(isAbsolute)) return false
+  const given = paths.map((path) => ['paths', path] as const)
+  return (await findMisplaced($, folder, given)) === null
+}
+
+/**
  * A path as the order names it: an absolute one spelled, so that a drive's case, a separator or a link does not decide
  * where it lies, and a relative one, or one that cannot be spelled, as given.
  */
@@ -476,7 +496,7 @@ export async function writeBrief(
   const [unreadable] = found.unreadable
   if (unreadable !== undefined) return endUnreadable(unreadable)
   const checklists = found.items
-  const hasTree = gathered.hasGit && getsTree(job)
+  const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
     name: agent,
     job,

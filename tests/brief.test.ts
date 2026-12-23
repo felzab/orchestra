@@ -152,15 +152,20 @@ test('the order stands at its path as the renderer gives it, and the call names 
   expect(other.files.get(path)).toContain(`- \`${goals}\`\n- \`${root}/jobs/build.md\`\n`)
 })
 
-test('the call holds the isolation for an agent that changes files, and none for a research or without git', async () => {
+test('the call holds the isolation for an agent that changes the project, and none for a research, for documents of the work or without git', async () => {
   for (const [item, job, hasGit, isolation] of [
     ['S1', 'proof', true, 'worktree'],
     ['S1', 'research', true, undefined],
+    ['S2', 'build', true, undefined],
+    ['S2', 'proof', true, 'worktree'],
     // On the work's own documents alone, since without git nobody is sent out to change the folder.
     ['S2', 'build', false, undefined],
   ] as const) {
-    const answer = await callBrief(folderOf({ hasGit }), { item, job })
-    expect([job, agentCallIn(answer.text).isolation]).toEqual([job, isolation])
+    const folder = folderOf({ hasGit })
+    const { isolation: given } = agentCallIn((await callBrief(folder, { item, job })).text)
+    expect([item, job, given]).toEqual([item, job, isolation])
+    const order = folder.files.get(briefFile(shop, `${item}-${job.toUpperCase()}`)) ?? ''
+    expect([item, job, order.includes(briefTexts.tree)]).toEqual([item, job, isolation !== undefined])
   }
 })
 

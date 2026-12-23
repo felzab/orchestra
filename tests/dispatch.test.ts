@@ -20,6 +20,7 @@ import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn, noteStep } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { startSteps } from '../mod/ops/registry.ts'
+import { briefGitTexts } from '../mod/text/brief-git.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
@@ -34,8 +35,10 @@ import {
   me,
   recorded,
   shownIn,
+  withGit,
   worked,
 } from './caller.ts'
+import { makeGit } from './git.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
@@ -93,7 +96,7 @@ interface Given {
 async function folderOf({ session = {}, orders = [], hasGit = true, files = {} }: Given = {}) {
   const work = session === null ? {} : worked(me, session).files
   const bare = makeCaller({ files: { ...work, ...guide, ...jobPages, [goalAdditions]: '# Our goals\n', ...files } })
-  const engine = hasGit ? inProject(bare) : bare
+  const engine = hasGit ? inProject(bare) : withGit(bare, makeGit(bare.files))
   for (const order of orders) engine.files.set(briefFile(shop, order.name), await renderOrder(order, []))
   const values = new Map<string, unknown>()
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
@@ -128,6 +131,9 @@ const callFor = ({ name, job }: Order) => ({
   isolation: 'worktree' as const,
   model: 'opus' as const,
 })
+
+/** The same call for an agent that gets no tree. */
+const treeless = (call: ReturnType<typeof callFor>) => ({ ...call, isolation: undefined })
 
 /** What stands around the handler: the entries that may hold a dispatch back, and Claude Code beneath. */
 interface Beneath {
@@ -204,7 +210,6 @@ test("an order found by the call's name puts its prompt, model, effort and isola
 })
 
 test('in auto and plan mode the call goes on untouched, and one that brief would not give now is refused naming each field', async () => {
-  const treeless = (call: object) => Object.fromEntries(Object.entries(call).filter(([field]) => field !== 'isolation'))
   const review = orderOf('review-code')
   const reading = treeless(callFor(review))
   const free = { description: 'The till', run_in_background: true, requestMeta: {}, consent: {} }
@@ -241,6 +246,39 @@ test('in auto and plan mode the call goes on untouched, and one that brief would
     const { e, calls } = await dispatch(passed.$, { ...callFor(build), name: 'S9-BUILD', model: 'fable' })
     expect(calls).toHaveLength(1)
     expect(calls[0]).toBe(e)
+  }
+})
+
+test("a writer of the work's own documents alone gets no copy of the project, and a proof of them does", async () => {
+  const draft = orderOf('build', { paths: [`${shop}/design/till.md`] })
+  const proof = orderOf('proof', { paths: [`${shop}/design/till.md`] })
+  for (const mode of ['default', 'auto']) {
+    const folder = await folderOf({ orders: [draft, proof] })
+    folder.values.set('mode#', mode)
+    const made = [await dispatch(folder.$, treeless(callFor(draft))), await dispatch(folder.$, callFor(proof))]
+    expect([mode, ...made.map(({ made: [call] }) => call?.isolation)]).toEqual([mode, undefined, 'worktree'])
+    expect(made.map(({ deny }) => deny)).toEqual(['', ''])
+  }
+})
+
+test('where Git stopped answering since the order was written, no agent goes into the folder of the person', async () => {
+  const dubious = "fatal: detected dubious ownership in repository at '/shop'"
+  const refusing = { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: dubious }) }
+  // The made-up caller has no git until it is given one.
+  const { process: missing } = makeCaller().$
+  for (const mode of ['default', 'auto']) {
+    for (const [process, sentence] of [
+      [refusing, briefGitTexts.gitUnreadable(dubious)],
+      [missing, briefGitTexts.gitMissing],
+    ] as const) {
+      const folder = await folderOf({ orders: [build] })
+      folder.values.set('mode#', mode)
+      const $ = { ...folder.$, process } as unknown as EngineInterface
+      const { made, deny } = await dispatch($, callFor(build))
+      expect([mode, made]).toEqual([mode, []])
+      expect(deny).toContain(sentence)
+      expect(folder.files.has(recordOf)).toBe(false)
+    }
   }
 })
 
@@ -922,7 +960,8 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
   })
   on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
   breaking.breakOnce = breakTheLook(on, engine)
-  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  // Nothing answers for git here, so the call is one for an agent without a tree.
+  const { result } = await $.tool.call({ tool: 'Agent', ...treeless(callFor(build)) })
   expect(result).toBe('started a7')
   expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
   expect(engine.files.has(`${data}/started/a7.json`)).toBe(true)
