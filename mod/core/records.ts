@@ -169,10 +169,10 @@ export interface Plan {
   readonly context?: readonly (number | string)[]
 }
 
-const proofKinds = ['test', 'command', 'driven', 'evaluation', 'reading', 'look'] as const
-type ProofKind = (typeof proofKinds)[number]
+export const proofKinds = ['test', 'command', 'driven', 'evaluation', 'reading', 'look'] as const
+export type ProofKind = (typeof proofKinds)[number]
 
-interface PlannedRequirement {
+export interface PlannedRequirement {
   /** `REQ-<n>`. */
   readonly id: string
   readonly statement: string
@@ -277,6 +277,8 @@ export interface Helper {
   readonly succeeds?: string | null
   /** Whether the program sent it back to call `report` in this round. */
   readonly isSentBack?: boolean
+  /** Whether Claude Code compacted its conversation. */
+  readonly isCompacted?: boolean
   /** When a landing of its work began the project's steps in its tree. It goes once their files are committed or put back. */
   readonly stepsBegan?: string
   /** The commits `land` made on its branch, by which they are told from the agent's own. */
@@ -936,6 +938,7 @@ const helper = object<Helper>(
     created: { type: 'array' },
     succeeds: text,
     isSentBack: { type: 'boolean' },
+    isCompacted: { type: 'boolean' },
     stepsBegan: time,
     landCommits: listOf(text),
     keptAt: time,
@@ -955,6 +958,7 @@ const helper = object<Helper>(
     'created',
     'succeeds',
     'isSentBack',
+    'isCompacted',
     'stepsBegan',
     'landCommits',
     'keptAt',

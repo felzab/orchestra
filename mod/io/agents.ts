@@ -76,21 +76,26 @@ export async function readOrders($: EngineInterface, folder: string): Promise<Ga
 }
 
 /**
- * The names of the agents whose order holds one of these ids of requirements and who may still work by it: each that is
- * under way, each whose start is held back, since the order goes out as it stands, and each writer whose work has neither
- * landed nor was given up, nor taken up by an agent that has started. A message continues a writer that was stopped or
- * failed too. `folder` is the work's. A file that cannot be read names nobody.
+ * The names of the agents whose order holds one of these ids of requirements, or is for one of these items, and who may
+ * still work by it: each that is under way, each whose start is held back, since the order goes out as it stands, and each
+ * writer whose work has neither landed nor was given up, nor taken up by an agent that has started. A message continues a
+ * writer that was stopped or failed too. A writer whose order holds no requirement, as for a document of a session that
+ * plans, counts only until it has ended, since nothing of it lands. `folder` is the work's. A file that cannot be read
+ * names nobody.
  */
 export async function findOrdered(
   $: EngineInterface,
   folder: string,
   ids: readonly string[],
+  items: readonly string[] = [],
 ): Promise<readonly string[]> {
   const { items: orders } = await readOrders($, folder)
   const ordered = orders.flatMap(({ name, text }) => {
     const facts = readFacts(text, name)
-    const isOld = facts?.requirements.some((id) => ids.includes(id)) === true
-    return isOld ? [{ name, isWriter: typeOf(facts.job) === 'writer' }] : []
+    if (facts === null) return []
+    const { item, job, requirements } = facts
+    const isOld = requirements.some((id) => ids.includes(id)) || (item !== null && items.includes(item))
+    return isOld ? [{ name, lands: typeOf(job) === 'writer' && requirements.length > 0 }] : []
   })
   if (ordered.length === 0) return []
   const [agents, log, ledger] = await Promise.all([
@@ -109,11 +114,11 @@ export async function findOrdered(
       settled.delete(line.agent)
     }
   }
-  const isMeant = ({ name, isWriter }: (typeof ordered)[number]): boolean => {
+  const isMeant = ({ name, lands }: (typeof ordered)[number]): boolean => {
     const record = records.get(name)
     if (held.has(name)) return true
     if (record === undefined) return false
-    return isUnderWay(record) || (isWriter && !settled.has(name) && !takenUp.has(name))
+    return isUnderWay(record) || (lands && !settled.has(name) && !takenUp.has(name))
   }
   return ordered.filter(isMeant).map(({ name }) => name)
 }

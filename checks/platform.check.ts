@@ -23,7 +23,7 @@ const standing = [
 ]
 // What is not tried yet says so in one of three clauses, each in the named drives alone.
 const mayWait: (string | undefined)[] = ['D76']
-const moved = ['D13', 'D32', 'D36', 'D38', 'D39', 'D44', 'D71', 'D72', 'D75', 'D87']
+const moved = ['D13', 'D32', 'D36', 'D39', 'D44', 'D71', 'D72', 'D75', 'D87']
 const notMade = ['D13', 'D74', 'D85']
 // Of these no part is tried yet, so the clause stands in the verdict's place. In any other drive it would hide that
 // the verdict is missing.

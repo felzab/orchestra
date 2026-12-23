@@ -1,0 +1,223 @@
+// What `show` is given: the fields of a page and of each item on it, and which items need a page at all.
+import { fixedWords, pageInputTexts } from '../text/page-input.ts'
+import type { InputSchema, JsonObject, Schema } from './types.ts'
+
+/** A picture where it has a `file`, and otherwise a drafted text. */
+export interface Exhibit {
+  readonly file?: string
+  readonly text: string
+  readonly caption?: string
+  readonly scale?: 1 | 2
+  readonly where?: string
+}
+
+export interface PageItem {
+  readonly kind: 'choose' | 'approve'
+  readonly question: string
+  readonly heading?: string
+  readonly recommended?: string
+  readonly reason?: string
+  readonly entry?: string
+  readonly options?: readonly {
+    readonly name: string
+    readonly line: string
+    readonly exhibits?: readonly Exhibit[]
+  }[]
+  readonly line?: string
+  readonly exhibits?: readonly Exhibit[]
+}
+
+/** The page's content, or `page` and `link` of one that was published. */
+export type PageInput =
+  | { readonly page: string; readonly link: string }
+  | {
+      readonly page?: undefined
+      readonly title: string
+      readonly language?: string
+      readonly words?: Readonly<Record<string, string>>
+      readonly items: readonly PageItem[]
+    }
+
+/** The fields of a call that the schema and `findPageMisfit` have let through. */
+export const pageInputOf = (input: JsonObject): PageInput => input as unknown as PageInput
+
+const text: Schema = { type: 'string', minLength: 1 }
+
+const exhibits: Schema = {
+  type: 'array',
+  description:
+    'What is shown. A picture has file, text, and where wanted caption and scale. A drafted text has text, and where wanted where.',
+  items: {
+    type: 'object',
+    properties: {
+      file: {
+        type: 'string',
+        pattern: '^(?:[A-Za-z]:[\\\\/]|/).',
+        description: 'The absolute path of a PNG, JPEG or WebP file.',
+      },
+      text: { ...text, description: 'What the picture shows, in words, or the draft itself.' },
+      caption: { ...text, description: 'A few words above the picture, such as "Phone" or "Before".' },
+      scale: { enum: [1, 2], description: "2 for a picture taken at twice the screen's pixels. 1 where it is left out." },
+      where: { ...text, description: 'Where the drafted text appears.' },
+    },
+    required: ['text'],
+    additionalProperties: false,
+  },
+}
+
+export const pageSchema: InputSchema = {
+  type: 'object',
+  properties: {
+    title: { ...text, description: "The page's title." },
+    language: {
+      type: 'string',
+      pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$',
+      description: 'A language tag such as de, for the language the page is written in. en where it is left out.',
+    },
+    words: {
+      type: 'object',
+      properties: Object.fromEntries(Object.keys(fixedWords).map((key) => [key, text])),
+      additionalProperties: false,
+      description: `The page's own fixed words in another language, each under its key; {n} stands for a number. In English: ${JSON.stringify(fixedWords)}.`,
+    },
+    items: {
+      type: 'array',
+      minItems: 1,
+      description:
+        'The questions in their order. Each has kind and question, and where wanted heading, entry, and recommended with reason. ' +
+        'One of the kind choose has options, 2 to 26, each with name, line and its own exhibits. ' +
+        'One of the kind approve has line, exhibits or both. ' +
+        'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where).',
+      items: {
+        type: 'object',
+        properties: {
+          kind: {
+            enum: ['choose', 'approve'],
+            description: 'choose: one of several options. approve: whether what is shown fits or is to change.',
+          },
+          question: { ...text, description: 'The question. That of an entry is given in the words of the entry.' },
+          heading: { ...text, description: 'Items in a row with the same heading stand under it.' },
+          recommended: {
+            type: 'string',
+            pattern: '^(?:[A-Z]|fits)$',
+            description: 'The letter of an option, A for the first, or for approve the word fits.',
+          },
+          reason: { ...text, description: 'Why it is recommended, in one sentence.' },
+          entry: {
+            type: 'string',
+            pattern: '^L-[1-9]\\d*$',
+            description: 'The id of the open question to the person that this item puts, such as L-7.',
+          },
+          options: {
+            type: 'array',
+            description: 'For choose alone.',
+            items: {
+              type: 'object',
+              properties: {
+                name: text,
+                line: {
+                  type: 'string',
+                  pattern: '^[^\\r\\n]+$',
+                  description: 'What differs from the other options, on one line.',
+                },
+                exhibits,
+              },
+              required: ['name', 'line'],
+              additionalProperties: false,
+            },
+          },
+          line: { ...text, description: 'For approve alone: what is to be judged, in words.' },
+          exhibits,
+        },
+        required: ['kind', 'question'],
+        additionalProperties: false,
+      },
+    },
+    page: {
+      type: 'string',
+      pattern: '^[a-z0-9]{4}$',
+      description: 'The id of a page, four letters or digits, beside link alone.',
+    },
+    link: {
+      type: 'string',
+      pattern: '^https://\\S+$',
+      description: 'The https address the page was published at, beside page alone.',
+    },
+  },
+  additionalProperties: false,
+}
+
+/** Each exhibit of an item with its place in the input, such as `items[0].options[1].exhibits[0]`. */
+export function exhibitsOf(
+  item: PageItem,
+  at: number,
+): readonly { readonly place: string; readonly exhibit: Exhibit }[] {
+  const placed = (place: string, list: readonly Exhibit[] = []) =>
+    list.map((exhibit, index) => ({ place: `${place}.exhibits[${String(index)}]`, exhibit }))
+  const own = `items[${String(at)}]`
+  return [
+    ...placed(own, item.exhibits),
+    ...(item.options ?? []).flatMap((option, index) => placed(`${own}.options[${String(index)}]`, option.exhibits)),
+  ]
+}
+
+/** Everything that is wrong between the fields, as a clause, or `null`. The schema has let each field through by then. */
+export function findPageMisfit(input: JsonObject): string | null {
+  const { page, link, ...content } = input
+  if (page !== undefined || link !== undefined) {
+    const isWhole = page !== undefined && link !== undefined && Object.keys(content).length === 0
+    return isWhole ? null : pageInputTexts.pageAndLink
+  }
+  const { title, items } = content as unknown as { readonly title?: string; readonly items?: readonly PageItem[] }
+  const misfits = [
+    ...(title === undefined || items === undefined ? [pageInputTexts.titleAndItems] : []),
+    ...(items ?? []).flatMap(misfitsOf),
+  ]
+  return misfits.length === 0 ? null : misfits.join('; ')
+}
+
+function misfitsOf(item: PageItem, at: number): readonly string[] {
+  const place = `items[${String(at)}]`
+  const { kind, options = [], recommended, reason } = item
+  const isChoice = kind === 'choose'
+  const foreign = isChoice ? (['line', 'exhibits'] as const) : (['options'] as const)
+  const misfits = foreign
+    .filter((field) => item[field] !== undefined)
+    .map((field) => pageInputTexts.notFor(`${place}.${field}`, kind))
+  if (isChoice && (options.length < 2 || options.length > 26)) misfits.push(pageInputTexts.options(`${place}.options`))
+  if (!isChoice && item.line === undefined && (item.exhibits ?? []).length === 0) {
+    misfits.push(pageInputTexts.nothingShown(place))
+  }
+  const answers = isChoice ? options.map((_, index) => String.fromCharCode(65 + index)) : ['fits']
+  // Without options nothing could be recommended, and that is said already.
+  if (recommended !== undefined && answers.length > 0 && !answers.includes(recommended)) {
+    misfits.push(pageInputTexts.recommended(`${place}.recommended`, answers))
+  }
+  if ((recommended === undefined) !== (reason === undefined)) misfits.push(pageInputTexts.pair(place))
+  const shown = exhibitsOf(item, at)
+  for (const { place: its, exhibit } of shown) {
+    const strange = exhibit.file === undefined ? (['caption', 'scale'] as const) : (['where'] as const)
+    for (const field of strange) {
+      if (exhibit[field] !== undefined) misfits.push(pageInputTexts.notForExhibit(`${its}.${field}`))
+    }
+  }
+  if (!isChoice && shown.filter(({ exhibit }) => exhibit.file === undefined).length > 1) {
+    misfits.push(pageInputTexts.oneText(`${place}.exhibits`))
+  }
+  return misfits
+}
+
+/**
+ * Whether the questions need a page: more than eight, or one with something to see or edit, or with more options than the
+ * four the ask tool takes.
+ */
+export function needsPage(items: readonly PageItem[]): boolean {
+  return (
+    items.length > 8 ||
+    items.some(
+      (item, at) =>
+        (item.options ?? []).length > 4 ||
+        exhibitsOf(item, at).some(({ exhibit }) => exhibit.file !== undefined || item.kind === 'approve'),
+    )
+  )
+}
