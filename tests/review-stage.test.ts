@@ -1,6 +1,7 @@
 // How a stage of the review is closed, what its session says while one is open, and how the reading of a fix is prepared.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, LedgerLine, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { EndPart, JsonObject } from '../mod/core/types.ts'
@@ -326,6 +327,13 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   reads('r2', 'R2', fourth, 3)
   // Of two that are prepared at once the first one goes.
   const sixth = shop.commit('/shop', 'other.txt', 'more\n')
+  const { process } = shop.$
+  // A digest is worked out beside the program, so the other call goes on while git moves the tree.
+  const moves: typeof process.run = async (command, options) => {
+    if (options?.cwd === tree && !command.includes('rev-parse')) for (let turn = 0; turn < 50; turn += 1) await keyOf(tree)
+    return process.run(command, options)
+  }
+  Object.assign(shop.$, { process: { ...process, run: moves } })
   const both = await Promise.all([fifth, sixth].map((fix) => shop.review({ ...reading, fix })))
   expect([both.map(({ exitCode }) => exitCode), headOf()]).toEqual([[0, 1], fifth])
 })
