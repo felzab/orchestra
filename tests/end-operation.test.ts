@@ -46,7 +46,7 @@ const ended = endTexts.ended('shop-1')
 /** `end` with what it asks about the agents that run, and of its handback what is left. The rest has tests of its own. */
 const alone = ($: EngineInterface) => {
   const parts = endParts($).filter(({ kind, name: part }) => kind === 'question' || part === handbackSteps.left)
-  return { operations: [end($, parts, [])], holds: [] }
+  return { operations: [end($, parts)], holds: [] }
 }
 /** What it answers. `said` stands in front of the handback, and `left` is all that is left. */
 const answerOf = (said: readonly string[] = [], left: string = handbackTexts.nothingLeft): string =>

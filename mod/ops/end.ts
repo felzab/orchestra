@@ -10,25 +10,28 @@ import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, EndFacts, EndPart, EndStep, Operation, Outcome } from '../core/types.ts'
+import type { Call, EndFacts, EndPart, Operation, Outcome } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { look, readHeld, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
+import { noteWeek } from '../io/week-log.ts'
+import { takeWindowBack } from '../io/window.ts'
 import { endUnwritten, nameFile, ran, readState, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { endWaitingStep } from '../text/end-waiting.ts'
 import { endSteps, endTexts } from '../text/end.ts'
+import { estimateSteps } from '../text/estimate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
 import { clearTrees, findStopped, type Open, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
 
-/** `parts` are asked and printed, and `steps` run, in their order. */
-export function end($: EngineInterface, parts: readonly EndPart[], steps: readonly EndStep[]): Operation {
+/** `parts` are asked and printed in their order. */
+export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
   return {
     name: 'end',
     summary: 'Ends the session, and with the last one the work, and says what came of it and what is left',
@@ -46,7 +49,7 @@ export function end($: EngineInterface, parts: readonly EndPart[], steps: readon
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => runEnd($, call, parts, steps),
+    handler: (call) => runEnd($, call, parts),
     byHand: [
       'Go on only where no agent runs, or once the person said to stop those that do and you stopped each with TaskStop.',
       'Name each requirement in plan.json that has no evidence and was neither carried, dropped nor amended as not built. Go on only where there is none, or where the person said that the work ends here.',
@@ -65,12 +68,7 @@ export function end($: EngineInterface, parts: readonly EndPart[], steps: readon
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
-async function runEnd(
-  $: EngineInterface,
-  call: Call,
-  parts: readonly EndPart[],
-  steps: readonly EndStep[],
-): Promise<Outcome> {
+async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[]): Promise<Outcome> {
   const standing = await look($, call)
   const name = standing.kind === 'holds' ? standing.held.work : await takeFinished($, call)
   if (name === null) return failed(endTexts.noSession)
@@ -221,10 +219,16 @@ async function runEnd(
     }
     handback.push(...(await tried($, call, part.name, write)))
   }
-  // One after another, since a step may rest on what the one before it wrote.
-  for (const { name, run } of steps) {
-    handback.push(...(await tried($, call, name, async () => [await run(facts)])))
+  const share = async (): Promise<readonly string[]> => {
+    await noteWeek($, call, 'end')
+    return []
   }
+  const unset = async (): Promise<readonly string[]> => {
+    await takeWindowBack($)
+    return []
+  }
+  handback.push(...(await tried($, call, estimateSteps.noteWeek, share)))
+  handback.push(...(await tried($, call, endSteps.unsetWindow, unset)))
   return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...handback]).text }
 }
 

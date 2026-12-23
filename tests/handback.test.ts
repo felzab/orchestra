@@ -59,7 +59,7 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve(surfaces) },
   } as unknown as EngineInterface
-  const operations = [end($, handbackParts($), [])]
+  const operations = [end($, handbackParts($))]
   return {
     ...engine,
     end: (caller: Caller = 'coordinator', input: JsonObject = {}): Promise<Answer> =>

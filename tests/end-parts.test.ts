@@ -2,9 +2,9 @@
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, Plan, Session, Work } from '../mod/core/records.ts'
-import type { Answer, Caller, EndPart, EndStep, JsonObject } from '../mod/core/types.ts'
+import type { Answer, Caller, EndPart, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { endParts, stepsBehindEnd } from '../mod/ops/end-parts.ts'
+import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
 import { note } from '../mod/ops/note.ts'
 import { endPartTexts } from '../mod/text/end-parts.ts'
@@ -42,7 +42,7 @@ interface Given {
   readonly answers?: readonly string[]
 }
 
-/** A project in whose session `shop-1` this conversation works. `end` has every part and step of the program's own. */
+/** A project in whose session `shop-1` this conversation works. `end` has every part of the program's own. */
 function project({ session, work, plan, files = {}, answers = [] }: Given = {}) {
   const mine = worked(me, {
     ...cutAt('0a1b2c3', { isBranchOurs: false }),
@@ -107,13 +107,12 @@ function project({ session, work, plan, files = {}, answers = [] }: Given = {}) 
     end: (
       input: JsonObject = {},
       parts: readonly EndPart[] = endParts($),
-      { caller = 'coordinator', engine: own = $, steps = stepsBehindEnd($) }: {
+      { caller = 'coordinator', engine: own = $ }: {
         readonly caller?: Caller
         readonly engine?: EngineInterface
-        readonly steps?: readonly EndStep[]
       } = {},
     ): Promise<Answer> =>
-      answerCall(own, { operations: [end(own, parts, steps)], holds: [] }, callOf('end', caller, input), { ...run }),
+      answerCall(own, { operations: [end(own, parts)], holds: [] }, callOf('end', caller, input), { ...run }),
   }
 }
 

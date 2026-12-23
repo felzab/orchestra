@@ -57,6 +57,7 @@ export const endSteps = {
   giveUp: "keep what an agent left and remove the agent's tree",
   sweep: "delete the old working files and the session's merged Git branch",
   tell: 'tell the person who is away',
+  unsetWindow: 'unset the window',
 }
 
 /** Why a runner's work is given up, as the log then holds it. */

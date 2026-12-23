@@ -4,11 +4,10 @@ import { expect, test } from 'claude-code/testing'
 import { dearestRate, pointsForEach, toCome } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { EndFacts, JsonObject } from '../mod/core/types.ts'
+import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteWeek } from '../mod/io/week-log.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { weekSteps } from '../mod/ops/end-week.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { callOf, data, held, makeCaller, me, recorded, run } from './caller.ts'
@@ -351,9 +350,7 @@ test("a session's start and end leave one line each, and the next forecast takes
   const scope = await makeScope(one.$, run)
   const write = (path: string, value: object) => one.files.set(`${data}/shop/${path}`, JSON.stringify(value))
   const start = () => noteWeek(one.$, scope, 'start')
-  const end = async () => {
-    for (const { run: step } of weekSteps(one.$)) await step({ call: scope } as unknown as EndFacts)
-  }
+  const end = () => noteWeek(one.$, scope, 'end')
   one.week.percent = undefined
   await start()
   expect(one.files.has(`${data}/shop/log/0001.jsonl`)).toBe(false)
