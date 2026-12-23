@@ -30,8 +30,10 @@ async function untilReset($: EngineInterface, resetsAt: string | null): Promise<
  * turn did not end with an answer, since nothing is said then. What it notes in `toldDue` counts as told only once the
  * text went in: `noteTurnEnd` takes the note back otherwise.
  *
- * Each of three texts comes once for each reset of the week: that the session goes on above the stop, the message on the
- * stop once no agent runs, and that message where the first was given before. None comes where nothing is left to start.
+ * At or above the stop each of three texts comes once for each reset of the week and each stop, since a person who raised
+ * theirs has to hear of the new one: that the session goes on, the message on the stop once no agent runs, and that
+ * message where the first was given before. Where the week began anew before the message came, one text says that the work
+ * waits for the person. None comes where nothing is left to start.
  */
 export async function weekLine(
   $: EngineInterface,
@@ -42,20 +44,29 @@ export async function weekLine(
   const stand = await readStand($, scope)
   timer?.cancel()
   timer = null
-  if (stand === null || stand.share < stand.stop) return null
+  const isReached = stand !== null && stand.share >= stand.stop
+  if (stand === null || !(isReached || stand.isHeld)) return null
   await noteStand($, stand)
-  const wait = await untilReset($, stand.resetsAt)
+  const wait = isReached ? await untilReset($, stand.resetsAt) : null
   if (wait !== null) setTimer($, scope.place.conversation, wait)
+
+  const ofWeek = `week ${stand.resetsAt ?? ''} `
+  const { value: before = [] } = await $.state.get(toldDue)
+  // What an earlier week was told says nothing of this one.
+  const told = before.filter((key) => !isReached || !key.startsWith('week ') || key.startsWith(ofWeek))
+  if (told.length < before.length) await $.state.set(toldDue, told)
   if (!isAnswered || live.session.stoppedAt !== null) return null
 
-  const { value: told = [] } = await $.state.get(toldDue)
-  const keyOf = (text: string): string => `week ${text} ${stand.resetsAt ?? ''}`
-  const wasReckoned = told.includes(keyOf('goes on'))
-  const key = keyOf(!stand.isHeld ? 'goes on' : wasReckoned ? 'stopped after all' : 'stopped')
-  if (told.includes(key)) return null
+  const ofStop = `at ${String(stand.stop)}`
+  const wasReckoned = told.includes(`${ofWeek}goes on ${ofStop}`)
+  const text = !stand.isHeld ? 'goes on' : wasReckoned ? 'stopped after all' : 'stopped'
+  // That the work waits names no reset, since the week that held it is over by then, so the next stop takes it out.
+  const key = isReached ? `${ofWeek}${text} ${ofStop}` : `week waits ${ofStop}`
+  const hadMessage = !isReached && told.some((one) => one.includes(' stopped ') && one.endsWith(ofStop))
+  if (hadMessage || told.includes(key)) return null
   const facts = await readDue($, scope, live)
   if (!isAny(findWaiting(facts)) || (stand.isHeld && facts.running.length > 0)) return null
-  const message = messageOf(stand, wait !== null, wasReckoned)
+  const message = isReached ? messageOf(stand, wait !== null, wasReckoned) : weekStopTexts.waits
   if (message === null) return null
   await $.state.set(toldDue, [...told, key])
   if (stand.isHeld) await tellWhileAway($, scope, 'week', message)

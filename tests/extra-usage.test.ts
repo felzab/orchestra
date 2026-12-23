@@ -77,7 +77,8 @@ test('the person is asked where usage credits are on, and only their yes lets an
   const cases: readonly (readonly [string, Given, { asks: boolean; isHeld: boolean; says: string | null }])[] = [
     ['yes', { answers: [goOn] }, { asks: true, isHeld: false, says: extraUsageTexts.goesOn }],
     ['no', { answers: [stop] }, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
-    ['other words', { answers: ['maybe later'] }, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
+    ['other words', { answers: ['Yes, up to 20 euros\n'] }, { asks: true, isHeld: true, says: extraUsageTexts.ownWords('Yes, up to 20 euros') }],
+    ['no words', { answers: [' '] }, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
     ['a closed dialog', {}, { asks: true, isHeld: true, says: extraUsageTexts.stops }],
     ['away', { answers: [goOn], work: { away } }, { asks: false, isHeld: true, says: extraUsageTexts.away }],
     ['off', { report: { stdout: enabled(false) } }, { asks: false, isHeld: true, says: null }],
@@ -88,7 +89,7 @@ test('the person is asked where usage credits are on, and only their yes lets an
     ['a failure', { report: { stdout: enabled(true), exitCode: 1 } }, { asks: false, isHeld: true, says: extraUsageTexts.unread }],
     ['out of time', { report: null }, { asks: false, isHeld: true, says: extraUsageTexts.unread }],
   ]
-  const every = [extraUsageTexts.goesOn, extraUsageTexts.stops, extraUsageTexts.away, extraUsageTexts.unread]
+  const every = [extraUsageTexts.goesOn, extraUsageTexts.stops, extraUsageTexts.ownWords('Yes, up to 20 euros'), extraUsageTexts.away, extraUsageTexts.unread]
   for (const [what, given, { asks, isHeld, says }] of cases) {
     const folder = folderOf(given)
     const text = await folder.toTheLimit()

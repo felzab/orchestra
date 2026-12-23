@@ -1,8 +1,8 @@
 // What a start says of the person's stop for the week.
 import type { EngineInterface } from 'claude-code'
 import type { Section } from '../core/types.ts'
-import { readSettings } from '../io/config.ts'
 import { readUsage } from '../io/usage.ts'
+import { readStand } from '../io/week-held.ts'
 import { startWeekTexts } from '../text/start-week.ts'
 import type { View } from './start-parts.ts'
 
@@ -14,11 +14,11 @@ export function weekParts($: EngineInterface, _view: View): readonly Section[] {
     {
       name: 'the week',
       lines: async (call) => {
-        const week = await readUsage($)
-        if (week.kind === 'noWeeklyWindow') return [startWeekTexts.noLimit]
-        if (week.kind === 'notReadYet') return []
-        const stop = Number((await readSettings($, call)).inForce.usageStopPercent.value)
-        return week.percent < stop - near ? [] : [startWeekTexts.near(week.percent, stop)]
+        const stand = await readStand($, call)
+        if (stand === null) return (await readUsage($)).kind === 'noWeeklyWindow' ? [startWeekTexts.noLimit] : []
+        if (stand.share < stand.stop - near) return []
+        const { share, stop, resetsAt, isHeld } = stand
+        return [share < stop ? startWeekTexts.near(share, stop) : startWeekTexts.reached(share, stop, resetsAt, isHeld)]
       },
     },
   ]

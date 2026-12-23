@@ -21,14 +21,20 @@ export interface After {
 
 const opening = 'Orchestra wrote this for Claude, not the person, who need do nothing.'
 
+const used = (share: number): string => `${String(share)} % of this week's Claude allowance is used`
+
 /** What happens at the reset, in the words the person reads. */
 function whatFollows({ resetsAt, isNear, continueAfterReset }: After): string {
   if (resetsAt === null) return 'Type `/orchestra:start` once the week has begun anew.'
   const on = `on ${momentOf(resetsAt, ' at ')}`
-  if (!isNear) return `Type \`/orchestra:start\` once the week has begun anew, ${on}.`
+  const start = `Type \`/orchestra:start\` once the week has begun anew, ${on}`
+  if (!isNear) {
+    return `${start}.${continueAfterReset ? ' That is more than a day away, so I do not go on by myself.' : ''}`
+  }
+  // The timer lives in this run of Claude Code alone.
   return continueAfterReset
-    ? `I go on by myself once the week has begun anew, ${on}. Say "wait for me" if you do not want that.`
-    : `Type \`/orchestra:start\` once the week has begun anew, ${on}, or say now that I should go on by myself then.`
+    ? `I go on by myself once the week has begun anew, ${on}, if this computer is on and this conversation still open then. If not, type \`/orchestra:start\`. Say "wait for me" if you do not want that.`
+    : `${start}, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open.`
 }
 
 export const weekStopTexts = {
@@ -36,12 +42,15 @@ export const weekStopTexts = {
   stopped: (share: number, stop: number, after: After, wasReckoned: boolean): string =>
     [
       ...(wasReckoned ? ['What is left takes more of the week than I reckoned.'] : []),
-      `${String(share)} % of the week is used, and your stop is ${String(stop)} %, so no new agent starts, and what is left waits.`,
+      `${used(share)}, and orchestra stops at ${String(stop)} %. So no new agent starts, and the rest of the work waits.`,
+      ...(share < 100 ? ['To go on now all the same, say "run to the limit".'] : []),
       whatFollows(after),
     ].join(' '),
   /** That the session goes on above the stop. `end` is the share it ends at at most. */
   goesOn: (share: number, stop: number, end: number): string =>
-    `${String(share)} % of the week is used, and your stop is ${String(stop)} %. What is left should end at ${String(Math.ceil(end))} % at the most, so I finish it.`,
+    `${used(share)}, and your stop is ${String(stop)} %. The rest should bring the week to ${String(Math.ceil(end))} % at the most, so I finish it.`,
+  /** Below the stop, once the week has begun anew, for a person who had no message on the stop. */
+  waits: 'The week has begun anew, and what is left waits for you: write a message and I go on.',
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `${opening} Tell the person, in these words: "${message}"`,
   /** After the reset, where the session goes on by itself. `entries` waited for it, and `items` can begin. */

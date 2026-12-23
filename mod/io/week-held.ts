@@ -1,16 +1,17 @@
 // Whether the week holds new work back, and what waits for it. Whoever has to know asks here alone.
 import type { EngineInterface } from 'claude-code'
 import { findWaiting, type Waiting } from '../core/due.ts'
-import { dearestRate, toCome } from '../core/forecast.ts'
+import { type CalledFor, dearestRate, toCome } from '../core/forecast.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, planFile, workFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asWork } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { endAbove, isHeld, type WeekFacts } from '../core/week-stop.ts'
 import { readDue } from '../events/due.ts'
 import { findRunning, isUnderWay } from './agents.ts'
 import { readSettings } from './config.ts'
 import { findLiveSession, type Live } from './holder.ts'
+import { readOpen } from './ledger.ts'
 import { readEntries, readJson, readLines, readText } from './store.ts'
 import { readUsage } from './usage.ts'
 
@@ -60,15 +61,16 @@ async function readRest(
   const live = await findLiveSession($, scope)
   if (live === null) return unknown
   const { work: name, folder, session } = live
-  const [work, plan, agents, log, listed] = await Promise.all([
+  const [work, plan, agents, log, listed, ledger] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
     findRunning($, name, folder),
+    readOpen($, scope, name),
   ])
   const helpers = agents.items.map(({ value }) => value)
-  const isWhole = agents.unreadable.length + listed.unreadable.length === 0
+  const isWhole = agents.unreadable.length + listed.unreadable.length + ledger.unreadable.length === 0
   const called =
     isWhole && work.kind === 'found'
       ? toCome({ kind: work.value.kind, plan: plan.kind === 'found' ? plan.value : null, session, helpers })
@@ -77,20 +79,49 @@ async function readRest(
   // Of several calls in one message, one that was let through has its record before Claude Code lists it.
   const starting = helpers.filter((one) => one.session === session.name && one.state === 'dispatched')
   const running = new Set([...listed.agents, ...starting].map((one) => one.name))
-  const own = helpers.find((one) => one.name === agent)
-  // A place of the plan that this agent fills already is not among those to come.
-  const isPlaced = own !== undefined && (isUnderWay(own) || own.report !== null)
-  const order = agent === undefined ? null : await orderOf($, live, agent)
-  const isCounted =
-    agent === undefined ||
-    (!isPlaced && called?.some(({ item, job }) => item === order?.item && job === order.job) === true)
   if (agent !== undefined) running.delete(agent)
+  const beside = called === null ? 0 : await countBeside($, live, { called, helpers, starts: startsOf(ledger.items, agent) })
   return {
     running: running.size,
-    toCome: called === null ? null : called.length + (isCounted ? 0 : 1),
+    toCome: called === null ? null : called.length + beside,
     rate: isWhole && log.unreadable.length === 0 ? dearestRate(log.items, helpers, session.name, now) : null,
     mayUseCredits: session.mayUseCredits === true,
   }
+}
+
+/**
+ * The agents that wait for the week, each once however many entries it has, and the one somebody asks for now where none
+ * of the entries is its own. So whoever asks reckons with the same number, and nothing is named as free that would be
+ * held again. `''` stands for one without a name, of which each entry is another.
+ */
+function startsOf(entries: readonly LedgerEntry[], asked: string | undefined): readonly string[] {
+  const held = entries
+    .filter(({ kind, trigger }) => trigger === 'reset' && (kind === 'dispatch' || kind === 'message'))
+    .map(({ agent = '' }) => agent)
+  const starts = held.filter((agent, index) => agent === '' || held.indexOf(agent) === index)
+  return asked === undefined || starts.includes(asked) ? starts : [...starts, asked]
+}
+
+/** How many of these starts the plan does not count among those to come. Each place of the plan takes one agent. */
+async function countBeside(
+  $: EngineInterface,
+  live: Live,
+  {
+    called,
+    helpers,
+    starts,
+  }: { readonly called: readonly CalledFor[]; readonly helpers: readonly Helper[]; readonly starts: readonly string[] },
+): Promise<number> {
+  const left = [...called]
+  for (const agent of starts) {
+    const own = helpers.find(({ name }) => name === agent)
+    // A place that this agent fills already is not among them.
+    if (own !== undefined && (isUnderWay(own) || own.report !== null)) continue
+    const order = await orderOf($, live, agent)
+    const place = left.findIndex(({ item, job }) => item === order?.item && job === order.job)
+    if (place !== -1) left.splice(place, 1)
+  }
+  return starts.length - (called.length - left.length)
 }
 
 /** What the order of this agent says, or `null` where it has none that can be read. */
