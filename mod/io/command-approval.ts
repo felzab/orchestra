@@ -81,26 +81,50 @@ async function ask($: EngineInterface, scope: Scope, command: string): Promise<v
   if (asked.kind !== 'answered') return
   const { words } = asked
   if (words !== yes && words !== no) return
-  if (words === yes) return keepYes($, scope, shown, words)
+  if (words === yes) {
+    await keepYes($, scope, shown, words)
+    return
+  }
   for (const one of shown) await noteAnswer($, scope, one, true)
 }
 
-/** A string is one command, and a list holds each with its paths. */
-function commandsIn(value: JsonValue): readonly string[] {
+/** The commands in a value of the project's file: a string is one, and a list holds each with its paths. */
+export function commandsIn(value: JsonValue): readonly string[] {
   if (typeof value === 'string') return [value]
   return Array.isArray(value) ? (value as readonly { readonly command: string }[]).map(({ command }) => command) : []
 }
 
+/** Those of these commands for which no yes is stored for this folder. */
+export async function withoutYes(
+  $: EngineInterface,
+  { place }: Scope,
+  commands: readonly string[],
+): Promise<readonly string[]> {
+  const stored = await storedIn($, place)
+  const digests = await Promise.all(commands.map(digestOf))
+  return commands.filter((_command, index) => !stored.has(digests[index]))
+}
+
 /**
- * Stores the yes to each of these commands for this folder. One that is stored stands in its file alone, so that whoever
- * deletes the file takes it back. One that cannot be stored counts in this conversation, and the next one asks again.
+ * Stores the yes to each of these commands for this folder, given in these words. One that is stored stands in its file
+ * alone, so that whoever deletes the file takes it back. One that cannot be stored counts in this conversation, and the
+ * next one asks again. It answers whether every one is stored.
  */
-async function keepYes($: EngineInterface, scope: Scope, commands: readonly string[], words: string): Promise<void> {
+export async function keepYes(
+  $: EngineInterface,
+  scope: Scope,
+  commands: readonly string[],
+  words: string,
+): Promise<boolean> {
   const standing = await look($, scope)
+  const { text: said } = await maskWords($, scope, words)
+  let areStored = true
   for (const command of commands) {
-    const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, words))
+    const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, said))
     if (!isStored) await noteAnswer($, scope, command, false)
+    areStored &&= isStored
   }
+  return areStored
 }
 
 async function storeYes(
@@ -134,8 +158,7 @@ async function answersTo(
   { place }: Scope,
   commands: readonly string[],
 ): Promise<ReadonlyMap<string, Approval>> {
-  const { items } = await readEntries($, policiesFolder(place.roots), asPolicy)
-  const stored = new Set(items.map(({ value }) => (value.workspace === place.workspace ? value.digest : undefined)))
+  const stored = await storedIn($, place)
   const answers = new Map<string, Approval>()
   for (const command of commands) {
     const id = await answerKey(place.workspace, command)
@@ -145,6 +168,12 @@ async function answersTo(
     answers.set(command, isAllowed ? 'allowed' : isRefused === true ? 'refused' : 'unasked')
   }
   return answers
+}
+
+/** The digest of each command with a yes stored for this folder. */
+async function storedIn($: EngineInterface, place: Scope['place']): Promise<ReadonlySet<string | undefined>> {
+  const { items } = await readEntries($, policiesFolder(place.roots), asPolicy)
+  return new Set(items.map(({ value }) => (value.workspace === place.workspace ? value.digest : undefined)))
 }
 
 /** Under what the conversation keeps the answer to a command: with the folder, since `/cd` can lead to another project. */

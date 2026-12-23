@@ -7,10 +7,14 @@ export const configTexts = {
   set: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for.`,
   setup: 'For the set-up window: questions gives what to ask the person, and done saves their answers.',
   answers: 'With setup at done, what the person chose in the window; leave out what they did not answer.',
-  project: "The project's commands the person has just said yes to: they are saved in its file, and nobody is asked again.",
+  project:
+    "The project's commands the person has said yes to, each as it was named to them: they are saved and committed in the " +
+    "project's file, and nobody is asked again. Give a list whole, with the entries it holds already.",
+  words: 'With project, their yes in their own words. Leave it out where they said yes in an earlier session.',
 
   oneAlone: 'only one of "set", "setup" and "project" is taken in one call',
   answersAlone: '"answers" is taken only with "setup" at done',
+  wordsAlone: '"words" is taken only with "project"',
 
   byHand: [
     `Read what is set in my-settings.json, in orchestra's data folder, and in the project's .claude/orchestra/config.json. ${configPage} says where the first lies, which value counts, and lists every setting with its default.`,

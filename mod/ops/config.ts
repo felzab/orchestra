@@ -55,12 +55,14 @@ export function config($: EngineInterface): Operation {
           properties: schemasOf(['gate', 'land.steps', 'tree.setup']),
           additionalProperties: false,
         },
+        words: { type: 'string', minLength: 1, description: configTexts.words },
       },
       additionalProperties: false,
     },
     // What is passed over in silence would read as saved.
-    findMisfit: ({ set, setup, answers, project }) => {
+    findMisfit: ({ set, setup, answers, project, words }) => {
       if ([set, setup, project].filter((field) => field !== undefined).length > 1) return configTexts.oneAlone
+      if (words !== undefined && project === undefined) return configTexts.wordsAlone
       return answers !== undefined && setup !== 'done' ? configTexts.answersAlone : null
     },
     callers: ['coordinator'],
