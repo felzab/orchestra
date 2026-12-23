@@ -83,6 +83,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   const cites = (source: string) => [...both, requirement(3, { source, session: 'shop-2' })]
   const evidence = [{ at, kind: 'test', what: 'pnpm test', result: '0', commit: null, landing: null }] as const
   const wide = [ruling(2, { reach: 'session' }), ruling(3, { replaces: 2 })]
+  const planning = { ...recorded, kind: 'plan', sessions: recorded.sessions.map((one) => ({ ...one, name: 'shop-plan' })) }
   const cases: readonly (readonly [string, Changed, Partial<PlanGaps>])[] = [
     ['a sound plan', {}, {}],
     ['a sentence nobody cites', { plan: { context: [] } }, { sentences: [3] }],
@@ -154,7 +155,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
     ['a work of one session', { plan: { sessions: [] }, requirements: [loose(1, 'sentence 1, sentence 2')] }, {}],
     [
       'a requirement of no session, in a session that plans',
-      { session: { name: 'shop-plan' }, requirements: [...both, loose(3)] },
+      { files: { [`${shop}/work.json`]: JSON.stringify(planning) }, requirements: [...both, loose(3)] },
       { unowned: ['REQ-3'] },
     ],
     [

@@ -1,6 +1,6 @@
 // What is due once a turn of the main conversation has ended.
 import type { EngineInterface } from 'claude-code'
-import { nameDue } from '../core/due.ts'
+import { type DueFacts, nameDue } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, logFolder, planFile, reportsFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan } from '../core/records.ts'
@@ -24,13 +24,25 @@ const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
  * not taken for nothing: where it could show that an item is not ready or a report is judged, neither is named. A single
  * broken line of the ledger or the log, which stays so, costs itself alone.
  */
-export async function dueLine(
+export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<string | null> {
+  const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
+  const { value: told = [] } = await $.state.get(toldDue)
+  const named = nameDue({ ...facts, isWeekHeld: isHeld }, told)
+  // One that could not be closed stays open and in `toldDue`, so the next end tries again.
+  const close = named.closes.map((id) => ({ id, how: 'named', evidence: dueTexts.named }))
+  if (close.length > 0) await enter($, scope, { close }, live.work)
+  await $.state.set(toldDue, [...named.told])
+  return named.line
+}
+
+/** Reads what decides what is due, but whether the week holds, which `mod/io/week-held.ts` says. */
+export async function readDue(
   $: EngineInterface,
   scope: Scope,
   { work, folder, session }: Live,
-): Promise<string | null> {
+): Promise<Omit<DueFacts, 'isWeekHeld'>> {
   const reports = reportsFolder(folder)
-  const [plan, agents, running, filed, ledger, log, orders, isHeld, away] = await Promise.all([
+  const [plan, agents, running, filed, ledger, log, orders, away] = await Promise.all([
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     findRunning($, work, folder),
@@ -38,7 +50,6 @@ export async function dueLine(
     readOpen($, scope, work),
     readLines($, logFolder(folder), asLogLine),
     readOrders($, folder),
-    isWeekHeld($, scope),
     readAway($, scope),
   ])
   const planned = plan.kind === 'found' ? plan.value : null
@@ -51,29 +62,19 @@ export async function dueLine(
     [...agents.unreadable, ...running.unreadable, ...(unlanded?.unreadable ?? [])].length === 0 &&
     !ledger.unreadable.some(isCut)
   const helpers = agents.items.map(({ value }) => value)
-  const { value: told = [] } = await $.state.get(toldDue)
-  const named = nameDue(
-    {
-      session,
-      isWeekHeld: isHeld,
-      isAway: away !== null,
-      plan: planned,
-      helpers,
-      running: running.agents.map(({ name }) => name),
-      filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
-      unlanded: isWhole ? (unlanded?.items ?? null) : null,
-      entries: ledger.items,
-      log: log.unreadable.some(isCut) ? null : log.items,
-      orders: orders.items.flatMap(({ name, text }) => {
-        const facts = readFacts(text, name)
-        return facts === null ? [] : [{ ...facts, name }]
-      }),
-    },
-    told,
-  )
-  // One that could not be closed stays open and in `toldDue`, so the next end tries again.
-  const close = named.closes.map((id) => ({ id, how: 'named', evidence: dueTexts.named }))
-  if (close.length > 0) await enter($, scope, { close }, work)
-  await $.state.set(toldDue, [...named.told])
-  return named.line
+  return {
+    session,
+    isAway: away !== null,
+    plan: planned,
+    helpers,
+    running: running.agents.map(({ name }) => name),
+    filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
+    unlanded: isWhole ? (unlanded?.items ?? null) : null,
+    entries: ledger.items,
+    log: log.unreadable.some(isCut) ? null : log.items,
+    orders: orders.items.flatMap(({ name, text }) => {
+      const facts = readFacts(text, name)
+      return facts === null ? [] : [{ ...facts, name }]
+    }),
+  }
 }

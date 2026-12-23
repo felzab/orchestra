@@ -11,7 +11,6 @@ import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core
 import { asHelper, asLogLine, asPlan, asWork, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, EndFacts, EndPart, EndStep, Operation, Outcome } from '../core/types.ts'
-import { setOffered } from '../events/offer.ts'
 import { findRunning } from '../io/agents.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { look, readHeld, takeFolder } from '../io/holder.ts'
@@ -22,6 +21,7 @@ import { endUnwritten, nameFile, ran, readState, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { endWaitingStep } from '../text/end-waiting.ts'
 import { endSteps, endTexts } from '../text/end.ts'
+import { handbackSteps } from '../text/handback.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
 import { clearTrees, findStopped, type Open, tried } from './end-trees.ts'
@@ -195,7 +195,6 @@ async function runEnd(
     if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
     await note(endSteps.record)
   }
-  await setOffered($, false)
 
   const isStopped = words !== null || work.end?.how === 'stopped'
   const why = await endInPlan($, call, open, work, isStopped)
@@ -211,9 +210,16 @@ async function runEnd(
   said.push(...(await tried($, call, endSteps.tell, tell)))
 
   const handback: (string | null)[] = []
+  const outcome = { isTold: false }
   for (const part of parts) {
     if (part.kind !== 'section') continue
-    handback.push(...(await tried($, call, part.name, async () => [await part.text({ ...facts, stays })])))
+    const write = async (): Promise<readonly (string | null)[]> => {
+      const text = await part.text({ ...facts, stays })
+      // It says itself that the session or the work has ended.
+      if (part.name === handbackSteps.outcome) outcome.isTold = true
+      return [text]
+    }
+    handback.push(...(await tried($, call, part.name, write)))
   }
   await note(endSteps.handback)
   // One after another, since a step may rest on what the one before it wrote.
@@ -221,7 +227,7 @@ async function runEnd(
     handback.push(...(await tried($, call, name, async () => [await run(facts)])))
     await note(name)
   }
-  return { kind: 'ran', text: ran([ended, ...said, ...unlogged, ...handback]).text }
+  return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...handback]).text }
 }
 
 /**

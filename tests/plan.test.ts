@@ -8,6 +8,7 @@ import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -222,7 +223,11 @@ test('opening a planned session keeps the requirements, the items and a field th
   })
   const { $ } = inProject(folder)
   const input = { work: 'shop', session: 'shop-2' }
-  expect((await answerCall($, makeRegistry($), callOf('open', 'person', input), run)).exitCode).toBe(0)
+  const open = ($: EngineInterface) => answerCall($, makeRegistry($), callOf('open', 'person', input), run)
+  // The conversation that ended the session before has the tools still, and would carry all of it along.
+  expect(await open($)).toEqual({ exitCode: 1, text: expect.stringContaining(workTexts.beginsElsewhere('shop-2')) })
+  expect(readPlan(folder)).toEqual(plan)
+  expect((await open({ ...$, session: { ...$.session, id: () => Promise.resolve('new-conversation') } })).exitCode).toBe(0)
   const { format, sessions, ...rest } = readPlan(folder)
   expect([format, sessions.map(({ state }) => state)]).toEqual([1, ['ended', 'running']])
   expect(rest).toEqual(kept)
@@ -346,6 +351,22 @@ test('a new requirement gets the id behind the highest one and the open session,
   const items = [item({ paths: [], requirements: [{ id: 'REQ-3', ...review }] })]
   expect((await callPlan(early, { requirements: [tea], items })).exitCode).toBe(0)
   expect(readPlan(early).requirements).toEqual([row(1), { id: 'REQ-3', ...review }])
+})
+
+test('a plan session that builds by now owns what is added, and a session planned behind it is a cut', async () => {
+  const turned = { ...sessionOf(1, null), name: 'shop-plan' }
+  const folder = folderOf({ [workPath]: JSON.stringify({ ...recorded, kind: 'build', sessions: [turned] }) })
+  expect((await callPlan(folder, { requirements: [tea] })).exitCode).toBe(0)
+  expect(readPlan(folder).requirements).toEqual([row(1, { session: 'shop-plan' })])
+  const later = { builds: 'The shelf.' }
+  expect((await callPlan(folder, { sessions: [later] })).text).toContain('"sessions[0].buys"')
+  expect((await callPlan(folder, { sessions: [{ ...later, buys: 'A look.', costs: 'A day.' }] })).exitCode).toBe(0)
+  // The file is still one the next call can read.
+  expect((await callPlan(folder, { requirements: [coffee] })).exitCode).toBe(0)
+  expect(readPlan(folder).sessions.map(({ name, state }) => [name, state])).toEqual([
+    ['shop-plan', 'running'],
+    ['shop-1', 'planned'],
+  ])
 })
 
 test('a call with one thing wrong is refused by name and changes no file', async () => {

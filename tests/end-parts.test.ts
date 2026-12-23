@@ -211,7 +211,7 @@ test('the steps go in one order, and a call cut off behind any of them is taken 
     const third = await one.end({}, one.parts, { steps })
     expect([cut, third, one.work()]).toEqual([cut, { ...second, exitCode: 0 }, settled])
     expect(third.text).toContain(handbackTexts.workDone('shop'))
-    expect(one.state.get('offered')).toBe(false)
+    expect(one.state.get('offered')).toBe(true)
   }
 })
 
@@ -260,6 +260,52 @@ test('with agents at work the person says what becomes of them, and without an a
       expect(one.steps().filter(({ words }) => words === stop)).toHaveLength(1)
     }
   }
+})
+
+test('a report nobody judged keeps the session open, also one filed while the dialog stood open, and else it is named', async () => {
+  const page = `${shop}/reports/S2-READ.1.md`
+  const open = (answers: readonly string[] = [], more: Given = {}) => {
+    const one = project({ answers, ...more })
+    for (const [agentId, name] of [['a7', 'S1-BUILD'], ['a8', 'S2-READ']] as const) {
+      one.addAgent(agentId, name, { state: 'reported' })
+    }
+    const file = () => one.files.set(`${shop}/reports/S2-READ.1.json`, '{}')
+    return { ...one, file }
+  }
+  const early = open()
+  early.file()
+  const says = endPartTexts.notJudged('shop-1', ['S2-READ'])
+  expect(await early.end()).toEqual({ exitCode: 1, text: says })
+  expect(early.work().sessions[0]?.end).toBeNull()
+  const line = { at, kind: 'judged', session: 'shop-1', conversation: me, agent: 'S2-READ', round: 1, verdict: 'accepted' }
+  early.files.set(`${shop}/log/0001.jsonl`, jsonLines([line]))
+  expect((await early.end()).exitCode).toBe(0)
+
+  const late = open([endPartTexts.stop])
+  late.listed.push({ id: 'a7', status: 'running', type: 'orchestra:writer' })
+  const { ask } = late.$.ui
+  const slow = {
+    ...late.$,
+    ui: {
+      ...late.$.ui,
+      ask: (...given: Parameters<typeof ask>) => {
+        late.file()
+        return ask(...given)
+      },
+    },
+  }
+  expect(await late.end({}, endParts(slow), { engine: slow })).toEqual({ exitCode: 1, text: says })
+
+  // On the person's word the work ends all the same. Between two sessions nobody could judge it any more.
+  for (const session of [{}, { end: at }]) {
+    const over = open([], { session, plan: { sessions: [planned('shop-2')] } })
+    over.file()
+    const { exitCode, text } = await over.end({ endsWork: 'Leave it there.' })
+    expect([exitCode, text]).toEqual([0, expect.stringContaining(handbackTexts.notLookedAt('S2-READ', page))])
+  }
+  const fell = open([], { session: { end: at } })
+  fell.file()
+  expect((await fell.end()).exitCode).toBe(0)
 })
 
 test('a work ends with its last session or on the word of the person, who then need not have all of it done', async () => {
@@ -477,7 +523,7 @@ test('a typed end gives the handback of a finished work in another conversation,
     const { exitCode, text } = await one.end({}, undefined, { caller, engine: there })
     expect([name, exitCode]).toEqual([name, code])
     expect([name, text.includes(handbackTexts.workDone('shop')), text === endTexts.noSession]).toEqual([name, code === 0, code === 1])
-    expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, false])
+    expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, code === 0])
     // What the conversation can do then is what the first one could: nothing in a work that has ended.
     const noted = callOf('note', 'coordinator', { kind: 'unasked', text: 'A line' })
     expect((await answerCall(there, { operations: [note(there)], holds: [] }, noted, { ...run })).exitCode).toBe(1)

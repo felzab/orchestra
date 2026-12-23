@@ -19,7 +19,7 @@ export async function waitingPlace($: EngineInterface, place: Place): Promise<st
 }
 
 /** An entry's name in the list, which is its file's without the ending: ids are counted for each work anew. */
-const leftName = (work: string, id: string): string => `${work}-${id}`
+export const leftName = (work: string, id: string): string => `${work}-${id}`
 
 /**
  * Puts entries of an ended work on the list, each apart from the others. One that stands there stays as it is, so a second

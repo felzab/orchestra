@@ -30,7 +30,7 @@ async function conversationIn(folder: string, main: string, more: Readonly<Recor
   const engine = inProject(makeCaller({ files }), main)
   const { $, made, files: standing } = engine
   if (folder !== main) made.run(main, ['worktree', 'add', '-b', 'till', folder])
-  const session = { ...$.session, root: () => Promise.resolve(folder) }
+  const session = { ...$.session, root: () => Promise.resolve(folder), surfaces: () => Promise.resolve([]) }
   const own = { ...$, session, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   const call = (operation: string, $ = own, input: JsonObject = {}) =>
     answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), { ...run })
@@ -102,7 +102,7 @@ test('what a work leaves is one file each, and any conversation of the project c
     [`${data}/cart/work.json`]: JSON.stringify({ ...recorded, name: 'cart', workspace: '/kept' }),
   })
   const ended = await call('end')
-  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining('shop-L-1, shop-L-4, shop-L-5, shop-L-6')])
+  expect([ended.exitCode, ended.text.match(/shop-L-\d/g)?.sort()]).toEqual([0, ['shop-L-1', 'shop-L-4', 'shop-L-5', 'shop-L-6']])
   // Another work left an entry of the same id before.
   const all = ['cut.json', 'old-L-1.json', 'shop-L-1.json', 'shop-L-4.json', 'shop-L-5.json', 'shop-L-6.json']
   expect(listed().sort()).toEqual(all)
@@ -146,12 +146,12 @@ test('a second end adds what a first one could not write, and nothing is left wh
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 1000)
   const half = await leave(null)
   expect(half.isWhole).toBe(false)
-  expect(half.text).toContain(endWaitingTexts.left(['shop-L-2']))
+  expect(half.text).toContain(endWaitingTexts.left(1))
   expect(half.text).toContain(endWaitingTexts.notLeft(['shop-L-1']))
   const second = files.get(`${list}/shop-L-2.json`)
   expect(second).toBeDefined()
   holdFile(`${list}/shop-L-1.json`, 'EPERM', 0)
-  expect((await leave(null)).text).toContain('shop-L-1, shop-L-2')
+  expect((await leave(null)).text).toBe(endWaitingTexts.left(2))
   expect(files.get(`${list}/shop-L-2.json`)).toBe(second)
   expect(files.has(`${list}/shop-L-1.json`)).toBe(true)
 })

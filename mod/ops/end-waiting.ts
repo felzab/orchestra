@@ -1,8 +1,12 @@
-// What a work that ends leaves open for its project.
+// What is still open at an end: the reports nobody judged, and what a work leaves for its project.
 import type { EngineInterface } from 'claude-code'
-import type { LedgerEntry } from '../core/records.ts'
-import type { EndFacts } from '../core/types.ts'
+import { findUnjudged } from '../core/due.ts'
+import { agentsFolder, reportsFolder } from '../core/paths.ts'
+import { asHelper, type LedgerEntry } from '../core/records.ts'
+import type { EndFacts, Gathered } from '../core/types.ts'
+import { findRunning } from '../io/agents.ts'
 import { readOpen } from '../io/ledger.ts'
+import { reach, readEntries } from '../io/store.ts'
 import { leaveOpen } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
@@ -11,7 +15,7 @@ import { endWaitingTexts } from '../text/end-waiting.ts'
  * Whether an entry is still owed once its work has ended. A claim, a call held back, an action and an agent's question
  * all wait for agents of that work; what an agent did not land is named by `unlandedWork` itself.
  */
-const outlives = ({ kind, holder }: LedgerEntry): boolean =>
+export const outlives = ({ kind, holder }: LedgerEntry): boolean =>
   ['finding', 'step', 'upstream'].includes(kind) || (kind === 'question' && holder === 'person')
 
 /** What the list took over: the sentence on it, and whether nothing is missing there. */
@@ -30,9 +34,30 @@ export async function leaveForProject($: EngineInterface, { call, work, next }: 
   const missing = told.filter(({ why }) => why !== null)
   const { text } = ran([
     ...unreadable.map(nameFile),
-    standing.length === 0 ? null : endWaitingTexts.left(standing.map(({ name }) => name)),
+    standing.length === 0 ? null : endWaitingTexts.left(standing.length),
     missing.length === 0 ? null : endWaitingTexts.notLeft(missing.map(({ name }) => name)),
     ...missing.map(({ why }) => why),
   ])
   return { text: text || null, isWhole: unreadable.length === 0 && missing.length === 0 }
+}
+
+/** The reports of agents of this session that nobody judged. `unreadable` is the folder where it cannot be listed. */
+export async function findUnread(
+  $: EngineInterface,
+  { folder, work, session, lines }: EndFacts,
+): Promise<Gathered<{ readonly name: string; readonly round: number }>> {
+  const reports = reportsFolder(folder)
+  const [helpers, { agents }, filed] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    findRunning($, work.name, folder),
+    reach($, reports, $.fs.list(reports)),
+  ])
+  const items = findUnjudged({
+    session,
+    helpers: helpers.items.map(({ value }) => value),
+    running: agents.map(({ name }) => name),
+    filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
+    log: lines,
+  })
+  return { items, unreadable: filed.kind === 'unreadable' ? [filed.file] : [] }
 }
