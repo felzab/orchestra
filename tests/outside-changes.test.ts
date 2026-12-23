@@ -164,7 +164,7 @@ test('what orchestra wrote and removed itself is not named, until a script chang
   await writeText(one.$, one.scope, plan, 'a new plan')
   await writeText(one.$, one.scope, `${shop}/briefs/S3-BUILD.md`, 'an order')
   await removeFile(one.$, one.scope, `${shop}/request.md`)
-  await logLine(one.$, one.scope, 'briefed', {})
+  await logLine(one.$, one.scope, 'reported', {})
   // A file that is about to be put in place.
   await one.script(`${plan}.tmp-0a1b2c3d`)
   expect(await one.end('a1')).toBeNull()
@@ -187,7 +187,7 @@ test("a file that orchestra writes at the moment of the look is not taken for so
       await new Promise<void>((resolve) => (heard = resolve))
     }
     const written =
-      write === 'a file' ? writeText(one.$, one.scope, plan, 'a new plan') : logLine(one.$, one.scope, 'briefed', {})
+      write === 'a file' ? writeText(one.$, one.scope, plan, 'a new plan') : logLine(one.$, one.scope, 'reported', {})
     for (let turn = 0; turn < 500; turn += 1) await Promise.resolve()
     one.$.fs.rename = rename
     const ended = one.end('a1')

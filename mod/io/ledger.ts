@@ -162,8 +162,8 @@ const fixed = 'fixed'
 
 /**
  * Closes, as `fixed` with the commit as evidence, each open finding that got this item before the work that landed began.
- * `begunAt` is when the landed agent's last round began, by the log's lines `dispatched` and `messaged`, or the time of
- * the coordinator's own commit. A line that cannot be read keeps no other finding from being closed.
+ * `begunAt` is when the landed agent's last round began, by the log's line `messaged` or the agent's record, or the time
+ * of the coordinator's own commit. A line that cannot be read keeps no other finding from being closed.
  */
 export async function closeFixed(
   $: EngineInterface,
