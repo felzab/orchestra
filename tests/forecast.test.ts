@@ -367,7 +367,8 @@ test('at thorough each flow through several items counts a reader and a runner, 
   const flows = [['A', 'C'], ['A', 'C'], ['A', 'B', 'E'], ['B', 'E'], ['B', 'E'], ['D'], []]
   const items = flows.map((own, index) => item(`S${String(index + 1)}`, { flows: own }))
   const jobsOf = (given: readonly PlannedItem[], helpers: readonly Helper[] = []) => {
-    const stages = [stageOf('exercise', 'S1'), stageOf('whole', 'S8'), stageOf('exercise', 'S9')]
+    // A fix was used again on its own item behind them.
+    const stages = [stageOf('whole', 'S8'), stageOf('exercise', 'S9'), stageOf('exercise', 'S1')]
     const session = { name: 'shop-2', way: 'thorough', stages } as const
     return toCome({ kind: 'build', plan: { format: 1, sessions: [], items: given }, session, helpers })?.map(
       (one) => `${String(one.item)} ${one.job}`,

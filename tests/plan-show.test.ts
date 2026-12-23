@@ -204,7 +204,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   }
 })
 
-test('only a requirement that is still to be built here is said to be on no part of the plan', async () => {
+test('only a requirement still to be built here is said to be on no part of the plan, and no stage of the review is listed', async () => {
   const cases: readonly (readonly [Partial<PlannedRequirement>, string])[] = [
     [{}, 'still open · not yet given to any part of the plan · shop-1'],
     [{ dropped: { ruling: 1 } }, 'given up on your word · shop-1'],
@@ -212,7 +212,8 @@ test('only a requirement that is still to be built here is said to be on no part
     [{ carried: { holder: 'person', ruling: 1 } }, 'passed on to you · shop-1'],
   ]
   for (const [change, says] of cases) {
-    const { text } = await show({ items: [], requirements: [requirement(1, change)] })
+    const { text } = await show({ items: [item('S9', [], { stage: 'whole' })], requirements: [requirement(1, change)] })
+    expect(text).not.toContain('S9')
     expect(text).toContain(`- REQ-1 "The till adds up.": ${says}\n`)
   }
 })
