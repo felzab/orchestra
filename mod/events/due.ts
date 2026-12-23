@@ -50,7 +50,6 @@ export async function dueLine(
   const isWhole =
     [...agents.unreadable, ...running.unreadable, ...(unlanded?.unreadable ?? [])].length === 0 &&
     !ledger.unreadable.some(isCut)
-  const files = filed.kind === 'found' ? filed.value.map(({ name }) => name) : []
   const helpers = agents.items.map(({ value }) => value)
   const { value: told = [] } = await $.state.get(toldDue)
   const named = nameDue(
@@ -61,9 +60,7 @@ export async function dueLine(
       plan: planned,
       helpers,
       running: running.agents.map(({ name }) => name),
-      filed: helpers
-        .filter(({ name, rounds = 1 }) => files.includes(`${name}.${String(rounds)}.json`))
-        .map(({ name }) => name),
+      filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
       unlanded: isWhole ? (unlanded?.items ?? null) : null,
       entries: ledger.items,
       log: log.unreadable.some(isCut) ? null : log.items,

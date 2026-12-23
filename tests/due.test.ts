@@ -59,7 +59,7 @@ test('the line names each thing that is due in one order, and what is held back 
       ...[item('S4', { after: ['S1'] }), item('S5'), item('S6'), item('S7')],
     ),
     helpers: [helper('S7-BUILD', { rounds: 2 }), older, lands, helper('S6-BUILD')],
-    filed: ['S7-BUILD', 'S7-OLDER', 'S5-BUILD', 'S6-BUILD'],
+    filed: ['S7-BUILD.2.json', 'S7-OLDER.1.json', 'S5-BUILD.1.json', 'S6-BUILD.1.json'],
     unlanded: [lands],
     log: [judged('S7-BUILD', 'sent-back'), judged('S5-BUILD', 'accepted'), judged('S6-BUILD', 'sent-back')],
     entries: [
@@ -148,7 +148,7 @@ test('an item is no ready work while its dispatch waits, or once an agent was or
 test('a judged report is named until its next step has begun', () => {
   const work = helper('S1-BUILD')
   const plan = planOf(item('S1'))
-  const base = { plan, helpers: [work], filed: ['S1-BUILD'], unlanded: [work] }
+  const base = { plan, helpers: [work], filed: ['S1-BUILD.1.json'], unlanded: [work] }
   const lands = [dueTexts.accepted('S1', 'S1-BUILD')]
   const isBack = [dueTexts.sentBack('S1', 'S1-BUILD')]
   const landed = line('landed', { agent: 'S1-BUILD', item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
@@ -168,7 +168,7 @@ test('a judged report is named until its next step has begun', () => {
       {
         ...accepted,
         helpers: [work, reader],
-        filed: ['S1-BUILD', 'S1-REVIEW-CODE'],
+        filed: ['S1-BUILD.1.json', 'S1-REVIEW-CODE.1.json'],
         log: [...accepted.log, judged('S1-REVIEW-CODE', 'accepted')],
       },
       lands,
@@ -176,7 +176,7 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, while a reader reads it', { ...accepted, helpers: [work, reader], running: [reader.name] }, []],
     [
       'accepted, with the report of its reader to be judged',
-      { ...accepted, helpers: [work, reader], filed: ['S1-BUILD', reader.name] },
+      { ...accepted, helpers: [work, reader], filed: ['S1-BUILD.1.json', 'S1-REVIEW-CODE.1.json'] },
       [dueTexts.unjudged(reader.name, 1)],
     ],
     [
@@ -208,11 +208,11 @@ test('a judged report is named until its next step has begun', () => {
     ],
     ['sent back', sent, isBack],
     ['sent back, with the older order of a reader', { ...sent, helpers: [work, reader], orders: [order(reader.name)] }, isBack],
-    ['sent back and in its next round', { ...sent, helpers: again, filed: [] }, []],
+    ['sent back and in its next round', { ...sent, helpers: again }, []],
     ['sent back, with an agent at work', { ...sent, helpers: [work, next], running: ['S1-FIX'] }, []],
     [
       'sent back for what its reader found, whose report is then accepted',
-      { ...sent, helpers: [work, reader], filed: [], log: [...sent.log, judged(reader.name, 'accepted')] },
+      { ...sent, helpers: [work, reader], log: [...sent.log, judged(reader.name, 'accepted')] },
       isBack,
     ],
     ['sent back, and accepted after all', { ...sent, log: [...sent.log, ...accepted.log] }, lands],
@@ -228,6 +228,20 @@ test('a judged report is named until its next step has begun', () => {
     ['sent back and given up', { ...sent, log: [...sent.log, discarded] }, []],
   ]
   for (const [what, facts, sentences] of states) expect([what, nameIn(facts).line]).toEqual([what, said(sentences)])
+})
+
+test('an earlier report nobody judged is named where the last round ended without one, until a later one is judged', () => {
+  const failed = helper('S1-BUILD', { rounds: 3, state: 'failed' })
+  const action = entry('L-1', 'action', { trigger: 'reported:S1-BUILD' })
+  const facts = { helpers: [failed], entries: [action], filed: ['S1-BUILD.1.json', 'S1-BUILD.2.json'] }
+  const ended = dueTexts.entry('L-1', dueTexts.unreported('S1-BUILD'), 'Do L-1')
+  const states: readonly (readonly [string, readonly LogLine[], readonly string[]])[] = [
+    ['none judged', [], [dueTexts.unjudged('S1-BUILD', 2), ended]],
+    ['the first judged', [judged('S1-BUILD', 'accepted')], [dueTexts.unjudged('S1-BUILD', 2), ended]],
+    // A judgement takes in the rounds before it.
+    ['the second judged', [judged('S1-BUILD', 'accepted', 2)], [ended]],
+  ]
+  for (const [what, log, sentences] of states) expect([what, nameIn({ ...facts, log }).line]).toEqual([what, said(sentences)])
 })
 
 test('each thing is named once, and again once its own state has changed', () => {

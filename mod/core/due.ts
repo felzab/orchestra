@@ -14,7 +14,7 @@ export interface DueFacts {
   readonly helpers: readonly Helper[]
   /** The names of the agents that run. */
   readonly running: readonly string[]
-  /** The names of the agents whose report of their present round is filed. */
+  /** The names of the files in `reports/`. */
   readonly filed: readonly string[]
   /** As `unlandedAgents` gives them, or `null` where git could not say or a record or the ledger could not be read. */
   readonly unlanded: readonly Helper[] | null
@@ -80,18 +80,25 @@ export function nameDue(
 }
 
 const roundOf = ({ rounds = 1 }: Helper): number => rounds
+const hasReport = ({ filed }: DueFacts, name: string, round: number): boolean =>
+  filed.includes(`${name}.${String(round)}.json`)
 
-/** The reports nobody has judged: that of its last round of each agent of this session, since `judge` takes no other. */
-function findUnjudged({ session, helpers, running, filed, log }: DueFacts) {
+/**
+ * Of each agent of this session that has ended, the newest report above the last round that was judged, as `judge` finds
+ * it: a round can end without a report behind one nobody judged, and a judgement takes in the rounds before it.
+ */
+function findUnjudged(facts: DueFacts) {
+  const { session, helpers, running, log } = facts
   if (log === null) return []
-  const judged = new Set(
-    log.flatMap((line) => (isOfKind(line, 'judged') ? [`${line.agent} ${String(line.round)}`] : [])),
-  )
-  return helpers
-    .filter((one) => one.session === session.name && filed.includes(one.name) && !running.includes(one.name))
-    .map((one) => ({ name: one.name, round: roundOf(one), item: one.item ?? null }))
-    .filter(({ name, round }) => !judged.has(`${name} ${String(round)}`))
-    .map((one) => ({ ...one, key: `report ${one.name} ${String(one.round)}` }))
+  return helpers.flatMap((helper) => {
+    const { name, item = null } = helper
+    if (helper.session !== session.name || running.includes(name)) return []
+    const judged = log.map((line) => (isOfKind(line, 'judged') && line.agent === name ? line.round : 0))
+    const last = Math.max(0, ...judged)
+    let round = roundOf(helper)
+    while (round > last && !hasReport(facts, name, round)) round -= 1
+    return round > last ? [{ key: `report ${name} ${String(round)}`, name, round, item }] : []
+  })
 }
 
 /** The entries whose trigger has come, each with the reason. While the person's stop stands every one is silent. */
@@ -104,7 +111,7 @@ function findCome(facts: DueFacts) {
 }
 
 function whyCome({ kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
-  const { isWeekHeld, running, plan, helpers, filed } = facts
+  const { isWeekHeld, running, plan, helpers } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // Where an agent runs, the text at its end names what waits for a free place.
   if (trigger === 'slot') return isWeekHeld || running.length > 0 ? null : dueTexts.slotFree
@@ -119,7 +126,8 @@ function whyCome({ kind, trigger = '' }: LedgerEntry, facts: DueFacts): string |
   const agent = event === 'reported' ? helpers.find((one) => one.name === name) : undefined
   if (agent === undefined || agent.state === 'dispatched' || agent.state === 'running') return null
   // One that ended without the call has its last text filed by the program.
-  return filed.includes(name) && agent.state !== 'ended' ? dueTexts.reported(name) : dueTexts.unreported(name)
+  const isReported = hasReport(facts, name, roundOf(agent)) && agent.state !== 'ended'
+  return isReported ? dueTexts.reported(name) : dueTexts.unreported(name)
 }
 
 /** A judgement of the log, with the agent it is about. */
