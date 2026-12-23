@@ -1,7 +1,7 @@
 // What `show` answers.
 export const showTexts = {
   noSession:
-    'No session of a work is open in this conversation, so no page was built. Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.',
+    'No session of a work is open in this conversation, so nothing was built or kept. Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.',
   /** `faults` name each picture and each entry that is wrong, by its place in the input. */
   faulty: (faults: readonly string[]): string =>
     `No page was built:\n${faults.map((fault) => `- ${fault}`).join('\n')}`,

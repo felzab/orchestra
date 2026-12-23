@@ -115,8 +115,10 @@ test('a conversation without a session gets no page', async () => {
   for (const given of [worked(me, { end: at }), {}]) {
     const folder = shop(given)
     const before = new Map(folder.files)
-    const { exitCode, text } = await folder.ask(several(9))
-    expect([exitCode, text.includes('No session of a work is open')]).toEqual([1, true])
+    for (const input of [several(9), { page: 'k3f9', link: 'https://claude.ai/x' }]) {
+      const { exitCode, text } = await folder.ask(input)
+      expect([exitCode, text.includes('No session of a work is open in this conversation, so nothing was built or kept')]).toEqual([1, true])
+    }
     expect(folder.files).toEqual(before)
   }
 })
