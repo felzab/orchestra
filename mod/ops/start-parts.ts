@@ -139,6 +139,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
   const last = work.sessions.at(-1)
   const note = last === undefined ? null : noteFile(folder, last.name)
   const hasNote = note === null ? null : await reach($, note, $.fs.exists(note))
+  const page = last === undefined ? null : await tellWaiting($, call, { work: work.name, folder, session: last })
   return composeView([
     ...(next === null
       ? []
@@ -157,6 +158,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
         ]),
     lastLine,
     persons,
+    { lines: page === null ? [] : [page] },
     list(startViewTexts.inherited, others),
     { lines: note !== null && hasNote?.kind === 'found' && hasNote.value ? [startViewTexts.note(note)] : [] },
   ])

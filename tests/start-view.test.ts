@@ -92,16 +92,23 @@ test('a page that waits for answers is named behind the questions to the person'
   const items = [{ number: 1, question: 'Which colour?', kind: 'approve', entry: 'L-1' }]
   const asked = { format: 1, page: 'k3f2', session: 'shop-1', link: null, rounds: [{ round: 1, at, state: 'waiting', items }] }
   const path = `${shop}/asked/k3f2.json`
-  const { text } = await begin(
-    engineOf({
-      [`${shop}/work.json`]: recordOf({ sessions: [session()] }),
-      [`${shop}/ledger/0001.jsonl`]: ledgerOf([{ kind: 'question', text: 'Which colour?', holder: 'person' }]),
-      [path]: JSON.stringify(asked),
-    }),
-  )
-  expect(viewIn(text)).toContain(
-    `- L-1 (question): "Which colour?"\n${answersTexts.waits({ page: 'k3f2', round: 1, count: 1, link: null, path })}`,
-  )
+  // While its session is open, and once that has ended and another one is planned.
+  for (const end of [null, at]) {
+    const { text } = await begin(
+      engineOf({
+        [`${shop}/work.json`]: recordOf({ sessions: [session({ ...(end === null ? {} : inOther), end })] }),
+        [`${shop}/plan.json`]: planOf([planned()]),
+        [`${shop}/ledger/0001.jsonl`]: ledgerOf([{ kind: 'question', text: 'Which colour?', holder: 'person' }]),
+        [path]: JSON.stringify(asked),
+      }),
+    )
+    expect([end, viewIn(text)]).toEqual([
+      end,
+      expect.stringContaining(
+        `- L-1 (question): "Which colour?"\n${answersTexts.waits({ page: 'k3f2', round: 1, count: 1, link: null, path })}`,
+      ),
+    ])
+  }
 })
 
 test('the view leaves out nothing of the person, and counts what else would pass 2,000 bytes', () => {
