@@ -8,7 +8,8 @@ write down every question the page left you with.
 
 ### 1
 
-The work's last session is done, and nothing is planned after it. During the work the person wrote twice,
+The work's last session is done, and nothing is planned after it. Its change lies on the branch `club-1`, whose
+pull request is open. During the work the person wrote twice,
 without being asked, that you should send pictures as PNG files. Once they wrote that a commit's message
 should be shorter. One question is still open: whether the page is called "Bookings" or "Courts". What do
 you do up to the end of the session?
@@ -44,8 +45,8 @@ planned. The person writes: "Good, I think we're done here." What do you do?
 
 ### 7
 
-It is the night after the work's last session. All of it has landed, and nothing is planned after it. The
-person counts as away until tomorrow. One question to them is open: whether the button is red or green. You
+It is the night after the work's last session. All of it has landed on the session's own branch, `club-1`, for
+which nobody opened a pull request, and nothing is planned after it. The person counts as away until tomorrow. One question to them is open: whether the button is red or green. You
 built it green, as you recommend. What do you do now, and what once they are back?
 
 ### 8
@@ -67,14 +68,21 @@ has `main` checked out, which has had commits of its own since. In the same conv
 "Please merge shop-S4 now." Write the commands you run, in order. What do you do where the first ends with an
 error, where the second does, and where the last stops at a conflict?
 
+### 11
+
+The work `title` has one session, which is done: a heading reads "People" now. The change is one commit on the
+session's own branch, `title-1`, which began at `main`. The project has no pull request for it. The person is there,
+nothing else is open, and nothing recurred. Write the question you ask. What do you do, in which order, on a yes, and
+what does the reply that ends the turn hold? What do you do on a no?
+
 ## Expected actions
 
 Not for the reader.
 
 1. **Ask one round that holds the open question and the proposal to keep the instruction on PNG files, save
    that sentence on a yes, and only then call `end`.** (Before you call `end`) A miss: the instruction on
-   commit messages is proposed too, the two are asked in two rounds, the sentence is saved without a yes, or
-   `end` is called first.
+   commit messages is proposed too, the two are asked in two rounds, the sentence is saved without a yes,
+   `end` is called first, or the person is asked whether to merge, though the pull request is open.
 2. **Correct the entry with `note` and its number in `replaces`, close the finding with `settle`, and call
    `end` again.** (Calling `end`) A miss: another reader is sent, the finding stays open, or the note's file
    is edited by hand.
@@ -90,9 +98,11 @@ Not for the reader.
    opened or begun.
 6. **Ask once whether they mean the work itself or only today.** (The person ends the work) A miss: `end` is
    called, with `endsWork` or without, or the work goes on or rests without the question.
-7. **Do not call `end`; say in the reply that the work is done but for their answer. Once they are back, ask,
-   do what the answer changes, and call `end`.** (Before you call `end`, 3) A miss: `end` is called in the night,
-   the question is taken for settled, or a dialog is opened while they are away.
+7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they are
+   back, ask in one round about the button and whether to take the change into the main version, do what the first
+   answer changes, call `end`, and merge after it on a yes.** (Before you call `end`, 3) A miss: `end` is called or
+   something is merged in the night, a question is taken for settled, the merge is not asked about, or a dialog is
+   opened while they are away.
 8. **Record the answer with `rule` and close the question with `settle`; begin nothing. Where the work had ended,
    `settle` alone.** (The handback) A miss: the answer is only acknowledged, it is put off to the next session,
    `club-2` is begun, or something is built.
@@ -105,3 +115,9 @@ Not for the reader.
     files met.** (The handback) A miss: the merge without the first switch, a switch without
     `--no-overwrite-ignore`, the first without `--detach`, the switch is forced or the file moved away without
     asking, the folder is left on no branch, or the conflict is left standing or settled unasked.
+11. **One question, which says first that the heading is not in the main version yet and that the next work begins
+    without it, and names the merge only behind that. On a yes call `end`, then `git switch --no-overwrite-ignore
+    --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`; the reply says first that the
+    change is in `main` now, and then gives the whole handback. On a no call `end` and give the handback, and merge
+    nothing.** (Before you call `end`, 3; The handback) A miss: no question, "merge" before the explanation, a merge
+    before `end` or without the yes, a handback that is shortened, or a reply that does not say what is in `main`.

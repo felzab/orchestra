@@ -25,6 +25,10 @@ Do these in this order: once `end` has returned the handback, you ask nothing mo
    away and a question to them is open, do not call `end`: say in your reply that the work is done but for
    their answer, and end it once they have given it.
 
+   One more question is open where the work ends with this session and its change lies on a branch of its
+   own without an open pull request: whether to take it into the main version on this computer now. Say
+   first that it is not in there yet and the next work begins without it, only then "merge".
+
 ## Calling `end`
 
 Call it when the work is done, and check nothing twice: it looks itself for gaps in the plan and for
@@ -40,14 +44,15 @@ requirements that are not closed, and asks the person about agents that still ru
 
 ## The handback
 
-What `end` returns at last is the handback. Give it to the person whole, as the reply that ends the turn:
-every heading, and as its last part how the next session begins, where one is planned. Add no question
-and no offer, and begin nothing: the person opens the next session. Where they answer an open question
-after it, record the answer with `rule` and close the question with `settle`, or with `settle` alone where
-the work has ended, and begin nothing else.
+What `end` returns at last is the handback. On their yes to the merge, and never without it, merge first,
+as below, and say above it what is in the main version now, or why not. Give it to the person whole, as
+the reply that ends the turn: every heading, and as its last part how the next session begins, where one is
+planned. Add no question and no offer, and begin nothing: the person opens the next session.
+Where they answer an open question after it, record the answer with `rule` and close the question with
+`settle`, or with `settle` alone where the work has ended, and begin nothing else.
 
-Where they then have you merge a branch, run `git switch --no-overwrite-ignore --detach <branch>`, since an
-agent's own worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
+To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's own
+worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
 `git merge <branch>`. Where one refuses, stop and tell them what Git said. Where the second refuses,
 `git switch -` takes the folder back to its branch. Where the merge stops at a conflict, take it back with
 `git merge --abort` and tell them which files met. A merge alone silently overwrites a file that Git ignores,
