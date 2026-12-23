@@ -50,12 +50,19 @@ export async function keepSetUp(
   if (ending !== 0) notes.set(tree.agentId, (agent) => treeSetupTexts.note(agent, command, ending, path))
   await step(treeSetupTexts.keep, async () => {
     const writes = [await writeText($, scope, path, treeSetupTexts.file(command, ending, printed))]
-    // One that did not run left nothing, and the list of a tree that stood here before speaks of another copy.
-    const left = ran.kind === 'notRun' ? { files: [] } : await listLeft($, tree)
-    writes.push(await writeJson($, scope, listFile(folder), left))
+    // Also where it did not run: the list of a tree that stood here before speaks of another copy.
+    writes.push(await writeJson($, scope, listFile(folder), await listLeft($, tree)))
     const failed = writes.find(({ kind }) => kind !== 'written' && kind !== 'stopped')
     if (failed !== undefined) throw new Error(failed.kind)
   })
+}
+
+/** Writes down what stands in a fresh tree and in no commit, as a file copied there, so that it counts as the set-up's. */
+export async function noteStanding($: EngineInterface, scope: Scope, tree: AgentTree): Promise<void> {
+  const folder = await folderOf($, scope, tree.agentId)
+  if (folder === null) return
+  const { kind } = await writeJson($, scope, listFile(folder), await listLeft($, tree))
+  if (kind !== 'written' && kind !== 'stopped') throw new Error(kind)
 }
 
 /**

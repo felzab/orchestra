@@ -12,10 +12,11 @@ import { findLiveSession } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
 import { makeTree, remakeTree } from '../io/tree-fallback.ts'
 import { branchOf, findNoted, noteTree } from '../io/tree-record.ts'
-import { setUpTree } from '../io/tree-setup.ts'
+import { noteStanding, setUpTree } from '../io/tree-setup.ts'
 import { askGit, commitToRead } from '../io/unlanded.ts'
 import { findWorkspace, spellPath } from '../io/workspace.ts'
 import { isolateSteps } from '../text/isolate.ts'
+import { treeSetupTexts } from '../text/tree-setup.ts'
 import { workToLose } from './holder.ts'
 import { makeScope } from './session.ts'
 
@@ -181,7 +182,8 @@ export async function answerIsolate(
 
 /**
  * Brings a fresh tree to the commit its agent is to read, on no branch. Where that fails the agent still starts, and finds
- * the difference itself, since it compares the two first.
+ * the difference itself, since it compares the two first. A private file that was copied into the tree may be one the
+ * `.gitignore` of that commit does not name, so what stands there by then is written down as not the agent's.
  */
 async function bringTo(
   $: EngineInterface,
@@ -195,6 +197,7 @@ async function bringTo(
     const args = ['-c', 'core.longpaths=true', 'switch', '--detach', commit]
     await askGit($, tree.path, args, { timeoutMs: longest })
   })
+  await orFault($, scope, e, treeSetupTexts.keep, () => noteStanding($, scope, tree))
 }
 
 /** The record of the agent of this id and the folder of its work, or `null` where none holds it, as for one that starts now. */
