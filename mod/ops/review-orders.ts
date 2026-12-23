@@ -4,7 +4,8 @@
 // the stage in the session's record and last what is read, so that a call that breaks off leaves no open stage without
 // orders. The same call made again takes back the orders nobody went out with and ends as the first would have.
 import type { EngineInterface } from 'claude-code'
-import { type Job, typeOf } from '../core/jobs.ts'
+import { isUnderWay } from '../core/forecast.ts'
+import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { briefFile, planFile, workFile } from '../core/paths.ts'
 import { isStage, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
@@ -12,13 +13,14 @@ import { asPlan, asWork, type Plan, type PlannedItem, type SessionStage, type St
 import type { BriefPart, Call, ChecklistRule, Outcome, Passable, ReadingFacts, Written } from '../core/types.ts'
 import { nextName, readOrders } from '../io/agents.ts'
 import { checklistsOf, dataPaths } from '../io/checklists.ts'
+import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { changeJson, inTurn, removeFile } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../text/review-orders.ts'
-import { once, writeBrief } from './brief.ts'
+import { giveCall, once, writeBrief } from './brief.ts'
 import { findUnread, lookAtReaders } from './review-end.ts'
 import { PartShut } from './review-parts.ts'
 import { askedIn, findTarget, gateRefusal, readStand, type Stand, type Target } from './review-span.ts'
@@ -73,17 +75,26 @@ async function orderOnce(
   if (typeof target === 'string') return refuse(target)
 
   const open = standing ?? (isShared ? null : findOpen(stand, stage, (id) => isSame(stand, target, id)))
-  const goes = open === null ? 'new' : await step(steps.look, () => howFar($, stand, open))
-  if (typeof goes === 'object') return goes
-  const isRest = goes === 'read' && stage === 'whole' && open !== null
-  if (isRest && live.session.way !== 'thorough') return ran([texts.leftToNobody(nameOf(open))])
-  const kept = goes === 'new' || (goes === 'read' && !isRest) ? null : open
+  const come = open === null ? null : await step(steps.look, () => howFar($, stand, open))
+  if (come !== null && 'kind' in come) return come
+  const isFresh = come?.hasBegun === false
+  // The whole goes on once one has reported, for what that one left, and any other stage is read anew once each has.
+  const isRead = come !== null && (stage === 'whole' ? come.hasReport : [come.unsent, come.atWork, come.silent].flat().length === 0)
+  if (open !== null && come !== null && !isFresh && !isRead) {
+    const calls = await step(steps.look, () => callsFor($, call, stand, come.unsent))
+    return refuse([texts.stillOut(nameOf(open)), texts.awaited(nameOf(open), come), ...calls].join('\n\n'))
+  }
+  const rest = isRead && stage === 'whole' ? open : null
+  const kept = isFresh ? open : rest
+  const forgotten = await step(steps.look, () => describeForgotten($, stand, isFresh ? open : null))
+  const tell = (outcome: Outcome): Outcome => (outcome.kind === 'ran' ? ran([outcome.text, ...forgotten]) : outcome)
+  if (rest !== null && live.session.way !== 'thorough') return tell(ran([texts.leftToNobody(nameOf(rest))]))
 
-  const chosen = await step(steps.choose, () => chooseReaders($, call, { lists, stand, target, rest: isRest ? open : null }))
-  if ('kind' in chosen) return chosen
+  const chosen = await step(steps.choose, () => chooseReaders($, call, { lists, stand, target, rest }))
+  if ('kind' in chosen) return tell(chosen)
   // What stood at a stage before has passed.
-  const refusal = isPassed || isRest ? null : await step(steps.gate, () => gateRefusal($, call, stand, target))
-  if (refusal === null) return writeStage($, call, { lists, stand, target, kept, readers: chosen, isRest })
+  const refusal = isPassed || rest !== null ? null : await step(steps.gate, () => gateRefusal($, call, stand, target))
+  if (refusal === null) return tell(await writeStage($, call, { lists, stand, target, kept, readers: chosen, isRest: rest !== null }))
   return {
     ...{ kind: 'refused', refusal: { reason: refusal, instead: null, isPassable: true }, others: [], work: live.work },
     goOn: () => inTurn(turnOf(call), () => orderOnce($, call, lists, true)),
@@ -105,25 +116,65 @@ function isSame({ plan }: Stand, { on }: Target, id: string): boolean {
   return part !== undefined && isStage(part) && part.paths.some((path) => on.paths.includes(path))
 }
 
-/**
- * How far a stage has come: nobody has gone out for it, or one has reported, and at every stage but the whole each has. In
- * between the call is refused with the names of those who are at it.
- */
+/** The names of those whose report a stage still waits for, each the last who took the reading up. */
+interface Awaited {
+  /** Nobody has gone out with the order. */
+  readonly unsent: readonly string[]
+  readonly atWork: readonly string[]
+  /** It ended, or was stopped, before it had reported. */
+  readonly silent: readonly string[]
+}
+
+/** How far a stage has come: whom it waits for, and whether anybody has begun and has reported. */
 async function howFar(
   $: EngineInterface,
   { live, helpers }: Stand,
   stage: SessionStage,
-): Promise<'fresh' | 'read' | Outcome> {
+): Promise<(Awaited & { readonly hasBegun: boolean; readonly hasReport: boolean }) | Outcome> {
   const { chains, unreadable } = await lookAtReaders($, live, stage)
   const [shut] = unreadable
   if (shut !== undefined) return endUnreadable(shut)
-  const begun = helpers.filter(({ name }) => chains.some((chain) => chain.includes(name)))
-  if (begun.length === 0) return 'fresh'
-  const hasReported = (chain: readonly string[]): boolean =>
-    begun.some(({ name, report }) => chain.includes(name) && report !== null)
-  const out = chains.filter((chain) => !hasReported(chain)).map((chain) => chain.at(-1) ?? '')
-  const isEnough = stage.stage === 'whole' ? out.length < chains.length : out.length === 0
-  return isEnough ? 'read' : refuse(texts.stillOut(nameOf(stage), out))
+  const helperOf = new Map(helpers.map((one) => [one.name, one]))
+  const waits = chains.filter((chain) => !chain.some((name) => (helperOf.get(name)?.report ?? null) !== null))
+  const last = waits.map((chain) => chain.at(-1) ?? '')
+  const isAtWork = (name: string): boolean => {
+    const helper = helperOf.get(name)
+    return helper !== undefined && isUnderWay(helper)
+  }
+  return {
+    unsent: last.filter((name) => !helperOf.has(name)),
+    atWork: last.filter(isAtWork),
+    silent: last.filter((name) => helperOf.has(name) && !isAtWork(name)),
+    hasBegun: chains.some((chain) => chain.some((name) => helperOf.has(name))),
+    hasReport: waits.length < chains.length,
+  }
+}
+
+/** The calls that start those of a stage whom nobody has sent out, as the answer that wrote their orders gave them. */
+async function callsFor($: EngineInterface, call: Call, { live }: Stand, names: readonly string[]): Promise<readonly string[]> {
+  const [{ items }, { git }, { layers }] = await Promise.all([
+    readOrders($, live.folder),
+    historyOf($, call.place.workspace),
+    readSettings($, call),
+  ])
+  return items.flatMap(({ name, path, text }) => {
+    const facts = names.includes(name) ? readFacts(text, name) : null
+    if (facts === null) return []
+    const { job, item } = facts
+    return [giveCall({ name, job, item: item ?? '', path, hasTree: git === 'yes' && getsTree(job), layers })]
+  })
+}
+
+/** What each open stage but this one still waits for that nobody works on, so that no order and no agent is forgotten. */
+async function describeForgotten($: EngineInterface, stand: Stand, but: SessionStage | null): Promise<readonly string[]> {
+  const said: string[] = []
+  for (const stage of stand.live.session.stages ?? []) {
+    if (stage === but || stage.endedAt !== undefined) continue
+    const come = await howFar($, stand, stage)
+    if ('kind' in come) continue
+    if (come.unsent.length + come.silent.length > 0) said.push(texts.awaited(nameOf(stage), { ...come, atWork: [] }))
+  }
+  return said
 }
 
 // Who reads what

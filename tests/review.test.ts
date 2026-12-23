@@ -2,6 +2,7 @@
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { readFacts } from '../mod/core/order.ts'
+import { keyOf } from '../mod/core/paths.ts'
 import type { Plan, PlannedItem, PlannedRequirement, SessionStage, Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -95,6 +96,7 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
     const ran = { command: gate, exitCode, seconds: 1, output: '/out.txt' }
     note('gateRan', { commit: made.commitOf('HEAD'), commands: [ran] })
   }
+  const running: { id: string; status: AgentStatus; type: string }[] = []
   const empty = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
   const report = (name: string, more: object = {}): void => {
     write(`reports/${name}.1.json`, { name, round: 1, at, status: 'done', summary: 'Done.', ...empty, ...more })
@@ -104,6 +106,7 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
     const state = given === null ? { state: 'running' } : { state: 'reported', report: `${folder}/reports/${name}.1.md` }
     for (const [path, text] of Object.entries(agentFiles(id, name, { ...state, ...about } as object))) files.set(path, text)
     if (given !== null) report(name, given)
+    else running.push({ id, status: 'running', type: 'orchestra:reviewer' })
   }
   /** The reader or the user of this order goes out, and with `given` reports. */
   const send = (name: string, given: object | null = {}): void => {
@@ -120,7 +123,6 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
     return tip
   }
 
-  const running: { id: string; status: AgentStatus; type: string }[] = []
   const copy = (from: string, to: string): Promise<void> => Promise.resolve(void files.set(to, files.get(from) ?? ''))
   const over = {
     ...{ plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve(running) } },
@@ -266,7 +268,12 @@ test('nobody reads before the tools have passed on what is read, and the person 
 test('an item is read alone only where work on it waits for a reader', async () => {
   const cases: readonly (readonly [string, (shop: ReturnType<typeof project>) => unknown, string])[] = [
     ['nobody has begun', () => undefined, texts.nothingOf('S1')],
-    ['its writer has not reported', (shop) => shop.builds('S1', { 'src/1.ts': '' }, null), texts.notReported('S1-BUILD')],
+    ['its writer is at work', (shop) => shop.builds('S1', { 'src/1.ts': '' }, null), texts.stillWrites('S1-BUILD')],
+    [
+      'its writer broke off',
+      (shop) => (shop.builds('S1', { 'src/1.ts': '' }, null), shop.running.pop()),
+      texts.notReported('S1-BUILD'),
+    ],
     ["an agent's work has landed", (shop) => shop.land('S1', { 'src/1.ts': '' }), texts.nothingOf('S1')],
   ]
   for (const [name, arrange, says] of cases) {
@@ -316,12 +323,18 @@ test('the whole is read by flow, a file beside the items among it, and what a re
 
   // Somebody is out, and then the Intent reader has left the second item.
   shop.send(intent, null)
+  shop.send(reader, null)
+  shop.running.pop()
   const between = await shop.review({ stage: 'whole' })
-  expect([between.exitCode, between.text.includes(texts.stillOut('whole-1', [intent, reader, words, proof]))]).toEqual([1, true])
+  // Who is still to be sent has the call for it once more, and who broke off is named in the answer of any other stage too.
+  const awaited = { unsent: [words, proof], silent: [reader] }
+  expect([between.exitCode, between.text.includes(texts.awaited('whole-1', { ...awaited, atWork: [intent] }))]).toEqual([1, true])
+  expect([intent, reader, words, proof].map((name) => between.text.includes(`"name": "${name}"`))).toEqual([false, false, true, true])
+  expect((await shop.review({ stage: 'exercise' })).text).toContain(texts.awaited('whole-1', { ...awaited, atWork: [] }))
   shop.land('S1', { 'src/1.ts': 'two\n' })
   shop.send(intent, { unread: [{ what: 'S2', left: 'all of it\n## Paths' }] })
   expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
-  const [stage] = shop.stages()
+  const stage = shop.stages().find((one) => one.stage === 'whole')
   const more = stage?.readers.at(-1) ?? ''
   expect(stage?.further).toEqual([{ name: more, of: intent }])
   const rest = shop.factsOf(more)
@@ -384,8 +397,17 @@ test('a review is cut into parts that are read and used as the items of a work a
     expect([name, answer.exitCode, answer.text.includes(says)]).toEqual([name, 1, true])
   }
 
-  // Both at once, as the coordinator may call for several parts.
-  const parts = ['src/1.ts', 'src/2.ts'].map((path) => shop.review({ stage: 'slice', span: { range, paths: [path], face: true, flows: ['Buy'] } }))
+  // Both at once, as the coordinator may call for several parts, and the first is slow to write.
+  const { fs } = shop.$
+  const write = async (path: string, text: string): Promise<void> => {
+    // A digest is worked out beside the program, so the other call goes on meanwhile.
+    if (path.includes('/briefs/S1-')) for (let turn = 0; turn < 50; turn += 1) await keyOf(path)
+    return fs.write(path, text)
+  }
+  const slow = { ...shop.$, fs: { ...fs, write } } as unknown as EngineInterface
+  const parts = ['src/1.ts', 'src/2.ts'].map((path) =>
+    shop.review({ stage: 'slice', span: { range, paths: [path], face: true, flows: ['Buy'] } }, slow),
+  )
   expect((await Promise.all(parts)).map(({ exitCode }) => exitCode)).toEqual([0, 0])
   const diffOf = (number: number): string =>
     shop.files.get(`/home/ada/.cache/orchestra/shop/shop-1/review/slice-${String(number)}/change.diff`) ?? ''

@@ -134,9 +134,24 @@ export const reviewAnswers = {
   notInRange: (paths: readonly string[], range: string): string =>
     `The range ${quoted(range)} does not change ${paths.map(quoted).join(', ')}. Name files it changes, each from the project's folder.`,
   noParts: 'No part of this review has been given to a reader. Call the stage "slice" first, once for each part of the range.',
-  stillOut: (stage: string, names: readonly string[]): string =>
-    `The stage ${stage} is being read by ${listed(names)}. Nothing was changed. Make the same call once a report is there, or have ` +
-    'an agent that broke off replaced by `brief` with "after".',
+  stillOut: (stage: string): string =>
+    `The stage ${stage} is being read, so nothing was changed. Make the same call once a report is there.`,
+  /** Whom a stage waits for, each group only where there is somebody in it. */
+  awaited: (
+    stage: string,
+    { unsent, atWork, silent }: Readonly<Record<'unsent' | 'atWork' | 'silent', readonly string[]>>,
+  ): string =>
+    [
+      `The stage ${stage} waits for these:`,
+      ...(unsent.length === 0 ? [] : [`- Not sent out yet, though the order stands: ${listed(unsent)}.`]),
+      ...(atWork.length === 0 ? [] : [`- At work: ${listed(atWork)}.`]),
+      ...(silent.length === 0
+        ? []
+        : [
+            `- Ended without a report: ${listed(silent)}. Have it go on by a message, or order who takes its work up by \`brief\` ` +
+              'with "after".',
+          ]),
+    ].join('\n'),
   nothingLeft: (stage: string): string =>
     `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
     'report is judged, close the stage with "end".',
