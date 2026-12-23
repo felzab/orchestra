@@ -48,8 +48,8 @@ function holdingOn(stand: Stand, item: PlannedItem, agent: Helper): readonly Led
 }
 
 /**
- * Where the agent's order names the findings of one cause, those of another: each that another order names, and each the
- * item had when the agent was sent out. One that came since, as from whoever read this fix, is this agent's.
+ * Where the agent's order names the findings of one cause, those of another: each that another order names, also where the
+ * reader of that fix called it open, and each the item had when the agent was sent out. One that came since, as from whoever read this fix, is this agent's.
  */
 function mendedElsewhere(stand: Stand, agent: Helper, given: ReturnType<typeof givenItems>): readonly string[] {
   const named = new Map(stand.orders.map(({ name, text }) => [name, readFacts(text, name)?.findings ?? []]))
@@ -57,7 +57,8 @@ function mendedElsewhere(stand: Stand, agent: Helper, given: ReturnType<typeof g
   if (own.length === 0) return []
   const others = [...named].flatMap(([name, ids]) => (name === agent.name ? [] : ids))
   const sent = Date.parse(agent.dispatchedAt ?? '')
-  return [...given].flatMap(([id, { at }]) => (!own.includes(id) && (others.includes(id) || Date.parse(at) < sent) ? [id] : []))
+  const before = [...given].flatMap(([id, { at }]) => (Date.parse(at) < sent ? [id] : []))
+  return [...others, ...before].filter((id) => !own.includes(id))
 }
 
 /**

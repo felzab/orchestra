@@ -24,6 +24,8 @@ export interface Reading {
   /** The items it is about: the stage's own, or those whose findings the fix was to mend. */
   readonly items: readonly string[]
   readonly commit: string | null
+  /** The ids of the findings it calls open, of which `judge` takes the item off. */
+  readonly open: readonly string[]
 }
 
 /** A stage with who reads at it. */
@@ -156,7 +158,7 @@ export interface FindingFacts extends Pick<Readings, 'readings'> {
 
 /**
  * The open findings on an item that the person did not let stand, one they are asked about among them: those given to it,
- * and those given to none so far that an agent of the item reported, or whoever read a fix of it.
+ * and those given to none so far that an agent of the item reported, or that a reading of the item found or calls open.
  */
 export function findingsOn(item: string, { entries, helpers, readings }: FindingFacts): readonly LedgerEntry[] {
   const isFrom = (from: string): boolean => {
@@ -166,11 +168,12 @@ export function findingsOn(item: string, { entries, helpers, readings }: Finding
       readings.some((one) => one.name === name && one.round === Number(round) && one.items.includes(item))
     )
   }
+  const isCalledOpen = (id: string): boolean => readings.some(({ items, open }) => items.includes(item) && open.includes(id))
   return entries.filter(
     (entry) =>
       (entry.kind === 'finding' || entry.class !== undefined) &&
       !isLetStand(entry) &&
-      (entry.item === undefined ? isFrom(entry.from ?? '') : entry.item === item),
+      (entry.item === undefined ? isFrom(entry.from ?? '') || isCalledOpen(entry.id) : entry.item === item),
   )
 }
 
@@ -195,8 +198,8 @@ export function findHolding(
 ): readonly LedgerEntry[] {
   return findingsOn(item, facts).filter((entry) => {
     if (entry.class !== 'important') return false
-    if (entry.item !== item) return true
     if (elsewhere.includes(entry.id)) return false
+    if (entry.item !== item) return true
     const isReaders = entry.stage !== undefined && way !== 'quick'
     return isReaders || !(Date.parse(facts.given.get(entry.id)?.at ?? '') < begun)
   })

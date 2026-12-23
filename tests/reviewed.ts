@@ -154,8 +154,9 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
       log('messaged', { agent: name, round })
       await pass()
       report(name, { commit: commitRead, reread: entries.map((entry) => ({ entry, state, evidence: 'Seen.' })) }, round)
-      // As `judge` does with what the reader calls closed.
-      if (state === 'closed') for (const id of entries) append('ledger/0001.jsonl', { id, at: now(), event: 'close', how: 'fixed', evidence: commitRead })
+      // As `judge` does: what the reader calls closed is closed, and what it calls open is given to its item anew by hand.
+      const line = state === 'closed' ? { event: 'close', how: 'fixed', evidence: commitRead } : { event: 'change', item: null }
+      for (const id of entries) append('ledger/0001.jsonl', { id, at: now(), ...line })
     },
     /** An important finding of this reader, given to the item. */
     find: async (id: string, from: string, more: Partial<LedgerEntry> = {}): Promise<void> => {

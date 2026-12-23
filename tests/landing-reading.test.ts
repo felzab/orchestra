@@ -129,6 +129,16 @@ test("a repair of what has landed waits for the finder's own reading, and its la
   }
 })
 
+test('a repair whose own reader calls the finding open does not land, and one of another cause does', async () => {
+  const made = await landedOnce()
+  const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
+  await made.readAgain('W1', fix, ['L-1'], 'open')
+  await expectLanding(made, 'read as open', 'S1-FIX', texts.open('S1', ['L-1']))
+  const other = await made.build('S1-FIX-B', { job: 'fix', findings: ['L-2'] })
+  await made.readAgain('W1', other, ['L-2'])
+  await expectLanding(made, 'another cause', 'S1-FIX-B', null)
+})
+
 /** S1 was mended and read again so often, and L-1 is open on it each time. The dialog is given these answers. */
 async function mended(rounds: number, answers: readonly string[] = [], files: Readonly<Record<string, string>> = {}): Promise<Reviewed> {
   const made = await reviewed({ answers, files })

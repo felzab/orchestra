@@ -123,7 +123,8 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
           const { commit = null, reread, at } = report.value
           const mended = (reread ?? []).flatMap(({ entry }) => itemAt(ledger.items, entry, at) ?? [])
           const items = mended.length === 0 ? [stage.item] : [...new Set(mended)]
-          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit })
+          const open = (reread ?? []).flatMap(({ entry, state }) => (state === 'open' ? [entry] : []))
+          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, open })
           unread = report.value.unread ?? unread
         }
       }
@@ -137,10 +138,10 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
   }
 }
 
-/** The item an entry was given to at this time, or `null`. */
+/** The item an entry was given to last at this time, also where `judge` took it off again since, or `null`. */
 function itemAt(lines: readonly LedgerLine[], id: string, at: string): string | null {
   const last = lines.findLast(
-    (line) => line.id === id && line.event !== 'close' && line.item !== undefined && Date.parse(line.at) <= Date.parse(at),
+    (line) => line.id === id && line.event !== 'close' && typeof line.item === 'string' && Date.parse(line.at) <= Date.parse(at),
   )
   return last === undefined || last.event === 'close' ? null : (last.item ?? null)
 }
