@@ -173,10 +173,10 @@ test('plan-show writes the order of the reader whole and gives its call once, an
     requirements: [...upTo(4), 5].map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven' } : {})),
     items: [
       part(1, { landed: 'abc' }),
-      part(2, { after: ['S1'] }),
-      part(3, { after: ['S2'], paths: ['src/2.ts', 'src/3.ts'] }),
+      part(2, { after: ['S1'], paths: ['src/2'] }),
+      part(3, { after: ['S2'], paths: ['src/2/a.ts', 'src/3.ts'] }),
       part(4, { after: ['S2'] }),
-      part(5),
+      part(5, { after: ['S4'], paths: ['src'] }),
     ],
   }
   const was = (name: string, minutes: number, use: number, given: Partial<Helper> = {}) => ({
@@ -207,13 +207,13 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 ### S2 · Part 2
 
-- Writes \`src/2.ts\`
+- Writes \`src/2\`
 - REQ-2 · It does 2. · source: sentence 1 · proof: test: pnpm test
 
 ### S3 · Part 3
 
-- Writes \`src/2.ts\`, \`src/3.ts\`
-- Waits for S2, and both write \`src/2.ts\`
+- Writes \`src/2/a.ts\`, \`src/3.ts\`
+- Waits for S2, and both write \`src/2/a.ts\`
 - REQ-3 · It does 3. · source: sentence 1 · proof: driven: a till is tried
 
 ### S4 · Part 4
@@ -224,7 +224,8 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 ### S5 · Part 5
 
-- Writes \`src/5.ts\`
+- Writes \`src\`
+- Waits for S4, and both write \`src/4.ts\`
 - REQ-5 · It does 5. · source: sentence 1 · proof: test: pnpm test
 
 ## Merged already
@@ -233,7 +234,7 @@ S1 Part 1
 
 ## The forecast
 
-9 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
+9 agents are still to go out. With those at work they take 120 minutes, where each goes out as soon as what it waits for is done. \
 Repairs, the time between two agents and any job without minutes below are not in it.
 
 - build: 4 to come, 40 minutes each. For each merged part 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
