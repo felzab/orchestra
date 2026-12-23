@@ -593,7 +593,7 @@ interface Discarded {
 interface GateRan {
   /** The commit it ran on. */
   readonly commit: string
-  /** Each command that ran. One that was not allowed to run stands in no line. */
+  /** Each command that ran. Where none did, no line is written. */
   readonly commands: readonly {
     readonly command: string
     /** `null` where the command was ended before it gave one. */
@@ -602,6 +602,8 @@ interface GateRan {
     /** The path of the file its output went into. */
     readonly output: string
   }[]
+  /** Each command that was due beside them and that the person has not allowed to run. */
+  readonly notRun?: readonly string[]
 }
 
 interface ChangedOutside {
@@ -1032,17 +1034,21 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     branches: listOf(object<Discarded['branches'][number]>({ branch: text, tip: text })),
     reason: text,
   }),
-  gateRan: object<GateRan>({
-    commit: text,
-    commands: listOf(
-      object<GateRan['commands'][number]>({
-        command: text,
-        exitCode: orNull({ type: 'integer' }),
-        seconds: { type: 'number' },
-        output: text,
-      }),
-    ),
-  }),
+  gateRan: object<GateRan>(
+    {
+      commit: text,
+      commands: listOf(
+        object<GateRan['commands'][number]>({
+          command: text,
+          exitCode: orNull({ type: 'integer' }),
+          seconds: { type: 'number' },
+          output: text,
+        }),
+      ),
+      notRun: listOf(text),
+    },
+    ['notRun'],
+  ),
   changedOutside: object<ChangedOutside>({ paths: listOf(text), agents: listOf(text) }),
   ownEdit: object<OwnEdit>({ path: text }),
 }

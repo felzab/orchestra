@@ -187,6 +187,23 @@ test('each question of a dialog is recorded with its answer as it stands, or sta
   }
 })
 
+test('a question left open holds what its options mean once, above what the person wrote', async () => {
+  const folder = folderOf()
+  const options = [{ label: 'Red', description: `Costs 3, with ${key}` }, { label: 'Blue', preview: '+--+\n+--+' }]
+  const e = { tool: 'AskUserQuestion', questions: [{ question: colour, options }] }
+  for (const response of ['Later.', 'Not now.']) {
+    // The secret was Claude's own, so the person is told of none.
+    const reply = { e, result: { result: { answers: {}, response } } }
+    expect(await ask(folder, reply)).toEqual(reply.result)
+  }
+  const means = `Red: Costs 3, with ${secretStrings.removed}\nBlue: +--+\n+--+`
+  expect((await openIn(folder)).map(({ note }) => note)).toEqual([`${means}\nLater.\nNot now.`])
+  // What it means is no part of an answer.
+  const answered = { e, result: { result: { answers: { [colour]: 'Red' } } } }
+  await ask(folder, answered)
+  expect(rulingsIn(folder).map(({ note }) => note)).toEqual([null])
+})
+
 test('two answers of one dialog are two rulings on their question alone, each with what was offered', async () => {
   const folder = folderOf(worked(me, { end: '2026-01-02T03:04:05+00:00' }))
   const options = ['Red', 'Blue (recommended)']

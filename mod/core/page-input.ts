@@ -27,16 +27,16 @@ export interface PageItem {
   readonly exhibits?: readonly Exhibit[]
 }
 
+export interface PageContent {
+  readonly page?: undefined
+  readonly title: string
+  readonly language?: string
+  readonly words?: Readonly<Record<string, string>>
+  readonly items: readonly PageItem[]
+}
+
 /** The page's content, or `page` and `link` of one that was published. */
-export type PageInput =
-  | { readonly page: string; readonly link: string }
-  | {
-      readonly page?: undefined
-      readonly title: string
-      readonly language?: string
-      readonly words?: Readonly<Record<string, string>>
-      readonly items: readonly PageItem[]
-    }
+export type PageInput = { readonly page: string; readonly link: string } | PageContent
 
 /** The fields of a call that the schema and `findPageMisfit` have let through. */
 export const pageInputOf = (input: JsonObject): PageInput => input as unknown as PageInput
@@ -205,6 +205,26 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
     misfits.push(pageInputTexts.oneText(`${place}.exhibits`))
   }
   return misfits
+}
+
+/**
+ * Each option that shows the same pictures in the same order as one before it, and the same drafted texts, as a clause that
+ * names both. An option with a picture that has no digest, since it could not be read, is passed over.
+ */
+export function findAlike(items: readonly PageItem[], digestOf: (file: string) => string | undefined): readonly string[] {
+  return items.flatMap(({ options = [] }, at) => {
+    const shown = options.map(({ exhibits: its = [] }) => {
+      const digests = its.flatMap(({ file }) => (file === undefined ? [] : [digestOf(file)]))
+      const drafts = its.flatMap(({ file, text: draft }) => (file === undefined ? [draft] : []))
+      return digests.length === 0 || digests.includes(undefined) ? null : JSON.stringify([digests, drafts])
+    })
+    const nameAt = (index: number): string =>
+      `"items[${String(at)}].options[${String(index)}]" (${options[index]?.name ?? ''})`
+    return shown.flatMap((digests, index) => {
+      const first = shown.indexOf(digests)
+      return digests === null || first === index ? [] : [pageInputTexts.alike(nameAt(first), nameAt(index))]
+    })
+  })
 }
 
 /**

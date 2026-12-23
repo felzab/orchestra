@@ -1,11 +1,17 @@
 // The command pages a person types. Most are answered by the program itself, without calling a model.
 import type { CommandRunInput, EngineInterface } from 'claude-code'
+import { isFromPerson } from '../core/holder.ts'
 import type { Answer } from '../core/types.ts'
 import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { answerTyped, type Run } from '../ops/do.ts'
 import { exitCodes, findOperation, makeRegistry } from '../ops/registry.ts'
+import { awaySteps } from '../text/away.ts'
 import { stopTexts } from '../text/stop.ts'
+import { endAway } from './away.ts'
+import { workToLose } from './holder.ts'
 import { setOffered } from './offer.ts'
+import { makeScope } from './session.ts'
+import { askPart } from './turn.ts'
 
 interface Page {
   /** The prefixed name, which Claude Code gives however the command was typed. */
@@ -40,15 +46,23 @@ export function operationTyped($: EngineInterface, { command, args }: CommandRun
   return findOperation(makeRegistry($), name)?.name ?? null
 }
 
-/** The program's answer, or `null` for a page that goes on to a model, which then finds orchestra's tools. */
+/**
+ * The program's answer, or `null` for a page that goes on to a model, which then finds orchestra's tools. A person who
+ * was away is back by a command they typed, but for `away` itself. Claude Code raises no `prompt.submit` for one that is
+ * answered here (docs/platform.md, "A line beside a prompt"), so being away ends here, before the command can put a dialog. A page for a model
+ * raises it next.
+ */
 export async function answerCommand($: EngineInterface, e: CommandRunInput, run: Run): Promise<Answer | null> {
   const page = findPage(e.command)
   if (page === undefined) return null
   const { command, words, alone } = page
   if (words !== null) {
+    const isBack = isFromPerson(e.origin.kind) && operationTyped($, e) !== 'away'
+    const back = isBack ? await comeBack($, run) : null
     const answer = await answerTyped($, makeRegistry($), e.args, e.origin.kind, run, { command, words })
     const isMisread = alone !== undefined && answer.exitCode === exitCodes.malformed
-    return isMisread ? { ...answer, text: `${answer.text} ${alone}` } : answer
+    const text = isMisread ? `${answer.text} ${alone}` : answer.text
+    return { ...answer, text: back === null ? text : `${back}\n\n${text}` }
   }
 
   await setOffered($, true)
@@ -58,4 +72,15 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
     await noteStart($, name)
   }
   return null
+}
+
+/** What waited for a person who was away, or `null`. Where it breaks, that is one fault and the command runs all the same. */
+async function comeBack($: EngineInterface, run: Run): Promise<string | null> {
+  // The state is asked before any file, so that a plain chat costs none.
+  if ((await workToLose($)) === null) return null
+  return askPart($, { event: 'command.run', signal: run.signal }, awaySteps.endAway, async () => {
+    const scope = await makeScope($, run)
+    run.know(scope)
+    return endAway($, scope, true)
+  })
 }

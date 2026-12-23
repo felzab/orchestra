@@ -1,0 +1,222 @@
+// `config` with `project`: one yes is kept for the project's commands, and they are saved and committed.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { mayRun } from '../mod/io/command-approval.ts'
+import { answerCall, type Incoming } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { configProjectTexts as texts } from '../mod/text/config-project.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
+import { callOf, cutAt, data, logged, makeCaller, me, run, shownIn, withGit, worked } from './caller.ts'
+import { makeGit } from './git.ts'
+
+const settings = '/shop/.claude/orchestra/config.json'
+const record = `${data}/shop/work.json`
+const both = { 'tree.setup': 'npm ci', gate: 'npm test' }
+
+const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+
+/** The session's checkout on its branch, with these files committed, and changes of the person's, one of them staged. */
+function shop(files: Readonly<Record<string, string>> = {}, branch: string | null = 'shop-1') {
+  const given = worked(me, cutAt('0a1b2c3', { branch }))
+  const made = makeCaller({ ...given, files: { ...given.files, ...files } })
+  const git = makeGit(made.files)
+  const ask = (...args: readonly string[]): string => git.run('/shop', args).stdout
+  ask('init', '-b', 'main')
+  ask('add', '-A')
+  ask('commit', '-m', 'first')
+  ask('switch', '-c', 'shop-1')
+  made.files.set('/shop/a.txt', 'changed')
+  made.files.set('/shop/staged.txt', 'staged')
+  ask('add', 'staged.txt')
+  const { $ } = withGit(made, git)
+  /** What breaks: a commit that is still running after ten minutes, and the file of a yes with this text in it. */
+  const breaks = { isLate: false, yesTo: null as string | null }
+  const engine = {
+    ...$,
+    fs: {
+      ...$.fs,
+      write: (path: string, text: string) =>
+        breaks.yesTo !== null && path.includes('/policies/') && text.includes(breaks.yesTo)
+          ? Promise.reject(new Error(`$.fs.write(${path}) failed: ENOSPC`))
+          : $.fs.write(path, text),
+    },
+    process: {
+      run: async (argv: readonly string[], init: { readonly cwd?: string }) => {
+        if (breaks.isLate && argv.includes('commit')) {
+          throw new Error('$.process.run(git) aborted: still running after 600000 ms')
+        }
+        const answer = await $.process.run([...argv], init)
+        // A list of all that changed is longer than Claude Code hands on.
+        return argv.includes('status') && !argv.includes('--') ? { ...answer, isStdoutTruncated: true } : answer
+      },
+    },
+  } as unknown as EngineInterface
+  return {
+    ...made,
+    git,
+    ask,
+    breaks,
+    call: (input: JsonObject, how: Partial<Incoming> = {}) =>
+      answerCall(engine, makeRegistry(engine), { ...callOf('config', 'coordinator', input), ...how }, run),
+    /** The paths the branch changed, and its commits. */
+    branch: () => [ask('diff', '--name-only', '-z', 'main', 'shop-1'), ask('rev-list', 'main..shop-1').split('\n').length - 1],
+    held: () => JSON.parse(made.files.get(settings) ?? 'null') as unknown,
+    yes: () =>
+      [...made.files].flatMap(([path, text]) =>
+        path.startsWith(`${data}/policies/`) ? [JSON.parse(text) as { question: string; words: string }] : [],
+      ),
+    may: async (command: string) => mayRun(engine, await makeScope(engine, run), command),
+  }
+}
+const oneCommit = ['.claude/orchestra/config.json\0', 1]
+
+test('one yes covers each command that is handed over, which stand in one commit of that file alone', async () => {
+  const [format, codegen, build] = ['format', 'codegen', 'build'].map((name) => `npm run ${name}`) as [string, string, string]
+  for (const { before, project, after, allowed, changed, unnamed } of [
+    { before: null, project: both, after: both, allowed: ['npm ci', 'npm test'], changed: 2, unnamed: [[], []] },
+    // One that was struck out leaves the other alone.
+    { before: null, project: { gate: 'npm test' }, after: { gate: 'npm test' }, allowed: ['npm test'], changed: 1, unnamed: [[], []] },
+    // Landing steps of the file that had no yes yet. The one that was struck out stays there without one.
+    {
+      before: {
+        $schema: 'x',
+        'land.steps': [format, codegen, build].map((command) => ({ command, paths: ['src/**'] })),
+      },
+      project: {
+        'land.steps': [
+          { paths: ['src/**'], command: format },
+          { command: build, paths: ['lib/**'] },
+        ],
+        ...both,
+      },
+      after: {
+        $schema: 'x',
+        'land.steps': [
+          { command: format, paths: ['src/**'] },
+          { command: codegen, paths: ['src/**'] },
+          { command: build, paths: ['lib/**'] },
+        ],
+        ...both,
+      },
+      allowed: [format, build, 'npm ci', 'npm test'],
+      changed: 3,
+      unnamed: [[format, codegen, build], [codegen]],
+    },
+  ]) {
+    const desk = shop(before === null ? {} : { [settings]: JSON.stringify(before) })
+    // What the file holds without a yes is named beside the settings, and nothing once it has one.
+    const last = async () => (await desk.call({})).text.split('\n').at(-1)
+    const named = (commands: readonly string[] = []) =>
+      commands.length === 0 ? expect.stringMatching(/^tree\.setup: /) : texts.withoutYes(commands)
+    expect(await last()).toEqual(named(unnamed[0]))
+    const { text, exitCode } = await desk.call({ project, words: `Yes, go on. ${token}` })
+    expect([exitCode, desk.branch(), desk.held()]).toEqual([0, oneCommit, after])
+    expect(text).toContain(texts.committed('shop-1'))
+    expect(text).toContain(secretStrings.notKept)
+    expect(text).not.toContain(texts.alsoHeld)
+    expect(desk.ask('status', '--porcelain', '-z')).toBe(' M a.txt\0A  staged.txt\0')
+    // The person sees each yes, and then each entry that changed.
+    expect(shownIn(desk).slice(0, allowed.length)).toEqual(allowed.map(texts.noted))
+    expect(shownIn(desk)).toHaveLength(allowed.length + changed)
+    expect(desk.yes().map(({ words }) => [words.startsWith('Yes, go on. '), words.includes(token)])).toEqual(
+      allowed.map(() => [true, false]),
+    )
+    for (const command of allowed) expect([command, await desk.may(command)]).toEqual([command, 'allowed'])
+    expect(desk.asked).toEqual([])
+    expect(await last()).toEqual(named(unnamed[1]))
+
+    // Made again, it finds nothing to do.
+    const again = await desk.call({ project })
+    expect([again, desk.branch(), desk.yes().length]).toEqual([
+      { text: texts.already, exitCode: 0 },
+      oneCommit,
+      allowed.length,
+    ])
+    expect(logged(desk)).toEqual(['configured'])
+    // A command that was not handed over is shown by its own dialog.
+    await desk.may(codegen)
+    expect(desk.asked).toHaveLength(1)
+  }
+})
+
+test('a yes that cannot be stored is told apart from those that are', async () => {
+  const desk = shop()
+  desk.breaks.yesTo = 'npm test'
+  const { text } = await desk.call({ project: both, words: 'Yes.' })
+  expect(text.startsWith(`${texts.kept(['npm ci'])}\n${texts.keptHere(['npm test'])}\n`)).toBe(true)
+  expect(desk.yes().map(({ question }) => question)).toEqual(['npm ci'])
+})
+
+test("the person's own change of the file is told where it is committed too, and one that would be lost stops the call", async () => {
+  const desk = shop({ [settings]: '{}' })
+  desk.files.set(settings, '{"base":"next"}')
+  const { text, exitCode } = await desk.call({ project: both, words: 'Yes.' })
+  expect([exitCode, desk.branch(), desk.held()]).toEqual([0, oneCommit, { base: 'next', ...both }])
+  expect(text).toContain(`${texts.committed('shop-1')} ${texts.alsoHeld}`)
+
+  const half = shop({ [settings]: '{}' })
+  half.files.set(settings, '{"base":"next"}')
+  half.ask('add', '.claude/orchestra/config.json')
+  half.files.set(settings, '{"base":"later"}')
+  const stopped = await half.call({ project: both, words: 'Yes.' })
+  expect([stopped.exitCode, half.branch(), half.held(), half.yes().length]).toEqual([1, ['', 0], { base: 'later' }, 2])
+  expect(stopped.text).toContain(texts.halfStaged)
+  expect(half.ask('status', '--porcelain', '-z')).toContain('MM .claude/orchestra/config.json\0')
+})
+
+test('a session that plans keeps the yes alone, and the one that builds commits and asks nothing', async () => {
+  const desk = shop({}, null)
+  const planned = await desk.call({ project: both, words: 'Approved.' })
+  expect([planned.exitCode, desk.branch(), desk.held(), desk.yes().length]).toEqual([0, ['', 0], null, 2])
+  expect(planned.text).toContain(texts.noBranch)
+  expect(shownIn(desk)).toEqual(['npm ci', 'npm test'].map(texts.noted))
+  desk.files.set(record, (desk.files.get(record) ?? '').replace(/"branch": ?null/, '"branch":"shop-1"'))
+  // Another command by now is none they agreed to.
+  const other = await desk.call({ project: { ...both, gate: 'npm test -- --bail' } })
+  expect(other).toEqual({ text: texts.noWords(['npm test -- --bail']), exitCode: 1 })
+  expect([desk.held(), desk.yes().length]).toEqual([null, 2])
+  expect((await desk.call({ project: both })).exitCode).toBe(0)
+  expect([desk.branch(), desk.held(), desk.asked]).toEqual([oneCommit, both, []])
+})
+
+test('where Git ignores the file it is written and not committed, and the answer says so', async () => {
+  const desk = shop({ '/shop/.gitignore': '.claude/\n' })
+  const { text, exitCode } = await desk.call({ project: both, words: 'Yes.' })
+  expect([exitCode, desk.branch(), desk.held()]).toEqual([0, ['', 0], both])
+  expect(text).toContain(texts.ignored)
+})
+
+test('a commit that a hook refuses or that takes too long is told, and the same call makes it later', async () => {
+  const desk = shop()
+  desk.git.hooks.set('pre-commit', 'not clean')
+  const refused = await desk.call({ project: both, words: 'Yes.' })
+  desk.git.hooks.clear()
+  desk.breaks.isLate = true
+  const slow = await desk.call({ project: both })
+  for (const [{ text, exitCode }, words] of [
+    [refused, '> not clean'],
+    [slow, '> Git needed longer than ten minutes'],
+  ] as const) {
+    expect([exitCode, text.includes(words)]).toEqual([1, true])
+  }
+  expect([desk.branch(), desk.held()]).toEqual([['', 0], both])
+  desk.breaks.isLate = false
+  expect((await desk.call({ project: both })).exitCode).toBe(0)
+  expect(desk.branch()).toEqual(oneCommit)
+})
+
+test('no script gives a yes, no command with a key is saved, and on another branch the project is left as it is', async () => {
+  const input = { project: both, words: 'Yes.' }
+  const desk = shop()
+  const script = await desk.call(input, { caller: 'person', origin: null })
+  expect(script).toEqual({ text: texts.notByScript, exitCode: 1 })
+  const key = await desk.call({ ...input, project: { ...both, gate: `NPM_TOKEN=${token} npm test` } })
+  expect(key).toEqual({ text: texts.holdsKey, exitCode: 1 })
+  expect([desk.yes(), desk.held(), logged(desk), shownIn(desk)]).toEqual([[], null, [], []])
+  desk.git.run('/shop', ['switch', '-c', 'mine'])
+  const elsewhere = await desk.call(input)
+  expect([elsewhere.exitCode, desk.yes().length, desk.held()]).toEqual([1, 2, null])
+  expect(elsewhere.text).toContain('Switch back to "shop-1"')
+})
