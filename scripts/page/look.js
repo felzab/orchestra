@@ -4,10 +4,10 @@
 const every = (selector, within = document) => [...within.querySelectorAll(selector)]
 const tidy = (text) => text.replace(/\s+/g, ' ').trim()
 
-/** The text as a screen reader gets it, without the numbers that stand there for the eye alone and without the buttons. */
+/** The text as a screen reader gets it, without the numbers that stand there for the eye alone, the buttons and the fields. */
 function read(element) {
   const copy = element.cloneNode(true)
-  for (const other of every('[aria-hidden=true], button', copy)) other.remove()
+  for (const other of every('[aria-hidden=true], button, textarea', copy)) other.remove()
   return tidy(copy.textContent)
 }
 

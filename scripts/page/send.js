@@ -1,5 +1,5 @@
-// What the button at the foot gives back. scripts/page-test.ts runs `copies` on a page of tests/blocks.ts as a local file, and
-// `sends` on the same page with the runtime of a published one.
+// What the button at the foot gives back. scripts/page-test.ts runs `copies` on a page of tests/blocks.ts as a local file,
+// `sends` on the same page with the runtime of a published one, and `filledIn` where nothing can be stored.
 
 const foot = () => ({
   button: document.querySelector('footer button'),
@@ -181,4 +181,19 @@ async function sends(check, data) {
     check('whole', clipboard.copied.at(-1).includes(`1 B: ${note}\n`), true)
   }
   readWords(check, data)
+}
+
+/** What a browser fills in where it goes back to the page: without an event, before `pageshow`. */
+async function filledIn(check, data) {
+  const clipboard = plantClipboard()
+  const other = data.items.find((item) => item.options && item.recommended)
+  const written = data.items.find((item) => draftOf(item) !== undefined)
+  groupOf(other.number).querySelector('[value=none]').checked = true
+  groupOf(other.number).querySelector('.note textarea').value = 'Filled in'
+  groupOf(written.number).querySelector('.wording').value = 'Filled in too'
+  dispatchEvent(new PageTransitionEvent('pageshow'))
+  await tap()
+  const lines = clipboard.copied.pop()?.split('\n') ?? []
+  const wanted = [`${other.number} none: Filled in`, `${written.number} text: Filled in too`]
+  check('without storage the block says what the browser filled in', wanted.filter((line) => !lines.includes(line)), [])
 }

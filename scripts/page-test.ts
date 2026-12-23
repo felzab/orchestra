@@ -27,7 +27,7 @@ const openings: readonly Opening[] = [
   ...[320, 360, 390, 768, 1440].map((width) => ({ width, parts: ['look', 'marks'] })),
   { width: 390, parts: ['kept'], state: 'opened again' },
   { width: 390, parts: ['fresh'], state: 'the next round' },
-  { width: 390, parts: ['fresh', 'marks'], state: 'without storage' },
+  { width: 390, parts: ['fresh', 'marks', 'filledIn'], state: 'without storage' },
   // Widths whose profiles hold no marks of the second round.
   { width: 320, parts: ['copies'], state: 'a local file with answers' },
   { width: 360, parts: ['sends'], state: 'a published page with answers' },

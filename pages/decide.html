@@ -222,7 +222,7 @@ function showExhibit(exhibit, item) {
     const name = nameOf(item, 'text')
     const field = make('textarea', { id: name, name, className: 'wording', rows: 8 })
     if (exhibit.where === undefined) field.ariaLabel = item.question
-    field.value = saved[item.number]?.text ?? exhibit.text
+    field.defaultValue = saved[item.number]?.text ?? exhibit.text
     field.oninput = () => save(item, { text: field.value === exhibit.text ? undefined : field.value })
     const label = make('label', { htmlFor: name }, exhibit.where)
     return make('figure', { className: 'exhibit' }, showWhere(label), draft, field)
@@ -253,7 +253,7 @@ function showFull(img) {
 
 function showNote(item) {
   const name = nameOf(item, 'note')
-  const field = make('textarea', { id: name, name, value: saved[item.number]?.note ?? '' })
+  const field = make('textarea', { id: name, name, defaultValue: saved[item.number]?.note ?? '' })
   const add = make('button', { className: 'add', hidden: field.value !== '' }, words.note)
   add.onclick = () => {
     add.hidden = true
@@ -431,6 +431,11 @@ for (const option of main.querySelectorAll('.options > :has(:checked)')) {
 tellCount()
 askRuntime()
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && askRuntime())
+// A browser that goes back to the page fills in what stood there, also where nothing could be stored.
+addEventListener('pageshow', () => {
+  for (const input of main.querySelectorAll('input:checked:not([checked])')) input.onclick()
+  for (const field of main.querySelectorAll('textarea')) if (field.value !== field.defaultValue) field.oninput()
+})
 addEventListener('load', tellSizes)
 addEventListener('resize', tellSizes)
 </script>
