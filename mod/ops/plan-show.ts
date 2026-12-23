@@ -78,7 +78,7 @@ export function tableSection($: EngineInterface): Section {
       const found = await readStanding($, call)
       if (found.kind !== 'found') return []
       const { folder, work, plan } = found.value
-      return describePlan(plan, await readTable($, folder, work, plan), call.caller === 'coordinator' ? 'due' : 'all')
+      return describePlan(plan, await readTable($, folder, work, plan), call.caller === 'coordinator' ? 'due' : 'plain')
     },
   }
 }
@@ -133,8 +133,11 @@ export async function readTable(
   return (await judgePlan($, folder, work, plan)).rows
 }
 
-/** The items and the requirements, a line each. With `due` only the requirements that need something have one. */
-function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due'): readonly string[] {
+/**
+ * The items and the requirements, a line each. With `due` only the requirements that need something have one. With `plain`,
+ * for the person who typed the command, only those that do not hold yet, and no line has an id or a commit.
+ */
+function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due' | 'plain'): readonly string[] {
   const { items = [] } = plan
   // Of an item whose requirements were all left out or passed on nothing is to be done, and nobody did it. By these states
   // `hasNothingLeft` in `mod/core/ready.ts` judges too.
@@ -149,9 +152,13 @@ function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due
   )
   return [
     ...(items.length === 0 ? [] : [statusTexts.itemsHeading]),
-    ...items.map((item) => statusTexts.item(item, progressOf(item))),
+    ...items.map((item) => statusTexts.item(item, progressOf(item), which === 'plain')),
     ...(rows.length === 0 ? [] : [tableTexts.counts(counted)]),
-    ...rows.filter(({ isDue }) => which === 'all' || isDue).map(tableTexts.row),
+    ...(which === 'plain'
+      ? rows
+          .filter(({ state }) => state === 'open' || state === 'built')
+          .map(({ requirement, state }) => statusTexts.unmet(requirement, state))
+      : rows.filter(({ isDue }) => which === 'all' || isDue).map(tableTexts.row)),
   ]
 }
 

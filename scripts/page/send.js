@@ -55,8 +55,8 @@ async function copies(check, data) {
   const open = answered.cases.findIndex(({ recommended }) => recommended === undefined) + 1
   const last = answered.cases.length
 
-  const missing = [word('needsAnswer', 1), word('recommendedCount', last - 1)]
-  check('the button says that an answer is missing, and beside it how many stand as recommended', [foot().button.textContent, foot().count], missing)
+  const missing = [word('needsAnswer', 1), `${word('marked', 0)}, ${word('recommendedCount', last - 1)}`]
+  check('the button says that an answer is missing, and beside it both figures stand', [foot().button.textContent, foot().count], missing)
   scrollTo(0, document.body.scrollHeight)
   await tap()
   const first = groupOf(open).querySelector('input')

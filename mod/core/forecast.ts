@@ -238,9 +238,12 @@ export interface Forecast {
   readonly toCome: readonly Job[]
   /** Whether none of them is left and none is at work. */
   readonly isDone: boolean
-  /** Until the last of these agents and of those at work is done, or `null` where it was not measured. */
+  /**
+   * Until the last of these agents and of those at work is done, by those alone whose job was measured, or `null` where
+   * none was.
+   */
   readonly minutes: number | null
-  /** The jobs of these agents that nobody has measured yet. */
+  /** The job of each of these agents whose job nobody has measured yet, so that one can stand here twice. */
   readonly unmeasured: readonly string[]
 }
 
@@ -256,13 +259,19 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   const beside = stand.helpers.filter(
     (one) => one.session === stand.session.name && isUnderWay(one) && !all.some(({ agent }) => agent === one),
   )
-  const unmeasured = new Set<string>()
+  const unmeasured: string[] = []
+  const measured = new Set<string>()
+  /** Asked once for each agent. */
   const left = ({ job: planned, agent }: Pick<Place, 'job' | 'agent'>): number => {
     if (agent !== null && !isUnderWay(agent)) return 0
     const job = agent?.job ?? planned
     const whole = minutes.get(job)
-    if (whole === undefined) unmeasured.add(job)
-    return (whole ?? 0) - (agent?.dispatchedAt === undefined ? 0 : minutesFrom(agent.dispatchedAt, now))
+    if (whole === undefined) {
+      unmeasured.push(job)
+      return 0
+    }
+    measured.add(job)
+    return whole - (agent?.dispatchedAt === undefined ? 0 : minutesFrom(agent.dispatchedAt, now))
   }
   /** Never below 0, since an agent that has worked for longer than its job takes counts as done any moment. */
   const longest = (some: readonly number[]): number => Math.max(0, ...some)
@@ -284,8 +293,8 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   return {
     toCome: all.filter(isMissing).map(({ job }) => job),
     isDone: beside.length === 0 && all.every(({ agent }) => agent !== null && !isUnderWay(agent)),
-    minutes: unmeasured.size > 0 ? null : end,
-    unmeasured: [...unmeasured],
+    minutes: measured.size > 0 ? end : null,
+    unmeasured,
   }
 }
 
