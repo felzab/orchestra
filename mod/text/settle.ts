@@ -66,7 +66,8 @@ export const settleTexts = {
   needsRuling: (id: string, source: string): string =>
     `${id} comes from the person's words (${quoted(source)}), so it is carried only with the number of their ruling that allows it.`,
   notLater: (id: string, ruling: number, source: string): string =>
-    `${id} names the ruling ${String(ruling)}, which is not later than the words it comes from (${quoted(source)}), so it cannot allow leaving it out.`,
+    `${id} names the ruling ${String(ruling)}, which is not later than the words it comes from (${quoted(source)}), so it cannot allow leaving it out: ask them whether it may wait. ` +
+    'A new wish that they want in a later session goes there from the start, by `plan` with the field "session" of its requirement.',
   isOver: (id: string): string => `${id} was dropped or is not built by an amendment, so there is nothing to carry.`,
   noRuling: (id: string, ruling: number): string =>
     `${id} names the ruling ${String(ruling)}, and none of that number stands.`,

@@ -84,6 +84,16 @@ export const planTexts = {
   sessionOwns: (name: string, requirements: readonly string[]): string =>
     `${name} cannot be given up while it owns ${listed(requirements)}: give each to another session in the same call`,
 
+  /** `ahead` are the sessions that are planned and have not begun. */
+  notAhead: (field: string, name: string, ahead: readonly string[]): string =>
+    `${field} names ${quoted(name)}, which is no session still to come: ` +
+    `${ahead.length === 0 ? 'none is planned' : `planned are ${listed(ahead)}`}, and a requirement of the open session is ` +
+    'given without it',
+  /** The same words stand in the plan already. `holder` is their session, `null` where they are in none. */
+  standsElsewhere: (field: string, name: string, id: string, holder: string | null): string =>
+    `${field} names ${quoted(name)}, and the plan holds the same words already as ${id}, ` +
+    (holder === null ? 'in no session: "sessions" gives it to one' : `in ${holder}: this field moves nothing`),
+
   carriedBySettle: (id: string, session: string): string =>
     `${id} is what the person asked for and belongs to the open session ${session}, so \`plan\` moves it to no other: ` +
     '`settle` carries it there, with the number of the ruling by which the person agreed',
@@ -104,6 +114,8 @@ export const planTexts = {
   added: (items: readonly { readonly id: string; readonly title: string }[]): string =>
     `Added to the plan: ${items.map(({ id, title }) => `${id} ${quoted(title)}`).join(', ')}.`,
   requirementsAdded: (ids: readonly string[]): string => `Requirements added, in the order given: ${listed(ids)}.`,
+  addedLater: (added: readonly { readonly id: string; readonly session: string }[]): string =>
+    `Built in a later session, so this one ends without it: ${listed(added.map(({ id, session }) => `${id} in ${session}`))}.`,
   /** `place` is the entry of the call in quotes, or what `line` gives. */
   matched: (found: readonly { readonly id: string; readonly place: string }[]): string =>
     'Not added, since the plan holds it with the same statement, source and proof: ' +
