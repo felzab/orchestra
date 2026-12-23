@@ -1,5 +1,5 @@
 diff --git a/shed/holds.py b/shed/holds.py
-index 91dd369..eb89e75 100644
+index f0b19fd..e053615 100644
 --- a/shed/holds.py
 +++ b/shed/holds.py
 @@ -16,7 +16,7 @@ def set_aside(db, tool_id, today):

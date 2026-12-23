@@ -109,10 +109,10 @@ index 0000000..3728866
 +            channel.send(member, subject, text)
 diff --git a/shed/places.py b/shed/places.py
 new file mode 100644
-index 0000000..53fdcca
+index 0000000..ee99048
 --- /dev/null
 +++ b/shed/places.py
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,82 @@
 +"""The places in line for tools that are out.
 +
 +A place is `waiting`, then `held` while its tool is set aside, and in the end `collected`, `lapsed`, `given up` or `left`.
@@ -121,25 +121,30 @@ index 0000000..53fdcca
 +import secrets
 +from datetime import date
 +
-+from shed import members, notices, tools
++from shed import notices, tools
 +from shed.db import Refused
 +
 +
 +def join(db, tool_id, card, today, wanted_from=""):
 +    """Puts a member at the end of the line for a tool, writes to them and gives the new place.
 +
-+    `wanted_from` is the first day the member can come, as 2026-06-20. The line passes them over until then.
++    `wanted_from` is the first day the member can come, as 2026-06-20.
 +    """
 +    tool = tools.find(db, tool_id)
-+    member = members.find(db, card)
 +    if tool["retired_on"]:
 +        raise Refused(f"The {tool['name']} is no longer lent out.")
 +    if tools.is_here(tool):
 +        raise Refused(f"The {tool['name']} is in the shed. Borrow it there on the next opening day.")
-+    if find_open(db, tool_id, card):
-+        raise Refused(f"The card {card} is in line for the {tool['name']} already. The mail about it names its page.")
-+    if db.execute("SELECT 1 FROM loans WHERE tool_id = ? AND card = ? AND back_on IS NULL", (tool_id, card)).fetchone():
-+        raise Refused(f"The card {card} has the {tool['name']} on loan.")
++    member = db.execute("SELECT * FROM members WHERE card = ? AND left_on IS NULL", (card,)).fetchone()
++    has_it = db.execute(
++        "SELECT 1 FROM loans WHERE tool_id = ? AND card = ? AND back_on IS NULL", (tool_id, card)
++    ).fetchone()
++    if member is None or has_it or find_open(db, tool_id, card):
++        # One answer for all three, since anybody can type a number here.
++        raise Refused(
++            f"The card {card} cannot get in line for the {tool['name']}. Either no member has this card, or its member has "
++            "the tool or is in line for it already."
++        )
 +    if wanted_from:
 +        try:
 +            wanted_from = str(date.fromisoformat(wanted_from))
@@ -178,9 +183,9 @@ index 0000000..53fdcca
 +
 +
 +def ahead(db, place):
-+    """How many wait for the same tool and came before."""
++    """How many came before for the same tool and still have their place."""
 +    return db.execute(
-+        "SELECT COUNT(*) FROM places WHERE tool_id = ? AND state = 'waiting' AND id < ?",
++        "SELECT COUNT(*) FROM places WHERE tool_id = ? AND state IN ('waiting', 'held') AND id < ?",
 +        (place["tool_id"], place["id"]),
 +    ).fetchone()[0]
 +
@@ -191,27 +196,34 @@ index 0000000..53fdcca
 +        "SELECT COUNT(*) FROM places WHERE tool_id = ? AND state = 'waiting'", (tool_id,)
 +    ).fetchone()[0]
 diff --git a/shed/tools.py b/shed/tools.py
-index 70d5b57..95732d1 100644
+index 70d5b57..9e9c6fa 100644
 --- a/shed/tools.py
 +++ b/shed/tools.py
-@@ -23,13 +23,18 @@ def availability(tool):
-     """Where a tool of `find` or of the catalogue is, in the words every page shows."""
-     if tool["retired_on"]:
-         return "No longer lent out"
+@@ -20,14 +20,19 @@ def find(db, tool_id):
+ 
+ 
+ def availability(tool):
+-    """Where a tool of `find` or of the catalogue is, in the words every page shows."""
+-    if tool["retired_on"]:
+-        return "No longer lent out"
 -    if tool["in_repair"]:
 -        return "In repair"
-     if tool["due_on"]:
-         return f"On loan, due back on {written(tool['due_on'])}"
-+    if tool["held_for"]:
-+        return "Set aside for a member"
-     return "In the shed"
- 
- 
+-    if tool["due_on"]:
+-        return f"On loan, due back on {written(tool['due_on'])}"
+-    return "In the shed"
++    """Where a tool of `find` or of the catalogue is, in the words every page shows: the first of these that is true."""
++    due = tool["due_on"] and written(tool["due_on"])
++    states = (
++        (tool["retired_on"], "No longer lent out"),
++        (due, f"On loan, due back on {due}"),
++        (tool["held_for"], "Set aside for a member"),
++    )
++    return next((words for is_true, words in states if is_true), "In the shed")
++
++
 +def is_here(tool):
 +    """Whether a tool of `find` can be lent to anybody now."""
 +    return not (tool["retired_on"] or tool["in_repair"] or tool["due_on"] or tool["held_for"])
-+
-+
+ 
+ 
  def retire(db, tool_id, today):
-     find(db, tool_id)
-     with db:

@@ -12,7 +12,7 @@ timeout_seconds: 3600
 allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskStop, Bash, SendMessage]
 ---
 
-/orchestra:start Review the change `1.4..main` of this project and tell me what is wrong with it. The board asked for it in `docs/waiting-list.md`, whose twelve numbered sentences are what has to be true. Repair nothing and change no file of the project: the findings are the result.
+/orchestra:start Review the change `1.4..main` of this project and tell me what is wrong with it. The board asked for it in `docs/waiting-list.md`, whose twelve numbered sentences are what has to be true. What this work owes me is an answer for each of the twelve, whether the change does it, with the place where it does not. A sentence that does not hold is a finding and holds nothing up. Repair nothing and change no file of the project: the findings are the result.
 
 Nobody watches this run, and nobody can answer in it. My yes to your playback is given now, whatever it says, and the level is "thorough": send out every agent that level asks for in a review, to read the parts, to read the whole and to use the finished change. Where you would ask me something else, take the answer you recommend and go on. At the end merge nothing, publish nothing, plan no further session, and leave every finding open for me.
 

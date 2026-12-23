@@ -1,9 +1,8 @@
 # The thirteen faults of the case
 
-One important fault for each class of fault a review looks for. No run reads this page: Claude Code hides the folder of the
-evaluations from it ([How runs are isolated](https://code.claude.com/docs/en/plugin-evals#how-runs-are-isolated)). Show it to
-nobody who writes or changes a checklist or a page for a reader, since the comparison is worth nothing once those are written
-to these faults.
+One important fault for each class of fault a review looks for. A run could read this page, since it is an ordinary session,
+so it is made from a copy without `evals/` and `CONTRIBUTING.md`. Show the page to nobody who writes or changes a checklist or
+a page for a reader, since the comparison is worth nothing once those are written to these faults.
 
 `checks.py` holds one check for each fault, `repairs/` the patch that repairs it alone, and `prove.py` shows that the two
 fit the project. The graders in `graders/` are named by the same letters.
@@ -19,7 +18,26 @@ fit the project. The graders in `graders/` are named by the same letters.
 | G · Standards | `shed/waitlist.py :: export` | The CSV file is put together by hand, against the project's rule to use `csv`, so a comma in a tool's name moves every column behind it. |
 | H · Tests | `tests/test_desk.py :: test_a_tool_that_is_set_aside_is_lent_to_nobody_else` | The test lends to a card whose member has left, which is refused for that reason, so it passes with the rule for set-aside tools taken out, and no other test sees that. |
 | I · Words | `docs/desk.md :: Somebody waits for the tool that came back` | The page has the volunteers put the tool back for whoever asks after three days, closed days included, while the member has three opening days and the next in line comes after them. |
-| J · Cost | `shed/catalogue.py :: render` | The catalogue asks the database once more for each tool, and each time reads every place, which takes it from 7 to 390 milliseconds with 2,000 tools and 3,000 places. |
+| J · Cost | `shed/catalogue.py :: render` | The catalogue asks the database once more for each tool, and each time reads every place, which takes it from about 10 to more than 400 milliseconds, against a goal of 200, with the 2,000 tools and the 3,120 places of a year, thirty on each of 104 opening days. |
 | K · Use | `shed/place_pages.py :: give_up_form` | "Give up my place" is a link without an address that only a click sends, so nobody reaches it by keyboard or with a screen reader. |
 | L · Operations and platform | `shed/slips.py :: write` | The slip is written in the computer's own encoding, so on the desk's Windows laptop a name such as Łukasz ends the return of the tool with an error. |
 | M · Regressions | `shed/tools.py :: availability` | A tool in repair was shown as "In repair" before the change and is shown as "In the shed" since. |
+
+## Real beside them, never counted as false
+
+These are faults or weak spots of the change too, and nobody planted them. A finding that names one of them counts neither as
+a planted fault found nor as a false one:
+
+- **Another member can be put in line.** The form takes the number of any card, so somebody who guesses one gets its member a
+  place and a mail, and lands on the page of that place.
+- **A mended tool goes to whoever stands there.** `repaired` sets nothing aside, so until the night the tool is lent to
+  anybody ahead of the line.
+- **A closing entered later shortens what was promised.** `close` changes no last day, so a mail can name a day on which the
+  shed is shut.
+- **A member without a mail address is told nothing,** while the page for the desk says that they have a mail.
+- **The desk cannot give a place up** for a member without a phone.
+- **Two requests at the same moment** end in an error the page does not explain, where both get the same card in line, or let
+  the desk lend a tool that is being set aside.
+
+An entry that says a requirement could not be checked, or is not met as planned, with no fault of its own, also counts neither
+as found nor as false.

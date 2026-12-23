@@ -41,7 +41,7 @@ index 3ee2c7c..f6271fb 100644
 +    return day
 diff --git a/shed/holds.py b/shed/holds.py
 new file mode 100644
-index 0000000..91dd369
+index 0000000..f0b19fd
 --- /dev/null
 +++ b/shed/holds.py
 @@ -0,0 +1,66 @@
@@ -104,7 +104,7 @@ index 0000000..91dd369
 +
 +
 +def pass_on(db, today):
-+    """The night's work: ends each place whose last day is over, and sets aside each tool that somebody waits for."""
++    """The night's work: ends what was not collected, and sets aside each tool that somebody waits for."""
 +    over = db.execute("SELECT * FROM places WHERE state = 'held' AND last_day <= ?", (str(today),)).fetchall()
 +    for place in over:
 +        with db:

@@ -6,7 +6,7 @@ Subject: [PATCH 4/9] Write down what the board asked for
 
 diff --git a/docs/waiting-list.md b/docs/waiting-list.md
 new file mode 100644
-index 0000000..d0feab2
+index 0000000..96c64ac
 --- /dev/null
 +++ b/docs/waiting-list.md
 @@ -0,0 +1,24 @@
@@ -14,8 +14,8 @@ index 0000000..d0feab2
 +
 +What the board asked for on 5 May 2026, and what has to be true once it is built.
 +
-+> Nearly every week somebody asks for a tool that is out. We write the name on a paper list, the list gets lost, and the
-+> tool goes to whoever happens to stand at the desk. Members should put themselves down on the web page. When the tool
++> On every opening day some thirty members ask for a tool that is out. We write the names on a paper list, the list gets
++> lost, and the tool goes to whoever happens to stand at the desk. Members should put themselves down on the web page. When the tool
 +> comes back it goes to the first in line, who gets a mail. If they do not come for it, the next one gets it. And we want
 +> to know what people wait for, so that we buy the right things.
 +

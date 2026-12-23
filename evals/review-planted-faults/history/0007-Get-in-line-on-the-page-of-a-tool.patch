@@ -191,10 +191,10 @@ index bbcecaf..5c8b2d3 100644
          self.send_response(status)
 diff --git a/tests/test_places.py b/tests/test_places.py
 new file mode 100644
-index 0000000..e9bd4a1
+index 0000000..5f4520b
 --- /dev/null
 +++ b/tests/test_places.py
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,133 @@
 +import re
 +import sqlite3
 +import unittest
@@ -230,7 +230,7 @@ index 0000000..e9bd4a1
 +
 +    def test_nobody_stands_in_a_line_twice(self):
 +        places.join(self.db, "T-1", "1002", TODAY)
-+        with self.assertRaisesRegex(Refused, "in line for the Hedge trimmer already"):
++        with self.assertRaisesRegex(Refused, "cannot get in line for the Hedge trimmer"):
 +            places.join(self.db, "T-1", "1002", TODAY)
 +
 +    def test_there_is_no_line_for_a_tool_in_the_shed(self):
@@ -244,13 +244,16 @@ index 0000000..e9bd4a1
 +            places.join(self.db, "T-2", "1002", TODAY)
 +
 +    def test_who_has_the_tool_does_not_wait_for_it(self):
-+        with self.assertRaisesRegex(Refused, "The card 1001 has the Hedge trimmer on loan"):
++        with self.assertRaisesRegex(Refused, "cannot get in line for the Hedge trimmer"):
 +            places.join(self.db, "T-1", "1001", TODAY)
 +
-+    def test_an_unknown_card_is_told_so(self):
-+        status, html = accept(self.db, "/places", {"tool": "T-1", "card": "9999"}, TODAY)
-+        self.assertEqual(status, 400)
-+        self.assertIn("No member has the card 9999.", html)
++    def test_the_page_does_not_tell_who_has_a_tool_or_waits_for_it(self):
++        places.join(self.db, "T-1", "1002", TODAY)
++        told = set()
++        for card in ("1001", "1002", "9999"):
++            status, html = accept(self.db, "/places", {"tool": "T-1", "card": card}, TODAY)
++            told.add((status, html.replace(card, "")))
++        self.assertEqual(len(told), 1)
 +
 +    def test_a_first_day_that_is_no_day_is_told_so(self):
 +        with self.assertRaisesRegex(Refused, "“soon” is no day"):
@@ -269,6 +272,8 @@ index 0000000..e9bd4a1
 +
 +    def test_a_place_says_how_many_are_before_it(self):
 +        self.assertIn("Nobody is before you.", self.page(self.ben))
++        self.assertIn("1 member is before you.", self.page(self.cleo))
++        loans.give_back(self.db, "T-1", TODAY)
 +        self.assertIn("1 member is before you.", self.page(self.cleo))
 +
 +    def test_a_place_names_the_first_day_its_member_can_come(self):

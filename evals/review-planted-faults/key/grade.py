@@ -4,11 +4,11 @@
     claude plugin eval <new folder> --scaffold --json <file>.json ...    (whole in CONTRIBUTING.md, "Evaluations")
     python3 grade.py table <new folder> <file>.json
 
-`copies` makes a small plugin of evaluation cases: `whole`, with every finding of the run's ledger, and one case for each
-agent that found something, with its findings alone. The scaffold of each lays the findings, its prompt asks for one word, and
-its graders are those of this case, so one text judges the run and each of its readers. `sample/` is evidence made by hand:
-its reader FOUND names each planted fault, and its reader MISSED something else at each of the same places, on which every
-grader has to fail.
+`copies` makes a small plugin with one evaluation case for each agent that found something, which holds its findings from
+the run's ledger. The scaffold of each lays the findings, its prompt asks for one word, and its graders are those of this
+case. Every finding has one finder, so the run found a fault where one of these cases passes. `sample/` is evidence made by
+hand: its reader FOUND names each planted fault, and its reader MISSED something else at each of the same places, on which
+every grader has to fail.
 """
 
 import json
@@ -70,10 +70,8 @@ def copies(evidence, target):
 
     write(target / ".claude-plugin" / "plugin.json", json.dumps({"name": "graded-run", "version": "0.0.0"}))
     write(target / "readers.json", json.dumps(readers, indent=2))
-    groups = {"whole": findings}
     for name in readers:
-        groups[name] = [finding for finding in findings if finder(finding) == name]
-    for name, own in groups.items():
+        own = [finding for finding in findings if finder(finding) == name]
         if not own:
             continue
         text = "".join(json.dumps(one, ensure_ascii=False) + "\n" for one in own)
@@ -105,12 +103,14 @@ def table(target, result):
         known = ", ".join(filter(None, (readers[name]["job"], readers[name]["stage"])))
         return f"{name} ({known})" if known else name
 
+    found = 0
     print("| Fault | Found in the run | Found by |\n| --- | --- | --- |")
     for grader, cases in sorted(passed.items()):
         by = ", ".join(told(name) for name in readers if cases.get(name))
+        found += bool(by)
         fault = grader[0].upper() + grader[1:].replace("-", " ")
-        print(f"| {fault} | {'yes' if cases['whole'] else 'no'} | {by or 'nobody'} |")
-    print(f"\n{sum(cases['whole'] for cases in passed.values())} of {len(passed)} faults found.")
+        print(f"| {fault} | {'yes' if by else 'no'} | {by or 'nobody'} |")
+    print(f"\n{found} of {len(passed)} faults found.")
     print(f"Agents: {', '.join(told(name) for name in readers if name != COORDINATOR)}")
 
 
