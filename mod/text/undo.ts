@@ -112,7 +112,8 @@ export const undoTexts = {
       const part = `${workOf(named)} ${named.agent === null ? 'to' : 'on'} "${title}"`
       return (
         `${isBack ? `Bring ${part} back into your project?` : `Take ${part} out of your project?`} The rest of ` +
-        `"${title}" stays. It was ${isBack ? 'taken back by' : 'landed as'} ${gitCommits(named.commits)} in "${work}". ${makes}${left}`
+        `"${title}" stays. ${isBack ? 'What comes back was taken back by' : 'What goes was landed as'} ` +
+        `${gitCommits(named.commits)} in "${work}". ${makes}${left}`
       )
     }
     const what = title === null ? `${workOf(named)} in "${work}"` : `"${title}"`

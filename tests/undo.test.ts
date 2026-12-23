@@ -533,16 +533,19 @@ test('where no session is open the person is asked, and a yes takes back the lan
 })
 
 test('where another landing of the item stands, the question says that the rest of it stays', async () => {
-  const made = shop(ended, [yes])
+  const made = shop(ended, [yes, 'Bring it back'])
   made.land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
   const { id, record } = made.own({ 'b.txt': 'mended\n' }, 'Till: Mend')
   record()
   const theirs = made.commit({ 'new.txt': 'mine\n' }, 'By the person')
   expect((await made.undo(undefined, 'person')).exitCode).toBe(0)
-  const [question = ''] = made.asked
+  const revert = made.tip()
+  expect((await made.undo(revert, 'person')).exitCode).toBe(0)
+  const [question = '', back = ''] = made.asked
   expect(question).toStartWith(
-    'Take the change Claude made itself to "The till" out of your project? The rest of "The till" stays.',
+    'Take the change Claude made itself to "The till" out of your project? The rest of "The till" stays. What goes was landed as',
   )
+  expect(back).toContain(`The rest of "The till" stays. What comes back was taken back by the Git commit ${revert} in`)
   for (const words of [id, theirs, '"shop"', '"shop-1"']) expect(question).toContain(words)
 })
 
