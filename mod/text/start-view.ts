@@ -8,6 +8,8 @@ type Item = Pick<PlannedItem, 'id' | 'title'>
 
 const named = ({ id, title }: Item): string => `${id} ${onOneLine(title)}`
 const listed = (items: readonly Item[]): string => items.map(named).join(', ')
+const byAgent = (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
+  agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')
 const counted = (count: number, path: string): string => `${String(count)}, named in ${path}`
 
 export const startViewTexts = {
@@ -53,8 +55,10 @@ export const startViewTexts = {
     "Record none that the person made, and none by which you stored a change of the person's.",
   /** Those that have not reported stand in a sentence of their own. */
   reported: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
-    'These agents have reported, and their work has not landed: ' +
-    `${agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')}.`,
+    `These agents have reported, and their work has not landed: ${byAgent(agents)}.`,
+  unjudged: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
+    `These agents have reported, and nobody has judged their reports yet: ${byAgent(agents)}. Judge each before ` +
+    'anything goes out for its item.',
   ready: (item: Item): string => `Next item that is ready: ${named(item)}.`,
   noneReady:
     'No item is ready: each that is left waits for another one, or an agent works on it or its paths, or nothing of it is ' +
