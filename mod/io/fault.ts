@@ -38,6 +38,12 @@ let lastScope: Scope | null = null
 /** What `guard` said of each throw, for the `.catch`, which is handed the error's message and no error. */
 const toldOf = new Map<string, string>()
 let isUnsavedTold = false
+/**
+ * How many faults are being recorded, and which of them were told meanwhile. The state can answer several handlers that
+ * run at once as it stood before the first of them.
+ */
+let underWay = 0
+const toldMeanwhile = new Set<string>()
 /** The system's name and release, once they were read. They stay as they are while Claude Code runs. */
 let systemRead: string | null = null
 
@@ -56,6 +62,7 @@ export async function recordFault(
     await orNull(() => keepRefused($, refused))
     return { text: faultTexts.refused(refused), isFirst: false }
   }
+  underWay += 1
   try {
     const known = scope ?? (await recallScope($))
     const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
@@ -70,6 +77,9 @@ export async function recordFault(
     return { text, isFirst: await isNews($, signature) }
   } catch {
     return unsaved(place)
+  } finally {
+    underWay -= 1
+    if (underWay === 0) toldMeanwhile.clear()
   }
 }
 
@@ -185,6 +195,8 @@ async function keepRefused($: EngineInterface, call: string): Promise<void> {
 }
 
 async function isNews($: EngineInterface, signature: string): Promise<boolean> {
+  if (toldMeanwhile.has(signature)) return false
+  toldMeanwhile.add(signature)
   const told = await orNull(async () => (await $.state.get({ plugin: 'orchestra', key: 'toldFaults' })).value ?? [])
   if (told?.includes(signature)) return false
   await orNull(() => $.state.set({ plugin: 'orchestra', key: 'toldFaults' }, [...(told ?? []), signature]))
