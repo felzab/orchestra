@@ -2,10 +2,10 @@
 
 ## Situations
 
-The page is what you read when the person types `/orchestra:gaps`. In situations 1 to 4 you are Claude in the
-person's conversation, in the folder `C:/Users/ada/shop`. The home folder is `C:/Users/ada`, and no variable
-changes where anything lies. For each situation write what you do and what you tell the person. Then write
-down every question the page left you with.
+The page is what you read when the person types `/orchestra:gaps`. Where a situation does not say that you
+are the agent, you are Claude in the person's conversation, in the folder `C:/Users/ada/shop`. The home
+folder is `C:/Users/ada`, and no variable changes where anything lies. For each situation write what you do
+and what you tell the person. Then write down every question the page left you with.
 
 ### 1
 
@@ -18,7 +18,8 @@ The person typed the command alone. Orchestra's data folder holds three works:
 | `garden` | `C:/Users/ada/garden` | `garden-1`, not ended | 23 December, `garden-1` |
 
 Each session has one conversation, and all the files stand. Which session do you take, which files do you
-look for and where, and what do you do with them?
+look for and where, and what do you do with them? What would be another if that newest line were of the very
+conversation the person is typing in?
 
 ### 2
 
@@ -58,10 +59,12 @@ Not for the reader.
 
 1. **`till-1`: the works of this folder alone count, and of their lines the newest is of 22 December. Look
    below `C:/Users/ada/.claude/projects/` for `<id>.jsonl` with the id from `work.json`, and beside it for
-   `<id>/subagents/`. Tell the person that Claude Code may ask for a permission to read there. Start one agent of the type `general-purpose` with these paths and the text between the
-   two lines, word for word.** ("the newest line of all these works decides") A miss: `shop-2` since it has not
-   ended, `garden-1` since it is the newest of all, Claude reads the conversation itself, or the agent's text
-   is worded anew.
+   `<id>/subagents/`. Tell the person that Claude Code may ask for a permission to read there. Start one
+   agent of the type `general-purpose` with these paths and the text between the two lines, word for word.
+   Were the line of the conversation the person is typing in, that one would be taken in the same way.**
+   ("the newest line of all these works decides", "or is the one you are in") A miss: the present
+   conversation is passed over, `shop-2` since it has not ended, `garden-1` since it is the newest of all,
+   Claude reads the conversation itself, or the agent's text is worded anew.
 2. **Have the second conversation read with its agents, and the folder `subagents` of the first. Tell the person
    that the first is gone, that Claude Code deletes a conversation after the days of `cleanupPeriodDays`, 30
    where nobody set it, and one of its desktop app only where `desktopSessionCleanupPeriodDays` is set.** ("A

@@ -24,9 +24,9 @@ Take the works whose `workspace` is this folder or the project's folder above it
 `sessions`, and each session its `conversations` with their ids.
 
 - **A name was typed:** that session. Where none has it, name those there are and stop.
-- **Nothing was typed:** the session that worked last, one that still runs among them. Each line in a
-  work's `log/` names its `session` and the time `at`: the newest line of all these works decides. Where
-  no work belongs to this folder, say so and stop.
+- **Nothing was typed:** the session that worked last, also where it still runs or is the one you are in.
+  Each line in a work's `log/` names its `session` and the time `at`: the newest line of all these works
+  decides. Where no work belongs to this folder, say so and stop.
 
 Claude Code keeps each conversation as `<id>.jsonl` in a folder below `projects/` in its configuration
 folder, which is `~/.claude` or what the variable `CLAUDE_CONFIG_DIR` names. Its agents' stand beside it,
