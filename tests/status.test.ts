@@ -168,7 +168,7 @@ test('status names one of each in its order, and leaves every file as it was', a
     [
       statusTexts.workHeading,
       '- "cart" (build): session "cart-1", level of checking: quick, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
-      "- Conversation that works here: 'Cart 2'. To go on in this one, type /orchestra:start.",
+      "- Conversation that works here: the conversation 'Cart 2'. To go on in this one, type /orchestra:start.",
       statusTexts.holdsPass,
       '',
       statusTexts.waitsHeading,

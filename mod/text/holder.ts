@@ -2,7 +2,8 @@
 import type { Unreadable } from '../core/types.ts'
 import { howToMend } from './work.ts'
 
-export const inConversation = (title: string | null): string => (title === null ? 'another conversation' : `'${title}'`)
+export const inConversation = (title: string | null): string =>
+  title === null ? 'another conversation' : `the conversation '${title}'`
 
 export const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
 
