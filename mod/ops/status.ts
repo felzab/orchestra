@@ -94,7 +94,7 @@ async function describeHere(
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
     ...(isStopped ? [statusTexts.stopStands] : []),
-    ...(week?.isHeld === true ? [statusTexts.weekHolds(week.share, week.stop)] : []),
+    ...(week?.isHeld === true ? [statusTexts.weekHolds(week.share, week.stop, week.resetsAt)] : []),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
