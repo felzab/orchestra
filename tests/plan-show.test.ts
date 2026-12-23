@@ -243,5 +243,9 @@ test('a sign of waste stands beside the plan once, for the conversation that hol
     const [first, second] = [await show(), await show()]
     expect([holder, first]).toEqual([holder, { ...second, text: [second.text, ...sentences].join('\n\n') }])
     expect([second.exitCode, second.text.endsWith(planShowTexts.noGaps)]).toEqual([0, true])
+    // What was noted or read is then not known, so that file is named and nothing else is said.
+    files.set(`${shop}/agents/S1-BUILD.json`, '{')
+    const shut = (await show()).text.slice(second.text.length)
+    expect([holder, shut.includes(`${shop}/agents/S1-BUILD.json`)]).toEqual([holder, holder === me])
   }
 })
