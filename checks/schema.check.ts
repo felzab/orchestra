@@ -9,6 +9,7 @@ import { cacheFiles, dataFiles } from '../mod/core/files.ts'
 import { allowedBy, findMisfit } from '../mod/core/json-schema.ts'
 import { fileSchemas, logKinds } from '../mod/core/records.ts'
 import type { JsonValue, Schema } from '../mod/core/types.ts'
+import { groupHeadings } from '../mod/text/config-setup.ts'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const statePage = read('docs/state.md')
@@ -107,6 +108,19 @@ test('each example in docs/state.md and docs/configuration.md is one the mod can
   const expected = ['held/<workspace>.json', 'my-settings.json', '<work>/work.json', '<work>/ledger/<k>.jsonl']
   assert.deepEqual([...shown], expected)
   for (const [name = '', example = ''] of found) assert.equal(misfits(name, example), null, name)
+})
+
+test('docs/configuration.md shows the settings under the headings of the set-up, each with the same entries', () => {
+  const settings = under(read('docs/configuration.md'), '## The settings')
+  const headings = [...settings.matchAll(/^### (.+)$/gm)].map(([, heading = '']) => heading)
+  const onPage = headings.map((heading) => [heading, namesIn(under(settings, `### ${heading}`))])
+  const inSetUp = Object.entries(groupHeadings).map(([group, heading]) => [
+    heading,
+    Object.entries(configSchema.properties)
+      .filter(([, entry]) => entry['x-group'] === group)
+      .map(([name]) => name),
+  ])
+  assert.deepEqual(onPage, inSetUp)
 })
 
 test('docs/configuration.md gives each setting with its values, its default and whose it is', () => {

@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
 import { logFolder, planFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, isOfKind, type Helper } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type LogLine } from '../core/records.ts'
 import type {
   AgentTree,
   Call,
@@ -16,28 +16,32 @@ import type {
   Phase,
   Refusal,
   Scope,
-  Written,
 } from '../core/types.ts'
 import { clearLanded } from '../io/after-landing.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
+import { changedPaths } from '../io/changed-count.ts'
 import { endClaims } from '../io/claims.ts'
 import { beganAt, findEarlierWork } from '../io/earlier-work.ts'
 import { ask, commitAt } from '../io/git.ts'
 import { type BranchTip, findOpenLanding } from '../io/land-again.ts'
 import { runSteps } from '../io/land-steps.ts'
 import { barOf, branchAt, type Unbarred } from '../io/landing-bars.ts'
+import { closeFixed } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
-import { changeJson, reach, readJson, readLines } from '../io/store.ts'
+import { reach, readJson, readLines } from '../io/store.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
 import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { landAgainTexts } from '../text/land-again.ts'
+import { landDirectByHand, landDirectTexts } from '../text/land-direct.ts'
 import { landSteps, landTexts } from '../text/land.ts'
 import { noteByHand } from '../text/work.ts'
+import { landDirect } from './land-direct.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
 import { tellFault } from './sections.ts'
+import { noteLanded } from './undo-parts.ts'
 
 /** What `land` asks of the modules around it, in the order in which it asks. */
 function landingSteps($: EngineInterface) {
@@ -62,18 +66,24 @@ export function land(
 ): Operation {
   return {
     name: 'land',
-    summary: "Lands a writer's work on the session's branch",
+    summary: "Lands a writer's work on the session's branch, or records a change you committed yourself",
     input: {
       type: 'object',
       properties: {
         agent: { type: 'string', minLength: 1, description: 'The writer whose work lands, by its name.' },
+        item: { type: 'string', minLength: 1, description: landDirectTexts.item },
+        commit: { type: 'string', pattern: '^[0-9a-f]{4,64}$', description: landDirectTexts.commit },
       },
-      required: ['agent'],
       additionalProperties: false,
+    },
+    findMisfit: ({ agent, item, commit }) => {
+      const isDirect = item !== undefined && commit !== undefined
+      const isWriters = item === undefined && commit === undefined
+      return (agent === undefined ? isDirect : isWriters) ? null : landDirectTexts.oneForm
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => runLand($, call, checks, steps),
+    handler: (call) => (call.input.agent === undefined ? landDirect($, call) : runLand($, call, checks, steps)),
     byHand: [
       "Read the writer's tree and branch in its file in agents/, and the session's branch in work.json. Land only where the writer has ended, its tree holds no change of its own that is not committed, and the session's checkout stands on the session's branch. Where git log --oneline <the session's branch>..<the writer's branch> names commits of another session, land nothing and ask the person whether that session's work belongs in here. If it does, go on. If it does not, have a new writer take over this writer's own commits alone, by git cherry-pick.",
       "Run git merge-base --is-ancestor <the writer's branch> <the session's branch>. Where it ends with 0, merge nothing. Run git log --merges --first-parent --format='%H %P' <the session's branch> then, and look for the line that ends with the commit git rev-parse <the writer's branch> prints. The first commit of that line is the landing, which stands already: go on with the step that writes it into plan.json. Where no line ends so, the writer has committed nothing, or its work came in with another landing, and there is nothing to write down.",
@@ -83,6 +93,7 @@ export function land(
       "In the writer's tree run git switch --detach <the session's branch>, then git merge --no-ff --no-edit <the writer's branch>, note the commit git rev-parse HEAD names, and run git switch <the writer's branch>.",
       "In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no other merge: one that fails there can throw away the person's changes. Where it ends with another exit code than 0, nothing has landed: tell the person what Git said, and where the branch has moved on, begin again at the second step.",
       'Write that commit into landed of the item in plan.json, and name it in the line below.',
+      landDirectByHand,
       noteByHand,
     ],
   }
@@ -432,10 +443,17 @@ async function settle(
   const unlogged = endUnwritten(logged)
   // Another agent's landing of the same item that came later is the one the item names.
   const isOver = known !== -1 && landings.slice(known + 1).some((line) => line.item === item?.id)
-  const unplanned =
+  // A message behind the landing's own line began a round that this landing holds nothing of.
+  const at = lines.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
+  const begun = begunAt(at === -1 ? lines : lines.slice(0, at), agent)
+  const unwritten =
     item === null || isOver
-      ? null
-      : endUnwritten(await step(landSteps.record, () => noteLanded($, scope, planFile(folder), item.id, commit)))
+      ? []
+      : await step(landSteps.record, async () => [
+          await noteLanded($, scope, planFile(folder), item.id, () => commit),
+          begun === null ? null : await closeFixed($, scope, item.id, commit, begun),
+        ])
+  const unplanned = unwritten.flatMap((written) => endUnwritten(written)?.text ?? [])
   await step(landSteps.record, () => steps.endClaims(scope, { work, name, why: 'landed' }))
   // Without its line the landing is found by the branch alone, so the branch stands until a later call has written it.
   const cleared = unlogged === null ? await step(landSteps.clear, () => steps.clearLanded(landing)) : []
@@ -451,22 +469,16 @@ async function settle(
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
     ...said,
     ...cleared,
-    ...new Set([unlogged?.text ?? null, unplanned?.text ?? null]),
+    ...new Set([unlogged?.text ?? null, ...unplanned]),
   ])
-  return unlogged === null && unplanned === null ? told : failed(told.text)
+  return unlogged === null && unplanned.length === 0 ? told : failed(told.text)
 }
 
-/** Gives the plan's item the commit, in the plan as it stands at each try. */
-function noteLanded($: EngineInterface, scope: Scope, path: string, id: string, commit: string): Promise<Written> {
-  return changeJson($, scope, path, asPlan, (old) => {
-    const items = old?.items ?? []
-    if (!items.some((item) => item.id === id && item.landed !== commit)) return null
-    return { items: items.map((item) => (item.id === id ? { ...item, landed: commit } : item)) }
-  })
-}
-
-/** Each path that differs between two commits, both of a moved file, by its name as it is. */
-async function changedPaths($: EngineInterface, folder: string, from: string, to: string): Promise<readonly string[]> {
-  const listed = await ask($, folder, ['diff', '--name-only', '--no-renames', '-z', from, to], 'throws')
-  return listed.split('\0').filter((path) => path !== '')
+/**
+ * When the agent's last round began: a message that started it again has a line in the log, and its record says when it was
+ * sent out. Where the line is missing the earlier time counts, by which a finding stays open rather than closes unmended.
+ */
+function begunAt(lines: readonly LogLine[], { name, rounds, dispatchedAt }: Helper): string | null {
+  const again = lines.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === rounds)
+  return again?.at ?? dispatchedAt ?? null
 }

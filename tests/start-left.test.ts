@@ -152,7 +152,7 @@ test('the recipe of each operation that enters a ruling, a ledger entry or a not
   // They enter no ruling, no entry of the ledger and no note.
   const others = ['override', 'unchecked']
   // Each leaves this list as it is built.
-  const unbuilt = ['amend', 'answers', 'prove', 'rule']
+  const unbuilt = ['answers']
   const without = makeRegistry(makeCaller().$)
     .operations.filter(({ name, changes }) => changes === 'the work' && ![...others, ...unbuilt].includes(name))
     .filter(({ byHand }) => byHand.at(-1) !== noteByHand)

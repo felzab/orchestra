@@ -163,7 +163,7 @@ const entries = {
     items: steps,
     default: [],
     description:
-      "The commands run in an agent's own checkout before its work is merged, each where that work changed one of its paths.",
+      "The commands run on what is about to land, each where that work changed one of its paths: in an agent's own checkout before its work is merged, and in the person's own folder for a small change the coordinator makes itself.",
     'x-owner': 'project',
     'x-group': 'project',
   },

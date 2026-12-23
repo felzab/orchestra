@@ -326,7 +326,7 @@ const unknownIn = (ids: readonly string[], field: string, standing: ReadonlySet<
  * Each requirement with one it needs that belongs to a later session. One whose session has ended needs nothing any more,
  * and neither one that was given up nor one that is not built does.
  */
-function laterNeeds(requirements: readonly PlannedRequirement[], work: Work): readonly (readonly [string, string])[] {
+export function laterNeeds(requirements: readonly PlannedRequirement[], work: Work): readonly (readonly [string, string])[] {
   const ended = new Set(work.sessions.filter(({ end }) => end !== null).map(({ name }) => name))
   const live = requirements.filter(({ dropped, notBuilt }) => dropped === undefined && notBuilt === undefined)
   const placeOf = new Map(live.map(({ id, session }) => [id, session === undefined ? 0 : numberIn(session)]))

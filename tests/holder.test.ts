@@ -404,9 +404,12 @@ test('a conversation that takes the folder is named with three keys, joins the s
 })
 
 test('a conversation that is named already writes nothing anew, and its title stays', async () => {
-  const { $, steps } = beside()
+  const { $, steps, state } = beside()
+  await noteStart($, 'setup')
   expect(await takeFolder($, callIn($, as('old')), 'shop')).toEqual({ kind: 'written' })
   expect(steps).toEqual([])
+  // A typed set-up is about no folder, so it still counts.
+  expect(state.get('typedStart')).toEqual({ page: 'setup', turnId: null })
 })
 
 test('a conversation whose place was taken in the same moment is not told that it has the folder', async () => {
