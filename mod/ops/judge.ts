@@ -33,7 +33,7 @@ import { isElsewhere } from '../core/ready.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
-import { enter, type NewEntry, readOpen } from '../io/ledger.ts'
+import { enter, givenItems, type NewEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
@@ -159,10 +159,16 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const given = 'unstructured' in report ? null : { ...report, requirements: report.requirements.filter(isOwed) }
   const own = given === null ? [] : entriesOf(given, helper, planned)
   const placed = findPlaces([...own, ...lateEntries(earlier, helper, own)], ledger.items, helper)
-  const open = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
-  const change = placed.flatMap(({ changed }) => (changed === null ? [] : [changed]))
+  const named = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
   // A claim that is sent back closes nothing.
   const reread = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
+  // What the report names as a finding too is opened by that.
+  const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
+  const open = [...named, ...again.map(({ entry }) => entry)]
+  const change = [
+    ...placed.flatMap(({ changed }) => (changed === null ? [] : [changed])),
+    ...(reread?.freed ?? []).map((id) => ({ id, fields: { item: null } })),
+  ]
   const met = given === null || verdict === 'sent-back' ? [] : closesOf(given, ledger.items, page)
   const close = [...(reread?.close ?? []), ...met.filter(({ id }) => reread?.close.some((one) => one.id === id) !== true)]
   const entered = (await step(judgeSteps.enter, () => enter($, call, { open, change, close }, work))) ?? stopped
@@ -178,8 +184,8 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   if (unlogged !== null) return unlogged
 
   const ids = entered.kind === 'entered' ? [...entered.ids] : []
-  const named = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
-  const late = named.slice(own.length).filter(({ isSettled }) => !isSettled)
+  const told = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
+  const late = told.slice(own.length).filter(({ isSettled }) => !isSettled)
   // What a later round that filed no report left may be half done.
   const isReady =
     verdict === 'accepted' &&
@@ -189,13 +195,15 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     (await hasLanding($, call, work, helper))
   const head = texts.judged(name, round, verdict === 'accepted')
   const tail = [
-    ...(reread === null ? [] : texts.reread(reread)),
+    ...(reread === null
+      ? []
+      : texts.reread({ ...reread, again: again.map(({ of }, index) => ({ of, id: ids[index] ?? '' })) })),
     ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
     ...(given === null || given.notVerified.length === 0 ? [] : [texts.untried(given.notVerified.length, page)]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
     ...(isReady ? [texts.landing(name, helper.item ?? null)] : []),
   ]
-  if (given !== null) return ran([tell(given, named, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
+  if (given !== null) return ran([tell(given, told, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
 
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const order = await step(judgeSteps.readReport, () => readText($, briefFile(folder, name)))
@@ -248,13 +256,14 @@ function entriesOf(
       requirement: id,
       from: `${at} ${id}`,
     })),
-    ...report.findings.map(({ title, place, class: weight, harm, likelihood, proof }, index) => ({
+    ...report.findings.map(({ title, place, class: weight, harm, likelihood, proof, unproven = false }, index) => ({
       ...common,
       text: texts.finding(title, reportTexts.where(place)),
       class: weight,
       harm,
       likelihood,
-      ...(proof === null ? {} : { proof }),
+      // An entry without one is unproven. What the agent wrote beside that mark stands on its page.
+      ...(proof === null || unproven || proof.trim() === '' ? {} : { proof }),
       from: `${at} F${String(index + 1)}`,
     })),
     ...report.besides.map((text, index) => ({ ...common, text, from: `${at} B${String(index + 1)}` })),
@@ -351,21 +360,43 @@ function closesOf({ name, requirements }: GivenReport, lines: readonly LedgerLin
 
 /**
  * What these reports, the newest first, say of the findings whose fix was read; of an entry named twice the newest counts.
- * One called closed closes with the commit that was read as its evidence, and `gone` holds each that stands open no more.
+ * One called closed closes with the commit that was read as its evidence. One called open whose item has landed is closed as
+ * fixed by then, and opens again under a new id, once for each. One that stands open loses the item it had by then, since
+ * the item's next landing would close it as fixed. `gone` holds those called closed that stand open no more, and `settled`
+ * those called open that ended in another way or have been taken up since.
  */
 function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page: string) {
   const open = openEntries(lines).map(({ id }) => id)
-  const said = new Map<string, { readonly isClosed: boolean; readonly evidence: string }>()
+  const given = givenItems(lines)
+  const closed = new Map(lines.flatMap((line) => (line.event === 'close' ? [[line.id, line.how]] : [])))
+  // Each entry as it was when it ended.
+  const all = openEntries(lines.filter(({ event }) => event !== 'close'))
+  const said = new Map<string, { readonly isClosed: boolean; readonly evidence: string; readonly at: string }>()
   for (const report of reports) {
     for (const { entry, state } of 'unstructured' in report ? [] : (report.reread ?? [])) {
-      if (!said.has(entry)) said.set(entry, { isClosed: state === 'closed', evidence: report.commit ?? page })
+      if (!said.has(entry)) said.set(entry, { isClosed: state === 'closed', evidence: report.commit ?? page, at: report.at })
     }
   }
   const standing = [...said].filter(([id]) => open.includes(id))
+  const left = standing.filter(([, { isClosed }]) => !isClosed)
+  const ended = [...said].filter(([id]) => !open.includes(id))
+  const calledOpen = ended.filter(([, { isClosed }]) => !isClosed).map(([id]) => id)
+  const again = calledOpen.flatMap((of) => {
+    const entry = all.find(({ id }) => id === of)
+    if (entry === undefined || closed.get(of) !== 'fixed') return []
+    const text = `${texts.openAgain(of)}${entry.text}`
+    if (all.some((one) => one.text === text)) return []
+    // Neither the item that did not mend it nor an earlier word of the person's holds on.
+    const kept = Object.entries(entry).filter(([field]) => field !== 'item' && field !== 'ruling')
+    return [{ of, entry: { ...(Object.fromEntries(kept) as unknown as NewEntry), text, holder: 'coordinator' } }]
+  })
   return {
     close: standing.flatMap(([id, { isClosed, evidence }]) => (isClosed ? [{ id, how: 'fixed', evidence }] : [])),
-    left: standing.flatMap(([id, { isClosed }]) => (isClosed ? [] : [id])),
-    gone: [...said.keys()].filter((id) => !open.includes(id)),
+    left: left.map(([id]) => id),
+    freed: left.flatMap(([id, { at }]) => (Date.parse(given.get(id)?.at ?? '') <= Date.parse(at) ? [id] : [])),
+    again,
+    gone: ended.filter(([, { isClosed }]) => isClosed).map(([id]) => id),
+    settled: calledOpen.filter((id) => !again.some(({ of }) => of === id)),
   }
 }
 

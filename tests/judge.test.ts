@@ -385,7 +385,7 @@ test('each finding a reading leaves holds its stage, and its reading of the fix 
   report({ commit: 'b2c3d4e', reread: [said('L-2', 'closed'), said('L-3', 'open'), said('L-9', 'closed')] }, 4)
   const { text } = await judge()
   expect(text.split('\n').slice(1, 4)).toEqual(
-    judgeTexts.reread({ close: [{ id: 'L-2' }, { id: 'L-1' }], left: ['L-3'], gone: ['L-9'] }),
+    judgeTexts.reread({ close: [{ id: 'L-2' }, { id: 'L-1' }], left: ['L-3'], again: [], gone: ['L-9'], settled: [] }),
   )
   const closes = () => lines().flatMap((line) => (line.event === 'close' ? [[line.id, line.how, line.evidence]] : []))
   expect(closes()).toEqual([
@@ -400,6 +400,40 @@ test('each finding a reading leaves holds its stage, and its reading of the fix 
   report({ findings: [finding('Too loud')] }, 5)
   await judge()
   expect(standing().at(-1)).toEqual(['L-5', undefined])
+})
+
+test('what the reader of a fix calls open is closed by no landing, before its report or after it, and opens once', async () => {
+  const { judge, lines, report, write } = makeShop()
+  const wrote = { ...finding('Too loud'), proof: 'I only read it.', unproven: true }
+  report({ findings: [finding('Rounds twice', 'important'), finding('Slow'), finding('Old'), wrote] })
+  await judge()
+  // What stands beside the mark is no proof.
+  expect(openEntries(lines()).map(({ proof }) => proof)).toEqual(['pnpm test cart', 'pnpm test cart', 'pnpm test cart', undefined])
+  const line = (id: string, event: string, fields: object) => ({ id, at: recorded.createdAt, event, ...fields })
+  const ended = (id: string, how: string) => line(id, 'close', { how, evidence: '4d5e6f7' })
+  write(
+    line('L-1', 'change', { item: 'S1', ruling: 2 }),
+    // The change was the coordinator's own, which `land` records before anybody reads it.
+    ...[ended('L-1', 'fixed'), line('L-2', 'change', { item: 'S1' }), ended('L-3', 'ruled')],
+  )
+  const reread = ['L-1', 'L-2', 'L-3'].map((entry) => ({ entry, state: 'open' as const, evidence: 'It still rounds.' }))
+  report({ commit: '4d5e6f7', reread }, 2)
+  const { text } = await judge()
+  expect(text.split('\n').slice(1, 4)).toEqual(
+    judgeTexts.reread({ close: [], left: ['L-2'], again: [{ of: 'L-1', id: 'L-5' }], gone: [], settled: ['L-3'] }),
+  )
+  const items = () => openEntries(lines()).map(({ id, item, ruling }) => [id, item, ruling])
+  expect(items()).toEqual([['L-2', undefined, undefined], ['L-4', undefined, undefined], ['L-5', undefined, undefined]])
+  expect(openEntries(lines()).at(-1)).toMatchObject({
+    text: `${judgeTexts.openAgain('L-1')}${judgeTexts.finding('Rounds twice', 'src/cart.ts :: total')}`,
+    class: 'important',
+  })
+
+  // Given anew since, it keeps its item, and nothing opens a second time, also once it is mended.
+  write({ ...line('L-2', 'change', { item: 'S1' }), at: '2026-03-02T03:04:05+00:00' }, ended('L-5', 'fixed'))
+  const before = lines()
+  expect((await judge()).text).toContain('L-1, L-3')
+  expect(lines()).toEqual(before)
 })
 
 test('a round that was not judged before the agent went on is taken in with the next, and judged where that has no report', async () => {
