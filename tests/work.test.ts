@@ -343,7 +343,7 @@ test('a copy of the folder of a work that is open here is not taken for a work',
 })
 
 test('whoever takes the folder is told so, though a later step breaks or refuses', async () => {
-  const note = "'shop' was last worked on in 'Booking 2'"
+  const note = "'shop' was last worked on in the conversation 'Booking 2'"
   const beside = stopped(6)
   const calls: [string, JsonObject, number][] = [
     ['open', { ...newShop, work: 'till' }, 1],
@@ -450,7 +450,7 @@ test('a work that another conversation opens meanwhile keeps the folder', async 
   const script = overtaken([])
   const declined = await call(script.folder, 'open', input, 'sdk')
   expect(declined.exitCode).toBe(1)
-  expect(declined.text).toContain("The work in this folder was last worked on in 'Booking 2'.")
+  expect(declined.text).toContain("The work in this folder was last worked on in the conversation 'Booking 2'.")
   expect(readHeld(script.plain)).toMatchObject({ conversation: 'old', work: 'shop' })
   expect(script.plain.steps).toEqual([])
 
@@ -666,7 +666,7 @@ test('the one work that was stopped is gone on with, and the answer says where i
   const { text, exitCode } = await call(folder, 'begin', {})
   expect(exitCode).toBe(0)
   expect(folder.asked).toEqual([])
-  expect(text).toStartWith("'shop' was last worked on in 'Booking 2'")
+  expect(text).toStartWith("'shop' was last worked on in the conversation 'Booking 2'")
   expect(text).toContain(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
   expect(text).toEndWith(looked)
   // Who was there before is said once.
@@ -859,7 +859,7 @@ test('a begin that nobody typed fails beside a session that has not ended, as ev
     const { text, exitCode } = await call(folder, 'begin', input, 'sdk')
     expect(exitCode).toBe(1)
     expect(text).toContain(
-      "The work in this folder was last worked on in 'Booking 2'. Type /orchestra:start there or here to go on.",
+      "The work in this folder was last worked on in the conversation 'Booking 2'. Type /orchestra:start there or here to go on.",
     )
     expect(folder.steps).toEqual([])
   }

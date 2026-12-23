@@ -169,10 +169,10 @@ export interface Plan {
   readonly context?: readonly (number | string)[]
 }
 
-const proofKinds = ['test', 'command', 'driven', 'evaluation', 'reading', 'look'] as const
-type ProofKind = (typeof proofKinds)[number]
+export const proofKinds = ['test', 'command', 'driven', 'evaluation', 'reading', 'look'] as const
+export type ProofKind = (typeof proofKinds)[number]
 
-interface PlannedRequirement {
+export interface PlannedRequirement {
   /** `REQ-<n>`. */
   readonly id: string
   readonly statement: string
