@@ -1,5 +1,6 @@
 // When a session will be done, which agents it still takes and what they take of the week, from measured figures alone.
-import type { Job } from './jobs.ts'
+import { type Job, jobs } from './jobs.ts'
+import { lineOf } from './order.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReaderPlan, type ReadersAsked } from './readers.ts'
 import { hasNothingLeft } from './ready.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
@@ -104,14 +105,38 @@ function placesOfBuilding({ kind, session, helpers }: Stand, plan: Plan, own: re
     return orders.map(({ job }) => placeOf(item, job, agents, isOneJob && oneOfTwo.includes(job) ? oneOfTwo : [job]))
   }
 
+  // Orders about no single item go on the item of their stage, and before `review` wrote any there is none.
+  const singles = new Set((plan.items ?? []).filter((one) => !isStage(one) || one.stage === 'slice').map(({ id }) => id))
+  const line = helpers.map(({ name, succeeds = null }) => ({ name, succeeds }))
+  /** The item of the newest such stage, with a place for each order it holds, whoever took that agent's work up. */
+  const standingAt = (stage: Stage, isOn: (item: string) => boolean): { item: string; places: readonly Place[] } | null => {
+    const standing = session.stages?.findLast((one) => one.stage === stage && isOn(one.item))
+    if (standing === undefined) return null
+    const { item, readers } = standing
+    const places = readers.flatMap((name): readonly Place[] => {
+      const job = jobs.find((one) => name.replace(/-\d+$/, '') === `${item}-${one.toUpperCase()}`)
+      if (job === undefined) return []
+      const agent = doerOf(helpers.filter((one) => lineOf(line, one.name).includes(name)))
+      if (agent !== null) taken.add(agent)
+      return [{ item, job, agent }]
+    })
+    return { item, places }
+  }
+  /** What the orders of a stage say once it has any, and before that whom its level calls for. */
+  const readersAt = (stage: Stage, id: string, agents: readonly Helper[], orders: readonly ReaderPlan[]): readonly Place[] => {
+    const places = orders.length === 0 ? [] : (standingAt(stage, (one) => one === id)?.places ?? [])
+    return places.length > 0 ? places : placesFor(id, agents, orders)
+  }
+
   const rows = own.map((item): Row => {
     const { id, paths, landed } = item
     const agents = helpers.filter((one) => one.item === id)
     const alone = { ...asked, item, isInCommit: isCommitted(item), isOnePart: isOneOfOnePart(plan, item, kind) }
-    const readers = placesFor(id, agents, [
-      ...planReaders({ ...alone, stage: 'slice' }),
-      ...(isUsedAlone({ ...alone, stage: 'exercise' }) ? planReaders({ ...alone, stage: 'exercise' }) : []),
-    ])
+    const isUsed = isUsedAlone({ ...alone, stage: 'exercise' })
+    const readers = [
+      ...readersAt('slice', id, agents, planReaders({ ...alone, stage: 'slice' })),
+      ...readersAt('exercise', id, agents, isUsed ? planReaders({ ...alone, stage: 'exercise' }) : []),
+    ]
     // A writer's work that was read before it landed counts as it stands, also once the level is raised. The coordinator's
     // own change is recorded first and read then.
     const isWritten = agents.some(({ job }) => job === 'build' || job === 'fix')
@@ -125,12 +150,11 @@ function placesOfBuilding({ kind, session, helpers }: Stand, plan: Plan, own: re
     }
   })
 
-  // Orders about no single item go on the item of their stage, and before `review` wrote any there is none.
-  const singles = new Set((plan.items ?? []).filter((one) => !isStage(one) || one.stage === 'slice').map(({ id }) => id))
   const ofWhole = helpers.filter((one) => one.session === session.name && !singles.has(one.item ?? ''))
   const placesAt = (stage: Stage): readonly Place[] => {
-    const at = session.stages?.findLast((one) => one.stage === stage && !singles.has(one.item))?.item ?? null
-    return placesFor(at, ofWhole, planReaders({ ...asked, stage }))
+    const standing = standingAt(stage, (one) => !singles.has(one))
+    if (standing !== null && standing.places.length > 0) return standing.places
+    return placesFor(standing?.item ?? null, ofWhole, planReaders({ ...asked, stage }))
   }
   return { rows, whole: [...placesAt('whole'), ...placesAt('exercise')] }
 }
