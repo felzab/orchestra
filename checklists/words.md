@@ -33,15 +33,17 @@ A page a model loads:
     named there? A model reads the second level only in part. (W14)
 15. Does it say anything that is true only for a time? (W1)
 16. Is every path written with forward slashes? (W3)
+17. In which situation it is used in, such as another kind of work, a folder without Git or a step that
+    failed, does it leave the model without a next step, or give one that cannot be done? (W14)
 
 What is published, the commit messages among it:
 
-17. Does anything here name a private person, machine or project, such as a real person's name, address or
+18. Does anything here name a private person, machine or project, such as a real person's name, address or
     identifier in a fixture, an example or a log, a path of one computer or an internal host? (FL3)
-18. Are another person's words quoted without their leave? (FL3)
-19. Does a commit message name a private record's rulings, reviewers or row ids? The name in a subject
+19. Are another person's words quoted without their leave? (FL3)
+20. Does a commit message name a private record's rulings, reviewers or row ids? The name in a subject
     `Merge <name> into <branch>` is none. (FL3)
-20. Does any line hold a password? The program's look for keys before a push does not know one. (FL3)
+21. Does any line hold a password? The program's look for keys before a push does not know one. (FL3)
 
 Not its business: whether the thing described is right (`logic`) or needed (`essential`), a secret in
 code or in a running program's output (`security`).
