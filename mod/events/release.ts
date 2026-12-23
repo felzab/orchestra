@@ -3,7 +3,7 @@ import type { EngineInterface, VcsReleaseInput, VcsReleaseResult } from 'claude-
 import { workFolder } from '../core/paths.ts'
 import { asHelper, type Started } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
-import { findStarted, isUnderWay, recordFile } from '../io/agents.ts'
+import { findStarted, recordFile } from '../io/agents.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
 import { releaseTexts } from '../text/release.ts'
