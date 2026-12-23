@@ -41,6 +41,19 @@ function describeUnmerged({ session, branch, base, state }: Unmerged): string {
 function answersOn({ branch, base, state }: Unmerged): string {
   const build = `On "build" call open with "base" at ${quoted(branch)}.`
   const unanswered = 'Where the question is closed without an answer, open nothing and set nothing for later'
+  if (state === 'noRemote') {
+    // A merge that is no fast-forward overwrites an ignored file even with that option. The first switch, where it goes
+    // through, shows that none lies where a file of the branch goes. It takes the commit alone, since Git refuses a branch
+    // that another worktree has checked out.
+    return (
+      'Give two answers: to have you merge it now, or to build on the branch that is not merged. On the first run these in ' +
+      `your own shell, one after the other, and stop where one refuses: git switch --no-overwrite-ignore --detach ` +
+      `${branch}, then git switch --no-overwrite-ignore ${base}, then git merge ${branch}. Then call begin again. Where the ` +
+      'second refuses, git switch - takes the folder back to its branch. Where one refuses, or the merge stops at a ' +
+      'conflict, which git merge --abort takes back, open nothing and tell the person what Git said. ' +
+      `${build} ${unanswered}, and merge nothing.`
+    )
+  }
   if (state === 'ahead') {
     return (
       `Give two answers: to begin at ${base}, which holds the merged work, or to build on ${branch}. On the first call ` +
@@ -51,7 +64,6 @@ function answersOn({ branch, base, state }: Unmerged): string {
     open: 'to wait for the merge',
     closed: 'to wait until the pull request is opened again and merged',
     unknown: 'to wait for the merge',
-    noRemote: `to merge it first, by git switch ${base} and then git merge ${branch}`,
   }[state]
   return (
     `Give two answers: ${wait}, or to build on the branch that is not merged. On the first open nothing, set nothing for ` +
@@ -60,7 +72,8 @@ function answersOn({ branch, base, state }: Unmerged): string {
 }
 
 const onNo = ({ name }: Level): string =>
-  `On a no call open with "base" at ${quoted(name)}, which leaves that branch as it is.`
+  `On a no call open with "base" at ${quoted(name)}, which leaves that branch as it is. Where the request held the yes ` +
+  'to the work already, leave the question out, make that call, and say in one sentence that the branch was left as it is.'
 
 export const startBaseTexts = {
   /** For new work. */
