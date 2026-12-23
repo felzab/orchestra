@@ -298,6 +298,9 @@ test('a work is one of one part whatever stages, repairs and things handed over 
   })
   const later = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] } as const
   const carriedTo = (holder: string) => row(2, { carried: { holder, ruling: 1 } })
+  /** What `review` cut the part S2 as, and the item of its repair, on the same file. */
+  const cutFrom2 = (number: number) => item(number, { stage: 'slice', paths: ['src/2.ts'] })
+  const onSame = item(1, { paths: ['src/2.ts'] })
   const cases: readonly (readonly [string, readonly PlannedItem[], readonly PlannedRequirement[], boolean, Work['kind']?])[] = [
     ['alone', [item(1)], [], true],
     ['beside a stage and one given up', [item(1), item(2, { stage: 'whole' }), item(3, { dropped: 'No.' })], [], true],
@@ -306,9 +309,10 @@ test('a work is one of one part whatever stages, repairs and things handed over 
     ['beside a repair the person asked for', [item(1), item(2)], [row(2, { source: 'sentence 1, derived: L-7' })], false],
     ['beside one the person does', [item(1), item(2)], [carriedTo('person')], true],
     ['beside one for a later session', [item(1), item(2)], [carriedTo('shop-2')], false],
-    ['the one part cut of a review', [item(1, { stage: 'slice' }), item(2)], [], true, 'review'],
-    ['one of two', [item(1, { stage: 'slice' }), item(2), item(3)], [], false, 'review'],
-    ['the repair of what a review found', [item(1), item(2, { stage: 'slice' })], [], true],
+    ['the one part cut of a review', [item(2), cutFrom2(1)], [], true, 'review'],
+    ['the one part cut of a review, planned without a path', [item(2, { paths: [] }), cutFrom2(1)], [], true, 'review'],
+    ['one of two', [item(3), item(2), cutFrom2(1)], [], false, 'review'],
+    ['the repair of what a review found', [item(2), cutFrom2(3), onSame], [], true],
   ]
   for (const [name, items, rows, isOne, kind = 'build'] of cases) {
     const plan: Plan = { format: 1, sessions: [later], items, requirements: [row(1), ...rows] }

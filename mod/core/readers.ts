@@ -2,6 +2,7 @@
 //
 // One function says it for the operation that writes the orders, for the landing and the end that wait for the reports, and
 // for the forecast, so that none of them counts another reader than the rest do.
+import { isDeclared } from './declared.ts'
 import type { Job } from './jobs.ts'
 import { isReaderText } from './pages.ts'
 import { hasNothingLeft } from './ready.ts'
@@ -12,16 +13,24 @@ import { readSource } from './sources.ts'
 export const isStage = ({ stage }: Pick<PlannedItem, 'stage'>): boolean => stage !== undefined
 
 /**
- * The items that are the parts of the work: those that are no stage. In a review each part `review` cut for the stage
- * `slice` stands for one of them, so that one nobody cut yet still counts. The repair of what a review found is a work that
- * builds, in whose plan the parts that were read may still stand.
+ * The items that are the parts of the work: those that are no stage and were not cut. An item was cut where one behind it,
+ * which `review` added for the stage `slice`, names each of its paths, and in a review that one stands for it. A work that
+ * repairs what its review found holds both still, and neither is to be built. The repair names the same files and stands
+ * behind them, so it counts. Of the items without a path a review leaves out as many as it cut parts that name no item's.
  */
 export function partsOf({ items = [] }: Pick<Plan, 'items'>, kind: Work['kind']): readonly PlannedItem[] {
   const standing = items.filter(({ dropped }) => dropped === undefined)
-  const planned = standing.filter((one) => !isStage(one))
-  if (kind !== 'review') return planned
   const cut = standing.filter(({ stage }) => stage === 'slice')
-  return [...cut, ...planned.slice(cut.length)]
+  const isCutAs = (one: PlannedItem, part: PlannedItem): boolean =>
+    one.paths.length > 0 &&
+    standing.indexOf(part) > standing.indexOf(one) &&
+    one.paths.every((path) => isDeclared(part, path))
+  const planned = standing.filter((one) => !isStage(one))
+  const left = planned.filter((one) => !cut.some((part) => isCutAs(one, part)))
+  if (kind !== 'review') return left
+  const others = cut.filter((part) => !planned.some((one) => isCutAs(one, part)))
+  const counted = left.filter(({ paths }) => paths.length === 0).slice(0, others.length)
+  return [...cut, ...left.filter((one) => !counted.includes(one))]
 }
 
 /**
