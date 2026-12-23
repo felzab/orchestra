@@ -1,6 +1,7 @@
 // What a plan leaves out: `plan-show` names it before the first agent goes out, and `end` asks for it again.
 import { laterNeeds } from './plan-change.ts'
 import { isFinding } from './questions.ts'
+import { isStage } from './readers.ts'
 import type { LedgerLine, PlannedRequirement, Ruling } from './records.ts'
 import type { TableFacts, TableRow } from './requirement-table.ts'
 import { readSource, standingRulings } from './sources.ts'
@@ -26,7 +27,7 @@ export interface PlanGaps {
   readonly unplaced: readonly string[]
   /** Those that belong to no session. */
   readonly unowned: readonly string[]
-  /** The items that hold no requirement of the plan, each with the ids it names that the plan lacks. */
+  /** The items of work that hold no requirement of the plan, each with the ids it names that the plan lacks. */
   readonly bare: readonly { readonly id: string; readonly unknown: readonly string[] }[]
   /** Each requirement with one it needs that belongs to a later session. */
   readonly early: readonly (readonly [string, string])[]
@@ -46,7 +47,7 @@ function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): 
 export function findGaps(facts: GapFacts): PlanGaps {
   const { plan, work, rows, sentences, ledger, rulings, amendments } = facts
   const { requirements = [], context = [] } = plan
-  const items = (plan.items ?? []).filter(({ dropped }) => dropped === undefined)
+  const items = (plan.items ?? []).filter((item) => item.dropped === undefined && !isStage(item))
   const standing = standingRulings(rulings)
   const stands = (number: number): boolean => standing.some(({ numbers }) => numbers.includes(number))
   /** Whether the person's word that let it be left out counts no more, so that what it cites is asked for again. */

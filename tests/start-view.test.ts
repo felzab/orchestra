@@ -333,14 +333,24 @@ test('a session that stopped with nothing to send out says why', async () => {
   const over = planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', dropped: 'not wanted' }])
   const isOver = startViewTexts.landed([{ id: 'S1', title: 'the S1' }])
   const began = startViewTexts.began(at)
+  const read = { state: 'reported', report: 'reports/S1-READ.1.json', type: 'orchestra:reviewer', job: 'review-code' } as const
+  const review = {
+    [`${shop}/work.json`]: recordOf({ kind: 'review', sessions: [session()] }),
+    ...agentFiles('a1', 'S1-READ', { ...read, item: 'S1', tree: null, branch: null, created: [] }),
+    [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ at, kind: 'judged', session: 'shop-1', conversation: me, agent: 'S1-READ', round: 1, verdict: 'accepted', reason: null })}\n`,
+  }
   const cases: [string | null, readonly string[], Readonly<Record<string, string>>?][] = [
     [null, [began, startViewTexts.noItem]],
     [planOf([], []), [began, startViewTexts.noItem]],
     // As the reader the end sends out.
     [planOf([], []), [began, isHeld, startViewTexts.noItem], waits('reset')],
     [over, [isOver, startViewTexts.allLanded]],
+    [planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', stage: 'whole' }]), [isOver, startViewTexts.allLanded]],
     [over, [isOver, isHeld, startViewTexts.allLanded], waits('reset')],
     [planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }]), [none, startViewTexts.noneReady]],
+    // Of a review the parts are named that nobody has read, and what a stage left behind is no part of a work that builds.
+    [planOf([], [{ id: 'S1', stage: 'slice' }, { id: 'S2', stage: 'slice' }]), [began, startViewTexts.unread([{ id: 'S2', title: 'the S2' }])], review],
+    [planOf([], [{ id: 'S1', stage: 'whole' }]), [began]],
     [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset')],
     [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset', 'message')],
     // No other one has a place either.
