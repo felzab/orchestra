@@ -1,8 +1,8 @@
-import type { AgentInfo, EngineInterface, SessionCompactInput, SessionMessage } from 'claude-code'
+import type { AgentInfo, EngineInterface, SessionCompactInput, SessionCompactResult, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper } from '../mod/core/records.ts'
-import { compactAtSeam } from '../mod/events/seam.ts'
+import { answerCompact, compactAtSeam } from '../mod/events/seam.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
@@ -151,6 +151,28 @@ test('after an attempt that left the context as large none follows until it has 
     await noteTurnEnd($, ended, run)
     expect(await pass()).toBe(1)
     expect(await endAt(301_000)).toBe(2)
+  }
+})
+
+test('after a compaction at a seam the pages are named once, also where Claude Code passes the hook over', async () => {
+  const rows: readonly (readonly [string, number, boolean, number, SessionCompactResult | null])[] = [
+    // What came of it, how many texts, whether the hook is heard, the tokens left, and what the compaction gave.
+    ['heard', 1, true, 3_000, { messages: [] }],
+    ['passed over', 1, false, 3_000, { messages: [] }],
+    ['called off', 0, true, 301_000, { skip: 'not now' }],
+    ['passed over and called off', 0, false, 301_000, { skip: 'not now' }],
+    ['refused', 0, false, 301_000, null],
+  ]
+  for (const [what, texts, isHeard, left, compacted] of rows) {
+    const one = await sessionWith(own)
+    one.said.compact = async () => {
+      one.said.tokens = left
+      if (compacted === null) throw new Error('orchestra: $.command.run: not now')
+      const goOn = () => Promise.resolve(compacted)
+      if (isHeard) await answerCompact(one.$, { trigger: 'manual', messages: [] }, { ...run, goOn })
+      return {}
+    }
+    expect([what, await one.endAt(301_000), one.said.rows]).toEqual([what, 1, texts])
   }
 })
 

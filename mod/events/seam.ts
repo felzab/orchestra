@@ -27,6 +27,8 @@ const pause = 1_000
 
 /** Whether an attempt was made since the context was last below both figures. */
 let hasTried = false
+/** How often the pages were named, by which an attempt sees whether its compaction had them named. */
+let timesTold = 0
 
 /** Sets the timer from which the conversation is compacted, where that is due, and returns. */
 export async function compactAtSeam($: EngineInterface, scope: Scope, live: Live): Promise<void> {
@@ -48,7 +50,10 @@ async function compact($: EngineInterface, scope: Scope, live: Live, turns: numb
   await askPart($, { event: 'turn.complete', signal }, seamTexts.compact, async () => {
     if (!(await isDue($, { ...scope, signal }, live)) || (await $.session.turns()) !== turns) return
     hasTried = true
+    const before = timesTold
     await $.command.run({ command: 'compact' })
+    // Claude Code's built-in guard passes over the hook on `session.compact` on a company's login: docs/platform.md, D2.
+    if (timesTold === before && !(await isFull($, live))) await tellPages($, live.folder)
   })
 }
 
@@ -126,6 +131,7 @@ async function tellPages($: EngineInterface, folder: string): Promise<void> {
   const pages = ['coordinator', 'goals', 'method', 'traps'].map((page) => `${$.plugin.root}/guide/${page}.md`)
   const text = seamTexts.readAgain(pages, rulingsFile(folder), ledgerFolder(folder))
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
+  timesTold += 1
 }
 
 /** Where another conversation has taken the folder since the agent was sent out, nothing is written, and it is no fault. */
