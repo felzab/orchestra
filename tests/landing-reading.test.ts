@@ -151,7 +151,8 @@ test('in a review what an agent repairs lands once whoever found it has read it,
   // An open finding is the result of a review, and holds nothing.
   await made.find('L-1', 'R1', { item: 'S2' })
   const built = await made.build('S2-BUILD', { item: 'S2' })
-  await expectLanding(made, 'not read', 'S2-BUILD', texts.gap({ kind: 'changed', item: 'S2' }, { by: 'S2-BUILD', isReview: true }))
+  const span = { range: `${made.began.slice(0, 12)}..${built.slice(0, 12)}` }
+  await expectLanding(made, 'not read', 'S2-BUILD', texts.gap({ kind: 'changed', item: 'S2', span }, { by: 'S2-BUILD', isReview: true }))
   await made.readAgain('R1', built, ['L-9'])
   await expectLanding(made, 'read', 'S2-BUILD', null)
 })

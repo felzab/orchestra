@@ -2,18 +2,25 @@
 import type { EngineInterface } from 'claude-code'
 import { findUnjudged } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
-import { agentsFolder, briefFile, logFolder, reportFile, reportsFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asReport, type SessionStage } from '../core/records.ts'
+import { agentsFolder, briefFile, logFolder, planFile, reportFile, reportsFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asReport, type SessionStage } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Outcome, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders, recordFile } from '../io/agents.ts'
 import { changeStage, folderOf, nameOf } from '../io/frozen-copy.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
+import { isIn } from '../io/git.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
+import { findRanges, isOfRange, isSameReading, rangeOf, withSpan } from '../io/readings.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { reach, readEntries, readJson, readLines, removeFile } from '../io/store.ts'
+import { unlandedWork } from '../io/unlanded.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { naming } from '../text/covered.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
+import { findOutside } from './end-review.ts'
+import { landedHere, landingsAt } from './landing-reading.ts'
+import { undosIn } from './undo-parts.ts'
 
 export async function endStage($: EngineInterface, call: Call): Promise<Outcome> {
   const { stage: kind, item = null } = call.input as { readonly stage: string; readonly item?: string }
@@ -67,18 +74,82 @@ async function whyOpen(
   const { out, unjudged, unreadable, chains, hasBegun } = await lookAtReaders($, live, stage)
   if (unreadable.length > 0) return { whys: unreadable.map(nameFile), isUnsent: false }
   if (!hasBegun) return { whys: [], isUnsent: true }
-  // A later stage of the kind reads all of it anew, what this one left among it.
-  const isNewest = live.session.stages?.findLast((one) => one.stage === stage.stage)?.number === stage.number
-  const isAsked = isNewest && (live.session.way === 'thorough' || stage.stage === 'final')
-  const unread = isAsked ? await findUnread($, live.folder, stage, chains) : { items: [], unreadable: [] }
+  const unread = await leftUnread($, call, live, stage, chains)
   call.signal.throwIfAborted()
   const whys = [
     ...(out.length === 0 ? [] : [texts.notReported(out)]),
     ...(unjudged.length === 0 ? [] : [texts.notJudged(unjudged)]),
-    ...(unread.items.length === 0 ? [] : [texts.notRead(stage.stage, unread.items)]),
+    ...(unread.items.length === 0 ? [] : [texts.notRead(stage.stage, unread.items, await namesFor($, call, live, stage))]),
     ...unread.unreadable.map(nameFile),
   ]
   return { whys, isUnsent: false }
+}
+
+/** What the call that has the rest of a stage read names beside the stage. */
+async function namesFor($: EngineInterface, call: Call, { folder, session, kind }: Live, stage: SessionStage): Promise<string> {
+  const { base, commit } = stage
+  if (kind !== 'review' || base === null || commit === null) return stage.stage === 'slice' ? naming({ item: stage.item }) : ''
+  const plan = await readJson($, planFile(folder), asPlan)
+  const item = plan.kind === 'found' && stage.stage === 'slice' ? plan.value.items?.find(({ id }) => id === stage.item) : undefined
+  if (plan.kind !== 'found') return naming({ item: null, span: { range: rangeOf({ base, commit }) } })
+  if (item === undefined) {
+    // The range as its parts were read last, since the call finds them by it.
+    const ranges = await findRanges($, call, { plan: plan.value, session })
+    let range = { base, commit }
+    for (const one of ranges.toReversed()) if (await isOfRange($, call.place.workspace, stage, one)) range = one
+    return naming({ item: null, span: { range: rangeOf(range) } })
+  }
+  const gap = { kind: 'unread', item: item.id, stage: 'slice' } as const
+  return naming(await withSpan($, call, { plan: plan.value, session, work: { kind } }, { gap, item, commit }))
+}
+
+/**
+ * What the readers of a stage left that is still to be read by somebody: at `thorough`, where no later stage reads the same
+ * anew. What a reading that was ordered for such a rest leaves in its turn is asked of nobody.
+ */
+export async function leftUnread(
+  $: EngineInterface,
+  call: Call,
+  live: Live,
+  stage: SessionStage,
+  chains: Readers['chains'],
+): ReturnType<typeof findUnread> {
+  const { folder, session, kind } = live
+  const nothing = { items: [], unreadable: [] }
+  if (session.way !== 'thorough' && stage.stage !== 'final') return nothing
+  const all = session.stages ?? []
+  const at = all.findIndex((one) => one.stage === stage.stage && one.number === stage.number)
+  const { items: orders } = await readOrders($, folder)
+  const known = { work: { workspace: call.place.workspace, kind }, orders }
+  for (const later of all.slice(at + 1)) if (await isSameReading($, known, later, stage)) return nothing
+  const unread = await findUnread($, folder, stage, chains)
+  if (unread.items.length === 0) return unread
+  if (kind === 'build' && stage.stage !== 'final' && (await isGone($, call, live, stage))) return nothing
+  if (stage.stage !== 'slice') return unread
+  const before = all.slice(0, at).findLast((one) => one.stage === 'slice' && one.item === stage.item && one.commit === stage.commit)
+  if (before === undefined) return unread
+  const left = await findUnread($, folder, before, before.readers.map((name) => [name]))
+  return left.items.length > 0 ? nothing : unread
+}
+
+/**
+ * Whether nothing is left of what a stage of a session that builds read: it was taken back or discarded since, or changed so
+ * that no branch holds it any more.
+ */
+async function isGone($: EngineInterface, call: Call, { folder, session, work }: Live, stage: SessionStage): Promise<boolean> {
+  const { items: log } = await readLines($, logFolder(folder), asLogLine)
+  const { commit } = stage
+  if (commit === null || session.beganAt === undefined) return false
+  if (stage.stage === 'slice') {
+    if ((await landingsAt($, call, { log, session }, stage)).length > 0) return false
+    for (const { commit: tip } of await unlandedWork($, call, work)) {
+      if (tip !== null && (await isIn($, call.place.workspace, commit, tip, 'no'))) return false
+    }
+    return true
+  }
+  if (undosIn(log).length === 0 || landedHere({ log, session }).length > 0) return false
+  const { outside, passed } = await findOutside($, call, { log, session }, session.beganAt, commit)
+  return outside.length + passed.length === 0
 }
 
 /** Takes back each order of this stage that nobody went out with, but for these names. It gives why it could not, or `null`. */

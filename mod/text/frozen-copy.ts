@@ -31,7 +31,8 @@ export const frozenTexts = {
     `${frozenTexts.closedName(name)} ` +
     (tree === null ? 'There was no copy of the project to remove.' : `The copy of the project at ${tree} is removed.`),
   /** Beside `closed`. */
-  nobodyWent: (name: string): string => `Nobody had gone out for the stage ${name}, so its orders were taken back, and nobody has read it.`,
+  nobodyWent: (name: string): string => `Nobody had gone out for the stage ${name}, so its orders were taken back, and nobody has read it. Where it is to be ` +
+    'read after all, call this stage again without "end".',
   /** The evidence with which a start that was held back closes in the ledger. */
   orderGone: 'Its order was taken back before it could start.',
   staysOpen: (name: string, whys: readonly string[]): string =>
@@ -39,10 +40,10 @@ export const frozenTexts = {
   notReported: (names: readonly string[]): string =>
     `Not reported yet: ${listed(names)}. Wait for each that runs, and send out each that has not begun.`,
   notJudged: (names: readonly string[]): string => `Not judged yet: ${listed(names)}. Call "judge" on each.`,
-  /** What readers left, each with the name of the one that did. */
-  notRead: (stage: string, left: readonly { readonly of: string; readonly what: string }[]): string =>
-    `Left unread and given to nobody: ${left.map(({ of, what }) => `${what} (${of})`).join('; ')}. Call "review" with the ` +
-    `stage "${stage}" once more, which orders one more reader for just that.`,
+  /** What readers left, each with the name of the one that did. `names` is what the call names beside its stage. */
+  notRead: (stage: string, left: readonly { readonly of: string; readonly what: string }[], names: string): string =>
+    `Left unread and given to nobody: ${left.map(({ of, what }) => `${what} (${of})`).join('; ')}. Call \`review\` once more with ` +
+    `the stage \`${stage}\`${names}, which ${stage === 'slice' ? 'has it read anew' : 'orders one more reader for just that'}.`,
   /** The words of the bar at the end of a session, which stand before the person too. */
   sessionStaysOpen: (session: string, names: readonly string[]): string =>
     `The session ${session} was not ended, since a part of its review is still open: ${listed(names)}. Tell Claude to ` +

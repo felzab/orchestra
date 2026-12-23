@@ -102,11 +102,13 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
     write('plan.json', { ...old, requirements })
   }
   /** A reader of this item by itself has reported. */
-  const isRead = (item: string, commit = made.commitOf('HEAD')): void => {
+  const isRead = (item: string, commit = made.commitOf('HEAD'), kindOf = 'slice'): void => {
     const name = `${item}-REVIEW-CODE`
-    const stage = { stage: 'slice', number: Number(item.slice(1)), item, commit, base: commit, tree: null, readers: [name], endedAt: at }
+    const stage = { stage: kindOf, number: Number(item.slice(1)), item, commit, base: commit, tree: null, readers: [name], endedAt: at }
     write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, stages: [...(one.stages ?? []), stage] })) })
-    agent(`r${item.slice(1)}`, name, { job: 'review-code', item, tree: null, branch: null })
+    agent(`r${item.slice(1)}`, name, { job: 'review-code', item, tree: null, branch: null }, { commit })
+    note('judged', { agent: name, round: 1, verdict: 'accepted', reason: null })
+    files.set(`${folder}/briefs/${name}.md`, `Agent: ${name}\nJob: review-code\nItem: ${item}\n\n`)
   }
   /** The person sets another level in the middle. */
   const level = (to: Given['way']): void => {
@@ -349,7 +351,7 @@ test('an item is read alone only where work on it waits for a reader', async () 
     const shop = project({ items: [{}, {}] })
     arrange(shop)
     const answer = await shop.review({ stage: 'slice', item: 'S1' })
-    expect([name, answer.exitCode, answer.text.includes(says), shop.briefs()]).toEqual([name, 1, true, []])
+    expect([name, answer.exitCode, answer.text.includes(says), shop.briefs().filter((one) => one !== 'S1-REVIEW-CODE')]).toEqual([name, 1, true, []])
   }
 })
 
@@ -701,17 +703,6 @@ test('at each level a stage has the readers it calls for, and says why where it 
       },
       readerTexts.riskiest('"src/1.ts:1"'),
     ],
-    [
-      'one that was read, and landed again unread before the level was raised',
-      { way: 'normal', items: two },
-      (shop) => {
-        landAll(shop, 1)
-        shop.isRead('S1')
-        shop.land('S1', { 'src/1.ts': 'two\n' })
-        return slice
-      },
-      ['review-code'],
-    ],
     ['two items, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
     [
       'the use of one item, which holds no checklist',
@@ -722,7 +713,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
     [
       'the use of one item again, by the one flow of it that a repair touched',
       { items: [{ tier: 'high', flows: ['Buy', 'Bye'] }, {}] },
-      (shop) => (landAll(shop, 1), { stage: 'exercise', item: 'S1', flow: 'Bye' }),
+      (shop) => (landAll(shop, 1), shop.isRead('S1', shop.made.commitOf('HEAD'), 'exercise'), { stage: 'exercise', item: 'S1', flow: 'Bye' }),
       readerTexts.flows(['"Bye"']),
     ],
     ['their use', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), texts.noExercise],

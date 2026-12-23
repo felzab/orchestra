@@ -88,6 +88,7 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
     const { job = 'build', item = 'S1' } = facts
     const lines = [briefTexts.agent(name), briefTexts.job(job ?? ''), briefTexts.item(item ?? '', 'It'), ...header]
     files.set(`${shop}/briefs/${name}.md`, `${lines.join('\n')}\n\n`)
+    engine.changedAt.set(`${shop}/briefs/${name}.md`, Date.parse(now()))
     const own = { state: 'reported' as const, dispatchedAt: now(), ...facts }
     for (const [path, text] of Object.entries(agentFiles(id, name, own))) files.set(path, text)
     return id

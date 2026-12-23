@@ -226,6 +226,7 @@ test("a change of the coordinator's own is read up to its last commit, and what 
 /** A review with one part, and an item that repairs what was found in it. */
 const repaired = { items: [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The sum', { paths: ['src/S1.ts'] })] }
 async function reviewAll(made: Reviewed): Promise<void> {
+  made.commit('/shop', 'src/S1.ts', 'one\n')
   await made.read(['R1'], tip(made))
   await made.read(['W1'], tip(made), whole)
 }
@@ -233,6 +234,7 @@ async function reviewAll(made: Reviewed): Promise<void> {
 test('where nothing is built neither the check nor a landing is asked for, and in a review an open finding keeps nothing', async () => {
   const files = settings('pnpm test')
   const readRange = async (made: Reviewed): Promise<void> => {
+    made.commit('/shop', 'src/S1.ts', 'one\n')
     await made.read(['R1'], tip(made), { base: made.began })
     await made.find('L-1', 'R1')
     await made.find('L-2', 'R1')
@@ -265,14 +267,19 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       'a review of two parts that nobody read together',
       { kind: 'review', files, plan: { items: [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The drawer', { stage: 'slice' })] } },
       // The whole was read before the second part was cut.
-      async (made) => { await made.read(['R1'], tip(made)); await made.read(['W1'], tip(made), whole); await made.read(['R2'], tip(made), { item: 'S2' }) },
-      () => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '', isReview: true })),
+      async (made) => {
+        for (const path of ['src/S1.ts', 'src/S2.ts']) made.commit('/shop', path)
+        await made.read(['R1'], tip(made))
+        await made.read(['W1'], tip(made), whole)
+        await made.read(['R2'], tip(made), { item: 'S2' })
+      },
+      (made) => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole', span: { range: `${made.began.slice(0, 12)}..${tip(made).slice(0, 12)}` } }, { by: '' })),
     ],
     [
       'a review whose finding the coordinator repaired on an item of its own',
       { kind: 'review', plan: repaired },
       async (made) => { await reviewAll(made); await made.change('src/S1.ts', 'S2') },
-      (made) => stays(texts.gap({ kind: 'changed', item: 'S2' }, { by: tip(made), isReview: true })),
+      (made) => stays(texts.gap({ kind: 'changed', item: 'S2', span: { range: `${made.began.slice(0, 12)}..${tip(made).slice(0, 12)}` } }, { by: tip(made) })),
     ],
     [
       'the same, once the reader of that part has read the repair',
@@ -288,7 +295,7 @@ test('where nothing is built neither the check nor a landing is asked for, and i
     ],
     [
       'a review whose part was read, with two important findings',
-      { kind: 'review', files, plan: { items: [planned('S1', 'The till')] } },
+      { kind: 'review', files, plan: { items: [planned('S1', 'The till', { stage: 'slice' })] } },
       readRange,
       () => null,
     ],

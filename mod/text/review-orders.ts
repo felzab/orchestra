@@ -36,7 +36,8 @@ export const readerTexts = {
   authors: (path: string): string => `What its authors say of it, commit by commit: \`${path}\``,
   /** For whoever tries the work out. */
   unopened:
-    'The files under "What you read" were changed. Open none of them before you have used the result: a newcomer has no source.',
+    'Open no source code of the change before you have used the result: a newcomer has none. What ships, such as a readme, is ' +
+    'yours to read.',
   change: (path: string): string => `What was changed, as one file: \`${path}\``,
   pages: (paths: readonly string[]): string =>
     `Hold the change against ${inBackticks(paths)} as a checklist too: a departure from it is a finding.`,
@@ -54,6 +55,8 @@ export const readerTexts = {
       ...(paths.length === 0 ? [] : [`files: ${inBackticks(paths)}`]),
     ].join(' · '),
   files: (paths: readonly string[]): string => `Files that are yours too, though a commit outside every item changed them: ${inBackticks(paths)}`,
+  /** The same in a review, whose commits are all of one kind. */
+  beside: (paths: readonly string[]): string => `Files that are yours too, since nobody has read what changed in them: ${inBackticks(paths)}`,
   /** The checklists for what no reader of an item saw. */
   forFiles: (checklists: readonly string[]): string =>
     `Work ${inBackticks(checklists)} on these files alone, since the readers of the items held the rest against it.`,
@@ -106,7 +109,7 @@ export const readerTexts = {
       `The result was taken from what the accepted reports and the plan name. Copied for you: ${listed(results)}.`,
       ...(left.length === 0
         ? []
-        : [`Named there and not copied, since nobody changed them here or they may be private: ${listed(left)}.`]),
+        : [`Named there and not copied, since Git held them before this session began or they may be private: ${listed(left)}.`]),
       ...(lost.length === 0 ? [] : [`Named there, but no file bears the name: ${listed(lost)}.`]),
     ].join('\n'),
 }
@@ -130,8 +133,11 @@ export const reviewAnswers = {
     'and nobody has to read it once more.',
   oneUnread: (id: string, isReview: boolean): string =>
     isReview
-      ? `The change was given out as the one part ${id}, and no reader of it has reported yet. No order was written.`
-      : `The work has the one item ${id}, and nobody has read it yet. No order was written. Call the stage "slice" with "item" as "${id}".`,
+      ? `The change was given out as the one part ${id}, and no reader of it has reported yet. No order was written. Send its ` +
+        'reader out or wait for its report, and make the same call then. Where its stage was closed, call the stage "slice" ' +
+        'again with the same range.'
+      : `The work has the one item ${id}, and nobody has read it yet. No order was written. Where nobody reads it now, call the ` +
+        `stage "slice" with "item" as "${id}".`,
   oneUsed: (id: string): string =>
     `The work has the one item ${id}, which is tried out by itself: call this stage with "item" as "${id}". No order was written.`,
   nothingLanded: 'No item has landed in this session, so there is nothing to read together. No order was written.',
@@ -148,12 +154,14 @@ export const reviewAnswers = {
     `What ${id} gives is in no Git commit, so it is not read by itself. Once its report is judged, call the stage "whole".`,
   noFlow: (id: string, flow: string, flows: readonly string[]): string =>
     `The plan has ${id} on no flow ${quoted(flow)}` + (flows.length === 0 ? ', nor on any other.' : `. It has these: ${flows.map(quoted).join(', ')}.`),
+  notTriedOut: (id: string): string =>
+    `Nobody has tried out all of ${id} yet, so one flow of it would leave the others to nobody. Make this call without "flow".`,
   stillWrites: (name: string): string => `${name} still works on it. Make the same call once it has reported and you have judged that.`,
   notReported: (name: string): string =>
     `The last round of ${name} has no report, so nothing says that its work is finished. Have it report, or where nobody needs ` +
     `its work any more, give that up with \`discard\`. ${again}`,
   uncommitted: (name: string): string =>
-    `${name} left changes in no Git commit, so what would be read is not what lands. Have it commit them, or where nobody needs ` +
+    `${name} left changes in no Git commit, which no reader would see as they land. Have it commit them, or where nobody needs ` +
     `its work any more, give that up with \`discard\`. ${again}`,
   nothingOf: (id: string): string =>
     `Nothing of ${id} waits for a reader: no agent has work on it that nobody read, and \`land\` has recorded no change of ` +

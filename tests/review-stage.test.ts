@@ -134,7 +134,7 @@ test('a stage closes once each reader was judged and what one left was given to 
       (shop) => shop.files.set(`${shopFolder}/briefs/R4.md`, 'Agent: R4\nSucceeds: R2\n'),
       texts.notReported(['R4']),
     ],
-    ['what one left was given to nobody', {}, leaves, texts.notRead('whole', [{ of: 'R1', what: 'S4' }])],
+    ['what one left was given to nobody', {}, leaves, texts.notRead('whole', [{ of: 'R1', what: 'S4' }], '')],
     ['the same at "normal"', { way: 'normal' }, leaves, null],
     [
       'it was given to one who was not judged',

@@ -11,7 +11,7 @@ const orderedFor = (stage: SessionStage, job = 'review-code'): Ordered => ({
   readers: stage.readers.map((reader) => ({ reader, job, last: reader })),
 })
 const readingOf = (stage: SessionStage, reader: string, commit: string, more: Partial<Reading> = {}): Reading => ({
-  ...{ stage, reader, name: reader, round: 1, isReread: false, items: [stage.item], commit, open: [] },
+  ...{ stage, reader, name: reader, round: 1, isReread: false, items: [stage.item], commit, at: '', open: [] },
   ...more,
 })
 const again = (stage: SessionStage, commit: string): Reading =>

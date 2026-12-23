@@ -24,6 +24,8 @@ export interface Reading {
   /** The items it is about: the stage's own, or those whose findings the fix was to mend. */
   readonly items: readonly string[]
   readonly commit: string | null
+  /** When it was filed. */
+  readonly at: string
   /** The ids of the findings it calls open, of which `judge` takes the item off. */
   readonly open: readonly string[]
 }
@@ -62,14 +64,24 @@ export interface ItemAsked {
   readonly isUsed: boolean
 }
 
-/** What is still missing of the reading of an item, or of a stage over all of the session where `item` is `null`. */
-export type Gap =
+/** What a call of `review` names in a review: a range of commits, and the paths of a part where it is not all of it. */
+export interface Span {
+  readonly range: string
+  readonly paths?: readonly string[]
+}
+
+/**
+ * What is still missing of the reading of an item, or of a stage over all of the session where `item` is `null`. In a
+ * review `span` is what the call that brings it has to name.
+ */
+export type Gap = { readonly span?: Span } & (
   /** Fewer were ordered than the level asks for, or nobody. */
   | { readonly kind: 'unread'; readonly item: string | null; readonly stage: Stage }
   /** They were ordered, and of these no report was accepted. */
   | { readonly kind: 'waits'; readonly item: string | null; readonly stage: Stage; readonly names: readonly string[] }
   /** It was changed since it was read. */
-  | { readonly kind: 'changed'; readonly item: string }
+  | { readonly kind: 'changed'; readonly item: string; readonly isInNoCommit?: true }
+)
 
 /**
  * The commits of these, the newest first, that each hold all somebody has to read: the last one of whoever made the change,
@@ -96,20 +108,25 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
     // Whoever found the fault reads the repair, so nobody new is ordered for it but where a reading of it has begun.
     const isBegun =
       newest !== undefined &&
-      (lacking(newest, readings).length > 0 || readings.some((one) => one.stage === newest.stage && isOfTip(one)))
+      (isWaiting(newest, readings) || readings.some((one) => one.stage === newest.stage && isOfTip(one)))
     if (isRepair && !isBegun) return { kind: 'changed', item }
     return gapOf(newest, needed, readings, { item, stage: 'slice' })
   }
-  if (isUsed) {
-    const uses = ordered.filter(({ stage }) => stage.stage === 'exercise' && stage.item === item)
-    if (!uses.some((one) => lacking(one, readings).length === 0)) return gapOf(uses.at(-1), 1, readings, { item, stage: 'exercise' })
+  const isAsItIs =
+    tips === null || isReadAgain || readings.some((one) => !one.isReread && read.some(({ stage }) => stage === one.stage) && isOfTip(one))
+  if (!isAsItIs) {
+    return newest !== undefined && isWaiting(newest, readings)
+      ? gapOf(newest, needed, readings, { item, stage: 'slice' })
+      : { kind: 'changed', item }
   }
-  if (tips === null || isReadAgain) return null
-  if (readings.some((one) => !one.isReread && read.some(({ stage }) => stage === one.stage) && isOfTip(one))) return null
-  return newest !== undefined && !read.includes(newest)
-    ? gapOf(newest, needed, readings, { item, stage: 'slice' })
-    : { kind: 'changed', item }
+  if (!isUsed) return null
+  const uses = ordered.filter(({ stage }) => stage.stage === 'exercise' && stage.item === item)
+  return uses.some((one) => lacking(one, readings).length === 0) ? null : gapOf(uses.at(-1), 1, readings, { item, stage: 'exercise' })
 }
+
+/** Whether a report of one of its readers is still to come. A stage that was closed gets none any more. */
+const isWaiting = (one: Ordered, readings: readonly Reading[]): boolean =>
+  one.stage.endedAt === undefined && lacking(one, readings).length > 0
 
 /** The readers of a stage of whom no report on all of it was accepted. */
 const lacking = ({ stage, readers }: Ordered, readings: readonly Reading[]): Ordered['readers'] =>
@@ -121,7 +138,7 @@ function gapOf(
   readings: readonly Reading[],
   of: { readonly item: string | null; readonly stage: Stage },
 ): Gap {
-  if (newest === undefined || newest.readers.length < needed) return { kind: 'unread', ...of }
+  if (newest === undefined || newest.readers.length < needed || !isWaiting(newest, readings)) return { kind: 'unread', ...of }
   return { kind: 'waits', ...of, names: lacking(newest, readings).map(({ last }) => last) }
 }
 
@@ -192,6 +209,8 @@ export interface Landing {
   /** The ids of the findings that another fix of the item mends. */
   readonly elsewhere: readonly string[]
   readonly way: Session['way']
+  /** The name of the open session. */
+  readonly session: string
 }
 
 /**
@@ -200,14 +219,16 @@ export interface Landing {
  * began.
  */
 export function findHolding(
-  { item, begun, elsewhere, way }: Landing,
+  { item, begun, elsewhere, way, session }: Landing,
   facts: FindingFacts & { readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }> },
 ): readonly LedgerEntry[] {
   return findingsOn(item, facts).filter((entry) => {
     if (entry.class !== 'important') return false
     if (elsewhere.includes(entry.id)) return false
     if (entry.item !== item) return true
-    const isReaders = entry.stage !== undefined && way !== 'quick'
+    // Who read in an earlier session can be asked no more, and the repair has a reader of its own then.
+    const isHere = facts.helpers.some((one) => one.name === entry.from?.split(' ')[0] && one.session === session)
+    const isReaders = entry.stage !== undefined && way !== 'quick' && isHere
     return isReaders || !(Date.parse(facts.given.get(entry.id)?.at ?? '') < begun)
   })
 }
