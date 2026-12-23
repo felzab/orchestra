@@ -283,6 +283,34 @@ test('at each dispatch the agents that run, those to come and the dearest rate d
   }
 })
 
+test('a start that was held counts for everybody who asks, so none is named that would be held again', async () => {
+  const three = [item('S1'), item('S2'), item('S3')]
+  const named = ['S3-BUILD', 'S3-BUILD-2'] as const
+  const files = Object.fromEntries(
+    await Promise.all(named.map(async (name) => [briefFile(shop, name), await orderOf(name, 'build', item('S3'))])),
+  ) as Record<string, string>
+  // The report of S1-BUILD is in, S2-BUILD runs, and S3 is to come.
+  const done = helper('S1-BUILD', { state: 'reported', report: 'a.md' })
+  const base = { settings: { usageStopPercent: 98 }, items: three, files, log: measured(0.32), helpers: [done, helper('S2-BUILD')] }
+  const message = { ...waits('L-1', 'S1-BUILD', 'reset'), kind: 'message' }
+  const nameless = { ...waits('L-1', '', 'reset'), agent: undefined } as unknown as JsonObject
+  const cases: readonly (readonly [string, number, readonly JsonObject[], readonly string[], boolean])[] = [
+    ['a message to one whose report is in', 99, [message], ['S1-BUILD', 'S3-BUILD'], true],
+    ['the same, where it fits', 98, [message], ['S1-BUILD', 'S3-BUILD'], false],
+    ['the one the plan counts', 99, [waits('L-1', 'S3-BUILD', 'reset')], ['S3-BUILD'], false],
+    ['two for one place', 99, [waits('L-1', 'S3-BUILD', 'reset'), waits('L-2', 'S3-BUILD-2', 'reset')], [...named], true],
+    ['a dispatch and a message to one agent', 98.5, [message, { ...waits('L-2', 'S1-BUILD', 'reset') }], ['S1-BUILD'], true],
+    ['one without a name', 99, [nameless], ['', 'S3-BUILD'], true],
+  ]
+  for (const [what, week, entries, agents, isBack] of cases) {
+    const folder = folderOf({ ...base, week, entries })
+    for (const agent of agents) expect([what, agent, (await folder.ask(agent)) !== null]).toEqual([what, agent, isBack])
+    expect([what, await folder.holdsBack()]).toEqual([what, isBack])
+    await noteTurnEnd(folder.$, ended, run)
+    expect([what, folder.submitted.some((text) => text.includes('L-1 waits no longer'))]).toEqual([what, !isBack])
+  }
+})
+
 test('the reader of what a session leaves for the next passes the stop below 100, and no other reader of a plan does', async () => {
   const files = {
     [briefFile(shop, 'shop-1-READ-PLAN')]: await orderOf('shop-1-READ-PLAN', 'read-plan', item('shop-1', { paths: [] })),
