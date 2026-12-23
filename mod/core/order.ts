@@ -46,7 +46,7 @@ export interface Order {
 }
 
 /** What an order says of a reading, as `review` gives it or as the order of the agent before said it. */
-export type ReadingLines = Pick<ReadingFacts, 'stage' | 'number' | 'commit' | 'paths'> & {
+type ReadingLines = Pick<ReadingFacts, 'stage' | 'number' | 'commit' | 'paths'> & {
   readonly reader: Pick<ReadingFacts['reader'], 'asks' | 'holds'>
 }
 
