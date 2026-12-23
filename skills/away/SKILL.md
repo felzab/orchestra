@@ -15,12 +15,12 @@ $ARGUMENTS
 
 1. Call `away` with `state` at `on`. In `words` pass what they typed, unchanged, or `/orchestra:away`
    where they typed nothing. Where it answers that nothing was changed or that there is nothing to hold,
-   tell the person that and stop there.
+   tell the person that in place of step 4.
 2. Where their words also ask for something, do it as you would after any message of theirs.
 3. Judge each report that has come in and send out all work that is ready, so that it goes on without
    them.
 4. End the turn with a reply that tells them what `away` has you tell them, in the language you speak
    with them. Leave no point of it out: they read it last before they go.
 
-Open no dialog, also not for a question that came up just now: name it in the reply, and it waits until
-they write again.
+Open no dialog, also not for a question that came up just now: enter it with `settle`, as an open
+question with the holder `person`, and name it in the reply. It waits until they write again.
