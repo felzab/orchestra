@@ -259,12 +259,12 @@ async function findCutOff(
 async function askGit($: EngineInterface, folder: string, landings: readonly Landed[], logged: readonly TakenBack[]) {
   const undone = new Map<string, string>()
   const missing: TakenBack[] = []
-  // The undo of a change in several commits has a line for each of them.
-  let commits = [...new Set([...landings.map(({ commit }) => commit), ...logged.map(({ revert: undo }) => undo)])]
+  let commits = [...landings.map(({ commit }) => commit), ...logged.map(({ revert: undo }) => undo)]
   const undos = await undosSince($, folder, commits)
   while (commits.length > 0) {
     const fresh: TakenBack[] = []
-    for (const landing of commits) {
+    // The undo of a change in several commits has a line for each of them.
+    for (const landing of new Set(commits)) {
       const undo = standingUndo(undos, landing)
       if (undo === null) continue
       undone.set(landing, undo)
@@ -272,7 +272,7 @@ async function askGit($: EngineInterface, folder: string, landings: readonly Lan
     }
     missing.push(...fresh)
     // An undo that the log lacks can have been undone too.
-    commits = [...new Set(fresh.map(({ revert: undo }) => undo))]
+    commits = fresh.map(({ revert: undo }) => undo)
   }
   return { undone, missing }
 }

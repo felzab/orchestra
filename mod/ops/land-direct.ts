@@ -104,7 +104,6 @@ async function findOwn($: EngineInterface, call: Call, bar: Unbarred, item: stri
   const commit = await commitAt($, workspace, `${word}^{commit}`)
   if (commit === null) return stops(landDirectTexts.noCommit(word))
   const [landings, undos] = [landingsIn(log.items), undosIn(log.items)]
-  if (undos.some(({ revert }) => revert === commit)) return stops(landDirectTexts.isUndo(commit))
   const known = landings.find((one) => one.commit === commit)
   if (known !== undefined) {
     if (known.agent !== null) return stops(landDirectTexts.isLanding(commit, known.agent))
