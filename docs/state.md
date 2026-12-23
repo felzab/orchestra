@@ -234,7 +234,7 @@ repository that orchestra set up stays while that repository stands.
 | `my-settings.json` | The settings you chose for all your projects. [The configuration](configuration.md) lists them, with what each takes. Where the file is missing or damaged every setting has its default, and where one value is not allowed that one has | `/orchestra:do config`, and you | When you delete it |
 | `policies/<id>.json` | [One yes of yours](#policiesidjson) that orchestra looks up later, such as the one to a project's command | Orchestra, when you say yes to a project's command | When you delete it, which takes the yes back |
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it sets up Git in a folder, writes one of Git's settings there or adds a line to Git's exclude file | When you delete it |
-| `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
+| `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Orchestra, as the last session of a work ends, for each finding, step, fault of a dependency and question to you that is still open | When Claude closes it with `settle`, when you remove the work, or when you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
@@ -255,7 +255,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
-| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits, and for each file a writer changes |
+| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits, for each file a writer changes, at Claude's `judge` call for what an agent's report leaves open, and for what Claude enters with `settle`: a finding, an action, a step, a fault of a dependency or a question to you |
 | `<work>/agents/<NAME>.json` | [One agent](#workagentsnamejson) and how far it is | Orchestra, from the agent's dispatch on |
 | `<work>/briefs/<NAME>.md` | The order an agent was given. The agent's name is taken once the file stands, and the start of an agent of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and an agent. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
@@ -350,8 +350,8 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | text or `null` | With a finding: the stage of the work in which it came up |
-| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches |
-| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding |
+| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
@@ -666,8 +666,8 @@ Where it misses a change to the project's folder or to the work's own, a line `c
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
 on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
-entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. One
-field is the exception: `null` in `askedAt` takes the time off.
+entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Two
+fields are the exception: `null` in `askedAt` takes the time off, and `null` in `item` the item.
 While one line of the ledger cannot be read, no new entry is opened in the work, since that line may hold
 the highest number.
 
@@ -690,17 +690,17 @@ the highest number.
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | text or `null` | With a finding: the stage of the work in which it came up |
-| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches |
-| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding |
+| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
-| `how` | text or `null` | On `close` it is needed: how the entry ended. With `claim` it is one of four words. `landed` and `discarded` say what became of the agent's work, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
+| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. With `claim` it is one of four other words. `landed` and `discarded` say what became of the agent's work, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
 An entry that was opened and closed:
 
 ```json
 { "id": "L-7", "at": "2026-01-02T03:04:05+01:00", "event": "open", "kind": "step", "text": "Renew the certificate", "holder": "person" }
-{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "done", "evidence": "The site opens without a warning" }
+{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "fixed", "evidence": "The site opens without a warning" }
 ```
 
 ### `<work>/agents/<NAME>.json`
