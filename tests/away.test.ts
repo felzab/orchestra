@@ -135,7 +135,8 @@ test('the reply says what goes on and what is held, and more where it is the fir
 
 test('the first reply names the switch for the phone where the person can reach it', async () => {
   const config = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
-  const ask = 'say to Claude: "Let Claude send messages to my phone."'
+  // A message of theirs ends being away, so this one says that they stay.
+  const ask = 'say to Claude: "Let Claude send messages to my phone. I stay away."'
   for (const [surfaces, isTerminal, isApp] of [
     [['desktop', 'mobile'], false, true],
     [['terminal'], true, false],

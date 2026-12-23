@@ -11,12 +11,16 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
 
-const asksForAll = 'In this mode agents can change no file and run almost no command until you are back.'
+const toAuto = 'Switch to auto mode before you go, so that agents can work without you.'
+const asksForAll = `In this mode agents can change no file and run almost no command until you are back. ${toAuto}`
 
-const toHear = 'To hear on your phone when nothing goes on without you'
+/** Typed a second time, that command ends the connection again. No built-in command ends being away. */
+const toHear =
+  'To hear on your phone when nothing goes on without you, type `/remote-control`, unless this conversation is on your phone already.'
 const inTerminal = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
+/** This message ends being away, so it says itself that they stay. */
 const byClaude =
-  'say to Claude: "Let Claude send messages to my phone." Claude then sets `agentPushNotifEnabled` to `true` in your Claude Code settings.'
+  'say to Claude: "Let Claude send messages to my phone. I stay away." Claude then sets `agentPushNotifEnabled` to `true` in your Claude Code settings.'
 
 /** A permission prompt that was refused, with how often it came. */
 export interface RefusedPrompt {
@@ -54,9 +58,6 @@ export const awayTexts = {
       : `It waits for a message of yours ${once}.`
     return `You count as away now. What runs now is finished, and your weekly stop holds the rest back. ${follows}`
   },
-  /** Below the stop, once the week has begun anew, where the command they typed is no message that lets the work go on. */
-  goesOnAnew:
-    'You count as away now. What runs now is finished. The week has begun anew, and the rest waits for a message of yours.',
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
   /** Where Claude Code brings no permission prompt to orchestra, as on a Team or Enterprise sign-in. */
   heldQuestions:
@@ -67,17 +68,14 @@ export const awayTexts = {
   modes: {
     default: asksForAll,
     plan: asksForAll,
-    acceptEdits:
-      "In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back.",
+    acceptEdits: `In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
   } as Readonly<Partial<Record<string, string>>>,
-  /** Behind one of `modes`, where new work can start before they are back. */
-  toAuto: 'Switch to auto mode before you go if the work should go on.',
   /** By where the person can change a setting of Claude Code's, since only a terminal opens `/config`. */
   phone: {
-    terminal: `${toHear}, connect Remote Control. Then, ${inTerminal}.`,
-    app: `${toHear}, connect Remote Control. Then ${byClaude}`,
+    terminal: `${toHear} Then, ${inTerminal}.`,
+    app: `${toHear} Then ${byClaude}`,
     /** Where Claude Code does not say which of the two it is. */
-    either: `${toHear}, connect Remote Control. Then, ${inTerminal}; in the desktop app, ${byClaude}`,
+    either: `${toHear} Then, ${inTerminal}; in the desktop app, ${byClaude}`,
   },
   stillHere:
     'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',

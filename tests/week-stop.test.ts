@@ -48,7 +48,7 @@ const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
 })
 /** A model that no longer has the call must neither guess nor write a second order, which would leave the entry open. */
 const heldText = (agent: string): string =>
-  `Dispatch ${agent}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name all the same, and orchestra says what each field has to be; write no second order for it.`
+  `Dispatch ${agent}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name and the type \`orchestra:writer\` all the same, and orchestra says what each field has to be; write no second order for it.`
 const waits = (id: string, agent: string, trigger: string, text?: string): JsonObject => ({
   ...{ id, at: timeAt(now), event: 'open', kind: 'dispatch', holder: 'coordinator', trigger, agent },
   text: text ?? heldText(agent),
@@ -546,7 +546,7 @@ test('at the limit itself, where the turns fail, a person who is away hears of i
     expect([time, folder.submitted, folder.pushed]).toEqual([
       time,
       [],
-      [`Nothing new starts in "shop": this week's Claude allowance is used up. The week begins anew on ${said(23)}.`],
+      [`Nothing new starts in "shop": this week's Claude allowance is used up. Once the week has begun anew, on ${said(23)}, a message of yours lets it go on.`],
     ])
   }
   expect(await folder.turn()).toContain('orchestra stops at 100 %')
@@ -556,35 +556,27 @@ test('at the limit itself, where the turns fail, a person who is away hears of i
   expect(below.pushed).toEqual([])
 })
 
-test('whoever leaves while the week holds the work back reads what it waits for, and of auto mode only where it goes on', async () => {
+test('whoever leaves while the week holds the work back reads what it waits for', async () => {
   const holds = 'You count as away now. What runs now is finished, and your weekly stop holds the rest back.'
   const once = 'once the week has begun anew'
   const on = { settings: { continueAfterReset: true } }
-  const cases: readonly (readonly [string, Given, string, boolean])[] = [
-    ['off', {}, `${holds} It waits for a message of yours ${once}, on ${said(23)}.`, false],
+  const cases: readonly (readonly [string, Given, string])[] = [
+    ['off', {}, `${holds} It waits for a message of yours ${once}, on ${said(23)}.`],
     [
       'on, in 23 hours',
       on,
       `${holds} It goes on by itself ${once}, on ${said(23)}, if this computer is on and this conversation still open then.`,
-      true,
     ],
-    ['on, in 25 hours', { ...on, resetsAt: inHours(25) }, `${holds} It waits for a message of yours ${once}, on ${said(25)}.`, false],
-    ['no time', { resetsAt: null }, `${holds} It waits for a message of yours ${once}.`, false],
-    [
-      'begun anew',
-      { week: 3, resetsAt: inHours(160) },
-      'You count as away now. What runs now is finished. The week has begun anew, and the rest waits for a message of yours.',
-      false,
-    ],
-    ['below the stop', { week: 94 }, awayTexts.goesOnKept, true],
+    ['on, in 25 hours', { ...on, resetsAt: inHours(25) }, `${holds} It waits for a message of yours ${once}, on ${said(25)}.`],
+    ['no time', { resetsAt: null }, `${holds} It waits for a message of yours ${once}.`],
+    ['below the stop', { week: 94 }, awayTexts.goesOnKept],
   ]
-  for (const [what, given, says, isAuto] of cases) {
+  for (const [what, given, says] of cases) {
     const folder = folderOf(given)
     folder.state.set('mode', 'default')
-    if (what === 'begun anew') folder.state.set('waitsForPerson', 96)
-    // The program answers a typed command itself, so it is no message that lets the work go on.
     const { text } = await answerCall(folder.$, makeRegistry(folder.$), callOf('away', 'person', { state: 'on', words: 'Bye' }), run)
-    expect([what, text.split('\n\n')[0], text.includes('Switch to auto mode')]).toEqual([what, says, isAuto])
+    // What runs now needs the mode, whatever the week does with new agents.
+    expect([what, text.split('\n\n')[0], text.includes('Switch to auto mode')]).toEqual([what, says, true])
   }
 })
 
@@ -686,11 +678,11 @@ test('a start names the stop from 10 points below it on, says above it what stil
   }
 })
 
-test('a start at the stop gives the message on it in the playback, and the end of that turn does not say it again', async () => {
+test('a start at the stop gives the message on it for the reply, and the end of that turn does not say it again', async () => {
   const left = { items: [item('S1'), item('S2')] }
   const reached = 'so no new agent starts before'
   const cases: readonly (readonly [string, Given, string])[] = [
-    ['work is left', left, `Say in the playback: "${stopped} To go on now all the same, say "run to the limit".`],
+    ['work is left', left, `Tell the person in the reply that ends this turn, in these words: "${stopped} To go on now all the same, say "run to the limit".`],
     ['an agent runs', { ...left, helpers: [helper('S2-BUILD')] }, reached],
     ["the person's stop", { ...left, session: { stoppedAt: timeAt(now) } }, reached],
     ['between two sessions', { ...left, session: { end: timeAt(now) } }, reached],

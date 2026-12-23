@@ -31,7 +31,7 @@ The person typed the command alone. `away` answers with this:
 > Your next message ends this, unless it says that you stay away or good night.
 >
 > In this mode agents can change no file and run almost no command until you are back. Switch to auto
-> mode before you go if the work should go on.
+> mode before you go, so that agents can work without you.
 >
 > For you, Claude: where a message the person sent before this call shows that they are still here, call
 > away with "off".
