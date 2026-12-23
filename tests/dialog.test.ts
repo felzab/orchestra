@@ -5,6 +5,7 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { beginTurn } from '../mod/events/turn.ts'
 import { noteStart } from '../mod/io/holder.ts'
 import { openEntry, readOpen } from '../mod/io/ledger.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -298,8 +299,8 @@ test('a dialog that is none of the work leaves no ruling, no open question, no k
   }[] = [
     { name: "orchestra's own", plugin: 'orchestra@inline' },
     { name: "another plugin's", plugin: 'other' },
-    { name: "the set-up's", state: { setUpOpen: true } },
-    { name: "the set-up's behind a start", state: { setUpOpen: true, typedStart: { page: 'start', turnId: 'one' } } },
+    { name: "the set-up's", state: { setUpOpen: 1 } },
+    { name: "the set-up's behind a start", state: { setUpOpen: 1, typedStart: { page: 'start', turnId: 'one' } } },
     { name: 'behind the end', given: { files: { ...ended.files, [workPath]: JSON.stringify(record) } } },
     { name: 'after another conversation took the folder', given: worked('another') },
     { name: 'a plain chat', given: {}, state: { heldWork: null } },
@@ -311,11 +312,30 @@ test('a dialog that is none of the work leaves no ruling, no open question, no k
     expect([name, await ask(folder, unanswered, plugin)]).toEqual([name, unanswered.result])
     expect([name, folder.state.get('keptAnswers'), [...folder.files]]).toEqual([name, undefined, before])
   }
-  // The set-up's questions stand in the first dialog that is drawn, and the next one of the same turn is the work's.
-  const folder = folderOf()
-  folder.state.set('setUpOpen', true)
-  for (const dialog of [recorded['five-options'], unanswered, unanswered]) await ask(folder, dialog)
-  expect([rulingsIn(folder).length, (await openIn(folder)).length]).toEqual([1, 1])
+})
+
+test("the set-up's one or two dialogs leave no ruling, and the next one is the work's", async () => {
+  const refused = recorded['five-options']
+  // As where the turn goes on after it, so that the call was not aborted.
+  const closed = { ...recorded.closed, result: { ...recorded.closed.result } }
+  const cases: readonly (readonly [string, number, readonly Recorded[], number | false])[] = [
+    ['one, behind a call refused for its form', 1, [refused, unanswered], false],
+    ['two', 2, [unanswered, unanswered], false],
+    ['the first of two alone', 2, [unanswered], 1],
+    ['the first of two closed', 2, [closed], false],
+    ['the second of two closed', 2, [unanswered, closed], false],
+  ]
+  for (const [name, count, dialogs, left] of cases) {
+    const folder = folderOf()
+    folder.state.set('setUpOpen', count)
+    for (const dialog of dialogs) await ask(folder, dialog)
+    expect([name, folder.state.get('setUpOpen')]).toEqual([name, left])
+    expect([name, rulingsIn(folder).length, (await openIn(folder)).length]).toEqual([name, 0, 0])
+    // Where the second was never opened, the person's next prompt begins a turn.
+    if (left !== false) await beginTurn(folder.$, { text: '', turnId: 'the-next' }, run)
+    await ask(folder, unanswered)
+    expect([name, rulingsIn(folder).length, (await openIn(folder)).length]).toEqual([name, 1, 1])
+  }
 })
 
 test('what cannot be written is said beside the answer, which goes on as it came', async () => {

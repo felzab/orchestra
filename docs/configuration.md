@@ -52,12 +52,16 @@ program.
 
 ## Changing a value of yours
 
-`/orchestra:setup` opens a short window with up to three questions: when to stop for the week, whether reports of
-faults go out, and where pages go. Your first `/orchestra:start` opens it once by itself. Type the command whenever you
-want to see it again, also while orchestra works: the answers in force are marked "(now)", and the reply lists every
-other value. A question is left out where it cannot apply: the first where your account shows no weekly limit, the
-second without GitHub's program `gh`, and the third where this conversation can publish no page. Behind the command you
-can also say what you want, as in `/orchestra:setup keep working files for 30 days`, and no window opens.
+`/orchestra:setup` asks you up to six questions: when to stop for the week, whether work that was held goes on by itself
+after the weekly reset, how thoroughly work is checked, which model the agents run on, whether reports of faults go out,
+and where pages go. A dialog holds four, so the last two come in a second one right after the first. Where you close the
+first, nothing is changed and the second does not come. Where you close the second, your answers to the first are kept.
+
+Your first `/orchestra:start` asks them once by itself. Type the command whenever you want to see them again, also while
+orchestra works: the answers in force are marked "(now)", and the reply lists every other value. A question is left out
+where it cannot apply: the first two where your account shows no weekly limit, the one on faults without GitHub's program
+`gh`, and the one on pages where this conversation can publish no page. Behind the command you can also say what you
+want, as in `/orchestra:setup keep working files for 30 days`, and no dialog opens.
 
 Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 

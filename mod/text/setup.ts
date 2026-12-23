@@ -1,12 +1,20 @@
-// The set-up: the questions of its window, what the reply after it says, and the list of the values in force. The person
+// The set-up: the questions of its dialogs, what the reply after them says, and the list of the values in force. The person
 // reads all of it but the sentences under "For the coordinator".
 import type { EntryName } from '../core/config.ts'
 import { asOneLine } from '../core/order.ts'
 import type { JsonValue } from '../core/types.ts'
 import { listed } from './stop.ts'
 
-/** The entries the window asks about. */
-export type AskedName = 'usageStopPercent' | 'faultReports' | 'publishPages'
+/** The entries the set-up asks about, in the order of its questions: first how the work goes, then the rest. */
+export const askable = [
+  'usageStopPercent',
+  'continueAfterReset',
+  'thoroughness',
+  'agentModel',
+  'faultReports',
+  'publishPages',
+] as const satisfies readonly EntryName[]
+export type AskedName = (typeof askable)[number]
 
 interface SetUpQuestion {
   /** The ask tool takes 12 characters at most. */
@@ -42,6 +50,17 @@ const raised = (text: string): string => `${text.slice(0, 1).toUpperCase()}${tex
 
 const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   usageStopPercent: (value) => `new work stops once ${plain(value)} % of the week's allowance is used`,
+  continueAfterReset: said({
+    true: 'work held back by the weekly stop goes on by itself after the reset',
+    false: 'work held back by the weekly stop waits for you after the reset',
+  }),
+  thoroughness: said({
+    auto: 'Claude chooses how thoroughly each piece of work is checked',
+    thorough: 'work is checked thoroughly',
+    normal: 'work is checked normally',
+    quick: 'work is checked quickly',
+  }),
+  agentModel: (value) => `agents run on ${raised(plain(value))}`,
   faultReports: said({
     'show-first': 'faults are shown to you before anything is sent',
     never: 'reports of faults stay on this computer',
@@ -107,6 +126,105 @@ const questions: Readonly<Record<AskedName, (own: JsonValue) => SetUpQuestion>> 
       options: marked(isOffered ? offered : [...offered, other], own),
     }
   },
+  continueAfterReset: (own) => ({
+    header: 'Reset',
+    question:
+      'After the weekly reset. When the weekly stop holds work back, the rest can go on once your new week begins. For ' +
+      'example, the stop comes on Monday evening with two tasks left, and your new week begins on Tuesday morning. ' +
+      'Should orchestra then go on with the two tasks by itself, or wait until you write? It can go on by itself only ' +
+      'where the reset is at most 24 hours away, this computer stays on and the conversation stays open.',
+    options: marked(
+      [
+        {
+          label: 'Wait for me',
+          description: 'Nothing of the new week is used before you write. One message is enough, and the work goes on.',
+          value: false,
+        },
+        {
+          label: 'Go on by itself',
+          description: 'The work can be done when you come back, and it has then used a part of your new week.',
+          value: true,
+        },
+      ],
+      own,
+    ),
+  }),
+  thoroughness: (own) => ({
+    header: 'Checking',
+    question:
+      'How thoroughly work is checked. Before a piece of work counts as done, other agents can read it and try it out to ' +
+      "find mistakes. The more they check, the longer it takes and the more of your week's allowance it uses. For " +
+      'example, a new word on a button needs little checking, and a change to who may sign in needs a lot. How ' +
+      'thoroughly should work be checked where you say nothing else?',
+    options: marked(
+      [
+        {
+          label: 'Claude chooses (recommended)',
+          description:
+            'Little where a mistake is harmless and shows at once, a lot where it could do damage. Claude tells you ' +
+            'before the work begins, and you can change it.',
+          value: 'auto',
+        },
+        {
+          label: 'Thorough',
+          description:
+            'Several agents read each part and the whole, and try out what was made. It takes the longest and uses the ' +
+            'most of your week.',
+          value: 'thorough',
+        },
+        {
+          label: 'Normal',
+          description:
+            'One agent reads each part, and one the whole where there are several. It takes longer than quick and uses ' +
+            'more of your week.',
+          value: 'normal',
+        },
+        {
+          label: 'Quick',
+          description:
+            "Only the project's own tests run, and no other agent reads the work. It is the fastest and uses the least " +
+            'of your week, but you may find a mistake yourself.',
+          value: 'quick',
+        },
+      ],
+      own,
+    ),
+  }),
+  agentModel: (own) => ({
+    header: 'Model',
+    question:
+      'The model of the agents. Orchestra hands parts of the work to agents, which are further Claudes that work beside ' +
+      'this conversation. Claude comes in several models, and some are better at hard work than others. For example, one ' +
+      'agent builds a page while another looks for mistakes in it, and both run on the model you choose here. The model ' +
+      'of this conversation stays as it is. Which one should the agents run on?',
+    options: marked(
+      [
+        {
+          label: 'Opus (recommended)',
+          description: 'Good at long and difficult work, which is most of what agents do. Orchestra is made for it.',
+          value: 'opus',
+        },
+        {
+          label: 'Sonnet',
+          description: 'For lighter, clearly described tasks. Choose it where your account may not use Opus.',
+          value: 'sonnet',
+        },
+        {
+          label: 'Haiku',
+          description: 'The fast one, for simple tasks. Much of what agents do here is harder than that.',
+          value: 'haiku',
+        },
+        {
+          label: 'Fable',
+          description:
+            "The most capable, for the hardest work. On some plans it is not part of the week's allowance and is paid " +
+            'for on top, so look at your plan first.',
+          value: 'fable',
+        },
+      ],
+      own,
+    ),
+  }),
   faultReports: (own) => ({
     header: 'Faults',
     question:
@@ -163,7 +281,7 @@ const sentence = (opening: string, parts: readonly string[]): string => {
 export const setUpTexts = {
   questions,
 
-  // The reply after the window
+  // The reply after the dialogs
   holds,
   noLimit: 'I cannot read a limit on this account, so nothing stops by itself.',
   isSetUp: 'Orchestra is set up.',
@@ -172,7 +290,7 @@ export const setUpTexts = {
   outranked: (chosen: string, reach: 'session' | 'work', inForce: string): string =>
     `Your choice is saved: ${chosen}. It counts once what you said for this ${reach} alone has ended; until then ${inForce}.`,
   /** The person sees it beside the reply, since the model need not tell what it saved. */
-  saved: (parts: readonly string[]): string => `Saved from the set-up window: ${listed(parts)}.`,
+  saved: (parts: readonly string[]): string => `Saved from the set-up: ${listed(parts)}.`,
   closed: (parts: readonly string[], isChosen: boolean): string =>
     `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ` +
     '`/orchestra:setup` changes that.',
@@ -182,26 +300,39 @@ export const setUpTexts = {
   /** In place of the weekly stop's line where the account has no weekly figure. It names no share, since none counts. */
   noStop: 'Weekly stop: none, since no limit can be read on this account',
   inOwnWords:
-    'To change a setting, type `/orchestra:setup` and your wish behind it, in any conversation, for example ' +
-    '`/orchestra:setup keep working files for 30 days`. In a conversation where orchestra works, just say it.',
+    'If you want anything else changed, just tell me. In another conversation, type `/orchestra:setup` and your wish ' +
+    'behind it, for example `/orchestra:setup keep working files for 30 days`.',
 
   // For the coordinator
   due:
-    'The set-up is due, since the person has not seen its window on this computer yet. Put it before you ' +
+    'The set-up is due, since the person has not seen its questions on this computer yet. Put them before you ' +
     'call `open` or send out an agent, also where you ask nothing else: call `config` with "setup" at "questions".',
   onceMore: "The share of the week's allowance is not known yet. Call `config` once more in the same way, and it is.",
   put:
     'Put these questions unchanged into one dialog of the ask tool, with no other question beside them. In a chat held in ' +
     'another language translate them, and keep the order of the answers:',
+  /** In its place where there are more questions than one dialog takes. */
+  putFirst:
+    'These questions come in two dialogs of the ask tool, since one takes four at most. Put them unchanged, with no ' +
+    'other question beside them. In a chat held in another language translate them, and keep the order of the answers. ' +
+    'The first dialog:',
+  putSecond: 'The second dialog, right after the first was answered, with nothing in between:',
   save:
     'Hand what the person chose to `config` with "setup" at "done" and "answers". Leave out what they did not answer. ' +
     'The values, in the order of the answers:',
   values: (header: string, name: AskedName, values: readonly JsonValue[]): string =>
     `- ${header}: "${name}" is ${values.map((value) => JSON.stringify(value)).join(', ')}` +
     (name === 'usageStopPercent' ? ', or the whole number from 1 to 100 that they typed' : ''),
+  saveBoth: 'Make that call once, after the second dialog, with the answers of both.',
+  ifSecondClosed:
+    'Where they close the second dialog, the answers of the first still count: make that call with them alone. Where ' +
+    'closing it ended your turn, call `config` with "set" and these answers first thing in your next turn.',
   ifClosed:
     'Where they close the window, call nothing and do not put it again. Say this in your next reply, the list with it:',
-  noWindow: 'No question applies here, so open no window. Say this in your reply, the list with it:',
+  /** In its place where there are two dialogs. */
+  ifFirstClosed:
+    'Where they close the first dialog, the set-up is over: do not open the second, call nothing and put neither again. ' +
+    'Say this in your next reply, the list with it:',
   say: 'Say this in your reply, the list with it:',
   ifFound:
     'Where you found a command in this conversation that checks this project or prepares a fresh copy of it, put this ' +

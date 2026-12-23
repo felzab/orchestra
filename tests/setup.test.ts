@@ -13,7 +13,7 @@ const projects = '/shop/.claude/orchestra/config.json'
 /** A page of the person's whose turn is the one the call is made in. */
 const typed = (page: 'start' | 'setup') => ({ page, turnId: 'this-turn' })
 
-/** A computer with all three questions, but for what a case takes away. */
+/** A computer with all six questions, but for what a case takes away. */
 interface Has {
   /** The weekly figure: `none` for an account without one, and `early` before the first reply. */
   readonly week?: 'none' | 'early'
@@ -71,11 +71,15 @@ const save = (desk: Desk, answers?: JsonObject) =>
 interface Question {
   readonly header: string
   readonly question: string
-  readonly options: readonly { readonly label: string }[]
+  readonly options: readonly { readonly label: string; readonly description: string }[]
 }
-/** The dialog an answer brings, as the ask tool takes it. */
-const dialogIn = ({ text }: Answer): readonly Question[] =>
-  JSON.parse(text.split('\n').find((line) => line.startsWith('[')) ?? '[]') as Question[]
+/** The dialogs an answer brings, each as the ask tool takes it. */
+const dialogsIn = ({ text }: Answer): readonly (readonly Question[])[] =>
+  text
+    .split('\n')
+    .filter((line) => line.startsWith('['))
+    .map((line) => JSON.parse(line) as Question[])
+const dialogIn = (answer: Answer): readonly Question[] => dialogsIn(answer).flat()
 const markedIn = (answer: Answer) =>
   dialogIn(answer).map(({ header, options }) => [
     header,
@@ -87,7 +91,7 @@ const listIn = ({ text }: Answer) => text.slice(text.indexOf('**'))
 
 // The window
 
-test('the window holds three questions in these words, and the call says what each answer is worth', async () => {
+test('the set-up holds six questions in these words, and the call says what each answer is worth', async () => {
   const answer = await ask(sit())
   expect(answer.exitCode).toBe(0)
   expect(dialogIn(answer)).toEqual([
@@ -102,6 +106,75 @@ test('the window holds three questions in these words, and the call says what ea
         {
           label: '80 %, fits Pro, or if you are not sure (now)',
           description: 'The careful figure. You can change it at any time.',
+        },
+      ],
+    },
+    {
+      header: 'Reset',
+      question:
+        'After the weekly reset. When the weekly stop holds work back, the rest can go on once your new week begins. For example, the stop comes on Monday evening with two tasks left, and your new week begins on Tuesday morning. Should orchestra then go on with the two tasks by itself, or wait until you write? It can go on by itself only where the reset is at most 24 hours away, this computer stays on and the conversation stays open.',
+      multiSelect: false,
+      options: [
+        {
+          label: 'Wait for me (now)',
+          description: 'Nothing of the new week is used before you write. One message is enough, and the work goes on.',
+        },
+        {
+          label: 'Go on by itself',
+          description: 'The work can be done when you come back, and it has then used a part of your new week.',
+        },
+      ],
+    },
+    {
+      header: 'Checking',
+      question:
+        "How thoroughly work is checked. Before a piece of work counts as done, other agents can read it and try it out to find mistakes. The more they check, the longer it takes and the more of your week's allowance it uses. For example, a new word on a button needs little checking, and a change to who may sign in needs a lot. How thoroughly should work be checked where you say nothing else?",
+      multiSelect: false,
+      options: [
+        {
+          label: 'Claude chooses (recommended) (now)',
+          description:
+            'Little where a mistake is harmless and shows at once, a lot where it could do damage. Claude tells you before the work begins, and you can change it.',
+        },
+        {
+          label: 'Thorough',
+          description:
+            'Several agents read each part and the whole, and try out what was made. It takes the longest and uses the most of your week.',
+        },
+        {
+          label: 'Normal',
+          description:
+            'One agent reads each part, and one the whole where there are several. It takes longer than quick and uses more of your week.',
+        },
+        {
+          label: 'Quick',
+          description:
+            "Only the project's own tests run, and no other agent reads the work. It is the fastest and uses the least of your week, but you may find a mistake yourself.",
+        },
+      ],
+    },
+    {
+      header: 'Model',
+      question:
+        'The model of the agents. Orchestra hands parts of the work to agents, which are further Claudes that work beside this conversation. Claude comes in several models, and some are better at hard work than others. For example, one agent builds a page while another looks for mistakes in it, and both run on the model you choose here. The model of this conversation stays as it is. Which one should the agents run on?',
+      multiSelect: false,
+      options: [
+        {
+          label: 'Opus (recommended) (now)',
+          description: 'Good at long and difficult work, which is most of what agents do. Orchestra is made for it.',
+        },
+        {
+          label: 'Sonnet',
+          description: 'For lighter, clearly described tasks. Choose it where your account may not use Opus.',
+        },
+        {
+          label: 'Haiku',
+          description: 'The fast one, for simple tasks. Much of what agents do here is harder than that.',
+        },
+        {
+          label: 'Fable',
+          description:
+            "The most capable, for the hardest work. On some plans it is not part of the week's allowance and is paid for on top, so look at your plan first.",
         },
       ],
     },
@@ -135,6 +208,9 @@ test('the window holds three questions in these words, and the call says what ea
   ])
   for (const line of [
     '- Week: "usageStopPercent" is 95, 90, 80, or the whole number from 1 to 100 that they typed',
+    '- Reset: "continueAfterReset" is false, true',
+    '- Checking: "thoroughness" is "auto", "thorough", "normal", "quick"',
+    '- Model: "agentModel" is "opus", "sonnet", "haiku", "fable"',
     '- Faults: "faultReports" is "show-first", "never"',
     '- Pages: "publishPages" is "always", "ask", "never"',
   ]) {
@@ -143,43 +219,77 @@ test('the window holds three questions in these words, and the call says what ea
 })
 
 test('the value in force is marked, and a question that does not apply is left out', async () => {
-  const [stop, faults, pages] = [
+  const [stop, reset, checking, model, faults, pages] = [
     ['Week', '80 %, fits Pro, or if you are not sure (now)'],
+    ['Reset', 'Wait for me (now)'],
+    ['Checking', 'Claude chooses (recommended) (now)'],
+    ['Model', 'Opus (recommended) (now)'],
     ['Faults', 'Show me each one first (recommended) (now)'],
     ['Pages', 'No (now)'],
   ]
-  const cases: readonly (readonly [Has, unknown])[] = [
-    [{ plan: 'max_20x' }, [['Week', '95 %, fits Ultra (now)'], faults, pages]],
+  const chosen = {
+    usageStopPercent: 90,
+    continueAfterReset: true,
+    thoroughness: 'quick',
+    agentModel: 'sonnet',
+    faultReports: 'never',
+    publishPages: 'ask',
+  }
+  // Each with how many questions its dialogs hold.
+  const cases: readonly (readonly [Has, readonly number[], unknown])[] = [
+    [{ plan: 'max_20x' }, [4, 2], [['Week', '95 %, fits Ultra (now)'], reset, checking, model, faults, pages]],
     [
-      { stored: { usageStopPercent: 90, faultReports: 'never', publishPages: 'ask' } },
+      { stored: chosen },
+      [4, 2],
       [
         ['Week', '90 %, fits Max (now)'],
+        ['Reset', 'Go on by itself (now)'],
+        ['Checking', 'Quick (now)'],
+        ['Model', 'Sonnet (now)'],
         ['Faults', 'Never (now)'],
         ['Pages', 'Ask me each time (now)'],
       ],
     ],
-    [{ stored: { usageStopPercent: 98 } }, [['Week', '98 % (now)'], faults, pages]],
-    [{ week: 'none' }, [faults, pages]],
-    [{ gh: false }, [stop, pages]],
-    [{ pages: false }, [stop, faults]],
-    [{ week: 'none', gh: false, pages: false }, []],
-    [{ week: 'early' }, []],
-    [{ isUntyped: true }, []],
+    [{ stored: { usageStopPercent: 98 } }, [4, 2], [['Week', '98 % (now)'], reset, checking, model, faults, pages]],
+    [{ week: 'none' }, [4], [checking, model, faults, pages]],
+    [{ gh: false }, [4, 1], [stop, reset, checking, model, pages]],
+    [{ pages: false }, [4, 1], [stop, reset, checking, model, faults]],
+    [{ gh: false, pages: false }, [4], [stop, reset, checking, model]],
+    [{ week: 'none', gh: false, pages: false }, [2], [checking, model]],
+    [{ week: 'early' }, [], []],
+    [{ isUntyped: true }, [], []],
   ]
-  for (const [has, dialog] of cases) {
+  for (const [has, sizes, marks] of cases) {
     const desk = sit(has)
     const answer = await ask(desk)
-    expect([has, answer.exitCode, markedIn(answer)]).toEqual([has, 0, dialog])
-    // The answers given while this stands are no rulings.
-    expect([has, desk.state.get('setUpOpen') ?? false]).toEqual([has, markedIn(answer).length > 0])
+    expect([has, answer.exitCode, markedIn(answer)]).toEqual([has, 0, marks])
+    expect([has, dialogsIn(answer).map(({ length }) => length)]).toEqual([has, sizes])
+    // The answers given in so many dialogs are no rulings.
+    expect([has, desk.state.get('setUpOpen') ?? false]).toEqual([has, sizes.length === 0 ? false : sizes.length])
+    // Called again while one is still to come, it gives them all out anew.
+    if (sizes.length === 2) {
+      desk.state.set('setUpOpen', 1)
+      await ask(desk)
+      expect([has, desk.state.get('setUpOpen')]).toEqual([has, 2])
+    }
   }
 })
 
-test('before the weekly figure is there the call says to come again, and where nothing is asked what holds is said', async () => {
+test('two dialogs come with what to do where either is closed, and one alone speaks of no second', async () => {
+  const two = (await ask(sit())).text.split('\n')
+  const one = (await ask(sit({ week: 'none' }))).text.split('\n')
+  const ofTwo = [texts.putFirst, texts.putSecond, texts.saveBoth, texts.ifSecondClosed, texts.ifFirstClosed]
+  expect(ofTwo.map((line) => two.includes(line))).toEqual([true, true, true, true, true])
+  expect(ofTwo.map((line) => one.includes(line))).toEqual([false, false, false, false, false])
+  expect([texts.put, texts.ifClosed].map((line) => [one.includes(line), two.includes(line)])).toEqual([
+    [true, false],
+    [true, false],
+  ])
+})
+
+test('before the weekly figure is there the call says to come again, and without one no share is named', async () => {
   expect((await ask(sit({ week: 'early' }))).text).toBe(texts.onceMore)
-  const none = (await ask(sit({ week: 'none', gh: false, pages: false }))).text
-  expect(none.startsWith(`${texts.noWindow}\n\n${texts.noLimit}\n\n**`)).toBe(true)
-  expect(none).not.toContain('%')
+  expect((await ask(sit({ week: 'none', gh: false, pages: false }))).text).not.toContain('%')
   expect((await ask(sit({ isUntyped: true }))).text.startsWith(`${texts.nobodyTyped}\n\n**`)).toBe(true)
 })
 
@@ -187,15 +297,21 @@ test('before the weekly figure is there the call says to come again, and where n
 
 test('the file stands once the questions were given out and holds what was answered, a default too, and nothing else', async () => {
   const stop98 = { usageStopPercent: 98 }
-  const all = { usageStopPercent: 80, faultReports: 'show-first', publishPages: 'never' }
+  const all = {
+    usageStopPercent: 80,
+    continueAfterReset: false,
+    thoroughness: 'auto',
+    agentModel: 'opus',
+    faultReports: 'show-first',
+    publishPages: 'never',
+  }
   const cases: readonly (readonly [string, Has, (desk: Desk) => Promise<unknown>, unknown])[] = [
     ['the questions alone, as after Escape', {}, ask, {}],
-    ['no question applied', { week: 'none', gh: false, pages: false }, ask, {}],
     ['to be called once more', { week: 'early' }, ask, null],
     ['asked by nobody', { isUntyped: true }, ask, null],
     ['the questions beside a stored value', { stored: stop98 }, ask, stop98],
-    ['all three', {}, (desk) => save(desk, all), all],
-    ['one of three', {}, (desk) => save(desk, { faultReports: 'never' }), { faultReports: 'never' }],
+    ['those of both dialogs in one call', {}, (desk) => save(desk, all), all],
+    ['one of six', {}, (desk) => save(desk, { faultReports: 'never' }), { faultReports: 'never' }],
     ['none', {}, (desk) => save(desk), {}],
     ['none beside a stored value', { stored: stop98 }, (desk) => save(desk), stop98],
     ['answered by nobody', { isUntyped: true }, (desk) => save(desk, all), null],
@@ -222,7 +338,7 @@ test('answers nobody typed are refused with the way to save them, and the answer
   expect(open.state.get('setUpOpen')).toBe(false)
   // The person sees what was saved, though the model may not tell.
   expect(open.logged.map(({ text }) => text)).toEqual([
-    "Saved from the set-up window: new work stops once 97 % of the week's allowance is used.",
+    "Saved from the set-up: new work stops once 97 % of the week's allowance is used.",
   ])
 })
 
@@ -231,16 +347,18 @@ test('answers nobody typed are refused with the way to save them, and the answer
 test('the reply names what was asked with the value in force, and nothing else', async () => {
   const stop = "ew work stops once 80 % of the week's allowance is used"
   const faults = 'faults are shown to you before anything is sent'
+  const reset = 'work held back by the weekly stop waits for you after the reset'
+  const how = 'Claude chooses how thoroughly each piece of work is checked, agents run on Opus'
   const careful = 'I work with the careful defaults: '
   const ends = '`/orchestra:setup` changes that.'
   const closed: readonly (readonly [Has, string])[] = [
-    [{}, `${careful}n${stop}, ${faults} and pages stay files. ${ends}`],
-    [{ plan: 'max_20x', gh: false }, `${careful}n${stop.replace('80', '95')} and pages stay files. ${ends}`],
-    [{ week: 'none', pages: false }, `${texts.noLimit} ${careful}${faults}. ${ends}`],
+    [{}, `${careful}n${stop}, ${reset}, ${how}, ${faults} and pages stay files. ${ends}`],
+    [{ plan: 'max_20x', gh: false }, `${careful}n${stop.replace('80', '95')}, ${reset}, ${how} and pages stay files. ${ends}`],
+    [{ week: 'none', pages: false }, `${texts.noLimit} ${careful}${how} and ${faults}. ${ends}`],
     // Nothing is called a default where the person chose something before.
     [
       { stored: { usageStopPercent: 98 }, gh: false, pages: false },
-      `Nothing was changed: n${stop.replace('80', '98')}. ${ends}`,
+      `Nothing was changed: n${stop.replace('80', '98')}, ${reset}, ${how.replace(', agents', ' and agents')}. ${ends}`,
     ],
   ]
   for (const [has, reply] of closed) {
@@ -251,13 +369,17 @@ test('the reply names what was asked with the value in force, and nothing else',
     [
       {},
       { usageStopPercent: 95, publishPages: 'always' },
-      `N${stop.replace('80', '95')}, ${faults} and pages go to your Claude account.`,
+      `N${stop.replace('80', '95')}, ${reset}, ${how}, ${faults} and pages go to your Claude account.`,
     ],
-    [{ gh: false, pages: false }, { usageStopPercent: 90 }, `N${stop.replace('80', '90')}.`],
+    [
+      { gh: false, pages: false },
+      { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'normal', agentModel: 'haiku' },
+      `N${stop.replace('80', '90')}, work held back by the weekly stop goes on by itself after the reset, work is checked normally and agents run on Haiku.`,
+    ],
     [
       { week: 'none' },
       { faultReports: 'never', publishPages: 'ask' },
-      `${texts.noLimit} Reports of faults stay on this computer and you are asked about each page.`,
+      `${texts.noLimit} ${how}, reports of faults stay on this computer and you are asked about each page.`,
     ],
   ]
   for (const [has, answers, reply] of answered) {
@@ -287,10 +409,10 @@ test('a word for this session or work is no setting: the window marks the own va
     return sit({ files, plan: 'max_20x', gh: false, pages: false, ...(stored === undefined ? {} : { stored }) })
   }
   const window = await ask(withWord('session'))
-  expect(markedIn(window)).toEqual([['Week', '95 %, fits Ultra (now)']])
+  expect(markedIn(window)[0]).toEqual(['Week', '95 %, fits Ultra (now)'])
   expect(dialogIn(window)[0]?.options).toHaveLength(3)
-  expect(window.text).toContain("Nothing was changed: new work stops once 100 % of the week's allowance is used.")
-  expect(markedIn(await ask(withWord('work', { usageStopPercent: 98 })))).toEqual([['Week', '98 % (now)']])
+  expect(window.text).toContain("Nothing was changed: new work stops once 100 % of the week's allowance is used, ")
+  expect(markedIn(await ask(withWord('work', { usageStopPercent: 98 })))[0]).toEqual(['Week', '98 % (now)'])
 
   for (const reach of ['session', 'work'] as const) {
     const desk = withWord(reach)
@@ -305,7 +427,7 @@ test('a word for this session or work is no setting: the window marks the own va
 
 // The list
 
-test('every entry stands in the window or in the list, under its heading, and the project has one where it sets something', async () => {
+test('every entry stands in a dialog or in the list, under its heading, and the project has one where it sets something', async () => {
   const everything = [
     '**The week**',
     "- Weekly stop: 80 % of the week's allowance",
@@ -340,15 +462,25 @@ test('every entry stands in the window or in the list, under its heading, and th
   const entries = Object.keys(configSchema.properties).length - 1
   expect(text.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(entries)
 
-  // What the window asks about is left out of the list, and the heading of a group with nothing left goes with it.
-  const asked = ['- Weekly stop:', '- Reports of', '- Pages:', '**What leaves']
-  const rest = everything.filter((line) => !asked.some((start) => line.startsWith(start)))
-  rest.splice(3, 1)
+  // What the set-up asks about is left out of the list, and the heading of a group with nothing left goes with it.
+  const rest = [
+    '**How the work is done**',
+    '- Rounds of fixes before I ask you: 2',
+    '- Searches are stopped after: 120 seconds',
+    '',
+    ...everything.slice(-3),
+  ]
   expect(listIn(await save(sit())).split('\n')).toEqual([...rest, ...unset])
+  // It is the same where the questions are given out, as at a first start.
+  expect(listIn(await ask(sit())).split('\n')).toEqual([...rest, ...unset])
+  expect(texts.inOwnWords).toBe(
+    'If you want anything else changed, just tell me. In another conversation, type `/orchestra:setup` and your wish behind it, for example `/orchestra:setup keep working files for 30 days`.',
+  )
   // Without a weekly figure the list has the stop and names no share.
-  expect(listIn(await save(sit({ week: 'none' }))).split('\n').slice(0, 2)).toEqual([
+  expect(listIn(await save(sit({ week: 'none' }))).split('\n').slice(0, 3)).toEqual([
     '**The week**',
     `- ${texts.noStop}`,
+    '- Work held at the weekly stop: waits for you after the weekly reset',
   ])
 
   const steps = [
@@ -385,7 +517,7 @@ test('a start the person typed says that the set-up is due while their file is m
     if (has.files !== undefined) {
       expect((await call(desk, 'note', { kind: 'most-important', text: 'The till is old.' })).exitCode).toBe(0)
     }
-    expect([name, dialogIn(await ask(desk)).length]).toEqual([name, has.isUntyped === true ? 0 : 3])
+    expect([name, dialogIn(await ask(desk)).length]).toEqual([name, has.isUntyped === true ? 0 : 6])
     // It does not come back.
     if (isDue) expect([name, (await call(desk, 'begin', input)).text.includes(texts.due)]).toEqual([name, false])
   }
