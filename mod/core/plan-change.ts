@@ -36,8 +36,9 @@ interface AddedRequirement extends Partial<GivenRequirement> {
 }
 
 /** A new item, whole, or by its id a standing one with what changes. */
-interface GivenItem extends Partial<Omit<PlannedItem, 'requirements' | 'landed' | 'face'>> {
-  /** `false` takes the mark away. */
+interface GivenItem extends Partial<Omit<PlannedItem, 'requirements' | 'landed' | 'tier' | 'face'>> {
+  /** `false` takes either mark away. */
+  readonly tier?: 'high' | false
   readonly face?: boolean
   readonly requirements?: readonly GivenRequirement[]
 }
@@ -408,7 +409,7 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
   const struck: string[] = []
   const moved: { id: string; from: string; to: string }[] = []
   const taken: { id: string; field: string; after: readonly string[] }[] = []
-  for (const [index, { id: named, requirements, face, ...fields }] of items.entries()) {
+  for (const [index, { id: named, requirements, ...fields }] of items.entries()) {
     const nameOf = (part: string): string => `"items[${String(index)}].${part}"`
     const before = draft.items.find((one) => one.id === named)
     if (named !== undefined && before === undefined) {
@@ -426,8 +427,8 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
     })
     const given = { ...fields, ...(requirements === undefined ? {} : { requirements: [...placed] }) }
     // The schema has held a new one to all of its fields.
-    const { face: seen, ...rest } = { ...before, id, ...given } as PlannedItem
-    const item: PlannedItem = (face ?? seen) === true ? { ...rest, face: true } : rest
+    const { tier, face, ...rest } = { ...before, id, ...given }
+    const item = { ...rest, ...(tier === 'high' ? { tier } : {}), ...(face === true ? { face } : {}) } as PlannedItem
     draft.items =
       before === undefined ? [...draft.items, item] : draft.items.map((one) => (one.id === id ? item : one))
     if (before === undefined) added.push({ id, title: item.title })

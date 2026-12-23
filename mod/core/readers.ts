@@ -2,7 +2,6 @@
 //
 // One function says it for the operation that writes the orders, for the landing and the end that wait for the reports, and
 // for the forecast, so that none of them counts another reader than the rest do.
-import { isDeclared } from './declared.ts'
 import type { Job } from './jobs.ts'
 import { isReaderText } from './pages.ts'
 import { hasNothingLeft } from './ready.ts'
@@ -13,26 +12,29 @@ import { readSource } from './sources.ts'
 export const isStage = ({ stage }: Pick<PlannedItem, 'stage'>): boolean => stage !== undefined
 
 /**
- * The items that are the parts of the work: those that are no stage, or in a review the parts `review` cut for the stage
- * `slice`, once one stands. In work that builds a slice is read on the plan's own item, so there none bears that stage.
+ * The items that are the parts of the work: those that are no stage. In a review each part `review` cut for the stage
+ * `slice` stands for one of them, so that one nobody cut yet still counts. The repair of what a review found is a work that
+ * builds, in whose plan the parts that were read may still stand.
  */
-export function partsOf({ items = [] }: Pick<Plan, 'items'>): readonly PlannedItem[] {
+export function partsOf({ items = [] }: Pick<Plan, 'items'>, kind: Work['kind']): readonly PlannedItem[] {
   const standing = items.filter(({ dropped }) => dropped === undefined)
+  const planned = standing.filter((one) => !isStage(one))
+  if (kind !== 'review') return planned
   const cut = standing.filter(({ stage }) => stage === 'slice')
-  return cut.length > 0 ? cut : standing.filter((one) => !isStage(one))
+  return [...cut, ...planned.slice(cut.length)]
 }
 
 /**
  * Whether the item is the only part of its work. One that only repairs what belongs to no item is no part, and neither is
  * one of which nothing is left to build here: what goes to a later session stays with the work. In a review the plan holds
- * the parts cut so far, so before the last one is cut only the caller knows whether another follows.
+ * the parts cut so far, so where it named no part beforehand only the caller knows whether another follows.
  */
-export function isOneOfOnePart(plan: Plan, item: PlannedItem): boolean {
+export function isOneOfOnePart(plan: Plan, item: PlannedItem, kind: Work['kind']): boolean {
   const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
   const isRepair = ({ requirements }: PlannedItem): boolean =>
     requirements.length > 0 && requirements.every((id) => comesFromLedger(known.get(id)))
   const planned = plan.sessions.map(({ name }) => name)
-  const parts = partsOf(plan).filter((one) => !isRepair(one) && !hasNothingLeft(one, plan, planned))
+  const parts = partsOf(plan, kind).filter((one) => !isRepair(one) && !hasNothingLeft(one, plan, planned))
   return parts.length === 1 && parts[0]?.id === item.id
 }
 
@@ -54,15 +56,21 @@ export interface ReaderPlan {
    * these. Of either, only those whose `applies` holds stand in its order.
    */
   readonly checklists: readonly string[] | null
-  /** The items and the flows it follows, and the files no item changed that are left to it. */
+  /** The items and the flows it follows, and the files outside every item that are left to it. */
   readonly items: readonly string[]
   readonly flows: readonly string[]
   readonly files: readonly string[]
   /** The ids of the requirements it answers, and of those its order holds as text alone. */
   readonly asks: readonly string[]
   readonly holds: readonly string[]
-  /** `intent` are the Intent reader's three questions, for one who does not hold the checklist that asks them. */
-  readonly questions: readonly ('statements' | 'evidence' | 'spareTest' | 'intent' | 'unmentioned')[]
+  /**
+   * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
+   * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
+   * reader's three questions, for one who does not hold the checklist that asks them.
+   */
+  readonly questions: readonly (
+    'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
+  )[]
   /**
    * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
    * reads, and `messages` the same over the messages of the commits.
@@ -78,8 +86,13 @@ export interface ReadersAsked {
   readonly items: readonly PlannedItem[]
   /** The one item that is read or used alone. */
   readonly item: PlannedItem | null
-  /** The paths the span changes. */
+  /** The paths the span changes, or none where they are not known, as before the work is done. */
   readonly changed: readonly string[]
+  /**
+   * Those of them no reader of an item saw: what a commit outside every item's landing changed, or in a review what no part
+   * holds.
+   */
+  readonly outside: readonly string[]
   readonly changedLines: number
   /** Whether one of them lies where the project says that its data is written. */
   readonly isHighByPath: boolean
@@ -101,7 +114,9 @@ export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
   if (way === 'quick' || kind === 'plan') return []
   if (stage === 'slice') return item === null || !asked.isInCommit ? [] : readersOfItem(asked, item)
   if (stage === 'whole') return left.length > 0 ? readersOfRest(asked) : readersOfWhole(asked)
-  if (stage === 'exercise') return way === 'thorough' ? usersOf(asked) : []
+  // The one part of a work is used by itself, so nothing is left for its end.
+  const isUsed = item === null && asked.isInCommit && asked.isOnePart
+  if (stage === 'exercise') return way === 'thorough' && !isUsed ? usersOf(asked) : []
   // The stage `final` has its orders from `mod/ops/review-final.ts`.
   return []
 }
@@ -132,74 +147,106 @@ const orderOver = (
   ...given,
 })
 
-/** The files the span changes that no item names, as where a commit stands outside every item. */
-const unclaimed = ({ isInCommit, changed, items }: ReadersAsked): readonly string[] =>
-  isInCommit ? changed.filter((path) => !items.some((one) => isDeclared(one, path))) : []
+/** What is read: what changed, or as long as that is not known what the items name. */
+const pathsOf = ({ changed }: ReadersAsked, items: readonly PlannedItem[]): readonly string[] =>
+  changed.length > 0 ? changed : items.flatMap(({ paths }) => paths)
+const areTexts = (paths: readonly string[]): boolean => paths.length > 0 && paths.every(isReaderText)
+const isCode = (path: string): boolean => !isReaderText(path)
 
+/**
+ * One reader, or two who are not told of each other. Over a change that holds code the two share the questions out, so that
+ * nobody is asked the same twice: the first answers for each requirement, and the second looks at what a person is shown and
+ * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
+ */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
-  const { way, changed, changedLines, hasRemote, isOnePart } = asked
+  const { way, changedLines, hasRemote, isOnePart } = asked
   const isThorough = way === 'thorough'
-  const isText = item.paths.length > 0 && item.paths.every(isReaderText)
-  const holdsText = item.paths.some(isReaderText)
+  const read = pathsOf(asked, [item])
+  const isText = areTexts(read)
   const job = isText ? 'review-words' : 'review-code'
-  const spareTest = changed.every(isReaderText) ? [] : (['spareTest'] as const)
+  const holdsCode = read.some(isCode)
+  const spareTest = holdsCode ? (['spareTest'] as const) : []
+  const shown = holdsCode ? (['shown'] as const) : []
+  const misuse = holdsCode ? (['misuse'] as const) : []
+  const disclosure = hasRemote ? (['disclosure'] as const) : []
   const own = { asks: item.requirements, holds: [] }
-  // With no reader of the whole behind them, what no item names is theirs.
-  const files = unclaimed({ ...asked, items: [item] })
 
   if (isThorough && isOnePart) {
     return [
       orderOver([item], job, ['code', 'words'], {
         ...own,
         checklists: ['logic', 'contract', 'data', 'security', 'words'],
-        questions: ['statements', 'evidence', ...spareTest, 'unmentioned'],
-        carries: ['projectRules', 'words', 'messages'],
+        questions: ['statements', 'evidence', ...spareTest, ...shown, 'unmentioned'],
+        carries: ['projectRules', ...disclosure, 'words', 'messages'],
       }),
       orderOver([item], 'review-proof', ['intent', 'proof'], {
         ...own,
-        files,
         checklists: [
           ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
           ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
         ],
-        questions: ['statements', 'evidence', 'unmentioned'],
+        questions: ['statements', 'evidence', ...misuse, 'unmentioned'],
         carries: ['projectRules', 'intent', 'proof'],
       }),
     ]
   }
 
   const isLast = !isThorough && isOnePart
-  const reader = orderOver([item], job, isText ? ['words'] : holdsText ? ['code', 'words'] : ['code'], {
+  const isTwice = isHighTier(asked) || (isThorough && changedLines > mostLinesForOne)
+  const reader = orderOver([item], job, isText ? ['words'] : read.some(isReaderText) ? ['code', 'words'] : ['code'], {
     ...own,
-    ...(isLast ? { files } : {}),
-    questions: ['statements', 'evidence', ...spareTest, ...(isLast ? (['intent'] as const) : []), 'unmentioned'],
+    questions: [
+      ...(['statements', 'evidence'] as const),
+      ...spareTest,
+      ...(isTwice ? [] : [...shown, ...misuse]),
+      ...(isLast ? (['intent'] as const) : []),
+      'unmentioned',
+    ],
     carries: [
       'projectRules',
       ...(isLast ? (['intent'] as const) : []),
-      ...(!isThorough && hasRemote ? (['disclosure'] as const) : []),
+      ...disclosure,
       ...(isLast && hasRemote ? (['messages'] as const) : []),
     ],
   })
-  const isTwice = isHighTier(asked) || (isThorough && changedLines > mostLinesForOne)
-  return isTwice ? [reader, reader] : [reader]
+  if (!isTwice) return [reader]
+  if (!holdsCode) return [reader, reader]
+  return [reader, { ...reader, asks: [], holds: item.requirements, questions: [...shown, ...misuse, 'unmentioned'] }]
 }
 
 function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
-  const { way, items, isInCommit, hasRemote, isOnePart } = asked
-  if (items.length === 0 || (isInCommit && isOnePart)) return []
-  const code = { checklists: ['contract', 'data', 'security'] }
-  if (way !== 'thorough') {
-    const questions = ['intent', 'unmentioned'] as const
+  const { way, items, outside, isInCommit, hasRemote, isOnePart } = asked
+  // The readers of the one part saw all of it but what stands outside.
+  const isRead = isInCommit && isOnePart
+  if (outside.length === 0 && (items.length === 0 || isRead)) return []
+  const isText = areTexts(pathsOf(asked, items))
+  // A reader of an item has looked at its logic, and nobody at that of these files.
+  const lists = [...(outside.some(isCode) ? ['logic'] : []), 'contract', 'data', 'security']
+  const disclosure = hasRemote && outside.length > 0 ? (['disclosure'] as const) : []
+  const code = { checklists: lists, files: outside }
+  if (way !== 'thorough' || isRead) {
+    const intent = ['intent', 'unmentioned'] as const
     if (!isInCommit) {
-      return [orderOver(items, 'review-proof', ['proof'], { questions, carries: ['projectRules', 'intent', 'proof'] })]
+      return [orderOver(items, 'review-proof', ['proof'], { questions: intent, carries: ['projectRules', 'intent', 'proof'] })]
     }
-    const carries = ['projectRules', 'intent', ...(hasRemote ? (['messages'] as const) : [])] as const
-    return [orderOver(items, 'review-code', ['code'], { ...code, files: unclaimed(asked), questions, carries })]
+    const questions = items.length > 1 ? (['ways', ...intent] as const) : intent
+    const carries: ReaderPlan['carries'] = [
+      ...(['projectRules', 'intent'] as const),
+      ...disclosure,
+      ...(hasRemote ? (['messages'] as const) : []),
+    ]
+    return isText
+      ? [orderOver(items, 'review-words', ['words'], { files: outside, questions, carries })]
+      : [orderOver(items, 'review-code', ['code'], { ...code, questions, carries })]
   }
 
   const { followed, rest } = divide(asked)
-  const files = unclaimed(asked)
-  const groups = rest.items.length + files.length === 0 ? followed : [...followed, { ...rest, files }]
+  const [first, ...others] = followed
+  // No agent goes out for such a file alone.
+  const groups: readonly Group[] =
+    first === undefined || rest.items.length > 0
+      ? [...followed, { ...rest, files: outside }]
+      : [{ ...first, files: outside }, ...others]
   return [
     ...groups.map(({ items: own, flows, files: left = [] }, index) => {
       // Of an item on several flows the first of its readers answers.
@@ -210,7 +257,7 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
         ...{ questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
       })
     }),
-    orderOver(items, 'review-code', ['code'], code),
+    ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { ...code, carries: disclosure })]),
     orderOver(items, 'review-words', ['words'], { carries: isInCommit ? ['words', 'messages'] : ['words'] }),
     orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] }),
   ]
@@ -226,7 +273,9 @@ function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const files = changed.filter((path) => left.some(({ what }) => what === path))
   const ids = requirementsOf(own)
   const answers = first.job === 'review-intent' ? { asks: ids, holds: [] } : { asks: [], holds: ids }
-  return [{ ...first, items: idsOf(own), flows: [], files, ...answers }]
+  const areMessagesLeft = left.some(({ what }) => what.includes('messages.txt'))
+  const carries = first.carries.filter((one) => one !== 'messages' || areMessagesLeft)
+  return [{ ...first, items: idsOf(own), flows: [], files, ...answers, carries }]
 }
 
 function usersOf(asked: ReadersAsked): readonly ReaderPlan[] {

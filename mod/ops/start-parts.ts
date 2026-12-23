@@ -3,8 +3,8 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { findSteps, findWaiting } from '../core/due.ts'
-import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type Session, type Work } from '../core/records.ts'
-import { isStage } from '../core/readers.ts'
+import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type PlannedItem, type Session, type Work } from '../core/records.ts'
+import { partsOf } from '../core/readers.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { readDue } from '../events/due.ts'
@@ -176,9 +176,14 @@ async function planParts(
   const read = await readJson($, path, asPlan)
   if (read.kind === 'unreadable') return []
   const plan = read.kind === 'found' ? read.value : null
-  const items = plan?.items?.filter((item) => item.dropped === undefined && !isStage(item)) ?? []
-  const landed = items.filter((item) => item.landed !== undefined)
-  const left = items.filter((item) => item.landed === undefined)
+  const items = plan === null ? [] : partsOf(plan, work.kind)
+  // Of a review nothing lands, and a part of it is done once somebody has read it.
+  const isReview = work.kind === 'review'
+  const agents = isReview ? await readAgents($, call, work) : []
+  const isDone = ({ id, landed: commit }: PlannedItem): boolean =>
+    isReview ? agents.some(({ item, report }) => item === id && report !== null) : commit !== undefined
+  const landed = items.filter(isDone)
+  const left = items.filter((item) => !isDone(item))
 
   const findNext = async (): Promise<readonly string[]> => {
     // Told as it is once the person goes on. The view opens with their stop where it stands.
@@ -197,13 +202,15 @@ async function planParts(
     ]
     said.push(...sentBack.map(({ item, name }) => dueTexts.sentBack(item, name)))
     if (starts.length > 0) said.push(startViewTexts.held(starts))
-    if (items.length === 0) return [...said, startViewTexts.noItem]
+    if ((plan?.items ?? []).length === 0) return [...said, startViewTexts.noItem]
+    if (items.length === 0 || (isReview && left.length === 0)) return said
     if (left.length === 0) return [...said, startViewTexts.allLanded]
     if (facts.unlanded === null || facts.log === null) return [...said, startViewTexts.nextUnknown]
     // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
     const silent = silentAmong(facts.helpers, helpers).map(({ item }) => item)
     const ready = left.find(({ id }) => canBegin.includes(id) && !silent.includes(id))
     if (ready !== undefined) return [...said, startViewTexts.ready(ready)]
+    if (isReview) return said
     // Of an item whose report is to be judged or was sent back, or whose start waits, the sentence would be untrue.
     const isElse =
       reports.length + sentBack.length > 0 ||
@@ -221,12 +228,15 @@ async function planParts(
   }
   const nextPart = { lines: await askGit('next item', findNext) }
   if (items.length === 0) return [nextPart]
-  return [
+  const lists: readonly ViewPart[] = [
     // Where not both lists fit, what is still to be done stands whole.
     left.length === 0
       ? { lines: [] }
       : { lines: [startViewTexts.left(left)], count: startViewTexts.leftCount(left.length, path) },
     { lines: [startViewTexts.landed(landed)], count: startViewTexts.landedCount(landed.length, path) },
+  ]
+  return [
+    ...(isReview ? [{ lines: left.length === 0 ? [] : [startViewTexts.unread(left)] }] : lists),
     { lines: await askGit('unrecorded commits', () => listUnrecorded($, call, work)) },
     nextPart,
   ]
