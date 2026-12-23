@@ -48,7 +48,7 @@ const mark = 'due '
 /**
  * The line, or `null` where nothing is due that `told` does not hold, what `told` is from then on, and the entries to be
  * closed. A thing that is not due now, or is silent, leaves `told`, so that it is named once it is due again. A dispatch
- * with `reset` that no start closes is closed at the end of a turn after the one that named it: a line that did not go in
+ * with `reset` or `go-on` that no start closes is closed at the end of a turn after the one that named it: a line that did not go in
  * is named again, and an entry closed with it would be lost. An action stays open until the coordinator settles it.
  */
 export function nameDue(
@@ -85,7 +85,7 @@ export function nameDue(
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
     closes: entries
-      .filter((one) => isTold(one) && one.entry.trigger === 'reset')
+      .filter((one) => isTold(one) && (one.entry.trigger === 'reset' || one.entry.trigger === 'go-on'))
       .filter(({ entry }) => entry.kind === 'dispatch' && !isClosedByStart(entry))
       .map(({ entry }) => entry.id),
   }
@@ -106,10 +106,16 @@ export interface Waiting {
   readonly items: readonly string[]
 }
 
-/** The starts that wait for the week or, silent while it holds, for a free place, and the items that can begin. */
+/**
+ * The starts that wait for the week or, silent while it holds, for a free place or since the person's stop was lifted, and
+ * the items that can begin.
+ */
 export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
+  const isLifted = facts.session.stoppedAt === null
   return {
-    entries: facts.entries.filter(({ trigger }) => trigger === 'reset' || trigger === 'slot'),
+    entries: facts.entries.filter(
+      ({ trigger }) => trigger === 'reset' || trigger === 'slot' || (isLifted && trigger === 'go-on'),
+    ),
     items: findSteps({ ...facts, isWeekHeld: false }).ready.map(({ item }) => item),
   }
 }
@@ -150,6 +156,8 @@ function findCome(facts: DueFacts) {
 function whyCome({ kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
   const { isWeekHeld, running, plan, helpers } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
+  // The lift of the stop names it too, and the turn may have ended before it went out.
+  if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
   // Where an agent runs, the text at its end names what waits for a free place.
   if (trigger === 'slot') return isWeekHeld || running.length > 0 ? null : dueTexts.slotFree
   // `landed:<agent>` on a dispatch or a message is the hold of a landing that runs.

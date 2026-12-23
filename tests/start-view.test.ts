@@ -344,8 +344,8 @@ test('a session that stopped with nothing to send out says why', async () => {
     [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset', 'message')],
     // No other one has a place either.
     [planOf([], [{ id: 'S1' }, { id: 'S2' }]), [none, isHeld], waits('slot')],
-    // What waited for the person's stop is named by the lift.
-    [planOf([], [{ id: 'S1' }]), [none], waits('go-on')],
+    // The stop was lifted, and the conversation ended before the agent was sent out.
+    [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('go-on')],
     // Whose record it is cannot be read.
     [
       planOf([], [{ id: 'S1' }, { id: 'S2' }]),

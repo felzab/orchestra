@@ -530,6 +530,11 @@ test('a person who is away is told once that the week holds the work back', asyn
   const on = folderOf({ ...goes, work: { away } })
   expect([await on.holdsBack(), await on.turn(), on.pushed]).toEqual([false, expect.any(String), []])
   expect(await folderOf().holdsBack()).toBe(false)
+  // An agent the person's own stop holds waits for them and not for the week, until they lift it.
+  for (const stoppedAt of [null, timeAt(now)]) {
+    const one = folderOf({ entries: [waits('L-1', 'S9-BUILD', 'go-on')], session: { stoppedAt } })
+    expect([stoppedAt, await one.holdsBack()]).toEqual([stoppedAt, stoppedAt === null])
+  }
 })
 
 test('at the limit itself, where the turns fail, a person who is away hears of it, and the message waits for an answer', async () => {
