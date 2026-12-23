@@ -191,7 +191,7 @@ async function isInSession($: EngineInterface, scope: Scope, agentId: string, co
 }
 
 /** The reason of the lock on a tree the person said to keep. */
-const keptLock = 'kept by orchestra'
+const keptLock = 'you told orchestra to keep it'
 
 /** Whether the lock is the one of Claude Code's own that a killed agent left: it names the agent. */
 const isLeftBehind = (lock: string, { agentId }: AgentTree): boolean =>

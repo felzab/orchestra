@@ -473,7 +473,7 @@ test('a tree the person keeps stays as it is, and the time stands in the record 
 })
 
 test("a kept copy is locked against Claude Code's own clean-up, beside a lock of the person's, and goes once it is given up", async () => {
-  const kept = 'kept by orchestra'
+  const kept = 'you told orchestra to keep it'
   const cases: readonly (readonly [string | null, string])[] = [
     [null, kept],
     [kept, kept],

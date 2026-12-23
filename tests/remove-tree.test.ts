@@ -389,9 +389,9 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
           `the lock of a kept copy, as ${reason}`,
           reason,
           (one: Project) => {
-            one.inMain('worktree', 'lock', '--reason', 'kept by orchestra', inTree)
+            one.inMain('worktree', 'lock', '--reason', 'you told orchestra to keep it', inTree)
           },
-          'for this reason: kept by orchestra',
+          'for this reason: you told orchestra to keep it',
         ] as const,
     ),
     [
