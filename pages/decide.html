@@ -6,205 +6,309 @@
 <meta name="viewport" content="width=device-width">
 <title></title>
 <style>
-/* One ground, three sizes of type (20, 16 and 14 pixels), spacing in steps of 4, and two left edges: that of the numbers,
-   marks and pictures, and --text further in that of every word. */
+/* Tones make the structure, not lines: the ground, a question's card on it, and on the card `--fill` for what is read and
+   `--strong` for what decides. Green is for answers and recommendations alone. Type has three sizes: 18, 16 and 14 pixels.
+   Parts of one text stand 2 pixels apart, parts of one block 8, and blocks 20. */
 :root {
   color-scheme: light dark;
-  --ground: #fafafa;
-  --field: #ffffff;
-  --tint: #e5efe9;
+  --ground: #d8d8d8;
+  --card: #ffffff;
+  --fill: #ececec;
+  --strong: #dcdcdc;
+  --tint: #cfe8da;
   --ink: #1a1a1a;
-  --quiet: #5e5e5e;
-  --line: #dedede;
-  --edge: #858585;
-  --accent: #1c6b48;
-  --gutter: 1rem;
-  --text: 2rem;
-  --pinned: 0rem;
+  --quiet: #575757;
+  --line: #d2d2d2;
+  --accent: #17633f;
+  /* The height of a card's strip, and the way from a card's edge to its text. */
+  --strip: 3rem;
+  --side: 1rem;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ground: #141414;
-    --field: #1c1c1c;
-    --tint: #1b2b23;
-    --ink: #ededed;
-    --quiet: #a3a3a3;
-    --line: #303030;
-    --edge: #767676;
-    --accent: #6fc49b;
+    --ground: #0c0c0c;
+    --card: #1c1c1c;
+    --fill: #2a2a2a;
+    --strong: #3b3b3b;
+    --tint: #1f4431;
+    --ink: #f0f0f0;
+    --quiet: #ababab;
+    --line: #414141;
+    --accent: #7fd0a8;
   }
 }
 * { box-sizing: border-box; margin: 0; }
-/* What the page scrolls to stands clear of the heading at its top edge and of the bar at its foot. */
-html { scroll-padding: var(--pinned) 0 4rem; }
-html:has(.heading) { --pinned: 2.75rem; }
-body {
-  background: var(--ground);
-  color: var(--ink);
-  font: 1rem/1.5 system-ui, sans-serif;
-  overflow-wrap: anywhere;
-  -webkit-text-size-adjust: 100%;
-}
-main { max-width: 77rem; margin: auto; padding: 1.5rem var(--gutter) 3rem; white-space: pre-line; }
+html { -webkit-tap-highlight-color: rgb(128 128 128 / 0.25); -webkit-text-size-adjust: 100%; }
+body { background: var(--ground); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+.title, main { max-width: 40rem; margin-inline: auto; white-space: pre-line; }
+.title { padding: 1.5rem 1.5rem 0; }
+main { padding: 1.25rem 0.5rem 1.5rem; }
 h1, h2, h3 { font-size: 1rem; font-weight: 600; text-wrap: pretty; }
-h1 { margin-bottom: 1.25rem; font-size: 1.25rem; line-height: 1.75rem; }
-.about, .line, .reason, .meaning, .place, .open, .count, .told, .add, .others, .group, figcaption, .note label, .rewrite label, .bar button { font-size: 0.875rem; line-height: 1.25rem; }
-.about, .line, .reason, .meaning, .place, .open, .count, .add, .others, figcaption, .note label, .rewrite label { color: var(--quiet); }
-.place, .open, .count, .number { font-variant-numeric: tabular-nums; }
+h1, .question { font-size: 1.125rem; line-height: 1.5rem; }
+.rest { margin-top: 0.5rem; }
+.heading { margin: 1.5rem 0 0.75rem; padding-inline: var(--side); }
+.heading:first-child { margin-top: 0; }
+.rest, .head, .about, .group, .meaning, .line, .reason, .told, .count, .part, figcaption, button, .act, .halves .answer, .ask > .none { font-size: 0.875rem; line-height: 1.25rem; }
+.rest, .head .short, .about, .group, .meaning, .line, .reason, .count, .add, .others, figcaption { color: var(--quiet); }
+.number, .place { font-variant-numeric: tabular-nums; }
+:focus-visible, .answer:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: var(--tint); color: var(--ink); }
+svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.dot { fill: var(--accent); stroke: none; }
+.tick { stroke: var(--accent); stroke-width: 2; }
 
-/* The groups of a long page, and the heading of the one that is read, which stays at the top edge. */
-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.groups { margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
-.groups button, .heading > button { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 2.75rem; }
-.groups button { border-top: 1px solid var(--line); }
-.groups button > :first-child, .heading > button > :first-child { flex: 1; min-width: 0; }
-.open { font-weight: 400; }
-.heading { position: sticky; top: 0; z-index: 1; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); border-bottom: 1px solid var(--line); background: var(--ground); }
-.heading:not(:has(button)) { padding-block: 0.625rem; }
-.part { scroll-margin-top: calc(-1 * var(--pinned)); }
-.part + .part { margin-top: 1.5rem; }
-/* An arrow leads elsewhere on the page, down from the list and up to it again. An angle unfolds what stands there. */
-.groups button::after { content: "\2193" / ""; color: var(--quiet); }
-.heading > button::after { content: "\2191" / ""; color: var(--quiet); font-weight: 400; }
+button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--fill);
+  color: inherit;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--fill);
+  color: inherit;
+  font: inherit;
+  resize: none;
+  scroll-margin-top: calc(var(--strip) + 0.75rem);
+  scroll-padding: 0.75rem;
+}
+textarea::placeholder { color: var(--quiet); opacity: 1; }
+textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 
-/* A question: its number and words, a line of context, what is judged, the answers, the note. */
-.item { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; padding: 1.25rem 0 1rem; border: 0; border-top: 1px solid var(--line); }
-.heading + .item { border-top: 0; }
-legend { float: left; width: 100%; padding: 0; }
-.question { position: relative; padding-left: var(--text); }
-.number { position: absolute; left: 0; color: var(--quiet); font-weight: 400; }
-.about { margin-top: 0.25rem; padding-left: var(--text); }
+/* A card. Its strip stays at the top edge while the card is read. */
+.item { border-radius: 0.75rem; background: var(--card); }
+.item + .item { margin-top: 1rem; }
+.strip { position: sticky; top: 0; z-index: 1; background: var(--ground); }
+.head { display: flex; align-items: center; gap: 0.75rem; height: var(--strip); padding-inline: var(--side); border-radius: 0.75rem 0.75rem 0 0; background: var(--fill); }
+.short { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.state { display: flex; flex: none; align-items: center; gap: 0.5rem; }
+.body { padding: 1.25rem var(--side) var(--side); }
+.ask > * + *, .shown > * + *, .box + .group { margin-top: 1.25rem; }
+.ask > :is(.about, .none, .others, .add) { margin-top: 0.5rem; }
 .about a { display: block; padding: 0.75rem 0; color: var(--accent); }
-/* A long one stands folded behind its first line. */
-summary { position: relative; cursor: pointer; list-style: none; }
+/* A long one is folded behind its first line. */
+summary { position: relative; padding-right: 1.5rem; list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
-summary::before { content: ""; position: absolute; top: 0.25rem; left: calc(0.375rem - var(--text)); width: 0.4375rem; height: 0.4375rem; border: solid var(--quiet); border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
-details[open] > summary::before { top: 0.5rem; rotate: 225deg; }
-summary::after { content: ""; position: absolute; inset: -0.75rem 0 -0.75rem calc(-1 * var(--text)); }
-details:not([open]) .first { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+summary::after { content: ""; position: absolute; inset: -0.75rem 0; }
+summary > .down { position: absolute; top: 0.4375rem; right: 0.1875rem; }
+details[open] > summary > .down { rotate: 180deg; }
+details:not([open]) > summary > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-/* The answers are the rows of one list. The label covers its whole row, and a row that was chosen has a tint. */
-.answers { margin-top: 0.5rem; }
-.answer, .add, .others { position: relative; display: block; width: calc(100% + 2rem); min-height: 2.75rem; margin-inline: -1rem; padding: 0.625rem 1rem 0.625rem calc(1rem + var(--text)); }
-.answers > :not(:first-child, .note, .rewrite)::before { content: ""; position: absolute; top: 0; right: 1rem; left: calc(1rem + var(--text)); border-top: 1px solid var(--line); }
+/* The pictures of all options in one row, one for each width of the card. The browser's own scrolling takes a swipe to
+   the next one. The letters above lead to an option. */
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 0.5rem; padding: 0.125rem; border-radius: 0.5rem; background: var(--fill); }
+.tabs button { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.5rem; padding: 0; border-radius: 0.375rem; background: none; color: var(--quiet); }
+.tabs [aria-current] { background: var(--strong); color: var(--ink); }
+.tabs .tick, .tabs .chosen .dot { display: none; }
+.tabs .chosen .tick { display: block; }
+.pictures { display: grid; grid: auto auto / auto-flow 100%; margin-inline: calc(-1 * var(--side)); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.option { display: contents; }
+.exhibit { display: grid; grid-row: span 2; grid-template-rows: subgrid; min-width: 0; padding-inline: var(--side); scroll-snap-align: start; scroll-snap-stop: always; }
+.exhibit > figcaption { display: flex; gap: 1rem; }
+figcaption { margin-bottom: 0.5rem; }
+.place { margin-left: auto; }
+.picture { position: relative; grid-row: 2; justify-self: start; align-self: start; }
+/* The faint line ends a white picture on a white card. */
+.picture img { display: block; max-width: 100%; border-radius: 0.5rem; outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); outline-offset: -1px; }
+/* A picture that is shown clearly smaller opens with a tap on it, and closes with one. */
+.zoom { position: absolute; inset: 0; width: 100%; background: none; }
+.corner { position: absolute; right: 0.5rem; bottom: 0.5rem; display: grid; place-content: center; width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; background: var(--strong); }
+
+/* Texts to judge: a small heading for each group, and below it one box with the texts of that group. */
+.group { margin-bottom: 0.5rem; font-weight: 600; }
+.box { padding-left: 0.75rem; border-radius: 0.5rem; background: var(--fill); }
+.box > * { padding: 0.75rem 0.75rem 0.75rem 0; white-space: pre-wrap; }
+.box > * + * { border-top: 1px solid var(--line); }
+.box .meaning { margin-top: 0.125rem; }
+
+/* An answer is one box that is tapped as a whole. It turns green once the person chose it. */
+.answers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.halves { grid: auto / auto-flow minmax(0, 1fr); }
+.answer { position: relative; min-height: 2.75rem; padding: 0.75rem; border-radius: 0.5rem; background: var(--strong); }
 .answer > label::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
-.letter { display: inline-block; width: 1.25rem; color: var(--quiet); }
-.mark { color: var(--accent); font-weight: 600; }
-.mark::after, figcaption b:not(:last-child)::after, .others span + span::before { content: " · "; color: var(--quiet); font-weight: 400; }
-.given .answer:has(:checked) { background: var(--tint); }
-/* A ring; with a point in it the answer that stands as recommended; filled and ticked the one the person gave. */
-input { appearance: none; position: absolute; top: 0.75rem; left: 1rem; width: 1.25rem; height: 1.25rem; margin: 0; border: 1.5px solid var(--edge); border-radius: 50%; outline: 0; }
-input:checked { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0.25rem, transparent 0.2813rem); }
-.given input:checked { background: var(--accent); }
-.given input:checked::before { content: ""; position: absolute; top: 0.1875rem; left: 0.375rem; width: 0.3125rem; height: 0.5625rem; border: solid var(--ground); border-width: 0 2px 2px 0; rotate: 45deg; }
-@media (forced-colors: active) { input { appearance: auto; } }
-.answer:has(input:focus-visible), button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.answer input { position: absolute; opacity: 0; pointer-events: none; }
+.answer > .tick { display: none; position: absolute; top: 1.125rem; right: 0.75rem; }
+.name, .letter { font-weight: 600; }
+.letter { margin-right: 0.5rem; color: var(--quiet); }
+.meaning + .line { margin-top: 0.5rem; color: var(--ink); }
+.answer .text { margin-top: 0.5rem; }
+.answer .box { padding: 0; background: none; }
+.answer .reason { margin-top: 0.75rem; }
+.mark { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.125rem; color: var(--accent); font-weight: 600; }
+.halves .answer, .ask > .none { display: grid; place-content: center; text-align: center; }
+.none { background: var(--fill); }
+.none .name { color: var(--quiet); }
+.answer:has(:checked) { background: var(--tint); }
+.answer:has(:checked) > .tick { display: block; }
+.answers:not(.halves) > .answer:has(:checked) > label { display: block; padding-right: 1.5rem; }
+.act { display: none; }
 
-/* The recommended answer alone, and in one line what else there is, until the person asks for it. */
-.folded .answer:not(:has(:checked)), .folded .add, .item:not(.folded) .others { display: none; }
-.others { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.others::after, .add::after { content: ""; position: absolute; }
-.others::after { top: 0.875rem; left: 1.375rem; width: 0.4375rem; height: 0.4375rem; border: solid var(--quiet); border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
-.add::after { top: 0.9375rem; left: 1.1875rem; width: 0.8125rem; height: 0.8125rem; background: linear-gradient(var(--quiet), var(--quiet)) center / 100% 1.5px no-repeat, linear-gradient(var(--quiet), var(--quiet)) center / 1.5px 100% no-repeat; }
-.others, .add { padding-block: 0.75rem; }
+/* Below pictures only the option in view is told, then what is recommended, then comes the button that chooses the option.
+   All options share one place, the others unseen, so that nothing below moves from one to the next. */
+@media (width < 64rem) {
+  .panel { display: grid; grid-template: repeat(4, auto) / minmax(0, 1fr); margin-top: 1.25rem; }
+  .panel > .answer { grid-area: 1 / 1 / span 4; display: grid; grid-template: subgrid / minmax(0, 1fr); padding: 0; background: none; }
+  .panel > .answer:not(.current) { visibility: hidden; }
+  .panel > .reason { grid-area: 3 / 1; margin-top: 1.25rem; }
+  .panel > .answer > label::after { inset: auto 0 0; height: 2.75rem; }
+  .panel .letter, .panel > .answer > .tick { display: none; }
+  .act { grid-row: 4; display: grid; place-content: center; min-height: 2.75rem; margin-top: 1.25rem; border-radius: 0.5rem; background: var(--strong); font-weight: 600; }
+  .answer:has(:checked) > .act { background: var(--tint); color: var(--accent); }
+  .answer:has(:checked) > .act > .will, .act > .was { display: none; }
+  .answer:has(:checked) > .act > .was { display: flex; align-items: center; gap: 0.5rem; }
+}
 
-/* A field opens below the answers, so nothing above it moves. */
-.note, .rewrite { padding: 0.75rem 0 0 var(--text); }
-.note label, .rewrite label { display: block; margin-bottom: 0.25rem; }
-.rewrite, .add:not([hidden]) + .note { display: none; }
-.item:has([value=change]:checked) .rewrite, .item:has(:is([value=change], [value=none]):checked) .note { display: block; }
-.item:has(:is([value=change], [value=none]):checked) .add { display: none; }
-textarea { display: block; field-sizing: content; width: 100%; min-height: 4.5rem; padding: 0.5rem 0.625rem; border: 1px solid var(--edge); border-radius: 0.375rem; background: var(--field); color: inherit; font: inherit; resize: vertical; scroll-margin-top: 2rem; }
-/* On a phone the keyboard hides the lower half, of which a page in a frame hears nothing. So the bar goes, the field stands
-   at the top edge, which the room below allows for the last one too, and it grows no longer than the upper half. */
+/* On a long page the recommended answer stands alone, and in one line what else there is. */
+.others { position: relative; width: 100%; padding-right: 2rem; overflow: hidden; font-weight: 400; text-align: start; white-space: nowrap; text-overflow: ellipsis; }
+.others > .down { position: absolute; top: 1.1875rem; right: 0.9375rem; }
+.others > span + span::before { content: " · "; }
+.folded :is(.answer:not(.recommended), .add), .item:not(.folded) .others { display: none; }
+/* The note decides nothing, so its button has no fill. */
+.add { display: flex; align-items: center; gap: 0.5rem; margin-bottom: -0.5rem; padding-inline: 0; background: none; }
+
+/* The bar stands clear of a phone's round lower corners. What it says after a tap stands above its buttons. */
+.bar { position: sticky; bottom: 0; z-index: 2; padding: 0.5rem 1.5rem 1rem; background: var(--ground); }
+.bar > * { max-width: 37rem; margin-inline: auto; }
+.told:not(:empty), .by-hand { margin-bottom: 0.5rem; }
+.by-hand { max-height: 30vh; }
+.give { display: flex; justify-content: space-between; }
+.give button { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 2.5rem; padding-inline: 1rem; }
+.give .ready { background: var(--accent); color: var(--card); }
+/* Drawn 40 pixels high and tapped at 44. */
+.give button::after, .tabs button::after { content: ""; position: absolute; inset: -0.125rem 0; }
+/* What the page scrolls to stands clear of the bar. The bar itself lies in that room, so without the second line a focus in
+   it would scroll the page. */
+@media (width < 64rem) {
+  html { scroll-padding-bottom: 5rem; }
+  .bar :is(button, textarea) { scroll-margin-bottom: -5rem; }
+}
+
+/* A page in a frame is not told that a keyboard hides its lower half. So while a field is written in, the bar is away and
+   the field stands below its strip at the top edge, for which the last one needs room below it. */
 .writing .bar { display: none; }
 .writing main { padding-bottom: 100vh; }
-.writing textarea:focus { max-height: 36vh; }
+@media (pointer: coarse) { textarea { max-height: 30vh; } }
 
-/* What is judged. The pictures of all options stand in one strip, one for each width of the screen. */
-.shown { margin-top: 1rem; min-width: 0; }
-.strip { display: grid; grid: auto auto / auto-flow 100%; margin-inline: calc(-1 * var(--gutter)); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.option { display: contents; }
-.exhibit { display: grid; grid-row: span 2; grid-template-rows: subgrid; justify-items: start; min-width: 0; padding-inline: var(--gutter); scroll-snap-align: start; scroll-snap-stop: always; }
-figcaption:not(:empty) { margin-bottom: 0.5rem; }
-figcaption b { font-weight: 400; color: var(--ink); }
-.exhibit .letter { display: none; }
-.picture { position: relative; align-self: start; }
-.picture img { display: block; max-width: 100%; outline: 1px solid var(--line); outline-offset: -1px; }
-.places { display: flex; align-items: center; min-height: 2.75rem; margin-top: -0.5rem; }
-.places button { width: 2.75rem; min-height: 2.75rem; }
-.places span { padding-bottom: 0.125rem; border-bottom: 2px solid transparent; }
-.places [aria-current] { color: var(--ink); font-weight: 600; }
-.places [aria-current] span { border-color: var(--accent); }
-.places .place { margin-left: auto; }
+dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; color: inherit; overscroll-behavior: contain; }
+.full { background: var(--ground); }
+.full button { display: grid; place-content: center; width: max-content; min-width: 100%; min-height: 100%; padding: 0; border-radius: 0; background: none; cursor: zoom-out; }
+.full img { display: block; }
+.full .corner { position: fixed; right: 1.25rem; bottom: 1.25rem; }
 
-/* A picture that is shown clearly smaller opens with a tap on it, and closes with one. */
-.zoom { position: absolute; inset: 0; width: 100%; }
-.zoom::after, dialog button::after { --stroke: linear-gradient(var(--ink), var(--ink)); content: ""; position: absolute; right: 0.5rem; bottom: 0.5rem; width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; background: var(--stroke) 12px 8px / 8px 1.5px, var(--stroke) 18.5px 8px / 1.5px 8px, var(--stroke) 8px 18.5px / 8px 1.5px, var(--stroke) 8px 12px / 1.5px 8px, var(--ground); background-repeat: no-repeat; }
-dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: var(--ground); color: inherit; overscroll-behavior: contain; }
-dialog button { display: grid; place-content: center; width: max-content; min-width: 100%; min-height: 100%; cursor: zoom-out; }
-dialog button::after { --stroke: transparent calc(50% - 0.75px), var(--ink) 0 calc(50% + 0.75px), transparent 0; position: fixed; right: 1rem; bottom: 1rem; background: linear-gradient(45deg, var(--stroke)) center / 12px 12px no-repeat, linear-gradient(-45deg, var(--stroke)) center / 12px 12px no-repeat, var(--ground); }
-dialog img { display: block; }
+/* The overview slides over the page by the browser's own scrolling: above the sheet lies an empty screen, and a swipe down
+   comes to rest there. */
+.overview { overflow: hidden auto; background: none; scroll-snap-type: y mandatory; scrollbar-width: none; }
+.overview:focus { outline: 0; }
+.overview::backdrop { background: rgb(0 0 0 / 0.5); }
+.away { height: 100%; scroll-snap-align: start; }
+.sheet, .list { display: flex; flex-direction: column; min-height: 0; }
+.sheet { max-width: 40rem; max-height: 75%; margin: auto; border-radius: 0.75rem 0.75rem 0 0; background: var(--card); scroll-snap-align: end; }
+.sheet::before { content: ""; align-self: center; flex: none; width: 2.25rem; height: 0.25rem; margin: 0.5rem 0; border-radius: 0.125rem; background: var(--line); }
+.count { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0.25rem 1.25rem 0.75rem; border-bottom: 1px solid var(--line); }
+.rows { overflow: hidden auto; padding: 0.5rem 0.5rem 1.25rem; }
+.rows button { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding-block: 0; background: none; font-weight: 400; text-align: start; }
+.rows [aria-current] { background: var(--fill); }
+.number { flex: none; width: 1.25rem; color: var(--quiet); }
+.part { display: flex; justify-content: space-between; gap: 1rem; padding: 0.75rem 0.75rem 0.25rem; font-weight: 600; }
+.part > .open { color: var(--quiet); font-weight: 400; }
 
-/* Texts to judge: a table of rows, each with its meaning below it, and a small heading over each group. */
-.shown > .text { padding-left: var(--text); }
-.strip + .text { margin-top: 1.25rem; }
-.shown figcaption:has(+ .rows) { margin-bottom: 0.75rem; }
-.draft { padding: 0.75rem 0; border-block: 1px solid var(--line); white-space: pre-wrap; }
-.group { padding-bottom: 0.375rem; font-weight: 600; }
-.row + .group { margin-top: 1.25rem; }
-.row { padding: 0.625rem 0; border-top: 1px solid var(--line); }
-/* The text of an option stands in its row of the list, without lines of its own. */
-.answer .text { margin-top: 0.5rem; }
-.answer figcaption { margin: 0; }
-.answer :is(.draft, .row) { padding: 0; border: 0; }
-.answer .row + .row, .text + .reason { margin-top: 0.5rem; }
-
-/* The bar is one line. What it says after a tap stands above that line. */
-.bar { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--line); background: var(--ground); }
-.bar > div { max-width: 77rem; margin: auto; padding-inline: var(--gutter); }
-.give { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; }
-.give button { position: relative; flex: none; padding: 0.375rem 0.75rem; border-radius: 0.375rem; background: var(--accent); color: var(--ground); font-weight: 600; }
-/* The bar lies in the room that `scroll-padding` keeps clear, so without this its focus would scroll the page. */
-.bar button { scroll-margin-bottom: -4rem; }
-.give button::after { content: ""; position: absolute; inset: -0.375rem 0; }
-.give .missing { background: var(--tint); color: var(--accent); }
-.told:not(:empty) { padding-top: 0.75rem; }
-.by-hand { max-height: 30vh; margin-top: 0.5rem; }
-.by-hand[hidden] { display: none; }
-
-@media (min-width: 64rem) {
-  :root { --gutter: 2rem; }
-  main { padding-top: 2.5rem; }
-  .item { padding-block: 1.75rem; }
-  .item > * { max-width: 40rem; }
-  /* What is judged stands beside the question and its answers. */
-  .item:has(> .shown) { grid-template: auto auto 1fr / 20rem minmax(0, 1fr); column-gap: 3rem; }
-  .item > :not(.shown) { grid-column: 1; }
-  .item > .shown { grid-area: 1 / 2 / span 3; margin-top: 0; }
-  .item > .shown:has(.strip) { max-width: none; }
-  .shown > .text { max-width: 40rem; padding: 0; }
-  .strip { --gutter: 0.5rem; grid-auto-columns: 50%; }
-  /* Up to three options stand side by side, each a column with its pictures below each other. */
-  .places:has(+ .beside) { display: none; }
-  .beside { display: flex; flex-wrap: wrap; row-gap: 1rem; }
-  .beside .option:not(:only-child) { display: grid; flex: 1; align-content: start; gap: 1rem; min-width: 0; }
-  .beside .exhibit { display: block; }
-  .beside .letter { display: inline-block; }
-  .beside .exhibit + .exhibit b { display: none; }
+/* Under a mouse what can be clicked takes a little of its own ink. */
+@media (hover: hover) {
+  :is(button, .answer, .act):hover { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
+  :is(.add, .zoom, .full button):hover { background-image: none; }
+  .add:hover { color: var(--ink); }
+  .zoom:hover { outline: 2px solid var(--quiet); }
 }
+
+/* A wide window has the overview at its left at all times, with the title above it and the one button below: see `layOut`. */
+@media (width >= 64rem) {
+  :root { --side: 1.5rem; }
+  body { display: grid; grid-template-columns: 16rem minmax(0, 1fr); }
+  .side { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; background: var(--card); }
+  .side > .title { width: 100%; padding: 1.5rem 1.25rem 0.75rem; }
+  .side > .list { flex: 1; }
+  .side :is(.count, .look) { display: none; }
+  .rows button { min-height: 2.25rem; }
+  .side > .bar { position: static; padding: 0.75rem 1.25rem 1.25rem; background: none; }
+  .give > :last-child { flex: 1; }
+  .give .down { margin-left: auto; }
+  main { width: 100%; max-width: 68rem; padding: 1.5rem 2rem; }
+  .item { scroll-margin-top: 1.5rem; }
+  .item + .item { margin-top: 1.5rem; }
+  .body { padding-block: 1.5rem; }
+  .ask > :not(.board) { max-width: 44rem; }
+  .ask > .halves { max-width: 18rem; }
+
+  /* What is judged stands beside the question, which stays in view while a long picture passes. */
+  .body:has(> .shown) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 2rem; }
+  .body:has(> .shown) > .ask { position: sticky; top: calc(var(--strip) + 1.5rem); align-self: start; }
+  .shown > .pictures { display: block; margin-inline: 0; overflow: visible; }
+  .exhibit { display: block; padding: 0; }
+  .exhibit + .exhibit { margin-top: 1.25rem; }
+  .picture { width: fit-content; }
+  .place, .tabs { display: none; }
+
+  /* Each option is a column: its answer, and its pictures right below. */
+  .board { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, auto)); gap: 0.5rem 1.5rem; justify-content: start; }
+  .board > :is(.pictures, .panel) { display: contents; }
+  .panel > .answer { grid-row: calc(2 * var(--row)); }
+  .board .option { display: block; grid-row: calc(2 * var(--row) + 1); }
+  /* It takes the width of the columns and does not widen them. */
+  .panel > .reason { grid-area: 1 / 1 / auto / -1; contain: inline-size; max-width: 44rem; margin-bottom: 0.75rem; }
+  .ask > .none { width: fit-content; margin-top: 1.25rem; }
+}
+[hidden] { display: none; }
 </style>
 </head>
 <body>
 <main></main>
+<template id="signs">
+  <svg class="ring" width="13" height="13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="5.75"/></svg>
+  <svg class="dot" width="8" height="8" aria-hidden="true"><circle cx="4" cy="4" r="4"/></svg>
+  <svg class="tick" width="15" height="11" aria-hidden="true"><path d="M.8 4.7 5.7 9.6 14.2 1.1"/></svg>
+  <svg class="plus" width="12" height="12" aria-hidden="true"><path d="M6 0v12M0 6h12"/></svg>
+  <svg class="down" width="12" height="7" aria-hidden="true"><path d="M.5.7 6 6.2 11.5.7"/></svg>
+  <svg class="lines" width="16" height="12" aria-hidden="true"><path d="M0 1h16M0 6h16M0 11h16" stroke-width="2"/></svg>
+  <svg class="larger" width="12" height="12" aria-hidden="true"><path d="M4 .75h7.25V8M8 11.25H.75V4"/></svg>
+  <svg class="cross" width="12" height="12" aria-hidden="true"><path d="M.5.5l11 11M11.5.5l-11 11"/></svg>
+</template>
 <script type="application/json" id="data"></script>
 <script>
 'use strict'
 const data = JSON.parse(document.getElementById('data').textContent)
 const { words } = data
 
-// What the person marked, by the item's number: `pick`, `note`, and `text` where a draft was changed. A `pick` stands
-// there for the recommended answer too, once the person chose it. Without the browser's storage it lasts until a reload.
+/** A fixed word with a number or an option's letter in it. */
+const say = (word, value) => words[word].replace('{n}', value)
+
+/** An element with its properties and children, of which those that are not there are left out. A text stays a text. */
+function make(tag, properties, ...children) {
+  const element = Object.assign(document.createElement(tag), properties)
+  element.append(...children.filter((child) => child !== undefined && child !== null))
+  return element
+}
+
+const { content: signs } = document.getElementById('signs')
+const sign = (name) => signs.querySelector(`.${name}`).cloneNode(true)
+
+const isPicture = (exhibit) => exhibit.file !== undefined
+const picturesOf = ({ exhibits = [] }) => exhibits.filter(isPicture)
+const textsOf = ({ exhibits = [] }) => exhibits.filter((exhibit) => !isPicture(exhibit))
+
+// The controls of a question hold its answer: its radio buttons, its note, and where a text is judged the field for
+// another wording. The browser's storage keeps a copy by the item's number. Without it an answer lasts until a reload.
 const key = `orchestra ${data.page} ${data.round}`
 function readStored() {
   try {
@@ -213,95 +317,108 @@ function readStored() {
     return {}
   }
 }
-const saved = readStored()
 
-/** Writes this item alone over what is stored, since another tab may have stored other items meanwhile. */
-function save(item, mark) {
-  saved[item.number] = { ...saved[item.number], ...mark }
+/** Stores this question alone over what is there, since another tab may have stored others meanwhile, and tells it. */
+function save(question) {
+  const { number, note, wording } = question
+  const answer = { pick: pickOf(question), note: note.value, text: wording?.value }
   try {
-    localStorage.setItem(key, JSON.stringify({ ...readStored(), [item.number]: saved[item.number] }))
+    localStorage.setItem(key, JSON.stringify({ ...readStored(), [number]: answer }))
   } catch {}
-  tellCount()
+  tellAnswer(question)
+  tellCounts()
+  // What the bar said of the answers before no longer holds.
+  tell('')
 }
+
+const pickOf = ({ radios }) => radios.find((radio) => radio.checked)?.value
+
+/** What the block says of a question. A note of spaces alone is none, and an emptied draft is a change without a wording. */
+function answerOf(question) {
+  const { note, wording } = question
+  const pick = pickOf(question)
+  const isWritten = pick === 'change' && wording !== undefined && wording.value.trim() !== '' && wording.value !== wording.defaultValue
+  return { pick, note: note.value.trim(), text: isWritten ? wording.value : '' }
+}
+
+function isAnswered(question) {
+  const { pick, note } = answerOf(question)
+  return pick !== undefined || note !== ''
+}
+const isOpen = (question) => question.recommended === undefined && !isAnswered(question)
 
 /**
  * The name of a control. It holds the round, since a browser that goes back to an address fills in what stood there in a
  * control of the same name, and a later round is published at the same address.
  */
-const nameOf = (item, what) => `${what}-${data.round}-${item.number}`
-
-/** An element with its text and its children. A text stays a text, whatever stands in it. */
-function make(tag, properties, ...children) {
-  const element = Object.assign(document.createElement(tag), properties)
-  element.append(...children.filter((child) => child !== null))
-  return element
-}
+const nameOf = (question, what) => `${what}-${data.round}-${question.number}`
 
 /**
- * A drafted text. With `meaning`, which has as many lines, it is a table: below each line stands what it means, and one
- * without a meaning is the small heading of those that follow.
+ * A drafted text. With `meaning`, which has as many lines, each line stands above what it means, an empty line ends a box,
+ * and a line without a meaning is the heading of the next one.
  */
 function showText({ text, where, meaning }) {
-  const caption = where === undefined ? null : make('figcaption', {}, where)
-  if (meaning === undefined) return make('figure', { className: 'text' }, caption, make('p', { className: 'draft' }, text))
-  const meanings = meaning.split(/\r?\n/)
-  const rows = text.split(/\r?\n/).flatMap((line, at) => {
-    if (line.trim() === '') return []
-    if (meanings[at].trim() === '') return [make('p', { className: 'group' }, line)]
-    return [make('div', { className: 'row' }, make('p', {}, line), make('p', { className: 'meaning' }, meanings[at]))]
-  })
-  return make('figure', { className: 'text' }, caption, make('div', { className: 'rows' }, ...rows))
-}
-
-/** One picture, under the name of its option where it is the picture of one. */
-function showPicture(exhibit, { name, letter }) {
-  // The density gives the picture its true size: its pixels divided by `scale`.
-  const srcset = `${data.pictures[exhibit.file]} ${exhibit.scale ?? 1}x`
-  const img = make('img', { alt: exhibit.text, decoding: 'async', srcset })
-  const zoom = make('button', { className: 'zoom', ariaLabel: words.fullSize, hidden: true, onclick: () => showFull(img) })
-  const title = name === undefined ? null : make('b', {}, make('span', { className: 'letter' }, letter), name)
-  return make('figure', { className: 'exhibit' }, make('figcaption', {}, title, exhibit.caption ?? null), make('div', { className: 'picture' }, img, zoom))
-}
-
-const isPicture = (exhibit) => exhibit.file !== undefined
-
-// Of each strip with several pictures, by the item's number, how it goes to an option and tells what is in view.
-const strips = new Map()
-
-/**
- * All pictures of an item in one strip, that of option A first. Above it stand the letters, of which each leads to its
- * option, and which of how many pictures of that option is in view.
- */
-function showStrip({ number, options, exhibits }) {
-  const shown = (options ?? [{ exhibits }])
-    .map((option, at) => ({ name: option.name, letter: letterOf(at), pictures: (option.exhibits ?? []).filter(isPicture) }))
-    .filter(({ pictures }) => pictures.length > 0)
-  if (shown.length === 0) return []
-  const groups = shown.map((option) => make('div', { className: 'option' }, ...option.pictures.map((exhibit) => showPicture(exhibit, option))))
-  const strip = make('div', { className: shown.length > 3 ? 'strip' : 'strip beside' }, ...groups)
-  const slides = shown.flatMap(({ letter, pictures }) => pictures.map((_, at) => ({ letter, place: pictures.length > 1 ? `${at + 1}/${pictures.length}` : '' })))
-  if (slides.length === 1) return [strip]
-  const widthOf = () => strip.scrollWidth / slides.length
-  const goTo = (letter) => (strip.scrollLeft = slides.findIndex((slide) => slide.letter === letter) * widthOf())
-  const letters = options === undefined ? [] : shown.map(({ letter }) => make('button', { onclick: () => goTo(letter) }, make('span', {}, letter)))
-  const place = make('p', { className: 'place', ariaHidden: 'true' })
-  const tellPlace = () => {
-    const [from, to] = [strip.scrollLeft, strip.scrollLeft + strip.clientWidth].map((edge) => Math.round(edge / widthOf()))
-    const inView = slides.slice(from, to)
-    const text = inView.length === 1 ? inView[0].place : ''
-    if (place.textContent !== text) place.textContent = text
-    for (const button of letters) button.ariaCurrent = inView.some(({ letter }) => letter === button.textContent) ? 'true' : null
+  const figure = make('figure', { className: 'text' }, where && make('figcaption', {}, where))
+  if (meaning === undefined) {
+    figure.append(make('div', { className: 'box' }, make('p', {}, text)))
+    return figure
   }
-  strip.addEventListener('scroll', tellPlace, { passive: true })
-  strips.set(number, { goTo, tellPlace })
-  return [make('div', { className: 'places' }, ...letters, place), strip]
+  const meanings = meaning.split(/\r?\n/)
+  let box = null
+  for (const [at, line] of text.split(/\r?\n/).entries()) {
+    if (line === '' || meanings[at] === '') {
+      box = null
+      if (line !== '') figure.append(make('p', { className: 'group' }, line))
+      continue
+    }
+    if (box === null) figure.append((box = make('div', { className: 'box' })))
+    box.append(make('div', {}, make('p', {}, line), make('p', { className: 'meaning' }, meanings[at])))
+  }
+  return figure
 }
 
-const letterOf = (at) => String.fromCharCode(65 + at)
+/** One picture. `place` says which of how many of its option it is. */
+function showPicture({ file, text, caption, scale = 1 }, place) {
+  // The density gives the picture its true size: its pixels divided by `scale`.
+  const img = make('img', { alt: text, decoding: 'async', srcset: `${data.pictures[file]} ${scale}x` })
+  const zoom = make('button', { className: 'zoom', ariaLabel: words.fullSize, onclick: () => showFull(img) }, make('span', { className: 'corner' }, sign('larger')))
+  const told = [caption && make('span', {}, caption), place && make('span', { className: 'place', ariaHidden: 'true' }, place)].filter(Boolean)
+  return make('figure', { className: 'exhibit' }, told.length > 0 ? make('figcaption', {}, ...told) : null, make('div', { className: 'picture' }, img, zoom))
+}
+
+/** The pictures of each option. An option without one has an empty place among the others, since each is chosen in its place. */
+function showPictures(options) {
+  const showOption = (option) => {
+    const pictures = picturesOf(option)
+    const figures = pictures.map((exhibit, at) => showPicture(exhibit, pictures.length > 1 ? `${at + 1}/${pictures.length}` : null))
+    return make('div', { className: 'option' }, ...(figures.length > 0 ? figures : [make('figure', { className: 'exhibit' })]))
+  }
+  return make('div', { className: 'pictures' }, ...options.map(showOption))
+}
+
+/** The letters above the pictures of several options. Tells the option in view, and gives the way to one by its letter. */
+function showTabs(question, pictures) {
+  const { options, recommended, radios } = question
+  const slides = options.flatMap((option) => Array(Math.max(1, picturesOf(option).length)).fill(option.value))
+  question.tabs = options.map(({ value, name }) =>
+    make('button', { value, ariaLabel: `${value} ${name}`, onclick: () => question.showOption(value) }, value, value === recommended ? sign('dot') : null, sign('tick')),
+  )
+  const tellView = () => {
+    const inView = slides[Math.round(pictures.scrollLeft / pictures.clientWidth)]
+    for (const tab of question.tabs) tab.ariaCurrent = tab.value === inView ? 'true' : null
+    for (const radio of radios) radio.closest('.answer').classList.toggle('current', radio.value === inView)
+  }
+  pictures.addEventListener('scroll', tellView, { passive: true })
+  question.showOption = (value) => {
+    pictures.scrollLeft = slides.indexOf(value) * pictures.clientWidth
+    tellView()
+  }
+  return make('div', { className: 'tabs' }, ...question.tabs)
+}
 
 /** Has each picture that is shown clearly smaller open with a tap. */
 function offerFullSize() {
-  for (const img of document.querySelectorAll('.picture img')) {
+  for (const img of main.querySelectorAll('.picture > img')) {
     img.nextElementSibling.hidden = img.getBoundingClientRect().width >= 0.7 * img.naturalWidth
   }
 }
@@ -312,108 +429,147 @@ function showFull(img) {
   // What a question is about seldom stands at the left edge. Before it is loaded, a copy need not have its width.
   picture.onload = () => (full.scrollLeft = (full.scrollWidth - full.clientWidth) / 2)
   full.ariaLabel = img.alt
-  full.replaceChildren(make('button', { ariaLabel: words.close, onclick: () => full.close() }, picture))
+  full.replaceChildren(make('button', { ariaLabel: words.close, onclick: () => full.close() }, picture, make('span', { className: 'corner' }, sign('cross'))))
   full.showModal()
 }
 
-function showNote(item) {
-  const name = nameOf(item, 'note')
-  const field = make('textarea', { id: name, name, defaultValue: saved[item.number]?.note ?? '' })
-  const add = make('button', { className: 'add', hidden: field.value !== '' }, words.note)
-  add.onclick = () => {
-    add.hidden = true
-    field.focus()
-  }
-  field.oninput = () => {
-    add.hidden = true
-    save(item, { note: field.value })
-  }
-  return [add, make('div', { className: 'note' }, make('label', { htmlFor: name }, words.note), field)]
-}
-
-/** The field for another wording of the drafted text, which "Change" opens. */
-function showWording(item) {
-  const exhibit = item.exhibits?.find((shown) => !isPicture(shown))
-  if (exhibit === undefined) return null
-  const name = nameOf(item, 'text')
-  const field = make('textarea', { id: name, name, className: 'wording' })
-  // As the field gives it back, so that a line end of Windows is no change of the person's.
-  const text = exhibit.text.replace(/\r\n?/g, '\n')
-  field.defaultValue = saved[item.number]?.text ?? text
-  field.oninput = () => save(item, { text: field.value === text ? undefined : field.value })
-  return make('div', { className: 'rewrite' }, make('label', { htmlFor: name }, exhibit.where ?? item.question), field)
-}
-
-/** One answer of an item. `option` is what the item says of it, where it is one of its options. */
-function showAnswer(item, value, name, option) {
-  const id = `${item.number}-${value}`
-  const isRecommended = item.recommended === value
-  const isChosen = value === (saved[item.number]?.pick ?? item.recommended)
-  const input = make('input', { type: 'radio', name: nameOf(item, 'item'), value, defaultChecked: isChosen })
-  // A `change` event would not come where the person chooses what is chosen already.
-  input.onclick = () => save(item, { pick: value })
-  const letter = option ? make('span', { className: 'letter' }, value) : null
-  const line = option ? make('p', { className: 'line', id: `${id}-line` }, option.line) : null
-  const meaning = option?.meaning === undefined ? null : make('p', { className: 'meaning', id: `${id}-meaning` }, option.meaning)
-  const mark = isRecommended ? make('span', { className: 'mark' }, words.recommended) : null
-  const reason = isRecommended ? make('p', { className: 'reason', id: `${id}-reason` }, mark, ' ', item.reason) : null
-  const told = [meaning, line, reason].filter((part) => part !== null).map((part) => part.id)
-  if (told.length > 0) input.setAttribute('aria-describedby', told.join(' '))
-  const texts = (option?.exhibits ?? []).filter((exhibit) => !isPicture(exhibit)).map(showText)
-  return make('div', { className: 'answer' }, make('label', {}, input, letter, name), meaning, line, ...texts, reason)
-}
-
-/**
- * Below the question, what it rests on, a long one folded behind its first line. A line that is nothing but an address
- * becomes a link, which bears it in full.
- */
-function showAbout({ line }) {
+/** Below the question, what it rests on. A line that is nothing but an address becomes a link, which bears it in full. */
+function showAbout({ line, number }) {
   if (line === undefined) return null
+  const id = `about-${number}`
   const isAddress = (part) => /^https:\/\/\S+$/.test(part)
-  // A link is a block of its own, so a line end after it would show as an empty line.
-  const show = (part) => (isAddress(part) ? make('a', { href: part, target: '_blank' }, part) : `${part}\n`)
-  const [first, ...others] = line.split(/\r?\n/)
-  if (line.length <= 200 || isAddress(first)) return make('div', { className: 'about' }, ...[first, ...others].map(show))
-  return make('details', { className: 'about' }, make('summary', {}, make('span', { className: 'first' }, first)), ...others.map(show))
+  // A link is a block of its own, so a line end beside it would show as an empty line.
+  const showLines = (parts) =>
+    parts.map((part, at) => (isAddress(part) ? make('a', { href: part, target: '_blank' }, part) : at === parts.length - 1 || isAddress(parts[at + 1]) ? part : `${part}\n`))
+  const parts = line.split(/\r?\n/)
+  if (line.length <= 200 || isAddress(parts[0])) return make('div', { className: 'about', id }, ...showLines(parts))
+  return make('details', { className: 'about', id }, make('summary', {}, make('span', {}, parts[0]), sign('down')), ...showLines(parts.slice(1)))
+}
+
+/** Why an answer is recommended. `answer` names it where the reason stands apart from it. */
+function showReason({ number, reason }, answer) {
+  const mark = make('p', { className: 'mark' }, sign('dot'), answer === undefined ? words.recommended : `${words.recommended}: ${answer}`)
+  return make('div', { className: 'reason', id: `reason-${number}` }, mark, make('p', {}, reason))
+}
+
+/** One answer of a question: "Fits", "Change", "None of these", or an option, which has a letter and tells more of itself. */
+function showAnswer(question, { value, name, meaning, line, ...option }, reason) {
+  const { number, recommended } = question
+  const isOption = value.length === 1
+  const says = make('div', { id: `says-${number}-${value}` }, meaning && make('p', { className: 'meaning' }, meaning), line && make('p', { className: 'line' }, line), ...textsOf(option).map(showText), reason)
+  const isTold = says.childElementCount > 0
+  const described = [isTold ? says.id : null, value === recommended && !reason ? `reason-${number}` : null].filter(Boolean)
+  const radio = make('input', { type: 'radio', name: nameOf(question, 'answer'), value })
+  if (described.length > 0) radio.setAttribute('aria-describedby', described.join(' '))
+  // A second tap takes the answer back.
+  radio.onclick = () => {
+    radio.checked = value !== question.told
+    save(question)
+  }
+  // The space bar makes no click on a radio button that is checked.
+  radio.onkeyup = (event) => {
+    if (event.key !== ' ' || !radio.checked) return
+    event.preventDefault()
+    radio.click()
+  }
+  question.radios.push(radio)
+  const label = make('label', {}, radio, isOption ? make('span', { className: 'letter' }, value) : null, make('span', { className: 'name' }, name))
+  const className = { [recommended]: 'answer recommended', none: 'answer none' }[value] ?? 'answer'
+  return make('div', { className }, label, sign('tick'), isTold ? says : null)
+}
+
+/** The button below pictures that chooses the option in view. The option's label covers it, so it is for the eye alone. */
+function showAct(value) {
+  return make('p', { className: 'act', ariaHidden: 'true' }, make('span', { className: 'will' }, say('choose', value)), make('span', { className: 'was' }, sign('tick'), say('chosen', value)))
 }
 
 const isLongPage = data.items.length > 8
 
-/** On a long page the recommended answer stands alone, and in one line below it what else there is. */
-function foldAnswers(item, fieldset) {
-  const { pick = item.recommended, note = '' } = saved[item.number] ?? {}
-  const hasExhibits = item.options.some((option) => option.exhibits?.length > 0)
-  if (!isLongPage || item.recommended === undefined || hasExhibits || pick !== item.recommended || note !== '') return null
-  const names = item.options.filter((_, at) => letterOf(at) !== item.recommended).map((option) => option.name)
-  const others = make('button', { className: 'others', ariaExpanded: 'false' }, ...[...names, words.none].map((name) => make('span', {}, name)))
+/** What else there is beside the recommended answer, in one line that opens the others. */
+function showOthers({ card, options, recommended, radios }) {
+  const names = [...options.filter(({ value }) => value !== recommended).map(({ name }) => name), words.none]
+  const others = make('button', { className: 'others', ariaExpanded: 'false' }, ...names.map((name) => make('span', {}, name)), sign('down'))
   others.onclick = () => {
-    fieldset.classList.remove('folded')
-    fieldset.querySelector('input:not(:checked)').focus({ preventScroll: true })
+    card.classList.remove('folded')
+    radios.find(({ value }) => value !== recommended).focus({ preventScroll: true })
   }
-  fieldset.classList.add('folded')
   return others
 }
 
-function showItem(item, level) {
-  const number = make('span', { className: 'number', ariaHidden: 'true' }, String(item.number))
-  const legend = make('legend', {}, make(level, { className: 'question' }, number, ' ', item.question))
-  const fieldset = make('fieldset', { className: 'item' }, legend)
-  const isChoice = item.kind === 'choose'
-  const answers = isChoice
-    ? [...item.options.map((option, at) => showAnswer(item, letterOf(at), option.name, option)), showAnswer(item, 'none', words.none)]
-    : ['fits', 'change'].map((value) => showAnswer(item, value, words[value]))
-  const judged = [...showStrip(item), ...(item.exhibits ?? []).filter((exhibit) => !isPicture(exhibit)).map(showText)]
-  const shown = judged.length === 0 ? null : make('div', { className: 'shown' }, ...judged)
-  const others = isChoice ? foldAnswers(item, fieldset) : null
-  const list = make('div', { className: 'answers' }, ...answers, others, showWording(item), ...showNote(item))
-  fieldset.append(...[showAbout(item), shown, list].filter((part) => part !== null))
-  return fieldset
+/** The options with pictures: the letters, the pictures, and the panel that tells the option in view and chooses it. */
+function showBoard(question) {
+  const { options, recommended } = question
+  const pictures = showPictures(options)
+  const answers = options.map((option) => showAnswer(question, option))
+  // On a wide window up to three options stand beside each other, and four as two pairs.
+  const columns = options.length === 4 ? 2 : Math.min(3, options.length)
+  for (const [at, answer] of answers.entries()) {
+    answer.append(showAct(options[at].value))
+    for (const cell of [answer, pictures.children[at]]) cell.style.setProperty('--row', Math.floor(at / columns) + 1)
+  }
+  const reason = recommended === undefined ? null : showReason(question, recommended)
+  const board = make('div', { className: 'board' }, showTabs(question, pictures), pictures, make('div', { className: 'panel' }, reason, ...answers))
+  board.style.setProperty('--columns', columns)
+  return board
 }
 
-/** What the block says of an item. A note of spaces alone is none, and a draft that was emptied is a change without a wording. */
-function answerOf(item) {
-  const { pick, text = '', note = '' } = saved[item.number] ?? {}
-  return { pick, text: pick === 'change' && text.trim() !== '' ? text : '', note: note.trim() }
+/** What is judged and how it is answered, in the order in which a phone shows it. */
+function showDecision(question) {
+  const { kind, options, recommended, card } = question
+  if (kind === 'approve') {
+    const judged = [...(picturesOf(question).length > 0 ? [showPictures([question])] : []), ...textsOf(question).map(showText)]
+    const answers = ['fits', 'change'].map((value) => showAnswer(question, { value, name: words[value] }))
+    return [
+      judged.length > 0 ? make('div', { className: 'shown' }, ...judged) : null,
+      recommended === undefined ? null : showReason(question, words[recommended]),
+      make('div', { className: 'answers halves' }, ...answers),
+    ]
+  }
+  const none = { value: 'none', name: words.none }
+  if (options.some((option) => picturesOf(option).length > 0)) return [showBoard(question), showAnswer(question, none)]
+  const answers = options.map((option) => showAnswer(question, option, option.value === recommended ? showReason(question) : null))
+  const list = make('div', { className: 'answers' }, ...answers, showAnswer(question, none))
+  if (!isLongPage || recommended === undefined || options.some((option) => option.exhibits?.length > 0)) return [list]
+  card.classList.add('folded')
+  return [list, showOthers(question)]
+}
+
+/** Builds the card of an item, and gives the item with its card and the controls that hold its answer. */
+function showQuestion(item, stored) {
+  const options = (item.options ?? []).map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
+  const state = make('p', { className: 'state' })
+  const question = { ...item, options, card: make('article', { className: 'item' }), radios: [], tabs: [], states: [state] }
+
+  question.note = make('textarea', { name: nameOf(item, 'note') })
+  question.add = make('button', { className: 'add' }, sign('plus'), words.note)
+  question.add.onclick = () => {
+    question.isNoted = true
+    tellAnswer(question)
+    question.note.focus()
+  }
+  const [draft] = item.kind === 'approve' ? textsOf(item) : []
+  if (draft !== undefined) {
+    question.wording = make('textarea', { name: nameOf(item, 'text'), className: 'wording', ariaLabel: draft.where ?? item.question })
+    // As the field gives it back, so that a line end of Windows is no change of the person's.
+    question.wording.defaultValue = draft.text.replace(/\r\n?/g, '\n')
+  }
+  for (const field of [question.note, question.wording]) field?.addEventListener('input', () => save(question))
+
+  // A screen reader has the name and the state from the question and its answers.
+  const head = make('div', { className: 'head' }, make('p', { className: 'short' }, `${item.number} · ${item.short ?? item.question}`), state)
+  const heading = make(item.heading === undefined ? 'h2' : 'h3', { className: 'question', id: `question-${item.number}` }, item.question)
+  const about = showAbout(item)
+  const ask = make('div', { className: 'ask' }, heading, about, ...showDecision(question), question.add, question.wording, question.note)
+  const body = make('div', { className: 'body', role: 'group' }, ask)
+  body.setAttribute('aria-labelledby', heading.id)
+  if (about) body.setAttribute('aria-describedby', about.id)
+  question.card.append(make('div', { className: 'strip', ariaHidden: 'true' }, head), body)
+
+  const { pick, note = '', text } = stored[item.number] ?? {}
+  for (const radio of question.radios) radio.checked = radio.value === pick
+  question.note.value = note
+  if (text !== undefined && question.wording) question.wording.value = text
+  return question
 }
 
 /** The answers as plain text, the form `answers` reads. */
@@ -421,16 +577,16 @@ function writeBlock() {
   const inOneLine = (text) => text.replaceAll('\\', '\\\\').replaceAll('\n', '\\n')
   const lines = [`orchestra answers ${data.page} round ${data.round}`]
   let runStart = null
-  for (const item of data.items) {
-    const { number } = item
-    const { pick, text, note } = answerOf(item)
-    if (!pick && !note) {
+  for (const question of questions) {
+    const { number } = question
+    if (!isAnswered(question)) {
       if (runStart === null) lines.push(`${number} as recommended`)
       else lines[lines.length - 1] = `${runStart} to ${number} as recommended`
       runStart ??= number
       continue
     }
     runStart = null
+    const { pick, text, note } = answerOf(question)
     if (text) lines.push(`${number} text: ${inOneLine(text)}`)
     const answer = text || !pick ? 'note' : pick
     if (note) lines.push(`${number} ${answer}: ${inOneLine(note)}`)
@@ -439,23 +595,51 @@ function writeBlock() {
   return lines.join('\n')
 }
 
-const isUnmarked = (item) => !answerOf(item).pick && !answerOf(item).note
-const isOpen = (item) => item.recommended === undefined && isUnmarked(item)
+/** Gives a field the height of its text, where the browser does not do so by `field-sizing`. */
+function fit(field) {
+  if (CSS.supports('field-sizing', 'content')) return
+  field.style.height = 'auto'
+  field.style.height = `${field.scrollHeight}px`
+}
 
-const count = (word, items) => words[word].replace('{n}', items.length)
+/** Shows what a question's controls hold: its fields, its letters and its state in the strip and in the overview. */
+function tellAnswer(question) {
+  const { card, recommended, tabs, states, note, wording, add } = question
+  const { pick } = answerOf(question)
+  // What a second tap takes back.
+  question.told = pick
+  const asked = { none: words.askOther, change: wording ? undefined : words.askChange }[pick] ?? words.note
+  note.placeholder = asked
+  note.ariaLabel = asked
+  const isNoted = question.isNoted || note.value !== '' || pick === 'change' || pick === 'none'
+  note.hidden = !isNoted
+  add.hidden = isNoted
+  if (wording) wording.hidden = pick !== 'change'
+  for (const field of [note, wording]) if (field && !field.hidden) fit(field)
+  if (isNoted || (pick !== undefined && pick !== recommended)) card.classList.remove('folded')
+  for (const tab of tabs) tab.classList.toggle('chosen', tab.value === pick)
+  const state = () => (isOpen(question) ? [sign('ring'), words.open] : isAnswered(question) ? [sign('tick')] : [])
+  for (const place of states) place.replaceChildren(...state())
+}
 
-/** Counts anew after each change. What the button did before then no longer holds. */
-function tellCount() {
-  data.items.forEach((item, at) => groups[at].classList.toggle('given', answerOf(item).pick !== undefined))
-  for (const { places, items } of parts) {
-    const open = items.filter(isOpen)
-    for (const place of places) place.textContent = open.length === 0 ? '' : count('needsAnswer', open)
+/** Counts how many questions are open, answered and as recommended, and names the button by what a tap on it does. */
+function tellCounts() {
+  const open = questions.filter(isOpen).length
+  const answered = questions.filter(isAnswered).length
+  const figures = [
+    [open, 'openCount', 'ring'],
+    [answered, 'answered', 'tick'],
+    [questions.length - open - answered, 'recommendedCount'],
+  ]
+  const shown = figures.filter(([figure]) => figure > 0)
+  count.replaceChildren(...shown.map(([figure, word, name]) => make('span', { className: 'state' }, name && sign(name), say(word, figure))))
+  for (const { place, of } of parts) {
+    const missing = of.filter(isOpen).length
+    place.textContent = missing > 0 ? say('openCount', missing) : ''
   }
-  const standing = count('recommendedCount', data.items.filter((item) => isUnmarked(item) && !isOpen(item)))
-  const marked = count('marked', data.items.filter((item) => !isUnmarked(item)))
-  bar.count.textContent = `${marked}, ${standing}`
-  nameButton()
-  tell('')
+  bar.button.classList.toggle('ready', open === 0)
+  if (open > 0) bar.button.replaceChildren(say('openCount', open), sign('down'))
+  else bar.button.textContent = canSend ? words.send : words.copy
 }
 
 /** Says what the button did, and shows the block where the person has to copy it. */
@@ -469,22 +653,17 @@ function tell(text, block = '') {
 let comments = null
 let canSend = false
 
-/** The button says what a tap does: while an answer is missing, it goes there. */
-function nameButton() {
-  const giving = canSend ? words.send : words.copy
-  const open = data.items.filter(isOpen)
-  bar.button.textContent = open.length > 0 ? count('needsAnswer', open) : giving
-  bar.button.classList.toggle('missing', open.length > 0)
+function allowSending(isAllowed) {
+  canSend = isAllowed
+  tellCounts()
 }
 
 async function askRuntime() {
-  canSend = false
-  nameButton()
+  allowSending(false)
   try {
     comments ??= await window.claude?.use('comments')
-    canSend = (await comments?.canSendToClaude()) === 'available'
+    allowSending((await comments?.canSendToClaude()) === 'available')
   } catch {}
-  nameButton()
 }
 
 async function copy(block, told) {
@@ -498,134 +677,180 @@ async function copy(block, told) {
   }
 }
 
-/** Goes to the next question below that has no answer, and after the last one to the first. */
-let visited
+/** Goes to a question, its strip at the top edge and the focus on its first answer, or on that of the option in view. */
+let reached = null
+function goTo(question) {
+  const { card, radios } = question
+  card.scrollIntoView()
+  const radio = card.querySelector('.current input') ?? radios[0]
+  radio.focus({ preventScroll: true })
+  reached = { question, scrolled: scrollY }
+  tellRead()
+}
+
+const topOf = ({ card }) => card.getBoundingClientRect().top
+
+/** Goes to the next open question below, and after the last one to the first. */
 function goToOpen() {
-  const open = groups.filter((_, at) => isOpen(data.items[at]))
-  const topOf = (group) => group?.getBoundingClientRect().top ?? 0
-  const edge = parseFloat(getComputedStyle(root).scrollPaddingTop) + 1
-  // At the page's end several stand in view, and the one it went to last is not the first of them.
-  const from = topOf(visited) < innerHeight ? Math.max(edge, topOf(visited)) : edge
-  visited = open.find((group) => topOf(group) > from) ?? open[0]
-  visited.scrollIntoView()
-  visited.querySelector('.strip')?.scrollTo(0, 0)
-  visited.querySelector('input').focus({ preventScroll: true })
+  // Where a card stands that was gone to. At the page's end one stands lower, and the next is the one below it.
+  const edge = 32
+  const last = reached ? topOf(reached.question) : 0
+  const from = last < innerHeight ? Math.max(edge, last) : edge
+  const open = questions.filter(isOpen)
+  goTo(open.find((question) => topOf(question) > from) ?? open[0])
+}
+
+/** The question that is read: the one gone to, until the page is scrolled on, and then the last that begins well in view. */
+function findRead() {
+  if (reached?.scrolled === scrollY) return reached.question
+  const isAtEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1
+  return questions.findLast((question) => isAtEnd || topOf(question) < innerHeight / 3) ?? questions[0]
+}
+
+/** Marks the row of the question that is read, and brings it into view. */
+function tellRead(block = 'nearest') {
+  const read = findRead()
+  for (const question of questions) question.row.ariaCurrent = question === read ? 'true' : null
+  read.row.scrollIntoView({ block, container: 'nearest' })
 }
 
 async function giveBack() {
-  if (data.items.some(isOpen)) return goToOpen()
+  if (questions.some(isOpen)) return goToOpen()
   const block = writeBlock()
   // The most a comment may hold.
   const isTooLong = new TextEncoder().encode(block).length > 4096
   if (!canSend || isTooLong) return copy(block, canSend ? words.tooLong : words.copied)
   // The first sending waits until the person has allowed it. A second tap meanwhile copies.
-  canSend = false
-  nameButton()
+  allowSending(false)
   tell(words.sending)
   try {
-    const anchor = await comments.anchorFor(main.querySelector('h1'))
+    const anchor = await comments.anchorFor(title.querySelector('h1'))
     await comments.sendToClaude({ anchor, text: block })
-    canSend = true
-    nameButton()
+    allowSending(true)
     // An answer that changed meanwhile was not sent.
     if (writeBlock() === block) tell(words.sent)
   } catch {
-    nameButton()
     await copy(writeBlock(), words.copied)
   }
 }
 
+/** The questions in one list, with how many are open below each heading. */
+function showList() {
+  const rows = make('div', { className: 'rows' })
+  for (const [at, question] of questions.entries()) {
+    const { number, heading, short, states } = question
+    if (heading !== undefined && heading !== questions[at - 1]?.heading) {
+      const place = make('span', { className: 'open' })
+      parts.push({ place, of: questions.filter((other) => other.heading === heading) })
+      rows.append(make('p', { className: 'part' }, make('span', {}, heading), place))
+    }
+    const state = make('span', { className: 'state' })
+    states.push(state)
+    question.row = make('button', {}, make('span', { className: 'number' }, number), make('span', { className: 'short' }, short ?? question.question), state)
+    question.row.onclick = () => {
+      overview.close()
+      goTo(question)
+    }
+    rows.append(question.row)
+  }
+  return make('nav', { className: 'list', ariaLabel: words.overview }, count, rows)
+}
+
+/** Slides the list over the page from below. */
+function openOverview() {
+  overview.showModal()
+  tellRead('center')
+  overview.scrollTop = overview.scrollHeight
+}
+
 /**
- * Where a keyboard on the screen hides the page's lower half, a field that has the focus stands at the top edge. A page in a
- * frame is not told of the keyboard, so this rests on the focus alone.
+ * A wide window has the title, the list and the button in a column at its left, and what an approve item judges beside its
+ * question. Elsewhere the list lies in the overview, and all else below each other. The parts are moved, so that the keys
+ * and a screen reader meet them in the order in which they stand.
  */
-const hasKeyboardOnScreen = matchMedia('(pointer: coarse)')
-let leaving
-function startWriting({ target }) {
-  if (!hasKeyboardOnScreen.matches || !target.matches('textarea')) return
-  clearTimeout(leaving)
-  root.classList.add('writing')
-  target.scrollIntoView()
-  // The tap has set the place of writing by then. In a long text it is brought near the middle of the field.
-  requestAnimationFrame(() => {
-    const passed = target.selectionStart / Math.max(1, target.value.length)
-    target.scrollTop = passed * target.scrollHeight - target.clientHeight / 2
-  })
-}
-/** Later than the tap that ended it, which would else meet another place of the page. */
-function endWriting() {
-  leaving = setTimeout(() => root.classList.remove('writing'), 300)
-}
-
-/** The list of a long page's groups, each with how many of its questions still need an answer. */
-function showGroups() {
-  const rows = parts.map(({ section, name, places }) => {
-    const place = make('span', { className: 'open' })
-    places.push(place)
-    return make('button', { onclick: () => section.scrollIntoView() }, make('span', {}, name), ' ', place)
-  })
-  return make('nav', { className: 'groups' }, ...rows)
+const isWide = matchMedia('(width >= 64rem)')
+function layOut() {
+  overview.close()
+  if (isWide.matches) side.append(title, list, foot)
+  else {
+    main.before(title)
+    main.after(foot)
+    sheet.append(list)
+  }
+  for (const shown of main.querySelectorAll('.shown')) {
+    const body = shown.closest('.body')
+    if (isWide.matches) body.append(shown)
+    else body.querySelector('.about, .question:not(:has(+ .about))').after(shown)
+  }
+  // The pictures stand at the person's choice, or at the recommended option.
+  for (const question of questions) question.showOption?.(pickOf(question) ?? question.recommended)
 }
 
-const root = document.documentElement
-root.lang = data.language ?? 'en'
+document.documentElement.lang = data.language ?? 'en'
 document.title = data.title
 const main = document.querySelector('main')
-const full = make('dialog', {})
+const full = make('dialog', { className: 'full' })
+const sheet = make('div', { className: 'sheet' })
+// It takes the focus itself, so that none of its rows is outlined when it opens.
+const overview = make('dialog', { className: 'overview', ariaLabel: words.overview, autofocus: true }, make('div', { className: 'away', onclick: () => overview.close() }), sheet)
+overview.addEventListener('scroll', () => overview.scrollTop < 1 && overview.close(), { passive: true })
 const bar = {
   told: make('p', { className: 'told', role: 'status' }),
-  byHand: make('textarea', { className: 'by-hand', readOnly: true, ariaLabel: words.copyByHand }),
+  byHand: make('textarea', { className: 'by-hand', readOnly: true, hidden: true, ariaLabel: words.copyByHand }),
   button: make('button', { onclick: giveBack }),
-  count: make('p', { className: 'count' }),
 }
-const give = make('div', { className: 'give' }, bar.count, bar.button)
-main.after(make('footer', { className: 'bar' }, make('div', {}, bar.told, bar.byHand, give)), full)
-main.append(make('h1', {}, data.title))
+const look = make('button', { className: 'look', ariaLabel: words.overview, onclick: openOverview }, sign('lines'))
+const foot = make('footer', { className: 'bar' }, bar.told, bar.byHand, make('div', { className: 'give' }, look, bar.button))
+const hasRecommended = data.items.some((item) => item.recommended !== undefined)
+const title = make('header', { className: 'title' }, make('h1', {}, data.title), hasRecommended ? make('p', { className: 'rest' }, words.rest) : null)
 
-const groups = []
-const parts = []
-const hasList = isLongPage && new Set(data.items.map((item) => item.heading).filter(Boolean)).size > 1
-let section
-let heading
-for (const item of data.items) {
-  if (section === undefined || item.heading !== heading) {
-    heading = item.heading
-    section = make('section', { className: 'part' })
-    main.append(section)
-    if (heading !== undefined) {
-      const place = make('span', { className: 'open' })
-      parts.push({ section, name: heading, places: [place], items: [] })
-      const back = () => make('button', { onclick: () => scrollTo(0, 0) }, make('span', {}, heading), ' ', place)
-      section.append(make('h2', { className: 'heading' }, hasList ? back() : heading))
-    }
-  }
-  if (heading !== undefined) parts.at(-1).items.push(item)
-  const group = showItem(item, heading === undefined ? 'h2' : 'h3')
-  groups.push(group)
-  section.append(group)
+const stored = readStored()
+const questions = data.items.map((item) => showQuestion(item, stored))
+for (const [at, { heading, card }] of questions.entries()) {
+  if (heading !== undefined && heading !== questions[at - 1]?.heading) main.append(make('h2', { className: 'heading' }, heading))
+  main.append(card)
 }
-if (hasList) main.querySelector('h1').after(showGroups())
-// A strip opens at the chosen option.
-for (const { number, recommended } of data.items) strips.get(number)?.goTo(saved[number]?.pick ?? recommended)
-const tellPlaces = () => strips.forEach(({ tellPlace }) => tellPlace())
-tellPlaces()
-tellCount()
+const count = make('p', { className: 'count' })
+// The headings of the list, each with the place for the number of its open questions.
+const parts = []
+const list = showList()
+const side = make('div', { className: 'side' })
+main.before(side)
+main.after(full, overview)
+layOut()
+
+function tellAll() {
+  questions.forEach(tellAnswer)
+  tellCounts()
+}
+tellAll()
+tellRead()
 askRuntime()
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && askRuntime())
-main.addEventListener('focusin', startWriting)
-main.addEventListener('focusout', endWriting)
-// A browser that goes back to the page fills in what stood there, also where nothing could be stored.
-addEventListener('pageshow', () => {
-  for (const input of main.querySelectorAll('input:checked:not([checked])')) input.onclick()
-  for (const field of main.querySelectorAll('textarea')) if (field.value !== field.defaultValue) field.oninput()
-})
+// By then a browser that goes back to the page has filled in what stood there.
+addEventListener('pageshow', tellAll)
+addEventListener('resize', offerFullSize)
+addEventListener('scroll', () => isWide.matches && tellRead(), { passive: true })
+isWide.addEventListener('change', layOut)
 addEventListener('load', async () => {
   offerFullSize()
   // Ready before a swipe brings them into view.
   for (const img of main.querySelectorAll('img')) await img.decode().catch(() => {})
 })
-addEventListener('resize', offerFullSize)
-addEventListener('resize', tellPlaces)
+
+const hasScreenKeyboard = matchMedia('(pointer: coarse)')
+let ending
+main.addEventListener('focusin', ({ target }) => {
+  if (!hasScreenKeyboard.matches || !target.matches('textarea')) return
+  clearTimeout(ending)
+  document.documentElement.classList.add('writing')
+  target.scrollIntoView()
+})
+main.addEventListener('focusout', () => {
+  clearTimeout(ending)
+  // Later than the tap that ended it, which would else meet another place of the page.
+  ending = setTimeout(() => document.documentElement.classList.remove('writing'), 300)
+})
 </script>
 </body>
 </html>
