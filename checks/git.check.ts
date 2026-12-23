@@ -638,6 +638,8 @@ const freezing: readonly Step[] = [
   call(shop, '--literal-pathspecs', 'diff', kept, 'main', 'side', '--', 'new.txt', 'kept.txt'),
   read(shop, '--literal-pathspecs', 'diff', '--numstat', '-z', 'main', 'side', '--', 'till.txt'),
   read(shop, '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'main', 'side', '--', 'new.txt', 'kept.txt'),
+  // From a tree that is no commit's: the empty one, which every git knows.
+  read(shop, 'diff', '--name-only', '--no-renames', '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'main'),
   call(shop, 'diff', kept, 'main', 'main'),
   call(shop, 'diff', kept, '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'side'),
   // The tree of "side" by its own id, the second that a call above named.

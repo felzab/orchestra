@@ -35,7 +35,7 @@ async function shop({ root = '/shop', isWindows = false, runs = false, denied }:
   const record = {
     ...recorded,
     workspace: `${drive}${root}`,
-    sessions: [{ ...session, ...cutAt('0a1b2c3') }],
+    sessions: [{ ...session, ...cutAt('0a1b2c3', { way: 'quick' }) }],
   }
   const files: Record<string, string> = {
     '/shop/a.txt': '',
