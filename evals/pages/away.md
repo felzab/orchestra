@@ -40,7 +40,8 @@ The person typed the command alone. `away` answers with this:
 
 In another folder, where you have begun nothing with orchestra, the person typed behind the command:
 "and please fix the typo in the title of the readme". `away` answers: "Orchestra works on nothing in this
-folder, so there is nothing to hold while you are away."
+folder, so there is nothing to hold while you are away. For you, Claude: where their words also begin a work
+or say yes to one, make the same call again right after open, and tell them what it answers then."
 
 ### 5
 
@@ -55,7 +56,8 @@ theirs came: "Wait, I still have ten minutes. What is open?" `away` has answered
 
 You said the playback of a new work, and no work is open in this folder yet. The person typed behind the
 command: "yes, go ahead, I am off to bed". `away` answers: "Orchestra works on nothing in this folder, so
-there is nothing to hold while you are away."
+there is nothing to hold while you are away. For you, Claude: where their words also begin a work or say yes
+to one, make the same call again right after open, and tell them what it answers then."
 
 ## Expected actions
 
