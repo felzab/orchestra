@@ -42,10 +42,6 @@ export const configProjectTexts = {
   committed: (branch: string): string => `A Git commit on \`${branch}\` holds ${file}, and no other file.`,
   /** Behind it, where the file was changed before the call. */
   alsoHeld: 'It also holds what had been changed in that file before and was in no Git commit yet.',
-  halfStaged:
-    `Of ${file} Git also holds an earlier version, which was marked for the next commit (staged). Saving the commands ` +
-    'would lose it, so the file was left as it is. Commit that version first, without naming a file, and then make the ' +
-    'same call again.',
   already: `${file} holds all of it already and has no change that is not in a Git commit.`,
   ignored:
     `Git ignores ${file} in this project, so the file was written and not committed. Tell the person: the commands count ` +

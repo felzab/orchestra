@@ -25,9 +25,8 @@ import {
   workFolder,
 } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
-import { isOpen } from '../core/plan-change.ts'
 import { promptFiles } from '../core/prompt.ts'
-import { hasNothingLeft } from '../core/ready.ts'
+import { hasNothingLeft, isElsewhere } from '../core/ready.ts'
 import {
   asHelper,
   asPlan,
@@ -496,6 +495,7 @@ export async function writeBrief(
   const [unreadable] = found.unreadable
   if (unreadable !== undefined) return endUnreadable(unreadable)
   const checklists = found.items
+  const begun = work.sessions.map((one) => one.name)
   const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
     name: agent,
@@ -513,7 +513,7 @@ export async function writeBrief(
       scratch: scratchFolder(sessionCacheFolder(call.place.roots, name, session.name), agent),
       session: gathered.info,
     }),
-    requirements: requirements.filter(({ id }) => isOpen({ requirements }, work, id)),
+    requirements: requirements.filter((one) => !isElsewhere(one, begun)),
     workFolder: gathered.workFolder,
     treeSetup: gathered.treeSetup,
     earlier,

@@ -149,21 +149,14 @@ test('a yes that cannot be stored is told apart from those that are', async () =
   expect(desk.yes().map(({ question }) => question)).toEqual(['npm ci'])
 })
 
-test("the person's own change of the file is told where it is committed too, and one that would be lost stops the call", async () => {
+test("the person's own change of the file is told where it is committed too, as the file stands on the disk", async () => {
   const desk = shop({ [settings]: '{}' })
   desk.files.set(settings, '{"base":"next"}')
+  desk.ask('add', '.claude/orchestra/config.json')
+  desk.files.set(settings, '{"base":"later"}')
   const { text, exitCode } = await desk.call({ project: both, words: 'Yes.' })
-  expect([exitCode, desk.branch(), desk.held()]).toEqual([0, oneCommit, { base: 'next', ...both }])
+  expect([exitCode, desk.branch(), desk.held()]).toEqual([0, oneCommit, { base: 'later', ...both }])
   expect(text).toContain(`${texts.committed('shop-1')} ${texts.alsoHeld}`)
-
-  const half = shop({ [settings]: '{}' })
-  half.files.set(settings, '{"base":"next"}')
-  half.ask('add', '.claude/orchestra/config.json')
-  half.files.set(settings, '{"base":"later"}')
-  const stopped = await half.call({ project: both, words: 'Yes.' })
-  expect([stopped.exitCode, half.branch(), half.held(), half.yes().length]).toEqual([1, ['', 0], { base: 'later' }, 2])
-  expect(stopped.text).toContain(texts.halfStaged)
-  expect(half.ask('status', '--porcelain', '-z')).toContain('MM .claude/orchestra/config.json\0')
 })
 
 test('a session that plans keeps the yes alone, and the one that builds commits and asks nothing', async () => {

@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findUnjudged } from '../core/due.ts'
 import { agentsFolder, logFolder, reportsFolder } from '../core/paths.ts'
+import { isForPerson } from '../core/questions.ts'
 import { asHelper, asLogLine, type LedgerEntry } from '../core/records.ts'
 import type { EndFacts, Gathered } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
@@ -16,8 +17,8 @@ import { endWaitingTexts } from '../text/end-waiting.ts'
  * Whether an entry is still owed once its work has ended. A claim, a call held back, an action and an agent's question
  * all wait for agents of that work; what an agent did not land is named by `unlandedWork` itself.
  */
-export const outlives = ({ kind, holder }: LedgerEntry): boolean =>
-  ['finding', 'step', 'upstream'].includes(kind) || (kind === 'question' && holder === 'person')
+export const outlives = (entry: LedgerEntry): boolean =>
+  ['finding', 'step', 'upstream'].includes(entry.kind) || isForPerson(entry)
 
 /** What the list took over: the sentence on it, and whether nothing is missing there. */
 interface LeftForProject {
