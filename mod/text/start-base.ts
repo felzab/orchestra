@@ -43,10 +43,10 @@ function answersOn({ branch, base, state }: Unmerged): string {
   const unanswered = 'Where the question is closed without an answer, open nothing and set nothing for later'
   if (state === 'noRemote') {
     return (
-      `Give two answers: to have you merge it now, by git switch ${base} and then git merge ${branch}, or to build on the ` +
-      'branch that is not merged. On the first make that merge in your own shell and call begin again. Where Git refuses, ' +
-      'or the merge stops at a conflict, which git merge --abort takes back, open nothing and tell the person what Git ' +
-      `said. ${build} ${unanswered}, and merge nothing.`
+      `Give two answers: to have you merge it now, by git switch --no-overwrite-ignore ${base} and then git merge ` +
+      `--no-overwrite-ignore ${branch}, or to build on the branch that is not merged. On the first make that merge in ` +
+      'your own shell and call begin again. Where Git refuses, or the merge stops at a conflict, which git merge --abort ' +
+      `takes back, open nothing and tell the person what Git said. ${build} ${unanswered}, and merge nothing.`
     )
   }
   if (state === 'ahead') {
