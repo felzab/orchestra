@@ -16,6 +16,8 @@ export interface Exhibit {
 export interface PageItem {
   readonly kind: 'choose' | 'approve'
   readonly question: string
+  /** Its name in two or three words. Without one the page takes the question, cut at its end. */
+  readonly short?: string
   readonly heading?: string
   readonly recommended?: string
   readonly reason?: string
@@ -93,7 +95,7 @@ export const pageSchema: InputSchema = {
       type: 'array',
       minItems: 1,
       description:
-        'The questions in their order. Each has kind and question, and where wanted heading, line, entry, and recommended with reason. ' +
+        'The questions in their order. Each has kind and question, and where wanted short, heading, line, entry, and recommended with reason. ' +
         'One of the kind choose has options, 2 to 26, each with name, line, and where wanted meaning and its own exhibits. ' +
         'One of the kind approve needs line, exhibits or both. ' +
         'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning).',
@@ -105,6 +107,12 @@ export const pageSchema: InputSchema = {
             description: 'choose: one of several options. approve: whether what is shown fits or is to change.',
           },
           question: { ...text, description: 'The question. That of an entry is given in the words of the entry.' },
+          short: {
+            type: 'string',
+            pattern: '^[^\\r\\n]{1,30}$',
+            description:
+              'A name for the question in two or three words, on one line of at most 30 characters, such as "Booking fee", by which the person finds it on the page and in its overview. Each item of a page with more than three gets one. Where it is left out, the question itself stands there, cut at its end.',
+          },
           heading: { ...text, description: 'Items in a row with the same heading stand under it.' },
           recommended: {
             type: 'string',

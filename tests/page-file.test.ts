@@ -69,7 +69,7 @@ test('a page holds each text as it was given, each picture once and no path', as
   const { text } = await folder.ask(
     { kind: 'approve', question, exhibits: [shown, { text: question }] },
     { kind: 'approve', question: 'And here?', exhibits: [shown, translated] },
-    { kind: 'choose', question: 'Which?', options: [{ name: question, line: 'New.', exhibits: [shown] }, { name: 'Der Kalender', line: 'Old.', meaning: 'The calendar' }] },
+    { kind: 'choose', question: 'Which?', short: 'The calendar', options: [{ name: question, line: 'New.', exhibits: [shown] }, { name: 'Der Kalender', line: 'Old.', meaning: 'The calendar' }] },
   )
   const [path = ''] = folder.pages()
   expect(text).toContain(path)
@@ -94,7 +94,7 @@ test('a page holds each text as it was given, each picture once and no path', as
     items: [
       { number: 1, question, exhibits: [seen, { text: question }] },
       { number: 2, exhibits: [seen, translated] },
-      { number: 3, options: [{ name: question, exhibits: [seen] }, { name: 'Der Kalender', meaning: 'The calendar' }] },
+      { number: 3, short: 'The calendar', options: [{ name: question, exhibits: [seen] }, { name: 'Der Kalender', meaning: 'The calendar' }] },
     ],
   })
 })
