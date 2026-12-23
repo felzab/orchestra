@@ -638,3 +638,22 @@ test('a start names the stop from 10 points below it on, says above it what stil
     expect([given, lines]).toEqual([given, line === null ? [] : [line]])
   }
 })
+
+test('a start at the stop gives the message on it in the playback, and the end of that turn does not say it again', async () => {
+  const left = { items: [item('S1'), item('S2')] }
+  const reached = 'so no new agent starts before'
+  const cases: readonly (readonly [string, Given, string])[] = [
+    ['work is left', left, `Say in the playback: "${stopped} To go on now all the same, say "run to the limit".`],
+    ['an agent runs', { ...left, helpers: [helper('S2-BUILD')] }, reached],
+    ["the person's stop", { ...left, session: { stoppedAt: timeAt(now) } }, reached],
+    ['between two sessions', { ...left, session: { end: timeAt(now) } }, reached],
+  ]
+  for (const [what, given, says] of cases) {
+    const folder = folderOf(given)
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
+    const part = startParts(folder.$, view).find(({ name }) => name === 'the week')
+    const [line, ...more] = (await part?.lines((await makeScope(folder.$, run)) as Call)) ?? []
+    expect([what, line, more]).toEqual([what, expect.stringContaining(says), []])
+    expect([what, await folder.turn()]).toEqual([what, null])
+  }
+})
