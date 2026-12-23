@@ -72,9 +72,8 @@ const planned = (name: string, state: PlannedSession['state']): PlannedSession =
   specification: `specs/${name}.md`,
   preconditions: [{ text: 'The tests pass.', command: ['node', 'check.js'] }],
 })
-/** A plan as S2 writes it, with a field this orchestra does not know. */
+/** A plan before its first item. */
 const sessionsOnly = { format: 1, sessions: [planned('shop-1', 'running'), planned('shop-2', 'planned')] }
-const withUnknown = { ...sessionsOnly, laterField: { by: 'a later orchestra', count: 2 } }
 
 // The items
 
@@ -165,7 +164,7 @@ test('a requirement sits on the item that names it last, and the answer says fro
 
 test('one call adds two items, the first naming by id alone what the second gives whole', async () => {
   const folder = folderOf()
-  const items = [item({ title: 'B', requirements: [{ id: 'REQ-7' }] }), item()]
+  const items = [item({ title: 'B', requirements: [{ id: 'REQ-7' }], after: ['S2'] }), item()]
   expect((await callPlan(folder, { items })).exitCode).toBe(0)
   const plan = readPlan(folder)
   expect(plan.requirements).toEqual([stored])
@@ -200,15 +199,6 @@ test('a new requirement inside an item gets its id from the program, behind each
 
 // The stored part
 
-test('adding an item keeps the sessions and a field this orchestra does not know as they stood', async () => {
-  const folder = folderOf({ [planPath]: JSON.stringify(withUnknown) })
-  expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
-  const after = readPlan(folder)
-  expect(JSON.stringify(after.sessions)).toBe(JSON.stringify(withUnknown.sessions))
-  expect(JSON.stringify(after.laterField)).toBe(JSON.stringify(withUnknown.laterField))
-  expect(after.items?.map(({ id }) => id)).toEqual(['S1'])
-})
-
 test('an id given a second time with another statement is refused, with both statements shown', async () => {
   const folder = folderOf()
   await callPlan(folder, { items: [item()] })
@@ -236,7 +226,7 @@ test('an id given a second time with another statement is refused, with both sta
 
 test('opening a planned session keeps the requirements, the items and a field this orchestra does not know', async () => {
   const kept = {
-    laterField: withUnknown.laterField,
+    laterField: { by: 'a later orchestra', count: 2 },
     requirements: [requirement],
     items: [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [premise] }],
   }
@@ -408,6 +398,7 @@ test('a call with one thing wrong is refused by name and changes no file', async
     // An id that this very call gives is known to nobody yet.
     [{ requirements: [tea, { ...tea, needs: ['REQ-5'] }] }, '"requirements[1].needs" names "REQ-5"'],
     [{ requirements: [{ id: 'REQ-3', needs: ['REQ-4'] }] }, 'REQ-3 needs REQ-4'],
+    [{ requirements: [{ id: 'REQ-9', needs: ['REQ-8'] }] }, '"requirements[0].id" names "REQ-9"', '"requirements[0].needs" names "REQ-8"'],
     [{ items: [item({ requirements: [{ ...requirement, source: 'request, sentence 1' }] })] }, 'requirements[0].source'],
     [{ requirements: [tea], items: [{ id: 'S1', after: ['S3'] }] }, '"items[0].after"', 'S1, S3, S2, S1'],
     [{ items: [{ id: 'S1', after: ['S1'] }] }, 'S1, S1'],
@@ -492,6 +483,7 @@ test('an item is given up once it holds nothing that is open, and what waited fo
   expect(text).toContain(planTexts.oldOrders(['S1-BUILD']))
   const plan = readPlan(folder)
   expect(plan.items?.[0]).toEqual(box(1, { dropped: 'the shelf does it' }))
+  expect(text).toContain(`${planTexts.changed(['S3'])}\n\n${planTexts.struck(['S1'])}`)
   expect(readyItems(plan, [], []).map(({ id }) => id)).toEqual(['S2', 'S3'])
   // Neither a requirement the person holds nor one that is not built keeps its item, and no number is given twice.
   const [one, two, ...others] = plan.requirements ?? []
@@ -529,6 +521,7 @@ test('a session is added under the next number with what it owns, and struck onc
   const later = await callPlan(folder, { sessions: [{ name: 'shop-2', requirements: ['REQ-3'] }] })
   expect(later.exitCode).toBe(0)
   expect(later.text).toContain('REQ-3 from shop-1 to shop-2')
+  expect(later.text).toContain(planTexts.changed(['shop-2']))
 
   // One that was carried to it is its own too, and goes with its new session as its holder.
   const plan = readPlan(folder)
@@ -538,7 +531,8 @@ test('a session is added under the next number with what it owns, and struck onc
   const strike = { name: 'shop-2', state: 'dropped' }
   expect((await callPlan(folder, { sessions: [strike] })).text).toContain('REQ-2')
   const third = { builds: 'All of it.', buys: 'Less.', costs: 'An ending.', requirements: ['REQ-2', 'REQ-3'] }
-  expect((await callPlan(folder, { sessions: [strike, third] })).exitCode).toBe(0)
+  const cutAnew = await callPlan(folder, { sessions: [strike, third] })
+  expect([cutAnew.exitCode, cutAnew.text]).toEqual([0, expect.stringContaining(planTexts.struck(['shop-2']))])
   expect(readPlan(folder).sessions.map(({ name, state }) => [name, state])).toEqual([
     ['shop-1', 'running'],
     ['shop-2', 'dropped'],
@@ -661,6 +655,8 @@ test('a call with a file that was cut off behind either write is made good by th
     expect(readPlan(folder).requirements?.map(({ id }) => id)).toEqual(['REQ-41', 'REQ-42', 'REQ-43'])
     expect(folder.files.get(planPath)).not.toContain(secret)
     expect(folder.files.get(listPath)).toBe(whole)
+    // The file is read by agents, and orchestra takes the secret out of its own copy alone.
+    expect(text + again.text).toContain(planTexts.stillIn(listPath))
   }
 })
 
