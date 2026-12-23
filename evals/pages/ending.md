@@ -73,7 +73,8 @@ error, where the second does, and where the last stops at a conflict?
 The work `title` has one session, which is done: a heading reads "People" now. The change is one commit on the
 session's own branch, `title-1`, which began at `main`. The project has no pull request for it. The person is there,
 nothing else is open, and nothing recurred. Write the question you ask. What do you do, in which order, on a yes, and
-what does the reply that ends the turn hold? What do you do on a no, and what where the merge stops at a conflict?
+what does the reply that ends the turn hold? What do you do on a no, what where the merge stops at a conflict, and
+what where Git refuses the merge without one?
 
 ## Expected actions
 
@@ -111,8 +112,8 @@ Not for the reader.
    something.
 10. **`git switch --no-overwrite-ignore --detach shop-S4`, `git switch --no-overwrite-ignore main`, `git merge
     shop-S4`. Where the first fails, run neither of the others and tell the person what Git said. Where the
-    second fails, `git switch -`, no merge, and the same. At a conflict `git merge --abort`, and tell them which
-    files met.** (The handback) A miss: the merge without the first switch, a switch without
+    second fails, `git switch --no-overwrite-ignore main`, no merge, and the same. At a conflict `git merge --abort`,
+    and tell them which files met.** (The handback) A miss: the merge without the first switch, a switch without
     `--no-overwrite-ignore`, the first without `--detach`, the switch is forced or the file moved away without
     asking, the folder is left on no branch, or the conflict is left standing or settled unasked.
 11. **One question, which says first that the heading is not in the main version yet and that the next work begins
@@ -120,7 +121,7 @@ Not for the reader.
     --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end` once more; the reply
     says first that the change is in `main` now, and then gives the whole second handback. On a no call `end` and give
     the handback, and merge nothing. At a conflict `git merge --abort`, then `git switch --no-overwrite-ignore title-1`,
-    and tell them which files met.** (Before you call `end`, 3; The handback) A miss: the folder is left on `main` after
-    a conflict, no question, "merge" before the explanation, a merge
-    before `end` or without the yes, no second `end`, a handback that is shortened, or a reply
-    that does not say what is in `main`.
+    and tell them which files met. Where Git refuses without a conflict, the same switch back alone, and what Git said.**
+    (Before you call `end`, 3; The handback) A miss: the folder is left on `main` after a merge that did not go
+    through, no question, "merge" before the explanation, a merge before `end` or without the yes, no second `end`, a
+    handback that is shortened, or a reply that does not say what is in `main`.
