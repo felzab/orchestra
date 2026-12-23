@@ -21,9 +21,16 @@ export const dueTexts = {
     `${listed(items)} can begin: send out an agent for each, or say in one line why not.`,
   accepted: (item: string, name: string): string =>
     `${item} waits to be merged with Git: the report of ${name} is accepted, so land it by calling land with the agent ${name}, or send out its reader first where the level asks for one.`,
+  /** For a writer that ended without a report, whose last text was filed in its place. */
+  acceptedText: (item: string, name: string, round: number): string =>
+    `${item} is not merged with Git yet: ${name} filed no report, so only its last text says what it built. Read reports/${name}.${String(round)}.md in the work's folder and check each requirement of ${item} against the work, then land it by calling land with the agent ${name}, or send ${name} a message.`,
+  /** `ids` are the entries of the important findings, an unmet requirement among them. */
+  kept: (item: string, name: string, ids: readonly string[]): string =>
+    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. Say with settle what becomes of each, or send ${name} a message.`,
   sentBack: (item: string, name: string): string =>
     `${item} lies still: the report of ${name} was sent back and no agent has taken it up since, so send ${name} a message or call brief for a successor.`,
-  question: (id: string, name: string): string => `Answer the question of ${name} (${id}) with a message to it.`,
+  question: (id: string, name: string, hasEnded = false): string =>
+    `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it.' : ' to it.'}`,
   /** Every question that counts, those named before among them. */
   unasked: (count: number): string =>
     count === 1

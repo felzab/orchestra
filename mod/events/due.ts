@@ -2,8 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { type DueFacts, nameDue } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
-import { agentsFolder, logFolder, planFile, reportsFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan } from '../core/records.ts'
+import { agentsFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asWork } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders } from '../io/agents.ts'
 import { readAway } from '../io/away.ts'
@@ -42,7 +42,8 @@ export async function readDue(
   { work, folder, session }: Live,
 ): Promise<Omit<DueFacts, 'isWeekHeld'>> {
   const reports = reportsFolder(folder)
-  const [plan, agents, running, filed, ledger, log, orders, away] = await Promise.all([
+  const [record, plan, agents, running, filed, ledger, log, orders, away] = await Promise.all([
+    readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     findRunning($, work, folder),
@@ -63,6 +64,7 @@ export async function readDue(
     !ledger.unreadable.some(isCut)
   const helpers = agents.items.map(({ value }) => value)
   return {
+    work: record.kind === 'found' ? record.value : null,
     session,
     isAway: away !== null,
     plan: planned,

@@ -2,12 +2,10 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, nameDue } from '../mod/core/due.ts'
-import { idleItems } from '../mod/core/ready.ts'
 import type {
   Helper,
   LedgerEntry,
   LogLine,
-  Plan,
   PlannedItem,
   PlannedRequirement,
 } from '../mod/core/records.ts'
@@ -50,6 +48,7 @@ const order = (name: string, succeeds: string | null = null): DueFacts['orders']
 const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sessions: [], items })
 
 const nothing: DueFacts = {
+  work: { kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: null, helpers: [], running: [], filed: [] },
   ...{ unlanded: [], entries: [], log: [], orders: [] },
 }
@@ -98,7 +97,7 @@ test('the line names each thing that is due in one order, and what is held back 
   const reset = dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5')
   const ready = dueTexts.ready(['S3', 'S4'])
   const judgements = [dueTexts.accepted('S5', 'S5-BUILD'), dueTexts.sentBack('S6', 'S6-BUILD')]
-  const question = dueTexts.question('L-6', 'S6-BUILD')
+  const question = dueTexts.question('L-6', 'S6-BUILD', true)
   const all = [report, ...actions, reset, ready, ...judgements, question, dueTexts.unasked(5)]
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['nothing', nothing, []],
@@ -110,6 +109,11 @@ test('the line names each thing that is due in one order, and what is held back 
       [report, ...actions, ...judgements, question, dueTexts.unasked(5)],
     ],
     ['the person is away', { ...full, isAway: true }, all.slice(0, -1)],
+    [
+      'an agent that asked still runs',
+      { entries: [entry('L-6', 'question', { agent: 'S6-BUILD' })], helpers: [helper('S6-BUILD')], running: ['S6-BUILD'] },
+      [dueTexts.question('L-6', 'S6-BUILD')],
+    ],
     ['git cannot say what is left', { ...full, unlanded: null }, all.filter((one) => one !== ready && one !== judgements[0])],
   ]
   for (const [what, facts, sentences] of states) expect([what, nameIn(facts).line]).toEqual([what, said(sentences)])
@@ -127,8 +131,21 @@ test('a dispatch that waits for a free place keeps every item back, and is named
   expect(nameIn(facts, held.told).line).toBe(free)
 })
 
-test('an item is no ready work while its dispatch waits, or once an agent was ordered for one without paths', () => {
+test('an item is no ready work while its dispatch waits, once nothing of it is left, or once one that never lands was ordered', () => {
   const bare = planOf(item('S1', { paths: [] }))
+  const holding = (...given: Partial<PlannedRequirement>[]): DueFacts['plan'] => {
+    const requirements = given.map((one, index) => ({
+      ...{ id: `REQ-${String(index + 1)}`, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', ...one },
+    }))
+    return { format: 1, sessions: [], requirements, items: [item('S1', { requirements: requirements.map(({ id }) => id) })] }
+  }
+  const left: readonly Partial<PlannedRequirement>[] = [
+    { dropped: { ruling: 1 } },
+    { notBuilt: 'AM-1' },
+    { carried: { holder: 'person', ruling: 1 } },
+    { carried: { holder: 'shop-2', ruling: null } },
+  ]
+  const review = { kind: 'review' as const, sessions: [session] }
   const states: readonly (readonly [string, Partial<DueFacts>, boolean])[] = [
     ['no paths, and no order', { plan: bare }, true],
     ['no paths, and an order', { plan: bare, orders: [order('S1-REVIEW-CODE')] }, false],
@@ -147,52 +164,17 @@ test('an item is no ready work while its dispatch waits, or once an agent was or
       { plan: planOf(item('S1')), entries: [entry('L-1', 'claim', { text: 'src/S1.ts', holder: 'S2-BUILD' })] },
       false,
     ],
+    ['each of its requirements left out', { plan: holding(...left) }, false],
+    ['one still to be built', { plan: holding(...left, {}) }, true],
+    // A session that has begun owes what was carried to it.
+    ['carried to this session', { plan: holding({ carried: { holder: 'shop-1', ruling: null } }) }, true],
+    ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
+    ['a review, and an order', { work: review, plan: planOf(item('S1')), orders: [order('S1-READ')] }, false],
+    ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],
   ]
   for (const [what, facts, isReady] of states) {
     expect([what, nameIn(facts).line]).toEqual([what, said(isReady ? [dueTexts.ready(['S1'])] : [])])
   }
-})
-
-test('no agent is to be sent out for an item that waits for its landing, has nothing left to build or was ordered to be read', () => {
-  const work = { kind: 'build' as const, sessions: [session] }
-  const requirement = (id: string, given: Partial<PlannedRequirement>): PlannedRequirement => ({
-    ...{ id, statement: 'It adds up.', source: 'sentence 1', proof: 'A test' },
-    ...given,
-  })
-  const planned = (paths: readonly string[], ...given: Partial<PlannedRequirement>[]): Plan => {
-    const requirements = given.map((one, index) => requirement(`REQ-${String(index + 1)}`, one))
-    return { format: 1, sessions: [], requirements, items: [item('S1', { paths, requirements: requirements.map(({ id }) => id) })] }
-  }
-  const plan = planned(['src/till.ts'], {})
-  const sent = { work, helpers: [helper('S1-BUILD')], log: [judged('S1-BUILD', 'accepted')], orders: [] }
-  const ordered = { ...sent, log: [], orders: [order('S1-READ')] }
-  const landed = line('landed', { agent: 'S1-BUILD', item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
-  const left: Partial<PlannedRequirement>[] = [
-    { dropped: { ruling: 1 } },
-    { notBuilt: 'AM-1' },
-    { carried: { holder: 'person', ruling: 1 } },
-    { carried: { holder: 'shop-2', ruling: null } },
-  ]
-  const unsent = { ...sent, log: [] }
-  const cases: readonly (readonly [string, Parameters<typeof idleItems>, boolean])[] = [
-    ['accepted', [plan, sent], true],
-    ['not judged', [plan, unsent], false],
-    ['sent back since', [plan, { ...sent, log: [...sent.log, judged('S1-BUILD', 'sent-back')] }], false],
-    ['a reader accepted', [plan, { ...sent, helpers: [helper('S1-BUILD', { type: 'orchestra:reviewer' })] }], false],
-    ['in its next round', [plan, { ...sent, helpers: [helper('S1-BUILD', { rounds: 2 })] }], false],
-    // As once that landing was undone.
-    ['landed since', [plan, { ...sent, log: [...sent.log, landed] }], false],
-    ['an order alone', [plan, ordered], false],
-    ['an order of one without paths', [planned([]), ordered], true],
-    ['an order in a review', [plan, { ...ordered, work: { ...work, kind: 'review' } }], true],
-    ['no order in a review', [plan, { ...unsent, work: { ...work, kind: 'review' } }], false],
-    ['each requirement left out', [planned(['src/till.ts'], ...left), unsent], true],
-    ['one still to be built', [planned(['src/till.ts'], ...left, {}), unsent], false],
-    // A session that has begun owes what was carried to it.
-    ['carried to this session', [planned(['src/till.ts'], { carried: { holder: 'shop-1', ruling: null } }), unsent], false],
-    ['no requirement', [planned(['src/till.ts']), unsent], false],
-  ]
-  for (const [what, given, isIdle] of cases) expect([what, idleItems(...given).has('S1')]).toEqual([what, isIdle])
 })
 
 test('a judged report is named until its next step has begun', () => {
@@ -211,6 +193,11 @@ test('a judged report is named until its next step has begun', () => {
   const successor = helper('S1-BUILD-2', { state: 'stopped' })
   const waits = (agent: string) => [entry('L-1', 'dispatch', { trigger: 'go-on', agent })]
   const mended = line('landed', { agent: null, item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
+  const important = (from: string, given: Partial<LedgerEntry> = {}) =>
+    entry('L-4', 'finding', { class: 'important', from, at: late, ...given })
+  const kept = [dueTexts.kept('S1', 'S1-BUILD', ['L-4'])]
+  const read = { ...accepted, helpers: [work, reader], log: [...accepted.log, judged(reader.name, 'accepted')] }
+  const found = (given: Partial<LedgerEntry> = {}) => ({ ...read, entries: [important('S1-REVIEW-CODE 1 F1', given)] })
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['accepted', accepted, lands],
     [
@@ -222,6 +209,26 @@ test('a judged report is named until its next step has begun', () => {
         log: [...accepted.log, judged('S1-REVIEW-CODE', 'accepted')],
       },
       lands,
+    ],
+    ['accepted, with an id not met', { ...accepted, entries: [important('S1-BUILD 1 REQ-2', { requirement: 'REQ-2' })] }, kept],
+    ['accepted, with an important finding of its reader', found(), kept],
+    ['accepted, with a smaller finding of its reader', found({ class: 'minor' }), lands],
+    ['accepted, with that finding given to another item', found({ item: 'S3' }), lands],
+    ['accepted, with that finding given to it since', found({ item: 'S1' }), kept],
+    // The next landing closes it.
+    ['accepted in the round that mended the finding', found({ item: 'S1', at: '2026-01-02T02:00:00+00:00' }), lands],
+    ['accepted, with that finding held by the person', found({ holder: 'person' }), lands],
+    ['accepted, with that finding asked and not answered', found({ kind: 'question', holder: 'person', askedAt: at }), []],
+    ['accepted, with a finding on another item', { ...accepted, entries: [important('S2-BUILD 1 F1')] }, lands],
+    [
+      'accepted, with a message held',
+      { ...accepted, entries: [entry('L-1', 'message', { trigger: 'go-on', agent: 'S1-BUILD' })] },
+      [],
+    ],
+    [
+      'the last text of one that ended without a report accepted',
+      { ...accepted, helpers: [helper('S1-BUILD', { state: 'ended' })] },
+      [dueTexts.acceptedText('S1', 'S1-BUILD', 1)],
     ],
     ['accepted, while a reader reads it', { ...accepted, helpers: [work, reader], running: [reader.name] }, []],
     [
@@ -309,7 +316,9 @@ test('each thing is named once, and again once its own state has changed', () =>
     ],
     ['the question was put', { entries: [question('L-1', { askedAt: at })] }, []],
     ['it is no longer put, and there is one more', { entries: [question('L-1'), question('L-2')] }, [dueTexts.unasked(2)]],
-    ['one was answered', { entries: [question('L-2')] }, []],
+    // Not all fitted into one dialog.
+    ['one was answered', { entries: [question('L-2')] }, [dueTexts.unasked(1)]],
+    ['the one that is left', { entries: [question('L-2')] }, []],
   ]
   let told: readonly string[] = ['what the text on the week noted']
   for (const [what, facts, sentences] of ends) {
