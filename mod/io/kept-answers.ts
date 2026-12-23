@@ -40,20 +40,27 @@ export async function keepAnswers(
 }
 
 /**
- * Writes the kept answers as rulings of the session that was just opened, and gives the sentences for the answer of
- * `open`. What was written is kept no longer, so a second `open` writes only what the first could not. An answer younger
- * than the session was given for another work, whose `start` was called off, and is not written into this one.
+ * Writes the kept answers as rulings of the work that was just made, and gives the sentences for the answer of `open`. A
+ * work that stood before they were given, one with a planned session or with an open one, gets none of them, since they
+ * may belong to another whose `start` was called off: they are named, for the coordinator to record. Nothing is kept
+ * afterwards, but where the record could not be written, so that a second `open` writes what the first could not.
  */
 export async function writeKept($: EngineInterface, scope: Scope): Promise<readonly string[]> {
   const { value: kept = [] } = await $.state.get({ plugin: 'orchestra', key: 'keptAnswers' })
   if (kept.length === 0) return []
-  const start = Date.parse((await findLiveSession($, scope))?.session.start ?? '')
-  const isOfSession = ({ at }: KeptAnswer): boolean => Date.parse(at) <= start
-  const answers = kept.filter(isOfSession)
-  if (answers.length === 0) return []
-  const recorded = await recordRulings($, scope, answers.map(asDialogRuling))
-  if (recorded?.kind !== 'recorded') return [dialogTexts.keptUnwritten]
-  const rest = kept.filter((answer) => !isOfSession(answer))
-  await $.state.set({ plugin: 'orchestra', key: 'keptAnswers' }, rest)
-  return []
+  const session = (await findLiveSession($, scope))?.session
+  if (session === undefined) return []
+  const isForWork = ({ at }: KeptAnswer): boolean =>
+    session.number === 1 && Date.parse(at) <= Date.parse(session.start)
+  const answers = kept.filter(isForWork)
+  const told: string[] = []
+  if (answers.length > 0) {
+    const recorded = await recordRulings($, scope, answers.map(asDialogRuling))
+    if (recorded?.kind !== 'recorded') return [dialogTexts.keptUnwritten]
+    told.push(dialogTexts.keptRecorded(recorded.numbers))
+  }
+  await $.state.set({ plugin: 'orchestra', key: 'keptAnswers' }, [])
+  const apart = kept.filter((answer) => !isForWork(answer))
+  if (apart.length > 0) told.push(dialogTexts.keptApart(apart.map(({ question }) => question)))
+  return told
 }

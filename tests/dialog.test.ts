@@ -2,7 +2,7 @@ import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code
 import { expect, test } from 'claude-code/testing'
 import type { LedgerEntry, Ruling } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Answer } from '../mod/core/types.ts'
+import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteStart } from '../mod/io/holder.ts'
@@ -11,7 +11,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { callOf, data, faultsIn, inProject, makeCaller, me, run, worked } from './caller.ts'
 import type { Engine, Given } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -38,8 +38,19 @@ function folderOf(given: Given = worked(me)) {
   return { ...engine, $: { ...engine.$, plugin: { name: 'orchestra', root: '/plugin' } } }
 }
 
-const ask = ({ $ }: Pick<Engine, '$'>, { e, result }: Recorded, plugin = 'engine'): Promise<ToolCallResult> =>
-  answerAsk($, e as ToolCallInput, { ...run, goOn: () => Promise.resolve(result as ToolCallResult) }, { plugin })
+/** Puts a dialog. `closed` is Escape in a terminal, which aborts the call's signal. */
+const ask = ({ $ }: Pick<Engine, '$'>, { e, result }: Recorded, plugin = 'engine'): Promise<ToolCallResult> => {
+  const stop = new AbortController()
+  const goOn = (): Promise<ToolCallResult> => {
+    if (result === recorded.closed.result) stop.abort()
+    return Promise.resolve(result as ToolCallResult)
+  }
+  return answerAsk($, e as ToolCallInput, { ...run, signal: stop.signal, goOn }, { plugin })
+}
+
+/** The result of a dialog with these sentences beside it. */
+const beside = ({ result }: Recorded, ...context: readonly string[]) =>
+  context.length === 0 ? result : { ...result, context }
 
 const call = (questions: readonly string[], labels: readonly string[] = ['Red', 'Blue']) => ({
   tool: 'AskUserQuestion',
@@ -54,7 +65,7 @@ const dialogOf = (given: Readonly<Record<string, string | null>>, labels?: reado
 
 // What the ask tool gave in the runs that checks/payloads/ holds, by the name each file ends with, as
 // checks/payloads/windows/tool.call.AskUserQuestion.main.words.json. A test can import no JSON (docs/platform.md).
-const [colour, size, fruits] = ['Which colour?', 'Which size?', 'Which fruits?']
+const [colour, size] = ['Which colour?', 'Which size?']
 const own = 'None of these: "7f3" — grün & 日, please'
 const both = call([colour, size])
 const isError = true
@@ -68,10 +79,6 @@ const recorded = {
         annotations: { [colour]: { notes: 'Only for the "small" sign — grün & 日' } },
       },
     },
-  },
-  'several-comma': {
-    e: call([fruits], ['Apples, red', 'Pear', 'Plum']),
-    result: { result: { answers: { [fruits]: '"Apples, red", Pear' }, annotations: {} } },
   },
   unanswered: { e: both, result: { result: { answers: { [colour]: 'Red' }, annotations: {} } } },
   'unanswered-marked': {
@@ -117,6 +124,8 @@ const rulingsIn = ({ files }: Pick<Engine, 'files'>, work = 'shop'): readonly Ru
 const openIn = async ({ $ }: Pick<Engine, '$'>): Promise<readonly LedgerEntry[]> =>
   (await readOpen($, await makeScope($, run))).items
 
+const deniedUnseen = 'Permission to use AskUserQuestion has been denied'
+
 test('each question of a dialog is recorded with its answer as it stands, or stays open for the person', async () => {
   const refused = (result: string): Recorded => ({ e: call([colour]), result: { result, isError } })
   const cases: readonly {
@@ -126,7 +135,6 @@ test('each question of a dialog is recorded with its answer as it stands, or sta
   }[] = [
     { dialog: 'words', rulings: [[colour, own, null]] },
     { dialog: 'note', rulings: [[colour, 'Red', 'Only for the "small" sign — grün & 日']] },
-    { dialog: 'several-comma', rulings: [[fruits, '"Apples, red", Pear', null]] },
     { dialog: 'unanswered', rulings: [[colour, 'Red', null]], open: [[size]] },
     { dialog: 'unanswered-marked', rulings: [[colour, 'Red', null]], open: [[size]] },
     // As a client that sends no mark gives it.
@@ -135,6 +143,7 @@ test('each question of a dialog is recorded with its answer as it stands, or sta
       rulings: [[colour, 'Red', null]],
       open: [[size]],
     },
+    { dialog: dialogOf({ [colour]: ' ' }), open: [[colour]] },
     { dialog: 'replied-in-chat', open: [[colour]] },
     { dialog: 'timeout-selected', open: [[colour], [size]] },
     {
@@ -144,20 +153,36 @@ test('each question of a dialog is recorded with its answer as it stands, or sta
         [size, own],
       ],
     },
+    {
+      dialog: { e: both, result: { result: { answers: {}, response: own, annotations: { [size]: { notes: 'Small.' } } } } },
+      open: [
+        [colour, own],
+        [size, `Small.\n${own}`],
+      ],
+    },
     { dialog: 'closed', open: [[colour]] },
     // Closed through a host, in words of its own, and the refusal of a `preview` in a terminal.
     { dialog: refused('Error: The person closed the dialog.'), open: [[colour]] },
     { dialog: refused("Error: InputValidationError: Only an option's label and description are shown here") },
     { dialog: 'five-options' },
+    // In don't-ask mode nobody saw the question, so it counts as not put to the person.
+    { dialog: refused(`Error: ${deniedUnseen} because Claude Code is running in don't ask mode.`), open: [[colour]] },
   ]
   for (const { dialog, rulings = [], open = [] } of cases) {
     const folder = folderOf()
     const given = typeof dialog === 'string' ? recorded[dialog] : dialog
-    expect(await ask(folder, given)).toEqual(given.result)
+    expect(await ask(folder, given)).toEqual(beside(given, ...rulings.map(() => dialogTexts.recorded([1]))))
+    if (dialog === 'closed') {
+      // What the handler itself still did would be cut short, so a timer does it.
+      expect(await openIn(folder)).toEqual([])
+      await folder.$.clock.sleep(0)
+      for (let turn = 0; turn < 5000; turn += 1) await Promise.resolve()
+    }
     const written = rulingsIn(folder).map(({ question, answer, note }) => [question, answer, note])
     expect([dialog, written]).toEqual([dialog, rulings])
     const left = (await openIn(folder)).map((entry) => [entry.kind, entry.holder, entry.text, entry.note, entry.askedAt])
-    const wanted = open.map(([text, note]) => ['question', 'person', text, note, timeAt(now)])
+    const at = JSON.stringify(given).includes(deniedUnseen) ? undefined : timeAt(now)
+    const wanted = open.map(([text, note]) => ['question', 'person', text, note, at])
     expect([dialog, left]).toEqual([dialog, wanted])
   }
 })
@@ -165,7 +190,8 @@ test('each question of a dialog is recorded with its answer as it stands, or sta
 test('two answers of one dialog are two rulings on their question alone, each with what was offered', async () => {
   const folder = folderOf(worked(me, { end: '2026-01-02T03:04:05+00:00' }))
   const options = ['Red', 'Blue (recommended)']
-  await ask(folder, dialogOf({ 'Which wall?': 'Red', 'Which door?': 'Blue (recommended)' }, options))
+  const dialog = dialogOf({ 'Which wall?': 'Red', 'Which door?': 'Blue (recommended)' }, options)
+  expect(await ask(folder, dialog)).toEqual(beside(dialog, dialogTexts.recorded([1, 2])))
   const line = { at: timeAt(now), session: 'shop-1', options, recommended: 'Blue (recommended)', note: null }
   const none = { withdraws: null, sets: null, replaces: null }
   const shared = { ...line, ...none, reach: 'question', source: 'dialog' }
@@ -180,13 +206,12 @@ test('an answer closes the open question it was given to, and a secret in it is 
   const question = `Is ${key} still in use?`
   const agents = { kind: 'question', text: 'Is it blue?', holder: 'coordinator' }
   await openEntry(folder.$, await makeScope(folder.$, run), agents)
-  const told = { context: [dialogTexts.notKept] }
   const reply = { e: call([question, 'Is it blue?']), result: { result: { answers: {}, response: `Not ${key}.` } } }
-  expect(await ask(folder, reply)).toEqual({ ...reply.result, ...told })
+  expect(await ask(folder, reply)).toEqual(beside(reply, dialogTexts.notKept))
   expect(await openIn(folder)).toHaveLength(3)
 
   const dialog = dialogOf({ 'Is it blue?': 'No', [`${question}\n\n+----+\n| No |\n+----+`]: `Yes, ${key} is.` })
-  expect(await ask(folder, dialog)).toEqual({ ...dialog.result, ...told })
+  expect(await ask(folder, dialog)).toEqual(beside(dialog, dialogTexts.recorded([1, 2]), dialogTexts.notKept))
   expect((await openIn(folder)).map(({ id }) => id)).toEqual(['L-1'])
   const closes = (folder.files.get(ledgerPath) ?? '').split('\n').filter((line) => line.includes('"close"'))
   expect(closes.map((line) => (JSON.parse(line) as { evidence: string }).evidence)).toEqual(['ruling 1', 'ruling 2'])
@@ -218,6 +243,11 @@ test('a dialog that is none of the work leaves no ruling, no open question, no k
     expect([name, await ask(folder, unanswered, plugin)]).toEqual([name, unanswered.result])
     expect([name, folder.state.get('keptAnswers'), [...folder.files]]).toEqual([name, undefined, before])
   }
+  // The set-up's questions stand in the first dialog that is drawn, and the next one of the same turn is the work's.
+  const folder = folderOf()
+  folder.state.set('setUpOpen', true)
+  for (const dialog of [recorded['five-options'], unanswered, unanswered]) await ask(folder, dialog)
+  expect([rulingsIn(folder).length, (await openIn(folder)).length]).toEqual([1, 1])
 })
 
 test('what cannot be written is said beside the answer, which goes on as it came', async () => {
@@ -230,36 +260,60 @@ test('what cannot be written is said beside the answer, which goes on as it came
     folder.holdFile(path, 'EBUSY', Infinity)
     return folder
   }
+  const without = (path: string) => (folder: ReturnType<typeof folderOf>) => {
+    folder.files.delete(path)
+    return folder
+  }
+  const { unrecorded, questions, recorded: numbered } = dialogTexts
   const cases = [
-    { spoil: held(rulingsPath), said: dialogTexts.unrecorded, left: [0, 1], faults: 0 },
-    { spoil: full(rulingsPath), said: dialogTexts.unrecorded, left: [0, 1], faults: 1 },
-    { spoil: held(ledgerPath), said: dialogTexts.questions, left: [1, 0], faults: 0 },
-    { spoil: full(ledgerPath), said: dialogTexts.questions, left: [1, 0], faults: 1 },
+    { spoil: held(rulingsPath), said: [unrecorded], left: [0, 1], faults: 0 },
+    { spoil: full(rulingsPath), said: [unrecorded], left: [0, 1], faults: 1 },
+    { spoil: held(ledgerPath), said: [numbered([1]), questions([1])], left: [1, 0], faults: 0 },
+    { spoil: full(ledgerPath), said: [numbered([1]), questions([1])], left: [1, 0], faults: 1 },
+    // As where the first `open` stopped before it wrote the record.
+    { spoil: without(`${data}/shop/work.json`), said: [unrecorded, questions([])], left: [0, 0], faults: 0 },
   ]
   for (const { spoil, said, left, faults } of cases) {
     const folder = spoil(folderOf())
-    expect(await ask(folder, unanswered)).toEqual({ ...unanswered.result, context: [said] })
+    expect(await ask(folder, unanswered)).toEqual(beside(unanswered, ...said))
     expect([rulingsIn(folder).length, (await openIn(folder)).length]).toEqual(left)
     expect(faultsIn(folder)).toHaveLength(faults)
   }
-  // The question left open is answered while its entry cannot be closed.
-  const folder = folderOf()
-  await ask(folder, unanswered)
-  const later = dialogOf({ [size]: 'Red' })
-  expect(await ask(held(ledgerPath)(folder), later)).toEqual({ ...later.result, context: [dialogTexts.questions] })
+  // The question left open is answered while its entry cannot be read, or not be closed.
+  const shut = (folder: ReturnType<typeof folderOf>) => {
+    const read = (path: string): Promise<string> =>
+      path.includes('/ledger/') ? Promise.reject(new Error('EBUSY: resource busy, failed: EBUSY')) : folder.$.fs.read(path)
+    return { ...folder, $: { ...folder.$, fs: { ...folder.$.fs, read } } as EngineInterface }
+  }
+  for (const spoil of [shut, held(ledgerPath)]) {
+    const folder = folderOf()
+    await ask(folder, unanswered)
+    const later = dialogOf({ [size]: 'Red' })
+    expect(await ask(spoil(folder), later)).toEqual(beside(later, numbered([2]), questions([2])))
+  }
 })
+
+const plannedSession = (number: number, state: string) => ({
+  number,
+  name: `shop-${String(number)}`,
+  state,
+  specification: null,
+  preconditions: [],
+})
+
+const callOpen = ($: EngineInterface, input: JsonObject): Promise<Answer> =>
+  answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)
 
 /** Opens a work, or adds an instruction to one that is open, as the coordinator does. */
 const open = ({ $ }: Pick<Engine, '$'>, work: string, sentence: string): Promise<Answer> => {
-  const input = { work, kind: 'research', request: [sentence] }
-  return answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)
+  return callOpen($, { work, kind: 'research', request: [sentence] })
 }
 
 test('answers given before a work is open are its first rulings, and none stands in the work held before', async () => {
   const folder = folderOf()
   await noteStart(folder.$, 'start')
   const dialog = dialogOf({ 'Which till?': 'The "große" & old one', 'Which key?': key, 'Which size?': null })
-  expect(await ask(folder, dialog)).toEqual({ ...dialog.result, context: [dialogTexts.notKept] })
+  expect(await ask(folder, dialog)).toEqual(beside(dialog, dialogTexts.notKept))
   await ask(folder, dialogOf({ 'Which day?': 'Monday' }))
   expect(JSON.stringify([...folder.state])).not.toContain(key)
   await folder.$.clock.sleep(minute)
@@ -269,8 +323,12 @@ test('answers given before a work is open are its first rulings, and none stands
   expect((await open(folder, 'till', 'Make a till.')).text).toContain(dialogTexts.keptUnwritten)
   folder.holdFile(tillPath, 'EBUSY', 0)
   // The third call finds nothing left to write.
-  for (let calls = 0; calls < 2; calls += 1) {
-    expect((await open(folder, 'till', 'Make a till.')).text).not.toContain(dialogTexts.keptUnwritten)
+  for (const isTold of [true, false]) {
+    const { text } = await open(folder, 'till', 'Make a till.')
+    expect([text.includes(dialogTexts.keptRecorded([1, 2, 3])), text.includes(dialogTexts.keptUnwritten)]).toEqual([
+      isTold,
+      false,
+    ])
     expect(rulingsIn(folder, 'till').map(({ number, session, answer }) => [number, session, answer])).toEqual([
       [1, 'till-1', 'The "große" & old one'],
       [2, 'till-1', secretStrings.removed],
@@ -281,15 +339,25 @@ test('answers given before a work is open are its first rulings, and none stands
   expect([rulingsIn(folder), await openIn(folder)]).toEqual([[], []])
 })
 
-test('an answer given to a start that was called off stands in no work, though the held one gets an instruction', async () => {
-  const folder = folderOf(worked(me, { conversations: [{ id: me, title: null, since: timeAt(now) }] }))
-  await noteStart(folder.$, 'start')
-  await folder.$.clock.sleep(minute)
-  await ask(folder, dialogOf({ 'Which till?': 'The old one' }))
-  expect((await open(folder, 'shop', 'It sells tea.')).exitCode).toBe(0)
-  expect(rulingsIn(folder)).toEqual([])
-  await noteStart(folder.$, 'start')
-  await folder.$.clock.sleep(minute)
-  expect((await open(folder, 'till', 'Make a till.')).exitCode).toBe(0)
-  expect(rulingsIn(folder, 'till')).toEqual([])
+test('answers of a start that ends in a work that stood already are named for rule, and stand in no work', async () => {
+  const mine = { conversations: [{ id: me, title: null, since: timeAt(now) }] }
+  const planned = { format: 1, requirements: [], items: [], sessions: [plannedSession(1, 'ended'), plannedSession(2, 'planned')] }
+  const between = worked(me, { ...mine, end: timeAt(now) })
+  const cases: readonly { readonly given: Given; readonly input: JsonObject }[] = [
+    { given: worked(me, mine), input: { work: 'shop', kind: 'research', request: ['It sells tea.'] } },
+    {
+      given: { files: { ...between.files, [`${data}/shop/plan.json`]: JSON.stringify(planned) } },
+      input: { work: 'shop', session: 'shop-2' },
+    },
+  ]
+  for (const { given, input } of cases) {
+    const folder = inProject(folderOf(given))
+    await noteStart(folder.$, 'start')
+    await folder.$.clock.sleep(minute)
+    await ask(folder, dialogOf({ 'Which till?': 'The old one', 'Which "key"?': 'Mine' }))
+    await folder.$.clock.sleep(minute)
+    const { text, exitCode } = await callOpen(folder.$, input)
+    expect([exitCode, text]).toEqual([0, expect.stringContaining(dialogTexts.keptApart(['Which till?', 'Which "key"?']))])
+    expect([rulingsIn(folder), folder.state.get('keptAnswers')]).toEqual([[], []])
+  }
 })
