@@ -20,7 +20,7 @@ import { unlandedTexts } from '../text/unlanded-section.ts'
 import { agentKinds } from './agents-section.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { readTable } from './plan-show.ts'
-import { type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
+import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 const { headings, line, part } = handbackTexts
 
@@ -103,17 +103,13 @@ async function outcomeOf($: EngineInterface, facts: EndFacts): Promise<string> {
 /** What landed in this session and stands, and what of an earlier session it took back. */
 function changesOf({ lines, session }: EndFacts): { readonly own: readonly Landed[]; readonly takenBack: readonly Landed[] } {
   const undos = undosIn(lines)
-  // An undo of a change in several commits has a line for each of them. Two lines edited by hand may lead to one another.
-  const stands = (commit: string, passed: readonly string[] = []): boolean =>
-    passed.includes(commit) ||
-    !undos.some(({ landing, revert }) => landing === commit && stands(revert, [...passed, commit]))
   const landings = landingsIn(lines)
   const mine = lines.filter((one) => one.session === session.name)
   const landed = landingsIn(mine)
   const undone = undosIn(mine).map(({ landing }) => leadOf(landings, undos, landing)?.landed)
   return {
-    own: landed.filter(({ commit }) => stands(commit)),
-    takenBack: landings.filter((one) => undone.includes(one) && !landed.includes(one) && !stands(one.commit)),
+    own: landed.filter(({ commit }) => isStanding(undos, commit)),
+    takenBack: landings.filter((one) => undone.includes(one) && !landed.includes(one) && !isStanding(undos, one.commit)),
   }
 }
 
