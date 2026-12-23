@@ -50,6 +50,9 @@ export const became: Readonly<Record<RequirementState, string>> = {
 const hasIt = (who: string): string =>
   who.startsWith('http') ? `It is reported at ${who}.` : `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
 
+/** Claude begins nothing once the session has ended, so this is how the person asks for more. */
+const toChange = 'If you want something changed, type `/orchestra:start` and what it is.'
+
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
 
@@ -75,7 +78,7 @@ export const handbackTexts = {
     `The session \`${session}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
   states: (states: readonly (readonly [RequirementState, number])[]): string =>
     `What it had to meet: ${counted(states.map(([state, count]) => [became[state], count]))}.`,
-  workDone: (work: string): string => `With it the work \`${work}\` has ended.`,
+  workDone: (work: string): string => `With it the work \`${work}\` has ended. ${toChange}`,
   workStopped: (work: string): string => `The work \`${work}\` has ended here, as you said.`,
   unmet: 'Not finished:',
 
