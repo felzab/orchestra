@@ -258,11 +258,11 @@ test('an answer to a finding says what a yes still needs, and an answer ends the
   expect(rulingsIn(folder).slice(3).map(({ replaces }) => replaces)).toEqual([1, null, 3, null])
 })
 
-test('words in the chat that answer a dialog the person closed name its open question, which settle then closes', async () => {
+test('words in the chat bring the names of the questions open for the person, put to them or not, for settle to close', async () => {
   const folder = folderOf()
   const call = (operation: string, input: JsonObject): Promise<Answer> =>
     answerCall(folder.$, makeRegistry(folder.$), callOf(operation, 'coordinator', input), run)
-  // Neither was put to the person: one is an agent's, and one is still to be asked.
+  // One is an agent's, and one is still to be asked, as a question kept while the person was away.
   for (const holder of ['coordinator', 'person'])
     await openEntry(folder.$, await makeScope(folder.$, run), { kind: 'question', text: 'Is it round?', holder })
   await ask(folder, recorded.closed)
@@ -272,10 +272,12 @@ test('words in the chat that answer a dialog the person closed name its open que
   const words = { words: 'The red one.', question: colour, reach: 'question' }
   const { text } = await call('rule', words)
   expect(text).toBe(
-    `${ruleTexts.taken(1, 'question')}\n\n${ruleTexts.stillOpen(1, [{ id: 'L-3', text: colour }])}`,
+    `${ruleTexts.taken(1, 'question')}\n\n${ruleTexts.stillOpen(1, [{ id: 'L-2', text: 'Is it round?' }, { id: 'L-3', text: colour }])}`,
   )
   expect((await openIn(folder)).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
-  const closed = await call('settle', { close: [{ id: 'L-3', how: 'ruled', evidence: 'ruling 1' }] })
+  const closed = await call('settle', {
+    close: ['L-2', 'L-3'].map((id) => ({ id, how: 'ruled', evidence: 'ruling 1' })),
+  })
   expect(closed.exitCode).toBe(0)
   expect((await call('rule', words)).text).toBe(ruleTexts.taken(2, 'question'))
 })

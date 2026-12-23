@@ -15,6 +15,7 @@ import {
 import { sessionCacheFolder } from '../core/paths.ts'
 import type { Call, JsonObject, Operation, Outcome, Passable } from '../core/types.ts'
 import { addRound, findPage, keepLink } from '../io/asked.ts'
+import { readAway } from '../io/away.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { buildPage, findPagesFolder, type Picture, readPicture, writePage } from '../io/page-file.ts'
@@ -68,6 +69,11 @@ async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passab
   const alike = findAlike(items, (file) => pictures.get(file)?.digest)
   const faults = [...ofPictures, ...alike, ...ofEntries]
   if (faults.length > 0) return { kind: 'failed', text: ran([showTexts.faulty(faults), ...masked]).text }
+
+  // A round nobody has shown them would take the place of the one they have, and their answers to that would not count.
+  if ((await step(showSteps.readAway, () => readAway($, call))) !== null) {
+    return { kind: 'failed', text: ran([showTexts.away, ...masked]).text }
+  }
 
   const goOn = (): Promise<Outcome> => build($, call, live, content, pictures, masked)
   if (needsPage(items)) return goOn()
@@ -161,12 +167,11 @@ async function build(
     await step(showSteps.keepRound, () => addRound($, call, live, found, numbered('sha256'))),
   )
   if (unkept !== null) return unkept
+  const named = items.flatMap(({ entry }) => (entry === undefined ? [] : [entry]))
+  const left = unanswered.filter((entry) => !named.includes(entry))
+  const unmarked = endUnwritten(await step(showSteps.markAsked, () => markAsked($, call, named, left)))
+  if (unmarked !== null) return unmarked
   const path = `${folder}/${name}`
   const { what, told } = await step(showSteps.publish, () => publishWay($, call, { path, link }))
-  const named = items.flatMap(({ entry }) => (entry === undefined ? [] : [entry]))
-  const put = what === 'wait' ? [] : named
-  const left = [...new Set([...unanswered, ...named])].filter((entry) => !put.includes(entry))
-  const unmarked = endUnwritten(await step(showSteps.markAsked, () => markAsked($, call, put, left)))
-  if (unmarked !== null) return unmarked
   return ran([showTexts.built(page, round, path), showTexts.toDo(what), ...masked, ...told])
 }
