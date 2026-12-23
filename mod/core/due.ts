@@ -92,7 +92,7 @@ export function nameDue(
 }
 
 /** What of the work has a next step: a report to judge, one that was judged, and an item that can begin. */
-function findSteps(facts: DueFacts) {
+export function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
   const { accepted, sentBack } = findJudged(facts, reports)
   const ready = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
