@@ -72,9 +72,9 @@ export function findOpenSession(work: Work): Session | null {
   return work.end === null ? (work.sessions.findLast((session) => session.end === null) ?? null) : null
 }
 
-/** A helper at work again counts too, though the report of an earlier round stands. */
-export const hasNotReported = (helper: Helper): boolean =>
-  helper.report === null || helper.state === 'dispatched' || helper.state === 'running'
+/** A helper at work again, or stopped in that round, counts too, though the report of an earlier round stands. */
+export const hasNotReported = ({ report, state }: Helper): boolean =>
+  report === null || state === 'dispatched' || state === 'running' || state === 'stopped'
 
 /** The sessions with this conversation in the open one, or `null` where it stands there already. */
 export function goOnWith(work: Work, conversation: Conversation): Pick<Work, 'sessions'> | null {
