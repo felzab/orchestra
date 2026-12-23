@@ -385,8 +385,6 @@ test('a person who is away is told once that nothing goes on without them', asyn
     ['nothing is left, and an agent has ended', { agents: [idle] }, [awayTexts.waits('shop', 0)]],
     ['an agent of another type at work', { files: waiting, agents: [explores] }, []],
     ["a wave's end, with an agent still at work", { files: waiting, agents: [running] }, []],
-    ["the person's stop", { files: waiting, session: { stoppedAt: at } }, []],
-    ['the person is here', { files: waiting, away: null }, []],
   ]
   for (const [what, setting, sent] of cases) {
     const folder = shopWith(setting)

@@ -374,7 +374,6 @@ test('an important finding holds the landing of its item while it is asked about
   const $ = {
     ...folder.$,
     plugin: { name: 'orchestra', root: '/plugin' },
-    session: { ...folder.$.session, redact: (text: string) => Promise.resolve(text) },
     agent: { list: () => Promise.resolve([]) },
   } as unknown as EngineInterface
   const scope = await makeScope($, run)
