@@ -45,7 +45,7 @@ program.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list of settings says none | a branch's name | the repository's default branch | `project` |
+| `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list of settings leaves this entry out | a branch's name | the repository's default branch | `project` |
 | `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
 | `land.steps` | The commands run on what is about to land, each where that work changed one of its paths: in an agent's copy of the project before its work is merged, and in your own folder for a small change Claude makes itself | a list of commands with their paths | `[]` | `project` |
 | `tree.setup` | The command that makes an agent's fresh copy of the project able to run the project's tests, such as an install | a command | none | `project` |

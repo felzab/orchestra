@@ -535,6 +535,10 @@ test('the level of the open session stands in its record with the reason', async
   expect(await callPlan(folder, input)).toEqual({ text: planTexts.waySet('quick'), exitCode: 0 })
   const [session] = (JSON.parse(folder.files.get(workPath) ?? '') as Work).sessions
   expect(session).toMatchObject({ name: 'shop-1', way: 'quick', wayReason: 'Words alone.' })
+  // A damaged record is written anew from the log.
+  const log = folder.files.get(`${shop}/log/0001.jsonl`) ?? ''
+  expect(log.split('\n').filter((line) => line.includes('"configured"'))).toHaveLength(1)
+  expect(log).toContain('"way":"quick","wayReason":"Words alone."')
 })
 
 test('where a step behind the plan breaks, the answer says what stands, and the same call adds no requirement twice', async () => {
