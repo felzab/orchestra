@@ -324,7 +324,10 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   expect([(await next()).exitCode, headOf()]).toEqual([0, fourth])
   const fifth = shop.commit('/shop', 'till.txt', 'ONE\nTWO\nTHREE\nFOUR\nFIVE\n')
   reads('r2', 'R2', fourth, 3)
-  expect([(await shop.review({ ...reading, fix: fifth })).exitCode, headOf()]).toEqual([0, fifth])
+  // Of two that are prepared at once the first one goes.
+  const sixth = shop.commit('/shop', 'other.txt', 'more\n')
+  const both = await Promise.all([fifth, sixth].map((fix) => shop.review({ ...reading, fix })))
+  expect([both.map(({ exitCode }) => exitCode), headOf()]).toEqual([[0, 1], fifth])
 })
 
 test('a file that cannot be read stops the call, and no tree goes or moves on', async () => {
