@@ -48,8 +48,8 @@ export interface Readings {
 /** What is asked of one item. */
 export interface ItemAsked {
   readonly item: string
-  /** Git's id of all that the commit holds which is to be read, `null` where any reading of the item counts. */
-  readonly tip: string | null
+  /** Git's id of all that each commit of `tipsOf` holds, of which one is to be read, `null` where any reading counts. */
+  readonly tips: readonly string[] | null
   /** The same of each commit somebody read, by that commit. One that git does not know any more is missing. */
   readonly trees: ReadonlyMap<string, string>
   /** Whether it mends what landed before, or what belongs to no item, so that whoever found the fault reads it alone. */
@@ -69,17 +69,20 @@ export type Gap =
   /** It was changed since it was read. */
   | { readonly kind: 'changed'; readonly item: string }
 
-/** The commit to be read of these, the newest first: `land` merges and runs the project's steps there, and nobody reads that. */
-export const tipOf = (commits: readonly string[], landCommits: readonly string[]): string | undefined =>
-  commits.find((id) => !landCommits.includes(id))
+/**
+ * The commits of these, the newest first, that each hold all somebody has to read: the last one of whoever made the change,
+ * and those `land` made on top, by its merge and the project's steps, which nobody has to read.
+ */
+export const tipsOf = (commits: readonly string[], landCommits: readonly string[]): readonly string[] =>
+  commits.slice(0, commits.findIndex((id) => !landCommits.includes(id)) + 1)
 
 /** The first thing that is missing before this item counts as read, or `null`. */
 export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap | null {
-  const { item, tip, trees, isRepair, needed, isUsed } = asked
+  const { item, tips, trees, isRepair, needed, isUsed } = asked
   if (needed === 0) return null
-  const isOfTip = ({ commit }: Reading): boolean => trees.get(commit ?? '') === tip
+  const isOfTip = ({ commit }: Reading): boolean => tips?.includes(trees.get(commit ?? '') ?? '') === true
   const isReadAgain = readings.some(
-    (one) => one.isReread && (tip === null ? one.items.includes(item) : isOfTip(one)),
+    (one) => one.isReread && (tips === null ? one.items.includes(item) : isOfTip(one)),
   )
   if (isRepair && isReadAgain) return null
 
@@ -87,7 +90,7 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
   const isRead = (one: Ordered): boolean => one.readers.length - lacking(one, readings).length >= needed
   const read = slices.filter(isRead)
   const newest = slices.at(-1)
-  if (read.length === 0 && !(tip === null && isReadAgain)) {
+  if (read.length === 0 && !(tips === null && isReadAgain)) {
     // Whoever found the fault reads the repair, so nobody new is ordered for it but where a reading of it has begun.
     const isBegun =
       newest !== undefined &&
@@ -99,7 +102,7 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
     const uses = ordered.filter(({ stage }) => stage.stage === 'exercise' && stage.item === item)
     if (!uses.some((one) => lacking(one, readings).length === 0)) return gapOf(uses.at(-1), 1, readings, { item, stage: 'exercise' })
   }
-  if (tip === null || isReadAgain) return null
+  if (tips === null || isReadAgain) return null
   if (readings.some((one) => !one.isReread && read.some(({ stage }) => stage === one.stage) && isOfTip(one))) return null
   return newest !== undefined && !read.includes(newest)
     ? gapOf(newest, needed, readings, { item, stage: 'slice' })

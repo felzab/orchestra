@@ -25,6 +25,10 @@ const ranOn = (made: Reviewed, commit: string, exitCode: number): void => {
 const gapOf = (kind: 'unread' | 'changed', by = ''): string =>
   texts.gap(kind === 'unread' ? { kind, item: 'S1', stage: 'slice' } : { kind, item: 'S1' }, { by })
 
+/** What the handback is asked with. */
+const factsOf = (made: Reviewed): EndFacts =>
+  ({ call: { ...made.scope }, folder: shop, plan: JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as EndFacts['plan'] }) as unknown as EndFacts
+
 type Case = readonly [string, Parameters<typeof reviewed>[0], (made: Reviewed) => Promise<unknown>, (made: Reviewed) => string | null]
 
 async function expectEnds(cases: readonly Case[]): Promise<void> {
@@ -177,6 +181,45 @@ test("a change of the coordinator's own is read up to its last commit, and what 
     ],
   ])
 
+  const dataFile = { '/shop/.claude/orchestra/checklists/data.md': '---\napplies: ["src/S1.ts"]\n---\n' }
+  await expectEnds([
+    [
+      'at thorough an item whose data an agent changed, and then the coordinator another file of it',
+      { files: dataFile, session: { way: 'thorough' } },
+      async (made) => {
+        const built = await made.build('S1-BUILD')
+        await made.read(['R1', 'R2'], built)
+        await made.read(['U1'], built, { stage: 'exercise', job: 'exercise' })
+        expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
+        await made.read(['R3'], await made.change('src/other.ts'))
+        await made.read(['W1'], tip(made), { ...whole, job: 'review-intent' })
+        await made.read(['U2'], tip(made), { stage: 'exercise', item: 'S9', job: 'exercise' })
+      },
+      () => null,
+    ],
+    [
+      'the level raised to thorough, behind a high-tier item that landed read',
+      { plan: { items: [planned('S1', 'The till', { tier: 'high' }), planned('S2', 'The drawer')] } },
+      async (made) => { await done(made); made.raise(() => ({ way: 'thorough' })) },
+      () => stays(...(['whole', 'exercise'] as const).map((stage) => texts.gap({ kind: 'unread', item: null, stage }, { by: '' }))),
+    ],
+  ])
+
+  // A repair that landed at `quick` on an item somebody had read, and one that was let through.
+  for (const isLetThrough of [false, true]) {
+    const mended = await reviewed()
+    await done(mended)
+    await mended.build('S1-FIX', { job: 'fix' })
+    if (isLetThrough) mended.state.set('passOnce', 'The person agreed.')
+    else mended.raise(() => ({ way: 'quick' }))
+    expect(await mended.call('land', { agent: 'S1-FIX' })).toMatchObject({ exitCode: 0 })
+    mended.raise(() => ({ way: 'normal' }))
+    expect(await ask(mended)).toBe(isLetThrough ? null : stays(gapOf('changed', tip(mended))))
+    expect(await describeUnread(mended.$, factsOf(mended))).toBe([`## ${texts.heading}`, '', `- ${texts.notReadLast('The till')}`].join('\n'))
+    await mended.readAgain('W1', tip(mended), ['L-9'])
+    expect([await ask(mended), await describeUnread(mended.$, factsOf(mended))]).toEqual([null, null])
+  }
+
   const made = await reviewed({ session: { way: 'quick' }, plan: onePart })
   await made.build('S1-BUILD')
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
@@ -234,21 +277,19 @@ test('where nothing is built neither the check nor a landing is asked for, and i
 })
 
 test('the handback names what nobody read, in words without an id', async () => {
-  const facts = (made: Reviewed): EndFacts =>
-    ({ call: { ...made.scope }, folder: shop, plan: JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as EndFacts['plan'] }) as unknown as EndFacts
   const made = await reviewed()
   await made.build('S1-BUILD')
   made.state.set('passOnce', 'The person agreed.')
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
-  expect(await describeUnread(made.$, facts(made))).toBe(
+  expect(await describeUnread(made.$, factsOf(made))).toBe(
     [`## ${texts.heading}`, '', `- ${texts.notRead('The till')}`, `- ${texts.wholeNotRead}`].join('\n'),
   )
 
   const left = await reviewed()
   await done(left)
-  expect(await describeUnread(left.$, facts(left))).toBeNull()
+  expect(await describeUnread(left.$, factsOf(left))).toBeNull()
   await left.read(['W2'], tip(left), { ...whole, report: { unread: [{ what: 'The help page', left: 'Its second half' }] } })
-  expect(await describeUnread(left.$, facts(left))).toBe(
+  expect(await describeUnread(left.$, factsOf(left))).toBe(
     [`## ${texts.heading}`, '', `- ${texts.left('The help page', 'Its second half')}`].join('\n'),
   )
 })

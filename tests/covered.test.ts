@@ -1,6 +1,6 @@
 // Whether an item, or a stage over the session, counts as read, from what is known of its readings alone.
 import { expect, test } from 'claude-code/testing'
-import { findGap, findStage, type Gap, type ItemAsked, type Ordered, type Reading, tipOf } from '../mod/core/covered.ts'
+import { findGap, findStage, type Gap, type ItemAsked, type Ordered, type Reading, tipsOf } from '../mod/core/covered.ts'
 import type { SessionStage, Stage } from '../mod/core/records.ts'
 
 const stageOf = (stage: Stage, item: string | null, readers: readonly string[]): SessionStage => ({
@@ -31,15 +31,15 @@ test('an item counts as read by the content that was read, and else the first th
     ['nobody was ordered', {}, [], [], unread],
     ['its reader has not reported', {}, [orderedFor(slice)], [], { kind: 'waits', item: 'S1', stage: 'slice', names: ['R1'] }],
     ['read as it is', {}, [orderedFor(slice)], [read], null],
-    ['one commit more', { tip: 't2' }, [orderedFor(slice)], [read], changed],
-    ['the same content made anew', { tip: trees.get('c3') ?? '' }, [orderedFor(slice)], [read], null],
+    ['one commit more', { tips: ['t2'] }, [orderedFor(slice)], [read], changed],
+    ['the same content made anew', { tips: [trees.get('c3') ?? ''] }, [orderedFor(slice)], [read], null],
     ['another item was read', {}, [orderedFor(stageOf('slice', 'S2', ['R1']))], [read], unread],
-    ['its fix was read by its finder', { tip: 't2' }, [orderedFor(slice)], [read, again(slice, 'c2')], null],
+    ['its fix was read by its finder', { tips: ['t2'] }, [orderedFor(slice)], [read, again(slice, 'c2')], null],
     // Behind a landing whoever found the fault answers, whatever that reader read, and alone also at the high tier.
-    ['a repair read by a reader of the whole', { tip: 't2', isRepair: true, needed: 2, isUsed: true }, [orderedFor(whole)], [again(whole, 'c2')], null],
-    ['a repair nobody read', { tip: 't2', isRepair: true }, [orderedFor(slice)], [read], changed],
-    ['a repair nobody read, where one of two had read the item', { tip: 't2', isRepair: true, needed: 2 }, [orderedFor(slice)], [read], changed],
-    ['a repair changed since', { tip: 't2', isRepair: true }, [orderedFor(whole)], [again(whole, 'c1')], changed],
+    ['a repair read by a reader of the whole', { tips: ['t2'], isRepair: true, needed: 2, isUsed: true }, [orderedFor(whole)], [again(whole, 'c2')], null],
+    ['a repair nobody read', { tips: ['t2'], isRepair: true }, [orderedFor(slice)], [read], changed],
+    ['a repair nobody read, where one of two had read the item', { tips: ['t2'], isRepair: true, needed: 2 }, [orderedFor(slice)], [read], changed],
+    ['a repair changed since', { tips: ['t2'], isRepair: true }, [orderedFor(whole)], [again(whole, 'c1')], changed],
     ['the second of two readers was not ordered', { needed: 2 }, [orderedFor(slice)], [read], unread],
     [
       'the second of two readers has not reported',
@@ -51,16 +51,17 @@ test('an item counts as read by the content that was read, and else the first th
     ['nobody used it', { isUsed: true }, [orderedFor(slice)], [read], { kind: 'unread', item: 'S1', stage: 'exercise' }],
     ['read and used', { isUsed: true }, [orderedFor(slice), orderedFor(use)], [read, readingOf(use, 'U1', 'c1')], null],
     // What landed at `quick`, once the level was raised, and what landed at a level that had it read.
-    ['landed unread', { tip: null }, [], [], unread],
-    ['landed, and read before', { tip: null }, [orderedFor(slice)], [read], null],
+    ['landed unread', { tips: null }, [], [], unread],
+    ['landed, and read before', { tips: null }, [orderedFor(slice)], [read], null],
     ['the level asks for nobody', { needed: 0 }, [], [], null],
   ]
   for (const [name, asked, ordered, readings, gap] of cases) {
-    const item: ItemAsked = { item: 'S1', tip: 't1', trees, isRepair: false, needed: 1, isUsed: false, ...asked }
+    const item: ItemAsked = { item: 'S1', tips: ['t1'], trees, isRepair: false, needed: 1, isUsed: false, ...asked }
     expect([name, findGap(item, { readings, ordered })]).toEqual([name, gap])
   }
-  // The merge and the steps of a landing are read by nobody.
-  expect(tipOf(['l2', 'l1', 'c1'], ['l1', 'l2'])).toBe('c1')
+  // Nobody has to read the merge and the steps of a landing, and who read there read all below them.
+  expect(tipsOf(['l2', 'l1', 'c1', 'c0'], ['l1', 'l2'])).toEqual(['l2', 'l1', 'c1'])
+  expect(tipsOf(['c2', 'l1', 'c1'], ['l1'])).toEqual(['c2'])
 })
 
 test('a stage counts once each of its readers has reported, and at a higher level only where one asked for the intent', () => {

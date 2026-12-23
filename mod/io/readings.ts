@@ -9,7 +9,7 @@ import {
   type Ordered,
   type Reading,
   type Readings,
-  tipOf,
+  tipsOf,
 } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { lineOf, readFacts } from '../core/order.ts'
@@ -194,17 +194,18 @@ export async function gapOfBranch(
   if (stand.session.way === 'quick') return null
   const [session, tip] = [`refs/heads/${stand.session.branch ?? ''}`, `refs/heads/${branch}`]
   const listed = await ask($, workspace, ['rev-list', `${session}..${tip}`], 'throws')
-  const newest = tipOf(listed.split('\n').filter((id) => id !== ''), landCommits)
+  const ends = tipsOf(listed.split('\n').filter((id) => id !== ''), landCommits)
+  const newest = ends.at(-1)
   // Where all of it came in already nothing is left to be read.
   if (newest === undefined) return null
   const needs = await neededFor($, scope, stand, item, async () => {
     const base = (await ask($, workspace, ['merge-base', session, newest])).trim()
     return spanOf($, workspace, { base, commit: newest })
   })
-  const about = stand.readings.filter(({ items }) => items.includes(item.id))
+  const about = stand.readings.filter(({ items, isReread }) => isReread || items.includes(item.id))
   return findGap(
     {
-      ...{ item: item.id, isRepair: isRepair(item, stand), ...needs, tip: await treeAt($, workspace, newest) },
+      ...{ item: item.id, isRepair: isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
       trees: await treesOf($, scope, about),
     },
     stand,
@@ -212,12 +213,12 @@ export async function gapOfBranch(
 }
 
 /** Whether what an agent does on the item mends something: the item has landed, or no agent was ever sent to build it. */
-export const isRepair = ({ id, landed }: PlannedItem, { helpers }: Pick<Stand, 'helpers'>): boolean =>
+export const isRepair = ({ id, landed }: Pick<PlannedItem, 'id' | 'landed'>, { helpers }: Pick<Stand, 'helpers'>): boolean =>
   landed !== undefined ||
   helpers.filter(({ item, type }) => item === id && type === 'orchestra:writer').every(({ job }) => job === 'fix')
 
 /** Git's id of all that each commit held that was read. One that git has cleared away since is left out. */
-async function treesOf(
+export async function treesOf(
   $: EngineInterface,
   { place, signal }: Scope,
   readings: readonly Reading[],

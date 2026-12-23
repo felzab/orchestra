@@ -1,22 +1,22 @@
 // What has to be read before a session ends, and what nobody read.
 import type { EngineInterface } from 'claude-code'
-import { findGap, findStage, type Gap, isLetStand, type Ordered } from '../core/covered.ts'
+import { findGap, findStage, type Gap, isLetStand, type Ordered, tipsOf } from '../core/covered.ts'
 import { asOneLine } from '../core/order.ts'
 import { comesFromLedger, isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
-import { isOfKind, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
+import { isOfKind, type LogLine, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import type { EndFacts, EndPart, Scope } from '../core/types.ts'
-import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { changedPaths, countCommit, treeAt } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
-import { FileShut, neededFor, readStand, type Stand } from '../io/readings.ts'
+import { FileShut, isRepair, neededFor, readStand, type Stand, treesOf } from '../io/readings.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
 import { letStand } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
-import { isStanding, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
+import { isStanding, type Landed, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
 
 export function reviewParts($: EngineInterface): readonly EndPart[] {
   return [{ kind: 'bar', name: askAboutReading, ask: (facts) => askReview($, facts) }]
@@ -41,7 +41,7 @@ async function whysOfReading($: EngineInterface, scope: Scope, stand: Stand): Pr
   const isReview = stand.work.kind === 'review'
   const { gaps, outside } = await findUnread($, scope, stand)
   return [
-    ...gaps.map(({ gap, by }) => (gap === null ? texts.noPart : texts.gap(gap, { by, isReview }))),
+    ...gaps.filter(({ isLetThrough }) => isLetThrough !== true).map(({ gap, by }) => (gap === null ? texts.noPart : texts.gap(gap, { by, isReview }))),
     ...(outside.length === 0 ? [] : [texts.outside(outside)]),
   ]
 }
@@ -79,6 +79,8 @@ async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, sess
 interface Missing {
   readonly gap: Gap | null
   readonly by: string
+  /** Whether the person let it land unread, so that the handback alone names it. */
+  readonly isLetThrough?: boolean
 }
 
 /** What of the session its level asks to be read and nobody read, and the files that belong to no item. */
@@ -100,41 +102,107 @@ const landedHere = ({ log, session }: Stand) => {
   return landingsIn(log).filter((one) => one.item !== null && one.session === session.name && isStanding(undos, one.commit))
 }
 
-/**
- * The items of the session that landed and lack a reading. What an agent wrote was asked for before it landed, so any
- * reading of it counts here, and it has none where it landed at `quick`. A change of the coordinator's own has to have been
- * read up to its last commit.
- */
+/** The items of the session that landed and lack a reading: of the coordinator's own change, or of what an agent wrote. */
 export async function findUnreadItems(
   $: EngineInterface,
   scope: Scope,
   stand: Stand,
   isOwnAlone = false,
 ): Promise<readonly Missing[]> {
-  const { workspace } = scope.place
   const landings = landedHere(stand)
   const missing: Missing[] = []
   for (const item of stand.plan.items ?? []) {
     const own = landings.filter((one) => one.item === item.id && one.agent === null)
     const written = landings.filter((one) => one.item === item.id && one.agent !== null)
     if (own.length + (isOwnAlone ? 0 : written.length) === 0) continue
-    const commits = await newestFirst($, workspace, own.map(({ commit }) => commit))
-    const [tip = null] = commits
-    const needs = await neededFor($, scope, stand, item, async () => ({
-      paths: [...new Set([...own, ...written].flatMap(({ paths }) => paths))],
-      changedLines: (await Promise.all(commits.map((one) => countCommit($, workspace, one)))).reduce((sum, count) => sum + count, 0),
-    }))
-    const trees = new Map<string, string>()
-    // Whoever reads all of it reads the branch as it stands, and whoever reads a fix that commit alone.
-    for (const { commit, isReread, items } of tip === null ? [] : stand.readings) {
-      if (tip === null || commit === null || !(items.includes(item.id) || commit === tip)) continue
-      if (isReread ? commit === tip : await isIn($, workspace, tip, commit, 'no')) trees.set(commit, tip)
-    }
-    const asked = { item: item.id, tip, trees, isRepair: tip !== null && written.length > 0 }
-    const gap = findGap({ ...asked, ...needs, needed: tip === null ? Math.min(needs.needed, 1) : needs.needed }, stand)
-    if (gap !== null) missing.push({ gap, by: tip ?? written.at(-1)?.agent ?? '' })
+    const missed =
+      (await missedOfOwn($, scope, stand, item, own, written.length > 0)) ??
+      (isOwnAlone ? null : await missedOfWritten($, scope, stand, item, written))
+    if (missed !== null) missing.push(missed)
   }
   return missing
+}
+
+/** A change of the coordinator's own has to have been read up to its last commit, by as many as its own files ask for. */
+async function missedOfOwn(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+  item: PlannedItem,
+  own: readonly Landed[],
+  hasWriter: boolean,
+): Promise<Missing | null> {
+  const { workspace } = scope.place
+  const commits = await newestFirst($, workspace, own.map(({ commit }) => commit))
+  const [tip] = commits
+  if (tip === undefined) return null
+  const needs = await neededFor($, scope, stand, item, async () => ({
+    paths: [...new Set(own.flatMap(({ paths }) => paths))],
+    changedLines: (await Promise.all(commits.map((one) => countCommit($, workspace, one)))).reduce((sum, count) => sum + count, 0),
+  }))
+  const gap = findGap({ item: item.id, tips: [tip], trees: await readersOf($, scope, stand, item, tip), isRepair: hasWriter, ...needs }, stand)
+  return gap === null ? null : { gap, by: tip }
+}
+
+/**
+ * What an agent wrote was asked for before it landed, so a reading of it as it was then counts, and one of the session's
+ * branch since. It has none where it landed at `quick` or was let through. One reader is enough, and whoever uses all of the
+ * session uses it too, but in a work of one part.
+ */
+async function missedOfWritten(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+  item: PlannedItem,
+  written: readonly Landed[],
+): Promise<Missing | null> {
+  const { workspace } = scope.place
+  const [commit] = await newestFirst($, workspace, written.map((one) => one.commit))
+  const landed = written.find((one) => one.commit === commit)
+  if (commit === undefined || landed === undefined) return null
+  const end = await commitAt($, workspace, `${commit}^2`)
+  const { landCommits = [] } = stand.helpers.find(({ name }) => name === landed.agent) ?? {}
+  const listed = end === null ? '' : await ask($, workspace, ['rev-list', `${commit}^1..${end}`], 'throws')
+  const ends = tipsOf(listed.split('\n').filter((id) => id !== ''), landCommits)
+  const tips = end === null ? null : await Promise.all((ends.length === 0 ? [end] : ends).map((id) => treeAt($, workspace, id)))
+  const trees = new Map(await treesOf($, scope, stand.readings.filter(({ items, isReread }) => isReread || items.includes(item.id))))
+  // Read on the session's branch, where it stands among all else.
+  for (const reader of (await readersOf($, scope, stand, item, commit)).keys()) trees.set(reader, tips?.[0] ?? '')
+  const before = landingsIn(stand.log)
+  const isLater = before.findIndex((one) => one.item === item.id) < before.findIndex((one) => one.commit === commit)
+  const { needed, isUsed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
+  const isOnePart = isOneOfOnePart(stand.plan, item, stand.work.kind)
+  const asked = { item: item.id, tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
+  const gap = findGap(asked, stand)
+  return gap === null ? null : { gap, by: commit, isLetThrough: isLetThrough(stand, item, commit) }
+}
+
+/** The commits read at which this one was read too: any that holds it, and for a fix that very one. Each stands for it. */
+async function readersOf(
+  $: EngineInterface,
+  { place }: Scope,
+  { readings }: Stand,
+  { id }: PlannedItem,
+  commit: string,
+): Promise<ReadonlyMap<string, string>> {
+  const found = new Map<string, string>()
+  for (const one of readings) {
+    if (one.commit === null || !(one.items.includes(id) || one.commit === commit)) continue
+    if (one.isReread ? one.commit === commit : await isIn($, place.workspace, commit, one.commit, 'no')) found.set(one.commit, commit)
+  }
+  return found
+}
+
+/** Whether the person passed the refusal to land it unread: its line stands between this landing and the one before. */
+function isLetThrough({ log }: Stand, { id }: PlannedItem, commit: string): boolean {
+  const at = log.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
+  const since = log.slice(0, at)
+  return since
+    .slice(since.findLastIndex((line) => line.kind === 'landed') + 1)
+    .some(
+      ({ kind, refusal }: LogLine & { readonly refusal?: unknown }) =>
+        (kind === 'overridden' || kind === 'unchecked') && typeof refusal === 'string' && refusal.startsWith(texts.of(id)),
+    )
 }
 
 /** The parts of a review nobody read. */
@@ -150,7 +218,7 @@ async function findUnreadParts($: EngineInterface, scope: Scope, stand: Stand): 
         : spanOf($, scope.place.workspace, { ...span, paths: item.paths }),
     )
     // Whether one tried it out is asked over all of it.
-    const gap = findGap({ item: item.id, tip: null, trees: new Map(), isRepair: false, ...needs, isUsed: false }, stand)
+    const gap = findGap({ item: item.id, tips: null, trees: new Map(), isRepair: false, ...needs, isUsed: false }, stand)
     if (gap !== null) missing.push({ gap, by: '' })
   }
   return missing

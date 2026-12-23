@@ -59,6 +59,21 @@ test('work lands only once it was read as it is now', async () => {
       null,
     ],
     [
+      'the same, read only after that',
+      {},
+      async (made) => {
+        made.commit('/shop', 'theirs.txt')
+        const tree = made.treeOf('S1-BUILD')
+        made.git(tree, 'merge', '--no-ff', '--no-edit', 'shop-1')
+        const path = `${shop}/agents/S1-BUILD.json`
+        const record = JSON.parse(made.files.get(path) ?? '') as object
+        const merged = made.git(tree, 'rev-parse', 'HEAD')
+        made.files.set(path, JSON.stringify({ ...record, landCommits: [merged] }))
+        await made.read(['R1'], merged)
+      },
+      null,
+    ],
+    [
       'the high tier asks for a second reader',
       { session: { way: 'thorough' }, plan: { items: [planned('S1', 'The till', { tier: 'high' }), planned('S2', 'The drawer')] } },
       (made) => made.read(['R1'], made.further('S1-BUILD', 'read')),

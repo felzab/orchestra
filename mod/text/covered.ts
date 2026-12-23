@@ -16,13 +16,15 @@ const anew =
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
 export const coveredTexts = {
+  /** How each sentence of `gap` on an item begins, by which the log's line of a refusal is told. */
+  of: (item: string): string => `${item} was `,
   /** Each names what is missing and the call that brings it. */
   gap: (gap: Gap, { by, isReview = false }: About): string => {
     const what = gap.item ?? (gap.kind !== 'changed' && gap.stage === 'exercise' ? 'The result of the session' : 'The whole of the session')
     switch (gap.kind) {
       case 'changed':
         return (
-          `${gap.item} was changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
+          `${coveredTexts.of(gap.item)}changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
           `fault was found, and send its reader the message. Where nobody found a fault, call \`review\` with the stage \`slice\` ` +
           `and the item ${gap.item}.`
         )
