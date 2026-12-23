@@ -20,7 +20,8 @@ export async function workToLose($: EngineInterface): Promise<string | null> {
 
 /**
  * Run before each prompt and each turn of the main conversation, by mod/events/turn.ts, before each change of a file by a
- * writer, by mod/io/claims.ts, which both leave the sentence unused, and before each change the coordinator makes itself,
+ * writer, by mod/io/claims.ts, and at an agent's report, by mod/ops/report.ts, which all leave the sentence unused, and
+ * before each change the coordinator makes itself,
  * by mod/events/edits.ts, which refuses the change with it.
  * Where another conversation has taken the folder, it stops this conversation's own agents, tells the person and the
  * model, and gives the sentence, which says which agents it stopped. The tools stay, and a call that changes the work is
