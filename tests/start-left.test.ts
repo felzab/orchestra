@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { type Asked, startLeftTexts } from '../mod/text/start-left.ts'
 import { statusTexts } from '../mod/text/status.ts'
+import { noteByHand } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, held, inProject, makeCaller, recorded, run } from './caller.ts'
 
 const day = 24 * 60 * 60 * 1000
@@ -130,8 +131,13 @@ test('a start asks once about each tree of an ended session, the oldest first, w
   const blocksIn = ({ text }: Answer): readonly string[] =>
     text.split('\n\n').filter((block) => block.startsWith(startLeftTexts.ask))
 
-  // Two works wait, so none is taken.
-  expect(blocksIn(await call())).toEqual([[startLeftTexts.ask, old, startLeftTexts.notBesideOpen].join('\n')])
+  // Two works wait, so none is taken, and the start that takes one asks. So it is where neither has a session open.
+  const till = `${data}/till/work.json`
+  const open = files.get(till) ?? ''
+  for (const record of [open.replace('"end":null,"way"', `"end":"${ago(day)}","way"`), open]) {
+    files.set(till, record)
+    expect(blocksIn(await call())).toEqual([[startLeftTexts.ask, old, startLeftTexts.onceTaken].join('\n')])
+  }
   expect(blocksIn(await call({ work: 'shop' }))).toEqual([[startLeftTexts.ask, runner, old, writer].join('\n')])
   // The other conversation's session has ended, so its fresh log asks nothing.
   expect(questions).toEqual([])
@@ -144,9 +150,11 @@ test('a start asks once about each tree of an ended session, the oldest first, w
 
 test('the recipe of each operation that enters a ruling, a ledger entry or a note closes with its line for byhand.md', () => {
   // They enter no ruling, no entry of the ledger and no note.
-  const others = ['override', 'unchecked', 'show']
+  const others = ['override', 'unchecked']
+  // Each leaves this list as it is built.
+  const unbuilt = ['amend', 'answers', 'away', 'prove', 'rule']
   const without = makeRegistry(makeCaller().$)
-    .operations.filter(({ name, changes }) => changes === 'the work' && !others.includes(name))
-    .filter(({ byHand }) => byHand.at(-1)?.includes('byhand.md') !== true)
+    .operations.filter(({ name, changes }) => changes === 'the work' && ![...others, ...unbuilt].includes(name))
+    .filter(({ byHand }) => byHand.at(-1) !== noteByHand)
   expect(without.map(({ name }) => name)).toEqual([])
 })

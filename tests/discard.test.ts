@@ -178,16 +178,19 @@ test('what an agent left is kept on its branch, which the log names with its las
   }
 })
 
-test("the agent's claims end with its work", async () => {
-  const made = shop()
-  made.commit('a.ts')
+test("the agent's claims end with its work, and once the person keeps its tree", async () => {
   const claim = { id: 'L-1', at: recorded.createdAt, event: 'open', kind: 'claim', text: 'a.ts', holder: name }
-  made.files.set(ledger, `${JSON.stringify(claim)}\n`)
-  await made.call()
-  expect(JSON.parse(made.files.get(ledger)?.trim().split('\n').at(-1) ?? '')).toMatchObject({
-    id: 'L-1',
-    event: 'close',
-  })
+  for (const [how, input] of [
+    ['discarded', { reason }],
+    ['kept', { keep: true }],
+  ] as const) {
+    const made = shop()
+    made.commit('a.ts')
+    made.files.set(ledger, `${JSON.stringify(claim)}\n`)
+    await made.call(name, input)
+    const last = JSON.parse(made.files.get(ledger)?.trim().split('\n').at(-1) ?? '') as object
+    expect(last).toMatchObject({ id: 'L-1', event: 'close', how })
+  }
 })
 
 test('what the set-up left stands in no commit, though the agent staged it, but for a file the agent changed since', async () => {

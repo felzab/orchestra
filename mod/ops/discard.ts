@@ -39,12 +39,12 @@ export function discard($: EngineInterface): Operation {
     handler: (call) => runDiscard($, call),
     byHand: [
       "Read the agent's tree and branch in its file in agents/, which lies in the folder of the agent's own work, also where that work has ended. Go on only where the agent does not run.",
-      'Where the person said to keep its tree, add the field keptAt with the present time to that file, change nothing else, and go on with the last step.',
+      'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, change nothing else, and go on with the last step.',
       'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
       'On Windows delete with rm, and without a slash behind its name, each link that find "<the tree>" -type l prints and git ls-files in the tree does not, and stop where find ends with another exit code than 0. Git would commit what lies behind it, and empty that folder as it removes the tree.',
       "Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of <the agent's name>.",
       'Remove the tree from the main folder with git worktree remove <the tree>, without --force, and leave the branch. Where Git calls it locked, run git worktree unlock <the tree> first.',
-      'Name the branch, its last commit and the reason in the line below.',
+      'Name the branch, its last commit and the reason in the line below, which goes into the folder of the work that goes on.',
       noteByHand,
     ],
   }
@@ -78,7 +78,7 @@ async function runDiscard($: EngineInterface, call: Call): Promise<Outcome> {
     if (ended?.workspace !== workspace || endedIn === undefined) return failed(discardTexts.notEnded(named))
     about = { work: named, folder: other, endedIn }
   }
-  return reason === undefined ? keep($, call, about.folder, agent) : giveUp($, call, about, agent, reason)
+  return reason === undefined ? keep($, call, about, agent) : giveUp($, call, about, agent, reason)
 }
 
 /** The work of an agent, with its folder. */
@@ -111,8 +111,11 @@ async function findLeft(
   return { kind: 'goes', said: [], name, tree }
 }
 
-/** Notes in the agent's record that the person keeps its tree, so that no start asks about it again. */
-async function keep($: EngineInterface, call: Call, folder: string, agent: string): Promise<Outcome> {
+/**
+ * Notes in the agent's record that the person keeps its tree, so that no start asks about it again, and ends its claims,
+ * since such work waits for no landing.
+ */
+async function keep($: EngineInterface, call: Call, { work, folder }: Owner, agent: string): Promise<Outcome> {
   const left = await step(discardSteps.readAgent, () => findLeft($, folder, agent))
   if (left.kind === 'stops') return failed(left.text)
   const { name } = left
@@ -120,7 +123,10 @@ async function keep($: EngineInterface, call: Call, folder: string, agent: strin
   const written = await step(discardSteps.noteKept, () =>
     changeJson($, call, recordFile(folder, name), asHelper, (old) => (old === null ? null : { keptAt })),
   )
-  return endUnwritten(written) ?? ran([discardTexts.stays(name)])
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) return unwritten
+  await step(discardSteps.noteKept, () => endClaims($, call, { work, name, why: 'kept' }))
+  return ran([discardTexts.stays(name)])
 }
 
 /**

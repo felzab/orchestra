@@ -16,10 +16,14 @@ export const startLeftTexts = {
   ask:
     'Nobody merged or discarded what these agents left in sessions that have ended. Ask the person once through ' +
     'the ask tool what is to become of each, the oldest first as they stand here, and about four at most: the ' +
-    'next start asks about the rest. Right after "open", which each call needs, carry every answer out by the call that ' +
-    'stands beside it:',
-  /** Where a work waits whose session has not ended, and none was taken yet. */
-  notBesideOpen: 'If this start goes on with a session that has not ended, ask about none of them.',
+    'next start asks about the rest. Say in each question in plain words what the agent was to make, which its order in ' +
+    "briefs/ in the folder of its work says, that discarded work stays in Git for some days and is then deleted, and that " +
+    'a kept copy stays on the computer until somebody removes it. Right after "open", which each call needs, carry every ' +
+    'answer out by the call that stands beside it:',
+  /** Where works wait and none was taken yet: the call that takes one lists what is to be asked then. */
+  onceTaken:
+    'If the person takes up one of the unfinished works named above, ask about none of these now: the answer to that ' +
+    'call of "begin" says which to ask about.',
   asked: ({ endedWork, mayLand, ...left }: Asked): string => {
     const agent = `agent=${asOneLine(left.agent)}${endedWork === null ? '' : ` work=${asOneLine(endedWork)}`}`
     const ways = [

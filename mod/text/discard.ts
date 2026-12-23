@@ -38,7 +38,7 @@ export const discardTexts = {
   noneKept: (name: string): string =>
     `The copy of the project that ${name} worked in is removed. It held nothing that is not on the session's Git branch too.`,
   stays: (name: string): string =>
-    `The copy of the project that ${name} worked in stays as it is, with its Git branch, and no start asks about it again.`,
+    `What ${name} left stays as it is, in its copy of the project or on its Git branch, and no start asks about it again.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

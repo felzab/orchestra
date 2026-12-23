@@ -30,8 +30,7 @@ export function leftParts($: EngineInterface, view: View): readonly Section[] {
  * Beside an open session none is named, since each agent of that one gets a successor, and nothing is asked there.
  */
 async function askAboutTrees($: EngineInterface, scope: Scope, view: View): Promise<readonly string[]> {
-  const isOpen = view.states.some(({ work }) => findOpenSession(work) !== null)
-  if (view.goesOn && isOpen) return []
+  if (view.goesOn && view.states.some(({ work }) => findOpenSession(work) !== null)) return []
   const goneOnWith = view.goesOn ? view.states.map(({ work }) => work.name) : []
   const found = await Promise.all([
     ...goneOnWith.map((work) => findAsked($, scope, work, false)),
@@ -46,7 +45,7 @@ async function askAboutTrees($: EngineInterface, scope: Scope, view: View): Prom
     ...asked.map((one) =>
       startLeftTexts.asked({ ...one, age: one.at === null ? null : minutesBetween(timeOf(one), now) }),
     ),
-    ...(isOpen ? [startLeftTexts.notBesideOpen] : []),
+    ...(view.goesOn || view.states.length === 0 ? [] : [startLeftTexts.onceTaken]),
   ]
 }
 
