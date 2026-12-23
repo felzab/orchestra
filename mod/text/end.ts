@@ -24,8 +24,8 @@ export const endTexts = {
    * it. `agent` is `null` where only the log knows of the tree.
    */
   stays: (agent: string | null, why: string): string =>
-    `Something of ${agent ?? 'an agent'} stays on this computer. If you need nothing in it, close the programs that use it ` +
-    `and tell Claude to remove it. ${why}`,
+    `A copy of the project that ${agent === null ? 'an agent' : `the agent ${agent}`} worked in is still on this computer, ` +
+    `whole or in part. If you need nothing from it, tell Claude to remove it. ${why}`,
   /** Of an agent that was stopped for this end. `tree` is the path of its copy of the project. */
   stopped: (agent: string, tree: string): string =>
     `${agent} was stopped before it was done. Its copy of the project stays at ${tree}. If you do not need it, ` +
@@ -35,7 +35,14 @@ export const endTexts = {
     `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
   /** `told` is the sentence on why `plan.json` was not written. */
   notInPlan: (told: string): string =>
-    `${told} So the plan does not say yet what has ended. End the session again: it then writes that into the plan.`,
+    `${told} The session has ended all the same; only the plan does not say so yet. To put that right, type ` +
+    '`/orchestra:do end`.',
+  /** Behind the sentences on what did not reach the project's list. */
+  listNotWhole: (session: string): string =>
+    `So the session ${session} has not ended yet, since no later start would show what is missing in the list. End the ` +
+    'session again: it goes on from there.',
+  /** The same where the work had ended before. */
+  listStillNotWhole: 'Type `/orchestra:do end` once more: it adds what is missing in the list.',
 }
 
 /** The names of the steps, as the log and the stored report of a fault give them. */

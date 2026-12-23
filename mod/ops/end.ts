@@ -14,17 +14,18 @@ import type { Call, EndFacts, EndPart, EndStep, Operation, Outcome } from '../co
 import { setOffered } from '../events/offer.ts'
 import { findRunning } from '../io/agents.ts'
 import { tellWhileAway } from '../io/away.ts'
-import { look } from '../io/holder.ts'
+import { look, readHeld, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
 import { endUnwritten, nameFile, ran, readState, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { endWaitingStep } from '../text/end-waiting.ts'
 import { endSteps, endTexts } from '../text/end.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-import { clearTrees, type Open, tried } from './end-trees.ts'
-import { waitingSteps } from './end-waiting.ts'
+import { clearTrees, findStopped, type Open, tried } from './end-trees.ts'
+import { leaveForProject } from './end-waiting.ts'
 
 /** `parts` are asked and printed, and `steps` run, in their order. */
 export function end($: EngineInterface, parts: readonly EndPart[], steps: readonly EndStep[]): Operation {
@@ -50,6 +51,8 @@ export function end($: EngineInterface, parts: readonly EndPart[], steps: readon
       'Go on only where no agent runs, or once the person said to stop those that do and you stopped each with TaskStop.',
       'Name each requirement in plan.json that has no evidence and was neither carried, dropped nor amended as not built. Go on only where there is none, or where the person said that the work ends here.',
       "Name each agent's tree that git worktree list prints, and leave it.",
+      "Where a next session is planned, write what was noted in this one, the lines of the kind noted in the log, into notes/<session>.md in the work's folder.",
+      "Where none is, name each finding, step, fault of a dependency and question to the person that the ledger holds open, and say that no later start shows them.",
       "In work.json write the time into the session's end, in the form 2026-01-02T03:04:05+01:00.",
       'Where plan.json names the session, set its state there to "ended". Where the person ended the work, set each session that is still "planned" to "dropped".',
       'Where no planned session is left, write into the end of the work itself in work.json the same time as "at", and as "how" "done", or "stopped" where the person ended it.',
@@ -69,8 +72,8 @@ async function runEnd(
   steps: readonly EndStep[],
 ): Promise<Outcome> {
   const standing = await look($, call)
-  if (standing.kind !== 'holds') return failed(endTexts.noSession)
-  const { work: name } = standing.held
+  const name = standing.kind === 'holds' ? standing.held.work : await takeFinished($, call)
+  if (name === null) return failed(endTexts.noSession)
   const folder = workFolder(call.place.roots, name)
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return failed(nameFile(record.file))
@@ -125,38 +128,56 @@ async function runEnd(
     // The note for the next session would lack what stands there.
     if (next !== null) bars.push(...lines.unreadable.map(nameFile))
   }
-  if (plan.kind === 'unreadable') bars.push(nameFile(plan.file))
+  // Where only the look for the next session failed, the work would end with one still planned.
+  const shut = plan.kind === 'unreadable' ? plan.file : state.unreadable.find(({ path }) => path === planFile(folder))
+  if (shut !== undefined) bars.push(nameFile(shut))
   if (bars.length === 0 && words !== null) await note(endSteps.endsWork, words.text)
   // None is asked once anything keeps the session open, since a later one may write, as the note is written for a reader
   // who goes out once. One that breaks ends the call and so keeps the session open too, on purpose.
+  const answers: string[] = []
   for (const part of isAgain ? [] : parts) {
     if (bars.length > 0) break
     if (part.kind === 'section' || (part.kind === 'bar' && words !== null)) continue
     const { why, answer } = await step(part.name, () => ask($, part, facts))
-    if (why === null) await note(part.name, answer)
-    else bars.push(why)
+    // An answer that stopped agents counts for a later call too, also where it did not stop them all.
+    if (answer !== undefined) answers.push(answer)
+    if (why === null || answer !== undefined) await note(part.name, answer)
+    if (why !== null) bars.push(why)
   }
   if (bars.length > 0) return failed(ran([...bars, ...said, ...unlogged]).text)
 
+  // Read again, since the person may have answered, and agents may have ended, since this call began.
+  const [records, { items: told }] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, logFolder(folder), asLogLine),
+  ])
   // A tree that such a file names may stand unseen.
-  said.push(...lines.unreadable.map(nameFile))
-  const stays: string[] = []
-  if (!isAgain) {
-    // Each that ran as this call began was stopped by the person's answer.
-    const stopped = new Set(running.agents.map(({ agentId }) => agentId))
-    const cleared = await clearTrees($, call, open, {
-      records: agents.items.map(({ value }) => value),
-      lines: lines.items,
-      stopped,
-    })
-    said.push(...cleared.said)
-    stays.push(...cleared.stays)
-    await note(endSteps.clear)
-  }
-  // Before the end of the work is recorded, since nobody would call again for a list that a cut-off call left out.
-  for (const { name, run } of next === null ? waitingSteps($) : []) {
-    said.push(...(await tried($, call, name, async () => [await run(facts)])))
-    await note(name)
+  said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
+  const helpers = records.items.map(({ value }) => value)
+  const cleared = await clearTrees($, call, open, {
+    records: helpers,
+    lines: told,
+    stopped: findStopped(helpers, told, session.name, answers),
+  })
+  const { stays } = cleared
+  /** The answer where the end is not recorded after all. */
+  const stop = (why: string): Outcome =>
+    failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)
+  said.push(...cleared.said)
+  await note(endSteps.clear)
+
+  // Before the end of the work is recorded, since nobody would call again for what is missing in the list.
+  if (next === null) {
+    const list = { isWhole: false }
+    const leave = async (): Promise<readonly (string | null)[]> => {
+      const { text, isWhole } = await leaveForProject($, facts)
+      list.isWhole = isWhole
+      return [text]
+    }
+    said.push(...(await tried($, call, endWaitingStep, leave)))
+    if (list.isWhole) await note(endWaitingStep)
+    else if (isAgain) said.push(endTexts.listStillNotWhole)
+    else return stop(endTexts.listNotWhole(session.name))
   }
   if (!isAgain) {
     const at = timeAt(await $.clock.now())
@@ -171,9 +192,7 @@ async function runEnd(
             },
       ),
     )
-    if (unended !== null) {
-      return failed(ran([endTexts.notEnded(session.name, unended.text), ...said, ...stays, ...unlogged]).text)
-    }
+    if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
     await note(endSteps.record)
   }
   await setOffered($, false)
@@ -202,7 +221,22 @@ async function runEnd(
     handback.push(...(await tried($, call, name, async () => [await run(facts)])))
     await note(name)
   }
-  return { kind: why === null ? 'ran' : 'failed', text: ran([ended, ...said, ...unlogged, ...handback]).text }
+  return { kind: 'ran', text: ran([ended, ...said, ...unlogged, ...handback]).text }
+}
+
+/**
+ * Takes the folder for the finished work whose handback the person asks for by a typed `end` in another conversation than
+ * the one that ended it, and gives the work's name. `null` where there is none. As in that one, nothing else then finds
+ * an open session.
+ */
+async function takeFinished($: EngineInterface, call: Call): Promise<string | null> {
+  if (call.caller !== 'person') return null
+  const held = await readHeld($, call)
+  if (held.kind !== 'found') return null
+  const { work } = held.value
+  const record = await readJson($, workFile(workFolder(call.place.roots, work)), asWork)
+  if (record.kind !== 'found' || record.value.end === null) return null
+  return (await takeFolder($, call, work)).kind === 'written' ? work : null
 }
 
 /**
@@ -218,7 +252,8 @@ async function ask(
   const asked = await part.ask(facts)
   if (asked === null) return { why: null }
   const words = await $.ui.ask(asked.question, [...asked.options]).catch(() => '')
-  return { why: await asked.settle(words), answer: (await maskWords($, facts.call, words)).text }
+  const why = await asked.settle(words)
+  return words === '' ? { why } : { why, answer: (await maskWords($, facts.call, words)).text }
 }
 
 /**

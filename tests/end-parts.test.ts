@@ -6,6 +6,7 @@ import type { Answer, Caller, EndPart, EndStep, JsonObject } from '../mod/core/t
 import { answerCall } from '../mod/ops/do.ts'
 import { endParts, stepsBehindEnd } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
+import { note } from '../mod/ops/note.ts'
 import { endPartTexts } from '../mod/text/end-parts.ts'
 import { endWaitingStep } from '../mod/text/end-waiting.ts'
 import { endSteps, endTexts } from '../mod/text/end.ts'
@@ -327,7 +328,7 @@ test('a log that cannot be read keeps a session open only where its note is stil
   }
 })
 
-test('a person who is away is told of the end once, and one who types it gets the same answer and exit code', async () => {
+test('a person who is away is told of the end once', async () => {
   const away = { since: at, words: null }
   const one = project({ work: { away } })
   const message = `${endTexts.ended('shop-1')} ${endTexts.readReply}`
@@ -335,14 +336,149 @@ test('a person who is away is told of the end once, and one who types it gets th
     await one.end()
     expect([time, one.called]).toEqual([time, [{ tool: 'PushNotification', message, status: 'proactive' }]])
   }
+})
 
-  const answers: Answer[] = []
-  for (const caller of ['coordinator', 'person'] as const) {
-    const typed = project()
-    answers.push(await typed.end({}, undefined, { caller }))
-    expect([typed.called, typed.asked]).toEqual([[], []])
+test('an agent stopped for the end keeps its copy in every later call too, and one that finished meanwhile was not stopped', async () => {
+  const left = (text: string): string => text.split(`## ${handbackTexts.headings.left}`)[1] ?? ''
+  const says = (agent: string, agentId: string): string => `- ${endTexts.stopped(agent, treeOf(agentId))}`
+  const agents = [
+    ['a7', 'S1-BUILD', 'build'],
+    ['a8', 'S2-PROOF', 'proof'],
+    ['a9', 'S3-BUILD', 'build'],
+  ] as const
+  // A reader goes out before the end where a session comes next, so the end is reached by a later call.
+  for (const refusing of [false, true]) {
+    const one = project({ answers: [endPartTexts.stop], plan: { sessions: [planned('shop-1', 'running'), planned('shop-2')] } })
+    for (const [agentId, name, job] of agents) {
+      one.addAgent(agentId, name, { job, type: job === 'proof' ? 'orchestra:runner' : 'orchestra:writer' })
+      one.listed.push({ id: agentId, status: 'running', type: 'orchestra:writer' })
+    }
+    const record = (name: string, state: Helper['state']): void => {
+      const path = `${shop}/agents/${name}.json`
+      one.files.set(path, JSON.stringify({ ...(JSON.parse(one.files.get(path) ?? '') as Helper), state }))
+    }
+    // The third is done while the dialog stands open.
+    const done = one.listed[2]
+    const { ask } = one.$.ui
+    const slow = {
+      ...one.$,
+      ui: {
+        ...one.$.ui,
+        ask: (...given: Parameters<typeof ask>) => {
+          if (done !== undefined) done.status = 'completed'
+          record('S3-BUILD', 'reported')
+          return ask(...given)
+        },
+      },
+    }
+    const { answer } = one.stops
+    if (refusing) one.stops.answer = (id) => (id === 'a8' ? { deny: 'It is busy.' } : answer(id))
+    const reading: EndPart[] = [{ kind: 'bar', name: 'reading', ask: () => Promise.resolve('A reader goes out.') }]
+    const parts = endParts(one.$).filter(({ kind }) => kind !== 'bar')
+    expect((await one.end({}, [...parts, ...reading], { engine: slow })).exitCode).toBe(1)
+    // By now each end has written its record.
+    record('S1-BUILD', 'stopped')
+    record('S2-PROOF', 'stopped')
+    for (const listed of one.listed) listed.status = 'killed'
+
+    for (const call of ['the end', 'once more']) {
+      const { exitCode, text } = await one.end({}, parts)
+      expect([call, exitCode]).toEqual([call, 0])
+      expect([call, left(text)]).toEqual([call, expect.stringContaining(says('S1-BUILD', 'a7'))])
+      expect([call, left(text)]).toEqual([call, expect.stringContaining(says('S2-PROOF', 'a8'))])
+      expect([call, text.includes('S3-BUILD')]).toEqual([call, false])
+      const stand = ['a7', 'a8', 'a9'].map((id) => one.made.commitOf(`worktree-agent-${id}`) !== null)
+      expect([call, stand]).toEqual([call, [true, true, false]])
+    }
+    // Once it was given up, it is like any other.
+    const log = `${shop}/log/0001.jsonl`
+    const line = { at, kind: 'discarded', session: 'shop-1', conversation: me, agent: 'S2-PROOF', branches: [], reason: 'Not needed.' }
+    one.files.set(log, `${one.files.get(log) ?? ''}${jsonLines([line])}`)
+    expect(left((await one.end({}, parts)).text)).not.toContain('S2-PROOF')
   }
-  expect(answers[1]).toEqual(answers[0])
-  const barred: EndPart = { kind: 'bar', name: 'bar', ask: () => Promise.resolve('REQ-1 is open.') }
-  expect(await project().end({}, [barred], { caller: 'person' })).toEqual({ exitCode: 1, text: 'REQ-1 is open.' })
+})
+
+test('a work does not end while something it leaves open is not in the list of its project', async () => {
+  const entry = { id: 'L-1', at, event: 'open', kind: 'step', text: 'Call the bank', holder: 'person' }
+  const ledger = `${shop}/ledger/0001.jsonl`
+  const states: readonly (readonly [string, (one: ReturnType<typeof project>) => () => void])[] = [
+    [
+      'the list is held',
+      ({ $ }) => {
+        const { rename } = $.fs
+        let isHeld = true
+        $.fs.rename = (from, to) => (isHeld && to.includes('/waiting/') ? Promise.reject(new Error('EBUSY: planted: EBUSY')) : rename(from, to))
+        return () => {
+          isHeld = false
+        }
+      },
+    ],
+    [
+      'the ledger is damaged',
+      ({ files }) => {
+        const whole = files.get(ledger) ?? ''
+        files.set(ledger, `${whole}{"id":\n`)
+        return () => {
+          files.set(ledger, whole)
+        }
+      },
+    ],
+    [
+      'the step breaks',
+      ({ $, steps }) => {
+        const { now } = $.clock
+        let isShut = true
+        // Behind the clearing the list is what asks for the time first.
+        $.clock.now = () => {
+          if (!isShut || steps().at(-1)?.step !== endSteps.clear) return now()
+          isShut = false
+          return Promise.reject(new Error('planted'))
+        }
+        return () => undefined
+      },
+    ],
+  ]
+  for (const [name, shut] of states) {
+    const one = project({ files: { [ledger]: jsonLines([entry]) } })
+    const free = shut(one)
+    const { exitCode, text } = await one.end({}, [])
+    expect([name, exitCode, one.work().end, one.work().sessions[0]?.end]).toEqual([name, 1, null, null])
+    expect([name, text]).toEqual([name, expect.stringContaining(endTexts.listNotWhole('shop-1'))])
+    free()
+    expect([name, (await one.end({}, [])).exitCode, one.work().end?.how]).toEqual([name, 0, 'done'])
+    expect([...one.files.keys()].filter((path) => path.includes('/waiting/'))).toHaveLength(1)
+  }
+})
+
+test('a plan that one of two looks cannot read ends no work', async () => {
+  const path = `${shop}/plan.json`
+  for (const failing of [1, 2]) {
+    const one = project({ plan: { sessions: [planned('shop-1', 'running'), planned('shop-2')] } })
+    let looks = 0
+    const read = (file: string) =>
+      file === path && ++looks === failing ? Promise.reject(new Error('EBUSY: planted: EBUSY')) : one.$.fs.read(file)
+    const shut = { ...one.$, fs: { ...one.$.fs, read } } as unknown as EngineInterface
+    const { exitCode, text } = await one.end({}, [], { engine: shut })
+    expect([failing, exitCode, one.work().end]).toEqual([failing, 1, null])
+    expect(text).toContain(path)
+  }
+})
+
+test('a typed end gives the handback of a finished work in another conversation, and opens nothing else there', async () => {
+  const over = { session: { end: at }, work: { end: { at, how: 'done' as const } } }
+  for (const [name, caller, given, code] of [
+    ['typed', 'person', over, 0],
+    ['called', 'coordinator', over, 1],
+  ] as const) {
+    const one = project(given)
+    const { $ } = one
+    const there = { ...$, session: { ...$.session, id: () => Promise.resolve('new-conversation') } }
+    const { exitCode, text } = await one.end({}, undefined, { caller, engine: there })
+    expect([name, exitCode]).toEqual([name, code])
+    expect([name, text.includes(handbackTexts.workDone('shop')), text === endTexts.noSession]).toEqual([name, code === 0, code === 1])
+    expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, false])
+    // What the conversation can do then is what the first one could: nothing in a work that has ended.
+    const noted = callOf('note', 'coordinator', { kind: 'unasked', text: 'A line' })
+    expect((await answerCall(there, { operations: [note(there)], holds: [] }, noted, { ...run })).exitCode).toBe(1)
+  }
 })

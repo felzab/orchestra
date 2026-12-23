@@ -259,6 +259,15 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       { hasTree: false, hasBranch: true, discards: 1, says: branch },
     ],
     [
+      'that runner, and a program holds a file of its tree',
+      (one) => {
+        withAgent(one, 'proof', [])
+        one.write('found.txt')
+        one.git.held.add(`${tree}/a.txt`)
+      },
+      { hasTree: true, hasBranch: true, discards: 1, says: 'failed to delete' },
+    ],
+    [
       'a key that does not sign keeps Git from that commit',
       (one) => {
         withAgent(one, 'proof', [])
@@ -374,7 +383,7 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
         const [front, left = ''] = text.split(`## ${handbackTexts.headings.left}`)
         expect([state, front?.includes('stays')]).toEqual([state, false])
         expect([state, left.split('\n').filter((line) => line.startsWith('- ')).length]).toEqual([state, 1])
-        expect([state, left]).toEqual([state, expect.stringMatching(/tell Claude to remove it|`\/orchestra:start` in this folder asks/)])
+        expect([state, left]).toEqual([state, expect.stringMatching(/tell Claude to remove it|tell Claude to delete it|`\/orchestra:start` in this folder asks/)])
       }
     }
   }
@@ -500,20 +509,21 @@ test('without a recorded end nothing behind it follows, and without the entry in
     const before = one.files.get(plan)
     const { text, exitCode } = await one.call()
     expect(text).toContain(says)
-    expect([says, exitCode, one.endOf() !== null, one.files.get(plan)]).toEqual([says, 1, isEnded, before])
+    expect([says, exitCode, one.endOf() !== null, one.files.get(plan)]).toEqual([says, isEnded ? 0 : 1, isEnded, before])
     expect([says, one.git.commitOf('shop-1') === null]).toEqual([says, isEnded])
   }
 })
 
-test('a second `end` puts into the plan what the first could not write', async () => {
-  const one = shop()
-  one.files.set(plan, planFileOf(planned('running')))
-  one.holdFile(plan, 'EBUSY', Infinity)
-  await one.call()
-  const at = one.endOf()
-  one.holdFile(plan, 'EBUSY', 0)
-  expect([await one.call(), one.endOf()]).toEqual([{ text: answerOf(), exitCode: 0 }, at])
-  expect(one.files.get(plan)).toContain('"state": "ended"')
+test('a handback given again names a copy that is left, also once the branch of the session is gone', async () => {
+  const one = shop({ isBranchOurs: true })
+  withAgent(one)
+  one.git.held.add(`${tree}/a.txt`)
+  for (const call of ['first', 'again']) {
+    const { text, exitCode } = await one.call()
+    expect([call, exitCode, one.git.commitOf('shop-1')]).toEqual([call, 0, null])
+    const [, left] = text.split(`## ${handbackTexts.headings.left}`)
+    expect([call, left]).toEqual([call, expect.stringContaining(`The folder ${tree} of an agent's copy`)])
+  }
 })
 
 test('a step that breaks is one fault, what stays is named, and the session has ended', async () => {
