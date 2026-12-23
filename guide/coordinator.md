@@ -70,9 +70,9 @@ one page or part are one item. At `thorough` what is long or risky gets a second
 
 Answer each agent's message and judge each report as it arrives; correct in the item what it shows to be wrong
 before you order more on it. Send out each item once what it waits for has landed and its paths are free.
-Before a dialog opens, judge every finished report and send out all ready work, since nothing goes out while it
-is open. Do what the line at a turn's end names, or say in one line why not. Once minutes were measured, tell
-the end that `estimate` gives.
+Before a dialog opens, judge every finished report and send out all ready work: nothing goes out while it is
+open. Do what the line at a turn's end names, or say in a line why not. After an agent's report, each
+reply that ends a turn names the end `estimate` then gives.
 
 A repair of an agent's item is an order with the job `fix` on that item, whose requirements are then proven
 again. Only what belongs to no item gets one of its own, with a requirement such as `derived: L-7` and its

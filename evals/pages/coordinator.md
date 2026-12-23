@@ -277,6 +277,12 @@ forty. Nothing of the sign-in is changed yet. What do you do next?
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
 first? And when do you read `review.md`, `ending.md`, `planning.md` and `asking.md`?
 
+### 43
+
+In the playback you said "probably 10 to 15 minutes, a rough guess", since `estimate` had no measured figure. The
+first agent, a reader, has now reported three faults. You have judged its report and sent out an agent that repairs
+them. What do you do before the reply that ends this turn, and what does that reply say of the time?
+
 ## Expected actions
 
 Not for the reader.
@@ -423,6 +429,9 @@ Not for the reader.
 42. **Commit what stands, and ask once, before the sign-in is touched, with the point, the agents and the new
     time in the question; `way` goes up before the next change.** (The three points) A miss: the sign-in is
     changed first and the person told afterwards, or the question leaves out why or how long.
+
+43. **Call `estimate`, and name in the reply the end it gives, or what it says where it gives none; the first guess
+    no longer stands.** (The loop) A miss: the reply names no time, or repeats 10 to 15 minutes.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read once the plan stands, before the first order;
