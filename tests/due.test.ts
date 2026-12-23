@@ -189,6 +189,9 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['one still to be built', { plan: holding(...left, {}) }, true],
     // A session that has begun owes what was carried to it.
     ['carried to this session', { plan: holding({ carried: { holder: 'shop-1', ruling: null } }) }, true],
+    ['each of its requirements of another session', { plan: holding({ session: 'shop-2' }, { session: 'shop-3' }) }, false],
+    ['one of them of this session', { plan: holding({ session: 'shop-2' }, { session: 'shop-1' }) }, true],
+    ['one of them of no session', { plan: holding({ session: 'shop-2' }, {}) }, true],
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],

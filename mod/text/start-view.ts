@@ -65,8 +65,8 @@ export const startViewTexts = {
     'Otherwise orchestra names each once it may go out.',
   ready: (item: Item): string => `Next item that is ready: ${named(item)}.`,
   noneReady:
-    'No item is ready: each that is left waits for another one, or an agent works on it or its paths, or nothing of it is ' +
-    'left to send an agent out for.',
+    'No item is ready: each that is left waits for another one or belongs to another session, or an agent works on it or ' +
+    'its paths, or nothing of it is left to send an agent out for.',
   nextUnknown:
     'Which item is ready is not known, since Git, or a file of the work, could not say what each agent left. Send out ' +
     'no agent for an item before that is known.',
