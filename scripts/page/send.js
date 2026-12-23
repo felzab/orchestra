@@ -130,8 +130,9 @@ async function sends(check, data) {
   const copying = [word('copy'), 0, 1, word('copied'), true]
   const sending = [word('send'), 1, 0, word('sent'), true]
 
+  const states = [asked.map(({ name }) => name), foot().button.textContent, foot().count]
+  check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('copy'), word('needsAnswer', 1)])
   for (const [at, { mark }] of answered.cases.entries()) if (mark) markItem(at + 1, mark)
-  check('the page asks for the comments alone', asked.map(({ name }) => name), ['comments'])
   check('while the runtime has not answered, every item can be answered and the button copies', await use(), copying)
   asked.pop().answer(null)
   await moment()
@@ -155,13 +156,14 @@ async function sends(check, data) {
   check('once it went through, the page says so', foot().told, word('sent'))
   send = async () => {}
 
+  // "No answer" comes first, while the button is still called "Send".
   for (const [name, other] of [
+    ['no answer', () => never],
     ['"writers_only"', async () => 'writers_only'],
     ['"no_session"', async () => 'no_session'],
     ['"off"', async () => 'off'],
     ['an unknown answer', async () => 'soon'],
     ['a rejected question', async () => Promise.reject(new Error('unavailable'))],
-    ['no answer', () => never],
   ]) {
     answer = other
     await comeBack()
