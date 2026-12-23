@@ -315,7 +315,8 @@ function landingOf(
   const isOut = gap !== null && isBeingRead(gap, facts, reports)
   // It was mended already, so its reader says next whether what was found is gone.
   if (gap?.kind === 'changed') return isOut ? null : unreadStep(facts, gap, name, state)
-  const ids = holding.filter(({ holder }) => holder !== 'person').map(({ id }) => id)
+  // One that the person holds and nobody asks them about is named here, since no other line names it.
+  const ids = holding.filter((one) => !isForPerson(one)).map(({ id }) => id)
   if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids) }
   if (gap !== null) return isOut ? null : unreadStep(facts, gap, name, state)
   if (holding.length > 0) return null

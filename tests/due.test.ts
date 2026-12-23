@@ -242,7 +242,7 @@ test('a judged report is named until its next step has begun', () => {
     ...more,
   })
   const open = entry('L-4', 'finding', { class: 'important', item: 'S1', from: 'W1 1 F1' })
-  const asked = { ...open, holder: 'person' }
+  const asked = { ...open, kind: 'question', holder: 'person', askedAt: at }
   const unread: Gap = { kind: 'unread', item: 'S1', stage: 'slice' }
   const changed: Gap = { kind: 'changed', item: 'S1' }
   const names = (gap: Gap) => [coveredTexts.gap(gap, { by: 'S1-BUILD' })]
@@ -264,6 +264,7 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, with nothing in the way of its landing', barred({}), lands],
     ['accepted, with an important finding open', barred({ holding: [open] }), kept],
     ['accepted, with one that waits for the person alone', barred({ holding: [asked] }), []],
+    ['accepted, with one the person holds that nobody asks', barred({ holding: [{ ...open, holder: 'person' }] }), kept],
     ['accepted and not read', barred({ gap: unread }), names(unread)],
     ['accepted and not read, with a finding of its own open', barred({ gap: unread, holding: [open] }), kept],
     // Its finder says next whether what was found is gone.

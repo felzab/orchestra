@@ -144,8 +144,8 @@ test("a repair of what has landed waits for the finder's own reading, and its la
   }
 })
 
-test('in a review what an agent repairs lands once a reader of that part has read it', async () => {
-  const items = [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The sum', { paths: ['src/S1.ts'] })]
+test('in a review what an agent repairs lands once whoever found it has read it, also outside the part', async () => {
+  const items = [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The sum')]
   const made = await reviewed({ kind: 'review', plan: { items } })
   await made.read(['R1'], tipOf(made))
   // An open finding is the result of a review, and holds nothing.
