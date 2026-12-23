@@ -11,6 +11,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { statusTexts } from '../mod/text/status.ts'
+import { momentOf } from '../mod/text/week-stop.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
@@ -552,16 +553,20 @@ test('where the week holds new agents back the work says so with the way on, and
   const settings = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95}' }
   const at = "\n- New agents wait: 96 % of this week's Claude allowance is used, and your stop is 95 %."
   const over = '\n- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.\n'
+  const resetsAt = '2026-01-06T14:00:00.000Z'
+  const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
+  const way = ' To go on now all the same, tell Claude "run to the limit".'
   // `waits` is the share at which the week last held new agents.
-  for (const [name, share, waits, files, line] of [
-    ['at the stop', 96, null, {}, `${at} To go on now all the same, tell Claude "run to the limit".\n`],
-    ['at the limit, where nothing can go on', 100, null, {}, `${at.replace('96', '100')}\n`],
+  for (const [name, share, waits, files, line, reset] of [
+    ['at the stop', 96, null, {}, `${at}${anew}${way}\n`, { resetsAt }],
+    ['at the stop, with no reset known', 96, null, {}, `${at}${way}\n`],
+    ['at the limit, where nothing can go on', 100, null, {}, `${at.replace('96', '100')}${anew}\n`, { resetsAt }],
     ['after the reset', 3, 96, {}, over],
     ['below the stop', 94, null, {}, null],
     ["while the person's stop stands", 96, null, stopped, null],
   ] as const) {
     const engine = makeAgents({ ...settings, ...files }, [])
-    const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: share }] })
+    const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: share, ...reset }] })
     engine.state.set('waitsForPerson', waits)
     const $ = { ...engine.$, session: { ...engine.$.session, usage } } as unknown as EngineInterface
     const text = await printStatus({ ...engine, $ })

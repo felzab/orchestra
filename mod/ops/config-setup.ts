@@ -146,11 +146,12 @@ function listOf({ inForce }: Settings, asked: readonly AskedName[], week: Week |
     const names = entryNames.filter(
       (name) => configSchema.properties[name]['x-group'] === group && !named.includes(name),
     )
-    const lines = names.map((name) =>
+    const given = names.map((name) =>
       name === 'usageStopPercent' && week?.kind === 'noWeeklyWindow'
         ? texts.noStop
         : texts.lines[name](inForce[name].value),
     )
+    const lines = given.filter((line) => line !== null)
     return lines.length === 0 ? null : [`**${groupHeadings[group]}**`, ...lines.map((line) => `- ${line}`)].join('\n')
   }
   const ofPerson = (['week', 'sharing', 'work', 'kept'] as const).map(describe).filter((text) => text !== null)

@@ -9,6 +9,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { isWeekHeld } from '../io/week-held.ts'
@@ -57,15 +58,16 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   if (held.kind === 'unreadable') return failed(nameFile(held.file))
   if (held.kind === 'missing') return failed(statusTexts.noWork)
   const folder = workFolder(call.place.roots, held.value.work)
-  const [work, plan, agents, log] = await Promise.all([
+  const [work, plan, agents, log, ledger] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
+    readOpen($, call, held.value.work),
   ])
   // A figure from half of the records would be a wrong one.
   const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
-  const files = [...unread, ...agents.unreadable, ...log.unreadable]
+  const files = [...unread, ...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
   if (files.length > 0) return failed(files.map(nameFile).join('\n'))
   if (work.kind !== 'found' || work.value.end !== null) return failed(statusTexts.noWork)
 
@@ -99,14 +101,20 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const { toCome, isDone, minutes, unmeasured } = forecast
   const unit = await paid()
   const count = toCome.length === 0 ? estimateTexts.lastOnes : estimateTexts.toCome(toCome, unit)
+  // The level calls for no repair, so one that a stop holds back is found in the ledger alone.
+  const isWaiting = ledger.items.some(
+    ({ kind, trigger = '' }) => (kind === 'dispatch' || kind === 'message') && ['go-on', 'reset', 'slot'].includes(trigger),
+  )
+  const isStopped = session.stoppedAt !== null
+  const isHeld = (toCome.length > 0 || isWaiting) && (isStopped || (await isWeekHeld($, call)))
+  if (isHeld && toCome.length === 0) return ran([estimateTexts.held(null, isStopped)])
   if (isDone) return ran([estimateTexts.nothingLeft])
   if (minutes === null) {
     // Where nothing at all was measured, no count stands beside the sentence, or it would read as one.
     const isMeasured = unit.kind === 'share' && unit.points !== null
-    return ran([estimateTexts.notMeasured(unmeasured), isMeasured ? count : null])
+    return ran([isHeld ? estimateTexts.noEndNow(isStopped) : null, estimateTexts.notMeasured(unmeasured), isMeasured ? count : null])
   }
   const whole = Math.ceil(minutes)
-  const isHeld = toCome.length > 0 && (session.stoppedAt !== null || (await isWeekHeld($, call)))
-  if (isHeld) return ran([estimateTexts.held(whole), count])
+  if (isHeld) return ran([estimateTexts.held(whole, isStopped), count])
   return ran([estimateTexts.ends(timeAt(now + whole * 60_000), whole), count])
 }

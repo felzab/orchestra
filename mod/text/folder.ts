@@ -136,8 +136,10 @@ export const folderTexts = {
         `on your computer. It lies in a hidden folder named \`.git\` inside this one${size === null ? '' : ` (${size})`}. None ` +
         'of your files changes and nothing is uploaded. From then on several agents can work at once, and you can take ' +
         'back any step with "undo".',
-      '  Where their yes stands already, as for a planned session or in the request itself, say "I set one up" in place of ' +
-        '"With your yes I set one up", and at the end of the turn that it is done.',
+      '  Where their yes to Git stands already, in the request itself or in the approval of the plan, say "I set one up" in ' +
+        'place of "With your yes I set one up", and at the end of the turn that it is done. For a planned session look in ' +
+        "the work's `rulings.jsonl` whether that approval says that Git is set up in this folder. Where it does " +
+        'not, the typed start is no yes to Git: ask for it before you call `open`.',
     ].join('\n'),
   begun:
     '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +

@@ -326,7 +326,6 @@ test('every entry stands in the window or in the list, under its heading, and th
   ]
   const ofProject = (gate: string) => [
     '**This project**',
-    '- Sessions start from the Git branch: none is known',
     `- The project's own check: ${gate}`,
     "- Run before an agent's work is merged: none",
     '- Prepares a fresh copy of the project: none',
@@ -336,7 +335,8 @@ test('every entry stands in the window or in the list, under its heading, and th
   await ask(sit())
   const { text } = await ask(sit({ isUntyped: true }))
   expect(listIn({ text, exitCode: 0 }).split('\n')).toEqual([...everything, ...unset])
-  const entries = Object.keys(configSchema.properties).length
+  // No branch is known here, so the list says nothing of one.
+  const entries = Object.keys(configSchema.properties).length - 1
   expect(text.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(entries)
 
   // What the window asks about is left out of the list, and the heading of a group with nothing left goes with it.
@@ -361,6 +361,7 @@ test('every entry stands in the window or in the list, under its heading, and th
     const list = listIn(await save(sit({ project: { gate } })))
     expect(list.split('\n')).toEqual([...rest, ...ofProject(shown), '', texts.inOwnWords])
   }
+  expect(listIn(await save(sit({ project: { base: 'next' } })))).toContain('- Sessions start from the Git branch: next\n')
 })
 
 // The first start

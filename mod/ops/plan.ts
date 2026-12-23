@@ -19,6 +19,7 @@ import { giveId, readRequirementLine } from '../core/requirement-lines.ts'
 import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
+import { logLine } from '../io/log.ts'
 import { changeJson, changeText, readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
@@ -90,7 +91,7 @@ export function plan($: EngineInterface): Operation {
     ),
     premises: listOf(
       objectOf({ claim: line, source: line }, ['claim', 'source']),
-      'What it takes as given, each claim with the place where it can be checked.',
+      'A new item needs it. What it takes as given, each claim with the place where it can be checked.',
     ),
     after: listOf(itemId, 'The ids of all items that have to land before it begins.'),
     dropped: { ...line, description: 'Why the item is given up. One that has landed is not.' },
@@ -243,8 +244,14 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
         }),
       ),
     )
-    if (fault === null) said.push(planTexts.waySet(way.way))
-    else unsaved.push(fault, planTexts.wayNotWritten)
+    if (fault === null) {
+      said.push(planTexts.waySet(way.way))
+      // A damaged record is written anew from the log.
+      const unlogged = await findFault($, call, () =>
+        step(planSteps.writeWay, () => logLine($, call, 'configured', { ...way })),
+      )
+      if (unlogged !== null) unsaved.push(unlogged)
+    } else unsaved.push(fault, planTexts.wayNotWritten)
   }
   const { outdated } = change
   let agents: readonly string[] = []

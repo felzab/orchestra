@@ -57,8 +57,8 @@ export const weekStopTexts = {
     if (share < stop) return weekStopTexts.waits
     const nothing = `Nothing new starts in "${work}"`
     if (share < 100) return `${nothing}: your weekly stop of ${String(stop)} % is reached. Open the conversation to say how it goes on.`
-    const anew = resetsAt === null ? '' : ` The week begins anew on ${momentOf(resetsAt, ' at ')}.`
-    return `${nothing}: this week's Claude allowance is used up.${anew}`
+    const on = resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`
+    return `${nothing}: this week's Claude allowance is used up. Once the week has begun anew${on}, a message of yours lets it go on.`
   },
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `Tell the person, in these words: "${message}"`,

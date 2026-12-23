@@ -65,6 +65,9 @@ export const stopTexts = {
 
   // Going on
   lifted: 'The stop is lifted: new agents can start again.',
+  /** In place of `lifted` while the week holds new agents, since no start is named then. */
+  liftedWhileHeld:
+    'The stop is lifted, but the week still holds new agents back: orchestra names each that waits once it may go out.',
   /** Shown to the person where the coordinator lifted a stop that stood, as a pass of `override` is. */
   liftedByClaude: "Claude lifted your stop, so orchestra's agents can start again.",
   noStop: 'No stop stood, so nothing changed.',

@@ -27,6 +27,18 @@ interface Listed {
 }
 
 /**
+ * A variable the command names, which stands by itself: behind any other sign it may be a part of a password. Claude Code
+ * takes `TOKEN=$TOKEN` for a key, though it holds none.
+ */
+const variable = /(?<![^\s"'=:/@])\$(?:[A-Z_][A-Z0-9_]*(?!\w)|\{[A-Z_][A-Z0-9_]*\})/g
+
+/** Whether one of these commands holds what looks like a key. Their file goes into a commit, and with the branch to the remote. */
+export async function holdKey($: EngineInterface, call: Call, commands: readonly string[]): Promise<boolean> {
+  const masked = await Promise.all(commands.map((one) => maskWords($, call, one.replaceAll(variable, 'x'))))
+  return masked.some(({ isMasked }) => isMasked)
+}
+
+/**
  * Keeps the person's yes to the commands in `project`, and saves and commits them in the project's file. The yes comes
  * first, so that after a kill the first command runs without a dialog, and the same call made again does what is missing. A
  * session without a branch, as one that plans, keeps the yes alone. A command without a stored yes needs the person's
@@ -41,9 +53,7 @@ export async function saveProject($: EngineInterface, call: Call): Promise<Outco
   const said: string[] = []
   const end = (kind: 'ran' | 'failed', text: string): Outcome => ({ kind, text: [...said, text].join('\n') })
   const commands = [...new Set(Object.values(project).flatMap(commandsIn))]
-  // The file goes into a commit, and with the branch to the remote.
-  const masked = await step(steps.keepYes, () => Promise.all(commands.map((one) => maskWords($, call, one))))
-  if (masked.some(({ isMasked }) => isMasked)) return end('failed', texts.holdsKey)
+  if (await step(steps.keepYes, () => holdKey($, call, commands))) return end('failed', texts.holdsKey)
   const isNew = await step(steps.keepYes, () => withoutYes($, call, commands))
   if (isNew.length > 0) {
     if (typeof words !== 'string') return end('failed', texts.noWords(isNew))

@@ -47,11 +47,14 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 - **A planned session.** Read its specification and the last note, and run the command of each
   precondition in your own shell, each in a call of its own. One that fails, that a rule of the person's
   refuses or that did not run has failed.
-  - *Every check holds:* the typed command was the yes. Write the playback as a text of its own, ask nothing,
-    then call `open` with `work` and `session`, and send out the first agents.
+  - *Every check holds:* the typed command was the yes, but for Git where `begin` has you ask for it first. Ask
+    nothing else, call `open` with `work` and `session`, send out the first agents, and then end the turn
+    with the whole playback.
   - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,
-    never two. It holds by itself what the session builds, how many agents you expect, each check that
-    failed, and what each answer does. Open the session only on an answer that says so. Where the session
+    never two. It holds by itself that nothing has begun yet, what the session builds, how many agents you
+    expect, each check that failed, what each answer does, and that a remark on the plan can be written as
+    their own answer. Open the session only on an answer that says so. Where a precondition
+    alone failed, the answers are to begin all the same and to wait. Where the session
     before is not merged, two of the answers are to wait, which opens nothing and sets nothing up, and
     you say to type `/orchestra:start` after the merge; and to build on it, which is `open` with that
     branch in `base`. Where `begin` offers to merge it now in place of waiting, that is the first answer: on
@@ -69,8 +72,9 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   one of theirs: the first of them as answers, each with the date `begin` gives, four answers in all at
   most, the others by name in the question. A yes is `begin` with that work in `work`.
 - **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
-  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts; say
-  the playback all the same, before you call `open`. Where a session is open in this very conversation and
+  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts, but
+  a word on the level or the pace, such as "go quick", is none; say the playback all the same, before you
+  call `open`. Where a session is open in this very conversation and
   the words change what it makes, hand them to `open` with that work's name instead.
 
 ## 3. Ask in this order
@@ -80,7 +84,7 @@ here.
 
 1. What to make, where no request was typed.
 2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`. A no
-   to either ends it.
+   to either ends it, but "No, it is not synced" goes on.
 3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
    questions. Call it only once the questions above are answered, since the set-up no longer counts as due
    after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
@@ -89,7 +93,7 @@ here.
 4. The choices of the work, in one batch of at most four questions.
 5. The trees that `begin` lists as neither landed nor given up, with the answers `begin` gives for
    each. They take the places left in that batch, the oldest first; before a planned session, which has
-   no batch, they get one dialog of at most four before the playback. The next start asks about the rest.
+   no batch, they get one dialog of at most four before `open`. The next start asks about the rest.
    Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
    with the other work's name in `work` where the tree is of another work.
 
@@ -97,7 +101,7 @@ An answer given before `open` stands on record only where `open` gives the numbe
 other one, but those of the set-up, to `rule` once the work is open.
 
 The playback comes after all answers and holds them. Where it waits for a yes, it ends the turn.
-Where work follows it in the same turn, the reply that ends the turn holds it again, since what you
+Where the work begins in the same turn, the reply that ends the turn holds it whole, since what you
 write before a tool call may not reach the person.
 
 ## 4. What the first reply says besides
@@ -118,7 +122,9 @@ write before a tool call may not reach the person.
   file that Git ignores, name `.worktreeinclude`, which lists what a fresh copy brings along. Where you
   find none, say nothing. Right after `open` hand those the person's yes covered, and no other, to
   `config` in the field `project`, with their yes in `words`. For a planned session these are the ones
-  the plan's approval named, handed over as its specification says.
+  the plan's approval named, handed over as its specification says. One it did not name and the settings
+  lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback
+  without the sentence on their yes: orchestra shows it to them before it first runs.
 
 ## 5. A folder that has to be copied, or a no
 
@@ -127,7 +133,12 @@ call `begin` again for a free one. Then copy the whole folder in your own shell:
 
 - Windows: `robocopy "<from>" "<to>" /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An
   exit code of 8 or more means that something failed; a lower one is no failure.
-- Elsewhere: `cp -Rp "<from>" "<to>"`. Any exit code but 0 means that something failed.
+- Elsewhere: `mkdir -p "<the folder above to>" && cp -Rp "<from>" "<to>"`. Any exit code but 0 means that something failed.
+
+Then delete from the copy, and never from the old folder, what the service left at its top, or the copy counts as
+synced too: `.stfolder`, `.dropbox.cache`, `.sync_*.db*`, `._sync_*.db*`, `.shortcut-targets-by-id`,
+`.tmp.driveupload` and `.tmp.drivedownload`. Of the two with `sync_` delete only those that hold nothing but
+digits and the letters a to f between `_` and `.db`.
 
 Open no work here. Where the copy went through, the reply is this:
 

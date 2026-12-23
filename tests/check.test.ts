@@ -67,6 +67,8 @@ interface Setting {
   readonly platform?: 'linux' | 'windows'
   /** A folder whose look the person's rules refuse: Claude Code answers it as unknown, with no `realPath`. */
   readonly refused?: string
+  /** A folder that this user may not look into, so that the look itself fails. */
+  readonly barred?: string
   /** Links beside those every check has. */
   readonly linked?: Readonly<Record<string, string>>
   /** Where the cache folder's files really lie, which `~/.cache` then links to. */
@@ -91,6 +93,7 @@ async function check(
     agentId = 'a1',
     platform = 'linux',
     refused,
+    barred,
     linked = {},
     cacheAt,
     index = {},
@@ -145,6 +148,7 @@ async function check(
       },
       list: (path: string) => list(onDisk(path)),
       stat: async (path: string) => {
+        if (barred !== undefined && path.startsWith(barred)) throw new Error(`$.fs.stat(${path}) failed: EACCES`)
         if (refused !== undefined && (path === refused || path.startsWith(`${refused}/`))) {
           return { kind: 'other', size: 0, mtimeMs: 0, isLink: true }
         }
@@ -252,6 +256,18 @@ test('a place whose look is refused admits nothing and takes nothing from the ot
   expect((await check('Read', brief, refused)).verdict).toEqual(allowed)
   // A refused place admits nothing in its stead.
   expect((await check('Read', { file_path: `${elsewhere}/secret.txt` }, refused)).verdict).toEqual(asked)
+})
+
+test('a path that this user may not look at is left to Claude Code, and the rule does not break on it', async () => {
+  for (const [tool, input] of [
+    ['Glob', { pattern: '*', path: `${elsewhere}/uv` }],
+    ['Read', { file_path: `${work}/link/secret.txt` }],
+  ] as const) {
+    // A person without a rule on files, since those are matched before the place is looked at.
+    const state = { rules: { rules: [], directories: [] } }
+    const { verdict } = await check(tool, input, { barred: tool === 'Glob' ? elsewhere : `${work}/link`, state })
+    expect([tool, verdict]).toEqual([tool, asked])
+  }
 })
 
 test("a shell command, another agent's call and a plain chat's are left as Claude Code answers", async () => {
