@@ -17,6 +17,7 @@ import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
+import { tableSection } from './plan-show.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
 import { unlandedSection } from './unlanded-section.ts'
@@ -46,6 +47,7 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   const settings = readSettings($, call)
   return [
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
+    tableSection($),
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     agentsSection($, works, settings),
     // What an ended work left is named too, and so is the branch of an ended session.

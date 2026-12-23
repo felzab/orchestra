@@ -94,14 +94,14 @@ export const statusTexts = {
     (model === null ? '' : ` on ${model}`) +
     (effort === null ? '' : ` at effort ${effort}`) +
     `, at work${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
-  waitsToStart: (name: string | null, trigger: string | null): string =>
-    `- ${name ?? 'An agent without a name'} waits to start${until(trigger)}`,
-  messageWaits: (name: string | null, trigger: string | null): string =>
-    `- A message to ${name ?? 'an agent without a name'} waits${until(trigger)}`,
-  startsAgain: (name: string | null): string =>
-    `- ${name ?? 'An agent without a name'} waits to be started again, since your stop was lifted`,
-  sentAgain: (name: string | null): string =>
-    `- A message to ${name ?? 'an agent without a name'} waits to be sent again, since your stop was lifted`,
+  waitsToStart: (id: string, name: string | null, trigger: string | null): string =>
+    `- ${id}: ${name ?? 'An agent without a name'} waits to start${until(trigger)}`,
+  messageWaits: (id: string, name: string | null, trigger: string | null): string =>
+    `- ${id}: A message to ${name ?? 'an agent without a name'} waits${until(trigger)}`,
+  startsAgain: (id: string, name: string | null): string =>
+    `- ${id}: ${name ?? 'An agent without a name'} waits to be started again, since your stop was lifted`,
+  sentAgain: (id: string, name: string | null): string =>
+    `- ${id}: A message to ${name ?? 'an agent without a name'} waits to be sent again, since your stop was lifted`,
   stoppedAgent: (name: string, job: string | null, successor: string | null): string =>
     `- ${name}${inBrackets(job)} was stopped before it reported` +
     (successor === null ? '' : `; ${successor} takes its work up`),
