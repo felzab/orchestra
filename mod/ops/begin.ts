@@ -23,7 +23,7 @@ import {
   type WorkState,
 } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
-import { findShut, findWorks } from '../io/works.ts'
+import { findBothWorks, findShut } from '../io/works.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
 import { printSections, tellFault } from './sections.ts'
@@ -72,7 +72,8 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     readonly new?: boolean
   }
 
-  const found = await step(workSteps.findWorks, () => findWorks($, call))
+  const { here: found, all } = await step(workSteps.findWorks, () => findBothWorks($, call))
+  const ended = all.items.filter(({ workspace, end }) => workspace === call.place.workspace && end !== null)
   const { items: waiting, unreadable } = found
   // Whether a work waits behind that file is not known, and a second wait would pass the time a call has. Where the data
   // root cannot be listed nothing is known of any work.
@@ -86,7 +87,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
       Promise.all(waiting.map((work) => readState($, call, work))),
       findUnreadable($, call, found),
     ])
-    const view: View = { states, goesOn: false, byHand: null, unreadable: files }
+    const view: View = { states, ended, goesOn: false, byHand: null, unreadable: files }
     return ran([...before, await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)])])
   }
   if (isNew) {
@@ -99,14 +100,14 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
 
   if (name !== undefined) {
     return waiting.some((work) => work.name === name)
-      ? goOn($, call, name, found)
+      ? goOn($, call, name, { found, ended })
       : refuse(whyNotWaiting(call, name, waiting, unreadable))
   }
   // Who works in the folder already is not asked which of its works they mean.
   const standing = await look($, call)
   if (standing.kind === 'holds' && waiting.some((work) => work.name === standing.held.work)) {
     const others = waiting.map((work) => work.name).filter((other) => other !== standing.held.work)
-    return goOn($, call, standing.held.work, found, others)
+    return goOn($, call, standing.held.work, { found, ended }, others)
   }
   const newer = await findNewer($, call, unreadable)
   const [first] = waiting
@@ -115,7 +116,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   // read, so beside either one that can be read is not the only one.
   const standingShut = await findStandingShut($, call, unreadable)
   if (first !== undefined && waiting.length === 1 && newer === null && standingShut === null) {
-    return goOn($, call, first.name, found)
+    return goOn($, call, first.name, { found, ended })
   }
   const swept = await sweepUp($, call)
   const shown = await show([
@@ -146,7 +147,7 @@ async function goOn(
   $: EngineInterface,
   call: Call,
   name: string,
-  found: Gathered<Work>,
+  { found, ended }: { readonly found: Gathered<Work>; readonly ended: readonly Work[] },
   others: readonly string[] = [],
 ): Promise<Outcome> {
   const folder = workFolder(call.place.roots, name)
@@ -184,7 +185,13 @@ async function goOn(
   }
 
   const open = findOpenSession(work.value)
-  const view: View = { states: [state], goesOn: true, byHand, unreadable: [...files, ...byHand.unreadable] }
+  const view: View = {
+    states: [state],
+    ended,
+    goesOn: true,
+    byHand,
+    unreadable: [...files, ...byHand.unreadable],
+  }
   const unlogged = endUnwritten(logged)
   const said = ran([
     open === null
