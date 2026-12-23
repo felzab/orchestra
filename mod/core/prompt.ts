@@ -1,6 +1,9 @@
 // The prompt an agent of orchestra's starts with, which the dispatch puts in place of the coordinator's. It holds each
 // part whole, each in a document that names its file, in this order: the guide pages, the project's goal additions, the
 // job's page and the order; and after them a last line that names the order's file.
+//
+// In the modes `auto` and `plan` the call goes on as it came, and the agent reads what its order names, so a part added
+// here has to be named there too.
 import { dispatchTexts } from '../text/dispatch.ts'
 import type { PagesFor } from './pages.ts'
 import { guidePages } from './pages.ts'

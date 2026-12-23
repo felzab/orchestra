@@ -142,8 +142,9 @@ test('the order stands at its path as the renderer gives it, and the call names 
     description: 'build of S1',
     prompt: `Your order is the file \`${path}\`.`,
     isolation: 'worktree',
+    model: 'opus',
   })
-  // Another model than the definition's is named, and the project's own goals are one of the order's pages.
+  // The person's own model is named, and the project's own goals are one of the order's pages.
   const goals = '/shop/.claude/orchestra/goals.md'
   const files = { [`${data}/my-settings.json`]: JSON.stringify({ agentModel: 'sonnet' }), [goals]: '# Our goals\n' }
   const other = folderOf({ files })

@@ -102,32 +102,6 @@ async function takeSpawned(id: string): Promise<readonly string[] | null> {
 }
 
 /**
- * Whether the session is in a permission mode in which Claude Code can refuse an `Agent` call that a hook changed after
- * its review (docs/platform.md, "A rewritten `Agent` call in auto mode"). A mode that cannot be read counts as another
- * one, so that this never throws.
- */
-async function isReviewed($: EngineInterface): Promise<boolean> {
-  try {
-    const { value } = await $.state.get({ plugin: 'engine', key: 'mode' })
-    return value === 'auto' || value === 'plan'
-  } catch {
-    return false
-  }
-}
-
-/**
- * The call as it was made, but that an agent of orchestra's runs on the model and effort its definition names: for a call
- * that a refusal's pass lets through, and for one that goes on past a fault of the handler. Any other agent's call is
- * given back as it is, and so is each in a mode `isReviewed` names. It never throws.
- */
-export async function onDefinition<E extends ToolCallInput>($: EngineInterface, e: E): Promise<E> {
-  const fields = e as unknown as Readonly<Record<string, unknown>>
-  if (!isOwnType(fields.subagent_type) || (await isReviewed($))) return e
-  const left = Object.entries(fields).filter(([field]) => field !== 'model' && field !== 'effort')
-  return Object.fromEntries(left) as unknown as E
-}
-
-/**
  * Where a call is another than the one `brief` gives, each such field and the value it should have, `undefined` for none.
  * The type and the name are the order's already, and the other fields in `kept` are free.
  */
@@ -145,9 +119,9 @@ function differencesOf(
 /**
  * The answer to an `Agent` call. A call of orchestra's own types, in a conversation that holds a live session, finds its
  * order by its `name`, and goes on by `goOn` with the prompt, model, effort and isolation the order calls for. Where an
- * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. In a mode that
- * `isReviewed` names it goes on as it came, and is refused where it is another than `brief` gives. Each path that lets
- * the call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its
+ * entry of `holds` holds it, or Claude Code's limit on agents at once, it waits in the ledger instead. In the permission
+ * modes `auto` and `plan` it goes on as it came, and is refused where it is another than `brief` gives. Each path that
+ * lets the call through calls `goOn` once, and a refusal never. Where the agent gets a tree, `steps` puts the command of its
  * set-up to the person first, for an agent of any other type too, since every tree made in a live session is set up. Such an
  * agent may get its tree by its own definition, which the call does not show, so each says what its start left to say. In
  * a chat without a work it goes on after a look at the state alone.
@@ -200,7 +174,7 @@ export async function answerAgentCall<E extends ToolCallInput>(
       const who = name ?? type
       return { deny: await holdBack($, scope, dispatchEntry(name, who, held.trigger, false), { ...held, who }) }
     }
-    return goOnUnordered($, await onDefinition($, e), run, { scope, steps, unsaved })
+    return goOnUnordered($, e, run, { scope, steps, unsaved })
   }
   if (name === null) return refuseUnordered(dispatchRefusals.noName)
   const order = await readOrder($, live.folder, name)
@@ -218,7 +192,10 @@ export async function answerAgentCall<E extends ToolCallInput>(
   const path = briefFile(live.folder, name)
   const treeRoot = await treeRootFor($, scope, order.job)
   let onward = e
-  if (await isReviewed($)) {
+  // There Claude Code can refuse a call that a hook changed after its review (docs/platform.md, "A rewritten `Agent` call
+  // in auto mode").
+  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  if (mode === 'auto' || mode === 'plan') {
     const { job, item } = order
     const given = agentCallOf({ name, job, item: item ?? '', path, hasTree: treeRoot !== null, layers })
     const differences = differencesOf(fields, { ...given })

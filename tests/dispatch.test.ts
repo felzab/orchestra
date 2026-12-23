@@ -17,7 +17,7 @@ import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
-import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
+import { answerAgentCall, answerSpawn, noteStep } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { startSteps } from '../mod/ops/registry.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
@@ -126,6 +126,7 @@ const callFor = ({ name, job }: Order) => ({
   description: `${job} of S1`,
   prompt: `Your order is the file \`${briefFile(shop, name)}\`.`,
   isolation: 'worktree' as const,
+  model: 'opus' as const,
 })
 
 /** What stands around the handler: the entries that may hold a dispatch back, and Claude Code beneath. */
@@ -213,7 +214,7 @@ test('in auto and plan mode the call goes on untouched, and one that brief would
     [{ ...callFor(build), model: 'sonnet' }, 'sonnet', null],
     // As where the person changed agentModel after brief gave the call.
     [callFor(build), 'sonnet', '"model" as "sonnet"'],
-    [{ ...callFor(build), model: 'sonnet' }, 'opus', 'no "model"'],
+    [{ ...callFor(build), model: undefined }, 'opus', '"model" as "opus"'],
     [{ ...callFor(build), prompt: 'Build the till.' }, 'opus', `"prompt" as ${JSON.stringify(callFor(build).prompt)}`],
     [{ ...treeless(callFor(build)), cwd: '/elsewhere' }, 'opus', '"isolation" as "worktree" and no "cwd"'],
     [callFor(review), 'opus', 'no "isolation"'],
@@ -233,7 +234,7 @@ test('in auto and plan mode the call goes on untouched, and one that brief would
         expect(deny).not.toContain('override')
       }
     }
-    // One that the person lets through without an order keeps its model too.
+    // One that the person lets through without an order goes on as it came too.
     const passed = await folderOf({ orders: [build] })
     passed.values.set('mode#', mode)
     passed.passOnce()
@@ -354,8 +355,9 @@ test('override and unchecked pass a call without an order and one of another typ
       if (pass === 'override') folder.passOnce()
       else folder.switchOff()
       const { made, result } = await dispatch(folder.$, { ...fields, model: 'fable', effort: 'low' })
-      // On its definition's model and effort, with nothing noted of it.
-      expect([pass, made]).toEqual([pass, [{ tool: 'Agent', tool_use_id: 'u1', ...fields }]])
+      // With nothing noted of it.
+      const same = { tool: 'Agent', tool_use_id: 'u1', ...fields, model: 'fable', effort: 'low' }
+      expect([pass, made]).toEqual([pass, [same]])
       expect(result).toEqual({ result: 'started' })
       expect(logged(folder)).toEqual([pass === 'override' ? 'overridden' : 'unchecked'])
       expect(folder.files.has(recordOf)).toBe(false)
@@ -930,7 +932,7 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
   expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
 })
 
-test("where the handler throws before it goes on, the call goes on once on the definition's model, and the agent still reads its order and files its report", async ($, on) => {
+test("where the handler throws before it goes on, the call goes on once as it was made, and the agent still reads its order and files its report", async ($, on) => {
   // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
   const looks = { count: 0 }
   const look = () => {
@@ -944,10 +946,9 @@ test("where the handler throws before it goes on, the call goes on once on the d
   on('session.redact', (_$, e) => ({ value: e.text }))
   // Claude Code itself would ask about a read in the work's folder.
   on('tool.check', (_$, e) => ({ decision: e.tool === 'Read' ? ('ask' as const) : ('allow' as const) }))
-  await $.tool.call({ tool: 'Agent', ...callFor(build), model: 'fable', effort: 'low' })
-  // As it was made, but that the model and the effort are its definition's.
-  expect(reached).toEqual([expect.objectContaining(callFor(build))])
-  expect([reached[0]?.model, reached[0]?.effort]).toEqual([undefined, undefined])
+  const made = { ...callFor(build), model: 'fable', effort: 'low' } as const
+  await $.tool.call({ tool: 'Agent', ...made })
+  expect(reached).toEqual([expect.objectContaining(made)])
   const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
   const spawnOf = (name: string, toolUseId: string) =>
     $.agent.spawn({
@@ -986,20 +987,6 @@ test("where the handler throws before it goes on, the call goes on once on the d
   expect((await spawnOf('S9-BUILD', 'u3')).agentId).toBe('a8')
   expect(engine.files.has(`${shop}/agents/S9-BUILD.json`)).toBe(false)
   expect(engine.files.has(`${data}/started/a8.json`)).toBe(false)
-})
-
-test("past a fault, an agent of orchestra's goes on without the call's model and effort but in auto and plan mode, and any other as made", async () => {
-  const made = { tool: 'Agent', tool_use_id: 'u1', ...callFor(build) }
-  const own = { ...made, model: 'fable', effort: 'low' } as unknown as ToolCallInput
-  const inMode = (get: () => Promise<unknown>) => ({ state: { get } }) as unknown as EngineInterface
-  const known = (mode: string) => inMode(() => Promise.resolve({ value: mode, version: 1 }))
-  // A mode that cannot be read is taken for another one, and nothing is thrown.
-  const unread = inMode(() => Promise.reject(new Error('did not answer within 10000ms')))
-  for (const $ of [known('default'), unread]) expect(await onDefinition($, own)).toEqual(made)
-  for (const mode of ['auto', 'plan']) expect(await onDefinition(known(mode), own)).toBe(own)
-  const other = { tool: 'Agent', tool_use_id: 'u2', subagent_type: 'general-purpose', prompt: 'Look.', model: 'haiku' }
-  const given = other as unknown as ToolCallInput
-  expect(await onDefinition(unread, given)).toBe(given)
 })
 
 // A fault at each request of an agent's loop
