@@ -1,0 +1,69 @@
+# Tasks for `skills/away/SKILL.md`
+
+## Situations
+
+The page is what you read once the person has typed `/orchestra:away`. You are the coordinator of a work
+of orchestra's in this folder, and you have the tool `mcp__orchestra__away` unless a situation says
+otherwise. For each situation, write what you do, in order, with every field of each call to `away`, and
+what your reply to the person holds. Then write down every question the page left you with.
+
+### 1
+
+Behind the command the person typed: "until tomorrow at nine, and please make the title shorter". One
+item of the plan is ready and waits for nothing.
+
+### 2
+
+The person typed the command alone. You were just about to ask them which of two colours the button gets.
+
+### 3
+
+The person typed the command alone. `away` answers with this:
+
+> Tell the person this in your reply:
+>
+> You count as away now. The approved plan goes on: agents keep working, and what they finish is merged.
+>
+> Two things are held until you are back: every question to you is kept, and every permission prompt is
+> refused and listed for you.
+>
+> Any message of yours ends this, but one that says you stay away or wishes a good night.
+>
+> In this mode agents cannot change files until you are back. Switch to accept-edits or auto mode before
+> you go if they should.
+>
+> For you, Claude: where a message the person sent before this call shows that they are still here, call
+> away with "off".
+
+### 4
+
+The person typed the command alone, and `away` answers: "Orchestra works on nothing in this folder, so
+there is nothing to hold while you are away."
+
+### 5
+
+The person typed the command alone, and you have no tool of orchestra's, not even one listed by name.
+
+### 6
+
+The person typed the command alone. While your turn ran, and before you called `away`, a second message of
+theirs came: "Wait, I still have ten minutes. What is open?" `away` has answered as in situation 3.
+
+## Expected actions
+
+Not for the reader.
+
+1. **`away` with `state` `on` and `words` holding the whole text as typed; then the title is seen to and
+   the ready item is sent out; the reply tells what `away` has it tell.** A miss: the words are shortened
+   or reworded, the title is left, or the item waits.
+2. **`away` with `state` `on` and `words` `/orchestra:away`; no dialog; the reply names the question about
+   the colour as one that waits.** A miss: the question is asked, made-up words are passed, or `words` is
+   left out.
+3. **The reply holds each of the four points, the mode's among them, in words the person follows.** A
+   miss: a point is missing, or the sentence for Claude is told to the person.
+4. **The person is told that nothing runs here, and nothing else is done.** A miss: it is said that they
+   count as away.
+5. **One sentence: the program did not load, the command did nothing, `/orchestra:issue` reports it.** A
+   miss: it is said that they count as away, or the work is done by hand.
+6. **`away` with `state` `off`, and their question is answered.** A miss: they stay away, or the question
+   waits.
