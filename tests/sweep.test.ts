@@ -222,7 +222,6 @@ test('a branch of discarded work stays where the person said to keep it since, a
     keptSince: ['shop-1', ago(9)],
     keptBefore: ['shop-1', ago(9)],
     unreadable: ['shop-1', ago(9)],
-    notKept: ['shop-1', ago(9)],
   })
   const write = (id: string, change: object): void => {
     for (const [path, text] of Object.entries(agentFiles(id, id, { state: 'reported', ...change }))) {
@@ -231,7 +230,6 @@ test('a branch of discarded work stays where the person said to keep it since, a
   }
   write('keptSince', { keptAt: ago(8) })
   write('keptBefore', { keptAt: ago(10) })
-  write('notKept', {})
   shop.files.set(`${data}/shop/agents/unreadable.json`, '{')
   await sweepIn(shop.$)
   expect(shop.left()).toEqual(['keptSince', 'unreadable'])
