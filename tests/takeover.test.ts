@@ -282,6 +282,18 @@ test("an agent's next change of a file finds the folder taken too: it is refused
   expect([await change(), old.shown.length]).toEqual([refused, 1])
 })
 
+test("an agent's report finds the folder taken too: it is refused with what to do, and the agents stop", async () => {
+  const old = await holding({ files: agentFiles(), listed: bothRun() })
+  old.takeOver('Booking 2')
+  const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  const input = { status: 'done', summary: 'It counts.', ...lists, notTested: [], riskiestLine: 'a.ts :: count' }
+  const call = { operation: 'report', input, caller: 'agent', agentId: 'a1', origin: null } as const
+  const { text, exitCode } = await answerCall(old.$, makeRegistry(old.$), call, run)
+  expect([text, exitCode]).toEqual([expect.stringContaining(takeoverStrings.noEdit), 1])
+  expect([old.stops, old.shown.length]).toEqual([['a1', 'a2'], 1])
+  expect([...old.files.keys()].filter((path) => path.includes('/reports/'))).toEqual([])
+})
+
 test('the person and the model read once which agents of which work orchestra stopped, and that their work is kept', async () => {
   const old = await holding({ files: agentFiles(), listed: bothRun() })
   old.takeOver('Till', 'till')

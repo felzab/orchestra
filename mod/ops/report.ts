@@ -11,14 +11,16 @@ import { asHelper } from '../core/records.ts'
 import { checkReport, renderReport, reportInput } from '../core/report.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
+import { stepBack } from '../events/holder.ts'
 import { scopeFor } from '../events/session.ts'
-import { findStarted, recordFile } from '../io/agents.ts'
+import { findStarted, lookFor, recordFile } from '../io/agents.ts'
 import { readJson, readText, writeJson, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { planTexts } from '../text/plan.ts'
 import { reportSteps, reportTexts } from '../text/report.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { takeoverStrings } from '../text/takeover.ts'
 
 export function report($: EngineInterface): Operation {
   return {
@@ -71,6 +73,12 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   if (started.kind === 'unreadable') return endUnreadable(started.file)
   if (started.kind === 'missing') return refuse(reportTexts.notOurs)
   const { work, name, type, conversation } = started.value
+  const standing = await step(reportSteps.findAgent, () => lookFor($, call, conversation))
+  if (standing.kind === 'replaced' && standing.by !== null) {
+    // The conversation that sent it out may have no turn of its own any more, so its agents look for it.
+    await step(reportSteps.findAgent, () => stepBack($, call))
+    return refuse(takeoverStrings.noEdit)
+  }
   // Each write asks what bars it for the conversation that sent the agent out, as every writer for an agent does, so that
   // a report after a clear lands in no work another conversation has taken since.
   const own = scopeFor($, call, conversation)
