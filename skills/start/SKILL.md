@@ -79,7 +79,8 @@ Leave out what does not apply. `begin` has asked by itself whether to go on besi
 here.
 
 1. What to make, where no request was typed.
-2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`.
+2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`. A no
+   to either ends it.
 3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
    questions. Call it only once the questions above are answered, since the set-up no longer counts as due
    after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
