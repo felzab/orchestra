@@ -789,10 +789,13 @@ test('a result in no commit is read from copies, by who fits its files, and the 
     ['code', 'thorough', 'src/tea.ts', ['review-intent', 'review-code', 'review-words', 'review-proof']],
   ] as const) {
     const draft = 'Entwürfe/plan.md'
-    const shop = project({ kind: 'research', way, items: [{ paths: [] }], files: { [`/shop/${file}`]: 'Tea.\n', [`/shop/${draft}`]: 'Tee.\n' } })
+    const shop = project({ kind: 'research', way, items: [{ paths: [] }] })
+    // What the work wrote is in no commit, and beside it stands what its report only rests on.
+    for (const path of [`/shop/${file}`, `/shop/${draft}`, '/shop/server/.env', '/home/ada/contract.pdf']) shop.files.set(path, 'Tea.\n')
+    shop.commit('/shop', { 'src/old.ts': 'old\n' })
     const early = await shop.review({ stage: 'whole' })
     expect([name, early.exitCode, early.text.includes(texts.nothingJudged)]).toEqual([name, 1, true])
-    shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: `See ${file}, \`Entwürfe/plan.md:3\`, \`https://example.com/tea.html\` and \`docs/gone.md\`.` })
+    shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: `See ${file}, \`Entwürfe/plan.md:3\`, \`https://example.com/tea.html\` and \`docs/gone.md\`. It rests on \`src/old.ts\`, \`server/.env\` and \`/home/ada/contract.pdf\`.` })
     const page = `${folder}/reports/S1-RESEARCH.1.md`
     shop.files.set(page, 'The report.\n')
     shop.note('judged', { agent: 'S1-RESEARCH', round: 1, verdict: 'accepted', reason: null })
@@ -800,7 +803,7 @@ test('a result in no commit is read from copies, by who fits its files, and the 
     expect([name, shop.orders().map(([, { job }]) => job)]).toEqual([name, jobs])
     const [last, order] = shop.orders().at(-1) ?? ['', null]
     expect([name, order?.checklists.includes('sources'), order?.commit, [...(order?.reads ?? [])].sort()]).toEqual([name, true, null, [page, draft, file].sort()])
-    for (const part of [readerTexts.copies(tree), 'no file bears the name: docs/gone.md']) expect(shop.textOf(last)).toContain(part)
+    for (const part of [readerTexts.copies(tree), 'no file bears the name: docs/gone.md', 'may be private: src/old.ts, server/.env, /home/ada/contract.pdf.']) expect(shop.textOf(last)).toContain(part)
     // Where the result was put right before anybody has gone out, the copy holds it as it is now.
     shop.files.set(`/shop/${file}`, 'Better tea.\n')
     await shop.review({ stage: 'whole' })

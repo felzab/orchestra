@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { findJob } from '../core/jobs.ts'
 import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
+import { liesIn } from '../core/places.ts'
 import { agentsFolder, logFolder, planFile, reportFile, reportPage, workFile } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
 import {
@@ -24,8 +25,10 @@ import {
 import type { Call, Outcome } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
+import { ruleFor } from '../io/deny-rules.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
+import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
@@ -64,6 +67,8 @@ export interface Target
   /** The files that hold a result in no commit, and those a report names as such and that are not there. */
   readonly results: readonly string[]
   readonly lost: readonly string[]
+  /** Those it names that are none of the result, or nobody's to copy. */
+  readonly left: readonly string[]
   /** For work that stands on no merged state: who wrote it and what its checks ended with, `null` where nothing says it. */
   readonly checks?: { readonly of: string; readonly ran: Checks | null }
   /** The ids of the items that are not built yet. */
@@ -92,7 +97,7 @@ export const askedIn = ({ input }: Call): Asked => input as unknown as Asked
 /** What every target but one of an item alone has in common. */
 const nothing = {
   ...{ item: null, items: [], changed: [], outside: [], changedLines: 0, writersTree: null, only: [] },
-  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], ahead: [], later: [], replaces: [] },
+  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], left: [], ahead: [], later: [], replaces: [] },
 } satisfies Partial<Target>
 
 export async function readStand($: EngineInterface, call: Call, live: Live): Promise<Stand | Outcome> {
@@ -301,6 +306,27 @@ function isOfSession({ plan, live }: Stand, { requirements }: PlannedItem): bool
 const named =
   /`([^`\n]+?\.[\p{L}\p{M}\p{N}_]+)(?::\d+(?:-\d+)?)?`|(?<![\p{L}\p{M}\p{N}_`/\\.:-])((?:[A-Za-z]:)?[\p{L}\p{M}\p{N}_.~/\\-]*[/\\][\p{L}\p{M}\p{N}_./\\-]*\.[\p{L}\p{M}\p{N}_]+)/gu
 
+/** Whether a report only rests on this file of the project: Git holds it as it is, so nothing of the result is in it. */
+async function cited($: EngineInterface, workspace: string): Promise<(path: string) => Promise<boolean>> {
+  if ((await historyOf($, workspace)).git !== 'yes') return () => Promise.resolve(false)
+  return async (path) => {
+    if (!liesIn(path, workspace)) return false
+    const own = ['--', path.slice(workspace.length + 1)]
+    const tracked = await ask($, workspace, ['--literal-pathspecs', 'ls-files', '-z', ...own], 'throws')
+    const changes = ['--literal-pathspecs', 'status', '--porcelain', '-z', '-uall', '--no-renames', ...own]
+    return tracked !== '' && (await ask($, workspace, changes, 'throws')) === ''
+  }
+}
+
+/**
+ * Whether a file may hold what is nobody's to copy: one outside the project and the work, one for keys and passwords by its
+ * name, or one that the person's rules keep from being read. A question that fails counts as a yes.
+ */
+async function isPrivate($: EngineInterface, path: string, folders: readonly string[]): Promise<boolean> {
+  if (!folders.some((folder) => liesIn(path, folder)) || /\/\.env[^/]*$/i.test(path)) return true
+  return (await ruleFor($, 'read', path).catch(() => 'deny')) !== null
+}
+
 /**
  * The result of a work that is in no commit: for each item the last accepted report of who worked on it, whose own page is a
  * part of it, and each file that report or the item names.
@@ -340,18 +366,23 @@ async function ofResults(
   if (items.length === 0) return texts.nothingJudged
   const found: string[] = []
   const lost: string[] = []
+  const left: string[] = []
+  const planned = new Set(items.flatMap(({ paths }) => paths))
+  const isUnchanged = await cited($, workspace)
   for (const word of words) {
     const path = await spellOrNull($, /^(?:\/|[A-Za-z]:)/.test(word) ? word : `${workspace}/${word}`)
     const stat = path === null ? null : await reach($, path, $.fs.stat(path))
-    if (path !== null && stat?.kind === 'found' && stat.value.kind === 'file') found.push(path)
-    else lost.push(word)
+    if (path === null || stat?.kind !== 'found' || stat.value.kind !== 'file') lost.push(word)
+    else if (!planned.has(word) && (await isUnchanged(path))) left.push(word)
+    else if (await isPrivate($, path, [workspace, live.folder])) left.push(word)
+    else found.push(path)
   }
   const results = [...new Set([...pages, ...found])]
   // By its files a result has a reader of code or none, each by its path from the project's folder where it lies there.
   const changed = results.map((path) => (path.startsWith(`${workspace}/`) ? path.slice(workspace.length + 1) : path))
   return {
     ...{ ...nothing, on: { paths: [] }, items, commit: null, base: null, tree: 'copy', isInCommit: false, isOnePart },
-    ...{ results, lost, changed },
+    ...{ results, lost, left, changed },
   }
 }
 

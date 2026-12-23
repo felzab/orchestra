@@ -100,9 +100,12 @@ export const readerTexts = {
       'An earlier reader did not read the following, and it alone is yours. Beside each stands what is left of it.',
       ...all.map(({ what, left }) => `${what}: ${left}`),
     ].join('\n'),
-  results: (found: readonly string[], lost: readonly string[]): string =>
+  results: ({ results, lost, left }: Readonly<Record<'results' | 'lost' | 'left', readonly string[]>>): string =>
     [
-      `The result was taken from what the accepted reports and the plan name. Copied for you: ${listed(found)}.`,
+      `The result was taken from what the accepted reports and the plan name. Copied for you: ${listed(results)}.`,
+      ...(left.length === 0
+        ? []
+        : [`Named there and not copied, since nobody changed them here or they may be private: ${listed(left)}.`]),
       ...(lost.length === 0 ? [] : [`Named there, but no file bears the name: ${listed(lost)}.`]),
     ].join('\n'),
 }
