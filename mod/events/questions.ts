@@ -1,8 +1,9 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { workFile, workFolder } from '../core/paths.ts'
-import { matchQuestion } from '../core/questions.ts'
-import { asWork } from '../core/records.ts'
+import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { isFinding, matchQuestion } from '../core/questions.ts'
+import { asRuling, asWork } from '../core/records.ts'
+import { unmarkedFor } from '../core/standing-answers.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { countsAsTyped, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
@@ -14,8 +15,8 @@ import {
   readForPerson,
   readQuestions,
 } from '../io/questions.ts'
-import { recordRulings } from '../io/rulings.ts'
-import { readJson } from '../io/store.ts'
+import { type NewRuling, recordRulings } from '../io/rulings.ts'
+import { readJson, readLines } from '../io/store.ts'
 import { maskWords } from '../io/words.ts'
 import { type Run, withContext } from '../ops/do.ts'
 import { dialogSteps, dialogTexts } from '../text/dialog.ts'
@@ -147,8 +148,8 @@ async function recordDialog(
   const told: string[] = []
   let numbers: readonly number[] = []
   if (answered.length > 0) {
-    const recorded = await askPart($, ask, dialogSteps.record, () =>
-      recordRulings($, scope, answered.map(asDialogRuling)),
+    const recorded = await askPart($, ask, dialogSteps.record, async () =>
+      recordRulings($, scope, await toRulings($, scope, answered)),
     )
     if (recorded?.kind !== 'recorded') told.push(dialogTexts.unrecorded)
     else {
@@ -160,6 +161,24 @@ async function recordDialog(
   const rulings = numbers.map((ruling, place) => ({ question: answered[place]?.question ?? '', ruling }))
   const said = await askPart($, ask, dialogSteps.questions, () => updateQuestions($, scope, rulings, open, wasDrawn))
   return [...told, ...(said ?? [dialogTexts.questions(numbers)])]
+}
+
+/** The answers as rulings, each in the place of the recommendation of a page that it answers anew. */
+async function toRulings(
+  $: EngineInterface,
+  scope: Scope,
+  answered: readonly DialogAnswer[],
+): Promise<readonly NewRuling[]> {
+  const rulings = answered.map(asDialogRuling)
+  const standing = await look($, scope)
+  if (standing.kind !== 'holds') return rulings
+  const { items } = await readLines($, rulingsFile(workFolder(scope.place.roots, standing.held.work)), asRuling)
+  return Promise.all(
+    rulings.map(async (one) => ({
+      ...one,
+      replaces: unmarkedFor((await maskWords($, scope, one.question ?? '')).text, items),
+    })),
+  )
 }
 
 /**
@@ -191,12 +210,16 @@ async function updateQuestions(
   // The entry may stand in a file that did not open. One damaged line would raise the sentence at every dialog.
   if (answered.length > 0 && unreadable.some(({ line }) => line === null)) told.push(missed)
   const closes: { id: string; ruling: number }[] = []
+  const findings: string[] = []
   for (const { question, ruling } of answered) {
     // An entry holds its question without the secrets.
     const entry = matchQuestion(items, (await maskWords($, scope, question)).text)
-    if (entry !== null) closes.push({ id: entry.id, ruling })
+    if (entry === null) continue
+    closes.push({ id: entry.id, ruling })
+    if (isFinding(entry)) findings.push(dialogTexts.finding(entry.id, ruling))
   }
   if (closes.length > 0 && (await closeByRuling($, scope, closes))?.kind !== 'written') told.push(missed)
+  told.push(...findings)
   for (const question of open) {
     const left = wasDrawn ? await leaveUnanswered($, scope, question) : await holdForPerson($, scope, question)
     if (left?.kind !== 'opened') told.push(missed)

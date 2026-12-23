@@ -3,11 +3,21 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
-import { briefFile, ledgerFolder, logFolder, reportFile, reportPage, workFile, workFolder } from '../core/paths.ts'
+import {
+  briefFile,
+  ledgerFolder,
+  logFolder,
+  planFile,
+  reportFile,
+  reportPage,
+  workFile,
+  workFolder,
+} from '../core/paths.ts'
 import {
   asHelper,
   asLedgerLine,
   asLogLine,
+  asPlan,
   asReport,
   asWork,
   type GivenReport,
@@ -16,12 +26,14 @@ import {
   type LedgerLine,
   type LedgerOpen,
   openEntries,
+  type PlannedRequirement,
   type Report,
 } from '../core/records.ts'
+import { isElsewhere } from '../core/ready.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
-import { enter, type NewEntry } from '../io/ledger.ts'
+import { enter, type NewEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
@@ -30,6 +42,7 @@ import { maskWords } from '../io/words.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
 import { reportTexts } from '../text/report.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
 import { tellFault } from './sections.ts'
 
@@ -73,6 +86,9 @@ interface Judged {
   readonly work: string
   /** The work's folder. */
   readonly folder: string
+  readonly isReview: boolean
+  /** The names of the work's sessions that have begun. */
+  readonly begun: readonly string[]
   readonly helper: Helper
   readonly round: number
   readonly report: Report
@@ -89,7 +105,7 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   const record = await readJson($, workFile(folder), asWork)
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   const session = record.kind === 'found' ? findOpenSession(record.value) : null
-  if (session === null) return failed(texts.noSession)
+  if (record.kind === 'missing' || session === null) return failed(texts.noSession)
 
   if (!isName(agent)) return failed(texts.noAgent)
   const read = await readJson($, recordFile(folder, agent), asHelper)
@@ -112,7 +128,9 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   }
   const [report, ...earlier] = filed
   if (report === undefined) return failed(texts.noReport(name, rounds))
-  return { kind: 'found', work, folder, helper: read.value, round: report.round, report, earlier }
+  const isReview = record.value.kind === 'review'
+  const begun = record.value.sessions.map((one) => one.name)
+  return { kind: 'found', work, folder, isReview, begun, helper: read.value, round: report.round, report, earlier }
 }
 
 async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
@@ -123,19 +141,25 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const found = await step(judgeSteps.readReport, () => findReport($, call, agent))
   if (found.kind !== 'found') return found
-  const { work, folder, helper, round, report, earlier } = found
+  const { work, folder, isReview, begun, helper, round, report, earlier } = found
   const { name } = helper
-  const given = 'unstructured' in report ? null : report
 
   const ledger = await step(judgeSteps.readLedger, () => readLines($, ledgerFolder(folder), asLedgerLine))
   // The line may be the one that says what stands already.
   const [shut] = ledger.unreadable
   if (shut !== undefined) return endUnreadable(shut)
   const page = reportPage(folder, name, round)
-  const own = given === null ? [] : entriesOf(given, helper)
-  const placed = findPlaces([...own, ...lateEntries(earlier, helper, own)], ledger.items, name)
+  const plan = await step(judgeSteps.readReport, () => readJson($, planFile(folder), asPlan))
+  const planned = plan.kind === 'found' ? (plan.value.requirements ?? []) : []
+  // The agent answers each id of its order, also one that was left out of the plan since.
+  const gone = planned.filter((one) => isElsewhere(one, begun)).map(({ id }) => id)
+  const isOwed = ({ id, verdict }: GivenReport['requirements'][number]): boolean =>
+    verdict === 'met' || !gone.includes(id)
+  const given = 'unstructured' in report ? null : { ...report, requirements: report.requirements.filter(isOwed) }
+  const own = given === null ? [] : entriesOf(given, helper, planned)
+  const placed = findPlaces([...own, ...lateEntries(earlier, helper, own)], ledger.items, helper)
   const open = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
-  const change = placed.flatMap(({ regraded }) => (regraded === null ? [] : [regraded]))
+  const change = placed.flatMap(({ changed }) => (changed === null ? [] : [changed]))
   // A claim that is sent back closes nothing.
   const close = given === null || verdict === 'sent-back' ? [] : closesOf(given, ledger.items, page)
   const entered = (await step(judgeSteps.enter, () => enter($, call, { open, change, close }, work))) ?? stopped
@@ -167,7 +191,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
     ...(isReady ? [texts.landing(name, helper.item ?? null)] : []),
   ]
-  if (given !== null) return ran([tell(given, named, { head, tail, page, ledger: ledgerFolder(folder) })])
+  if (given !== null) return ran([tell(given, named, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
 
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const order = await step(judgeSteps.readReport, () => readText($, briefFile(folder, name)))
@@ -199,14 +223,21 @@ type Reported = NewEntry & { readonly from: string }
 const unmetIn = ({ requirements }: GivenReport): GivenReport['requirements'] =>
   requirements.filter(({ verdict }) => verdict !== 'met')
 
-/** The entries the report leaves, in this order: each requirement not met, each finding, each thing met beside the task. */
-function entriesOf(report: GivenReport, { name, job }: Helper): readonly Reported[] {
+/**
+ * The entries the report leaves, in this order: each requirement not met, each finding, each thing met beside the task.
+ * `planned` gives a requirement its words, which are missing where the plan cannot be read.
+ */
+function entriesOf(
+  report: GivenReport,
+  { name, job }: Helper,
+  planned: readonly PlannedRequirement[],
+): readonly Reported[] {
   const at = `${name} ${String(report.round)}`
   const common = { kind: 'finding', holder: 'coordinator', ...(typeof job === 'string' ? { stage: job } : {}) }
   return [
     ...unmetIn(report).map(({ id, verdict, evidence }) => ({
       ...common,
-      text: texts.unmetEntry(id),
+      text: texts.unmetEntry(id, planned.find((one) => one.id === id)?.statement ?? null),
       class: 'important' as const,
       proof: texts.unmetProof(verdict, evidence),
       requirement: id,
@@ -237,7 +268,7 @@ function lateEntries(
   const late: Reported[] = []
   for (const report of earlier) {
     if ('unstructured' in report) continue
-    for (const entry of entriesOf({ ...report, requirements: [] }, helper)) {
+    for (const entry of entriesOf({ ...report, requirements: [] }, helper, [])) {
       if (![...known, ...late].some(({ text }) => text === entry.text)) late.push(entry)
     }
   }
@@ -250,40 +281,60 @@ interface Placed {
   readonly entry: Reported | null
   /** Whether it was closed and stays so. */
   readonly isSettled: boolean
-  /** The class a later round gives an entry that stands open under another. */
-  readonly regraded: { readonly id: string; readonly fields: Pick<NewEntry, 'class'> } | null
+  /** What a later round changes of an entry that stands open. */
+  readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly item?: null } } | null
 }
 
 const isOf = (from: string | undefined, name: string): boolean => from?.startsWith(`${name} `) ?? false
 
 /**
  * Finds each entry of the report among all that were ever opened for this agent, closed ones too: by its place where this
- * report was judged before, and otherwise by its text, which an earlier round gave alike. What was closed as `fixed` and
- * is named by a later round opens anew, with a text that names the old one.
+ * report was judged before, and otherwise by its requirement, whose words may have been amended since, or by its text, which
+ * an earlier round gave alike. What a later round names again though it was closed opens anew where `opensAnew` says so,
+ * with a text that names the old one. One that stands open loses the agent's item: what was done there did not mend it, and
+ * the item's next landing would close it as fixed.
  */
-function findPlaces(reported: readonly Reported[], lines: readonly LedgerLine[], name: string): readonly Placed[] {
+function findPlaces(
+  reported: readonly Reported[],
+  lines: readonly LedgerLine[],
+  { name, item: ownItem }: Helper,
+): readonly Placed[] {
   const own = lines.filter((line): line is LedgerOpen => line.event === 'open' && isOf(line.from, name))
   const closed = new Map(lines.flatMap((line) => (line.event === 'close' ? [[line.id, line.how]] : [])))
   const standing = openEntries(lines)
   return reported.map((entry) => {
-    const isAlike = ({ text }: LedgerOpen): boolean =>
-      text === entry.text || own.some(({ id }) => text === `${texts.openAgain(id)}${entry.text}`)
+    const isAlike = ({ text, requirement }: LedgerOpen): boolean =>
+      entry.requirement === undefined
+        ? text === entry.text || own.some(({ id }) => text === `${texts.openAgain(id)}${entry.text}`)
+        : requirement === entry.requirement
     const mine = own.findLast(({ from }) => from === entry.from)
     // An entry that `undo` opened again has another text and the same place.
     const places = own.filter(isAlike).map(({ from }) => from)
     const last = mine ?? own.findLast(({ from }) => places.includes(from))
-    if (last === undefined) return { id: null, entry, isSettled: false, regraded: null }
+    if (last === undefined) return { id: null, entry, isSettled: false, changed: null }
     const how = closed.get(last.id)
-    if (mine === undefined && how === 'fixed') {
+    if (mine === undefined && how !== undefined && opensAnew(how, entry)) {
       const text = `${texts.openAgain(last.id)}${entry.text}`
-      return { id: null, entry: { ...entry, text }, isSettled: false, regraded: null }
+      return { id: null, entry: { ...entry, text }, isSettled: false, changed: null }
     }
     const kept = mine === undefined ? standing.find(({ id }) => id === last.id) : undefined
     const isRegraded = kept !== undefined && entry.class !== undefined && kept.class !== entry.class
-    const regraded = isRegraded ? { id: last.id, fields: { class: entry.class } } : null
-    return { id: last.id, entry: null, isSettled: how !== undefined, regraded }
+    const isGiven = kept?.item !== undefined && kept.item === ownItem
+    const fields = { ...(isRegraded ? { class: entry.class } : {}), ...(isGiven ? { item: null } : {}) }
+    const changed = isRegraded || isGiven ? { id: last.id, fields } : null
+    return { id: last.id, entry: null, isSettled: how !== undefined, changed }
   })
 }
+
+/**
+ * Whether what ended in this way is open again once a later round names it: what was mended; an id not met whose words were
+ * changed or that was left out, and that is wanted now; and an important finding the person decided on, since they may have
+ * asked for another round. What was no defect stays closed.
+ */
+const opensAnew = (how: string, { class: weight, requirement }: Reported): boolean =>
+  how === 'fixed' ||
+  (how === 'moot' && requirement !== undefined) ||
+  ((how === 'answered' || how === 'ruled') && weight === 'important')
 
 /** The close of each entry that an earlier round left for an id this report calls met. `page` is its evidence. */
 function closesOf({ name, requirements }: GivenReport, lines: readonly LedgerLine[], page: string) {
@@ -291,6 +342,27 @@ function closesOf({ name, requirements }: GivenReport, lines: readonly LedgerLin
   return openEntries(lines)
     .filter(({ from, requirement }) => isOf(from, name) && requirement !== undefined && met.includes(requirement))
     .map(({ id }) => ({ id, how: 'fixed', evidence: page }))
+}
+
+/** Closes the findings of agents that these requirements are not met. The sentence names those that were open. */
+export async function closeUnmet(
+  $: EngineInterface,
+  call: Call,
+  settled: readonly { readonly requirement: string; readonly how: 'fixed' | 'moot'; readonly evidence: string }[],
+): Promise<{ readonly said: string | null; readonly unwritten: ReturnType<typeof endUnwritten> }> {
+  if (settled.length === 0) return { said: null, unwritten: null }
+  return step(judgeSteps.close, async () => {
+    const { items } = await readOpen($, call)
+    const close = items.flatMap(({ id, kind, requirement }) => {
+      const by = kind === 'finding' ? settled.find((one) => one.requirement === requirement) : undefined
+      return by === undefined ? [] : [{ id, how: by.how, evidence: by.evidence }]
+    })
+    if (close.length === 0) return { said: null, unwritten: null }
+    const entered = (await enter($, call, { close })) ?? stopped
+    return entered.kind === 'entered'
+      ? { said: settleTexts.closed(close), unwritten: null }
+      : { said: null, unwritten: endUnwritten(entered) }
+  })
 }
 
 // The answer
@@ -301,6 +373,7 @@ interface Around {
   readonly tail: readonly string[]
   readonly page: string
   readonly ledger: string
+  readonly isReview: boolean
 }
 
 /**
@@ -311,7 +384,7 @@ interface Around {
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, page, ledger }: Around,
+  { head, tail, page, ledger, isReview }: Around,
 ): string {
   const unmet = unmetIn(report).map(({ id, verdict }, index) => ({ id, verdict, entry: named[index]?.id ?? '' }))
   const behind = named.slice(unmet.length)
@@ -338,8 +411,12 @@ function tell(
       ...(unmet.length === 0 ? [] : [texts.unmet(unmet)]),
       ...list(texts.wrong, claims),
       ...(count(claims) === 0 ? [] : [texts.moreWrong(count(claims), page)]),
-      ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
-      ...list(texts.fixOrTurnDown, ofClass('optional')),
+      ...(isReview
+        ? list(texts.result, [...ofClass('important'), ...ofClass('minor'), ...ofClass('optional')])
+        : [
+            ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
+            ...list(texts.fixOrTurnDown, ofClass('optional')),
+          ]),
       ...(count(due) === 0 ? [] : [texts.leftOut(left, ledger)]),
       ...(settled.length === 0 ? [] : [texts.settled(settled)]),
       ...(besides.length === 0 ? [] : [texts.besides(besides)]),

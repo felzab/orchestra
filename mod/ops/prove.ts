@@ -29,6 +29,7 @@ import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/
 import { maskValue } from '../io/words.ts'
 import { proveByHand, proveFields, proveSteps, proveTexts } from '../text/prove.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { closeUnmet } from './judge.ts'
 import { readTable } from './plan-show.ts'
 import { line } from './plan.ts'
 
@@ -156,15 +157,24 @@ async function runProve($: EngineInterface, call: Call): Promise<Outcome> {
   if (unwritten !== null) return unwritten
   const now = await readStates($, folder, work.value, after)
   const proven = [...new Set(taken.map(({ id }) => id))].filter((id) => now.get(id) === 'proven')
-  return ran([
+  // Behind the plan, so that a call that is cut off between them is made good by the same call.
+  const shown = proven.flatMap((id) => {
+    const evidence = taken.findLast((one) => one.id === id)?.evidence
+    return evidence === undefined ? [] : [{ requirement: id, how: 'fixed' as const, evidence: `${evidence.what}: ${evidence.result}` }]
+  })
+  const { said, unwritten: left } = await closeUnmet($, call, shown)
+  const { text } = ran([
     proven.length === 0 ? null : proveTexts.proven(proven),
+    said,
     ...taken.flatMap(({ id, evidence }) => {
       const asked = after.requirements?.find((one) => one.id === id)?.kind
       return proven.includes(id) || asked === undefined ? [] : [proveTexts.beside(id, evidence.kind, asked)]
     }),
     masked.fields.length === 0 ? null : `${secretStrings.notKept} ${proveTexts.maskedIn(masked.fields)}`,
     masked.fault,
+    left?.text ?? null,
   ])
+  return { ...(left ?? { kind: 'ran' }), text }
 }
 
 /** The requirement with what this call showed of it. The same evidence stands once, whenever it was given. */

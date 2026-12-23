@@ -200,7 +200,7 @@ async function planParts(
       // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
       ...silentAmong(records, helpers).map(({ item }) => item),
       ...orders.filter(({ name }) => isHeld(name)).map(({ item }) => item),
-      ...idleItems(plan, { work, helpers: records, log, orders }),
+      ...idleItems(plan, { work, helpers: records, log }),
       ...unjudged.map(({ item }) => item),
     ])
     const ready = readyItems(plan, agents, claimed).find(({ id }) => !given.has(id))

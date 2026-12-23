@@ -132,7 +132,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     from: `${name} 1 ${from}`,
   })
   expect(made.lines()).toMatchObject([
-    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('REQ-2'), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
+    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('REQ-2', null), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
     entry('L-2', 'Rounds twice', 'important', 'F1'),
     entry('L-3', 'Slow', 'minor', 'F2'),
     entry('L-4', 'A longer name', 'optional', 'F3'),
@@ -217,6 +217,70 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   expect(crowded).toContain(judgeTexts.leftOut({ important: 3, minor: 32, optional: 5 }, ledger))
 })
 
+test('an id not met stands in the words of the plan, in one entry also once they were amended, and a review orders no repair', async () => {
+  const made = makeShop()
+  const { files, judge, lines, report } = made
+  const plan = (statement: string): void => {
+    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test' }
+    files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [requirement] }))
+  }
+  plan('A guest keeps the cart.')
+  files.set(`${shop}/work.json`, (files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, '"kind":"review"'))
+  report({ requirements: [inPart], findings: [finding('Slow', 'optional'), finding('Rounds twice', 'important')] })
+  const { text } = await judge()
+  expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('REQ-2', 'A guest keeps the cart.') })
+  expect(text).toContain(`${judgeTexts.result}\n- L-3, important: Rounds twice (src/cart.ts :: total)\n- L-2, optional: Slow`)
+  expect([text.includes(judgeTexts.fix), text.includes(judgeTexts.fixOrTurnDown)]).toEqual([false, false])
+  plan('A guest keeps the cart for a day.')
+  report({ requirements: [inPart] }, 2)
+  await judge()
+  expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
+})
+
+test('what a later round names again has to be given to its item anew, but not what another item has', async () => {
+  const { judge, lines, report, write } = makeShop()
+  const findings = [finding('Rounds twice', 'important'), finding('Slow'), finding('Too loud')]
+  report({ requirements: [inPart], findings })
+  await judge()
+  const given = [['L-1', 'S1'], ['L-2', 'S1'], ['L-3', 'S3'], ['L-4', 'S1']]
+  write(...given.map(([id, item]) => ({ id, at: recorded.createdAt, event: 'change', item })))
+  const items = () => openEntries(lines()).map(({ id, item }) => [id, item])
+  // The same round, judged once more, says nothing new.
+  await judge()
+  expect(items()).toEqual(given)
+  report({ requirements: [inPart], findings: findings.slice(0, 2) }, 2)
+  await judge()
+  expect(items()).toEqual([['L-1', undefined], ['L-2', undefined], ['L-3', 'S3'], ['L-4', 'S1']])
+})
+
+test('an id that was left out opens nothing, and one that is wanted after all opens again', async () => {
+  const { files, judge, lines, report } = makeShop()
+  const plan = (change: object): void => {
+    const requirement = { id: 'REQ-2', statement: 'A guest keeps the cart.', source: 'sentence 1', proof: 'A test' }
+    files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [{ ...requirement, ...change }] }))
+  }
+  const leftOut: readonly object[] = [
+    { dropped: { ruling: 1 } },
+    { notBuilt: 'AM-1' },
+    { carried: { holder: 'person', ruling: null } },
+    { carried: { holder: 'shop-2', ruling: null } },
+  ]
+  report({ requirements: [met, inPart] })
+  for (const change of leftOut) {
+    plan(change)
+    const { text } = await judge()
+    expect([change, lines(), text]).toEqual([
+      change,
+      [],
+      [judgeTexts.judged(name, 1, true), judgeTexts.landing(name, 'S1')].join('\n'),
+    ])
+  }
+  // This session owes what was carried to it.
+  plan({ carried: { holder: 'shop-1', ruling: null } })
+  expect((await judge()).text).toContain('REQ-2')
+  expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1'])
+})
+
 test('a report judged again, and a later round of the agent, open nothing twice and close what is met', async () => {
   const made = makeShop()
   const { files, judge, lines, report, write } = made
@@ -259,17 +323,23 @@ test('a report judged again, and a later round of the agent, open nothing twice 
 
   // The one opened again is found under its new text, and one that was no defect stays closed.
   close('L-2', 'not a defect')
-  report({ requirements: [met], findings }, 3)
+  // New words had closed the finding on the id, and it is not met by those either.
+  close('L-1', 'moot')
+  report({ requirements: [met, inPart], findings }, 3)
   expect((await judge()).text).toContain(judgeTexts.settled(['L-2']))
-  expect(openIds()).toEqual(['L-4', 'L-5'])
+  expect(openIds()).toEqual(['L-4', 'L-5', 'L-6'])
+  expect(openEntries(lines()).at(-1)).toMatchObject({
+    text: `${judgeTexts.openAgain('L-1')}${judgeTexts.unmetEntry('REQ-2', null)}`,
+    requirement: 'REQ-2',
+  })
   expect(judgedIn(made).map(({ round }) => round)).toEqual([1, 2, 2, 3])
 
   // What `undo` opened again has another text, and is found by its place in the earlier report.
   write({ id: 'L-5', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'abc1234' })
   await reopenFixed(made.$, await makeScope(made.$, run), 'abc1234')
-  report({ requirements: [met], findings }, 4)
+  report({ requirements: [met, inPart], findings }, 4)
   await judge()
-  expect(openIds()).toEqual(['L-4', 'L-6'])
+  expect(openIds()).toEqual(['L-4', 'L-6', 'L-7'])
 
   // A line nobody can read may be the one that says what stands.
   files.set(`${ledger}/0001.jsonl`, `${files.get(`${ledger}/0001.jsonl`) ?? ''}no line\n`)

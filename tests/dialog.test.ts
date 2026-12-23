@@ -236,6 +236,32 @@ test('an answer closes the open question it was given to, and a secret in it is 
   expect([...folder.files.values()].join('\n')).not.toContain(key)
 })
 
+test('an answer to a finding says what a yes still needs, and an answer ends the recommendation of a page nobody marked', async () => {
+  const folder = folderOf()
+  const entry = { kind: 'question', text: 'Is it blue?', holder: 'person' }
+  await openEntry(folder.$, await makeScope(folder.$, run), { ...entry, class: 'minor' })
+  // A thing an agent met beside its task has no class.
+  await openEntry(folder.$, await makeScope(folder.$, run), { ...entry, text: 'Is it round?', from: 'S1-BUILD 1 B1' })
+  const page = { at: timeAt(now), session: 'shop-1', options: ['fits', 'change'], recommended: 'fits', answer: 'fits' }
+  const ofPage = { ...page, reach: 'question', source: 'page', withdraws: null, sets: null, note: null, replaces: null }
+  const lines = [
+    { number: 1, question: 'Is it blue?', marked: false },
+    { number: 2, question: 'Is it round?', marked: true },
+    { number: 3, question: 'Is it cheap?', marked: false },
+  ]
+  folder.files.set(rulingsPath, lines.map((one) => `${JSON.stringify({ ...ofPage, ...one })}\n`).join(''))
+  const dialog = dialogOf({ 'Is it blue?': 'No', 'Is it round?': 'No' })
+  expect(await ask(folder, dialog)).toEqual(
+    beside(dialog, dialogTexts.recorded([4, 5]), dialogTexts.finding('L-1', 4), dialogTexts.finding('L-2', 5)),
+  )
+  // The chat's words name the question themselves, or nothing is known of it.
+  for (const question of ['Is it cheap?', undefined]) {
+    const input = { words: 'No.', reach: 'question', ...(question === undefined ? {} : { question }) }
+    await answerCall(folder.$, makeRegistry(folder.$), callOf('rule', 'coordinator', input), run)
+  }
+  expect(rulingsIn(folder).slice(3).map(({ replaces }) => replaces)).toEqual([1, null, 3, null])
+})
+
 test('words in the chat bring the names of the questions open for the person, put to them or not, for settle to close', async () => {
   const folder = folderOf()
   const call = (operation: string, input: JsonObject): Promise<Answer> =>

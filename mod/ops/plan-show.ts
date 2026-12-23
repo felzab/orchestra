@@ -1,11 +1,20 @@
 // Prints the plan: its items, the state of each requirement, and what the plan leaves out. `status` prints the first two,
 // and `end` asks for the last.
 import type { EngineInterface } from 'claude-code'
-import { amendmentsFile, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import {
+  amendmentsFile,
+  ledgerFolder,
+  planFile,
+  requestFile,
+  rulingsFile,
+  workFile,
+  workFolder,
+} from '../core/paths.ts'
 import { findGaps } from '../core/plan-gaps.ts'
 import {
   type Amendment,
   asAmendment,
+  asLedgerLine,
   asPlan,
   asRuling,
   asWork,
@@ -144,15 +153,20 @@ export async function nameGaps(
   work: Work,
   plan: Plan | null,
 ): Promise<readonly string[]> {
-  const [{ sentences }, { rulings, amendments }] = await Promise.all([readNumbers($, folder), readBeside($, folder)])
+  const [{ sentences }, { rulings, amendments }, ledger] = await Promise.all([
+    readNumbers($, folder),
+    readBeside($, folder),
+    readLines($, ledgerFolder(folder), asLedgerLine),
+  ])
   const request = sentences.isMissing ? planShowTexts.noRequest(requestFile(folder)) : sentences.shut
   const gaps = findGaps({
     plan: plan ?? noPlan,
     work,
     sentences: sentences.known,
+    ledger: ledger.items,
     rulings: rulings.items,
     amendments: amendments.items,
   })
-  const shut = [...rulings.unreadable, ...amendments.unreadable].map(nameFile)
+  const shut = [...rulings.unreadable, ...amendments.unreadable, ...ledger.unreadable].map(nameFile)
   return [...gapLines(gaps), ...(request === null ? [] : [request]), ...shut]
 }

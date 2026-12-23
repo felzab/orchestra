@@ -6,6 +6,7 @@ import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { prove } from '../mod/ops/prove.ts'
 import { proveTexts } from '../mod/text/prove.ts'
+import { settleTexts } from '../mod/text/settle.ts'
 import { callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const folder = `${data}/shop`
@@ -156,7 +157,12 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
 })
 
 test('a call is taken whole or not at all, and what it shows holds until the item lands again', async () => {
-  const { land, prove, states, evidence, setLanded } = shop()
+  const { land, prove, states, evidence, setLanded, files } = shop()
+  // As an agent's report left them, whoever met them since.
+  const about = { at: recorded.createdAt, event: 'open', kind: 'finding', text: 'Not yet met.', holder: 'coordinator' }
+  const unmet = ['REQ-1', 'REQ-3'].map((id, index) => ({ ...about, id: `L-${String(index + 1)}`, requirement: id }))
+  const ledger = `${folder}/ledger/0001.jsonl`
+  files.set(ledger, unmet.map((one) => `${JSON.stringify(one)}\n`).join(''))
   const { landing: first } = land()
   const both = { ...tested('REQ-1', first.slice(0, 8)), requirements: ['REQ-1', 'REQ-2'] }
   const refused = await prove(both, tested('REQ-3', first), tested('REQ-4'))
@@ -166,7 +172,15 @@ test('a call is taken whole or not at all, and what it shows holds until the ite
   })
   expect(states()).toEqual(['built', 'built', 'open', 'open'])
 
-  expect(await prove(both, tested('REQ-4'))).toEqual({ exitCode: 0, text: proveTexts.proven(['REQ-1', 'REQ-2', 'REQ-4']) })
+  const closed = settleTexts.closed([{ id: 'L-1', how: 'fixed' }])
+  expect(await prove(both, tested('REQ-4'))).toEqual({
+    exitCode: 0,
+    text: `${proveTexts.proven(['REQ-1', 'REQ-2', 'REQ-4'])}\n\n${closed}`,
+  })
+  const closes = (files.get(ledger) ?? '').trim().split('\n').slice(2)
+  expect(closes.map((one) => JSON.parse(one) as object)).toMatchObject([
+    { id: 'L-1', event: 'close', how: 'fixed', evidence: 'pnpm test: 0' },
+  ])
   expect(states()).toEqual(['proven', 'proven', 'open', 'proven'])
   expect(evidence('REQ-1')).toEqual([
     { at: expect.any(String), kind: 'test', what: 'pnpm test', result: '0', commit: first, landing: first },

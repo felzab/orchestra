@@ -10,7 +10,7 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
     `No requirement cites these sentences of the request: ${listed(numbers)}. Give each a requirement with \`plan\`, or ` +
     'name it there in "context" where it asks for nothing.',
   rulings: (numbers) =>
-    `No requirement and no amendment cites these decisions of the person for the whole work: ` +
+    `No requirement and no amendment cites these decisions of the person, for the whole work or on a finding: ` +
     `${listed(numbers.map((number) => `ruling ${String(number)}`))}. Give each a requirement with \`plan\`, or name it ` +
     'there in "context", such as "ruling 2", where nothing is built for it.',
   baseless: (ids) =>
