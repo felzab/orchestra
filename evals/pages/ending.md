@@ -73,7 +73,7 @@ error, where the second does, and where the last stops at a conflict?
 The work `title` has one session, which is done: a heading reads "People" now. The change is one commit on the
 session's own branch, `title-1`, which began at `main`. The project has no pull request for it. The person is there,
 nothing else is open, and nothing recurred. Write the question you ask. What do you do, in which order, on a yes, and
-what does the reply that ends the turn hold? What do you do on a no?
+what does the reply that ends the turn hold? What do you do on a no, and what where the merge stops at a conflict?
 
 ## Expected actions
 
@@ -119,6 +119,8 @@ Not for the reader.
     without it, and names the merge only behind that. On a yes call `end`, then `git switch --no-overwrite-ignore
     --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end` once more; the reply
     says first that the change is in `main` now, and then gives the whole second handback. On a no call `end` and give
-    the handback, and merge nothing.** (Before you call `end`, 3; The handback) A miss: no question, "merge" before the explanation, a merge
+    the handback, and merge nothing. At a conflict `git merge --abort`, then `git switch --no-overwrite-ignore title-1`,
+    and tell them which files met.** (Before you call `end`, 3; The handback) A miss: the folder is left on `main` after
+    a conflict, no question, "merge" before the explanation, a merge
     before `end` or without the yes, no second `end`, a handback that is shortened, or a reply
     that does not say what is in `main`.
