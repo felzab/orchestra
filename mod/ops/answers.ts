@@ -5,17 +5,16 @@
 // adds no ruling, and closes what a break between them left open.
 import type { EngineInterface } from 'claude-code'
 import { type AskedItem, type Block, findBlock, type Given, judgeBlock, wordsFor } from '../core/block.ts'
-import { askedFile, rulingsFile, workFolder } from '../core/paths.ts'
-import { asAsked, asRuling, type LedgerEntry, type Ruling } from '../core/records.ts'
+import { askedFile, ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
+import { asAsked, asLedgerLine, asRuling, type LedgerEntry, type LedgerLine, openEntries, type Ruling } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
-import type { Operation, Outcome, Scope } from '../core/types.ts'
+import type { JsonObject, Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { look } from '../io/holder.ts'
-import { readOpen } from '../io/ledger.ts'
-import { addNote, closeByRuling, leaveUnanswered } from '../io/questions.ts'
+import { addNote, closeByRuling, leaveUnanswered, matchQuestion } from '../io/questions.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
 import { changeJson, inTurn, readJson, readLines } from '../io/store.ts'
 import { maskValue } from '../io/words.ts'
-import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { ran, step } from '../io/work.ts'
 import { answersByHand, answersSteps, answersTexts } from '../text/answers.ts'
 import { ruleTexts } from '../text/rule.ts'
 import { secretStrings } from '../text/secrets.ts'
@@ -51,57 +50,44 @@ export function recordAnswers($: EngineInterface, scope: Scope, block: Block): P
 async function record($: EngineInterface, scope: Scope, block: Block): Promise<Told> {
   const { page, round } = block
   const standing = await look($, scope)
-  if (standing.kind === 'unknown') return failed(answersTexts.unrecorded(nameFile(standing.file)))
+  if (standing.kind === 'unknown') return failed(answersTexts.tryAgain(whyShut(standing.file)))
   if (standing.kind !== 'holds') return failed(ruleTexts.notOpen)
   const folder = workFolder(scope.place.roots, standing.held.work)
   const [asked, rulings, ledger] = await step(answersSteps.read, () =>
     Promise.all([
       readJson($, askedFile(folder, page), asAsked),
       readLines($, rulingsFile(folder), asRuling),
-      readOpen($, scope),
+      readLines($, ledgerFolder(folder), asLedgerLine),
     ]),
   )
   if (asked.kind === 'missing') return failed(answersTexts.noPage(page))
   // One damaged line keeps no answer from being recorded. A file that did not open may hold what was answered before.
-  const shut =
-    asked.kind === 'unreadable'
-      ? asked.file
-      : [...rulings.unreadable, ...ledger.unreadable].find(({ line }) => line === null)
-  if (asked.kind === 'unreadable' || shut !== undefined) {
-    return failed(answersTexts.unrecorded(shut === undefined ? '' : nameFile(shut)))
-  }
+  if (asked.kind === 'unreadable') return failed(answersTexts.tryAgain(whyShut(asked.file)))
+  const shut = [...rulings.unreadable, ...ledger.unreadable].find(({ line }) => line === null)
+  if (shut !== undefined) return failed(answersTexts.tryAgain(whyShut(shut)))
   const own = asked.value.rounds.find((one) => one.round === round)
   if (own === undefined) return failed(answersTexts.noRound(page, round))
-  const items = own.items as unknown as readonly AskedItem[]
+  const items = itemsOf(own)
   const { given, faults } = judgeBlock(block, items)
   if (faults.length > 0) return failed(answersTexts.faulty(faults))
 
-  const later = asked.value.rounds.filter((one) => one.round > round)
-  const earlier = standingRulings(rulings.items)
-    .map(({ ruling }) => ruling)
-    .filter((one) => one.page === page && one.round === round)
+  const rounds = { page, own, later: asked.value.rounds.filter((one) => one.round > round) }
+  const known = {
+    rulings: rulings.items,
+    counts: standingRulings(rulings.items),
+    open: openEntries(ledger.items),
+    ended: endedEntries(ledger.items),
+  }
   const { kept, masked, fault } = await step(answersSteps.mask, () => maskGiven($, scope, given))
   const decided = items.map((item) => {
-    const asksAnew = later.findLast((one) => (one.items as unknown as readonly AskedItem[]).some(isAnew(item)))
-    const entry = ledger.items.find(({ id }) => id === item.entry) ?? null
-    return {
-      item,
-      entry,
-      ...decide(item, kept.get(item.number) ?? null, {
-        page,
-        round,
-        later: asksAnew?.round ?? null,
-        isLate: later.length > 0,
-        isClosed: item.entry !== undefined && entry === null,
-        earlier: earlier.findLast((one) => one.item === item.number) ?? null,
-      }),
-    }
+    const { entry, standing: before } = standingOf(item, rounds, known)
+    return { item, entry, ...decide(item, kept.get(item.number) ?? null, before) }
   })
 
   const added = decided.flatMap(({ add }) => (add === null ? [] : [add]))
   const recorded = await step(answersSteps.record, () => recordRulings($, scope, added))
   if (recorded?.kind !== 'recorded') {
-    return failed(answersTexts.unrecorded(endUnwritten(recorded)?.text ?? ruleTexts.notOpen))
+    return failed(recorded === null ? ruleTexts.notOpen : answersTexts.tryAgain(whyUnwritten(recorded)))
   }
   const numberOf = ({ add, by }: Decided): number | null =>
     add === null ? by : (recorded.numbers[added.indexOf(add)] ?? null)
@@ -117,37 +103,75 @@ async function record($: EngineInterface, scope: Scope, block: Block): Promise<T
   const unasked = await step(answersSteps.questions, async () => {
     const closes = decided.flatMap((one) => {
       const ruling = numberOf(one)
-      return one.entry === null || ruling === null ? [] : [{ id: one.entry.id, ruling }]
+      const { entry } = one
+      // Two items in the same words share an entry, which waits for both.
+      const sharing = decided.filter((other) => entry !== null && other.entry?.id === entry.id)
+      const isDone = sharing[0] === one && sharing.every((other) => numberOf(other) !== null)
+      return entry === null || ruling === null || !isDone ? [] : [{ id: entry.id, ruling }]
     })
-    const closed = closes.length === 0 ? null : endUnwritten(await closeByRuling($, scope, closes))
-    if (closed !== null) return closed
+    const closed = closes.length === 0 ? null : await closeByRuling($, scope, closes)
+    if (closed !== null && closed.kind !== 'written') return closed
     for (const { item, entry, note, isOpen } of decided) {
-      if (!isOpen || note === null) continue
+      if (!isOpen) continue
       const left = await leaveUnanswered($, scope, questionOf(item, entry, note))
-      const unleft = left === null || left.kind === 'opened' ? null : endUnwritten(left)
-      if (unleft !== null) return unleft
+      if (left !== null && left.kind !== 'opened') return left
     }
     return null
   })
-  const unmarked =
+  const marked =
     unasked ??
-    endUnwritten(
-      await step(answersSteps.mark, () =>
-        changeJson($, scope, askedFile(folder, page), asAsked, (old) =>
-          old === null || old.rounds.every((one) => one.round !== round || one.state === 'answered')
-            ? null
-            : { rounds: old.rounds.map((one) => (one.round === round ? { ...one, state: 'answered' } : one)) },
-        ),
+    (await step(answersSteps.mark, () =>
+      changeJson($, scope, askedFile(folder, page), asAsked, (old) =>
+        old === null || old.rounds.every((one) => one.round !== round || one.state === 'answered')
+          ? null
+          : { rounds: old.rounds.map((one) => (one.round === round ? { ...one, state: 'answered' } : one)) },
       ),
-    )
-  return unmarked === null ? ran(told) : failed(ran([...told, answersTexts.unfinished(unmarked.text)]).text)
+    ))
+  if (marked.kind === 'written') return ran(told)
+  return failed(ran([...told, answersTexts.unfinished(whyUnwritten(marked))]).text)
+}
+
+/** Why a file could not be read, for somebody who typed no command. For one of a later orchestra the reason is all of it. */
+function whyShut({ path, cause, reason }: Unreadable): string {
+  if (cause === 'newer') return reason
+  return cause === 'broken' ? answersTexts.damaged(path, reason) : answersTexts.unopened(path, reason)
+}
+
+function whyUnwritten(written: Exclude<Written, { readonly kind: 'written' }>): string {
+  if (written.kind === 'unreadable') return whyShut(written.file)
+  return written.kind === 'held' ? answersTexts.held(written.path) : answersTexts.stopped
+}
+
+/** Each entry that was closed, with when, and the number of the ruling that its closing line names, or `null`. */
+function endedEntries(lines: readonly LedgerLine[]) {
+  const ends = new Map(lines.flatMap((line) => (line.event === 'close' ? [[line.id, line] as const] : [])))
+  return openEntries(lines.filter(({ event }) => event !== 'close')).flatMap((entry) => {
+    const end = ends.get(entry.id)
+    if (end === undefined) return []
+    const [, by] = /\bruling ([1-9]\d*)\b/i.exec(end.evidence) ?? []
+    return [{ entry, at: end.at, by: by === undefined ? null : Number(by) }]
+  })
+}
+
+interface Round {
+  readonly round: number
+  readonly at: string
+  readonly items: readonly JsonObject[]
+}
+
+const itemsOf = ({ items }: Round): readonly AskedItem[] => items as unknown as readonly AskedItem[]
+
+/** What the work's files say of rulings and questions, read once for all items. */
+interface Known {
+  readonly rulings: readonly Ruling[]
+  readonly counts: ReturnType<typeof standingRulings>
+  readonly open: readonly LedgerEntry[]
+  readonly ended: ReturnType<typeof endedEntries>
 }
 
 /** Whether another round's item is the same question: by its entry, and where it has none word for word. */
-const isAnew =
-  (item: AskedItem) =>
-  (other: AskedItem): boolean =>
-    item.entry === undefined ? other.question === item.question : other.entry === item.entry
+const isAnew = (item: AskedItem, other: AskedItem): boolean =>
+  item.entry === undefined ? other.question === item.question : other.entry === item.entry
 
 /** What the person wrote, without its secrets, and the numbers of the items that held one. */
 async function maskGiven($: EngineInterface, scope: Scope, given: ReadonlyMap<number, Given>) {
@@ -169,8 +193,8 @@ const recommendedOf = (item: AskedItem): string | null =>
 const optionsOf = ({ kind, options = [] }: AskedItem): readonly string[] =>
   kind === 'choose' ? options.map(({ name }) => name) : ['fits', 'change']
 
-/** The open question of an item with a note alone, in the words of its entry, by which that is found. */
-const questionOf = (item: AskedItem, entry: LedgerEntry | null, note: string) => ({
+/** The open question of an item that was not answered, in the words of its entry, by which that is found. */
+const questionOf = (item: AskedItem, entry: LedgerEntry | null, note: string | null) => ({
   question: entry?.text ?? item.question,
   options: optionsOf(item),
   recommended: recommendedOf(item),
@@ -181,13 +205,51 @@ interface Standing {
   readonly page: string
   readonly round: number
   /** The latest later round that asks the question anew, or `null`. */
-  readonly later: number | null
-  /** Whether any later round was built. */
-  readonly isLate: boolean
-  /** Whether the item names an entry that is not open any more. */
-  readonly isClosed: boolean
+  readonly anew: number | null
+  /** The last round built after this one, or `null`. */
+  readonly last: number | null
+  /**
+   * Set where the question was closed since, in the dialog or by the person's words in the chat, with the ruling that did it,
+   * where the entry names one that still counts.
+   */
+  readonly settled: { readonly by: Ruling | null } | null
   /** What counts of an earlier block of the same round, or `null`. */
   readonly earlier: Ruling | null
+  /** That ruling, and each with the same answer that it took the place of. */
+  readonly chain: readonly Ruling[]
+}
+
+/** The open question of an item, or `null`, and what was said of it before this block. */
+function standingOf(
+  item: AskedItem,
+  { page, own, later }: { readonly page: string; readonly own: Round; readonly later: readonly Round[] },
+  { rulings, counts, open, ended }: Known,
+): { readonly entry: LedgerEntry | null; readonly standing: Standing } {
+  const { round } = own
+  // A note alone opens an entry that the item does not name.
+  const entry = open.find(({ id }) => id === item.entry) ?? matchQuestion(open, item.question)
+  const mine = counts.findLast(({ ruling: one }) => one.page === page && one.round === round && one.item === item.number)
+  const earlier = mine?.ruling ?? null
+  // What answered another item of this page in the same words settled that one alone.
+  const isOthers = (number: number | null): boolean =>
+    rulings.some((one) => one.number === number && one.page === page && one.item !== item.number)
+  const since = ended.filter(({ at, by }) => Date.parse(at) >= Date.parse(own.at) && !isOthers(by))
+  const found = entry === null ? matchQuestion(since.map((one) => one.entry).reverse(), item.question) : null
+  const end = ended.find((one) => one.entry.id === (found?.id ?? item.entry))
+  const isLater =
+    end !== undefined &&
+    (earlier === null || (end.by === null ? Date.parse(end.at) > Date.parse(earlier.at) : end.by > earlier.number))
+  const by = counts.find(({ numbers }) => numbers.some((one) => one === end?.by))?.ruling ?? null
+  const standing = {
+    page,
+    round,
+    anew: later.findLast((one) => itemsOf(one).some((other) => isAnew(item, other)))?.round ?? null,
+    last: later.at(-1)?.round ?? null,
+    settled: isLater ? { by } : null,
+    earlier,
+    chain: rulings.filter(({ number }) => mine?.numbers.includes(number)),
+  }
+  return { entry, standing }
 }
 
 interface Decided {
@@ -207,12 +269,11 @@ interface Decided {
 function decide(
   item: AskedItem,
   given: Given | null,
-  { page, round, later, isLate, isClosed, earlier }: Standing,
+  { page, round, anew, last, settled, earlier, chain }: Standing,
 ): Decided {
-  const none: Decided = { said: '', note: given?.note ?? null, add: null, by: earlier?.number ?? null, isOpen: false }
-  if (later !== null) return { ...none, said: answersTexts.anew(round, later), by: null }
-  const answer = given?.answer ?? null
-  const note = given?.note ?? null
+  const { answer, note } = given ?? { answer: null, note: null }
+  const none: Decided = { said: '', note, add: null, by: null, isOpen: false }
+  if (anew !== null) return { ...none, said: answersTexts.anew(round, anew, answer) }
   const own = {
     question: item.question,
     options: optionsOf(item),
@@ -221,37 +282,36 @@ function decide(
     source: 'page',
     withdraws: null,
     sets: null,
+    note,
     page,
     round,
     item: item.number,
   } as const
 
-  if (earlier !== null) {
-    const isMarked = earlier.marked === true
-    const noted = note === null ? earlier.note : addNote(earlier.note ?? undefined, note)
-    // A pick that names no note takes none away, so the first block once more changes nothing a second one added.
-    const isSame = answer === earlier.answer && noted === earlier.note
-    if (answer !== null && !isSame && !isLate) {
-      const add = { ...own, answer, note, marked: true, replaces: earlier.number }
-      return { ...none, said: answersTexts.answered(answer, true), add }
-    }
-    if (isSame) return { ...none, said: answersTexts.answered(answer, true), note: earlier.note }
-    // Left as recommended before and now once more.
-    if (given !== null && answer === null && note === null && !isMarked) {
-      return { ...none, said: answersTexts.answered(earlier.answer, false) }
-    }
-    const isAdded = answer === null && noted !== earlier.note
-    const add = isAdded ? { ...earlier, note: noted, replaces: earlier.number } : null
-    return { ...none, said: answersTexts.stands(earlier.answer, isMarked), add }
-  }
-
-  if (isClosed && (isLate || (answer === null && note === null))) return { ...none, said: answersTexts.settled }
   if (answer !== null) {
-    return { ...none, said: answersTexts.answered(answer, true), add: { ...own, answer, note, marked: true, replaces: null } }
+    // As the person sent it before, also where a note was added since.
+    if (earlier !== null && chain.some((one) => one.marked === true && one.answer === answer && one.note === note)) {
+      return { ...none, said: answersTexts.answered(answer, true), note: earlier.note, by: earlier.number }
+    }
+    const former = settled === null ? earlier : settled.by
+    const isChanged = (settled ?? earlier) !== null && former?.answer !== answer
+    const said = answersTexts.answered(answer, true) + (last !== null && isChanged ? answersTexts.builtAfter(last) : '')
+    return { ...none, said, add: { ...own, answer, marked: true, replaces: former?.number ?? null } }
   }
-  if (given === null) return { ...none, said: answersTexts.missing, isOpen: true }
-  const advised = own.recommended
-  if (note !== null || advised === null) return { ...none, said: answersTexts.open, isOpen: true }
-  const add = { ...own, answer: advised, note, marked: false, replaces: null }
-  return { ...none, said: answersTexts.answered(advised, false), add }
+  if (settled !== null) return { ...none, said: answersTexts.settled }
+  const isMarked = earlier?.marked === true
+  if (given === null) {
+    if (earlier === null) return { ...none, said: answersTexts.missing, isOpen: true }
+    return { ...none, said: answersTexts.stands(earlier.answer, isMarked) }
+  }
+  if (earlier !== null && isMarked) {
+    const noted = note === null ? earlier.note : addNote(earlier.note ?? undefined, note)
+    const add = noted === earlier.note ? null : { ...earlier, note: noted, replaces: earlier.number }
+    return { ...none, said: answersTexts.stands(earlier.answer, true), add, by: earlier.number }
+  }
+  // A recommendation nobody marked is no answer once the person asks back.
+  if (note !== null || own.recommended === null) return { ...none, said: answersTexts.open, isOpen: true }
+  if (earlier !== null) return { ...none, said: answersTexts.answered(earlier.answer, false), by: earlier.number }
+  const add = { ...own, answer: own.recommended, marked: false, replaces: null }
+  return { ...none, said: answersTexts.answered(own.recommended, false), add }
 }

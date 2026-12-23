@@ -1,11 +1,14 @@
 // The answers from a page that stand as a block in the person's message.
 import type { EngineInterface, PromptSubmitInput } from 'claude-code'
 import { findBlock } from '../core/block.ts'
+import type { Scope } from '../core/types.ts'
 import { look } from '../io/holder.ts'
+import { maskWords } from '../io/words.ts'
+import { ran } from '../io/work.ts'
 import type { Run } from '../ops/do.ts'
 import { recordAnswers } from '../ops/answers.ts'
 import { answersTexts } from '../text/answers.ts'
-import { takeoverStrings } from '../text/takeover.ts'
+import { secretStrings } from '../text/secrets.ts'
 import { makeScope } from './session.ts'
 
 /**
@@ -17,19 +20,25 @@ export async function takeBlock($: EngineInterface, e: PromptSubmitInput, run: R
   const block = findBlock(e.text)
   if (block === null) return null
   const { page, round, words } = block
-  const inPlace = (said: readonly string[]): string =>
-    [answersTexts.opening(page, round), ...said, ...(words === '' ? [] : [words])].join('\n\n')
+  const inPlace = (said: readonly (string | null)[]): string =>
+    ran([answersTexts.opening(page, round), ...said, words]).text
+  /** Where not all was recorded, the answers stand behind the text, since the message itself is seen by nobody any more. */
+  const withBlock = async (scope: Scope | null, said: readonly string[]): Promise<string> => {
+    const { text, isMasked, fault } = await maskWords($, scope, block.text)
+    return inPlace([...said, isMasked ? secretStrings.notKept : null, fault, answersTexts.asSent(text)])
+  }
 
   // A conversation that never held a work is told so without a look at the disk.
   const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
-  if (heldWork === null) return inPlace([answersTexts.noWork])
+  if (heldWork === null) return withBlock(null, [answersTexts.noWork])
   const scope = await makeScope($, run)
   run.know(scope)
   const standing = await look($, scope)
   if (standing.kind === 'replaced') {
-    if (standing.by === null) return inPlace([answersTexts.noWork])
-    return inPlace([answersTexts.unrecorded(takeoverStrings.goesOn(standing.by.title)), answersTexts.ending])
+    const { by } = standing
+    return withBlock(scope, [by === null ? answersTexts.noWork : answersTexts.takenOver(by.title)])
   }
-  const { text } = await recordAnswers($, scope, block)
-  return inPlace([text, answersTexts.ending])
+  const { kind, text } = await recordAnswers($, scope, block)
+  const said = [text, answersTexts.ending]
+  return kind === 'ran' ? inPlace(said) : withBlock(scope, said)
 }

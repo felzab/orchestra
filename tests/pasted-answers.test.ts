@@ -7,7 +7,6 @@ import { takePrompt } from '../mod/events/turn.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { blockTexts } from '../mod/text/block.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { takeoverStrings } from '../mod/text/takeover.ts'
 import { data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
@@ -133,9 +132,8 @@ test("the person's block is recorded however it comes, and one text without Clau
 test("a message of nobody's or without a block goes on as it came, and nothing is recorded", async () => {
   const others: readonly PromptOrigin['kind'][] = ['peer', 'task-notification', 'sdk']
   for (const [name, text, kind] of [
-    ...others.flatMap((other) => [[other, block, other] as const, [`${other}, pasted`, pasted(block), other] as const]),
+    ...others.map((other) => [other, block, other] as const),
     ['another comment', commented('make the title bigger'), 'composer'],
-    ['words before a block that is no paste', `here you go\n${block}`, 'composer'],
   ] as const) {
     const { changed, isSame } = await submit(text, { origin: { kind } as PromptOrigin })
     expect([name, changed, isSame]).toEqual([name, null, true])
@@ -144,7 +142,7 @@ test("a message of nobody's or without a block goes on as it came, and nothing i
 
 test('a conversation without the work records nothing, and the text says where the answers can go', async () => {
   const never = await submit(pasted(block, 'and please be quick'), {}, {})
-  expect(never.text).toBe([answersTexts.opening('k3f2', 2), answersTexts.noWork, 'and please be quick'].join('\n\n'))
+  expect(never.text).toBe([answersTexts.opening('k3f2', 2), answersTexts.noWork, answersTexts.asSent(block), 'and please be quick'].join('\n\n'))
   expect(never.text).toContain('/orchestra:start')
   expect([never.isSame, never.touches]).toEqual([true, 0])
 
@@ -154,22 +152,24 @@ test('a conversation without the work records nothing, and the text says where t
     expect(lost.text).toBe(
       [
         answersTexts.opening('k3f2', 2),
-        answersTexts.unrecorded(takeoverStrings.goesOn('shop-1')),
-        answersTexts.ending,
+        answersTexts.takenOver('shop-1'),
+        answersTexts.asSent(block),
       ].join('\n\n'),
     )
     expect([lost.isSame, lost.faults]).toEqual([true, []])
   }
 })
 
-test('what was refused or not kept is named in the text by its item, and a secret stands in neither it nor a file', async () => {
+test('what was not recorded stands behind the text without its secrets, with the reason and what to do', async () => {
   const refused = await submit(pasted(block.replace('1 B', `1 C: ${key}`)))
   expect(refused.text).toContain(blockTexts.notAnAnswer(1, 'C', ['A', 'B', 'none']))
   expect([refused.text?.includes(key), refused.isSame]).toEqual([false, true])
+  // Nothing else holds what the person wrote.
+  const shown = answersTexts.asSent(block.replace('1 B', `1 C: ${secretStrings.removed}`))
+  expect(refused.text).toEndWith(`${answersTexts.ending}\n\n${secretStrings.notKept}\n\n${shown}`)
 
-  const masked = await submit(pasted(block.replace('1 B', `1 B: ${key}`)))
-  expect(masked.stored).toHaveLength(18)
-  expect(masked.stored[0]?.note).toBe(secretStrings.removed)
-  expect(masked.text).toContain(answersTexts.item(1, 'Question 1?', answersTexts.answered('Square', true), secretStrings.removed, true))
-  expect([masked.text?.includes(key), JSON.stringify(masked.stored).includes(key)]).toEqual([false, false])
+  const path = `${data}/shop/ledger/0001.jsonl`
+  const damaged = await submit(block, {}, { heldWork: 'shop' }, { files: { ...worked(me).files, [path]: '' } })
+  expect(damaged.text).toContain(`"answers" with these same answers.\n\n${answersTexts.ending}\n\n${answersTexts.asSent(block)}`)
+  expect([damaged.text?.includes(path), damaged.stored]).toEqual([true, []])
 })

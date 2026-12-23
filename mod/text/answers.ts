@@ -1,6 +1,7 @@
 // What is said of the answers a person gave on a page. Claude reads it, and the person sees it in place of their message.
+import { inConversation } from './holder.ts'
 import { secretStrings } from './secrets.ts'
-import { noteByHand } from './work.ts'
+import { noteByHand, statePage } from './work.ts'
 
 /** A text of the person's or of the page's on one line, with its line breaks and quotation marks told apart. */
 const quoted = (text: string): string => JSON.stringify(text)
@@ -24,8 +25,13 @@ export const answersTexts = {
   settled: 'not recorded, since this question was settled before these answers came, and what was said then stands',
   open: 'not decided, so the question stays open',
   missing: 'these answers leave it out, so the question stays open',
-  anew: (round: number, later: number): string =>
-    `left out, since this answers round ${String(round)} and round ${String(later)} asks it anew`,
+  /** `answer` is what the person marked there, or `null`. */
+  anew: (round: number, later: number, answer: string | null): string =>
+    `${answer === null ? 'left out' : `${quoted(answer)} was not recorded`}, since this answers round ${String(round)} and ` +
+    `round ${String(later)} asks it anew`,
+  /** Behind a new answer that takes the place of an earlier one. */
+  builtAfter: (later: number): string =>
+    `; round ${String(later)} was built after that page, so look whether something there rests on the earlier answer`,
 
   // Why nothing was recorded
   noPage: (page: string): string =>
@@ -35,18 +41,36 @@ export const answersTexts = {
   faulty: (faults: readonly string[]): string =>
     'Nothing was recorded, since these answers do not fit what the page asked. The person can send them again from the page.\n' +
     faults.map((fault) => `- ${fault}`).join('\n'),
-  unrecorded: (why: string): string => `Nothing was recorded. ${why}`,
+  /** `why` is one of the four on a file below. */
+  tryAgain: (why: string): string =>
+    `Nothing was recorded. ${why} Tell the person so, and once that is put right, call the operation "answers" with these same answers.`,
   /** The rulings stand, and a write behind them did not go through. */
   unfinished: (why: string): string =>
-    `The answers are recorded, but the questions they answer may still stand open: ${why} The same answers, sent once more, close them.`,
+    `The answers are recorded, but the questions they answer may still stand open. ${why} Once that is put right, ` +
+    'call the operation "answers" with these same answers, which closes them.',
+
+  // What kept a file from being read or written
+  held: (path: string): string =>
+    `Orchestra could not change ${path}: another program holds it, or this account may not change it.`,
+  unopened: (path: string, reason: string): string => `Orchestra could not read ${path}: ${reason}.`,
+  damaged: (path: string, reason: string): string =>
+    `Orchestra could not read ${path}: ${reason}. ${statePage}#mending-a-file says how a damaged file is repaired.`,
+  stopped: 'Another conversation took this folder, or Claude Code ended this too early.',
 
   // What the program puts in the place of the message
   opening: (page: string, round: number): string => `Answers to page ${page}, round ${String(round)}.`,
   ending: 'Reply here from this, and go on with the work. Do not change the page and do not write in its thread.',
   noWork:
     'Nothing was recorded, since this conversation holds no work of orchestra. The answers belong to the work in the ' +
-    'folder the page was made in. Tell the person to type /orchestra:start here, and then to paste the same answers once ' +
-    'more, which records them. Do nothing else about these answers, do not change the page and do not write in its thread.',
+    'folder the page was made in. Tell the person to type /orchestra:start here, and then to send the same answers once ' +
+    'more, from the page or by pasting them. They are recorded then, if that work waits in this folder. Do nothing else ' +
+    'about these answers, do not change the page and do not write in its thread.',
+  takenOver: (title: string | null): string =>
+    `Nothing was recorded, since orchestra works in ${inConversation(title)} now. Tell the person to paste the same ` +
+    'answers there, or to type /orchestra:start here and then to send them once more. Do nothing else about these ' +
+    'answers, do not go on with the work here, do not change the page and do not write in its thread.',
+  /** Behind a text that says that something was not recorded, so that nothing the person wrote is lost. */
+  asSent: (block: string): string => `These are the answers as they came:\n\n${block}`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

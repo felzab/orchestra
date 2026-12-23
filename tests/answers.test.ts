@@ -52,6 +52,12 @@ function deskOf(rounds: readonly (readonly JsonObject[])[], entries: readonly st
     call,
     send: (round: number, ...said: readonly string[]) =>
       call('answers', { block: [`orchestra answers k3f2 round ${String(round)}`, ...said].join('\n') }),
+    /** Closes this question on the person's word in the chat. */
+    settleInChat: async (id: string, words: string) => {
+      const { text } = await call('rule', { words, reach: 'question' })
+      const evidence = /ruling \d+/.exec(text)?.[0] ?? ''
+      expect((await call('settle', { close: [{ id, how: 'ruled', evidence }] })).exitCode).toBe(0)
+    },
     stored: () =>
       (engine.files.get(rulings) ?? '')
         .split('\n')
@@ -147,6 +153,7 @@ test('a block with one line that does not fit is refused whole, and each such li
   const { text, exitCode } = await desk.send(1, '1 B', '2 to 4 as rec')
   expect(exitCode).toBe(0)
   expect(desk.stored().map(brief)).toEqual([[1, 'Square', true, null, null]])
+  expect((await desk.open()).map((one) => one.text)).toEqual(['Question 2?', 'Question 3?', 'Question 4?'])
   expect(linesOf(text).slice(1)).toEqual(
     [2, 3, 4].map((number) => answersTexts.item(number, `Question ${String(number)}?`, answersTexts.missing, null, false)),
   )
@@ -154,11 +161,18 @@ test('a block with one line that does not fit is refused whole, and each such li
 
 test('a later block adds only what it changes, and never outweighs what the person marked or said before', async () => {
   const desk = deskOf([asks(choose, choose, choose, choose, choose, { ...approve, entry: 'L-1' }, choose)], ['L-1'])
-  // The entry of item 6 is closed on the person's word in the chat, while the page is open.
-  await desk.call('rule', { words: 'The mail is fine.', reach: 'question' })
-  expect((await desk.call('settle', { close: [{ id: 'L-1', how: 'ruled', evidence: 'ruling 1' }] })).exitCode).toBe(0)
-  const steps: readonly (readonly [string, readonly string[], readonly unknown[], string?])[] = [
-    ['the first', ['3 B', '7 A: because'], [[3, 'Square', true, null, null], [7, 'Round', true, 'because', null]]],
+  // While the page is open.
+  await desk.settleInChat('L-1', 'The mail is fine.')
+  // The lines sent, the rulings added, what the answer says, and the questions that wait then, each with its note.
+  const left = [1, 2, 4, 5].map((item) => [`Question ${String(item)}?`, undefined])
+  const steps: readonly (readonly [string, readonly string[], readonly unknown[], string?, (readonly unknown[])?])[] = [
+    [
+      'the first',
+      ['3 B', '7 A: because'],
+      [[3, 'Square', true, null, null], [7, 'Round', true, 'because', null]],
+      answersTexts.missing,
+      left,
+    ],
     [
       'all as recommended but one',
       ['1 to 4 as recommended', '5 B'],
@@ -171,29 +185,42 @@ test('a later block adds only what it changes, and never outweighs what the pers
     ['a further note', ['7 note: and?'], [[7, 'Round', true, 'because\nand?', 3]]],
     ['another answer', ['3 A'], [[3, 'Round', true, null, 8]]],
     ['a question that was settled', ['6 as recommended'], [], answersTexts.settled],
-    ['a mark on it', ['6 change: shorter'], [[6, 'change', true, 'shorter', null]]],
+    ['a mark on it, which takes the place of the word in the chat', ['6 change: shorter'], [[6, 'change', true, 'shorter', 1]]],
+    ['a note that was changed', ['7 A: because it is'], [[7, 'Round', true, 'because it is', 9]]],
+    ['a note that was taken away', ['7 A'], [[7, 'Round', true, null, 12]]],
+    ['a note on what nobody marked', ['1 note: why?'], [], answersTexts.open, [['Question 1?', 'why?']]],
+    ['a mark on the same', ['1 B', '2 A'], [[1, 'Square', true, null, 4], [2, 'Round', true, null, 5]]],
   ]
-  for (const [name, lines, added, says] of steps) {
+  for (const [name, lines, added, says, waiting = []] of steps) {
     const before = desk.files.get(rulings) ?? ''
     const count = desk.stored().length
     const { text, exitCode } = await desk.send(1, ...lines)
     expect([name, exitCode, desk.stored().slice(count).map(brief)]).toEqual([name, 0, added])
     expect(desk.files.get(rulings), name).toStartWith(before)
     if (says !== undefined) expect(text, name).toContain(says)
+    expect([name, (await desk.open()).map((one) => [one.text, one.note])]).toEqual([name, waiting])
   }
 })
 
-test('a block of an older round is taken but for what a later round asks anew or what was settled since', async () => {
-  const first = asks({ ...choose, entry: 'L-1' }, choose, choose, { ...choose, entry: 'L-9' })
+test('a block of an older round is taken but for what a later round asks anew, and names what may rest on the old answer', async () => {
+  const first = asks({ ...choose, entry: 'L-1' }, choose, choose, { ...choose, entry: 'L-2' })
   // Item 3 has no entry in either round, so its words tell that it is the same.
-  const desk = deskOf([first, asks(approve, { ...choose, question: 'Question 3?' })], ['L-1'])
+  const desk = deskOf([first, asks({ ...approve, question: 'New?' }, { ...choose, question: 'Question 3?' })], ['L-1', 'L-2'])
+  await desk.settleInChat('L-2', 'Round.')
   const { text, exitCode } = await desk.send(1, '1 B', '2 as recommended', '3 B', '4 B')
   expect(exitCode).toBe(0)
-  expect(desk.stored().map(brief)).toEqual([[1, 'Square', true, null, null], [2, 'Round', false, null, null]])
-  const [, , third = '', fourth] = linesOf(text)
-  expect([third.includes('round 1'), third.includes('round 2')]).toEqual([true, true])
-  expect(fourth).toContain(answersTexts.settled)
+  expect(desk.stored().slice(1).map(brief)).toEqual([
+    [1, 'Square', true, null, null],
+    [2, 'Round', false, null, null],
+    [4, 'Square', true, null, 1],
+  ])
+  const [opened = '', , third = '', fourth = ''] = linesOf(text)
+  expect([third.includes('round 1'), third.includes('round 2'), third.includes('"Square"')]).toEqual([true, true, true])
+  expect([opened, fourth].map((line) => line.includes(answersTexts.builtAfter(2)))).toEqual([false, true])
   expect(desk.states()).toEqual(['answered', 'waiting'])
+  const changed = await desk.send(1, '1 B', '2 B', '3 as recommended', '4 B')
+  expect(desk.stored().slice(4).map(brief)).toEqual([[2, 'Square', true, null, 3]])
+  expect(linesOf(changed.text).map((line) => line.includes(answersTexts.builtAfter(2)))).toEqual([false, true, false, false])
 
   const again = deskOf([asks({ ...choose, entry: 'L-1' }), asks({ ...choose, question: 'In other words?', entry: 'L-1' })], ['L-1'])
   await again.send(1, '1 B')
@@ -214,6 +241,33 @@ test('an answered question is closed by its ruling, and one with a note alone st
   }
   const closes = (desk.files.get(ledger) ?? '').split('\n').filter((line) => line.includes('"close"'))
   expect(closes.map((line) => (JSON.parse(line) as { evidence: string }).evidence)).toEqual(['ruling 1', 'ruling 2'])
+
+  // Answered in the chat since, so the same block opens neither again: the one the item names, and the one its note opened.
+  await desk.settleInChat('L-3', 'No, it does not.')
+  await desk.settleInChat('L-4', 'Round it is.')
+  const { text } = await desk.send(1, ...lines)
+  expect(linesOf(text).slice(2).map((line) => line.includes(answersTexts.settled))).toEqual([true, true])
+  expect([await desk.open(), desk.stored().length]).toEqual([[], 4])
+})
+
+test('two items in the same words share a question, which is closed once both are answered', async () => {
+  const same = { ...approve, question: 'Does it fit?' }
+  const desk = deskOf([asks(same, same)])
+  await desk.send(1, '1 note: why?', '2 note: how?')
+  await desk.send(1, '1 fits')
+  expect([desk.stored().length, (await desk.open()).length]).toEqual([1, 1])
+  await desk.send(1, '1 fits', '2 as recommended')
+  expect([desk.stored().map(brief), await desk.open()]).toEqual([
+    [[1, 'fits', true, null, null], [2, 'fits', false, null, null]],
+    [],
+  ])
+})
+
+test('a damaged line of the ledger settles no question', async () => {
+  const desk = deskOf([asks({ ...choose, entry: 'L-1' })], ['L-1'])
+  desk.files.set(ledger, '{"id": "L-1",\n')
+  await desk.send(1, '1 as recommended')
+  expect(desk.stored().map(brief)).toEqual([[1, 'Round', false, null, null]])
 })
 
 test('a secret in an answer reaches no file and no answer, which names the item and says it once', async () => {
