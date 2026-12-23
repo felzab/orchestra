@@ -723,6 +723,7 @@ field can be missing, and a missing field means `null`.
 | `created` | a list or `null` | What was made for it: `{ "kind": "tree", "path": ..., "commit": ... }` for its copy, with the commit it began at |
 | `succeeds` | text or `null` | The agent whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |
+| `isCompacted` | true, or nothing | Whether Claude Code compacted the agent's conversation |
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
