@@ -134,6 +134,7 @@ test('of two commits the second is recorded, the first is named and then recorde
   expect(exitCode).toBe(0)
   for (const words of [second, `- ${first} Till: Open\n`, `- ${theirs} By the person\n`]) expect(text).toContain(words)
   expect([text.includes(saved), text.includes('On the side'), text.includes('- and')]).toEqual([false, false, false])
+  expect(text).not.toContain(`- ${second}`)
   expect(lines().slice(1)).toMatchObject([
     { agent: null, commit: second, item: 'S1', paths: ['src/till.ts'], steps: [], session: 'shop-1' },
   ])
@@ -296,6 +297,8 @@ test('a commit that takes a recorded one back is an undo and no change, and the 
 
   // One that takes another back can be recorded before that one is.
   const other = shop()
+  // A change to another item stays.
+  await other.own(other.commit({ 'b.txt': 'b\n' }), 'S2')
   const start = other.commit({ 'a.txt': '1\n2\n3\n' })
   const ids = [other.commit({ 'a.txt': one }), other.commit({ 'a.txt': 'one\n2\nthree\n' })]
   other.git('revert', '--no-edit', 'HEAD')
@@ -347,6 +350,7 @@ test("a landing closes the findings its item got before the agent's last round b
   find('L-2', '02:30:00')
   find('L-3', '02:50:00')
   add(log, { at: at('02:40:00'), ...about, kind: 'messaged', agent: 'S1-BUILD', round: 2 })
+  add(log, { at: at('02:55:00'), ...about, kind: 'messaged', agent: 'S2-BUILD', round: 2 })
   expect(await call({ agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
   expect(await findings()).toEqual(['L-3'])
 

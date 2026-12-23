@@ -269,6 +269,8 @@ test('an answered question is closed by its ruling, and one with a note alone st
       { id: 'L-4', text: 'Question 4?', note: 'why?' },
     ])
   }
+  // The project's list is for what an ended work leaves.
+  expect([...desk.files.keys()].filter((path) => path.includes('/waiting/'))).toEqual([])
   const closes = (desk.files.get(ledger) ?? '').split('\n').filter((line) => line.includes('"close"'))
   expect(closes.map((line) => (JSON.parse(line) as { evidence: string }).evidence)).toEqual(['ruling 1', 'ruling 2'])
 
@@ -315,6 +317,9 @@ test("once the work has ended, an answered question leaves the project's list to
   expect(text).not.toContain('was a finding')
   expect(listed()).toEqual([['shop-L-2.json', 'why?'], ['shop-L-3.json', 'how?']])
 
+  desk.holdFile(ledger, 'EBUSY', Infinity)
+  expect((await desk.send(1, '1 B', '2 fits', '3 A')).exitCode).toBe(1)
+  desk.holdFile(ledger, 'EBUSY', 0)
   // The ledger is written first, so a call that is cut off leaves the file, which the same block once more takes away.
   const [path, held] = [...files].find(([one]) => one.endsWith('/shop-L-2.json')) ?? ['', '']
   for (const time of ['at first', 'once more']) {
@@ -326,7 +331,24 @@ test("once the work has ended, an answered question leaves the project's list to
 
 test('a damaged line of the ledger settles no question', async () => {
   const desk = deskOf([asks({ ...choose, entry: 'L-1' })], ['L-1'])
+  // Nor does a ruling on the first item of another page, or of another round.
+  const other = {
+    ...{ number: 1, at, session: 'shop-1', question: 'Which?', options: [], recommended: null, answer: 'Square' },
+    ...{ reach: 'question', source: 'page', withdraws: null, sets: null, note: null, replaces: null },
+    ...{ page: 'aaaa', round: 1, item: 1, marked: true },
+  }
+  const others = [other, { ...other, number: 2, page: 'k3f2', round: 2 }]
+  desk.files.set(rulings, others.map((one) => `${JSON.stringify(one)}\n`).join(''))
   desk.files.set(ledger, '{"id": "L-1",\n')
+  await desk.send(1, '1 as recommended')
+  expect(desk.stored().slice(2).map(brief)).toEqual([[1, 'Round', false, null, null]])
+})
+
+test('an answer from before the page settles none of it', async () => {
+  const desk = deskOf([asks(choose)], ['L-1'])
+  const close = { id: 'L-1', at: '2025-01-01T03:04:05+00:00', event: 'close', how: 'ruled', evidence: 'ruling 1' }
+  const opened = (desk.files.get(ledger) ?? '').replace('L-1?', 'Question 1?')
+  desk.files.set(ledger, `${opened}${JSON.stringify(close)}\n`)
   await desk.send(1, '1 as recommended')
   expect(desk.stored().map(brief)).toEqual([[1, 'Round', false, null, null]])
 })
@@ -364,6 +386,11 @@ test('whichever write is cut off, the same block once more makes good what is mi
     expect((await desk.send(1, ...lines)).exitCode).toBe(0)
     expect([path, await whole(desk)]).toEqual([path, wanted])
   }
+
+  // With notes alone no question is closed, so the first write to the ledger is the one that leaves them open.
+  const noted = make()
+  noted.holdFile(ledger, 'EBUSY', Infinity)
+  expect((await noted.send(1, '1 note: why?', '2 note: how?')).exitCode).toBe(1)
 
   const twice = make()
   // As the handler of a prompt calls it, for each of two taps.

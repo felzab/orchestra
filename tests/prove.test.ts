@@ -6,6 +6,7 @@ import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { prove } from '../mod/ops/prove.ts'
 import { proveTexts } from '../mod/text/prove.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
 import { settleTexts } from '../mod/text/settle.ts'
 import { callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -204,6 +205,10 @@ test('a proof of another kind than the plan names stands beside it and proves no
   const used = { requirements: ['REQ-1'], kind: 'driven', what: '/till', result: 'It said why not', commit: landing }
   expect(await prove(used)).toEqual({ exitCode: 0, text: proveTexts.beside('REQ-1', 'driven', 'test') })
   expect([evidence('REQ-1').length, states()[0]]).toEqual([1, 'built'])
+  // Evidence is copied from the output of programs, where a key turns up easily.
+  const { text } = await prove({ ...used, result: `It said ghp_${'a1'.repeat(18)}` })
+  expect(text).toContain(proveTexts.maskedIn(['entries[0].result']))
+  expect(evidence('REQ-1')[1]?.result).toBe(`It said ${secretStrings.removed}`)
 })
 
 test('without a branch a command and its exit code are enough, and of an earlier session only the branch is asked', async () => {
