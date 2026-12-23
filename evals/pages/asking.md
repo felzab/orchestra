@@ -177,5 +177,5 @@ Not for the reader.
     option, with its own `meaning` in English.** (A page) A miss: a translation stands in a `line`, in the question or
     in the German text itself, the English stands in one block that follows no line, or a headline has none.
 22. **One page with all forty, under a `heading` for each of the four subjects, a question that others rest on before
-    them, each background short.** (the examples) A miss: rounds of dialog, no headings, the order in
-    which the questions came up, or long backgrounds.
+    them, each background short, and each item with its `short` name.** (the examples, A page) A miss: rounds of
+    dialog, no headings, the order in which the questions came up, long backgrounds, or items without `short`.
