@@ -73,6 +73,7 @@ async function projectOf() {
   return {
     ...caller,
     $,
+    scope: { ...scope, place: { ...scope.place, workspace: main } },
     git,
     agents,
     calls,
@@ -507,6 +508,47 @@ test('each link git does not track goes as a link before git is called, and one 
     const stayed = await other.remove('landed')
     expect(stayed).toMatchObject({ kind: 'kept', isBegun: true })
     expect(other.calls.some(({ line }) => line.includes('worktree remove'))).toBe(false)
+    expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
+  }
+})
+
+test("the tree of a stage goes with all in it, but not what a link leads to, and stays where somebody locked it", async () => {
+  const stageTree = 'C:/cache/Läden 1/review/whole-1/tree'
+  const stageOf = async () => {
+    const one = await projectOf()
+    one.inMain('worktree', 'add', '--detach', stageTree)
+    one.files.set(`${stageTree}/a.txt`, 'mine\n')
+    one.files.set(`${stageTree}/node_modules/new.txt`, 'new\n')
+    one.links.set(`${stageTree}/node_modules/link`, 'C:/mine')
+    const below = () => [...one.files.keys(), ...one.links.keys()].filter((path) => path.startsWith(`${stageTree}/`))
+    const isListed = () => one.git.checkouts().some(({ path }) => path === stageTree)
+    const go = () => removeTree(one.$, one.scope, { path: stageTree }, 'read')
+    return { ...one, below, isListed, go }
+  }
+  const one = await stageOf()
+  expect([await one.go(), one.below(), one.isListed()]).toEqual([{ kind: 'removed' }, [], false])
+  expect(one.steps).toEqual([`remove ${stageTree}/node_modules/link`])
+  expect(one.calls.find(({ line }) => line.includes('worktree remove'))?.removed).toBe(1)
+  expect(one.files.get('C:/mine/keep.txt')).toBe('mine\n')
+  expect(await one.go()).toEqual({ kind: 'removed' })
+
+  for (const [says, isOffList, arrange] of [
+    ['my notes', false, (other) => { other.inMain('worktree', 'lock', '--reason', 'my notes', stageTree); }],
+    // Whose folder that is by now, nobody can tell.
+    [
+      'is no copy of the project that Git knows',
+      true,
+      (other) => {
+        other.inMain('worktree', 'remove', '--force', stageTree)
+        other.files.set(`${stageTree}/own.txt`, 'own\n')
+      },
+    ],
+  ] as readonly (readonly [string, boolean, (other: Awaited<ReturnType<typeof stageOf>>) => unknown])[]) {
+    const other = await stageOf()
+    await arrange(other)
+    const before = other.below()
+    const stayed = await other.go()
+    expect([stayed, other.below()]).toMatchObject([{ kind: 'kept', isOffList }, before])
     expect(stayed.kind === 'kept' ? stayed.why : '').toContain(says)
   }
 })
