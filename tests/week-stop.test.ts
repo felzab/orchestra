@@ -14,11 +14,13 @@ import { takePrompt } from '../mod/events/turn.ts'
 import { weekLine } from '../mod/events/week-stop.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { holdsWorkBack } from '../mod/io/week-held.ts'
+import { answerCall } from '../mod/ops/do.ts'
 import { endParts } from '../mod/ops/end-parts.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { startParts } from '../mod/ops/start-parts.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { endWeekStopStep } from '../mod/text/end-week-stop.ts'
-import { data, faultsIn, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
+import { callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const hour = 60 * 60_000
@@ -121,10 +123,12 @@ function folderOf(given: Given = {}) {
     session: {
       ...engine.$.session,
       id: () => Promise.resolve(claude.id),
+      turns: () => Promise.resolve(1),
       usage: () => {
         const { week, resetsAt } = claude
         const window = { kind: 'seven_day', percentUsed: week, ...(resetsAt === null ? {} : { resetsAt }) }
         return Promise.resolve({
+          context: {},
           rateLimits: typeof week === 'number' ? [window] : [],
           ...(week === 'unread' ? {} : { promptCache: {} }),
         })
@@ -179,6 +183,8 @@ const orderOf = (name: string, job: 'build' | 'read-plan', of: PlannedItem) =>
     },
     [],
   )
+
+const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
 
 /** The person writes a message. */
 const write = ({ $ }: { readonly $: EngineInterface }) =>
@@ -339,7 +345,6 @@ test('what the week held waits below the stop until the person writes, and what 
 })
 
 test('one that was held is named once the week lets it start, by the figure and not by the time of the reset', async () => {
-  const ended = { answer: 'done', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
   const entries = [waits('L-1', 'S9-BUILD', 'reset')]
   // In a second conversation, three days before the reset it waited for.
   const other = folderOf({ week: 12, resetsAt: inHours(72), entries })
@@ -423,13 +428,22 @@ test('a session that goes on above the stop says so once, and where it takes mor
   expect(await folderOf({ ...paid, items: [item('S1')], log: measured(0.32) }).turn()).toBeNull()
 })
 
-test('a person who is away is notified of the stop, and the week counts as what holds the work back', async () => {
+test('a person who is away is told once that the week holds the work back, and as they leave too', async () => {
   const away = { since: timeAt(now), words: null }
   const folder = folderOf({ items: [item('S1')], work: { away } })
-  expect(await folder.holdsBack()).toBe(true)
-  await folder.turn()
-  await folder.turn()
-  expect(folder.pushed).toEqual([expect.stringContaining(stopped)])
+  // At the second end nothing is left to say, and the week is why nothing runs.
+  for (const time of [1, 2]) {
+    await noteTurnEnd(folder.$, ended, run)
+    expect([time, folder.submitted.length, folder.pushed]).toEqual([time, 1, [expect.stringContaining(stopped)]])
+  }
+  for (const [week, says] of [
+    [96, awayTexts.goesOnHeld],
+    [94, awayTexts.goesOn],
+  ] as const) {
+    const { $ } = folderOf({ week })
+    const { text } = await answerCall($, makeRegistry($), callOf('away', 'coordinator', { state: 'on', words: 'Good night' }), run)
+    expect([week, text.includes(says)]).toEqual([week, true])
+  }
   // That the session goes on is no reason to call anybody.
   const goes = { week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) }
   const on = folderOf({ ...goes, work: { away } })
