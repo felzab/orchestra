@@ -50,7 +50,8 @@ const areTexts = (paths: readonly string[]): boolean =>
 /** The two jobs of which `guide/review.md` gives an item one, by what its paths are. */
 const oneOfTwo: readonly string[] = ['review-code', 'review-words']
 
-const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
+/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
+export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
 
 /** Who does a task: an agent at work on it, or else one that reported. One that ended without a report does not. */
 const doerOf = (agents: readonly Helper[]): Helper | null =>
@@ -237,8 +238,6 @@ export interface Forecast {
   readonly toCome: readonly Job[]
   /** Whether none of them is left and none is at work. */
   readonly isDone: boolean
-  /** Whether items wait for each other, so that no end can be told. */
-  readonly isCircle: boolean
   /** Until the last of these agents and of those at work is done, or `null` where it was not measured. */
   readonly minutes: number | null
   /** The jobs of these agents that nobody has measured yet. */
@@ -270,11 +269,10 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
 
   const rows = new Map(places.rows.map((row) => [row.item.id, row]))
   const ends = new Map<string, number>()
-  /** When the item is done. In a circle, which `plan` refuses and an older plan may hold, that is never. */
+  /** When the item is done. No items wait for each other in a circle, since `plan` refuses one. */
   const endOf = (row: Row): number => {
     const known = ends.get(row.item.id)
     if (known !== undefined) return known
-    ends.set(row.item.id, Infinity)
     const before = (row.item.after ?? []).flatMap((id) => rows.get(id) ?? [])
     const readers = row.readers.reduce((sum, stage) => sum + longest(stage.map(left)), 0)
     const end = longest(before.map(endOf)) + longest(row.build.map(left)) + readers
@@ -286,8 +284,7 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   return {
     toCome: all.filter(isMissing).map(({ job }) => job),
     isDone: beside.length === 0 && all.every(({ agent }) => agent !== null && !isUnderWay(agent)),
-    isCircle: end === Infinity,
-    minutes: unmeasured.size > 0 || end === Infinity ? null : end,
+    minutes: unmeasured.size > 0 ? null : end,
     unmeasured: [...unmeasured],
   }
 }

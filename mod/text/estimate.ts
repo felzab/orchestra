@@ -57,7 +57,6 @@ export const estimateTexts = {
 
   noItem: `${noEnd}, since the plan has no item for this session.`,
   noSession: `${noEnd}, since no session of the work is open.`,
-  inCircle: `${noEnd}, since items of the plan wait for each other in a circle.`,
   /** `jobs` are those on which no agent of the work has reported. */
   notMeasured: (jobs: readonly string[]): string =>
     `${noEnd}, since no agent of this work has reported yet that ${jobs.map((job) => doing(job, 1)).join(' or that ')}.`,
@@ -66,6 +65,10 @@ export const estimateTexts = {
     `The last agent of this session is done at about ${at.slice(11, 16)} on ${at.slice(0, 10)}, ` +
     `${minutes === 0 ? 'any moment now' : `in ${span(minutes)}`}, ` +
     'by the measured minutes of each job. Repairs and the time between two agents are not in it.',
+  /** In place of `ends`, where the week or the person's stop holds the agents still to come. */
+  held: (minutes: number): string =>
+    'There is no end to tell now: no new agent starts until the week lets it, or until the person goes on. ' +
+    `Without that wait the agents still needed take ${span(minutes)}.`,
   nothingLeft: 'Every agent this session needs has reported.',
   lastOnes: 'No further agent starts after those at work now.',
   toCome: (jobs: readonly Job[], paid: Paid): string => {

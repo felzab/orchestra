@@ -3,6 +3,7 @@
 import type { EntryName } from '../core/config.ts'
 import { asOneLine } from '../core/order.ts'
 import type { JsonValue } from '../core/types.ts'
+import { listed } from './stop.ts'
 
 /** The entries the window asks about. */
 export type AskedName = 'usageStopPercent' | 'faultReports' | 'publishPages'
@@ -38,12 +39,6 @@ const said =
 
 /** With its first letter in upper case. */
 const raised = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
-
-/** `a`, `a and b`, or `a, b, and c`. */
-function joined(parts: readonly string[]): string {
-  if (parts.length < 3) return parts.join(' and ')
-  return `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1) ?? ''}`
-}
 
 const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   usageStopPercent: (value) => `new work stops once ${plain(value)} % of the week's allowance is used`,
@@ -160,7 +155,7 @@ const marked = (options: SetUpQuestion['options'], own: JsonValue): SetUpQuestio
 
 /** What holds, as one sentence, or nothing where nothing was asked. */
 const sentence = (opening: string, parts: readonly string[]): string => {
-  return parts.length === 0 ? '' : raised(`${opening}${joined(parts)}.`)
+  return parts.length === 0 ? '' : raised(`${opening}${listed(parts)}.`)
 }
 
 export const setUpTexts = {
@@ -175,7 +170,7 @@ export const setUpTexts = {
   outranked: (chosen: string, reach: 'session' | 'work', inForce: string): string =>
     `Your choice is saved: ${chosen}. It counts once what you said for this ${reach} alone has ended; until then ${inForce}.`,
   /** The person sees it beside the reply, since the model need not tell what it saved. */
-  saved: (parts: readonly string[]): string => `Saved from the set-up window: ${joined(parts)}.`,
+  saved: (parts: readonly string[]): string => `Saved from the set-up window: ${listed(parts)}.`,
   closed: (parts: readonly string[], isChosen: boolean): string =>
     `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ` +
     '`/orchestra:setup` changes that.',

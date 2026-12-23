@@ -1,6 +1,7 @@
 // An agent's name, which work it belongs to, and whether it runs. Whatever needs one of them asks here, so that each is
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
+import { isUnderWay } from '../core/forecast.ts'
 import { jobs, typeOf, type AgentType, type Job } from '../core/jobs.ts'
 import { readFacts, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, briefsFolder, ledgerFolder, logFolder, startedFile } from '../core/paths.ts'
@@ -185,8 +186,7 @@ export async function runs($: EngineInterface, { agentId = null }: Helper): Prom
   return listed !== undefined && !hasEnded(listed.status)
 }
 
-/** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
-export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
+export { isUnderWay }
 
 /** Orchestra's type that Claude Code's name of an agent's type gives, as `writer` for `orchestra:writer`, or `null`. */
 export function ownTypeOf(type: unknown): AgentType | null {

@@ -11,6 +11,7 @@ import { readSettings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile, ran, refuse } from '../io/work.ts'
 import { estimateTexts, type Expected, type Paid } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
@@ -95,16 +96,17 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
     now,
   )
   if (forecast === null) return ran([estimateTexts.noItem])
-  const { toCome, isDone, isCircle, minutes, unmeasured } = forecast
+  const { toCome, isDone, minutes, unmeasured } = forecast
   const unit = await paid()
   const count = toCome.length === 0 ? estimateTexts.lastOnes : estimateTexts.toCome(toCome, unit)
   if (isDone) return ran([estimateTexts.nothingLeft])
-  if (isCircle) return ran([estimateTexts.inCircle])
   if (minutes === null) {
     // Where nothing at all was measured, no count stands beside the sentence, or it would read as one.
     const isMeasured = unit.kind === 'share' && unit.points !== null
     return ran([estimateTexts.notMeasured(unmeasured), isMeasured ? count : null])
   }
   const whole = Math.ceil(minutes)
+  const isHeld = toCome.length > 0 && (session.stoppedAt !== null || (await isWeekHeld($, call)))
+  if (isHeld) return ran([estimateTexts.held(whole), count])
   return ran([estimateTexts.ends(timeAt(now + whole * 60_000), whole), count])
 }

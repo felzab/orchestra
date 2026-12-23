@@ -1,10 +1,7 @@
 import { secretStrings } from './secrets.ts'
+import { listed } from './stop.ts'
 
-const named = (numbers: readonly number[]): string =>
-  numbers
-    .map((number) => `ruling ${String(number)}`)
-    .join(', ')
-    .replace(/, (?=[^,]*$)/, ' and ')
+const named = (numbers: readonly number[]): string => listed(numbers.map((number) => `ruling ${String(number)}`))
 
 /**
  * The numbers, and what they are for: a dialog's answer holds for its question alone until `rule` widens it. It sets no

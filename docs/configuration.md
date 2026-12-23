@@ -7,7 +7,8 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `faultReports` and `reviewFixRounds`: they are kept and shown. The others act.
+Nothing acts yet on `faultReports`: it is kept and shown. Claude goes by `reviewFixRounds`, and the others act in the
+program.
 
 ## The settings
 
@@ -187,6 +188,7 @@ These refusals can be passed:
 - a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
   every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
   `git checkout -f`, `git clean` and a forced push do;
+- a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
 
 Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places, of an agent
@@ -221,8 +223,8 @@ claude -p '/orchestra:do config set=''{\"gate\":\"npm test\"}'''
 
 The first of these that holds one:
 
-1. what you said for this session alone, which nothing writes down yet;
-2. what you said for this work alone, which nothing writes down yet;
+1. what you said for this session alone, as `rulings.jsonl` of the work holds it;
+2. what you said for this work alone, from the same file;
 3. the project's file;
 4. your own file;
 5. the default, which for `usageStopPercent` depends on your plan. Orchestra asks Claude Code for it once while it

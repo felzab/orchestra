@@ -1,10 +1,9 @@
 # Questions and pages as you write them
 
-| The question | Form | Why |
-| --- | --- | --- |
-| "Three suggestions would add something new. Build which?" | 1, several may be picked | A list in words |
-| "Should the filters sit above the table or beside it?" | 2 | An arrangement |
-| "Fourteen decisions left by a review, none with a picture" | 3, as items without pictures, after form 0 has removed what a rule decides | More than two batches of dialog |
+- "Three suggestions would add something new. Build which?" is form 1, several may be picked. On a page each
+  is an item of its own, and a yes or no a `choose` item with these two options.
+- "Should the filters sit above the table or beside it?" is form 2, drawn below.
+- "Fourteen decisions left by a review, none with a picture" is form 3, as items without pictures.
 
 ## The quick sketch
 
@@ -12,8 +11,8 @@
   the same length, at most 34 characters.
 - The options are drawn alike, a double line marking the part in question, or the parts that move where the
   whole order is. Labels only; a short text or code shape stands as it really is.
-- It stands in the option's `preview`. Where the ask tool lacks that field, as in a terminal, put it in the
-  question's text, a fenced block under each option's label, and never in a description.
+- It stands in the option's `preview`. Where the ask tool lacks that field, put it in the question's text, a
+  fenced block under each option's label, never in a description.
 - Each description says the arrangement in words too, since a phone shows no drawing, and "rough layout,
   not the look".
 
@@ -43,7 +42,8 @@
 
 - An item with no recommendation must be answered. The others stand as recommended once the page is sent,
   and no dialog asks them again.
-- While a page waits, build no further one unless the person asks. One wave's visible changes share a page.
+- Where the thing exists already, its look today is an option too, with its picture.
+- While a page waits, build no further one unless the person asks.
 - "Show me that" raises the form: where `show` refuses, call `override` with their words as the reason,
   then `show` again.
 - After its answers, first answer each note that asks something, then list what was decided in the page's
@@ -52,5 +52,6 @@
   what is to change.
 - Their own words in place of its answers, such as "all fine", are one ruling for `rule`: mark no item, and
   close what they cover with `settle` and its number. What they object to or pass over stays open.
-- The next page leaves out what is settled. An item that changed bears the person's note word for word in
-  its `line`, on a choose item in its `question`, and the earlier picture as an exhibit captioned "Before".
+- An item's background stands in its `line`, never in `question`. The next page leaves out what is
+  settled; an item that changed bears there their note word for word, and the earlier picture as an
+  exhibit captioned "Before".

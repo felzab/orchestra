@@ -5,6 +5,7 @@
 import { planTexts } from '../text/plan.ts'
 import { findOpenSession } from './holder.ts'
 import { isPlanning, isSessionName } from './names.ts'
+import { isElsewhere } from './ready.ts'
 import type {
   Plan,
   PlannedItem,
@@ -163,7 +164,8 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
 
   const placed = new Set(draft.items.flatMap((item) => item.requirements))
   const loose = (old?.items ?? []).flatMap((item) => item.requirements).filter((id) => !placed.has(id))
-  const left = loose.filter((id) => isOpen(draft, work, id))
+  const elsewhere = elsewhereIn(draft, work)
+  const left = loose.filter((id) => !elsewhere.has(id))
   if (left.length > 0) draft.said.push(planTexts.onNoItem(left))
 
   const open = findOpenSession(work)
@@ -212,7 +214,7 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
     added.push(id)
     return id
   }
-  const changed: { id: string; field: string }[] = []
+  const changed: string[] = []
   for (const [index, one] of given.entries()) {
     const place = `requirements[${String(index)}]`
     const nameOf = (part: string): string => `"${place}.${part}"`
@@ -223,20 +225,14 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
     }
     draft.faults.push(...unknownIn([id], nameOf('id'), standing), ...unknownIn(needs, nameOf('needs'), standing))
     draft.requirements = draft.requirements.map((each) => (each.id === id ? { ...each, needs } : each))
-    changed.push({ id, field: nameOf('needs') })
-  }
-  // Behind all of them, since a later entry may open the circle that an earlier one closes.
-  const needs = new Map(draft.requirements.map((each) => [each.id, each.needs ?? []]))
-  for (const { id, field } of changed) {
-    const circle = findCircle(needs, id)
-    if (circle !== null) draft.faults.push(planTexts.circle(field, circle))
+    changed.push(id)
   }
   const lineIds = facts.lines.map((line) =>
     take(line, planTexts.line(line.number), (part) => planTexts.inLine(part, line.number)),
   )
   if (added.length > 0) draft.said.push(planTexts.requirementsAdded(added))
   if (matched.length > 0) draft.said.push(planTexts.matched(matched))
-  if (changed.length > 0) draft.said.push(planTexts.needsSet(changed.map(({ id }) => id)))
+  if (changed.length > 0) draft.said.push(planTexts.needsSet(changed))
   return lineIds
 }
 
@@ -371,6 +367,7 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
     }
   }
   // Behind all of them, since a later item of the call may take what an earlier one leaves.
+  const elsewhere = elsewhereIn(draft, work)
   for (const { id, field, after } of taken) {
     const unknown = after.filter((one) => !draft.items.some((item) => item.id === one))
     draft.faults.push(...unknown.map((one) => planTexts.unknownItem(field, one)))
@@ -379,7 +376,7 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
     const circle = findCircle(new Map(edges), id)
     if (circle !== null) draft.faults.push(planTexts.circle(field, circle))
     const item = draft.items.find((one) => one.id === id)
-    const open = item?.dropped === undefined ? [] : item.requirements.filter((one) => isOpen(draft, work, one))
+    const open = item?.dropped === undefined ? [] : item.requirements.filter((one) => !elsewhere.has(one))
     if (open.length > 0) draft.faults.push(planTexts.itemHolds(id, open))
   }
   if (added.length > 0) draft.said.push(planTexts.added(added))
@@ -388,15 +385,10 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
   if (moved.length > 0) draft.said.push(planTexts.moved(moved))
 }
 
-/** Whether somebody still has to build a requirement here. One that was carried is open again once its session began. */
-export function isOpen(
-  { requirements }: Pick<Draft, 'requirements'>,
-  { sessions }: Pick<Work, 'sessions'>,
-  id: string,
-): boolean {
-  const { dropped, notBuilt, carried } = requirements.find((one) => one.id === id) ?? {}
-  const isElsewhere = carried !== undefined && !sessions.some(({ name }) => name === carried.holder)
-  return dropped === undefined && notBuilt === undefined && !isElsewhere
+/** The ids of the requirements nobody has to build here any more. */
+function elsewhereIn({ requirements }: Draft, { sessions }: Work): ReadonlySet<string> {
+  const begun = sessions.map(({ name }) => name)
+  return new Set(requirements.filter((one) => isElsewhere(one, begun)).map(({ id }) => id))
 }
 
 /** The way from an entry over what each waits for back to itself, or `null` where none leads there. */

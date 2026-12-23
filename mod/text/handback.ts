@@ -3,6 +3,7 @@ import { asOneLine } from '../core/order.ts'
 import type { Amendment, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import { endWaitingTexts } from './end-waiting.ts'
+import { listed } from './stop.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
 const sentence = (text: string): string => {
@@ -50,6 +51,9 @@ export const became: Readonly<Record<RequirementState, string>> = {
 const hasIt = (who: string): string =>
   who.startsWith('http') ? `It is reported at ${who}.` : `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
 
+/** Claude begins nothing once the session has ended, so this is how the person asks for more. */
+const toChange = 'If you want something changed, type `/orchestra:start` and what it is.'
+
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
 
@@ -57,6 +61,13 @@ export const handbackTexts = {
   /** A part of the handback: its heading and what stands under it. */
   part: (heading: string, lines: readonly string[]): string => `## ${heading}\n\n${lines.join('\n')}`,
   line: (text: string): string => `- ${sentence(text)}`,
+
+  /** The first five parts in one paragraph. `changes` and `rest` may hold lines of a list. */
+  short: (work: string, changes: readonly string[], rest: readonly string[]): string => {
+    const [done, others] = [changes, rest].map((lines) => lines.map((one) => one.replace(/^- /, ''))) as [string[], string[]]
+    const what = done.length === 0 ? handbackTexts.nothingDone : `What was done: ${done.join('; ')}.`
+    return [`The work \`${work}\` has ended.`, what, ...others, toChange].join(' ')
+  },
 
   headings: {
     outcome: 'What came of it',
@@ -75,7 +86,7 @@ export const handbackTexts = {
     `The session \`${session}\` has ended.${builds === null ? '' : ` What it was for: ${sentence(builds)}`}`,
   states: (states: readonly (readonly [RequirementState, number])[]): string =>
     `What it had to meet: ${counted(states.map(([state, count]) => [became[state], count]))}.`,
-  workDone: (work: string): string => `With it the work \`${work}\` has ended.`,
+  workDone: (work: string): string => `With it the work \`${work}\` has ended. ${toChange}`,
   workStopped: (work: string): string => `The work \`${work}\` has ended here, as you said.`,
   unmet: 'Not finished:',
 
@@ -101,6 +112,8 @@ export const handbackTexts = {
   // How it was checked
   shown: (kinds: readonly (readonly [Kind, number])[]): string =>
     `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
+  /** The same in the paragraph of a small work. */
+  shownBriefly: (kinds: readonly Kind[]): string => `It was shown to hold ${listed(kinds.map((kind) => shownBy[kind]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
   /** In a session that only plans. */
   nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',

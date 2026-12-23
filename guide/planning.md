@@ -60,7 +60,8 @@ each with `settle` once its repair stands in place.
 8. **The design is final.** *From* steps 5 to 7. *Makes* a design with no open question. *Check* at
    `thorough`: two new readers, as in step 5, read the whole against the request and every ruling. *The
    person* gets the second playback as the reply that ends the turn: what will be built, under their own
-   sentences, ending "what is wrong or missing?". Step 9 waits for their yes.
+   sentences, ending "what is wrong or missing?". Step 9 waits for their yes: record it with `rule`, for
+   the session.
 9. **The cut.** *From* the requirements and what each needs. *Makes* the sessions, as below. *Check:*
    `plan-show` names no requirement and no session. *The person* sees them at step 12.
 10. **The specifications.** *From* steps 5, 7 and 9. *Makes* `specs/<session>.md` for each session, in

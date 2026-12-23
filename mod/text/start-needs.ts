@@ -8,12 +8,9 @@ export const needsStep = 'the requirements that have to hold first'
 
 export const startNeedsTexts = {
   heading: (session: string): string => `Requirements that have to be proven before "${session}" begins:`,
-  /** `state` is `missing` where the plan does not hold the requirement, and `unread` where the plan cannot be read. */
-  need: (id: string, text: string, state: RequirementState | 'missing' | 'unread'): string => {
-    const found =
-      state === 'unread'
-        ? 'not known, since the plan cannot be read'
-        : `${state === 'missing' ? 'not in the plan' : became[state]}${state === 'proven' ? '' : ', so this check failed'}`
+  /** `state` is `missing` where the plan does not hold the requirement. */
+  need: (id: string, text: string, state: RequirementState | 'missing'): string => {
+    const found = `${state === 'missing' ? 'not in the plan' : became[state]}${state === 'proven' ? '' : ', so this check failed'}`
     return `- ${asOneLine(id)}: ${found} (${asOneLine(text)})`
   },
 }
