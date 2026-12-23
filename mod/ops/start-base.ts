@@ -37,7 +37,7 @@ async function lookAtBase($: EngineInterface, call: Call, state: WorkState | und
   const sessions = state?.work.sessions ?? []
   const fetched = await fetchBase($, call, sessions)
   const base = fetched === null ? null : await judgeBase($, call, fetched, { isPlanned, isLinked, sessions })
-  const unmerged = isPlanned ? await findUnmerged($, call, sessions) : null
+  const unmerged = isPlanned ? await findUnmerged($, call, sessions, fetched) : null
 
   const failed = base?.isFailed === true ? [base.text] : []
   const said = [
@@ -89,6 +89,7 @@ async function findUnmerged(
   $: EngineInterface,
   call: Call,
   sessions: readonly Session[],
+  fetched: Fetched | null,
 ): Promise<Unmerged | null> {
   const before = sessions.at(-1)
   if (before?.isBranchOurs !== true || before.branch === null) return null
@@ -107,5 +108,11 @@ async function findUnmerged(
   }
   const states = { OPEN: 'open', CLOSED: 'closed', MERGED: 'ahead' } as const
   const state = pull !== null ? states[pull.state] : remote === null ? 'noRemote' : 'unknown'
-  return { session, branch, base, remote, state }
+  return {
+    ...{ session, branch, base, remote, state },
+    standing: standing ?? branch,
+    isBaseBehind: fetched !== null && fetched.behind > 0 && fetched.own === 0,
+    isBaseThere: remote !== null && (await commitOf($, workspace, `refs/remotes/${remote}/${base}`)) !== null,
+    lacking: pull === null || tip === null || isOf(pull, tip) ? null : pull.head,
+  }
 }

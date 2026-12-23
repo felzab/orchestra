@@ -13,6 +13,14 @@ export interface Unmerged {
    * `unknown` where none was found or GitHub could not be asked; `noRemote` where the project has no server at all.
    */
   readonly state: 'open' | 'closed' | 'ahead' | 'unknown' | 'noRemote'
+  /** The branch the folder stands on, or `branch` where it stands on none. */
+  readonly standing: string
+  /** Whether the base only lacks commits of the server's, and has none of its own. */
+  readonly isBaseBehind: boolean
+  /** Whether Git knows a branch of the base's name on the server. */
+  readonly isBaseThere: boolean
+  /** The last commit of the pull request, where the branch here ends at one that GitHub lacks, or `null`. */
+  readonly lacking: string | null
 }
 
 const quoted = (text: string): string => `"${text}"`
@@ -64,44 +72,64 @@ function answersOn(unmerged: Unmerged): string {
       'everything else builds on, and that nothing of theirs is lost by any answer. Use the word merge only behind that explanation.',
     `Give these answers, in this order: to have you put the finished part into ${base} now and begin, which you recommend, ` +
       `${waits}or to build on the branch that is not merged.`,
-    state === 'open' ? mergePull(branch) : mergeHere(unmerged),
-    `Then call begin again. ${remote === null ? '' : `On the second ${wait} `}${build}`,
+    ...(remote === null ? [] : [publishes(base)]),
+    state === 'open' ? mergePull(unmerged) : mergeHere(unmerged),
+    `Then call begin again. ${remote === null ? '' : `Where they would wait, ${wait} `}${build}`,
     `Merge on the first answer alone: a typed start is no yes to it. ${unanswered}, and merge nothing. The same holds while the ` +
       'person is away.',
   ].join(' ')
 }
 
+const publishes = (base: string): string =>
+  `Before you ask, look whether a push to ${base} publishes the project, as by a workflow in it or a host such as Vercel or ` +
+  'Netlify: where it does, or you cannot tell, the first answer says that it can also put this online.'
+
 /** By GitHub, whose own rules for the branch hold then too (https://cli.github.com/manual/gh_pr_merge). */
-const mergePull = (branch: string): string =>
-  `Before you ask, run gh pr checks ${branch}: where a check has failed, leave the first answer out and say which one. ` +
-  'Where the pull request is a draft, the first answer says that you mark it as ready, which gh pr ready does. On the first ' +
-  `wait for each check that still runs, and then run gh pr merge ${branch} with --merge, --squash or --rebase, whichever the ` +
-  "project's earlier pull requests were merged by. Where a check fails or GitHub refuses, force nothing, open nothing and " +
-  'tell the person what it said.'
+function mergePull({ branch, base, lacking }: Unmerged): string {
+  const [names, pushes] =
+    lacking === null
+      ? ['', '']
+      : [
+          `GitHub lacks commits of the branch here: the first answer names those that git log ${lacking}..${branch} shows, and ` +
+            'says that you push them first. ',
+          `push ${branch}, let the checks it had start anew, `,
+        ]
+  return (
+    `Run gh pr checks ${branch} and gh pr view ${branch} --json baseRefName,isDraft too. Where a check has failed, or the pull ` +
+    `request goes into another branch than ${base}, leave the first answer out and say which one. No checks reported is no ` +
+    `failure. Where it is a draft, the first answer says that you mark it as ready, which gh pr ready does. ${names}On the ` +
+    `first ${pushes}wait for each check that still runs, and then run gh pr merge ${branch} with --merge, --squash or ` +
+    "--rebase, whichever the project's earlier pull requests were merged by. Where a check fails or GitHub refuses, force " +
+    'nothing, open nothing and tell the person what it said.'
+  )
+}
 
 /**
  * On this computer. A merge that is no fast-forward overwrites an ignored file even with that option. The first switch,
  * where it goes through, shows that none lies where a file of the branch goes. It takes the commit alone, since Git refuses
  * a branch that another worktree has checked out. Behind the server's branch the push would be refused.
  */
-function mergeHere({ branch, base, remote }: Unmerged): string {
-  const [asks, raises, pushes] =
+function mergeHere({ branch, base, remote, standing, isBaseBehind, isBaseThere }: Unmerged): string {
+  const [asks, pushes] =
     remote === null
-      ? ['', '', '']
+      ? ['', '']
       : [
-          `The first answer says that ${base} then goes to the server (${remote}) too, and names each commit that git log ` +
-            `${remote}/${base}..${base} shows before you ask, since it goes along. `,
-          `then git merge --ff-only --no-overwrite-ignore ${remote}/${base}, `,
-          ` Then run git push ${remote} ${base}. Where that is refused, force nothing: ${base} holds the finished part on ` +
+          `Run gh pr view ${branch} --json state too. Where it shows a pull request, call begin again and go by that. Where it ` +
+            'neither shows one nor says that there is none, do not recommend the first answer, which then says that a pull ' +
+            `request may be open or closed there. The first answer says too that ${base} then goes to the server (${remote}), ` +
+            (isBaseThere
+              ? `and names each commit that git log ${remote}/${base}..${base} shows before you ask, since it goes along. `
+              : 'with all that it holds, since Git knows no such branch there yet. '),
+          ` Once it is merged, run git push ${remote} ${base}. Where that is refused, force nothing: ${base} holds the finished part on ` +
             'this computer all the same, and the session can begin. Tell the person that the server lacks it, and what Git ' +
             'said.',
         ]
+  const raises = isBaseBehind && remote !== null ? `then git merge --ff-only --no-overwrite-ignore ${remote}/${base}, ` : ''
   return (
-    `${asks}On the first run these in your own shell, one after the other, and stop where one refuses: git switch ` +
-    `--no-overwrite-ignore --detach ${branch}, then git switch --no-overwrite-ignore ${base}, ${raises}then git merge ` +
-    `${branch}. Where the second refuses, git switch - takes the folder back to its branch. Where one refuses, or the merge ` +
-    'stops at a conflict, which git merge --abort takes back, open nothing and tell the person what Git said.' +
-    pushes
+    `${asks}On the first run these in your own shell, one after the other: git switch --no-overwrite-ignore --detach ` +
+    `${branch}, then git switch --no-overwrite-ignore ${base}, ${raises}then git merge ${branch}. Where one refuses, run no ` +
+    'other: git merge --abort takes back a merge that stopped at a conflict, git switch --no-overwrite-ignore ' +
+    `${standing} takes the folder back to its branch, and you open nothing and tell the person what Git said.${pushes}`
   )
 }
 
