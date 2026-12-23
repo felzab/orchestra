@@ -41,7 +41,7 @@ export const blockCases: readonly BlockCase[] = [
     mark: { pick: 'change', text: 'Your order: on its way.', note: 'shorter' },
     lines: ['13 text: Your order: on its way.', '13 note: shorter'],
   },
-  { kind: 'choose', mark: { note: 'does this add complexity?' }, lines: ['14 note: does this add complexity?'] },
+  { kind: 'choose', mark: { note: 'does this take longer?' }, lines: ['14 note: does this take longer?'] },
   { ...choose, lines: ['15 as recommended'] },
   { ...approve, mark: { note: 'as recommended, but why?' }, lines: ['16 note: as recommended, but why?'] },
   { ...approve, lines: ['17 to 19 as recommended'] },
