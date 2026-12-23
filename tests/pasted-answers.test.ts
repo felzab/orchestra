@@ -128,6 +128,7 @@ test("the person's block is recorded however it comes, and one text without Clau
     ['the phone', block, { origin: { kind: 'bridge' } }, ''],
     ['a paste', pasted(block), {}, ''],
     ['a paste with words behind', pasted(block, `\n ${quick}`), {}, `\n\n${quick}`],
+    ['words typed in front of a short paste', `${quick} ${block}`, {}, `\n\n${quick}`],
     ['words typed below, while a turn runs', `${block}\n${quick}`, { turnId }, `\n\n${quick}`],
     // The session has ended, and the conversation still holds the folder.
     ['after the end', block, {}, '', at],
