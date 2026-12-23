@@ -779,6 +779,23 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return [`diff --git a/${before} b/${path}`, ...lines]
     })
   }
+  // Into a file what each of these commits changes, that of a merge against its first parent.
+  const showInto = (at: Checkout, args: readonly string[]): GitAnswer => {
+    const output = args.find((arg) => arg.startsWith('--output='))
+    const named = ['--format=commit %H', '--diff-merges=first-parent']
+    allow('log', args, [output ?? '', '--no-walk=unsorted', '-p', ...named, '--no-ext-diff', '--no-textconv'], Infinity)
+    const file = output?.slice('--output='.length) ?? ''
+    if (!named.every((one) => args.includes(one)) || namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0) {
+      throw new Error('The made-up git shows commits by "--output" into a folder that is there, each named by its id.')
+    }
+    const shown = wordsOf(args).map((name) => commits.get(resolve(name, at) ?? ''))
+    if (shown.includes(undefined)) return fatal('ambiguous argument')
+    const said = shown.flatMap((commit) =>
+      commit === undefined ? [] : [`commit ${commit.id}`, ...patchOf(args, treeOf(commit.parents[0] ?? null), commit.tree)],
+    )
+    files.set(file, printed(said))
+    return ok()
+  }
   const fromInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
   /** What stands before `--`, and the paths: those behind it, those that standard input gives, or `null` without either. */
   const pathsOf = (args: readonly string[], stdin: string) => {
@@ -1415,6 +1432,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return commits === null ? fatal(`bad revision '${range}'`) : ok(printed(commits))
     },
     log: (at, args) => {
+      if (args.includes('--no-walk=unsorted')) return showInto(at, args)
       const form = args.find((arg) => arg.startsWith('--format='))
       const words = args.find((arg) => arg.startsWith('--grep='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
@@ -1545,23 +1563,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         return { path, line: [...counts, path].join('\t') }
       })
       return listed('diff', args, entries)
-    },
-    // Into a file what each of these commits changes, that of a merge against its first parent.
-    show: (at, args) => {
-      const output = args.find((arg) => arg.startsWith('--output='))
-      const named = ['--format=commit %H', '--diff-merges=first-parent']
-      allow('show', args, [output ?? '', ...named, '--no-ext-diff', '--no-textconv'], Infinity)
-      const file = output?.slice('--output='.length) ?? ''
-      if (!named.every((one) => args.includes(one)) || namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0) {
-        throw new Error('The made-up git shows commits by "--output" into a folder that is there, each named by its id.')
-      }
-      const shown = wordsOf(args).map((name) => commits.get(resolve(name, at) ?? ''))
-      if (shown.includes(undefined)) return fatal('ambiguous argument')
-      const said = shown.flatMap((commit) =>
-        commit === undefined ? [] : [`commit ${commit.id}`, ...patchOf(args, treeOf(commit.parents[0] ?? null), commit.tree)],
-      )
-      files.set(file, printed(said))
-      return ok()
     },
     // The submodules of the checkout, each in a line: a sign, a space or a "+" where it moved, the commit, the way to it.
     submodule: (at, [action, ...args], _stdin, folder) => {

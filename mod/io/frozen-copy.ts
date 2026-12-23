@@ -153,7 +153,8 @@ export async function writeDiff(
   const options = ['--no-ext-diff', '--no-textconv', `--output=${unfinished}`]
   const asked =
     'commits' in change
-      ? ['show', '--format=commit %H', '--diff-merges=first-parent', ...options, ...change.commits]
+  // Of several commits `git show` closes the file behind the first before 2.39, and one walk over all of them does not.
+      ? ['log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', ...options, ...change.commits]
       : ['diff', ...options, change.base, change.commit, ...behindDashes(change.paths ?? [])]
   const args = ['-c', 'core.quotePath=false', '--literal-pathspecs', ...asked]
   const refusal = refusalIn(await runGit($, scope.place.workspace, args))
