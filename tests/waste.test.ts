@@ -19,19 +19,22 @@ const line = (kind: string, given: object): LogLine => ({
 })
 
 /** So many agents of a job in a session that reported, each after `minutes` and with `use`. */
-const agents = (of: string, job: string, count: number, minutes: number, use?: number) => {
+const agents = (of: string, job: string, count: number, minutes: number, use?: number, given: Partial<Helper> = {}) => {
   const names = Array.from({ length: count }, (_, index) => `S${String(index + 1)}-${of}-${job}`)
   const helpers = names.map((name): Helper => ({
     ...{ name, session: of, state: 'reported', report: 'a.md', job, item: name.split('-')[0] ?? '', dispatchedAt: at(0) },
     ...(use === undefined ? {} : { use }),
+    ...given,
   }))
   return { helpers, log: names.map((agent) => line('reported', { session: of, agent, round: 1, at: at(minutes) })) }
 }
 
 /** So many items, of which those in `derived` rest on nothing the person said. */
-const planOf = (count: number, { paths = ['src/a.ts'], derived = [], landed = [] }: {
+const planOf = (count: number, { paths = ['src/a.ts'], derived = [], repairs = [], landed = [] }: {
   readonly paths?: readonly string[]
   readonly derived?: readonly number[]
+  /** Those that rest on an entry of the ledger alone. */
+  readonly repairs?: readonly number[]
   readonly landed?: readonly number[]
 } = {}): Plan => {
   const numbers = Array.from({ length: count }, (_, index) => index + 1)
@@ -40,7 +43,7 @@ const planOf = (count: number, { paths = ['src/a.ts'], derived = [], landed = []
     sessions: [],
     requirements: numbers.map((number) => ({
       ...{ id: `REQ-${String(number)}`, statement: 'It adds up.', proof: 'pnpm test', session: 'shop-2' },
-      source: derived.includes(number) ? 'derived: L-1' : 'sentence 1, derived: the till',
+      source: derived.includes(number) ? 'derived: the till' : repairs.includes(number) ? 'derived: L-1' : 'sentence 1, derived: the till',
     })),
     items: numbers.map((number): PlannedItem => ({
       ...{ id: `S${String(number)}`, title: 'The till', paths, requirements: [`REQ-${String(number)}`], premises: [] },
@@ -61,6 +64,10 @@ test('a job is named once five of its agents took twice what they took before an
     readonly parts?: number
     readonly before?: ReturnType<typeof agents>
     readonly noted?: readonly LogLine[]
+    /** The minutes of the last one, where it took others. */
+    readonly late?: number
+    /** The name of the session before. */
+    readonly previous?: string
     readonly said: string | null
   }
   const minutes = wasteTexts.dear('build', { minutes: 2, use: null }, 5)
@@ -77,25 +84,30 @@ test('a job is named once five of its agents took twice what they took before an
         'and 5 more are still to go out. Look for the cause in their reports and change the orders still to come, without ' +
         'taking away a check, a review or a reading.',
     },
-    'no use before': { before: agents('shop-1', 'build', 1, 10), now: [20, 9], said: minutes },
-    'no agent before': { before: agents('shop-1', 'research', 1, 10, 1), said: null },
-    'a job that reads': { job: 'review-code', before: agents('shop-1', 'review-code', 1, 10, 1), now: [90, 9], said: null },
+    'no use before': { before: agents('shop-1', 'build', 3, 10), now: [20, 9], said: minutes },
+    'no agent before': { before: agents('shop-1', 'research', 3, 10, 1), said: null },
+    'two agents before': { before: agents('shop-1', 'build', 2, 10, 1), said: null },
+    'one of five that waited a night': { now: [10, 1], late: 500, said: null },
+    'before a session that planned': { before: agents('shop-plan', 'build', 3, 10, 1), previous: 'shop-plan', said: null },
+    'another model before': { before: agents('shop-1', 'build', 3, 10, 1, { model: 'haiku' }), said: null },
+    'a job that reads': { job: 'review-code', before: agents('shop-1', 'review-code', 3, 10, 1), now: [90, 9], said: null },
     'named already': { noted: [looked(10, 'dear', 'build')], said: null },
     'named in the session before': { noted: [{ ...looked(10, 'dear', 'build'), session: 'shop-1' }], said: minutes },
   }
   for (const [name, one] of Object.entries(cases)) {
-    const { job = 'build', reported = 5, now = [20, 1], parts = 10, before = agents('shop-1', job, 2, 10, 1), noted = [] } = one
+    const { job = 'build', reported = 5, now = [20, 1], parts = 10, before = agents('shop-1', job, 3, 10, 1), noted = [], previous = 'shop-1' } = one
     const here = agents('shop-2', job, reported, ...now)
+    const ends = here.log.map((given, index) => (one.late !== undefined && index === reported - 1 ? { ...given, at: at(one.late) } : given))
     const facts = {
-      ...{ work, session, plan: planOf(parts), helpers: [...before.helpers, ...here.helpers] },
-      log: [...before.log, ...here.log, looked(parts), ...noted],
+      ...{ work: { ...work, sessions: [{ ...first, name: previous }, session] }, session, plan: planOf(parts), helpers: [...before.helpers, ...here.helpers] },
+      log: [...before.log, ...ends, looked(parts), ...noted],
     }
     expect([name, saidOf(findWaste(facts))]).toEqual([name, one.said === null ? [] : [one.said]])
   }
 })
 
 test('a plan that has grown by half names once the open parts that rest on nothing the person said', () => {
-  const grown = { derived: [1, 9, 10], landed: [1] }
+  const grown = { derived: [1, 9, 10], repairs: [8, 11], landed: [1] }
   const cases: readonly (readonly [string, number, readonly LogLine[], Partial<WasteSign> | null])[] = [
     ['the first look says nothing', 8, [], { sign: 'firstLook', parts: 8, sentence: null }],
     ['8 to 11', 11, [looked(8)], null],

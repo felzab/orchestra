@@ -31,8 +31,10 @@ export const savingsTexts = {
   goesOut:
     'The plan is due to be read for savings by somebody fresh. Make the call below beside the agents that go out now, which do ' +
     'not wait for the report.',
-  waits: (name: string, path: string): string =>
-    `The reader of the plan for savings has not gone out yet: ${name}, whose order stands in ${path}.`,
+  /** The same call follows it, for an order that stands already. */
+  waits:
+    'The reader of the plan for savings has not gone out yet. Make the call below beside the agents that go out now, which do ' +
+    'not wait for the report.',
   /** For the coordinator below `thorough`, where the person typed the command. `checklist` is the path of `estimate`. */
   lookYourself: (checklist: string): string =>
     `The person typed \`/orchestra:estimate\`, and at this level no agent goes out for it: go through ${checklist} once yourself ` +
@@ -40,7 +42,8 @@ export const savingsTexts = {
   /** `ids` are the entries of the ledger that hold the proposals. */
   unanswered: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'proposes a saving' : 'propose savings'} that nobody has answered. Apply or refuse ` +
-    'each and close it with settle, whose evidence tells the next reader what became of it, or put it to the person.',
+    'one whose title opens with "Act, then tell", and put every other one to the person. Close one you applied or refused with ' +
+    'settle as "not a defect", with "applied" or "refused: " and the reason as its evidence, which the next reader is told.',
 }
 
 /** The order of the reader. A part, a requirement and an entry each stand on one line. */
@@ -59,7 +62,23 @@ export const savingsOrder = {
       ? `- Waits for ${id}, with no shared file`
       : `- Waits for ${id}, and both write ${shared.map((path) => `\`${path}\``).join(', ')}`,
   requirement: (line: string): string => `- ${line}`,
+  /** What holds of a part, each `true` or a list where it does, or `null` where nothing does. */
+  marks: ({ isSeen, isHigh, isAtWork, flows }: {
+    readonly isSeen: boolean
+    readonly isHigh: boolean
+    readonly isAtWork: boolean
+    readonly flows: readonly string[]
+  }): string | null => {
+    const marks = [
+      isSeen ? ['The person sees it'] : [],
+      isHigh ? ['High risk'] : [],
+      flows.length === 0 ? [] : [`Flows through it: ${flows.join(', ')}`],
+      isAtWork ? ['An agent is at work on it'] : [],
+    ].flat()
+    return marks.length === 0 ? null : `- ${marks.join(' · ')}`
+  },
   merged: 'Merged already',
+  done: 'Built or read already, and nobody goes out for it',
   forecast: 'The forecast',
   /** `minutes` is `null` where none was measured. */
   ahead: (toCome: number, minutes: number | null): string =>
@@ -92,10 +111,21 @@ export const savingsOrder = {
     `${count(ids.length, 'requirement has', 'requirements have')} the proof \`driven\`, a run of the finished thing, and the forecast ` +
     `counts no agent of its own for ${ids.length === 1 ? 'it' : 'any of them'}: ${listed(ids)}. Where in the plan does each such run have its place, ` +
     'and what waits for it?',
+  /** `at` is the time as orchestra's files hold it. */
+  toldEnd: (at: string): string => `The end first told for this session: about ${at.slice(11, 16)} on ${at.slice(0, 10)}.`,
+  week: (share: number, stop: number): string => `${String(share)} % of the week is used, and from ${String(stop)} % on no new agent starts.`,
+  atOnce: (most: number): string => `At most ${String(most)} agents run at once.`,
+  /** Each question stands on one line. */
+  questions: (texts: readonly string[]): string => ['What waits for the person:', ...texts.map((text) => `- ${text}`)].join('\n'),
   earlier: 'What was proposed before',
   /** A proposal, or an entry of `note` on one, with what became of it. */
   fate: (text: string, fate: string): string => `- ${text} · ${fate}`,
-  closed: (how: string, evidence: string): string => `closed as ${how}: ${evidence}`,
+  /** `answer` is the person's, where a ruling closed it. `not a defect` is how one is closed that was applied or refused. */
+  closed: (how: string, evidence: string, answer: string | null): string => {
+    if (answer !== null) return `the person answered: "${answer}"`
+    return how === 'not a defect' ? evidence : `closed as ${how}: ${evidence}`
+  },
+  given: (item: string): string => `taken up by ${item}`,
   asked: 'asked, and the person has not answered yet',
   unanswered: 'not answered yet',
 }

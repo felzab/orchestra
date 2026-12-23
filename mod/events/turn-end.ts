@@ -58,9 +58,9 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<v
   const live = await findLiveSession($, scope)
   if (live === null || live.session.stoppedAt !== null) return
   const facts = await readDue($, scope, live)
-  const { work, plan, session } = facts
+  const { work, plan, session, helpers, log } = facts
   if (session.way !== 'thorough') {
-    if (work === null || plan === null || openParts(plan, work.kind, session.name).length === 0) return
+    if (work === null || plan === null || log === null || openParts(plan, { work, session, helpers, log }).length === 0) return
     const told = await readTold($)
     submitLater($, `${opening} ${savingsTexts.lookYourself(`${$.plugin.root}/checklists/${savingsChecklist}.md`)}`, told, told)
     return

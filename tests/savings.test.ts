@@ -80,6 +80,10 @@ test('a reading is due before the first writer in a plan of four parts, at each 
   const done = [savings('plan', 8), report(9)]
   const twice = [...done, savings('grown', 12, 20), report(29)]
   const running = [{ ...read, state: 'running' as const, report: null }]
+  const dead = [{ ...read, state: 'stopped' as const, report: null }]
+  // Nothing of a plan session ever lands, so an accepted report is all that tells a finished document.
+  const written = upTo(3).map((number) => agent(`S${String(number)}-BUILD`, 'build', { type: 'orchestra:writer' }))
+  const accepted = written.map(({ name }) => line('judged', 9, { agent: name, round: 1, verdict: 'accepted' }))
   const cases: readonly (readonly [string, Case, readonly [string, number?, boolean?] | null])[] = [
     ['four parts', { agents: 8 }, ['plan', 8]],
     ['three parts', { parts: 3 }, null],
@@ -92,6 +96,10 @@ test('a reading is due before the first writer in a plan of four parts, at each 
     ['8 to 12 with three parts open', { parts: 3, agents: 12, helpers: [read], log: done }, null],
     ['8 to 12 while one reads', { agents: 12, helpers: running, log: [savings('plan', 8)] }, null],
     ['8 to 12 while another plan is read', { agents: 12, helpers: running, checklist: 'words', log: [savings('plan', 8)] }, ['plan', 8, true]],
+    ['one that died has read nothing', { agents: 9, helpers: dead, log: [savings('plan', 8)] }, ['plan', 8, true]],
+    ['the same with three parts open', { parts: 3, agents: 9, helpers: dead, log: [savings('plan', 8)] }, null],
+    ['typed, and the same', { parts: 3, agents: 9, helpers: dead, log: [savings('typed', 8)] }, ['typed', 8, true]],
+    ['three written documents and one open', { helpers: written, log: accepted }, ['firstWriter', 4]],
     ['12 to 17', { agents: 17, helpers: [read], log: twice }, null],
     ['12 to 18', { agents: 18, helpers: [read], log: twice }, ['grown', 18]],
     ['12 to 18 with three parts open', { parts: 3, agents: 18, helpers: [read], log: twice }, null],
@@ -115,13 +123,15 @@ test('a reading is due before the first writer in a plan of four parts, at each 
 })
 
 /** A folder whose second session this conversation works in, with this plan, these agents and this log. */
-function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', files = {}, holder = me }: {
+function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', files = {}, holder = me, share }: {
   readonly plan?: Plan
   readonly helpers?: readonly Helper[]
   readonly log?: readonly LogLine[]
   readonly way?: Session['way']
   readonly files?: Readonly<Record<string, string>>
   readonly holder?: string
+  /** Of the week, in percent. */
+  readonly share?: number
 } = {}) {
   const engine = makeCaller({
     now: start + 60 * 60_000,
@@ -138,6 +148,8 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
   engine.state.set('heldWork', 'shop')
   const submitted: string[] = []
   const week: object[] = []
+  const use = (percentUsed: number) => week.splice(0, 1, { kind: 'seven_day', percentUsed, resetsAt: '2026-01-05T00:00:00.000Z' })
+  if (share !== undefined) use(share)
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
@@ -150,7 +162,7 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
     submitted,
     /** Whether the week holds an agent of this name back once 95 % of it are used. */
     isHeld: async (name: string): Promise<boolean> => {
-      week.push({ kind: 'seven_day', percentUsed: 95, resetsAt: '2026-01-05T00:00:00.000Z' })
+      use(95)
       const held = await weekHold($).ask(await makeScope($, run), name)
       return held !== null
     },
@@ -167,13 +179,16 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
   }
 }
 
-test('plan-show writes the order of the reader whole and gives its call once, and the next order says what became of each proposal', async () => {
+test('plan-show writes the order of the reader whole and gives its call until they are out, and the next order says what became of each proposal', async () => {
   const plan: Plan = {
     ...{ format: 1, sessions: [] },
-    requirements: [...upTo(4), 5].map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven' } : {})),
+    requirements: [
+      ...upTo(5).map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven' } : {})),
+      requirement(6, { kind: 'driven', dropped: { ruling: 1 } }),
+    ],
     items: [
       part(1, { landed: 'abc' }),
-      part(2, { after: ['S1'], paths: ['src/2'] }),
+      part(2, { after: ['S1'], paths: ['src/2'], requirements: ['REQ-2', 'REQ-6'], face: true, tier: 'high', flows: ['pay', 'refund'] }),
       part(3, { after: ['S2'], paths: ['src/2/a.ts', 'src/3.ts'] }),
       part(4, { after: ['S2'] }),
       part(5, { after: ['S4'], paths: ['src'] }),
@@ -187,14 +202,25 @@ test('plan-show writes the order of the reader whole and gives its call once, an
     ],
   })
   const [now, before] = [was('S1-BUILD', 40, 3), was('S1-BUILD-0', 20, 2, { session: 'shop-1' })]
-  const helpers = [now.helper, before.helper]
-  const { files, planShow, linesOf, isHeld } = shopOf({ plan, helpers, log: [...before.lines, ...now.lines] })
+  // Of S4 the first agent reported and nothing is merged, so its minutes belong to no merged part.
+  const other = agent('S4-BUILD', 'build', { use: 9 })
+  const helpers = [now.helper, before.helper, other, agent('S4-BUILD-2', 'build', { state: 'running', report: null })]
+  const log = [...before.lines, ...now.lines, line('reported', 40, { agent: other.name, round: 1 })]
+  const question = { at: at(5), event: 'open', kind: 'question', holder: 'person', id: 'L-9', text: 'Which till?' }
+  const { files, planShow, linesOf, isHeld } = shopOf({
+    ...{ plan, helpers, share: 41 },
+    log: [...log, line('toldEnd', 1, { end: '2026-01-02T13:00:00+00:00' }), line('toldEnd', 2, { end: '2026-01-02T15:00:00+00:00' })],
+    files: { [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify(question)}\n` },
+  })
 
   const order = `${shop}/briefs/${reader}.md`
   const given = await planShow()
   expect(given.text).toContain(`\n\n${savingsTexts.goesOut}\n\n`)
   expect(given.text).toContain(`"name": "${reader}"`)
-  expect((await planShow()).text.endsWith(`\n\n${savingsTexts.waits(reader, order)}`)).toBe(true)
+  // Passed over, or lost with a compaction, the call is given again whole.
+  const again = await planShow()
+  expect(again.text).toContain(`\n\n${savingsTexts.waits}\n\n`)
+  expect(again.text).toContain(`"name": "${reader}"`)
   expect([...files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([order])
   expect(linesOf('savings')).toHaveLength(1)
   // Only the reader at the session's end passes the week's stop.
@@ -207,6 +233,7 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 ### S2 · Part 2
 
+- The person sees it · High risk · Flows through it: pay, refund
 - Writes \`src/2\`
 - REQ-2 · It does 2. · source: sentence 1 · proof: test: pnpm test
 
@@ -218,6 +245,7 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 ### S4 · Part 4
 
+- An agent is at work on it
 - Writes \`src/4.ts\`
 - Waits for S2, with no shared file
 - REQ-4 · It does 4. · source: sentence 1 · proof: test: pnpm test
@@ -234,31 +262,53 @@ S1 Part 1
 
 ## The forecast
 
-9 agents are still to go out. With those at work they take 120 minutes, where each goes out as soon as what it waits for is done. \
+8 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
 Repairs, the time between two agents and any job without minutes below are not in it.
 
-- build: 4 to come, 40 minutes each. For each merged part 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
+- build: 3 to come, 40 minutes each. For each merged part 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
 - exercise: 1 to come.
 - review-proof: 1 to come.
 - review-code: 1 to come.
 - review-words: 1 to come.
 - review-intent: 1 to come.
 
+The end first told for this session: about 13:00 on 2026-01-02. 41 % of the week is used, and from 80 % on no new agent starts. \
+At most 64 agents run at once.
+
+What waits for the person:
+- Which till?
+
 1 requirement has the proof \`driven\`, a run of the finished thing, and the forecast counts no agent of its own for it: REQ-3. \
 Where in the plan does each such run have its place, and what waits for it?`)
 
-  // Of what the first reader proposed one is applied, one asked and one unanswered. A growth makes the next one due.
+  // What the first reader and the one of the session before proposed, each with another fate. A growth makes the next one due.
   const proposal = { at: at(50), event: 'open', kind: 'finding', class: 'optional', holder: 'coordinator' }
+  const old = 'shop-1-SAVINGS-READ-PLAN'
+  const ruling = {
+    ...{ number: 1, at: at(51), session: 'shop-2', question: 'Leave it out?', options: [], recommended: null, answer: 'No, keep it.' },
+    ...{ reach: 'question', source: 'dialog', withdraws: null, sets: null, note: null, replaces: null },
+  }
   const ledger = [
     { ...proposal, id: 'L-1', text: 'S5 is read once.', from: `${reader} 1 F1` },
     { ...proposal, id: 'L-2', text: 'S4 goes out with S5.', from: `${reader} 1 F2` },
     { ...proposal, id: 'L-3', text: 'One page more.', from: `${reader} 1 F3`, holder: 'person' },
     { ...proposal, id: 'L-4', text: 'The till is off by one.', from: 'S1-BUILD 1 F1' },
+    { ...proposal, id: 'L-5', text: 'The till has no source.', from: `${reader} 1 F4`, class: 'minor' },
+    { ...proposal, id: 'L-6', text: 'A path is wrong.', from: `${reader} 1 B1`, class: undefined },
+    { ...proposal, id: 'L-7', text: 'S2 is two parts.', from: `${reader} 1 F5`, item: 'S2' },
+    { ...proposal, id: 'L-8', text: 'No drive on Linux.', from: `${reader} 1 F6` },
+    { ...proposal, id: 'L-10', text: 'One reader less.', from: `${old} 1 F1` },
     { id: 'L-2', at: at(51), event: 'close', how: 'not a defect', evidence: 'applied' },
+    { id: 'L-8', at: at(51), event: 'close', how: 'answered', evidence: 'ruling 1' },
+    { id: 'L-10', at: at(51), event: 'close', how: 'not a defect', evidence: 'refused: it is a check, see ruling 1' },
   ]
   const next = shopOf({
     plan,
-    helpers: [...helpers, agent(reader, 'read-plan', { dispatchedAt: at(1), item: 'shop-2-SAVINGS' })],
+    helpers: [
+      ...[now.helper, before.helper],
+      agent(reader, 'read-plan', { dispatchedAt: at(1), item: 'shop-2-SAVINGS' }),
+      agent(old, 'read-plan', { session: 'shop-1', item: 'shop-1-SAVINGS' }),
+    ],
     log: [
       ...[...before.lines, ...now.lines],
       line('savings', 0, { why: 'plan', agents: 2 }),
@@ -267,6 +317,8 @@ Where in the plan does each such run have its place, and what waits for it?`)
     ],
     files: {
       [order]: text,
+      [`${shop}/briefs/${old}.md`]: text.replaceAll('shop-2-SAVINGS', 'shop-1-SAVINGS'),
+      [`${shop}/rulings.jsonl`]: `${JSON.stringify(ruling)}\n`,
       [`${shop}/ledger/0001.jsonl`]: ledger.map((one) => `${JSON.stringify(one)}\n`).join(''),
     },
   })
@@ -276,8 +328,9 @@ Where in the plan does each such run have its place, and what waits for it?`)
   expect(next.files.get(`${shop}/briefs/${reader}-2.md`)).toContain(
     '## What was proposed before\n\n' +
       ['No second drive. · refused: it is a check', 'S5 is read once. · not answered yet']
-        .concat('S4 goes out with S5. · closed as not a defect: applied')
-        .concat('One page more. · asked, and the person has not answered yet')
+        .concat('S4 goes out with S5. · applied', 'One page more. · asked, and the person has not answered yet')
+        .concat('S2 is two parts. · taken up by S2', 'No drive on Linux. · the person answered: "No, keep it."')
+        .concat('One reader less. · refused: it is a check, see ruling 1')
         .map((one) => `- ${one}\n`)
         .join('') +
       '\n',

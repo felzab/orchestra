@@ -3,7 +3,7 @@ import { savingsTexts } from '../text/savings.ts'
 import type { DueFacts } from './due.ts'
 import { isUnderWay, toCome } from './forecast.ts'
 import { partsOf } from './readers.ts'
-import { hasNothingLeft } from './ready.ts'
+import { hasNothingLeft, idleItems, type Sent } from './ready.ts'
 import {
   type Helper,
   isOfKind,
@@ -41,8 +41,9 @@ const fewestParts = 4
 const growth = 1.5
 
 /**
- * `null` where nothing is due and nothing is to be noted. One that became due stands until a reader goes out. A growth is
- * counted from the last one, or from the agents that were planned as the first writer went out.
+ * `null` where nothing is due and nothing is to be noted. One that became due stands until a reader has reported, so one
+ * that died has read nothing, and but for a typed one while enough parts are open. A growth is counted from the last one,
+ * or from the agents that were planned as the first writer went out.
  */
 export function savingsDue(facts: SavingsFacts): SavingsLook | null {
   const stand = standOf(facts)
@@ -57,8 +58,9 @@ export function savingsDue(facts: SavingsFacts): SavingsLook | null {
     return hasWriter(facts) ? look('firstWriter') : null
   }
   const { why, at } = last
-  if (why !== 'firstWriter' && !savingsReaders(facts).some((one) => endOf(one, facts) >= Date.parse(at))) {
-    return look(why, last.agents, true)
+  const isRead = savingsReaders(facts).some((one) => one.report !== null && endOf(one, facts) >= Date.parse(at))
+  if (why !== 'firstWriter' && !isRead) {
+    return why === 'typed' || open >= fewestParts ? look(why, last.agents, true) : null
   }
   return agents >= last.agents * growth && open >= fewestParts ? look('grown') : null
 }
@@ -76,7 +78,7 @@ function standOf(facts: SavingsFacts) {
   const readers = savingsReaders(facts)
   if (readers.some(isUnderWay)) return null
   const called = toCome({ kind: work.kind, plan, session, helpers })
-  const open = openParts(plan, work.kind, session.name).length
+  const open = openParts(plan, { work, session, helpers, log }).length
   if (called === null || open === 0) return null
   const sent = helpers.filter((one) => one.session === session.name && !readers.includes(one))
   const last = log.filter((line) => isOfKind(line, 'savings')).findLast((line) => line.session === session.name) ?? null
@@ -92,8 +94,14 @@ export function partsOfSession(plan: Plan, kind: Work['kind'], session: string):
   })
 }
 
-export const openParts = (plan: Plan, kind: Work['kind'], session: string): readonly PlannedItem[] =>
-  partsOfSession(plan, kind, session).filter((one) => one.landed === undefined && !hasNothingLeft(one, plan, [session]))
+/** Those of them somebody still has to go out for. Of a document, a study and a review nothing ever lands. */
+export function openParts(plan: Plan, sent: Sent & { readonly session: Pick<Session, 'name'> }): readonly PlannedItem[] {
+  const { work, session } = sent
+  const idle = idleItems(plan, sent)
+  return partsOfSession(plan, work.kind, session.name).filter(
+    (one) => one.landed === undefined && !idle.has(one.id) && !hasNothingLeft(one, plan, [session.name]),
+  )
+}
 
 /** The agents of this session that read or read its plan for savings. */
 export function savingsReaders({ session, helpers, orders }: {
@@ -109,12 +117,16 @@ export function savingsReaders({ session, helpers, orders }: {
 export const isSavingsOrder = (checklists: readonly string[]): boolean =>
   checklists.length === 1 && checklists[0]?.endsWith(`/${savingsChecklist}.md`) === true
 
-/** What such readers proposed that nobody has answered yet. An open question to the person is an answer. */
+/**
+ * What such readers proposed that nobody has answered yet. A question put to the person is an answer, and so is the item
+ * that builds it.
+ */
 export const unanswered = (entries: readonly LedgerEntry[], readers: readonly Helper[]): readonly LedgerEntry[] =>
-  entries.filter((entry) => entry.holder === 'coordinator' && isProposal(entry, readers))
+  entries.filter((entry) => entry.holder === 'coordinator' && entry.item === undefined && isProposal(entry, readers))
 
-const isProposal = ({ kind, from = '' }: LedgerEntry, readers: readonly Helper[]): boolean =>
-  kind === 'finding' && readers.some(({ name }) => from.startsWith(`${name} `))
+/** By `jobs/read-plan.md` each proposal is of the class `optional`, and what else such a reader found is of another. */
+const isProposal = ({ kind, class: weight, from = '' }: LedgerEntry, readers: readonly Helper[]): boolean =>
+  kind === 'finding' && weight === 'optional' && readers.some(({ name }) => from.startsWith(`${name} `))
 
 /** Each proposal of such readers with what became of it, as the ledger has it. */
 export function proposalsIn(lines: readonly LedgerLine[], readers: readonly Helper[]) {
@@ -122,8 +134,7 @@ export function proposalsIn(lines: readonly LedgerLine[], readers: readonly Help
   return lines.flatMap((line) => {
     if (line.event !== 'open' || !isProposal(line, readers)) return []
     const closed = lines.findLast((one) => one.id === line.id && one.event === 'close')
-    const holder = open.get(line.id)?.holder
-    return [{ text: line.text, holder, closed: closed?.event === 'close' ? closed : null }]
+    return [{ text: line.text, open: open.get(line.id) ?? null, closed: closed?.event === 'close' ? closed : null }]
   })
 }
 

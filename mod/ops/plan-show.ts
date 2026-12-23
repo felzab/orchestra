@@ -89,8 +89,8 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
 /**
  * Each sign that the session takes more than it needs, a sentence each, and where the plan is due to be read for savings the
  * call that sends its reader out, and what a reader proposed that nobody answered.
- * What the look found is noted in the log. Where the log or a record cannot be read nothing is said, since what was noted
- * already is then not known.
+ * What the look found is noted in the log. Where the log, a record or an order cannot be read, that file alone is named,
+ * since what was noted or read already is then not known.
  */
 async function lookForSavings(
   $: EngineInterface,
@@ -108,7 +108,9 @@ async function lookForSavings(
     readLines($, logFolder(folder), asLogLine),
     readOpen($, call, work.name),
   ])
-  if ([agents, orders, log, ledger].some(({ unreadable }) => unreadable.length > 0)) return []
+  // The gaps name the ledger already.
+  const shut = [agents, orders, log].flatMap(({ unreadable }) => unreadable)
+  if (shut.length + ledger.unreadable.length > 0) return shut.map(nameFile)
   const helpers = agents.items.map(({ value }) => value)
   const read = orders.items.flatMap(({ name, text }) => {
     const facts = readFacts(text, name)

@@ -232,7 +232,7 @@ test('what cannot be read may hold a wish, so it is named with exit code 1', asy
 })
 
 test('a sign of waste stands beside the plan once, for the conversation that holds the folder, and changes no exit code', async () => {
-  const [one, two] = [requirement(1), requirement(2, { source: 'derived: L-1' })]
+  const [one, two] = [requirement(1), requirement(2, { source: 'derived: the till' })]
   const plan = { context: [2, 3] }
   const grown = { requirements: [one, two], items: [item('S1', ['REQ-1']), item('S2', ['REQ-2'])], plan }
   for (const [holder, sentences] of [['other', []], [me, [wasteTexts.grown(1, 2, ['S2'])]]] as const) {

@@ -1,30 +1,35 @@
 // The signs that a session takes more than it needs, from figures the program took itself.
 import { wasteTexts } from '../text/savings.ts'
 import type { DueFacts } from './due.ts'
-import { minutesByJob, toCome } from './forecast.ts'
+import { toCome } from './forecast.ts'
 import type { Job } from './jobs.ts'
-import { partsOf } from './readers.ts'
-import { hasNothingLeft } from './ready.ts'
-import { type Helper, isOfKind, type LogFields, type Session, type Work } from './records.ts'
+import { isPlanning } from './names.ts'
+import { comesFromLedger, partsOf } from './readers.ts'
+import { type Helper, isOfKind, type LogFields, type LogLine, type Session, type Work } from './records.ts'
+import { openParts } from './savings.ts'
 import { readSource } from './sources.ts'
 
 /** A sign for whoever asked to note in the log, and to say where it has a sentence. */
 export type WasteSign = Pick<LogFields<'waste'>, 'sign' | 'job' | 'parts'> & { readonly sentence: string | null }
 
-export type WasteFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'log'>
+export type WasteFacts = Pick<DueFacts, 'session' | 'plan' | 'helpers' | 'log'> & {
+  readonly work: Pick<Work, 'name' | 'kind' | 'sessions'> | null
+}
 
 /** One that reads or checks is left out, since its order is not to be cut for what it takes. The level calls for no others. */
 const makingJobs: readonly Job[] = ['build', 'research']
 
 /** So many agents of a job have reported, and so many are still called for, before what they take is a sign. */
 const fewest = 5
+/** So many figures on each side, so that no single agent decides. */
+const fewestFigures = 3
 const tooMany = 2
 /** By this the parts of a plan grow before it is looked at again. */
 const growth = 1.5
 
 /** The signs that the log does not hold yet, each once in a session. */
 export function findWaste(facts: WasteFacts): readonly WasteSign[] {
-  const { work, plan, session, log } = facts
+  const { work, plan, session, helpers, log } = facts
   if (work === null || plan === null || log === null) return []
   const parts = partsOf(plan, work.kind)
   if (parts.length === 0) return []
@@ -43,9 +48,11 @@ export function findWaste(facts: WasteFacts): readonly WasteSign[] {
     const source = readSource(known.get(id)?.source ?? '')
     return source !== null && source.sentences.length + source.rulings.length === 0
   }
-  const derived = parts
-    .filter((part) => part.landed === undefined && !hasNothingLeft(part, plan, [session.name]))
-    .filter(({ requirements }) => requirements.length > 0 && requirements.every(isDerived))
+  // One that comes from the ledger alone is a repair by its own word.
+  const isAsked = (ids: readonly string[]): boolean =>
+    ids.length > 0 && ids.every(isDerived) && !ids.every((id) => comesFromLedger(known.get(id)))
+  const derived = openParts(plan, { work, session, helpers, log })
+    .filter(({ requirements }) => isAsked(requirements))
     .map(({ id }) => id)
   const sentence = derived.length === 0 ? null : wasteTexts.grown(before, parts.length, derived)
   return [...dear, { sign: 'grown', job: null, parts: parts.length, sentence }]
@@ -55,24 +62,47 @@ export function findWaste(facts: WasteFacts): readonly WasteSign[] {
 function dearSentence(job: Job, { work, plan, session, helpers, log }: WasteFacts): string | null {
   if (work === null || log === null) return null
   const isReported = (one: Helper): boolean => one.job === job && one.report !== null
-  const own = helpers.filter((one) => one.session === session.name && isReported(one))
+  const all = helpers.filter((one) => one.session === session.name && isReported(one))
+  // Those still to come are like the one that went out last.
+  const newest = all.reduce<Helper | null>((last, one) => (last !== null && begunAt(last) > begunAt(one) ? last : one), null)
+  if (newest === null) return null
+  const own = all.filter((one) => isAlike(one, newest))
   const calls = toCome({ kind: work.kind, plan, session, helpers })?.filter((one) => one.job === job).length ?? 0
   if (own.length < fewest || calls < fewest) return null
   const last = sessionBefore(work, session)
-  const earlier = helpers.filter((one) => one.session === last?.name && isReported(one))
-  const minutesOf = (some: readonly Helper[]) => minutesByJob(some, log, session.name).get(job)
-  const minutes = ratioOf(minutesOf(own), minutesOf(earlier))
-  const use = ratioOf(meanUse(own), meanUse(earlier))
+  const earlier = helpers.filter((one) => one.session === last?.name && isReported(one) && isAlike(one, newest))
+  const minutes = ratioOf(middle(minutesOf(own, log)), middle(minutesOf(earlier, log)))
+  const use = ratioOf(middle(usesOf(own)), middle(usesOf(earlier)))
   return minutes === null && use === null ? null : wasteTexts.dear(job, { minutes, use }, calls)
 }
 
-export const sessionBefore = ({ sessions }: Pick<Work, 'sessions'>, { name }: Pick<Session, 'name'>): Session | undefined =>
-  sessions[sessions.findIndex((one) => one.name === name) - 1]
+/** The session before this one, but one that planned the work, whose agents wrote documents. */
+export function sessionBefore({ name: work, sessions }: Pick<Work, 'name' | 'sessions'>, { name }: Pick<Session, 'name'>): Session | null {
+  const before = sessions.slice(0, Math.max(0, sessions.findIndex((one) => one.name === name)))
+  return before.findLast((one) => !isPlanning({ name: work, kind: 'plan' }, one.name)) ?? null
+}
 
-/** The mean of those whose record holds it. One of an earlier orchestra holds none. */
-export function meanUse(some: readonly Helper[]): number | undefined {
-  const uses = some.flatMap(({ use }) => use ?? [])
-  return uses.length === 0 ? undefined : uses.reduce((sum, one) => sum + one, 0) / uses.length
+const begunAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt)
+
+/** Whether two agents ran on the same model with the same effort, without which neither figure compares. */
+export const isAlike = (one: Helper, other: Helper): boolean => one.model === other.model && one.effort === other.effort
+
+/** The minutes from the start of each to its first report, where the log holds it. A later round is a repair. */
+export function minutesOf(some: readonly Helper[], log: readonly LogLine[]): readonly number[] {
+  return some.flatMap((one) => {
+    const report = log.find(({ kind, agent, round }) => kind === 'reported' && agent === one.name && round === 1)
+    return report === undefined || one.dispatchedAt === undefined ? [] : [(Date.parse(report.at) - begunAt(one)) / 60_000]
+  })
+}
+
+/** What each took. The record of one of an earlier orchestra holds none. */
+export const usesOf = (some: readonly Helper[]): readonly number[] => some.flatMap(({ use }) => use ?? [])
+
+function middle(figures: readonly number[]): number | undefined {
+  if (figures.length < fewestFigures) return undefined
+  const sorted = figures.toSorted((one, other) => one - other)
+  const [low, high] = [sorted[Math.ceil(sorted.length / 2) - 1], sorted[Math.floor(sorted.length / 2)]]
+  return low === undefined || high === undefined ? undefined : (low + high) / 2
 }
 
 /** How many times as much, where that is too much. */

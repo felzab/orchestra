@@ -48,7 +48,7 @@ export function isOneOfOnePart(plan: Plan, item: PlannedItem, kind: Work['kind']
 }
 
 /** Whether its source names an entry of the ledger alone, as `derived: L-7` does. */
-function comesFromLedger(requirement: PlannedRequirement | undefined): boolean {
+export function comesFromLedger(requirement: PlannedRequirement | undefined): boolean {
   const source = readSource(requirement?.source ?? '')
   return source !== null && source.sentences.length + source.rulings.length === 0 && /^L-\d+\b/u.test(source.derived ?? '')
 }
