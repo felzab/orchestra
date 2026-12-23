@@ -49,6 +49,7 @@ const session = { ...recorded.sessions[0], conversations: [{ id: me, title: null
 const shopIn = async (folder: string, entries: readonly object[]): Promise<Record<string, string>> => ({
   [`${data}/held/${await keyOf(folder)}.json`]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
   [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, workspace: folder, sessions: [session] }),
+  [`${data}/shop/request.md`]: '',
   [ledger]: entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''),
 })
 
