@@ -29,10 +29,12 @@ interface Setting {
   readonly holder?: string
   readonly files?: Readonly<Record<string, string>>
   readonly agents?: readonly Partial<AgentInfo>[]
+  readonly surfaces?: readonly string[]
 }
 
 /** The work `shop`, which this conversation holds with the person away, unless the case says otherwise. */
-function shopWith({ away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [] }: Setting = {}) {
+function shopWith(setting: Setting = {}) {
+  const { away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [], surfaces = [] } = setting
   const mine = { conversations: [{ id: me, title: null, since: at }], ...session }
   const { files: made = {} } = worked(holder, mine)
   const record = { ...(JSON.parse(made[workPath] ?? '') as object), ...work, ...(absence === null ? {} : { away: absence }) }
@@ -47,6 +49,7 @@ function shopWith({ away: absence = isAway, session, work = {}, holder = me, fil
     session: {
       ...engine.$.session,
       turns: () => Promise.resolve(1),
+      surfaces: () => Promise.resolve(surfaces),
       usage: () => Promise.resolve({ context: {}, rateLimits: [] }),
     },
     agent: { list: () => Promise.resolve(agents) },
@@ -96,7 +99,7 @@ test('the reply says what goes on and what is held, and more where it is the fir
   const plain = [awayTexts.tell, awayTexts.goesOn, awayTexts.held, awayTexts.endsBy]
   const words = { state: 'on', words: 'Good night' }
   const reply = async (one = folder) => (await one.call(words)).text.split('\n\n')
-  expect(await reply()).toEqual([...plain, awayTexts.phone, awayTexts.stillHere])
+  expect(await reply()).toEqual([...plain, awayTexts.phone.either, awayTexts.stillHere])
   await folder.type('How far are you?')
   expect(await reply()).toEqual([...plain, awayTexts.stillHere])
   // In accept-edits mode an agent changes files, and each command without an allow rule still asks.
@@ -130,6 +133,19 @@ test('the reply says what goes on and what is held, and more where it is the fir
   ])
 })
 
+test('the first reply names the switch for the phone where the person can reach it', async () => {
+  const config = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
+  const ask = 'say to Claude: "Let Claude send messages to my phone."'
+  for (const [surfaces, isTerminal, isApp] of [
+    [['desktop', 'mobile'], false, true],
+    [['terminal'], true, false],
+    [[], true, true],
+  ] as const) {
+    const { text } = await shopWith({ away: null, surfaces }).call({ state: 'on', words: 'Bye' })
+    expect([surfaces, text.includes(config), text.includes(ask)]).toEqual([surfaces, isTerminal, isApp])
+  }
+})
+
 test('being away is ended by hand, is not begun where nothing runs, and goes on from its beginning', async () => {
   const folder = shopWith()
   expect(await folder.call({ state: 'off' })).toEqual({
@@ -141,7 +157,7 @@ test('being away is ended by hand, is not begun where nothing runs, and goes on 
 
   // A person who typed the call is answered themselves, and no turn of Claude's follows.
   const typed = shopWith()
-  expect((await typed.call({ state: 'on', words: 'Bye' }, 'person')).text).not.toMatch(/Claude:|Tell the person/)
+  expect((await typed.call({ state: 'on', words: 'Bye' }, 'person')).text).not.toMatch(/For you, Claude:|Tell the person/)
   expect((await typed.call({ state: 'off' }, 'person')).text).toMatch(/^You count as back, so .*\/orchestra:away\.$/)
 
   const none = shopWith({ away: null })

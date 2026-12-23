@@ -127,6 +127,7 @@ function folderOf(given: Given = {}) {
       ...engine.$.session,
       id: () => Promise.resolve(claude.id),
       turns: () => Promise.resolve(1),
+      surfaces: () => Promise.resolve([]),
       usage: () => {
         const { week, resetsAt } = claude
         const window = { kind: 'seven_day', percentUsed: week, ...(resetsAt === null ? {} : { resetsAt }) }

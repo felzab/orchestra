@@ -14,6 +14,7 @@ import { readStand } from '../io/week-held.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
 import { noteByHand } from '../text/work.ts'
+import { findWay } from './handback.ts'
 
 type Given = JsonObject & { readonly state: 'on' | 'off'; readonly words?: string }
 
@@ -88,7 +89,7 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
     hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
     runs && asks !== undefined ? [asks, ...(week.startsNew ? [awayTexts.toAuto] : [])].join(' ') : null,
-    isFirst && session !== null ? awayTexts.phone : null,
+    isFirst && session !== null ? awayTexts.phone[await findWay($)] : null,
     unlogged?.text ?? null,
     isTyped ? null : awayTexts.stillHere,
   ])

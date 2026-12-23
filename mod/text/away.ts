@@ -13,6 +13,11 @@ const short = (text: string): string => {
 
 const asksForAll = 'In this mode agents can change no file and run almost no command until you are back.'
 
+const toHear = 'To hear on your phone when nothing goes on without you'
+const inTerminal = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
+const byClaude =
+  'say to Claude: "Let Claude send messages to my phone." Claude then sets `agentPushNotifEnabled` to `true` in your Claude Code settings.'
+
 /** A permission prompt that was refused, with how often it came. */
 export interface RefusedPrompt {
   readonly tool: string
@@ -67,8 +72,13 @@ export const awayTexts = {
   } as Readonly<Partial<Record<string, string>>>,
   /** Behind one of `modes`, where new work can start before they are back. */
   toAuto: 'Switch to auto mode before you go if the work should go on.',
-  phone:
-    'To hear on your phone when nothing goes on without you, connect Remote Control and switch on "Push when Claude decides" in Claude Code\'s /config.',
+  /** By where the person can change a setting of Claude Code's, since only a terminal opens `/config`. */
+  phone: {
+    terminal: `${toHear}, connect Remote Control. Then, ${inTerminal}.`,
+    app: `${toHear}, connect Remote Control. Then ${byClaude}`,
+    /** Where Claude Code does not say which of the two it is. */
+    either: `${toHear}, connect Remote Control. Then, ${inTerminal}; in the desktop app, ${byClaude}`,
+  },
   stillHere:
     'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',
 
