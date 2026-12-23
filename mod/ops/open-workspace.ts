@@ -5,17 +5,19 @@ import { workFile, workFolder } from '../core/paths.ts'
 import { asWork, type Session, type Work } from '../core/records.ts'
 import type { Call, Outcome, Phase, Scope } from '../core/types.ts'
 import { type Change, isPrivateName, keptOut, listStatus } from '../io/commit-own.ts'
+import { raiseBase } from '../io/base-level.ts'
 import { ask, git, isIn, whatHolds } from '../io/git.ts'
 import { setUpGit } from '../io/git-setup.ts'
 import { historyOf } from '../io/history.ts'
 import { isHomeBranch } from '../io/home-branch.ts'
 import { refusedPlaceOf } from '../io/refused-places.ts'
 import { remoteOf } from '../io/remote.ts'
-import { cutBranch } from '../io/session-cut.ts'
+import { cutBranch, keepsBranch } from '../io/session-cut.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { isAnswered, syncedOf } from '../io/synced.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { below, spellPath } from '../io/workspace.ts'
+import { describeRaised } from '../text/base-level.ts'
 import { briefGitTexts } from '../text/brief-git.ts'
 import { openWorkspaceTexts } from '../text/open-workspace.ts'
 import { workTexts } from '../text/work.ts'
@@ -120,14 +122,28 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
 
   const setUp: Phase = found.hasGit ? { kind: 'goes', said: [] } : await setUpGit($, call)
   if (setUp.kind === 'stops') return stop([], setUp.text)
-  const setting = { file, session, carried: found.carried, setUp: setUp.said }
-  if (setUp.said.length === 0) return cutAndRecord($, call, setting)
+  const raised = await bringBaseUp($, call, session)
+  const said = [...setUp.said, ...(raised === null ? [] : [raised])]
+  const setting = { file, session, carried: found.carried, setUp: said }
+  if (said.length === 0) return cutAndRecord($, call, setting)
   try {
     return await cutAndRecord($, call, setting)
   } catch (error) {
     if (call.signal.aborted) throw error
-    return stop(setUp.said, await tellFault($, call, error, call, 'open'))
+    return stop(said, await tellFault($, call, error, call, 'open'))
   }
+}
+
+/**
+ * Brings the project's own base up to the remote's as last fetched, before the session's branch is cut from it, and says
+ * what came of it. A base the call names stays as it is: that is how the person says no, or builds on another branch.
+ */
+async function bringBaseUp($: EngineInterface, call: Call, session: Session): Promise<string | null> {
+  if (call.input.base !== undefined || session.branch !== null) return null
+  const history = await historyOf($, call.place.workspace)
+  if (history.git !== 'yes' || (await keepsBranch($, call, history.mainCheckout))) return null
+  const raised = await raiseBase($, call)
+  return raised === null ? null : describeRaised(raised)
 }
 
 interface Setting {
@@ -135,7 +151,7 @@ interface Setting {
   readonly file: string
   readonly session: Session
   readonly carried: readonly Change[]
-  /** What the set-up of git said. The next call finds git there and does not say it again. */
+  /** What the set-up of git and the step of the base said. The next call finds both done and does not say it again. */
   readonly setUp: readonly string[]
 }
 

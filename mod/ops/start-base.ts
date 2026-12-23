@@ -1,7 +1,92 @@
+// What `begin` finds of the branch the next session begins at, and of the work of the session before.
 import type { EngineInterface } from 'claude-code'
-import type { Section } from '../core/types.ts'
+import { findOpenSession } from '../core/holder.ts'
+import type { Session } from '../core/records.ts'
+import type { Call, Section } from '../core/types.ts'
+import { type Fetched, fetchBase, raiseBase } from '../io/base-level.ts'
+import { historyOf } from '../io/history.ts'
+import { askPull, checkedOut, isInBase } from '../io/merged-branch.ts'
+import { remoteName } from '../io/remote.ts'
+import { findBase, keepsBranch } from '../io/session-cut.ts'
+import { commitOf } from '../io/tree-record.ts'
+import type { WorkState } from '../io/work.ts'
+import { describeRaised, isApart, notFetched } from '../text/base-level.ts'
+import { startBaseTexts, type Unmerged } from '../text/start-base.ts'
 import type { View } from './start-parts.ts'
 
-export function baseParts(_$: EngineInterface, _view: View): readonly Section[] {
-  return []
+export function baseParts($: EngineInterface, { states, goesOn }: View): readonly Section[] {
+  const state = goesOn ? states[0] : undefined
+  // A session that goes on has its branch.
+  if (state !== undefined && findOpenSession(state.work) !== null) return []
+  return [{ name: 'base', lines: (call) => lookAtBase($, call, state) }]
+}
+
+/** What was found, and whether it is a check of a planned session that failed. */
+interface Found {
+  readonly text: string
+  readonly isFailed: boolean
+}
+
+/** `state` is the work that is gone on with. Without one the next session is new work. */
+async function lookAtBase($: EngineInterface, call: Call, state: WorkState | undefined): Promise<readonly string[]> {
+  const history = await historyOf($, call.place.workspace)
+  if (history.git !== 'yes') return []
+  const isPlanned = state !== undefined && state.next !== null
+  const isLinked = history.mainCheckout !== null
+  const fetched = await fetchBase($, call)
+  const base = fetched === null ? null : await judgeBase($, call, fetched, { isPlanned, isLinked })
+  const unmerged = isPlanned ? await findUnmerged($, call, state.work.sessions.at(-1)) : null
+
+  const failed = [
+    ...(base?.isFailed === true ? [base.text] : []),
+    ...(unmerged === null ? [] : [startBaseTexts.unmerged(unmerged)]),
+  ]
+  const said = [
+    ...(base?.isFailed === false ? [base.text] : []),
+    ...(failed.length === 0 ? [] : [startBaseTexts.failed(failed, unmerged?.branch ?? null)]),
+  ]
+  return said.length === 0 ? [] : [said.join('\n\n')]
+}
+
+/** The typed `start` of a planned session is the yes to the step of the base. In every other case `open` makes it. */
+async function judgeBase(
+  $: EngineInterface,
+  call: Call,
+  fetched: Fetched,
+  { isPlanned, isLinked }: { readonly isPlanned: boolean; readonly isLinked: boolean },
+): Promise<Found | null> {
+  // No branch is cut in a linked worktree, so nothing there rests on the base.
+  const isFailed = isPlanned && !isLinked
+  if (fetched.kind === 'failed') return { text: notFetched(fetched), isFailed }
+  if (fetched.behind === 0) return null
+  if (isLinked) return { text: startBaseTexts.stays(fetched), isFailed }
+  if (fetched.own > 0) return { text: isApart(fetched), isFailed }
+  if (isPlanned && call.isTyped) {
+    const raised = await raiseBase($, call)
+    return raised === null ? null : { text: describeRaised(raised), isFailed: raised.kind !== 'raised' }
+  }
+  const text = (await keepsBranch($, call, null))
+    ? startBaseTexts.stays(fetched)
+    : isPlanned
+      ? startBaseTexts.later(fetched)
+      : startBaseTexts.offer(fetched)
+  return { text, isFailed: false }
+}
+
+/**
+ * The session before where its work is not merged. A squashed merge leaves none of its commits in the base, so GitHub is
+ * asked first. A branch that is gone from here counts as merged unless GitHub says otherwise, since it is deleted only then.
+ */
+async function findUnmerged($: EngineInterface, call: Call, before: Session | undefined): Promise<Unmerged | null> {
+  if (before?.isBranchOurs !== true || before.branch === null) return null
+  const { workspace } = call.place
+  const { name: session, branch } = before
+  const remote = await remoteName($, workspace)
+  const pull = remote === null ? null : await askPull($, workspace, branch)
+  const tip = await commitOf($, workspace, `refs/heads/${branch}`)
+  const hasPull = pull?.isMerged === false
+  if (!hasPull && (tip === null || tip === pull?.head)) return null
+  const base = (await findBase($, call, null, await checkedOut($, workspace)))?.name ?? branch
+  if (!hasPull && tip !== null && (await isInBase($, workspace, tip, base, remote))) return null
+  return { session, branch, base, hasPull }
 }

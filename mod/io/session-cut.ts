@@ -59,7 +59,7 @@ export async function cutBranch(
   const named = recorded?.branch ?? null
   if (standing !== null && standing === named) return goes
   const made = named !== null && (await commitOf($, workspace, `refs/heads/${named}`)) !== null ? named : null
-  if (made === null && standing !== null && (mainCheckout !== null || (await isHomeBranch($, scope)))) {
+  if (made === null && standing !== null && (await keepsBranch($, scope, mainCheckout))) {
     const wanted = base === null ? null : await findBase($, scope, base, standing)
     if (wanted !== null && !(await isIn($, workspace, wanted.ref, 'HEAD', 'no'))) {
       return stops(sessionCutTexts.notIn(wanted.ref.replace(/^refs\/(?:heads|remotes)\//, ''), standing))
@@ -93,6 +93,11 @@ export async function cutBranch(
   }
   const unemptied = await note({ branch: null, base: null, isBranchOurs: undefined })
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)
+}
+
+/** Whether sessions stay on the branch that is checked out: in a linked worktree, and in a folder orchestra set up. */
+export async function keepsBranch($: EngineInterface, scope: Scope, mainCheckout: string | null): Promise<boolean> {
+  return mainCheckout !== null || (await isHomeBranch($, scope))
 }
 
 /** What became of a switch, with git's words where it did not do all of it. */
@@ -136,7 +141,7 @@ interface Base {
 
 /**
  * The branch that was given or set, whether or not it is there, and otherwise the repository's default one, or `standing`
- * where it has none.
+ * where it has none. By this one rule a base is fetched, brought up and cut from.
  */
 export async function findBase(
   $: EngineInterface,

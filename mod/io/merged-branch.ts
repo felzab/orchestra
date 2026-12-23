@@ -15,7 +15,7 @@ import { commitOf } from './tree-record.ts'
  * (https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/environment.md) nor `gh` (`gh help environment`)
  * asks for one.
  */
-const remotely = {
+export const remotely = {
   timeoutMs: 5000,
   env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'false', GH_PROMPT_DISABLED: '1' },
 }
@@ -155,7 +155,7 @@ export async function hasChanges($: EngineInterface, folder: string): Promise<bo
 }
 
 /** Whether the base holds this commit, here or as the remote's was last fetched. */
-async function isInBase(
+export async function isInBase(
   $: EngineInterface,
   folder: string,
   tip: string,
@@ -169,7 +169,7 @@ async function isInBase(
 }
 
 /** The branch's pull request, or `null` where there is none and where none can be asked for, as without `gh`. */
-async function askPull($: EngineInterface, folder: string, branch: string): Promise<Pull | null> {
+export async function askPull($: EngineInterface, folder: string, branch: string): Promise<Pull | null> {
   const question = ['gh', 'pr', 'view', branch, '--json', 'state,headRefOid']
   const answer = await answerOf($.process.run(question, { cwd: folder, ...remotely }))
   if (answer?.exitCode !== 0) return null
@@ -178,7 +178,7 @@ async function askPull($: EngineInterface, folder: string, branch: string): Prom
 }
 
 /** What the program answered, or `null` where it could not be started or did not come back in its time. */
-const answerOf = (call: Promise<GitResult | 'missing'>): Promise<GitResult | null> =>
+export const answerOf = (call: Promise<GitResult | 'missing'>): Promise<GitResult | null> =>
   call.then(
     (answer) => (answer === 'missing' ? null : answer),
     () => null,
