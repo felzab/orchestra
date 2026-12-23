@@ -379,7 +379,7 @@ test('each item of the plan has its state, and of a hundred requirements the coo
     '- S1 "Part S1": merged in Git as b2',
     '- S2 "Part S2": open',
     '- S3 "Part S3": given up: Not wanted',
-    '- S4 "Part S4": open',
+    '- S4 "Part S4": nothing left to do here',
     '- S5 "Part S5": nothing left to do here',
     '- S6 "Part S6": done',
     'The requirements: 1 built and not shown to hold; 2 still open; 98 shown to hold; 1 passed on; 1 given up on your word.',

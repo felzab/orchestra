@@ -27,9 +27,11 @@ export const tableTexts = {
     `The requirements: ${counted.map(([state, number]) => `${String(number)} ${became[state]}`).join('; ')}.`,
   row: ({ requirement, state, item, session, proof, isAhead, isToSession }: TableRow): string => {
     const { id, statement, carried } = requirement
+    // Nobody has to place what was given up, left out or passed on.
+    const isOver = state === 'dropped' || state === 'amended' || state === 'carried'
     const parts = [
       state === 'carried' && carried !== undefined ? passedOn(carried.holder, isToSession) : became[state],
-      ...(item === null && isAhead ? [] : [item ?? 'not yet given to any part of the plan']),
+      ...(item === null && (isAhead || isOver) ? [] : [item ?? 'not yet given to any part of the plan']),
       session === null ? 'in no session' : `${isAhead ? 'for the session ' : ''}${asOneLine(session)}`,
       ...(proof === undefined ? [] : [tableTexts.proof(proof)]),
     ]

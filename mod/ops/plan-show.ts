@@ -136,10 +136,11 @@ export async function readTable(
 /** The items and the requirements, a line each. With `due` only the requirements that need something have one. */
 function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due'): readonly string[] {
   const { items = [] } = plan
-  // Of an item whose requirements were all left out nothing is to be done, and nobody did it.
+  // Of an item whose requirements were all left out or passed on nothing is to be done, and nobody did it. By these states
+  // `hasNothingLeft` in `mod/core/ready.ts` judges too.
   const progressOf = (item: PlannedItem): 'done' | 'open' | 'empty' => {
     const held = rows.filter(({ requirement }) => item.requirements.includes(requirement.id))
-    const own = held.filter(({ state }) => state !== 'dropped' && state !== 'amended')
+    const own = held.filter(({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried')
     if (own.length === 0) return held.length === 0 ? 'open' : 'empty'
     return own.every(({ state }) => state === 'proven') ? 'done' : 'open'
   }
