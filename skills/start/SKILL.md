@@ -74,10 +74,11 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   one of theirs: the first of them as answers, each with the date `begin` gives, four answers in all at
   most, the others by name in the question. A yes is `begin` with that work in `work`.
 - **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
-  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts, but
-  a word on the level or the pace, such as "go quick", is none; say the playback all the same, before you
-  call `open`. Where a session is open in this very conversation and
-  the words change what it makes, hand them to `open` with that work's name instead.
+  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts: say
+  the playback, then call `open`. A word on the level or the pace, such as "go quick", is no yes. What that
+  page calls a small wish goes without both, and what section 4 gives the playback stands in the reply that
+  ends the turn. Where a session is open in this very conversation and the words change what it makes, hand
+  them to `open` with that work's name instead.
 
 ## 3. Ask in this order
 
@@ -89,9 +90,10 @@ here.
    also says what you do after each answer. A no to either ends it, but "No, it is not synced" goes on.
 3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
    questions. Call it only once the questions above are answered, since the set-up no longer counts as due
-   after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
-   the person closes it, leave that call out and say in your next reply which values hold, as `config`
-   prints them. The set-up does not come back by itself.
+   after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done` right
+   after it. Where that call gives a second dialog, do the same with it at once, with nothing else in between.
+   Where the person closes either, leave that call out, open no other of the set-up and say in your next reply
+   which values hold, as `config` last printed them. The set-up does not come back by itself.
 4. The choices of the work, in one batch of at most four questions.
 5. The trees that `begin` lists as neither landed nor given up, with the answers `begin` gives for
    each. They take the places left in that batch, the oldest first; before a planned session, which has

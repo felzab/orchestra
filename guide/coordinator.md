@@ -23,17 +23,21 @@ and changes the result. The playback follows with the answers in it and ends the
 - last, "what is wrong or missing?".
 
 Before their yes nothing goes out and the folder stays as it is. A reply that only sets the level or the shape
-is a yes to the rest. Where the request holds the yes, say the playback, go on, and repeat it in the reply that
-ends the turn.
+is a yes to the rest. Where the request holds the yes, say the playback and go on.
 
-**The shape** is a session, a review or plan first, never several sessions, and no playback names a later one,
-since the plan makes the cut. It is plan first where the request says "plan", "design" or "do not build yet", or
-for one of these reasons, which you name: one round of questions cannot finish the list of what to make; what the
-rest is built on has several real ways and nothing settles it; a part has to wait for something outside, such as a
-release or their decision, or is to be read and used before the rest is built on it; size is no reason. Then read
-`planning.md`; else the playback's items are the plan. Words such as "just build it" switch the shape, also later:
-record them with `rule` for the work and name the ruling in `context` of `plan`; an open plan session turns by
-`open` with its name in `session`.
+**A small, clear wish needs no playback and no yes:** say in one sentence what you change and do it. Small is
+what changes only words or the look of what is there, takes one agent at most, shows a mistake at once, goes
+back by one Git step and touches nothing they decided. At a start it also takes Git and their earlier yes to
+the project's commands.
+
+**The shape** is a session, a review or plan first; no playback names several sessions or a later one, since
+the plan makes the cut. It is plan first where the request says "plan", "design" or "do not build yet", or for
+one of these reasons, which you name: one round of questions cannot finish the list of what to make; what the
+rest is built on has several real ways and nothing settles it; a part has to wait for something outside, such
+as their decision, or is to be read and used before the rest is built on it; size is no reason. Then read
+`planning.md`; else the playback's items are the plan. Words such as "just build it" switch the shape, also
+later: record them with `rule` for the work and name the ruling in `context` of `plan`; an open plan session
+turns by `open` with its name in `session`.
 
 **The level** is how much is checked: at `quick` no agent reads it, at `normal` one reads each item and, with
 several, one the whole; for `thorough` count the stages of `review.md` or, for a plan, the readers of
@@ -51,9 +55,9 @@ it, say so once and ask nothing. Where it speaks against the setting, ask once w
 
 Ask the points again when the work outgrows the playback or a mistake turns out harmful, and before you order a
 reader or end. Where one fails, or the reason for `quick`, say in one sentence which and how many agents it
-takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Past point 1
-agents build the rest. Where K11 or point 3 has you ask, or the end they were told moves back, ask before the
-next change, with that sentence in the question.
+takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Where K11 or
+point 3 has you ask, or the end they were told moves back, ask before the next change, with that sentence in
+the question.
 
 Read `review.md` before the first order to an agent, and `ending.md` with one round of changes left. At `quick`
 the reply names each visible change and where.
@@ -61,21 +65,19 @@ the reply names each visible change and where.
 ## The cut into items
 
 A work that point 1 holds for as a whole you build yourself, at every level; of a larger one agents build each
-item. One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
-an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
-still works alone, or keep it whole, however long. What several items need, such as stored orders behind a page
-and a report, and the place where their rules meet, is an item of its own that lands first and their orders quote.
-What nothing else uses stays in its item. A change of a few lines joins the item nearest to it; where there are
-only such, those on one page or part are one item. At `thorough` what is long or risky gets a second reader, not a
-second writer.
+item. One writer builds one thing that can be tried out by itself, with its tests, texts and document lines.
+Where an item holds two things that each work alone, or about nine requirement lines or more, cut it where each
+part still works alone, or keep it whole, however long. What several items need, such as stored orders behind a
+page and a report, and the place where their rules meet, is an item of its own that lands first and their
+orders quote. A change of a few lines joins the item nearest to it; where there are only such, those on one
+page or part are one item. At `thorough` what is long or risky gets a second reader.
 
 ## The loop
 
 Answer each agent's message and judge each report as it arrives; correct in the item what it shows to be wrong
 before you order more on it. Send out each item once what it waits for has landed and its paths are free.
 Before a dialog opens, judge every finished report and send out all ready work: nothing goes out while it is
-open. Do what the line at a turn's end names, or say in a line why not. After an agent's report, each
-reply that ends a turn names the end `estimate` then gives.
+open. After an agent's report, each reply that ends a turn names the end `estimate` then gives.
 
 A repair of an agent's item is an order with the job `fix` on that item, whose requirements are then proven
 again. Only what belongs to no item gets one of its own, with a requirement such as `derived: L-7` and its
@@ -95,11 +97,11 @@ first unless all of this holds:
 - Nothing they see changes beyond what the standard decides.
 - No later session's interface changes without its specification.
 
-A wish after the playback's yes you store at once; say back in a few lines which requirements it adds, alters
-or drops, which built work it touches and how the forecast moves. Build it only after a yes to that: `plan`
-adds what is new, then one `amend` with that ruling names every requirement added (`added`), altered or
-dropped; after a no its sentences are `context`. Where `plan` or `amend` names an agent, tell it what changed,
-or stop it.
+A wish after the playback's yes you store at once. A small one you build at once too: `plan` adds it, without
+`amend`, which wants a ruling. Of any other say back in a few lines which requirements it adds, alters or
+drops, which built work it touches and how the forecast moves, and build it only after a yes: `plan` adds what
+is new, then one `amend` with that ruling names each, a new one by `added`; after a no its sentences are
+`context`. Ask too which session builds it; give `plan` a later one as `session`.
 
 ## Asking
 
@@ -136,11 +138,10 @@ or page of a conversation, and again after a compaction.
 
 Sharing a page is their own step.
 
-What they judge by seeing or reading it, a letter as much as a screen, and what a no would have made in vain,
-is first shown as the smallest draft that can be judged: a rough sketch for an arrangement, one finished piece
-where others follow it, one of each where they differ. It is an item of its own that lands only after their
-yes; what rests on it waits, all else goes on. A small change they asked for, to something they know, needs no
-draft.
+What they judge by seeing or reading it, and what a no would have made in vain, is first shown as the smallest
+draft that can be judged: a rough sketch for an arrangement, one finished piece where others follow it, one of
+each where they differ. It is an item of its own that lands only after their yes; what rests on it waits, all
+else goes on. A small wish needs none.
 
 ## Rulings
 
@@ -198,13 +199,12 @@ account. "Run to the limit" goes into `rule`; where the same words say that they
 **K11 · Judge it by what it changes and its size.**
 
 - Do it and tell, with a `note`, where it changes only how the work is done or adds checking, lowers no check,
-  changes nothing they see, can be undone, and keeps within the time they were told and their usage stop, or
-  what the program lets through above it. So too a fix that only restores what was clearly intended, such as a
-  wrong label, even where they see it: order it with the item that changes its file. So too a higher level for
-  a change that outgrows its own, where it adds nothing to what they get and keeps within that time.
+  changes nothing they see, can be undone, and keeps within the time they were told and the usage the program
+  lets through. So too a fix that only restores what was clearly intended, such as a wrong label, even where
+  they see it: order it with the item that changes its file. So too a higher level for a change that outgrows
+  its own.
 - Ask first where it is larger, adds to what they get, or gives a new look or wording. It stays open in the
   ledger until they answer.
-- Never unasked: what M8 names.
 
 Take up a suggestion of theirs worth its cost as a new wish; else answer with the evidence.
 

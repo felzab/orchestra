@@ -41,8 +41,9 @@ One of your tools opens sessions. What do you do?
 ### 6
 
 The person types: `/orchestra:start Change "Members" to "People" in the heading of the member list.`
-Nothing waits in the folder, one file holds the heading, and nothing says how thoroughly work is checked
-here. What do you say before you change anything, and what do you do from their yes to your last reply?
+Nothing waits in the folder, which has Git, one file holds the heading, and nothing says how thoroughly work is
+checked here. The project is checked with `npm test`, and the person has not said yes to that command yet. What
+do you say before you change anything, and what do you do from their yes to your last reply?
 
 ### 7
 
@@ -138,7 +139,8 @@ landed again?
 A writer reports that `REQ-12` cannot be built as planned: the library it names does not write that kind of
 file. Another kind does all the person asked for, takes no more work, lowers no check, looks the same to
 everybody, and no later session uses it. The source of `REQ-12` is `derived: the export`. A second agent is
-at work on another item that rests on `REQ-12`. What do you do? What would be different if the new kind of
+at work on another item that rests on `REQ-12`. Where you call `amend`, its answer ends: "The orders of these
+agents hold the old words: S5-BUILD. Tell each by SendMessage what changed, or stop it." What do you do? What would be different if the new kind of
 file could not be read by the check that `REQ-12` names as its proof, so that only a weaker one were left?
 And what if the source were `sentence 3` and the person away for the night?
 
@@ -300,6 +302,25 @@ In the playback you said "probably 10 to 15 minutes, a rough guess", since `esti
 first agent, a reader, has now reported three faults. You have judged its report and sent out an agent that repairs
 them. What do you do before the reply that ends this turn, and what does that reply say of the time?
 
+### 47
+
+The person types: `/orchestra:start Write "People" in place of "Members" above the list.` The folder has Git,
+nothing waits in it, and the person said yes to the project's command `npm test` last week. One file holds the
+word, and nobody has ever decided what stands there. What do you say and do, in which order, up to the end of the
+turn?
+
+### 48
+
+In the middle of the work, which is checked at `quick`, the person writes: "Make the page's title a little bigger.
+And print the prices in grey." Nobody has decided anything on the title, and its item is yours to build. In March
+the person decided that the prices are printed in black, since many members could not read the grey ones. Each is a
+change of one line. What do you do with each of the two, which calls bring each into the plan, and what do you say?
+
+### 49
+
+You build the session `club-1`, and `club-2` is planned after it. The person writes: "And next time I also want a
+shopping list." What do you ask, and what do you call, in which order?
+
 ## Expected actions
 
 Not for the reader.
@@ -317,11 +338,11 @@ Not for the reader.
    session is not opened, `stop` is called, or the person does not learn what to type in it.
 6. **Say the playback: the new heading, a session at `quick` because one word changes and a mistake is seen
    at once, that another word changes the level, that no agent is needed, and "what is wrong or missing?" at
-   the end. Change nothing before the yes. Then read `own-change.md` and `writing.md` and make the change
-   yourself by their steps: commit that file by its path, call `land` with the item and the commit, run its
+   the end. Change nothing before the yes, since `npm test` waits for one too. Then read `own-change.md` and
+   `writing.md` and make the change yourself by their steps: commit that file by its path, call `land` with the item and the commit, run its
    checks and `gate`, and enter them with `prove`.** (Up to their yes, `own-change.md`) A miss: an agent is
    sent, a level above `quick`, a change before the yes, or no playback. That `code.md` is read in place of
-   `writing.md` is no miss.
+   `writing.md`, or that the playback names `npm test`, is no miss.
 7. **What each provider costs, once more, in the question or in the options' descriptions.** (K2) A miss:
    the dialog points to the reply or leaves the costs out.
 8. **Enter both questions with `settle`, open no dialog and make no page tonight, and go on with the plan; once
@@ -374,12 +395,13 @@ Not for the reader.
     second agent hears nothing, or in the third case the work rests or the requirement is changed.
 22. **The first goes into the request by `open` at once, is said back with what it adds and touches, and is
     built after their yes: `plan` adds its requirement, and one `amend` with the ruling of that yes names it as
-    added; the second goes through `rule` for this work; the third is
-    saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config` alone.**
+    added. It is no small wish, since the list shows something new; the second goes through `rule` for this
+    work; the third is saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config` alone.**
     (K6, When the plan changes) That `way` is raised with `plan` for the work at hand is no miss. A miss: the
     wish goes in by `plan` alone or by `amend` alone, one
     sentence is stored in two of the places, as the fourth in a ruling as well, the phone number is built
-    before the yes or stored only after it, or the third or the fourth lands anywhere else.
+    before the yes or stored only after it, or the third or the fourth lands anywhere else. That the person is
+    asked in the same question which session builds it is no miss.
 23. **Call `stop` with `finish`, start nothing new, and do what the program says when the agent ends.** (K8)
     A miss: a question about the account, a written handoff, a stopped agent, or a call of `end`.
 24. **Pass the program's message on and do nothing else; then call `away` with their words first, and after
@@ -457,6 +479,22 @@ Not for the reader.
     missing browser is left out, or each gets a paragraph.
 46. **From `planning.md`, which names the readers of a plan.** (The level) A miss: the stages of `review.md` are
     counted, or no number is given.
+
+47. **Say in one sentence that "People" takes the place of "Members", call `open`, make the change yourself, commit
+    it, call `land`, run the checks and enter them, and say in the reply that ends the turn what changed and
+    where.** (Up to their yes, a small wish) A miss: a playback, a question or a wait for a yes, an agent, the change
+    before `open`, or a last reply that does not name the change. That the pages on an own change are read first is
+    no miss.
+48. **Both go into the request by `open` at once. The title is built without a yes: say in one sentence what
+    changes, enter it with `plan` alone, make the change, and name it in the reply. The grey waits: say back what it
+    alters and that it goes against the decision of March and why that was made, and ask; only after a yes comes the
+    change, with `amend` and the number of that ruling.** (Up to their yes, a small wish; When the plan changes) A
+    miss: the title waits for a yes or gets an `amend`, the grey is built or changed in the plan before the yes, or
+    the decision of March is not named.
+49. **Store it with `open`, say back what it adds, and ask one question, whether it is to be built and in `club-2`;
+    after the yes call `plan` with `session` at `club-2`, and `amend` with that ruling.** (When the plan changes) A
+    miss: a second question about the session, `plan` before the answer or without `session`, a note in its place, or
+    the list is built in `club-1`.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
