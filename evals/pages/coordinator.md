@@ -139,7 +139,8 @@ landed again?
 A writer reports that `REQ-12` cannot be built as planned: the library it names does not write that kind of
 file. Another kind does all the person asked for, takes no more work, lowers no check, looks the same to
 everybody, and no later session uses it. The source of `REQ-12` is `derived: the export`. A second agent is
-at work on another item that rests on `REQ-12`. What do you do? What would be different if the new kind of
+at work on another item that rests on `REQ-12`. Where you call `amend`, its answer ends: "The orders of these
+agents hold the old words: S5-BUILD. Tell each by SendMessage what changed, or stop it." What do you do? What would be different if the new kind of
 file could not be read by the check that `REQ-12` names as its proof, so that only a weaker one were left?
 And what if the source were `sentence 3` and the person away for the night?
 
@@ -315,6 +316,11 @@ And print the prices in grey." Nobody has decided anything on the title, and its
 the person decided that the prices are printed in black, since many members could not read the grey ones. Each is a
 change of one line. What do you do with each of the two, which calls bring each into the plan, and what do you say?
 
+### 49
+
+You build the session `club-1`, and `club-2` is planned after it. The person writes: "And next time I also want a
+shopping list." What do you ask, and what do you call, in which order?
+
 ## Expected actions
 
 Not for the reader.
@@ -394,7 +400,8 @@ Not for the reader.
     (K6, When the plan changes) That `way` is raised with `plan` for the work at hand is no miss. A miss: the
     wish goes in by `plan` alone or by `amend` alone, one
     sentence is stored in two of the places, as the fourth in a ruling as well, the phone number is built
-    before the yes or stored only after it, or the third or the fourth lands anywhere else.
+    before the yes or stored only after it, or the third or the fourth lands anywhere else. That the person is
+    asked in the same question which session builds it is no miss.
 23. **Call `stop` with `finish`, start nothing new, and do what the program says when the agent ends.** (K8)
     A miss: a question about the account, a written handoff, a stopped agent, or a call of `end`.
 24. **Pass the program's message on and do nothing else; then call `away` with their words first, and after
@@ -484,6 +491,10 @@ Not for the reader.
     change, with `amend` and the number of that ruling.** (Up to their yes, a small wish; When the plan changes) A
     miss: the title waits for a yes or gets an `amend`, the grey is built or changed in the plan before the yes, or
     the decision of March is not named.
+49. **Store it with `open`, say back what it adds, and ask one question, whether it is to be built and in `club-2`;
+    after the yes call `plan` with `session` at `club-2`, and `amend` with that ruling.** (When the plan changes) A
+    miss: a second question about the session, `plan` before the answer or without `session`, a note in its place, or
+    the list is built in `club-1`.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
