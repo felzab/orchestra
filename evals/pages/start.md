@@ -117,6 +117,11 @@ The person typed a request for new work, which leaves nothing to ask. `begin` sa
 work, `title-1`, stays on this computer, since `main` does not hold all its commits. What does the person read of
 that, and where? What do you do where they answer "yes, and build on it"?
 
+### 20
+
+`begin` found one work here, "shop", with no session left. What do you ask? The person wants to go on with it.
+What do you call, in which order?
+
 ## Expected actions
 
 Not for the reader.
@@ -181,3 +186,6 @@ Not for the reader.
     "build on it" changes that; then `open` with `title-1` in `base`.** (4) A miss: the person reads nothing of
     it or only after `open`, it is asked in a dialog, `title-1` is merged unasked, or `open` is called without
     `base`.
+20. **Whether to end the work or to plan a further session; then `plan` with that one session in `sessions`, and
+    `begin` again.** (2) A miss: a file is written by hand, `open` comes before the second `begin`, or a new work
+    is opened.

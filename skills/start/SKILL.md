@@ -60,9 +60,9 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
   reported. Then give each of those that runs no more, and whose work is still needed, a successor, and
   go on with the next item that is ready.
-- **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or open
-  its next session. For the second, write the plan's entry as `begin` says and call `begin` again, which
-  says whether that session may begin in this conversation.
+- **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or plan
+  a further session. For the second, call `plan` with that one session in `sessions`, as `begin` says, and
+  then `begin` again, which says whether that session may begin in this conversation.
 - **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
 - **Nothing, and no request was typed.** Ask what to make, with two or three things that suit this folder as
   answers. Where `begin` names works whose folder is gone, ask in the same question whether this folder is
