@@ -84,8 +84,8 @@ export const holdTexts = {
 
 /**
  * Whether a start of its agent closes this entry of the ledger (`closeWaiting` in mod/events/dispatch.ts): the entry of
- * an ordered dispatch, and of a message. Any other one that waits, as of a dispatch a pass let out without an order,
- * waits for nothing once the person goes on, which names it and closes it.
+ * an ordered dispatch, and of a message. A dispatch a pass let out without an order waits for nothing once it is named,
+ * so whoever names it closes it. An action stays open until the coordinator settles it.
  */
 export function isClosedByStart({
   kind,

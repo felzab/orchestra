@@ -19,6 +19,7 @@ const pageSizes: Record<string, number> = {
   'guide/ending.md': 7272,
   'guide/goals.md': 1890,
   'guide/method.md': 1224,
+  'guide/own-change.md': 1147,
   'guide/planning.md': 8500,
   'guide/review.md': 8500,
   'guide/traps.md': 1914,
