@@ -35,8 +35,12 @@ export const issueTexts = {
   // Around the text
   title: (title: string): string => `Title: ${title}`,
   canReport: 'You can report it, so that it gets repaired.',
-  opens: (kind: 'report' | 'question' | 'wish'): string =>
-    `This link opens the ${kind} below on GitHub, already filled in. It is published only if you send it there, under your GitHub name.`,
+  /** `isFilled` is false where the text is too long for a link. */
+  opens: (kind: 'report' | 'question' | 'wish', isFilled: boolean): string =>
+    (isFilled
+      ? `This link opens the ${kind} below on GitHub, already filled in.`
+      : `This link opens a new ${kind} on GitHub with its title alone, since the rest is too long for a link: paste each part below into the field of its name.`) +
+    ' It is published only if you send it there, under your GitHub name.',
   /** The last line, by what the conversation is drawn on. */
   look: (isApp: boolean): string =>
     `Before you send it, look for an update of orchestra, which may hold the repair: ${howToUpdate(isApp)}.`,
@@ -65,9 +69,6 @@ export const issueTexts = {
     'The person has all of this before them in the conversation. Nothing was sent. In one or two sentences, ask them to read ' +
     'it there and to open the link and send it on GitHub if it fits. Do not repeat it, unless they say that they do not see ' +
     'it: then give it to them unchanged, the link with it.',
-  tooLong: (length: number, most: number): string =>
-    `No text was made: its link would have ${String(length)} characters, and past ${String(most)} a terminal cuts it off. ` +
-    'Make the same call with fewer words. A letter outside of English counts as six and more.',
   noFault: (signature: string): string =>
     `No fault ${signature} is recorded on this computer. What happened can still be told in words, with the kind report.`,
   security:

@@ -1,6 +1,6 @@
 // Writes a text for orchestra's own tracker, with the link the person sends it by. It sends nothing itself.
 import type { EngineInterface } from 'claude-code'
-import { type IssueKind, type IssueText, issueText, linesOf, longestLink, sectionsOf, withoutHome } from '../core/issue-text.ts'
+import { type IssueKind, type IssueText, issueText, linesOf, sectionsOf, withoutHome } from '../core/issue-text.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
@@ -69,7 +69,7 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     const found = await step(steps.readFault, () => readJson($, issueFile(call.place.roots, signature), asIssue))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     if (found.kind === 'missing') return { kind: 'failed', text: texts.noFault(signature) }
-    return give($, call, issueText(kind, sectionsOf(found.value.report)), texts.opens('report'), null, null)
+    return give($, call, 'report', issueText(kind, sectionsOf(found.value.report)), null, null)
   }
 
   const { value, fields, fault } = await step(steps.maskTexts, () => maskValue($, call, call.input, ''))
@@ -86,10 +86,7 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     what: said('what'),
     expected: said('expected'),
   })
-  if (text.link.length > longestLink) {
-    return { kind: 'failed', text: ran([texts.tooLong(text.link.length, longestLink), notKept, fault]).text }
-  }
-  return give($, call, text, texts.opens(kind), notKept, fault)
+  return give($, call, kind, text, notKept, fault)
 }
 
 /**
@@ -99,12 +96,12 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
 async function give(
   $: EngineInterface,
   { caller }: Call,
+  kind: Exclude<IssueKind, 'fault'>,
   text: IssueText,
-  opening: string,
   notKept: string | null,
   fault: string | null,
 ): Promise<Outcome> {
-  const lines = [...linesOf(text, [opening], await describeLook($)), ...(notKept === null ? [] : ['', notKept])]
+  const lines = [...linesOf(text, [texts.opens(kind, text.isFilled)], await describeLook($)), ...(notKept === null ? [] : ['', notKept])]
   if (caller !== 'person') for (const one of lines) if (one !== '') $.ui.log(one)
   return ran([caller === 'person' ? null : texts.isShown, lines.join('\n'), fault])
 }

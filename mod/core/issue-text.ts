@@ -20,12 +20,14 @@ export interface IssueText {
   readonly title: string
   readonly body: string
   readonly link: string
+  /** Whether the link fills in every field, and not the title alone. */
+  readonly isFilled: boolean
 }
 
 /**
  * A terminal draws the first 2,000 characters of a line of `$.ui.log`, and Claude Code writes the plugin's name in front.
  */
-export const longestLink = 1900
+const longestLink = 1900
 
 /**
  * The one text of its kind. Words of a person's are masked before they come here. The link fills in the fields of a form
@@ -46,12 +48,16 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
   }
   // The tracker has no form of its own for a fault.
   const template = `${kind === 'fault' ? 'report' : kind}.yml`
-  const query = new URLSearchParams({ template, title, ...fields }).toString()
+  const linkWith = (parts: Readonly<Record<string, string>>): string =>
+    `https://github.com/${repository}/issues/new?${new URLSearchParams(parts).toString()}`
+  const filled = linkWith({ template, title, ...fields })
+  const isFilled = filled.length <= longestLink
   const names = Object.keys(texts.headings) as (keyof typeof texts.headings)[]
   return {
     title,
     body: names.map((name) => `${texts.headings[name]}: ${fields[name]}`).join('\n'),
-    link: `https://github.com/${repository}/issues/new?${query}`,
+    link: isFilled ? filled : linkWith({ template, title }),
+    isFilled,
   }
 }
 

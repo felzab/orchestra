@@ -283,7 +283,7 @@ test('a report, a question and a wish each give the seven sections and a link of
     expect([kind, exitCode, text.split('\n').slice(0, 3)]).toEqual([
       kind,
       0,
-      [issueTexts.isShown, '', issueTexts.opens(kind as 'wish')],
+      [issueTexts.isShown, '', issueTexts.opens(kind as 'wish', true)],
     ])
     const lines = [
       `Title: ${kind}: ${asked.line}`,
@@ -311,6 +311,20 @@ test('a report, a question and a wish each give the seven sections and a link of
     })
     expect(desk.calls).toEqual([])
   }
+})
+
+test('a text too long for a link is given whole, with a link that fills in the title alone', async () => {
+  const desk = sit()
+  const what = 'Слово '.repeat(60).trim()
+  const { text, exitCode } = await issue(desk, { kind: 'wish', ...asked, what })
+  expect([exitCode, text.includes(`: ${what}\n`), decoded(linkIn(shownIn(desk)))]).toEqual([
+    0,
+    true,
+    { template: 'wish.yml', title: `wish: ${asked.line}` },
+  ])
+  expect(shownIn(desk)[0]).toBe(
+    'This link opens a new wish on GitHub with its title alone, since the rest is too long for a link: paste each part below into the field of its name. It is published only if you send it there, under your GitHub name.',
+  )
 })
 
 test("the person's home folder reads as ~ in the title and in each part of the text", async () => {
@@ -356,7 +370,6 @@ test('a key stands in neither the text nor the link, a problem of security gets 
     [{ kind: 'security', what: 'It is open.' }, 2],
     [{ kind: 'fault', signature: '../my-settings' }, 2],
     [{ kind: 'fault', signature }, 1],
-    [{ kind: 'wish', ...asked, what: 'word '.repeat(400) }, 1],
   ]
   for (const [input, exitCode] of wrong) {
     const answer = await issue(sit(), input)
