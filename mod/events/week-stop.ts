@@ -106,7 +106,7 @@ async function findMessage(
   const wasReckoned = told.includes(`${ofWeek}goes on ${ofStop}`)
   // Of what was said of the reset the last counts, so that it is put right each time it no longer holds.
   const isFar = stand.continueAfterReset && stand.resetsAt !== null && !isNear
-  const stopped = `stopped ${wasReckoned ? 'after all ' : ''}${isFar ? 'far ' : ''}${ofStop}`
+  const stopped = `stopped ${isFar ? 'far ' : ''}${ofStop}`
   const text = stand.isHeld ? stopped : `goes on ${ofStop}`
   // That the work waits names no reset, since the week that held it is over by then, so the next stop takes it out.
   const key = isReached ? `${ofWeek}${text}` : `week waits ${ofStop}`

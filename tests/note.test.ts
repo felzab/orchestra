@@ -151,12 +151,13 @@ test('the page holds each entry once under its kind, and what was done unasked i
 
 test('a page over 6,000 bytes keeps the session open until its longest entry is replaced by a shorter one', async () => {
   const sizeOf = (text = ''): number => new TextEncoder().encode(text).length
-  /** A session with a short entry, a long one and one of the given words. */
+  /** A session with a short entry, a long one, one of the given words, and a longer one that the page leaves out. */
   const withWords = async (words: string) => {
     const one = project()
     await one.note('by-hand', 'Short.')
     await one.note('by-hand', 'b'.repeat(2000))
     await one.note('by-hand', words)
+    await one.note('unasked', 'c'.repeat(9000))
     return { ...one, answer: await one.end() }
   }
   const short = await withWords('a')
@@ -176,7 +177,7 @@ test('a page over 6,000 bytes keeps the session open until its longest entry is 
     ])
     await over.note('by-hand', 'Shorter.', { replaces: 3 })
     expect((await over.end()).exitCode).toBe(0)
-    expect(over.files.get(page)).toEndWith('- Entry 4: Shorter.\n')
+    expect(over.files.get(page)).toEndWith('- Entry 5: Shorter.\n')
   }
 })
 

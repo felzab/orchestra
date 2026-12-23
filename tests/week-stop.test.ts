@@ -22,7 +22,7 @@ import { awayTexts } from '../mod/text/away.ts'
 import { endWeekStopStep } from '../mod/text/end-week-stop.ts'
 import { callOf, data, faultsIn, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
-const now = Date.UTC(2026, 0, 2, 3, 4, 5)
+const now = Date.UTC(2026, 0, 2, 3, 4, 45)
 const hour = 60 * 60_000
 /** The reset so many hours from now, as Claude Code gives it. */
 const inHours = (hours: number): string => new Date(now + hours * hour).toISOString()
@@ -284,6 +284,7 @@ test('at each dispatch the agents that run, those to come and the dearest rate d
     ['no item', { items: [], log: measured(0.01) }, 'S3-BUILD', true],
     ['no rate', { helpers: [done, two], log: [] }, 'S3-BUILD', true],
     ['a plan that cannot be read', { files: { ...orders, [`${shop}/plan.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
+    ['a log that cannot be read', { files: { ...orders, [`${shop}/log/0002.jsonl`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
     ['a record that cannot be read', { files: { ...orders, [`${shop}/agents/S4-BUILD.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
   ]
   for (const [what, given, agent, isBack] of cases) {
@@ -604,6 +605,7 @@ test('after the reset the session goes on by itself where the person lets it and
   const cases: readonly (readonly [string, Given, (folder: Folder) => unknown, boolean])[] = [
     ['on, in 23 hours', left, () => null, true],
     ['on, in 25 hours', { ...left, resetsAt: inHours(25) }, () => null, false],
+    ['a reset gone by', { ...left, resetsAt: inHours(-1) }, () => null, false],
     ['never turned on', { ...left, settings: {} }, () => null, false],
     ['turned on later', { ...left, settings: {} }, (one) => one.change(settingsFile, on), true],
     ['turned off since', left, (one) => one.change(settingsFile, { continueAfterReset: false }), false],
@@ -618,7 +620,7 @@ test('after the reset the session goes on by itself where the person lets it and
     const folder = folderOf(given)
     await folder.turn(false)
     await then(folder)
-    await folder.pass(22.9)
+    await folder.pass(23)
     expect([what, folder.submitted]).toEqual([what, []])
     folder.claude.week = 'none'
     await folder.pass(3)

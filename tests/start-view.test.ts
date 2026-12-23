@@ -384,8 +384,11 @@ test("where begin did not lift the person's stop the view opens with it, and whe
   const files = {
     [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
     [`${shop}/work.json`]: recordOf({ sessions: [session({ stoppedAt: at })] }),
+    [`${shop}/plan.json`]: planOf([], [{ id: 'S1' }]),
   }
-  expect(viewIn((await begin(engineOf(files), {}, false)).text)).toStartWith(startViewTexts.stopStands)
+  const view = viewIn((await begin(engineOf(files), {}, false)).text)
+  expect(view).toStartWith(startViewTexts.stopStands)
+  expect(view).toContain(startViewTexts.ready({ id: 'S1', title: 'the S1' }))
   expect((await begin(engineOf(files))).text).not.toContain(startViewTexts.stopStands)
 })
 
