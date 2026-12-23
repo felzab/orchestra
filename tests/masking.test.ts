@@ -31,7 +31,8 @@ function folderOf(given: Given = {}, redact = maskUnknown): Engine {
     files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...given.files },
   })
   const session = { ...engine.$.session, redact }
-  const $ = { ...engine.$, plugin: { name: 'orchestra', root: '/plugin' }, session }
+  const agent = { ...engine.$.agent, list: () => Promise.resolve([]) }
+  const $ = { ...engine.$, plugin: { name: 'orchestra', root: '/plugin' }, session, agent }
   return { ...engine, $ }
 }
 
