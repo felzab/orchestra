@@ -1,5 +1,6 @@
 // The end of a tree as Claude Code sees it: whether it takes the tree away once the agent in it has ended.
 import type { EngineInterface, VcsReleaseInput, VcsReleaseResult } from 'claude-code'
+import { isUnderWay } from '../core/forecast.ts'
 import { workFolder } from '../core/paths.ts'
 import { asHelper, type Started } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
