@@ -1,7 +1,8 @@
-// The set-up: which questions its window asks, and what the reply after it says.
+// The set-up: which questions its dialogs ask, and what the reply after them says.
 //
-// The call that gives out the questions makes the person's file, since in a terminal a window closed with Escape ends the
-// turn and no later call would. By that file the next start knows that the window was seen.
+// The call that gives out the questions makes the person's file, since in a terminal a dialog closed with Escape ends the
+// turn and no later call would. By that file the next start knows that the questions were seen. For the same reason the
+// answers of a first dialog are saved before the second is given out: closing that one loses none of them.
 import type { EngineInterface } from 'claude-code'
 import { configSchema } from '../core/config.ts'
 import type { Call, JsonValue, Outcome } from '../core/types.ts'
@@ -14,12 +15,15 @@ import { endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { ruleSteps } from '../text/rule.ts'
 import { type Group, groupHeadings } from '../text/config-setup.ts'
-import { type AskedName, setUpTexts as texts } from '../text/setup.ts'
+import { askable, type AskedName, setUpTexts as texts } from '../text/setup.ts'
 
 /** The one tool that says that a session can publish a page (docs/platform.md, D36). */
 const publishTool = 'mcp__claude-artifacts__publish_files'
 
-/** With `questions` the questions of the set-up window that apply, and with `done` its `answers` saved. */
+/** How many questions the ask tool takes in one dialog. */
+const inOneDialog = 4
+
+/** With `questions` the first dialog of the set-up, and with `done` its `answers` saved and the second, where there is one. */
 export function answerSetUp($: EngineInterface, call: Call): Promise<Outcome> {
   return call.input.setup === 'done' ? saveAnswers($, call) : giveQuestions($, call)
 }
@@ -35,12 +39,27 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
 
   const isChosen = asked.some((name) => settings.inForce[name].source !== 'default')
   const noLimit = week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []
-  const list = listOf(settings, asked, week)
-  if (asked.length === 0) return ran([texts.noWindow, ...noLimit, ...list])
-  // Their answers are settings and no rulings of a work. The first dialog that is drawn ends this.
-  await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, true)
-  // The window changes what the person set, and a word for this session or work alone is none of that.
-  const questions = asked.map((name) => ({ name, ...texts.questions[name](settings.byFile.person[name].value) }))
+  const hasRest = asked.length > inOneDialog
+  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, hasRest)
+  return ran([
+    ...(await putDialog($, settings, asked.slice(0, inOneDialog), week)),
+    hasRest ? texts.isFirst : null,
+    texts.ifClosed,
+    [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
+    ...listOf(settings, asked, week),
+  ])
+}
+
+/** What has the model put these questions into one dialog and hand the answers back. */
+async function putDialog(
+  $: EngineInterface,
+  { byFile }: Settings,
+  names: readonly AskedName[],
+  week: Week,
+): Promise<readonly string[]> {
+  const used = week.kind === 'read' ? week.percent : null
+  // The set-up changes what the person set, and a word for this session or work alone is none of that.
+  const questions = names.map((name) => ({ name, ...texts.questions[name](byFile.person[name].value, used) }))
   const forTool = questions.map(({ header, question, options }) => ({
     header,
     question,
@@ -54,13 +73,9 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
       options.map(({ value }) => value),
     ),
   )
-  return ran([
-    [texts.put, JSON.stringify(forTool)].join('\n'),
-    [texts.save, ...values].join('\n'),
-    texts.ifClosed,
-    [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
-    ...list,
-  ])
+  // Their answers are settings and no rulings of a work. The first dialog that is drawn ends this.
+  await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, true)
+  return [[texts.put, JSON.stringify(forTool)].join('\n'), [texts.save, ...values].join('\n')]
 }
 
 async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
@@ -77,26 +92,41 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
   if (chosen.length > 0 && call.caller === 'coordinator') $.ui.log(texts.saved(chosen.map(chosenIs)))
 
   const after = await readSettings($, call)
-  const outranked = chosen.flatMap((name) => {
-    const { value, source } = after.inForce[name]
-    if ((source !== 'session' && source !== 'work') || isSame(value, answers[name])) return []
-    return [texts.outranked(chosenIs(name), source, texts.holds[name](value))]
-  })
   // It writes nothing where another conversation holds the folder.
   const unlogged =
     Object.keys(answers).length === 0 ? null : endUnwritten(await logLine($, call, 'configured', { set: answers }))
 
   const week = await readUsage($)
   const asked = await findAsked($, call, week)
+  // Of the answers to an earlier dialog too, since the reply comes once.
+  const outranked = asked.flatMap((name) => {
+    const [own, { value, source }] = [after.byFile.person[name], after.inForce[name]]
+    if (own.source === 'default' || (source !== 'session' && source !== 'work') || isSame(value, own.value)) return []
+    return [texts.outranked(texts.holds[name](own.value), source, texts.holds[name](value))]
+  })
+  const credits =
+    answers.usageStopPercent === 100 ? await step(ruleSteps.askCredits, () => askCredits($, call)) : null
+  const { value: hasRest = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpRest' })
+  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, false)
+  const rest = hasRest ? asked.slice(inOneDialog) : []
+  const opening =
+    rest.length === 0
+      ? [texts.say]
+      : [
+          texts.isSecond,
+          ...(await putDialog($, after, rest, week)),
+          credits === null ? null : texts.sayLater(credits),
+          texts.ifClosed,
+        ]
   const { text } = ran([
-    texts.say,
+    ...opening,
     [
       texts.isSetUp,
       ...(week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []),
       texts.answered(holdsOf(after, asked)),
     ].join(' '),
     ...outranked,
-    answers.usageStopPercent === 100 ? await step(ruleSteps.askCredits, () => askCredits($, call)) : null,
+    rest.length === 0 ? credits : null,
     ...listOf(after, asked, week),
     unlogged?.text ?? null,
   ])
@@ -108,10 +138,13 @@ async function findAsked($: EngineInterface, call: Call, week: Week): Promise<re
   const [hasGh, tools] = await Promise.all([findGh($, call), $.tool.list()])
   const applies: Readonly<Record<AskedName, boolean>> = {
     usageStopPercent: week.kind === 'read',
+    continueAfterReset: week.kind === 'read',
+    thoroughness: true,
+    agentModel: true,
     faultReports: hasGh,
     publishPages: tools.some(({ name }) => name === publishTool),
   }
-  return (['usageStopPercent', 'faultReports', 'publishPages'] as const).filter((name) => applies[name])
+  return askable.filter((name) => applies[name])
 }
 
 /** Whether GitHub's program is there, without which no report can go out. */
@@ -136,7 +169,7 @@ const holdsOf = ({ inForce }: Settings, asked: readonly AskedName[]): readonly s
   asked.map((name) => texts.holds[name](inForce[name].value))
 
 /**
- * Every entry the window did not ask about with its value in force, in groups. That of the project comes where something
+ * Every entry the set-up did not ask about with its value in force, in groups. That of the project comes where something
  * sets one of its entries; else it stands behind the list, for a coordinator who found a command of the project's, since
  * no program looks for one. `week` is `null` where nobody read it.
  */

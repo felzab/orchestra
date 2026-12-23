@@ -1,4 +1,4 @@
-// Whether the set-up's window is still to be put on this computer.
+// Whether the set-up's questions are still to be put on this computer.
 import type { EngineInterface } from 'claude-code'
 import type { Section } from '../core/types.ts'
 import { settingsPath } from '../io/config.ts'
