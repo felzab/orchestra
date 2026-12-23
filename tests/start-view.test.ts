@@ -52,7 +52,7 @@ const planOf = (sessions: readonly PlannedSession[], items: readonly Partial<Pla
   })
 
 /** The ledger's lines, each an open entry with the next number. */
-const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string }[]): string =>
+const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 const logOf = (conversation: string): string =>
   `${JSON.stringify({ at, kind: 'opened', session: 'shop-1', conversation })}\n`
@@ -106,7 +106,7 @@ test('before a planned session the view names what it needs, what waits and what
   const step = { kind: 'step', text: 'Pay the invoice', holder: 'person' }
   const asked = { kind: 'question', text: 'Which colour?', holder: 'person' }
   const findings = (count: number) =>
-    Array.from({ length: count }, (_one, index) => ({ kind: 'finding', text: `Fault ${String(index)} of the till`, holder: 'coordinator' }))
+    Array.from({ length: count }, (_one, index) => ({ kind: 'finding', text: `Fault ${String(index)} of the till`, holder: 'coordinator', item: 'S3' }))
   const work = recordOf({ sessions: [session({ ...inOther, end: at })] })
   const view = async (count: number) => {
     const claim = { kind: 'claim', text: 'src/till.ts', holder: 'S1-BUILD' }
@@ -134,7 +134,7 @@ test('before a planned session the view names what it needs, what waits and what
     '- L-2 (step): "Pay the invoice"',
     '- L-4 (question): "Which colour?"',
     startViewTexts.inherited,
-    '- L-3 (finding, with: coordinator): "Fault 0 of the till"',
+    '- L-3 (finding, Claude has it, S3 fixes it): "Fault 0 of the till"',
     note,
   ])
   const full = await view(40)
@@ -229,11 +229,11 @@ test('of a session that stopped the view says what landed, what is left, who lef
     startViewTexts.persons,
     '- L-2 (step): "Pay the invoice"',
     startViewTexts.questions,
-    '- L-3 (question, with: coordinator): "Which till?"',
+    '- L-3 (question, Claude has it): "Which till?"',
     'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
     'Landed: S1 "the S1".',
     'These agents have reported, and their work has not landed: S2-BUILD (S2).',
-    'Next item that is ready to go out: S9 "the S9".',
+    'Next item that is ready: S9 "the S9".',
   ])
 
   files.set(`${shop}/ledger/0002.jsonl`, ledgerOf([{ kind: 'step', text: 'x'.repeat(2500), holder: 'person' }]).replace('L-1', 'L-9'))

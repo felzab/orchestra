@@ -55,14 +55,17 @@ export const startViewTexts = {
   reported: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
     'These agents have reported, and their work has not landed: ' +
     `${agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')}.`,
-  ready: (item: Item): string => `Next item that is ready to go out: ${named(item)}.`,
+  ready: (item: Item): string => `Next item that is ready: ${named(item)}.`,
   noneReady: 'No item is ready to go out: each that is left waits for another one, or an agent works on it or its paths.',
 
   // The open entries
   persons: 'The person has these to do or to answer:',
   questions: 'Other open questions:',
   inherited: 'Left open by earlier sessions:',
-  entry: ({ id, kind, text, holder }: LedgerEntry): string =>
-    `- ${id} (${kind}${holder === 'person' ? '' : `, with: ${holder}`}): ${onOneLine(text)}`,
+  /** The person's stand under a heading that says so. */
+  entry: ({ id, kind, text, holder, item }: LedgerEntry): string => {
+    const has = holder === 'person' ? '' : holder === 'coordinator' ? ', Claude has it' : `, with: ${holder}`
+    return `- ${id} (${kind}${has}${item === undefined ? '' : `, ${item} fixes it`}): ${onOneLine(text)}`
+  },
   entryCount: (heading: string, count: number, folder: string): string => `${heading} ${counted(count, folder)}.`,
 }
