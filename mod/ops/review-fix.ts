@@ -44,6 +44,8 @@ interface Finder {
   /** Its name and that of each agent that took its work up, of whom the last is asked. */
   readonly chain: readonly string[]
   readonly entries: readonly string[]
+  /** Those it has called closed already, by the newest commit that closed any. */
+  readonly confirmed: readonly string[]
   /** What of the fix is new to it, or `null` where nothing is. */
   readonly span: Shown | null
 }
@@ -88,21 +90,27 @@ export async function readFix($: EngineInterface, call: Call): Promise<Outcome> 
         : [],
     ),
   ]
-  const finders: Finder[] = []
+  const found: (Finder & { readonly out: readonly string[] })[] = []
   for (const stage of stages) {
     const { chains, out, unreadable } = await step(stageSteps.look, () => lookAtReaders($, live, stage))
     const [lost] = unreadable
     if (lost !== undefined) return endUnreadable(lost)
     const own = await step(stageSteps.findFix, () => findersOf($, call, live, stage, { chains, fix, mended }))
-    if (own.length > 0 && stage.commit === null) return failed(texts.noCommit)
-    // Under one who still reads there the files would change.
-    if (own.length > 0 && fix.by === null && out.length > 0) return failed(texts.stillRead(nameOf(stage), out))
-    // A message counts from the last report on, so one of two fixes sent within a round would never be read.
-    const busy = out.filter((name) => own.some(({ chain }) => chain.includes(name)))
-    if (busy.length > 0) return failed(texts.finderReads(busy))
-    finders.push(...own)
+    found.push(...own.map((one) => ({ ...one, out })))
   }
+  const asked = found.filter(({ entries }) => entries.length > 0)
+  // Each commit needs a reader, so one that came after all was called closed goes to whoever called it so.
+  const again = found.filter(({ span, confirmed }) => span !== null && confirmed.length > 0)
+  const finders = asked.length > 0 ? asked : again.map((one) => ({ ...one, entries: one.confirmed }))
   if (finders.length === 0) return failed(texts.noFindings(kind))
+  for (const { stage, out } of finders) {
+    if (stage.commit === null) return failed(texts.noCommit)
+    // Under one who still reads there the files would change.
+    if (fix.by === null && out.length > 0) return failed(texts.stillRead(nameOf(stage), out))
+  }
+  // A message counts from the last report on, so one of two fixes sent within a round would never be read.
+  const busy = finders.flatMap(({ chain, out }) => out.filter((name) => chain.includes(name)))
+  if (busy.length > 0) return failed(texts.finderReads(busy))
 
   const said: string[] = []
   const moved = new Set<string>()
@@ -168,7 +176,7 @@ async function commitsIn($: EngineInterface, folder: string, from: string, to: s
 
 /**
  * Each reader of the stage with a finding that the fix mends: one given to the fix's item, or to none so far. One that is
- * closed counts where the commit that closed it is new to the reader, so that nobody is asked twice.
+ * closed is asked about where the commit that closed it is new to the reader, so that nobody is asked twice.
  */
 async function findersOf(
   $: EngineInterface,
@@ -185,7 +193,7 @@ async function findersOf(
     kind === 'finding' && (item === undefined ? fix.by === null || fix.item === stage.item : item === fix.item)
   const finders = chains.map(async (chain): Promise<Finder> => {
     const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
-    if (own.length === 0) return { stage, chain, entries: [], span: null }
+    if (own.length === 0) return { stage, chain, entries: [], confirmed: [], span: null }
     const read: string[] = []
     for (const name of chain.toReversed()) {
       const record = await readJson($, recordFile(folder, name), asHelper)
@@ -196,10 +204,14 @@ async function findersOf(
     }
     if (stage.commit !== null) read.push(stage.commit)
     const span = await spanFor($, call, fix, stage, read)
-    const entries = own.filter(({ closedBy }) => closedBy === null || span?.commits.includes(closedBy) === true)
-    return { stage, chain, entries: entries.map(({ entry }) => entry.id), span }
+    const isAsked = ({ closedBy }: Mended): boolean => closedBy === null || span?.commits.includes(closedBy) === true
+    // The ledger holds the closes in their order, and the open ones stand before them.
+    const newest = own.at(-1)?.closedBy ?? null
+    const idsOf = (some: readonly Mended[]): readonly string[] => some.map(({ entry }) => entry.id)
+    const confirmed = own.filter((one) => one.closedBy === newest && !isAsked(one))
+    return { stage, chain, entries: idsOf(own.filter(isAsked)), confirmed: idsOf(confirmed), span }
   })
-  return (await Promise.all(finders)).filter(({ entries }) => entries.length > 0)
+  return Promise.all(finders)
 }
 
 /**

@@ -233,11 +233,21 @@ test('the finder is asked to read what the fix changed since it last read there,
   expect(await shop.review(reading)).toEqual({ text: `R1: ${texts.nothingNew('S1-FIX')}`, exitCode: 1 })
   shop.git(writersTree, 'merge', '--no-ff', '--no-edit', 'shop-1')
   expect((await shop.review(reading)).exitCode).toBe(1)
+  // It called the finding closed, and no other finding of the item has a reader for what comes after that.
+  const ledger = `${shopFolder}/ledger/0001.jsonl`
+  const close = { at: recorded.createdAt, id: 'L-1', event: 'close', how: 'fixed', evidence: first }
+  shop.files.set(ledger, `${shop.files.get(ledger) ?? ''}${JSON.stringify(close)}\n`)
   const second = shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nTHREE\nfour\nLANDED\n')
   const again = await shop.review(reading)
-  expect(fixReadingOf(again.text)).toMatchObject({ commit: second, diff: diff(2) })
+  expect(fixReadingOf(again.text)).toMatchObject({ commit: second, diff: diff(2), entries: ['L-1'] })
   expect(shop.files.get(diff(2))).toBe('diff --git a/till.txt b/till.txt\n-three\n+THREE\n')
-  expect([shop.stages()[0]?.fixes, shop.made.run(tree, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([2, shop.read])
+  shop.report('R1', { commit: second }, 3)
+  shop.agent('r1', 'R1', { rounds: 3 })
+  expect((await shop.review(reading)).text).toBe(texts.noFindings('whole'))
+  const third = shop.commit(writersTree, 'till.txt', 'ONE\nTWO\nTHREE\nfour\nLANDED\n')
+  expect(fixReadingOf((await shop.review(reading)).text)).toMatchObject({ commit: third, entries: ['L-1'] })
+  expect(shop.files.get(diff(3))).toBe('diff --git a/till.txt b/till.txt\n-two\n+TWO\n')
+  expect([shop.stages()[0]?.fixes, shop.made.run(tree, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([3, shop.read])
 })
 
 test("for a fix of the coordinator's the readers' tree goes on to it, once each of them has reported", async () => {
@@ -282,7 +292,9 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   // What a reader changed there by mistake does not keep the next fix out.
   shop.files.set(`${tree}/till.txt`, 'mine\n')
   const third = shop.commit('/shop', 'till.txt', 'ONE\nTWO\nTHREE\nfour\nfive\n')
-  await shop.review({ ...reading, fix: third })
+  shop.note('landed', { agent: null, commit: third, item: 'S1', paths: ['till.txt'], steps: [] })
+  // R2 still has an open finding, so R1 is left alone.
+  expect((await shop.review({ ...reading, fix: third })).text).not.toContain('Send R1')
   expect(shop.files.get(`${tree}/till.txt`)).toBe('ONE\nTWO\nTHREE\nfour\nfive\n')
 })
 
