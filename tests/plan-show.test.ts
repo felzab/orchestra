@@ -1,0 +1,192 @@
+// What `plan-show` names as missing in a plan, and with which exit code.
+import { expect, test } from 'claude-code/testing'
+import type { PlanGaps } from '../mod/core/plan-gaps.ts'
+import type { Amendment, Plan, PlannedItem, PlannedRequirement, Ruling, Work } from '../mod/core/records.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { planShow } from '../mod/ops/plan-show.ts'
+import { gapLines } from '../mod/text/plan-gaps.ts'
+import { planShowTexts } from '../mod/text/plan-show.ts'
+import { callOf, data, makeCaller, recorded, run, worked } from './caller.ts'
+
+const shop = `${data}/shop`
+const at = recorded.createdAt
+
+/** One that names no session. */
+const loose = (number: number, source = `sentence ${String(number)}`): PlannedRequirement => ({
+  ...{ id: `REQ-${String(number)}`, statement: 'The till adds up.', source, proof: 'pnpm test', kind: 'test' },
+})
+const requirement = (number: number, change: Partial<PlannedRequirement> = {}): PlannedRequirement => ({
+  ...{ ...loose(number), session: 'shop-1' },
+  ...change,
+})
+const item = (id: string, requirements: readonly string[], change: Partial<PlannedItem> = {}): PlannedItem => ({
+  ...{ id, title: 'The till', paths: ['src/till.ts'], requirements, premises: [] },
+  ...change,
+})
+const planned = (number: number, state: 'running' | 'planned'): Plan['sessions'][number] => ({
+  ...{ number, name: `shop-${String(number)}`, state, specification: null, preconditions: [] },
+})
+const ruling = (number: number, change: Partial<Ruling> = {}): Ruling => ({
+  ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Yes', reach: 'work' },
+  ...{ source: 'chat', withdraws: null, sets: null, note: null, replaces: null },
+  ...change,
+})
+const amendment = (given: Partial<Amendment>): Amendment => ({
+  ...{ id: 'AM-1', at, changes: [], reason: 'It was wrong.', evidence: 'pnpm test', decidedBy: 'person' },
+  ...{ ruling: null, specificationLines: [], costOfReversal: 'Nothing.' },
+  ...given,
+})
+
+/** What one case changes in a sound plan. */
+interface Changed {
+  readonly requirements?: readonly PlannedRequirement[]
+  readonly items?: readonly PlannedItem[]
+  readonly plan?: Partial<Plan>
+  readonly rulings?: readonly Ruling[]
+  readonly amendments?: readonly Amendment[]
+  readonly session?: Partial<Work['sessions'][number]>
+  readonly files?: Readonly<Record<string, string>>
+}
+
+/**
+ * Calls `plan-show` from a conversation that does not hold the folder. The plan is sound but for `changed`: the first
+ * sentence is built now, the second in a later session, on no item yet, and the third is context. One answer holds for its
+ * question alone.
+ */
+function show({ requirements, items, plan, rulings = [], amendments = [], session = {}, files = {} }: Changed) {
+  const lines = (list: readonly object[]): string => list.map((one) => `${JSON.stringify(one)}\n`).join('')
+  const sound: Plan = {
+    format: 1,
+    sessions: [planned(1, 'running'), planned(2, 'planned')],
+    requirements: requirements ?? [requirement(1), requirement(2, { session: 'shop-2' })],
+    items: items ?? [item('S1', ['REQ-1'])],
+    context: [3],
+    ...plan,
+  }
+  const engine = makeCaller({
+    files: {
+      ...worked('other', session).files,
+      [`${shop}/plan.json`]: JSON.stringify(sound),
+      [`${shop}/request.md`]: '1. I want a till.\n2. It prints.\n\n## 2026-01-03\n\n3. The shop is small.\n',
+      [`${shop}/rulings.jsonl`]: lines([ruling(1, { reach: 'question' }), ...rulings]),
+      ...(amendments.length === 0 ? {} : { [`${shop}/amendments.jsonl`]: lines(amendments) }),
+      ...files,
+    },
+  })
+  return answerCall(engine.$, { operations: [planShow(engine.$)], holds: [] }, callOf('plan-show', 'coordinator'), run)
+}
+
+const none: PlanGaps = { sentences: [], rulings: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [] }
+
+test('each gap is named by its id with exit code 1, and what is settled elsewhere is not named', async () => {
+  const both = [requirement(1), requirement(2, { session: 'shop-2' })]
+  const cites = (source: string) => [...both, requirement(3, { source, session: 'shop-2' })]
+  const evidence = [{ at, kind: 'test', what: 'pnpm test', result: '0', commit: null, landing: null }] as const
+  const wide = [ruling(2, { reach: 'session' }), ruling(3, { replaces: 2 })]
+  const cases: readonly (readonly [string, Changed, Partial<PlanGaps>])[] = [
+    ['a sound plan', {}, {}],
+    ['a sentence nobody cites', { plan: { context: [] } }, { sentences: [3] }],
+    // Given in the middle of the work, and asked for until a requirement cites it.
+    ['a ruling nobody cites', { rulings: [ruling(2, { answer: 'Yes, but the German way' })] }, { rulings: [2] }],
+    ['one a requirement cites', { rulings: [ruling(2)], requirements: cites('ruling 2') }, {}],
+    ['one an amendment cites', { rulings: [ruling(2)], amendments: [amendment({ ruling: 2 })] }, {}],
+    ['one marked as context', { rulings: [ruling(2)], plan: { context: [3, 'ruling 2'] } }, {}],
+    ['one for the session', { rulings: [ruling(2, { reach: 'session' })] }, {}],
+    // The program acts on both by itself.
+    ['one that sets a value, and a withdrawal', { rulings: [ruling(2, { sets: { away: true } }), ruling(3, { withdraws: 2 })] }, {}],
+    ['a widened one cited by its first number', { rulings: wide, requirements: cites('ruling 2') }, {}],
+    ['the same by its second', { rulings: wide, requirements: cites('ruling 3') }, {}],
+    ['a widened one nobody cites', { rulings: wide }, { rulings: [3] }],
+    [
+      'one taken back, which a requirement rests on alone',
+      { rulings: [...wide, ruling(4, { withdraws: 3 })], requirements: cites('ruling 2') },
+      { baseless: ['REQ-3'] },
+    ],
+    [
+      'the same beside other words',
+      { rulings: [ruling(2), ruling(3, { answer: 'No', replaces: 2 })], requirements: cites('ruling 2, derived: L-7') },
+      { rulings: [3] },
+    ],
+    ['a requirement on no item', { items: [] }, { unplaced: ['REQ-1'] }],
+    ['one on an item given up', { items: [item('S1', ['REQ-1'], { dropped: 'Not wanted' })] }, { unplaced: ['REQ-1'] }],
+    ['one that was dropped before', { items: [], requirements: [requirement(1, { dropped: { ruling: 1 } }), ...both.slice(1)] }, {}],
+    // The person wants it after all.
+    [
+      'one dropped by a decision they took back',
+      {
+        items: [],
+        rulings: [ruling(2), ruling(3, { withdraws: 2 })],
+        requirements: [requirement(1, { source: 'sentence 1, ruling 2', dropped: { ruling: 2 } }), ...both.slice(1)],
+      },
+      { sentences: [1] },
+    ],
+    [
+      'one not built by such a decision',
+      {
+        items: [],
+        rulings: [ruling(2), ruling(3, { withdraws: 2 })],
+        amendments: [amendment({ ruling: 2 })],
+        requirements: [requirement(1, { notBuilt: 'AM-1' }), ...both.slice(1)],
+      },
+      { sentences: [1] },
+    ],
+    ['one amended as not built', { items: [], requirements: [requirement(1, { notBuilt: 'AM-1' }), ...both.slice(1)] }, {}],
+    [
+      'one carried to the person, by a ruling for the whole work',
+      {
+        items: [],
+        rulings: [ruling(2)],
+        requirements: [requirement(1, { carried: { holder: 'person', ruling: 2 } }), ...both.slice(1)],
+      },
+      {},
+    ],
+    [
+      'one carried to a session that has begun since',
+      { items: [], requirements: [requirement(1, { carried: { holder: 'shop-1', ruling: null } }), ...both.slice(1)] },
+      { unplaced: ['REQ-1'] },
+    ],
+    [
+      'an item with no requirement, and one with an id nobody knows',
+      { items: [item('S1', ['REQ-1']), item('S2', []), item('S3', ['REQ-9']), item('S4', [], { dropped: 'Done' })] },
+      { bare: [{ id: 'S2', unknown: [] }, { id: 'S3', unknown: ['REQ-9'] }] },
+    ],
+    // As `open` leaves a small work: its plan names no session.
+    ['a work of one session', { plan: { sessions: [] }, requirements: [loose(1, 'sentence 1, sentence 2')] }, {}],
+    [
+      'a requirement of no session, in a session that plans',
+      { session: { name: 'shop-plan' }, requirements: [...both, loose(3)] },
+      { unowned: ['REQ-3'] },
+    ],
+    [
+      'a session that needs a later one',
+      { requirements: [requirement(1, { needs: ['REQ-2'] }), requirement(2, { session: 'shop-2' })] },
+      { early: [['REQ-1', 'REQ-2']] },
+    ],
+    [
+      'the same once it is proven',
+      {
+        requirements: [requirement(1, { needs: ['REQ-2'], evidence }), requirement(2, { session: 'shop-2' })],
+        session: { branch: null },
+      },
+      {},
+    ],
+  ]
+  for (const [name, changed, gaps] of cases) {
+    const { text, exitCode } = await show(changed)
+    const lines = gapLines({ ...none, ...gaps }).map((line) => `- ${line}`)
+    const end = lines.length === 0 ? planShowTexts.noGaps : [planShowTexts.gapsHeading, ...lines].join('\n')
+    expect([name, text.split('\n\n').at(-1), exitCode]).toEqual([name, end, lines.length === 0 ? 0 : 1])
+  }
+})
+
+test('an item without a requirement is named with both ways out', async () => {
+  const { text } = await show({ items: [item('S1', ['REQ-1']), item('S2', [])] })
+  expect(text).toMatch(/S2\. .*move the requirement such an item serves to it, or give it one of its own.*derived: L-7/)
+})
+
+test('what cannot be read may hold a wish, so it is named with exit code 1', async () => {
+  for (const file of ['rulings.jsonl', 'amendments.jsonl', 'plan.json']) {
+    const { text, exitCode } = await show({ files: { [`${shop}/${file}`]: '{"number": 1,\n' } })
+    expect([file, text.includes(`${shop}/${file}`), exitCode]).toEqual([file, true, 1])
+  }
+})

@@ -98,14 +98,14 @@ export const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: H
  * lifted, until the coordinator makes it again. Each other entry is the section `waiting`'s.
  */
 function describeEntry(entry: LedgerEntry, isStopped: boolean): readonly string[] {
-  const { kind } = entry
+  const { id, kind } = entry
   const agent = entry.agent ?? null
   const trigger = entry.trigger ?? null
   const isLifted = trigger === 'go-on' && !isStopped
   if (kind === 'dispatch') {
-    return [isLifted ? statusTexts.startsAgain(agent) : statusTexts.waitsToStart(agent, trigger)]
+    return [isLifted ? statusTexts.startsAgain(id, agent) : statusTexts.waitsToStart(id, agent, trigger)]
   }
-  if (kind === 'message') return [isLifted ? statusTexts.sentAgain(agent) : statusTexts.messageWaits(agent, trigger)]
+  if (kind === 'message') return [isLifted ? statusTexts.sentAgain(id, agent) : statusTexts.messageWaits(id, agent, trigger)]
   return []
 }
 
