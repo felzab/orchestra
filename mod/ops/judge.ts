@@ -31,12 +31,11 @@ import {
 } from '../core/records.ts'
 import { isElsewhere } from '../core/ready.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
-import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
+import { isName, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
 import { enter, givenItems, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
-import { unlandedWork } from '../io/unlanded.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
@@ -44,7 +43,6 @@ import { reportTexts } from '../text/report.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
-import { tellFault } from './sections.ts'
 
 /** The most the answer holds, in bytes of UTF-8, but where the ids not met alone take more. */
 const mostBytes = 1500
@@ -186,13 +184,6 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const ids = entered.kind === 'entered' ? [...entered.ids] : []
   const told = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
   const late = told.slice(own.length).filter(({ isSettled }) => !isSettled)
-  // What a later round that filed no report left may be half done.
-  const isReady =
-    verdict === 'accepted' &&
-    given !== null &&
-    unmetIn(given).length === 0 &&
-    round === (helper.rounds ?? 1) &&
-    (await hasLanding($, call, work, helper))
   const head = texts.judged(name, round, verdict === 'accepted')
   const tail = [
     ...(reread === null
@@ -201,7 +192,6 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
     ...(given === null || given.notVerified.length === 0 ? [] : [texts.untried(given.notVerified.length, page)]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
-    ...(isReady ? [texts.landing(name, helper.item ?? null)] : []),
   ]
   if (given !== null) return ran([tell(given, told, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
 
@@ -213,19 +203,6 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 const stopped = { kind: 'stopped' } as const
-
-/** Whether `land` would find commits of this agent's. Git that does not answer costs the answer that one line. */
-async function hasLanding($: EngineInterface, call: Call, work: string, { name, type }: Helper): Promise<boolean> {
-  if (ownTypeOf(type) !== 'writer') return false
-  try {
-    const left = (await unlandedWork($, call, work)).find(({ agent }) => agent === name)
-    return left !== undefined && left.commit !== null && !left.isUncommitted
-  } catch (error) {
-    if (call.signal.aborted) throw error
-    call.notes.push(await tellFault($, call, error, call, 'judge'))
-    return false
-  }
-}
 
 // What the ledger gets
 

@@ -1,7 +1,8 @@
 // What the text at a turn's end names. That it is submitted, and after which turns, stands in tests/turn.test.ts.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { type DueFacts, nameDue } from '../mod/core/due.ts'
+import type { Gap } from '../mod/core/covered.ts'
+import { type DueFacts, type LandingStand, nameDue } from '../mod/core/due.ts'
 import type {
   Helper,
   LedgerEntry,
@@ -19,10 +20,11 @@ import { closeFixed } from '../mod/io/ledger.ts'
 import { logLine } from '../mod/io/log.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
-import { agentFiles, callOf, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const [session] = recorded.sessions
 if (session === undefined) throw new Error('no session')
@@ -57,7 +59,7 @@ const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sess
 const nothing: DueFacts = {
   work: { kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: null, helpers: [], running: [], filed: [] },
-  ...{ unlanded: [], entries: [], given: new Map(), log: [], orders: [] },
+  ...{ unlanded: [], entries: [], log: [], orders: [] },
 }
 const nameIn = (facts: Partial<DueFacts>, told: readonly string[] = []) => nameDue({ ...nothing, ...facts }, told)
 const said = (sentences: readonly string[]): string | null =>
@@ -232,16 +234,21 @@ test('a judged report is named until its next step has begun', () => {
   const successor = helper('S1-BUILD-2', { state: 'stopped' })
   const waits = (agent: string) => [entry('L-1', 'dispatch', { trigger: 'landed:S9-FIX', agent })]
   const mended = line('landed', { agent: null, item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
-  const important = (from: string, given: Partial<LedgerEntry> = {}) =>
-    entry('L-4', 'finding', { class: 'important', from, at: late, ...given })
   const kept = [dueTexts.kept('S1', 'S1-BUILD', ['L-4'])]
-  const read = { ...accepted, helpers: [work, reader], log: [...accepted.log, judged(reader.name, 'accepted')] }
-  const found = (given: Partial<LedgerEntry> = {}) => ({ ...read, entries: [important('S1-REVIEW-CODE 1 F1', given)] })
-  const before = '2026-01-02T02:00:00+00:00'
-  const givenTo = (id: string, when: string) => ({
-    ...found({ item: id, at: before }),
-    given: new Map([['L-4', { item: id, at: when }]]),
+  // What the checks of the landing say, which landing-reading.test.ts holds.
+  const barred = (given: Partial<LandingStand>, more: Partial<DueFacts> = {}) => ({
+    ...accepted,
+    landings: new Map([['S1', { gap: null, holding: [], reason: null, ...given }]]),
+    ...more,
   })
+  const open = entry('L-4', 'finding', { class: 'important', item: 'S1', from: 'W1 1 F1' })
+  const asked = { ...open, kind: 'question', holder: 'person', askedAt: at }
+  const unread: Gap = { kind: 'unread', item: 'S1', stage: 'slice' }
+  const changed: Gap = { kind: 'changed', item: 'S1' }
+  const names = (gap: Gap) => [coveredTexts.gap(gap, { by: 'S1-BUILD' })]
+  const held = entry('L-7', 'message', { trigger: 'rounds', agent: 'S1-BUILD' })
+  const question = entry('L-8', 'question', { holder: 'person', askedAt: at, text: coveredTexts.asks('S1', 'The till', 2) })
+  const finder = helper('W1', { type: 'orchestra:reviewer', item: 'S9' })
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['accepted', accepted, lands],
     [
@@ -254,16 +261,25 @@ test('a judged report is named until its next step has begun', () => {
       },
       lands,
     ],
-    ['accepted, with an id not met', { ...accepted, entries: [important('S1-BUILD 1 REQ-2', { requirement: 'REQ-2' })] }, kept],
-    ['accepted, with an important finding of its reader', found(), kept],
-    ['accepted, with a smaller finding of its reader', found({ class: 'minor' }), lands],
-    ['accepted, with that finding given to another item', givenTo('S3', late), lands],
-    ['accepted, with that finding given to it since', givenTo('S1', late), kept],
-    // The next landing closes it.
-    ['accepted in the round that mended the finding', givenTo('S1', before), lands],
-    ['accepted, with that finding held by the person', found({ holder: 'person' }), lands],
-    ['accepted, with that finding asked and not answered', found({ kind: 'question', holder: 'person', askedAt: at }), []],
-    ['accepted, with a finding on another item', { ...accepted, entries: [important('S2-BUILD 1 F1')] }, lands],
+    ['accepted, with nothing in the way of its landing', barred({}), lands],
+    ['accepted, with an important finding open', barred({ holding: [open] }), kept],
+    ['accepted, with one that waits for the person alone', barred({ holding: [asked] }), []],
+    ['accepted, with one the person holds that nobody asks', barred({ holding: [{ ...open, holder: 'person' }] }), kept],
+    ['accepted and not read', barred({ gap: unread }), names(unread)],
+    ['accepted and not read, with a finding of its own open', barred({ gap: unread, holding: [open] }), kept],
+    // Its finder says next whether what was found is gone.
+    ['mended since it was read', barred({ gap: changed, holding: [open] }), names(changed)],
+    [
+      'mended, while its finder reads that',
+      barred({ gap: changed, holding: [open] }, { helpers: [work, finder], running: ['W1'], entries: [open] }),
+      [],
+    ],
+    ['accepted, with a path that may not be changed', barred({ reason: 'No.' }), [dueTexts.heldBack('S1', 'No.')]],
+    ['accepted, where nobody can say what keeps it', { ...accepted, landings: null }, []],
+    ["the coordinator's own change not read", { own: [{ gap: unread, by: '0a1b2c3' }] }, names(unread)],
+    ['the same, while its reader reads it', { own: [{ gap: unread, by: '0a1b2c3' }], helpers: [reader], running: [reader.name] }, []],
+    ['a fix held behind its last round, while the person is asked', { helpers: [work], entries: [held, question] }, []],
+    ['the same, once they have answered', { helpers: [work], entries: [held] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
     [
       'accepted, with a message held',
       { ...accepted, entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })] },
@@ -386,11 +402,12 @@ test('an important finding holds the landing of its item while it is asked about
     ...agentFiles('a1', 'S1-BUILD', { state: 'reported', rounds }),
     ...agentFiles('a2', 'S1-REVIEW-CODE', { type: 'orchestra:reviewer', state: 'reported', rounds, tree: null, branch: null }),
   })
-  const { files = {} } = worked(me)
+  const { files = {} } = worked(me, cutAt('-', { way: 'quick' }))
   const plan = JSON.stringify(planOf(item('S1')))
   const folder = inProject(
     makeCaller({ now: Date.parse(at), files: { ...files, ...recordsOf(1), [`${shop}/plan.json`]: plan } }),
   )
+  folder.made.run('/shop', ['switch', '-c', 'shop-1'])
   folder.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', tree, 'main'])
   folder.files.set(`${tree}/till.ts`, '')
   for (const args of [['add', 'till.ts'], ['commit', '-m', 'till']]) folder.made.run(tree, args)
@@ -432,7 +449,6 @@ test('an important finding holds the landing of its item while it is asked about
     ['built', () => reports('S1-BUILD', 1), lands],
     ['found', () => reports('S1-REVIEW-CODE', 1, ['Rounds twice']), kept('L-1')],
     ['given', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
-    // The line itself says that its reader may come first.
     ['repaired', () => reports('S1-BUILD', 2), lands],
     ['named again', () => reports('S1-REVIEW-CODE', 2, ['Rounds twice']), kept('L-1')],
     ['given once more', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
@@ -491,6 +507,9 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     }),
   )
   const tree = '/shop/.claude/worktrees/agent-a1'
+  // The branch that a landing would go to.
+  folder.files.set(`${shop}/work.json`, (folder.files.get(`${shop}/work.json`) ?? '').replace('"branch":null', '"branch":"shop-1"'))
+  folder.made.run('/shop', ['switch', '-c', 'shop-1'])
   folder.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', tree, 'main'])
   folder.files.set(`${tree}/till.ts`, '')
   for (const args of [['add', 'till.ts'], ['commit', '-m', 'till']]) folder.made.run(tree, args)
@@ -498,7 +517,8 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   const shut = new Set<string>()
   const read = (path: string): Promise<string> =>
     shut.has(path) ? Promise.reject(new Error(`$.fs.read(${path}) failed: EBUSY`)) : folder.$.fs.read(path)
-  const $ = { ...folder.$, agent: { list }, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+  const plugin = { root: '/plugin' }
+  const $ = { ...folder.$, plugin, agent: { list }, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
   const scope = await makeScope($, run)
   const end = async (): Promise<string | null> => {
     const live = await findLiveSession($, scope)
@@ -514,7 +534,8 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5'),
     dueTexts.entry('L-6', dueTexts.wentOn, unordered),
   ]
-  const items = [dueTexts.ready(['S4']), dueTexts.accepted('S1', 'S1-BUILD')]
+  // Nobody read it yet, and the level asks for a reader.
+  const items = [dueTexts.ready(['S4']), coveredTexts.gap({ kind: 'unread', item: 'S1', stage: 'slice' }, { by: 'S1-BUILD' })]
   // What a file another program holds would have said is not taken for nothing, and is named at the next end.
   const held: readonly (readonly [string, readonly string[]])[] = [
     [`${shop}/agents/S3-BUILD.json`, [report, ...entries, dueTexts.unasked(1)]],

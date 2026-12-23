@@ -165,7 +165,8 @@ const fixed = 'fixed'
 /**
  * Closes, as `fixed` with the commit as evidence, each open finding that got this item before the work that landed began.
  * `begunAt` is when the landed agent's last round began, by the log's line `messaged` or the agent's record, or the time
- * of the coordinator's own commit. A line that cannot be read keeps no other finding from being closed.
+ * of the coordinator's own commit. Where the landed order `named` findings, those alone are closed, since another fix mends
+ * the rest. A line that cannot be read keeps no other finding from being closed.
  */
 export async function closeFixed(
   $: EngineInterface,
@@ -173,6 +174,7 @@ export async function closeFixed(
   item: string,
   commit: string,
   begunAt: string,
+  named: readonly string[] = [],
 ): Promise<Written | null> {
   const entered = await inRow($, scope, undefined, async (folder) => {
     const { items } = await readLines($, folder, asLedgerLine)
@@ -180,6 +182,7 @@ export async function closeFixed(
     const isFixed = (entry: LedgerEntry): boolean =>
       entry.kind === 'finding' &&
       entry.item === item &&
+      (named.length === 0 || named.includes(entry.id)) &&
       Date.parse(given.get(entry.id)?.at ?? entry.at) < Date.parse(begunAt)
     const close = openEntries(items)
       .filter(isFixed)

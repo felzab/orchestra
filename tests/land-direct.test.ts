@@ -24,7 +24,7 @@ type Step = readonly [paths: string, does?: () => number | undefined]
 
 /** The folder /shop on the session's branch, with the items S1 and S2 in the plan and these steps in the project's file. */
 function shop({ steps = {}, answers = ['Run them'] }: { steps?: Record<string, Step>; answers?: string[] } = {}) {
-  const given = worked(me, cutAt('-'))
+  const given = worked(me, cutAt('-', { way: 'quick' }))
   const commands = Object.entries(steps).map(([command, [paths]]) => ({ command, paths: [paths] }))
   const engine = inProject(
     makeCaller({
