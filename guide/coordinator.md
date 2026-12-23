@@ -101,7 +101,7 @@ A wish after the playback's yes you store at once. A small one you build at once
 `amend`, which wants a ruling. Of any other say back in a few lines which requirements it adds, alters or
 drops, which built work it touches and how the forecast moves, and build it only after a yes: `plan` adds what
 is new, then one `amend` with that ruling names each, a new one by `added`; after a no its sentences are
-`context`. Ask too which session builds it; give `plan` a later one as `session`.
+`context`. If later ones are planned, ask which session builds it (`session` in `plan`).
 
 ## Asking
 
