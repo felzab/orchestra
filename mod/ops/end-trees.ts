@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { briefFile, logFolder } from '../core/paths.ts'
-import { asLogLine, type Helper, isOfKind, type LogLine } from '../core/records.ts'
+import { asLogLine, type Helper, isCutShort, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Call, EndFacts } from '../core/types.ts'
 import { hasEnded } from '../io/agents.ts'
 import { findGivenUp } from '../io/keep-work.ts'
@@ -98,9 +98,8 @@ export async function clearTrees(
       continue
     }
     const hasEndedItself = agent !== null && (agent.state === 'reported' || agent.state === 'ended')
-    const isCutShort = agent !== null && !hasEndedItself && (agent.state !== 'failed' || agent.report === null)
     // A removal that had begun, as behind a landing, took its `.git` or the entry in Git's list, and is gone on with.
-    if (isCutShort && givenUp === null && (await isWhole($, call.place.workspace, tree))) {
+    if (agent !== null && isCutShort(agent) && givenUp === null && (await isWhole($, call.place.workspace, tree))) {
       stays.push({ agent: agent.name, text: endTexts.stopped(agent.name, tree.path) })
       continue
     }

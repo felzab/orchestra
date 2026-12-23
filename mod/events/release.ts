@@ -1,8 +1,7 @@
 // The end of a tree as Claude Code sees it: whether it takes the tree away once the agent in it has ended.
 import type { EngineInterface, VcsReleaseInput, VcsReleaseResult } from 'claude-code'
-import { isUnderWay } from '../core/forecast.ts'
 import { workFolder } from '../core/paths.ts'
-import { asHelper, type Started } from '../core/records.ts'
+import { asHelper, isCutShort, type Started } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { findStarted, recordFile } from '../io/agents.ts'
 import { findLiveSession } from '../io/holder.ts'
@@ -27,16 +26,14 @@ export async function answerRelease(
   const started = await findStarted($, agentId)
   if (started.kind === 'missing') return run.goOn(e)
   // An entry that cannot be read is there all the same, so its agent is orchestra's.
-  const isCutShort = started.kind === 'unreadable' || (await wasCutShort($, scope, started.value))
+  const mayBeCutShort = started.kind === 'unreadable' || (await wasCutShort($, scope, started.value))
   // A session nobody can read about may be live.
-  const isKept = isCutShort || (await findLiveSession($, scope).catch(() => true)) !== null
+  const isKept = mayBeCutShort || (await findLiveSession($, scope).catch(() => true)) !== null
   return isKept ? { kept: releaseTexts.kept } : run.goOn(e)
 }
 
-/** Whether the agent was stopped or its record names no end. One whose record cannot be read may have been. */
+/** Whether the agent was cut short. One whose record cannot be read may have been. */
 async function wasCutShort($: EngineInterface, scope: Scope, { work, name }: Started): Promise<boolean> {
   const record = await readJson($, recordFile(workFolder(scope.place.roots, work), name), asHelper)
-  if (record.kind !== 'found') return record.kind === 'unreadable'
-  const { state, report } = record.value
-  return state === 'stopped' || (state === 'failed' && report === null) || isUnderWay(record.value)
+  return record.kind === 'found' ? isCutShort(record.value) : record.kind === 'unreadable'
 }

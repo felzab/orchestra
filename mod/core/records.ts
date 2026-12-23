@@ -1290,6 +1290,13 @@ export const asReport: Form<Report> = (value) => {
 }
 
 /**
+ * Whether the agent was stopped, ended with an error before it had reported, or was not seen to end. Its copy of the
+ * project is kept, since Git names no file in it that it ignores.
+ */
+export const isCutShort = ({ state, report }: Helper): boolean =>
+  state !== 'reported' && state !== 'ended' && (state !== 'failed' || report === null)
+
+/**
  * The entries no line has closed, each as it last stood, in the order they were opened. An id is the entry's that opened
  * it first, so a later `open` of it is passed over, after a `close` too.
  */
