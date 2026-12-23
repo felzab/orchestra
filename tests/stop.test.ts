@@ -22,6 +22,7 @@ import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { ownChangesTexts } from '../mod/text/own-changes.ts'
@@ -531,14 +532,20 @@ test('a typed start lifts the stop where begin takes the folder, from another co
 
 test('what waited for a free place or for the week is named as the stop is lifted only where the week lets it start', async () => {
   for (const [percentUsed, named] of [
-    [12, ['L-1', 'L-2', 'L-3', 'L-4']],
-    // Made again now, a start would be held once more and stand in the ledger twice.
-    [96, ['L-3']],
+    [12, ['L-1', 'L-2', 'L-3', 'L-4', 'L-5']],
+    // Made again now, a start would be held once more and stand in the ledger twice, but for the reader a session's end needs.
+    [96, ['L-3', 'L-5']],
   ] as const) {
     const folder = stoppedIn(me)
     const reset = { id: 'L-4', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator' }
-    const line = JSON.stringify({ ...reset, trigger: 'reset', agent: 'S4-BUILD' })
-    folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${line}\n`)
+    const reader = 'shop-1-READ-PLAN'
+    const lines = [
+      { ...reset, trigger: 'reset', agent: 'S4-BUILD' },
+      { ...reset, id: 'L-5', trigger: 'go-on', agent: reader },
+    ].map((line) => `${JSON.stringify(line)}\n`)
+    folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${lines.join('')}`)
+    const order = [briefTexts.agent(reader), briefTexts.job('read-plan'), briefTexts.item('shop-1', 'What it leaves')]
+    folder.files.set(briefFile(shop, reader), `${order.join('\n')}\n`)
     const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
     const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface
     const { text } = await stopWith({ $ }, { goOn: true })
