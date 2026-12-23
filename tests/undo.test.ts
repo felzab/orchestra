@@ -577,6 +577,19 @@ test('the question says where more goes than one change, also once that was brou
   expect((await single.undo()).exitCode).toBe(0)
   expect(single.asked).toEqual([expect.stringMatching(`^Take "The till" out of your project again\\? ${its}`)])
 
+  // All of Claude's own changes go, and what an agent built of the same item stays.
+  const mended = shop(ended, ['Take all of it out'])
+  mended.land('S1-BUILD', { 'new.txt': 'new\n' }, { item: 'S1' })
+  for (const change of changes) mended.own(change, 'Till: Mend').record()
+  expect((await mended.undo()).exitCode).toBe(0)
+  expect(mended.texts()).toEqual([before[0], before[1], 'new\n'])
+  const [mends = ''] = mended.asked
+  expect(mends).toStartWith(
+    'Take the changes Claude made itself to "The till" out of your project? All of these changes go, and not only the last one.',
+  )
+  expect(mends).toContain('What else was built of "The till" stays. They were landed as')
+  expect(mends).not.toMatch(/all of it|The rest of/)
+
   // Of what agents landed on one item each part goes by itself.
   const part = shop(ended, ['Take it back'])
   part.land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
@@ -589,7 +602,7 @@ test('the question says where more goes than one change, also once that was brou
 
 test('one commit of a change that Claude took back by hand is written down by its name, asks nothing and leaves the rest', async () => {
   for (const change of [{}, ended]) {
-    const { undo, own, git, tip, texts, lines, landedOf, files, asked } = shop(change)
+    const { undo, own, git, tip, texts, lines, landedOf, files, asked } = shop(change, [yes])
     const first = own({ 'a.txt': 'one\n' }, 'Till: Open')
     const second = own({ 'b.txt': 'two\n' }, 'Till: Close')
     for (const { record } of [first, second]) record()
@@ -599,6 +612,9 @@ test('one commit of a change that Claude took back by hand is written down by it
     expect(await undo(second.id)).toEqual({ exitCode: 0, text: expect.stringContaining('was not written down') })
     expect([tip(), texts().slice(0, 2), landedOf('S1'), asked]).toEqual([revert, ['one\n', 'b\n'], first.id, []])
     expect(lines('undone')).toMatchObject([{ landing: second.id, revert }])
+    // One commit is left of it, so the question on that one speaks of no other.
+    expect([(await undo()).exitCode, texts()[0]]).toEqual([0, '1\n2\n3\n'])
+    expect(asked.map((question) => question.includes('all of it'))).toEqual(change === ended ? [false] : [])
   }
 })
 

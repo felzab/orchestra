@@ -357,7 +357,7 @@ async function askFirst($: EngineInterface, found: Found): Promise<string | null
   const hasRest = landings.some(
     (one) => one.item === landed?.item && !undone.has(one.commit) && !going.includes(one.commit),
   )
-  const isSeveral = landings.filter((one) => going.includes(one.commit)).length > 1
+  const isSeveral = landings.filter((one) => going.includes(one.commit) && !undone.has(one.commit)).length > 1
   const named = { ...nameOf(found, taken), title, work, branch }
   const asked = { ...named, hasRest, isSeveral, unrecorded: back ? [] : unrecorded }
   const question = undoTexts.question(asked, back)
