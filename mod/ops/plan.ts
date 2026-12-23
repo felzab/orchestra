@@ -364,7 +364,7 @@ function writeIds(
   })
 }
 
-async function readNumbers(
+export async function readNumbers(
   $: EngineInterface,
   folder: string,
 ): Promise<{ readonly sentences: Numbers; readonly rulings: Numbers }> {

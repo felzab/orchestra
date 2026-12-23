@@ -1,7 +1,7 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
 import { asOneLine, onOneLine } from '../core/order.ts'
-import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
+import type { LedgerEntry, PlannedItem, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
 import { statePage, workTexts } from './work.ts'
@@ -71,6 +71,20 @@ export const statusTexts = {
     const to = workspace === undefined ? 'to the question' : 'for the command'
     const asked = question === null ? '' : `, ${to} ${quoted(question)}`
     return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
+  },
+
+  // The plan of the work at hand
+  itemsHeading: 'The parts of the plan:',
+  item: ({ id, title, landed, dropped }: PlannedItem, isDone: boolean): string => {
+    const state =
+      landed !== undefined
+        ? `merged in Git as ${landed.slice(0, 12)}`
+        : dropped !== undefined
+          ? `given up: ${asOneLine(dropped)}`
+          : isDone
+            ? 'done'
+            : 'open'
+    return `- ${id} ${quoted(title)}: ${state}`
   },
 
   // The agents of the work at hand
