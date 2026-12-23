@@ -255,7 +255,8 @@ test('two items in the same words share a question, which is closed once both ar
   const desk = deskOf([asks(same, same)])
   await desk.send(1, '1 note: why?', '2 note: how?')
   await desk.send(1, '1 fits')
-  expect([desk.stored().length, (await desk.open()).length]).toEqual([1, 1])
+  expect(desk.stored()).toHaveLength(1)
+  expect(await desk.open()).toMatchObject([{ id: 'L-1', note: 'why?\nhow?' }])
   await desk.send(1, '1 fits', '2 as recommended')
   expect([desk.stored().map(brief), await desk.open()]).toEqual([
     [[1, 'fits', true, null, null], [2, 'fits', false, null, null]],

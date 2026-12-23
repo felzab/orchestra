@@ -230,10 +230,7 @@ function standingOf(
   const entry = open.find(({ id }) => id === item.entry) ?? matchQuestion(open, item.question)
   const mine = counts.findLast(({ ruling: one }) => one.page === page && one.round === round && one.item === item.number)
   const earlier = mine?.ruling ?? null
-  // What answered another item of this page in the same words settled that one alone.
-  const isOthers = (number: number | null): boolean =>
-    rulings.some((one) => one.number === number && one.page === page && one.item !== item.number)
-  const since = ended.filter(({ at, by }) => Date.parse(at) >= Date.parse(own.at) && !isOthers(by))
+  const since = ended.filter(({ at }) => Date.parse(at) >= Date.parse(own.at))
   const found = entry === null ? matchQuestion(since.map((one) => one.entry).reverse(), item.question) : null
   const end = ended.find((one) => one.entry.id === (found?.id ?? item.entry))
   const isLater =
