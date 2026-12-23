@@ -56,6 +56,7 @@ const until = (trigger: string | null, isPlain: boolean): string => {
   if (trigger === null) return ''
   if (trigger === 'slot') return ', until a place among the agents at work is free'
   if (trigger === 'go-on') return ', until you go on'
+  if (trigger === 'rounds') return ', until you say whether another round of fixes begins'
   if (trigger === 'reset') return ', held at your weekly stop'
   const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
   if (isPlain && event !== '') return `, until ${event === 'landed' ? 'the work before it is merged' : 'another agent has reported'}`
