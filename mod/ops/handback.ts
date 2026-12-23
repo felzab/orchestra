@@ -246,7 +246,10 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
   })
   // None of them comes where the person ended the work.
   const planned = next === null ? [] : plannedIn(facts).map(({ name, builds }) => handbackTexts.session(name, builds, null))
-  const left = [...entries, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...planned]
+  const stays = (facts.stays ?? [])
+    .filter(({ agent }) => unlanded?.some((one) => one.agent === agent) !== true)
+    .map(({ text }) => line(text))
+  const left = [...entries, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   const lines = [...ledger.unreadable.map(nameFile), ...left]
   return part(headings.left, lines.length === 0 ? [handbackTexts.nothingLeft] : lines)
 }
