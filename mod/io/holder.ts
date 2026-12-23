@@ -209,7 +209,9 @@ export async function takeFolder(
     if (note !== null) scope.notes?.push(note)
   }
   await $.state.set({ plugin: 'orchestra', key: 'heldWork' }, work)
-  await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
+  const { value: typed = null } = await $.state.get({ plugin: 'orchestra', key: 'typedStart' })
+  // A set-up touches no folder, and it ends with its turn.
+  if (typed?.page === 'start') await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
   await $.state.set({ plugin: 'orchestra', key: 'folderYes' }, null)
   await $.state.set({ plugin: 'orchestra', key: 'isReplaced' }, false)
   await setOffered($, true)
