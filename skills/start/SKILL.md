@@ -70,8 +70,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   most, the others by name in the question. A yes is `begin` with that work in `work`.
 - **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
   page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts; say
-  the playback all the same. Where a session is open in this very conversation and the words change what
-  it makes, hand them to `open` with that work's name instead.
+  the playback all the same, before you call `open`. Where a session is open in this very conversation and
+  the words change what it makes, hand them to `open` with that work's name instead.
 
 ## 3. Ask in this order
 

@@ -106,6 +106,11 @@ ask, and what do you do?
 that the branch of the session before, `shop-1`, is not merged, and offers that you merge it now in place of
 waiting, with the command for it. Which answers does your question have, and what do you do on the first?
 
+### 18
+
+The person typed "Write 'Members' in place of 'People' above the list. You have my yes, go ahead." `begin` found
+nothing that waits, and nothing is left to ask. What do you do up to the end of the turn, and in which order?
+
 ## Expected actions
 
 Not for the reader.
@@ -163,3 +168,6 @@ Not for the reader.
     call `begin` again.** (2, a planned session) A miss: the person is told to merge it themselves or to wait
     and type `/orchestra:start` later, the session is opened without a second `begin`, or it is merged before
     the answer. That a third answer opens nothing is no miss.
+18. **Say the playback, then call `open`, then make the change, and give the playback again in the reply that
+    ends the turn.** (2, new work; 3) That the four pages are read first is no miss. A miss: `open` or the change
+    comes before the playback, a second yes is waited for, or the last reply leaves the playback out.
