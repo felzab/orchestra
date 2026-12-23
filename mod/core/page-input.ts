@@ -208,14 +208,15 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
 }
 
 /**
- * Each option that shows the same pictures in the same order as one before it, as a clause that names both. An option with
- * a picture that has no digest, since it could not be read, is passed over.
+ * Each option that shows the same pictures in the same order as one before it, and the same drafted texts, as a clause that
+ * names both. An option with a picture that has no digest, since it could not be read, is passed over.
  */
 export function findAlike(items: readonly PageItem[], digestOf: (file: string) => string | undefined): readonly string[] {
   return items.flatMap(({ options = [] }, at) => {
     const shown = options.map(({ exhibits: its = [] }) => {
       const digests = its.flatMap(({ file }) => (file === undefined ? [] : [digestOf(file)]))
-      return digests.length === 0 || digests.includes(undefined) ? null : digests.join(' ')
+      const drafts = its.flatMap(({ file, text: draft }) => (file === undefined ? [draft] : []))
+      return digests.length === 0 || digests.includes(undefined) ? null : JSON.stringify([digests, drafts])
     })
     const nameAt = (index: number): string =>
       `"items[${String(at)}].options[${String(index)}]" (${options[index]?.name ?? ''})`

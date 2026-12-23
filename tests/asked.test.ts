@@ -91,12 +91,13 @@ const statesOf = ({ rounds }: AskedFile) => rounds.map(({ round, state }) => [ro
 
 test('two options of one item are refused as alike only where all their pictures are the same', async () => {
   const shown = (...files: readonly string[]) => files.map((file) => ({ file: `/shop/${file}.png`, text: 'The header.' }))
+  const draft = (text: string) => ({ text })
   for (const [name, one, other, isAlike] of [
-    ['two files of equal content', shown('a'), shown('copy'), true],
+    ['two files of equal content beside one wording', [...shown('a'), draft('Hi')], [draft('Hi'), ...shown('copy')], true],
+    ['one picture beside two wordings', [...shown('a'), draft('Hi')], [...shown('a'), draft('Ho')], false],
     ['two files that differ in one byte', shown('a'), shown('b'), false],
     ['the same on the desktop and another on the phone', shown('a', 'a'), shown('copy', 'b'), false],
     ['the same in another order', shown('a', 'b'), shown('b', 'a'), false],
-    ['a picture beside none', shown('a'), [], false],
   ] as const) {
     const folder = shop()
     const options: JsonObject[] = [
