@@ -443,7 +443,9 @@ async function settle(
   const unlogged = endUnwritten(logged)
   // Another agent's landing of the same item that came later is the one the item names.
   const isOver = known !== -1 && landings.slice(known + 1).some((line) => line.item === item?.id)
-  const begun = begunAt(lines, agent)
+  // A message behind the landing's own line began a round that this landing holds nothing of.
+  const at = lines.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
+  const begun = begunAt(at === -1 ? lines : lines.slice(0, at), agent)
   const unwritten =
     item === null || isOver
       ? []

@@ -298,6 +298,29 @@ test('a commit that takes a recorded one back is an undo and no change, and the 
   expect(other.git('diff', '--name-only', start, 'HEAD')).toBe('')
 })
 
+test('a landing that stands closes no finding that its item got since, though the agent has a new round', async () => {
+  const { git, made, files, add, find, findings, tip, land: call } = shop()
+  const tree = '/shop/.claude/worktrees/agent-a1'
+  files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n')
+  git('worktree', 'add', '-b', 'worktree-agent-a1', tree)
+  files.set(`${tree}/src/till.ts`, 'till\n')
+  for (const args of [
+    ['add', '-A'],
+    ['commit', '-m', 'Till'],
+  ]) {
+    expect([args, made.run(tree, args).exitCode]).toEqual([args, 0])
+  }
+  git('merge', '--no-ff', '--no-edit', 'worktree-agent-a1')
+  const change = { state: 'reported' as const, rounds: 2, dispatchedAt: at('02:00:00') }
+  for (const [path, text] of Object.entries(agentFiles('a1', 'S1-BUILD', change))) files.set(path, text)
+  const landing = { agent: 'S1-BUILD', commit: tip(), item: 'S1', paths: ['src/till.ts'], steps: [] }
+  add(log, { at: at('02:20:00'), ...about, kind: 'landed', ...landing })
+  find('L-1', '02:30:00')
+  add(log, { at: at('02:40:00'), ...about, kind: 'messaged', agent: 'S1-BUILD', round: 2 })
+  expect(await call({ agent: 'S1-BUILD' })).toEqual({ exitCode: 0, text: expect.stringContaining('was not merged again') })
+  expect(await findings()).toEqual(['L-1'])
+})
+
 test("a landing closes the findings its item got before the agent's last round began, and its undo opens them again", async () => {
   const { git, made, files, add, find, findings, holdFile, land: call, $ } = shop()
   const tree = '/shop/.claude/worktrees/agent-a1'
