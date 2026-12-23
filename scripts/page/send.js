@@ -153,7 +153,7 @@ async function sends(check, data) {
   let allow
   send = () => new Promise((resolve) => (allow = resolve))
   await tap()
-  check('while a sending waits, the page says so', foot().told, word('sending'))
+  check('while a sending waits, the page says so, and the button what the next tap does', [foot().told, foot().button.textContent], [word('sending'), word('copy')])
   await tap()
   check('a second tap then copies and sends nothing twice', [sent.length, clipboard.copied.at(-1), foot().told], [2, answered.block, word('copied')])
   allow()

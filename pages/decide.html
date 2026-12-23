@@ -50,7 +50,7 @@ legend { padding: 0; }
 .question { max-width: 44rem; font-size: 1.3125rem; }
 .number { margin-right: 0.25rem; color: var(--quiet); }
 .about { max-width: 44rem; margin-top: 0.5rem; }
-.about a { display: inline-block; min-width: 2.75rem; padding: 0.625rem 0; color: var(--accent); }
+.about a { display: inline-block; padding: 0.625rem 0; color: var(--accent); }
 
 /* An answer is one large target: the label covers its whole card. */
 .answers { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--gap); margin-top: 1rem; }
@@ -412,6 +412,7 @@ async function giveBack() {
   if (!canSend || isTooLong) return copy(block, canSend ? words.tooLong : words.copied)
   // The first sending waits until the person has allowed it. A second tap meanwhile copies.
   canSend = false
+  nameButton()
   tell(words.sending)
   try {
     const anchor = await comments.anchorFor(main.querySelector('h1'))
