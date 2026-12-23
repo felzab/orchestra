@@ -13,7 +13,6 @@ import { away } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -21,7 +20,7 @@ const workPath = `${shop}/work.json`
 const ledger = `${shop}/ledger/0001.jsonl`
 const log = `${shop}/log/0001.jsonl`
 const at = recorded.createdAt
-const isAway: Away = { since: at, words: 'Off to bed.' }
+const isAway: Away = { since: at }
 
 interface Setting {
   readonly away?: Away | null
@@ -78,25 +77,11 @@ const inLog = (kind: string, fields: object, when = at) => ({
 
 // Going away
 
-test("only the person's words make them away, and no secret of theirs is kept", async () => {
-  // Put together as the test runs, so that no scanner takes this file for a leak.
-  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const cases: readonly (readonly [JsonObject, string | null])[] = [
-    [{ state: 'on', words: 'I am going out for two hours' }, 'I am going out for two hours'],
-    [{ state: 'on', words: '/orchestra:away' }, null],
-    [{ state: 'on', words: `Bye, it is ${key}` }, `Bye, it is ${secretStrings.removed}`],
-  ]
-  for (const [input, words] of cases) {
-    const folder = shopWith({ away: null })
-    const { exitCode, text } = await folder.call(input)
-    expect([exitCode, folder.record().away, logged(folder)]).toEqual([
-      0,
-      { since: expect.any(String), words },
-      ['away'],
-    ])
-    expect(text.includes(secretStrings.notKept)).toBe(words?.includes(secretStrings.removed) === true)
-    expect([...folder.files.values()].join('\n')).not.toContain(key)
-  }
+test("only the person's words make them away, and orchestra keeps none of them", async () => {
+  const left = shopWith({ away: null })
+  expect((await left.call({ state: 'on', words: 'Off to the doctor' })).exitCode).toBe(0)
+  expect([left.record().away, logged(left)]).toEqual([{ since: expect.any(String) }, ['away']])
+  expect([...left.files.values()].join('\n')).not.toContain('doctor')
   for (const input of [{ state: 'on' }, { state: 'on', words: ' ' }] as readonly JsonObject[]) {
     const folder = shopWith({ away: null })
     const before = new Map(folder.files)
@@ -174,7 +159,7 @@ test('being away is ended by hand, is not begun where nothing runs, and goes on 
 
   const told = shopWith({ away: { ...isAway, told: ['waits'] } })
   await told.call({ state: 'on', words: 'Until tomorrow' })
-  expect(told.record().away).toEqual({ since: at, words: 'Until tomorrow', told: ['waits'] })
+  expect(told.record().away).toEqual({ since: at, told: ['waits'] })
 })
 
 // While away: dialogs
@@ -301,7 +286,7 @@ test('the person hears what waits, what was refused and what landed while they w
     ],
   }
   const folder = shopWith({
-    away: { since, words: null },
+    away: { since },
     files: {
       [ledger]: lines(question('L-1', 'person'), question('L-2', 'person'), question('L-3', 'coordinator')),
       [`${shop}/plan.json`]: JSON.stringify(plan),

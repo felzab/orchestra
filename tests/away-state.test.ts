@@ -24,7 +24,7 @@ async function shopWith(away: Away | null, change: Partial<Session> = {}, holder
   return { ...engine, $, sent, scope: await makeScope($, run) }
 }
 
-const isAway: Away = { since: at, words: 'Back at six.' }
+const isAway: Away = { since: at }
 
 test('being away is read from the record of the work this conversation holds', async () => {
   for (const [folder, away] of [

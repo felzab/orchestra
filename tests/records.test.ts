@@ -156,7 +156,7 @@ const work: Required<Work> = {
       mayUseCredits: true,
     },
   ],
-  away: { since: at, words: 'Back at six.', told: ['waits'] },
+  away: { since: at, told: ['waits'] },
 }
 const plan: Required<Plan> = {
   format: 1,
@@ -424,7 +424,6 @@ const cases: readonly Case[] = [
       'sessions.0.end',
       'sessions.0.wayReason',
       'sessions.0.stoppedAt',
-      'away.words',
     ],
     optional: [
       ...['isSwitching', 'isBranchOurs', 'beganAt', 'carried', 'sweptAt', 'mayUseCredits'].map(

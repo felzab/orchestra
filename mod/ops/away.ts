@@ -11,13 +11,8 @@ import { logLine } from '../io/log.ts'
 import { changeJson, readJson, readLines } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
-import { maskWords } from '../io/words.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
-import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-
-/** What the page passes on where it was typed with nothing behind it. The record then holds no words. */
-const typedAlone = '/orchestra:away'
 
 type Given = JsonObject & { readonly state: 'on' | 'off'; readonly words?: string }
 
@@ -50,7 +45,7 @@ export function away($: EngineInterface): Operation {
 }
 
 async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
-  const { state, words = '' } = call.input as Given
+  const { state } = call.input as Given
   // No turn of Claude's follows what the person typed, and nothing stands between its answer and them.
   const isTyped = call.caller === 'person'
   const noWork = ran([awayTexts.noWork, isTyped ? null : awayTexts.onceOpen]).text
@@ -66,8 +61,6 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   }
   if (record.kind === 'missing' || record.value.end !== null) return none
 
-  const said = await step(awaySteps.maskWords, () => maskWords($, call, words.trim()))
-  const kept = said.text === typedAlone ? null : said.text
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
   const { value: hearsPrompts = false } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const { items } = await readLines($, logFolder(folder), asLogLine)
@@ -76,7 +69,7 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   // An absence that goes on keeps its beginning, so that what came before this call is named at its end too.
   const written = await step(awaySteps.write, () =>
     changeJson($, call, workFile(folder), asWork, (old) =>
-      old === null ? null : { away: { since: now, ...old.away, words: kept } },
+      old === null ? null : { away: { since: now, ...old.away } },
     ),
   )
   const unwritten = endUnwritten(written)
@@ -94,8 +87,6 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
     awayTexts.endsBy,
     runs ? (awayTexts.modes[mode ?? ''] ?? null) : null,
     isFirst && session !== null ? awayTexts.phone : null,
-    said.isMasked ? secretStrings.notKept : null,
-    said.fault,
     unlogged?.text ?? null,
     isTyped ? null : awayTexts.stillHere,
   ])

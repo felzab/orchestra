@@ -201,7 +201,7 @@ test('while the person is away no page takes the place of theirs, and the same c
     const path = `${data}/shop/work.json`
     await folder.ask(pageOf('L-1', 'L-4'))
     const here = folder.files.get(path) ?? ''
-    folder.files.set(path, JSON.stringify({ ...(JSON.parse(here) as object), away: { since: at, words: null } }))
+    folder.files.set(path, JSON.stringify({ ...(JSON.parse(here) as object), away: { since: at } }))
     const before = new Map(folder.files)
     const { exitCode, text } = await folder.ask(page)
     const isUnwritten = [...folder.files].every(([file, held]) => before.get(file) === held)

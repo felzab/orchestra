@@ -73,7 +73,7 @@ function folderOf({ report = { stdout: enabled(true) }, answers = [], work = {} 
 }
 
 test('the person is asked where usage credits are on, and only their yes lets an agent start once the week is used up', async () => {
-  const away = { since: recorded.createdAt, words: null }
+  const away = { since: recorded.createdAt }
   const cases: readonly (readonly [string, Given, { asks: boolean; isHeld: boolean; says: string | null }])[] = [
     ['yes', { answers: [goOn] }, { asks: true, isHeld: false, says: extraUsageTexts.goesOn }],
     ['no', { answers: [stop] }, { asks: true, isHeld: true, says: extraUsageTexts.stops }],

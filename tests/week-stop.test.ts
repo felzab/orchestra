@@ -461,7 +461,7 @@ test('the message on the stop says what happens at the reset, once for each rese
 test('where the week begins anew before the message on the stop came, the person hears once that the work waits for them', async () => {
   const waiting = 'The week has begun anew, and what is left waits for you: write a message and I go on.'
   const given = { items: [item('S1'), item('S2')], helpers: [helper('S2-BUILD')] }
-  const away = { since: timeAt(now), words: null }
+  const away = { since: timeAt(now) }
   const folder = folderOf({ ...given, work: { away } })
   expect(await folder.turn()).toBeNull()
   folder.claude.week = 'none'
@@ -503,7 +503,7 @@ test('a session that goes on above the stop says so once, and where it takes mor
 })
 
 test('a person who is away is told once that the week holds the work back, and as they leave too', async () => {
-  const away = { since: timeAt(now), words: null }
+  const away = { since: timeAt(now) }
   const folder = folderOf({ items: [item('S1')], work: { away } })
   // At the second end nothing is left to say, and the week is why nothing runs.
   for (const time of [1, 2]) {

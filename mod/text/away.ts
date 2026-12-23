@@ -121,7 +121,6 @@ export const awayTexts = {
 /** The steps, as a fault names the one that broke. */
 export const awaySteps = {
   readWork: 'read the work this conversation holds',
-  maskWords: "take secrets out of the person's words",
   write: 'write into work.json whether the person is away',
   endAway: 'count the person as back',
   keep: "keep the person's question in the ledger",
