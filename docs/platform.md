@@ -779,7 +779,7 @@ otherwise. Each name ends in `.json`.
 | `agent.report` | `agent.report.completed`, `.failed`, `.stopped` |
 | `turn.start`, `turn.step` | `.main` and `.agent` of each |
 | `turn.complete` | `turn.complete.answer.main`, `.answer.agent`, `.error.main`, `.error.agent`, `.aborted.agent` |
-| `prompt.submit` | `prompt.submit.composer`, typed in a terminal; `.sdk`, `.peer`, `.task-notification`; on Windows also `.artifact-comment`, the answers a page sent from its own button, inside the frame Claude Code puts around a page's comment |
+| `prompt.submit` | `prompt.submit.composer`, typed in a terminal; `.composer-pasted`, a paste of five lines there, inside the frame Claude Code puts around one, and `.composer-pasted-words-behind`, the same with words typed behind it; `.sdk`, `.peer`, `.task-notification`; on Windows also `.artifact-comment`, the answers a page sent from its own button, inside the frame Claude Code puts around a page's comment |
 | `command.run` | `command.run.page`, a command page given to a headless run, so `origin.kind` is `sdk`; on Windows also `command.run`, the mod's own command typed in a terminal, with `composer`. No file holds a page that a person typed |
 | `session.start`, `session.load`, `session.compact` | the file of that name |
 | `session.end` | `session.end.clear`, `.other`, `.prompt_input_exit` |
@@ -793,7 +793,7 @@ otherwise. Each name ends in `.json`.
   In `.artifact-comment` the link, the thread, the token and the time are invented.
   The share of the weekly limit is 50, and a hash that Claude Code adds to an agent's result is all zeros.
 - **Their releases.** Those in `wsl/` come from 2.1.346, one release below the lowest the plugin needs. The 15 cases of
-  `AskUserQuestion` are later: 2.1.352 in `wsl/` and 2.1.354 in `windows/`.
+  `AskUserQuestion` and the two pastes are later: 2.1.352 in `wsl/` and 2.1.354 in `windows/`.
 - **Made by a host, not by keys:** `note`, `unanswered-marked`, `response` and `replied-in-chat`. They show what Claude
   Code hands on where a host answers so, and not that a dialog offers it
   ([The fields of the ask tool's result](#what-was-tried-beside-the-drives)).
