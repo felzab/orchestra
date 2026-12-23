@@ -1,14 +1,15 @@
 // The work of agents that is neither landed nor discarded.
 import type { EngineInterface } from 'claude-code'
 import { isUnderWay } from '../core/forecast.ts'
-import { agentsFolder, logFolder, workFile, workFolder } from '../core/paths.ts'
+import { readFacts } from '../core/order.ts'
+import { agentsFolder, briefFile, logFolder, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asWork, type Helper, isOfKind } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
 import { runs } from './agents.ts'
 import { git } from './git.ts'
 import { isHolder, readHeld } from './holder.ts'
 import { checkedOut } from './merged-branch.ts'
-import { readEntries, readJson, readLines } from './store.ts'
+import { readEntries, readJson, readLines, readText } from './store.ts'
 import { changedBeyondSetUp } from './tree-setup.ts'
 import { spellPath } from './workspace.ts'
 
@@ -110,8 +111,14 @@ export async function unlandedWork($: EngineInterface, scope: Scope, work: strin
       const [tip = ''] = await askGit($, workspace, ['rev-parse', '--verify', refOf(branch)])
       if (!(await isSettled(tip, landings, branch))) commit = tip
     }
-    // On no branch, or on another than its record names, it may hold commits that no record leads to.
-    if (tree !== null && tree.branch !== agent.branch && !(await isSettled(tree.head, [...landings, ...recorded]))) {
+    // On no branch, or on another than its record names, it may hold commits that no record leads to. The one its order had
+    // it read is not its own.
+    if (
+      tree !== null &&
+      tree.branch !== agent.branch &&
+      tree.head !== (await commitToRead($, folder, agent.name)) &&
+      !(await isSettled(tree.head, [...landings, ...recorded]))
+    ) {
       commit = tree.head
     }
     const isUncommitted = tree !== null && (await isChanged({ ...tree, branch: agent.branch ?? '', commit: null }))
@@ -128,6 +135,12 @@ export async function unlandedWork($: EngineInterface, scope: Scope, work: strin
     }
   }
   return (await Promise.all(agents.map(lookAt))).filter((one) => one !== null)
+}
+
+/** The commit that the order of the agent of this name in the work's folder has it read, or `null` where none can be read. */
+async function commitToRead($: EngineInterface, folder: string, name: string): Promise<string | null> {
+  const order = await readText($, briefFile(folder, name))
+  return order.kind === 'found' ? (readFacts(order.value, name)?.commit ?? null) : null
 }
 
 const refOf = (branch: string | null | undefined): string => `refs/heads/${branch ?? ''}`
