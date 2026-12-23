@@ -212,19 +212,34 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
     ...{ ...writer, isWriter: false, fix: { commit: '8e9f0a1', entries: ['L-6', 'L-7'] } },
     order: { ...order, job: 'review-code', stage: { stage: 'slice', number: 1 } },
   }
-  const { evidenceHolds, reread } = specials
-  const given: JsonObject = { ...plain, evidenceHolds, reread }
-  for (const [field, key, ids, stranger] of [
-    ['requirements', 'id', ['REQ-3', 'REQ-4'], 'REQ-9'],
-    ['evidenceHolds', 'id', ['REQ-3', 'REQ-4'], 'REQ-9'],
-    ['reread', 'entry', ['L-6', 'L-7'], 'L-9'],
+  const { evidenceHolds, reread, verdicts } = specials
+  const onFix = { ...plain, evidenceHolds, reread }
+  const first: Filer = { ...slice, fix: null }
+  const checker: Filer = { ...first, order: { ...order, job: 'check-finding' } }
+  for (const [field, key, why, given, filer, ids, stranger] of [
+    ['requirements', 'id', null, { ...plain, evidenceHolds }, first, ['REQ-3', 'REQ-4'], 'REQ-9'],
+    ['evidenceHolds', 'id', 'reason', onFix, slice, ['REQ-3', 'REQ-4'], 'REQ-9'],
+    ['reread', 'entry', 'evidence', onFix, slice, ['L-6', 'L-7'], 'L-9'],
+    // The program knows no id its order names, which stand in the notes.
+    ['verdicts', 'entry', 'proof', { ...plain, verdicts }, checker, null, null],
   ] as const) {
-    const [first = {}, second = {}] = given[field] as readonly JsonObject[]
-    expect(faultsOf({ ...given, [field]: [] }, slice)).toEqual([reportTexts.noAnswer(field, ids)])
-    expect(faultsOf({ ...given, [field]: [second, { ...first, [key]: stranger }, first] }, slice)).toEqual([
-      reportTexts.notNamed(`${field}[1].${key}`, stranger),
-    ])
+    const [one = {}, other = {}] = (given as Readonly<Record<string, unknown>>)[field] as readonly Readonly<Record<string, string>>[]
+    const faults = (...answers: readonly JsonObject[]) => faultsOf({ ...given, [field]: answers }, filer)
+    expect(faults()).toEqual([ids === null ? reportTexts.noVerdicts : reportTexts.noAnswer(field, ids)])
+    if (stranger !== null) {
+      expect(faults(other, { ...one, [key]: stranger }, one)).toEqual([reportTexts.notNamed(`${field}[1].${key}`, stranger)])
+    }
+    // Two answers on one id may differ, and then the one that is read first would count.
+    const all = ids === null ? [one] : [one, other]
+    expect(faults(...all, one)).toEqual([reportTexts.twice(`${field}[${String(all.length)}].${key}`, one[key] ?? '')])
+    if (why !== null) expect(faults({ ...one, [why]: ' ' }, ...all.slice(1))).toEqual([reportTexts.blank(`${field}[0].${why}`)])
   }
+  // The reading of a fix goes through the fix alone, and an id it names all the same is one of the order's.
+  expect(faultsOf({ ...onFix, requirements: [] }, slice)).toBe('taken')
+  const [met = {}] = plain.requirements as readonly JsonObject[]
+  expect(faultsOf({ ...onFix, requirements: [{ ...met, id: 'REQ-9' }] }, slice)).toEqual([
+    reportTexts.notNamed('requirements[0].id', 'REQ-9'),
+  ])
 
   // Of an item it did not read a reader owes no verdict.
   const plan = { items: [planned('S1', 'REQ-3'), planned('S2', 'REQ-4')] }
@@ -310,6 +325,9 @@ test("the page of a report holds every field's content, and one line for each id
   const worded = [reportTexts.filed(report.at, report.status), ...report.findings.map(reportTexts.findingClass)]
   expect(worded.filter((line) => !lines.includes(line))).toEqual([])
   expect(lines).toContain(reportTexts.unproven)
+  // What stands beside the mark reads as no proof.
+  const marked = report.findings.map((one) => ({ ...one, proof: 'I only read it', unproven: true }))
+  expect(renderReport({ ...report, findings: marked })).toContain(`${reportTexts.unproven}\n${reportTexts.instead}I only read it\n`)
 })
 
 test('the page says "Nothing." under each list given empty, and leaves out what only a writer gives', () => {
@@ -328,7 +346,7 @@ test('the page says "Nothing." under each list given empty, and leaves out what 
   for (const list of lists) expect(page, list).toContain(`${reportTexts[list]}\n\n${reportTexts.none}\n`)
   const asked = [
     ...[reportTexts.notTested, reportTexts.riskiestLine, reportTexts.checks, reportTexts.evidenceHolds],
-    ...[reportTexts.verdicts, reportTexts.reread, reportTexts.unread, 'Read at'],
+    ...[reportTexts.verdicts, reportTexts.reread, reportTexts.unread, 'What it read'],
   ]
   expect([...asked, ...(notTested ?? []), riskiestLine, checks?.[0]?.check].filter((text) => page.includes(text ?? ''))).toEqual([])
 })

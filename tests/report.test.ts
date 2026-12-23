@@ -186,7 +186,8 @@ test('a report is stored with the stage and the commit of its order, or of the m
     { ...plain, reread: [{ entry: 'L-3', state: 'closed', evidence: 'It sums in cents.' }] },
   ]
   const unstructured = { name: 'S1-BUILD', round: 1, at: at(1), unstructured: 'I stop.' }
-  const cases: readonly (readonly [string, string, object, JsonObject, string])[] = [
+  const judged = { at: at(2), session: 'shop-1', conversation: me, kind: 'judged', agent: 'S1-BUILD', round: 1, reason: 'No.' }
+  const cases: readonly (readonly [string, string, object, JsonObject, string, string?])[] = [
     ['no message', '', first, whole, '4d5e6f7'],
     ['a fix', sent(2, fix), first, onFix, '8e9f0a1'],
     // The report the case before stored is of this round, and is replaced.
@@ -194,9 +195,14 @@ test('a report is stored with the stage and the commit of its order, or of the m
     ['a fix, and then to go on', [sent(2, fix), sent(3, 'Go on.')].join('\n'), first, onFix, '8e9f0a1'],
     ['a fix the last report answers', sent(1, fix), first, whole, '4d5e6f7'],
     ['a fix the last round ended on without a report', sent(1, fix), unstructured, onFix, '8e9f0a1'],
+    ['a fix whose report was accepted', sent(1, fix), first, whole, '4d5e6f7', 'accepted'],
+    ['a fix whose report was sent back', [sent(1, fix), sent(2, 'Again.')].join('\n'), first, onFix, '8e9f0a1', 'sent-back'],
+    // No older report has to be read where no message asks for the reading of a fix.
+    ['a damaged report before', sent(2, 'Go on.'), { cut: 1 }, whole, '4d5e6f7'],
   ]
-  for (const [when, said, last, input, commit] of cases) {
+  for (const [when, said, last, input, commit, verdict] of cases) {
     files.set(messagesFile(shop, 'S1-BUILD'), said)
+    files.set(`${shop}/log/0001.jsonl`, verdict === undefined ? '' : `${JSON.stringify({ ...judged, verdict })}\n`)
     files.set(reportFile(shop, 'S1-BUILD', 1), JSON.stringify(last))
     const { text } = await callReport(folder, input)
     expect([when, text]).toEqual([when, reportTexts.stored(2, page2)])
@@ -204,13 +210,16 @@ test('a report is stored with the stage and the commit of its order, or of the m
   }
 
   // A report with another commit than was read would be believed.
-  const messages = messagesFile(shop, 'S1-BUILD')
-  const read = (path: string): Promise<unknown> =>
-    path === messages ? Promise.reject(new Error('EBUSY: resource busy, open failed: EBUSY')) : folder.$.fs.read(path)
-  const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+  files.set(messagesFile(shop, 'S1-BUILD'), sent(2, fix))
+  files.set(reportFile(shop, 'S1-BUILD', 1), JSON.stringify(first))
   files.delete(data2)
-  const shut = await callReport({ $ }, onFix)
-  expect([shut.exitCode, shut.text.includes(messages), files.has(data2)]).toEqual([1, true, false])
+  for (const held of [messagesFile(shop, 'S1-BUILD'), orderPath]) {
+    const read = (path: string): Promise<unknown> =>
+      path === held ? Promise.reject(new Error('EBUSY: resource busy, open failed: EBUSY')) : folder.$.fs.read(path)
+    const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+    const shut = await callReport({ $ }, onFix)
+    expect([held, shut.exitCode, shut.text.includes(held), files.has(data2)]).toEqual([held, 1, true, false])
+  }
 })
 
 test('a call wrong in its schema and in what the schema cannot say gets one answer that names every fault', async () => {

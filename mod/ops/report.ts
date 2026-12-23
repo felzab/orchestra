@@ -6,8 +6,8 @@
 // the call takes no folder; each write asks what bars it, as every write into a work does.
 import type { EngineInterface } from 'claude-code'
 import { readFacts } from '../core/order.ts'
-import { briefFile, messagesFile, planFile, reportFile, reportPage, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, asReport } from '../core/records.ts'
+import { briefFile, logFolder, messagesFile, planFile, reportFile, reportPage, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asReport, isOfKind } from '../core/records.ts'
 import { checkReport, renderReport, reportInput } from '../core/report.ts'
 import type { FixReading } from '../core/review-message.ts'
 import { timeAt } from '../core/time.ts'
@@ -16,7 +16,7 @@ import { stepBack } from '../events/holder.ts'
 import { scopeFor } from '../events/session.ts'
 import { findStarted, lookFor, recordFile } from '../io/agents.ts'
 import { newestFixReading } from '../io/messages.ts'
-import { readJson, readText, writeJson, writeText } from '../io/store.ts'
+import { readJson, readLines, readText, writeJson, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { planTexts } from '../text/plan.ts'
@@ -89,14 +89,15 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   if (record.kind === 'unreadable') return endUnreadable(record.file)
   if (record.kind === 'missing') return refuse(reportTexts.noRecord(name, work))
   const { rounds: round = 1 } = record.value
-  // The order the agent was given and not the plan, which may have moved a requirement since. Where it is gone or cannot
-  // be read, what it asks for is taken as given, so that no agent is kept from filing its report.
+  // The order the agent was given and not the plan, which may have moved a requirement since. Where it is gone, what it
+  // asks for is taken as given, so that no agent is kept from filing its report.
   const [brief, plan] = await step(reportSteps.readOrder, () =>
     Promise.all([readText($, briefFile(folder, name)), readJson($, planFile(folder), asPlan)]),
   )
+  // Without either the report would be stored with no commit or the wrong one.
+  if (brief.kind === 'unreadable') return endUnreadable(brief.file)
   const order = brief.kind === 'found' ? readFacts(brief.value, name) : null
   const fix = await step(reportSteps.readFix, () => findFix($, folder, name, round))
-  // Without it the report would be stored with the wrong commit.
   if (fix.kind === 'unreadable') return endUnreadable(fix.file)
 
   // The report is a file the coordinator reads and its page is shown, so a secret in it is not kept, as in a plan.
@@ -128,13 +129,21 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
 
 /**
  * The fix this agent was asked to read since the last report of an earlier round. The present round's own is passed over,
- * since a further call replaces it, and so is the last text of a round that ended without the call, which answers nothing.
+ * since a further call replaces it, and so is one that leaves the reading owed: the last text of a round that ended without
+ * the call, and a report that was sent back.
  */
 async function findFix($: EngineInterface, folder: string, name: string, round: number): Promise<Found<FixReading>> {
   const messages = await readText($, messagesFile(folder, name))
   if (messages.kind !== 'found') return messages
+  // Most agents are asked for none, and then no older file of theirs has to be read.
+  if (newestFixReading(messages.value, null) === null) return { kind: 'missing' }
+  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
+  const judged = new Map(
+    lines.flatMap((line) => (isOfKind(line, 'judged') && line.agent === name ? [[line.round, line.verdict]] : [])),
+  )
   let since: string | null = null
   for (let one = round - 1; one > 0 && since === null; one -= 1) {
+    if (judged.get(one) === 'sent-back') continue
     const earlier = await readJson($, reportFile(folder, name, one), asReport)
     if (earlier.kind === 'unreadable') return earlier
     if (earlier.kind === 'found' && !('unstructured' in earlier.value)) since = earlier.value.at

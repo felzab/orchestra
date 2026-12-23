@@ -47,7 +47,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   evidenceHolds:
     "A slice reader's alone, whose order names the stage slice, and it gives it: for each requirement id of the order, whether its named evidence would fail if the change were taken away, with the reason. Any other agent leaves it out.",
   verdicts:
-    'Given on the job check-finding alone: for each finding your order names, its ledger id and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it. Any other agent leaves it out.',
+    'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it. Any other agent leaves it out.',
   reread:
     'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Any other agent leaves it out.',
   checks:
@@ -84,9 +84,12 @@ export const reportTexts = {
   besides: '## Met beside the task',
   /** Each is `null` where the report has none. */
   read: (stage: string | null, commit: string | null) =>
-    `Read${stage === null ? '' : ` at the stage ${stage}`}${commit === null ? '' : `, commit ${commit}`}.`,
-  evidenceHolds: '## Whether the evidence would fail without the change',
-  holds: ({ id, holds }: Answer<'evidenceHolds'>) => `- ${id}: ${holds ? 'yes' : 'no'}`,
+    `What it read: the work${commit === null ? '' : ` as the Git commit ${commit} holds it`}${stage === null ? '' : `, at the stage "${stage}" of the review`}.`,
+  evidenceHolds: '## Whether each proof really shows the change',
+  holds: ({ id, holds }: Answer<'evidenceHolds'>) =>
+    holds
+      ? `- ${id}: yes, its proof would fail if the change were taken away, as it should`
+      : `- ${id}: no, its proof would pass even if the change were taken away, so it shows nothing`,
   why: '  - Reason: ',
   verdicts: '## Findings it checked',
   judged: ({ entry, verdict }: Answer<'verdicts'>) =>
@@ -116,6 +119,8 @@ export const reportTexts = {
   verdict: ({ id, verdict }: Verdict) => `- ${id}: ${verdictWords[verdict]}`,
   findingClass: ({ class: weight }: Finding) => `- ${classWords[weight]}`,
   unproven: '- Proof: none, since it is marked unproven',
+  /** What the agent wrote as the proof of a finding it marked so. */
+  instead: '- What it wrote in place of a proof: ',
 
   // Where a call is refused, each a clause without a full stop, as those of mod/text/fields.ts are
   tooLong: (field: string, bytes: number, most: number) =>
@@ -130,6 +135,9 @@ export const reportTexts = {
     `"${field}" is ${id}, which your ${field.startsWith('reread') ? 'message' : 'order'} does not name`,
   noAnswer: (field: string, ids: readonly string[]) =>
     `"${field}" gives no answer for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your ${field === 'reread' ? 'message' : 'order'} names`,
+  twice: (field: string, id: string) => `"${field}" is ${id}, which the same list answers already; answer it once`,
+  noVerdicts:
+    '"verdicts" is empty; give one for each finding your order names, and not-judged where you could not tell',
   noChecks: (ids: readonly string[]) =>
     `"checks" is empty, and the proof of ${ids.join(', ')} is a test or a command; name each such check with the exit code of its last run`,
 

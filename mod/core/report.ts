@@ -55,7 +55,7 @@ export interface Filer {
   readonly round: number
   readonly at: string
   readonly isWriter: boolean
-  /** What its order says, or `null` where the order is not known: what only the order asks for is then taken as given. */
+  /** What its order says, or `null` where it has none: what only the order asks for is then taken as given. */
   readonly order: Pick<OrderFacts, 'job' | 'requirements' | 'stage' | 'commit'> | null
   /** What the message that began its round asks it to read, where that is a fix. */
   readonly fix: Pick<FixReading, 'commit' | 'entries'> | null
@@ -73,7 +73,8 @@ export type Checked =
  * there but the lists of `emptyLists`, and a field nobody named is refused at any depth. A field `askedOf` does not ask of
  * this agent is left out or given as `null` or an empty list, and nothing of it is kept. A finding with no `proof` has to
  * be marked `unproven`. Where the order is known, `requirements` and `evidenceHolds` answer each id of it and no other,
- * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message.
+ * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message. The reading of a fix
+ * owes `requirements` no id, since it goes through the fix alone. No list answers one id twice.
  */
 export function checkReport(call: JsonValue, filer: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
@@ -101,10 +102,17 @@ export function checkReport(call: JsonValue, filer: Filer): Checked {
     ...(order === null
       ? []
       : [
-          ...offOrder(call, 'requirements', 'id', order.requirements, idsUnread(call, plan)),
-          ...(isAsked('evidenceHolds') === true ? offOrder(call, 'evidenceHolds', 'id', order.requirements) : []),
+          ...offOrder(
+            ...[call, 'requirements', order.requirements] as const,
+            fix === null ? idsUnread(call, plan) : order.requirements,
+          ),
+          ...(isAsked('evidenceHolds') === true ? offOrder(call, 'evidenceHolds', order.requirements) : []),
         ]),
-    ...(fix === null ? [] : offOrder(call, 'reread', 'entry', fix.entries)),
+    ...(fix === null ? [] : offOrder(call, 'reread', fix.entries)),
+    ...unclear(call),
+    ...(isAsked('verdicts') === true && Array.isArray(call.verdicts) && call.verdicts.length === 0
+      ? [texts.noVerdicts]
+      : []),
     ...(isWriter && Array.isArray(call.checks) && call.checks.length === 0 ? unchecked(order, plan) : []),
   ]
   if (faults.length > 0) return { kind: 'refused', faults }
@@ -169,6 +177,32 @@ function unproven(findings: readonly JsonValue[]): readonly string[] {
   })
 }
 
+/** The lists that answer ids: the field of the id in each, and the one that shows why, which may not be blank. */
+const answerLists = {
+  requirements: { key: 'id', why: null },
+  evidenceHolds: { key: 'id', why: 'reason' },
+  reread: { key: 'entry', why: 'evidence' },
+  verdicts: { key: 'entry', why: 'proof' },
+} as const
+
+/** Each answer on an id that stands in its list before, since the two may differ, and each without what shows it. */
+function unclear(call: JsonObject): readonly string[] {
+  return Object.entries(answerLists).flatMap(([field, { key, why }]) => {
+    const answers = call[field]
+    if (!Array.isArray(answers)) return []
+    const all = answers.map((answer: JsonValue) => (isObject(answer) ? answer : {}))
+    return all.flatMap((answer, index) => {
+      const at = `${field}[${String(index)}]`
+      const id = answer[key]
+      const isSecond = typeof id === 'string' && all.findIndex((one) => one[key] === id) < index
+      return [
+        ...(isSecond ? [texts.twice(`${at}.${key}`, id)] : []),
+        ...(why !== null && typeof answer[why] === 'string' && !hasText(answer[why]) ? [texts.blank(`${at}.${why}`)] : []),
+      ]
+    })
+  })
+}
+
 /**
  * Each answer of the list `field` whose id is none of `ids`, and in one clause every one of `ids` that has no answer and is
  * not `excused`. A field that holds no list is refused as such.
@@ -176,11 +210,11 @@ function unproven(findings: readonly JsonValue[]): readonly string[] {
 function offOrder(
   call: JsonObject,
   field: 'requirements' | 'evidenceHolds' | 'reread',
-  key: 'id' | 'entry',
   ids: readonly string[],
   excused: readonly string[] = [],
 ): readonly string[] {
   const answers = call[field]
+  const { key } = answerLists[field]
   if (!Array.isArray(answers)) return []
   const given = answers.map((answer: JsonValue) => (isObject(answer) ? answer[key] : undefined))
   const strangers = given.flatMap((id, index) =>
@@ -276,7 +310,7 @@ function renderGiven(report: GivenReport): readonly string[] {
 }
 
 function renderFinding(finding: GivenReport['findings'][number], index: number): readonly string[] {
-  const { title, place, harm, likelihood, repair, proof } = finding
+  const { title, place, harm, likelihood, repair, proof, unproven: isUnproven = false } = finding
   return [
     ...given(texts.findingTitle(index + 1), title),
     '',
@@ -285,7 +319,11 @@ function renderFinding(finding: GivenReport['findings'][number], index: number):
     ...prose(texts.harm, harm),
     ...given(texts.likelihood, likelihood),
     ...prose(texts.repair, repair),
-    ...(proof === null || !hasText(proof) ? [texts.unproven] : given(texts.proof, proof)),
+    ...(proof === null || !hasText(proof)
+      ? [texts.unproven]
+      : isUnproven
+        ? [texts.unproven, ...given(texts.instead, proof)]
+        : given(texts.proof, proof)),
   ]
 }
 
