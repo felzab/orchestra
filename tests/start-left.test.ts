@@ -151,10 +151,8 @@ test('a start asks once about each tree of an ended session, the oldest first, w
 test('the recipe of each operation that enters a ruling, a ledger entry or a note closes with its line for byhand.md', () => {
   // They enter no ruling, no entry of the ledger and no note.
   const others = ['override', 'unchecked']
-  // Each leaves this list as it is built.
-  const unbuilt = ['answers']
   const without = makeRegistry(makeCaller().$)
-    .operations.filter(({ name, changes }) => changes === 'the work' && ![...others, ...unbuilt].includes(name))
+    .operations.filter(({ name, changes }) => changes === 'the work' && !others.includes(name))
     .filter(({ byHand }) => byHand.at(-1) !== noteByHand)
   expect(without.map(({ name }) => name)).toEqual([])
 })
