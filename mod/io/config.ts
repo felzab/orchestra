@@ -4,11 +4,11 @@ import type { EngineInterface } from 'claude-code'
 import { configSchema, countsIn, isEntry, settingOf } from '../core/config.ts'
 import type { EntryName, Layers, Setting, SettingsFile } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { findMisfit } from '../core/json-schema.ts'
+import { findMisfit, findMisfits } from '../core/json-schema.ts'
 import { rulingsFile, settingsFile, workFile, workFolder } from '../core/paths.ts'
 import { asRuling, asWork, type Ruling } from '../core/records.ts'
 import { parseAs } from '../core/segments.ts'
-import type { Form, JsonObject, JsonValue, Scope, Written } from '../core/types.ts'
+import type { Form, JsonObject, JsonValue, Schema, Scope, Written } from '../core/types.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { readHeld } from './holder.ts'
 import { readTier } from './plan-tier.ts'
@@ -217,6 +217,21 @@ async function readRulings($: EngineInterface, scope: Scope, about: string | nul
 }
 
 // A change
+
+/**
+ * What is wrong with the settings a field of a call gives, in the words the dispatch has for a field it knows, or `null`.
+ * The definition of such a field lists none of them, since `set` of `config` does and a conversation pays for each list.
+ */
+export function findWrongIn(
+  field: string,
+  given: JsonValue | undefined,
+  names: readonly EntryName[] = entryNames,
+): string | null {
+  if (given === undefined) return null
+  const properties = Object.fromEntries(names.map((name) => [name, configSchema.properties[name]]))
+  const schema: Schema = { properties: { [field]: { type: 'object', properties, additionalProperties: false } } }
+  return findMisfits(schema, { [field]: given }).join('; ') || null
+}
 
 /**
  * Replaces the named values of one file and keeps whatever else stands there. `null` alone takes an entry out: a value

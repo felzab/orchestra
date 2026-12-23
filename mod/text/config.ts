@@ -6,10 +6,13 @@ const configPage = 'https://github.com/felzab/orchestra/blob/main/docs/configura
 export const configTexts = {
   set: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for. Say in your reply what each value was and what it is now.`,
   setup: 'For the set-up window: questions gives what to ask the person, and done saves their answers.',
-  answers: 'With setup at done, what the person chose in the window; leave out what they did not answer.',
+  answers:
+    'With setup at done, what the person chose in the window, by the names and values of "set"; leave out what they did ' +
+    'not answer.',
   project:
-    "The project's commands the person has said yes to, each as it was named to them: they are saved and committed in the " +
-    "project's file, and nobody is asked again. Of a list give only the entries they agreed to; the others stay in the file.",
+    "The project's commands the person has said yes to, each as it was named to them, in the entries gate, land.steps and " +
+    "tree.setup as \"set\" takes them: they are saved and committed in the project's file, and nobody is asked again. " +
+    'Of a list give only the entries they agreed to; the others stay in the file.',
   words:
     'With project, the yes they gave after each command was named to them, in their own words. A yes given before that, ' +
     'as in the request itself, covers no command: write the commands with "set" instead, and orchestra shows each to the ' +
