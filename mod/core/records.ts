@@ -83,6 +83,8 @@ export interface Issue {
   readonly firstSeen: string
   readonly lastSeen: string
   readonly report: FaultReport
+  /** Whether the person was shown the whole report. Without it a later conversation can still show it. */
+  readonly isShown?: boolean
   /** The newer release of orchestra that was named with this fault, so that no other fault names it again. */
   readonly newer?: string
 }
@@ -914,9 +916,10 @@ const issue = object<Issue>(
       where: { type: 'object', properties: { step: takesNull(text) } },
       what: { type: 'object' },
     }),
+    isShown: { type: 'boolean' },
     newer: text,
   },
-  ['newer'],
+  ['isShown', 'newer'],
 )
 
 const work = object<Work>(

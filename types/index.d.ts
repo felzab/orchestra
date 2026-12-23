@@ -99,6 +99,8 @@ declare module 'claude-code' {
        * loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's (docs/platform.md, D2).
        */
       hearsClassic: boolean
+      /** Whether this conversation was shown the whole report of a fault. A further fault is told by its sentence alone. */
+      reportShown: boolean
     }
   }
 }

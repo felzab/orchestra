@@ -36,8 +36,8 @@ export interface Told {
   /** Whether this conversation hears of this fault for the first time. It is false where nothing was a fault. */
   readonly isFirst: boolean
   /**
-   * The whole report, line by line, at the fault's first occurrence on this computer, where the person lets orchestra show
-   * it. It begins with what broke, and so stands in the sentence's place.
+   * The whole report, line by line, where the person lets orchestra show it: once for each fault, and one in a
+   * conversation. It begins with what broke, and so stands in the sentence's place.
    */
   readonly report?: readonly string[] | null
 }
@@ -53,6 +53,7 @@ let isUnsavedTold = false
  */
 let underWay = 0
 const toldMeanwhile = new Set<string>()
+let isReportTaken = false
 /** The system's name and release, once they were read. They stay as they are while Claude Code runs. */
 let systemRead: string | null = null
 
@@ -77,19 +78,23 @@ export async function recordFault(
     const own = scopeOf(known, known?.place.roots ?? (await findRoots($)))
     const asked = { agentType: await readAgentType($, place.agentId), permissionMode: await readMode($) }
     const report = await describeFault(error, place, asked, await readVersions($))
-    const count = await orNull(() => saveIssue($, own, report))
+    const saved = await orNull(() => saveIssue($, own, report))
     const { signature, versions, where, what } = report
     // Neither waits on the other, so that one of them holds the fault where the other cannot be written.
     if (known) await orNull(() => logLine($, own, 'fault', { signature, versions, where, what }))
-    if (count === null) return unsaved(place)
+    if (saved === null) return unsaved(place)
     const text = faultTexts.recorded(place.operation, signature, place.isAnswered)
     const isFirst = await isNews($, signature)
-    return { text, isFirst, report: count === 1 ? await orNull(() => describeReport($, own, place, report)) : null }
+    const mayShow = isFirst && !saved.isShown
+    return { text, isFirst, report: mayShow ? await orNull(() => describeReport($, own, place, report)) : null }
   } catch {
     return unsaved(place)
   } finally {
     underWay -= 1
-    if (underWay === 0) toldMeanwhile.clear()
+    if (underWay === 0) {
+      toldMeanwhile.clear()
+      isReportTaken = false
+    }
   }
 }
 
@@ -155,7 +160,10 @@ export function showFault($: EngineInterface, { isAnswered = false }: FaultPlace
   else $.ui.log(text, { to: isFirst && !isAnswered ? 'transcript' : 'debug' })
 }
 
-/** The report with the link the person sends it by, or `null` where they want to be told of a fault alone. */
+/**
+ * The report with the link the person sends it by, or `null` where they want to be told of a fault alone, or where this
+ * conversation had a report already: a release that breaks one call can bring a fault from each event.
+ */
 async function describeReport(
   $: EngineInterface,
   scope: Scope,
@@ -167,6 +175,11 @@ async function describeReport(
   const workspace = place.workspace === '' ? await $.session.root() : place.workspace
   const { inForce } = await readSettings($, { ...scope, place: { ...place, workspace } })
   if (inForce.faultReports.value === 'never') return null
+  const { value: isShown = false } = await $.state.get({ plugin: 'orchestra', key: 'reportShown' })
+  if (isShown || isReportTaken) return null
+  isReportTaken = true
+  await $.state.set({ plugin: 'orchestra', key: 'reportShown' }, true)
+  await changeJson($, scope, issueFile(scope.place.roots, report.signature), asIssue, () => ({ isShown: true }))
   const opening = [faultTexts.broke(operation, isAnswered), `${issueTexts.canReport} ${issueTexts.opens('report')}`]
   return linesOf(issueText('fault', sectionsOf(report)), opening, await describeUpdate($, scope, report))
 }
@@ -201,16 +214,20 @@ async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/** How often the fault was met on this computer, this time among it, or `null` where that could not be saved. */
-async function saveIssue($: EngineInterface, scope: Scope, report: FaultReport): Promise<number | null> {
+/** Counts the fault. It gives whether its report was shown on this computer before, or `null` where nothing was saved. */
+async function saveIssue(
+  $: EngineInterface,
+  scope: Scope,
+  report: FaultReport,
+): Promise<{ readonly isShown: boolean } | null> {
   const { signature } = report
   const at = timeAt(await $.clock.now())
-  let count = 0
+  let isShown = false
   const written = await changeJson($, scope, issueFile(scope.place.roots, signature), asIssue, (old) => {
-    count = (old?.count ?? 0) + 1
-    return { signature, count, firstSeen: old?.firstSeen ?? at, lastSeen: at, report }
+    isShown = old?.isShown === true
+    return { signature, count: (old?.count ?? 0) + 1, firstSeen: old?.firstSeen ?? at, lastSeen: at, report }
   })
-  return written.kind === 'written' ? count : null
+  return written.kind === 'written' ? { isShown } : null
 }
 
 /** For `status`, which alone names a refused call. */

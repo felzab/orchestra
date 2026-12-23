@@ -123,6 +123,7 @@ const issue: Required<Issue> = {
   firstSeen: at,
   lastSeen: at,
   report,
+  isShown: true,
   newer: '1.0.1',
 }
 const stage: Required<SessionStage> = {
@@ -445,7 +446,7 @@ const cases: readonly Case[] = [
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
-  { file: 'issues/<signature>.json', form: asIssue, value: issue, optional: ['newer'] },
+  { file: 'issues/<signature>.json', form: asIssue, value: issue, optional: ['isShown', 'newer'] },
   {
     file: '<work>/work.json',
     form: asWork,

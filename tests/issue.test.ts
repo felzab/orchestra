@@ -11,6 +11,7 @@ import { faultTexts } from '../mod/text/faults.ts'
 import { issueTexts } from '../mod/text/issue.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, makeCaller, run, shownIn } from './caller.ts'
+import type { Engine } from './engine.ts'
 
 const data = 'C:/data/orchestra'
 
@@ -20,6 +21,12 @@ interface Has {
   readonly surfaces?: readonly string[]
   /** The tags of the releases as `gh` prints them, or `null` where there is no `gh`. */
   readonly tags?: readonly string[] | null
+}
+
+/** A conversation that was told of no fault yet. */
+function beginAnew({ state }: Pick<Engine, 'state'>): void {
+  state.delete('toldFaults')
+  state.set('reportShown', false)
 }
 
 /** A computer with Windows, in whose folder orchestra may meet its first fault. */
@@ -33,6 +40,7 @@ function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = n
     },
   })
   engine.state.set('mode', 'acceptEdits')
+  beginAnew(engine)
   /** The calls of `gh`. */
   const calls: string[] = []
   const start = (argv: readonly string[]) => {
@@ -127,6 +135,7 @@ test('the first fault of its sort shows the whole report with its link, and with
     const { text, exitCode } = await issue(desk, { kind: 'fault', signature })
     expect([exitCode, text.endsWith(lines.slice(2).join('\n'))]).toEqual([0, true])
     // An answer keeps its own sentence and never holds the report, so the report is shown beside it.
+    beginAnew(desk)
     const [first] = await meet(desk, error, { event: 'command.run', isAnswered: true })
     expect(first).toBe('Orchestra had a fault of its own and could not answer this command.')
   }
@@ -145,8 +154,7 @@ test('ten throws show one report and leave the count 10, and it holds no path an
   const at = { tool: 'mcp__annas-ledger__pay', agentId: 'a1' }
   const shown: string[] = []
   for (let round = 0; round < 10; round += 1) {
-    // A conversation begun anew has been told of nothing.
-    if (round === 5) desk.state.delete('toldFaults')
+    if (round === 5) beginAnew(desk)
     shown.push(...(await meet(desk, () => thrownIn(['readShare:88'], planted.join(' ')), at)))
   }
   const [{ count, signature } = { count: 0, signature: '' }] = desk.issues()
@@ -170,6 +178,7 @@ test('a failed call is named in the title by the operation and the call, and not
     ['plan', await inStep('write the plan')],
     [null, failed()],
   ] as const) {
+    beginAnew(desk)
     const lines = await meet(desk, () => error, { operation })
     titles.push(lines.find((line) => line.startsWith('Title: ')) ?? '')
   }
@@ -208,13 +217,37 @@ test('the last line names a newer release once on this computer, and else says t
   for (const [has, last] of cases) {
     const desk = sit(has)
     const told: unknown[] = []
-    for (const frame of ['one:1', 'two:2']) told.push((await meet(desk, () => thrownIn([frame]))).at(-1))
+    for (const frame of ['one:1', 'two:2']) {
+      beginAnew(desk)
+      told.push((await meet(desk, () => thrownIn([frame]))).at(-1))
+    }
     expect([has, told]).toEqual([has, last])
     // It only reads, once for each report.
     const read =
       'gh api --hostname github.com repos/felzab/orchestra/git/matching-refs/tags/orchestra--v --jq .[].ref'
     expect(desk.calls).toEqual([read, read])
   }
+})
+
+test('a conversation shows one whole report, also of two faults at once, and a later one shows what was held back', async () => {
+  const desk = sit()
+  const errors = ['one:1', 'two:2', 'three:3'].map((frame) => () => thrownIn([frame]))
+  await Promise.all(errors.slice(0, 2).map((error) => meet(desk, error)))
+  for (const error of errors) await meet(desk, error)
+  const isLink = (line: string): boolean => line.startsWith('https://')
+  const sentences = (lines: readonly string[]) => lines.filter((line) => line.includes('type /orchestra:issue (fault '))
+  const first = shownIn(desk)
+  expect([first.filter(isLink).length, sentences(first).length]).toEqual([1, 2])
+
+  // Each later conversation meets all three.
+  for (const reports of [1, 1, 0]) {
+    beginAnew(desk)
+    const before = shownIn(desk).length
+    for (const error of errors) await meet(desk, error)
+    const lines = shownIn(desk).slice(before)
+    expect([lines.filter(isLink).length, sentences(lines).length]).toEqual([reports, 3 - reports])
+  }
+  expect(new Set(shownIn(desk).filter(isLink)).size).toBe(3)
 })
 
 // What the person asks for

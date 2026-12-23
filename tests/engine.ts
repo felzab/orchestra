@@ -193,7 +193,9 @@ export function makeEngine(given: Given = {}): Engine {
       },
     },
     state: {
-      get: (ref: StateRef) => answer(() => ({ value: state.get(keyOf(ref)), version: 0 })),
+      // Unless a test says otherwise the conversation has had its one whole report of a fault, and tells each by its sentence.
+      get: (ref: StateRef) =>
+        answer(() => ({ value: ref.key === 'reportShown' ? (state.get(ref.key) ?? true) : state.get(keyOf(ref)), version: 0 })),
       set: (ref: StateRef, value: unknown) =>
         answer(() => {
           state.set(keyOf(ref), value)
