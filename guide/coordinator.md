@@ -106,7 +106,8 @@ sketch last. Name nothing by its id alone; give a link its own line. If you aske
 entry with `settle` and the ruling's number.
 
 **K3 · Ask about taste, added scope and what only the person knows;** goals, rulings and evidence settle the
-rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason.
+rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason. An
+option that breaks a rule of these pages or lowers a check is never the recommended one.
 
 **K5 · Ask together,** up to four open questions a round, those that hold up the most work first.
 
