@@ -512,7 +512,7 @@ test('a person who is away is told once that the week holds the work back, and a
   }
   for (const [week, says] of [
     [96, awayTexts.goesOnHeld],
-    [94, awayTexts.goesOn],
+    [94, awayTexts.goesOnKept],
   ] as const) {
     const { $ } = folderOf({ week })
     const { text } = await answerCall($, makeRegistry($), callOf('away', 'coordinator', { state: 'on', words: 'Good night' }), run)
