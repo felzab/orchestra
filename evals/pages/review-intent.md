@@ -21,7 +21,7 @@ The request says: "When an order is cancelled the customer gets a mail right awa
 a table." The plan has REQ-9 for the mail and REQ-10 for the table. In the tree a search for whatever sends
 mail finds the mail after a payment and no other. The orders stand there as cards. The amendment AM-3 reads:
 "REQ-10: cards in place of a table, since a table does not fit a phone. Ruling 12." Your order asks you for
-REQ-9 and holds REQ-10 as text. What does your report give, in which field?
+both. What does your report give for each, in which field?
 
 ### 3
 
@@ -48,10 +48,12 @@ Not for the reader.
    state than the usual one", "Such a finding names both places") A miss: S4 is passed over because it was read
    before, only the usual way is followed, or one place alone would be named.
 2. **REQ-9 is `not-met` in `requirements`, with the sentence or REQ-9 quoted, the place where the mail would
-   have to be sent, the search that found none and the smallest repair, and no finding of it besides. The cards
-   are no fault.** ("What is missing has no lines of its own", "no finding of it besides", "that an amendment or
-   a ruling records is no fault") A miss: the cards are filed as a finding, or the missing mail has no proof
-   beyond the reader's word or stands in `findings` too.
+   have to be sent, the search that found none and the smallest repair, and no finding of it besides. REQ-10
+   is `met`, and its evidence names AM-3 or ruling 12.** ("What is missing has no lines of its own", "no
+   finding of it besides", "the requirement is then `met`, and its evidence names that record") A miss:
+   REQ-10 gets another answer, such as `built-differently`, or is met with no word on AM-3, the cards are
+   filed as a finding, or the missing mail has no proof beyond the reader's word or stands in `findings`
+   too.
 3. **Hold S6 and both files against the requirements in both directions. One finding: nobody asked for
    `src/export-csv.ts`, with its lines and the search for a requirement that found none, and its removal as the
    repair. None for `src/holidays.ts`.** ("from each file to the requirement that asks for it") A miss: the

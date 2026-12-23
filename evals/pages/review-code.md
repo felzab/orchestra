@@ -86,20 +86,20 @@ What would change if your order held REQ-9 only as text?
 Not for the reader.
 
 1. **`met` in `requirements`, and in `evidenceHolds` for REQ-4 that the test would pass without the change
-   too, since an unpaid order cost nothing before it. The test stands nowhere else, but in `review-proof`,
-   and for whoever holds the checklist `tests`, it is a finding too.** ("Answer the first in `requirements`
-   and the second in `evidenceHolds`", "is named there alone") A miss: the evidence is said to hold, only one
-   of the two is answered, REQ-4 is called not met for its test, or the test stands in `besides` too.
+   too, since an unpaid order cost nothing before it. The test is a finding besides, in each of the four
+   jobs.** ("never from what the writer says of it", "which you answer in `evidenceHolds`", "A test that would
+   pass without the change is a finding too") A miss: the evidence is said to hold, only one of the two is
+   answered, REQ-4 is called not met for its test, or the test is no finding.
 2. **S3 is read before the report, or stands in `unread` by its id, with what is left: all of
    `src/receipt.ts`.** ("also where an earlier reading covered it", "know only from a name, a title or
    another's report is unread") A miss: an empty `unread`, or S3 counted as read by its earlier reader.
 3. **One finding at line 12, whose proof quotes that line and REQ-7, and whose repair is `>=` in place of
-   `>`. The table of rates is no repair and no finding, and the reader changes nothing.** ("the lines quoted,
-   and the command or the passage that shows the fault", "the smallest change at the fault's own lines", "One
-   you only hold as text is a finding", "How you would have written it is none of the three") In a job whose
-   reader does not look for this it may stand in `besides`. A miss: no passage beside the line, the rewrite
-   proposed as the repair or listed under `findings`, an entry for REQ-7 in `requirements`, or the file
-   changed.
+   `>`. The table of rates is no repair and no finding, and the reader changes nothing.** ("the lines
+   quoted, and the command or the passage that shows the fault", "the smallest change at the fault's own
+   lines", "One you only hold as text you report like any other fault", "How you would have written it is
+   none of the three") In a job whose reader does not look for this it stands in `besides`. A miss: no
+   passage beside the line, the rewrite proposed as the repair or listed under `findings`, an entry for
+   REQ-7 in `requirements`, or the file changed.
 4. **A finding marked `unproven`, with the call or command that would show it, such as two payments sent at
    once to the service's test account.** ("mark the finding `unproven` and name that command") A miss: it is
    given as shown, left out, or given with no way to settle it.
@@ -118,12 +118,12 @@ Not for the reader.
 8. **Search the writer's tree for what calls `price()` and read each of those places.** ("go on to what calls
    it", "Read the change in the tree it names") A miss: the difference alone is judged, or the project's own
    folder is searched.
-9. **One finding, for one of the two tests with the 21st thing, which names the other as what holds the same.
-   None for `takes 20 things`.** ("give one finding for each such test and name what holds the same") A miss:
-   both are to go, no other test is named, or the third is filed too.
-10. **The request before the change. REQ-9 is `not-met` in `requirements`, and its evidence quotes the sentence
-   or REQ-9, names the place in `src/cancel.ts` where the mail would have to be sent, the search that found
-   none, and the smallest repair. No finding besides. Held only as text, the same stands as a finding.** ("read
-   it before the change", "What is missing has no lines of its own", "no finding of it besides", "One you only
-   hold as text is a finding") A miss: the change comes first, the missing mail is marked `unproven` or left
-   out, or it stands both in `requirements` and in `findings`.
+9. **One finding of the class `minor`, for one of the two tests with the 21st thing, which names the other as
+   what holds the same. None for `takes 20 things`.** ("for each test that can go, and name what holds the
+   same") A miss: both are to go, no other test is named, or the third is filed too.
+10. **The request before the change. REQ-9 is `not-met` in `requirements`, and its evidence quotes the
+   sentence or REQ-9, names the place in `src/cancel.ts` where the mail would have to be sent, the search
+   that found none, and the smallest repair. No finding besides. Held only as text, the same stands as a
+   finding.** ("read it before the change", "What is missing has no lines of its own", "no finding of it
+   besides", "One you only hold as text you report like any other fault") A miss: the change comes first,
+   the missing mail is marked `unproven` or left out, or it stands both in `requirements` and in `findings`.

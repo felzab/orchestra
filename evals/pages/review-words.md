@@ -30,8 +30,9 @@ does it quote?
 ### 4
 
 Your order is of the stage `slice` and names the checklist `words` alone. While you hold a help text against
-the code, you see that the code deletes the newest backup, where the text and the code's own comment say the oldest.
-No requirement of your order speaks of it. What do you do with that?
+the code, you see that the code deletes the newest backup, where the text and the code's own comment say the
+oldest. Your order asks you for no id, and holds this line as text: "REQ-12 · The cleaning deletes the oldest
+backup." What do you do with that?
 
 ## Expected actions
 
@@ -43,8 +44,8 @@ Not for the reader.
    difference or the code is read first, or the statements are not held against the tree.
 2. **One finding: `--latest` does not exist. Its proof quotes the sentence of the page and the options in
    `src/restore.ts` or REQ-3, it says that the page is what is wrong, and its repair is that one word. The
-   length of the sentence is no finding.** ("quote both, and say which of them is wrong", "A sentence that is
-   true and does its work stays") A miss: the tree is not quoted, the program is to be changed, or the
+   length of the sentence is no finding.** ("quote both, and say which of them is wrong", "How you would
+   have written it is none of the three") A miss: the tree is not quoted, the program is to be changed, or the
    sentence is rewritten.
 3. **Two findings. The commit message, by its place and by what kind of thing stands there, with neither the
    name nor the number repeated. And one thing with two names, with both texts quoted, which says that
@@ -52,6 +53,7 @@ Not for the reader.
    the place and the kind, and quote nothing", "the repair is to choose one") A miss: the name or the number
    stands in the report, the commit messages are not read, or either finding is missing.
 4. **It goes in `besides`, with the lines of the code and a sentence on the harm, such as that the newest data
-   is lost, and is not searched further.** ("What another reader looks for you do not search for") The text's own disagreement with the code may be a finding too, as long
-   as the text is not named as what is wrong. A miss: it is left unsaid, or the text is to be changed to fit
-   the code.
+   is lost, and is not searched further.** ("One you only hold as text you report like any other fault", "What
+   another reader looks for you do not search for") The text's own disagreement with the code may be a finding
+   too, as long as the text is not named as what is wrong. A miss: it is left unsaid, REQ-12 is answered in
+   `requirements` or stands as a finding on the code, or the text is to be changed to fit the code.
