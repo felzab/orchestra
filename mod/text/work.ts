@@ -46,13 +46,8 @@ export interface LastSession {
 
 const sessionNames = (work: string): string => `"${work}-plan", or "${work}-1", "${work}-2" and so on`
 
-/** What is to be written where the plan holds no session to open. */
+/** That the plan holds no session to open. */
 export interface Unplanned {
-  readonly planPath: string
-  /** Whether the file is still to be made. */
-  readonly isNew: boolean
-  /** The whole file where it is new, and otherwise the entry for its list, as JSON on one line. */
-  readonly json: string
   /** Whether this conversation has the whole of an ended session in it, so that the next one begins in another. */
   readonly isFull: boolean
 }
@@ -90,18 +85,15 @@ export const workTexts = {
     if (next === null) return said
     if (typeof next === 'string')
       return `${said} The next one begins by /orchestra:do open work=${work} session=${next}.`
-    const { planPath, isNew, json, isFull } = next
-    const where = isNew
-      ? `make the file ${planPath} with this line`
-      : `add this entry to the end of the list "sessions" in ${planPath}`
     return (
       `${goesOn} Its sessions have all ended, and none is planned. There are two ways on, and the person says which: ` +
-      'end the work, by `end` with their words in the field "endsWork", or open its next session. ' +
-      (isFull
+      'end the work, by `end` with their words in the field "endsWork", or plan a further session. ' +
+      (next.isFull
         ? 'This conversation still holds everything from the session before, so the next one needs a new conversation ' +
           'in this folder, or /clear here: say so in the question. '
         : '') +
-      `For that session, ${where}:\n${json}\nThen call \`begin\` again, which says whether it may begin here.`
+      'For that session, call `plan` with one new entry in "sessions" that holds a sentence each in "builds", "buys" and ' +
+      '"costs". Then call `begin` again, which says whether it may begin here.'
     )
   },
   /** In a conversation that has the whole of an ended session in it. */
@@ -210,7 +202,7 @@ export const workTexts = {
   notPlanned: (planned: readonly string[], work: string, planPath: string): string =>
     `The plan, ${planPath}, holds no session of that name. ` +
     (planned.length === 0
-      ? `None is planned, and /orchestra:do begin work=${work} gives the entry for the next one.`
+      ? `None is planned, and /orchestra:do begin work=${work} says how the next one is planned.`
       : `Planned: ${planned.join(', ')}. Open one by /orchestra:do open work=${work} session=<its name>.`),
 
   /** Before the text of a finding that is open again, since the landing that fixed it was taken back. */
