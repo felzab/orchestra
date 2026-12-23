@@ -12,18 +12,21 @@ export const branchReasons = {
   hasChanges: 'the folder stands on it and holds changes that are in no Git commit yet',
 }
 
+const deleted = (branch: string, remote: string | null): string =>
+  `Nothing on the Git branch ${branch} is left to merge, so it was deleted on ` +
+  (remote === null ? 'this computer.' : `the server (${remote}).`)
+
 export const branchTexts = {
   stays: (branch: string, reason: string): string =>
     `The Git branch ${branch} stays on this computer, since ${reason}.`,
   refused: (branch: string, words: string): string =>
     `The Git branch ${branch} stays on this computer, since Git did not allow it to go. It said:\n${workTexts.quote(words.trim())}`,
-  /**
-   * Where the checkout was moved: the files change under the person, and the base may lack what was merged on the host. It
-   * is said of a branch without a commit of its own too.
-   */
-  moved: (branch: string, base: string, hasRemote: boolean): string =>
-    `Nothing on the Git branch ${branch} is left to merge, so it was deleted on this computer. The folder now stands on ${base}` +
-    (hasRemote ? '; work merged on GitHub shows here after the next git pull.' : '.'),
+  /** `remote` is `null` for this computer. It is said of a branch without a commit of its own too. */
+  deleted,
+  /** Where the checkout was moved: the files change under the person, and what was merged on the host may be missing here. */
+  moved: (branch: string, base: string, needsPull: boolean): string =>
+    `${deleted(branch, null)} The folder now stands on ${base}` +
+    (needsPull ? '; work merged on GitHub shows here after the next git pull.' : '.'),
   staysThere: (branch: string, remote: string): string =>
     `The Git branch ${branch} stays on the server (${remote}), since a commit there differs from the one that was merged.`,
   /** `words` is `null` where the server did not answer. */

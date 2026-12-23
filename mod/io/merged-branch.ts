@@ -6,7 +6,7 @@ import { branchReasons, branchTexts } from '../text/merged-branch.ts'
 import { sessionCutTexts } from '../text/session-cut.ts'
 import { git, type GitResult, isIn } from './git.ts'
 import { remoteName } from './remote.ts'
-import { switchTo } from './session-cut.ts'
+import { findBase, switchTo } from './session-cut.ts'
 import { commitOf } from './tree-record.ts'
 
 /**
@@ -27,9 +27,9 @@ interface Pull {
 }
 
 /**
- * Deletes the session's own branch where nothing on it can be lost, and gives what is to be said: why one stays, or that
- * the checkout moved. On the remote it goes once its pull request is merged, and on this computer once the session has
- * ended too. A branch that `open` did not make is left alone.
+ * Deletes the session's own branch where nothing on it can be lost, and gives what is to be said: that it went, why it
+ * stays, or that the checkout moved. On the remote it goes once its pull request is merged, and on this computer once the
+ * session has ended too. A branch that `open` did not make is left alone.
  */
 export async function settleBranch(
   $: EngineInterface,
@@ -55,12 +55,19 @@ export async function settleBranch(
   const tip = isHere ? await findTip() : null
   if (tip !== null) {
     scope.signal.throwIfAborted()
-    said.push(await settleHere($, folder, { branch, base, tip, pull, remote }))
+    said.push(await settleHere($, folder, { branch, base: await standIn($, scope, base, remote), tip, pull, remote }))
   }
   return said.filter((one) => one !== null).join('\n') || null
 }
 
-/** Deletes the branch of a merged pull request on the remote, or says why it stays there. */
+/** The recorded base, or the project's own where it was an earlier session's branch, which is gone here and on the remote. */
+async function standIn($: EngineInterface, scope: Scope, base: string, remote: string | null): Promise<string> {
+  const { workspace } = scope.place
+  for (const ref of refsOf(base, remote)) if ((await commitOf($, workspace, ref)) !== null) return base
+  return (await findBase($, scope, null, null))?.name ?? base
+}
+
+/** Deletes the branch of a merged pull request on the remote, and says so or why it stays there. */
 async function settleThere(
   $: EngineInterface,
   folder: string,
@@ -77,7 +84,9 @@ async function settleThere(
   }
   if (tip !== head) return branchTexts.staysThere(branch, remote)
   const pushed = await answerOf(git($, folder, ['push', remote, '--delete', branch], remotely))
-  return pushed?.exitCode === 0 ? null : branchTexts.refusedThere(branch, remote, pushed?.stderr ?? null)
+  return pushed?.exitCode === 0
+    ? branchTexts.deleted(branch, remote)
+    : branchTexts.refusedThere(branch, remote, pushed?.stderr ?? null)
 }
 
 interface Here {
@@ -88,12 +97,12 @@ interface Here {
   readonly remote: string | null
 }
 
-/** Deletes the branch of an ended session on this computer, and says why it stays or that the checkout moved. */
+/** Deletes the branch of an ended session on this computer, and says so or why it stays. */
 async function settleHere(
   $: EngineInterface,
   folder: string,
   { branch, base, tip, pull, remote }: Here,
-): Promise<string | null> {
+): Promise<string> {
   const stays = (reason: string): string => branchTexts.stays(branch, reason)
   if (pull === null) {
     if (!(await isInBase($, folder, tip, base, remote))) return stays(branchReasons.notInBase(branch, base))
@@ -109,13 +118,23 @@ async function settleHere(
     }
     if (switched.kind === 'partly') held = sessionCutTexts.filesHeld(switched.words)
   }
-  const said = (text: string | null): string | null => [text, held].filter((one) => one !== null).join('\n\n') || null
+  const said = (text: string): string => (held === null ? text : `${text}\n\n${held}`)
   if ((await commitOf($, folder, `refs/heads/${branch}`)) !== tip) return said(stays(branchReasons.otherCommit))
   // The plain `-d` refuses a branch that was merged as one squashed commit.
   const refusal = await refusalOf(git($, folder, ['branch', '-D', branch]))
   if (refusal !== null) return said(branchTexts.refused(branch, refusal))
-  return said(isOnIt ? branchTexts.moved(branch, base, remote !== null) : null)
+  if (!isOnIt) return said(branchTexts.deleted(branch, null))
+  // The next session that builds here brings up a base that is level or only behind. Any other the person has to pull.
+  const needsPull =
+    remote !== null && !(await isIn($, folder, `refs/heads/${base}`, `refs/remotes/${remote}/${base}`, 'no'))
+  return said(branchTexts.moved(branch, base, needsPull))
 }
+
+/** The refs a branch of this name can stand at: the one here and the remote's as last fetched. */
+const refsOf = (name: string, remote: string | null): readonly string[] => [
+  `refs/heads/${name}`,
+  ...(remote === null ? [] : [`refs/remotes/${remote}/${name}`]),
+]
 
 /** What git said where it refused, or `null` where it did as it was told. */
 async function refusalOf(call: Promise<GitResult | 'missing'>): Promise<string | null> {
@@ -143,7 +162,7 @@ async function isInBase(
   base: string,
   remote: string | null,
 ): Promise<boolean> {
-  for (const ref of [`refs/heads/${base}`, ...(remote === null ? [] : [`refs/remotes/${remote}/${base}`])]) {
+  for (const ref of refsOf(base, remote)) {
     if (await isIn($, folder, tip, ref, 'no')) return true
   }
   return false

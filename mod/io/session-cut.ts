@@ -134,8 +134,11 @@ interface Base {
   readonly ref: string
 }
 
-/** The branch that was given or set, whether or not it is there, and otherwise the repository's default one. */
-async function findBase(
+/**
+ * The branch that was given or set, whether or not it is there, and otherwise the repository's default one, or `standing`
+ * where it has none.
+ */
+export async function findBase(
   $: EngineInterface,
   scope: Scope,
   given: string | null,

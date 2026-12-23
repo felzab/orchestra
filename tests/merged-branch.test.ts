@@ -100,8 +100,13 @@ const commitMore = (git: Run, files: Map<string, string>): void => {
 
 test('on the remote the branch goes once its pull request is merged as it stands there, and nothing goes here', async () => {
   const cases: readonly (readonly [string, Case, boolean, string | null])[] = [
-    ['merged', { pull: 'MERGED' }, false, null],
-    ['merged, the only remote of another name', { pull: 'MERGED', remotes: ['hub'] }, false, null],
+    ['merged', { pull: 'MERGED' }, false, 'branch shop-1 is left to merge, so it was deleted on the server (origin).'],
+    [
+      'merged, the only remote of another name',
+      { pull: 'MERGED', remotes: ['hub'] },
+      false,
+      'deleted on the server (hub).',
+    ],
     ['two remotes and no origin', { pull: 'MERGED', remotes: ['hub', 'lab'] }, true, null],
     [
       'a commit pushed after the merge',
@@ -148,12 +153,25 @@ test('after the end the branch goes here where nothing on it can be lost, and th
   const onMain = (git: Run): void => {
     git('switch', 'main')
   }
-  const cases: readonly (readonly [string, Case, { here: boolean; on: string | null }, string | null])[] = [
+  const gone = 'branch shop-1 is left to merge, so it was deleted on this computer.'
+  const cases: readonly (readonly [string, Case, { here: boolean; on: string | null }, string])[] = [
     [
       'merged as one squashed commit',
       { pull: 'MERGED' },
       { here: false, on: 'main' },
       'now stands on main; work merged',
+    ],
+    [
+      "the base level with the remote's",
+      { pull: 'MERGED', after: (git) => git('push', 'origin', 'main') },
+      { here: false, on: 'main' },
+      'now stands on main.',
+    ],
+    [
+      'the older branch it was cut from is gone',
+      { pull: 'MERGED', session: { base: 'shop-0' } },
+      { here: false, on: 'main' },
+      'now stands on main',
     ],
     [
       'the remote branch gone already',
@@ -212,7 +230,7 @@ test('after the end the branch goes here where nothing on it can be lost, and th
         },
       },
       { here: false, on: 'main' },
-      null,
+      gone,
     ],
     ['no gh, and the base lacks it', { pull: null }, { here: true, on: 'shop-1' }, 'main does not hold'],
     [
@@ -237,13 +255,13 @@ test('after the end the branch goes here where nothing on it can be lost, and th
         },
       },
       { here: false, on: 'feature/shop-1' },
-      null,
+      gone,
     ],
     [
       'no branch checked out',
       { pull: 'MERGED', after: (git) => git('switch', '--detach', 'shop-1') },
       { here: false, on: null },
-      null,
+      gone,
     ],
     [
       'the base checked out in another tree',
@@ -276,8 +294,7 @@ test('after the end the branch goes here where nothing on it can be lost, and th
     const { here, there, on } = shop.look()
     // The end changes nothing for the remote.
     expect([name, { here, there, on }]).toEqual([name, { ...left, there: given.pull !== 'MERGED' }])
-    if (said === null) expect([name, answer]).toEqual([name, null])
-    else expect(answer).toContain(said)
+    expect(answer).toContain(said)
   }
 })
 
