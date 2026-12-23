@@ -3,6 +3,7 @@ import { asOneLine } from '../core/order.ts'
 import type { Amendment, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import { endWaitingTexts } from './end-waiting.ts'
+import { listed } from './stop.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
 const sentence = (text: string): string => {
@@ -61,6 +62,13 @@ export const handbackTexts = {
   part: (heading: string, lines: readonly string[]): string => `## ${heading}\n\n${lines.join('\n')}`,
   line: (text: string): string => `- ${sentence(text)}`,
 
+  /** The first five parts in one paragraph. `changes` and `rest` may hold lines of a list. */
+  short: (work: string, changes: readonly string[], rest: readonly string[]): string => {
+    const [done, others] = [changes, rest].map((lines) => lines.map((one) => one.replace(/^- /, ''))) as [string[], string[]]
+    const what = done.length === 0 ? handbackTexts.nothingDone : `What was done: ${done.join('; ')}.`
+    return [`The work \`${work}\` has ended.`, what, ...others, toChange].join(' ')
+  },
+
   headings: {
     outcome: 'What came of it',
     done: 'What was done, and where',
@@ -104,6 +112,8 @@ export const handbackTexts = {
   // How it was checked
   shown: (kinds: readonly (readonly [Kind, number])[]): string =>
     `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
+  /** The same in the paragraph of a small work. */
+  shownBriefly: (kinds: readonly Kind[]): string => `It was shown to hold ${listed(kinds.map((kind) => shownBy[kind]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
   /** In a session that only plans. */
   nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',

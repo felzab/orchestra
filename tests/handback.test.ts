@@ -350,6 +350,53 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(turned.get(headings.checked)).toBe(handbackTexts.noneShown)
 })
 
+test('the end of a small work with nothing left is one paragraph, and any other at its level has the five parts', async () => {
+  const quick: State = {
+    session: { way: 'quick' },
+    plan: {
+      requirements: [requirement('REQ-1', 'It is red.', shown('b1'))],
+      items: [item('S1', 'Make the button red', ['REQ-1'], 'b1')],
+    },
+    log: [
+      landing('S1', 'b1', 'src/a.css'),
+      { kind: 'gateRan', commit: 'b100000000', commands: [{ command: 'pnpm test', exitCode: 0, seconds: 1, output: 'o' }] },
+    ],
+    files: { [`${data}/barn/work.json`]: earlier },
+  }
+  const change = 'If you want something changed, type `/orchestra:start` and what it is.'
+  const small = project(quick)
+  const paragraph =
+    'The work `shop` has ended. What was done: Make the button red: `src/a.css`. It was shown to hold by a test. ' +
+    "The project's own checks last ran in your folder as it stood then, at the Git commit b100000: `pnpm test` passed. " +
+    'No second reader looked at this work. The work is on the Git branch `shop-1`. If it is not in `main` yet, tell ' +
+    `Claude to merge it when you want it there. ${change}`
+  expect((await small.end()).text).toBe(paragraph)
+  // As it is given once more.
+  expect((await small.end()).text).toBe(paragraph)
+
+  // What nobody proved or did is said too, and what has a heading of its own keeps it.
+  const bare = { ...quick, plan: {}, log: [{ kind: 'noted', number: 1, note: 'unasked', text: 'The readme was mended' }] }
+  expect((await project(bare).end()).text).toBe(
+    `The work \`shop\` has ended. ${handbackTexts.nothingDone} ${handbackTexts.noneShown} ${handbackTexts.noGate} ` +
+      `${handbackTexts.noReader} ${handbackTexts.nothingYours} ${change}\n\n## ${headings.unasked}\n\n- The readme was mended.`,
+  )
+
+  const finding = entry('L-1', 'finding', 'The total rounds down', 'coordinator')
+  const wholes: readonly (readonly [string, State])[] = [
+    ['another level', { ...quick, session: {} }],
+    ['a session follows', { ...quick, plan: { ...quick.plan, sessions: [next] } }],
+    // Its paragraph would not say where the design is.
+    ['it only plans', { ...quick, kind: 'plan', plan: {}, log: [], session: { name: 'shop-plan', way: 'quick', branch: null, base: null } }],
+    ['something is left', { ...quick, files: { ...quick.files, [`${shop}/ledger/0001.jsonl`]: jsonLines([finding]) } }],
+  ]
+  for (const [name, state] of wholes) {
+    const { text } = await project(state).end()
+    expect([name, [...partsOf(text).keys()].slice(0, 5)]).toEqual([name, five])
+    expect([name, text.includes(change)]).toEqual([name, name !== 'a session follows'])
+  }
+  expect([...partsOf(await project(quick).stop()).keys()]).toEqual(five)
+})
+
 test('a copy of the project that Git did not remove is named with its words, each on a line of its own', async () => {
   const refusal = "error: failed to delete 'agent-a7': Permission denied"
   const one = project({ refusal, files: agentFiles('a7', 'S1-BUILD', { state: 'reported' }) })
