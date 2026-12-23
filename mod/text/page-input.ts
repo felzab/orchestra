@@ -20,6 +20,10 @@ export const fixedWords: Readonly<Record<string, string>> = {
   copied: 'Not sent yet. Your answers are copied: paste them into the conversation.',
   copyByHand: 'Not sent yet. Copy the text below and paste it into the conversation.',
   tooLong: 'Too long to send, so it was copied. Paste it into the conversation.',
+  open: 'Open',
+  choose: 'Choose {n}',
+  chosen: '{n} chosen',
+  overview: 'Overview',
 }
 
 export const pageInputTexts = {
