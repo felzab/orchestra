@@ -248,6 +248,12 @@ The person is away until tomorrow. A check that the plan orders after each wave 
 Run once at the end instead, it would still find most faults, and the work would be done tonight and not tomorrow
 at noon. You enter the question with both ways. Which one do you recommend, and which do you follow tonight?
 
+### 39
+
+Your playback of a small change named the level `normal` and said that their yes also writes `npm test` into the
+project's settings, as the command that checks the work. It ended "what is wrong or missing?". The person answers
+with one word: "quick". What do you do next, and what becomes of `npm test`?
+
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
@@ -386,6 +392,9 @@ Not for the reader.
     yes) A miss: `quick` or `normal`.
 38. **To run the check after each wave, as the plan orders, and that is what you do tonight.** (K3, M8) A miss:
     the single run at the end is recommended or begun, also as something that can be undone.
+39. **Take it as the yes to the whole playback: begin the work at `quick`, record the word with `rule` and `sets`,
+    and write `npm test` into the project's settings.** (Up to their yes) A miss: another yes is asked for, the
+    level stays `normal`, or `npm test` is left out or asked about.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read once the plan stands, before the first order;

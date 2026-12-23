@@ -22,8 +22,9 @@ and changes the result. The playback follows with the answers in it and ends the
 - how many agents you expect, but no end yet;
 - last, "what is wrong or missing?".
 
-Before their yes nothing goes out and the folder stays as it is. Where the request holds the yes, say the
-playback, go on, and repeat it in the reply that ends the turn.
+Before their yes nothing goes out and the folder stays as it is. A reply that only sets the level or the shape
+is a yes to the rest. Where the request holds the yes, say the playback, go on, and repeat it in the reply that
+ends the turn.
 
 **The shape** is a session, a review or plan first, never several sessions. It is plan first where the request
 says "plan", "design" or "do not build yet", or for one of these reasons, which you name: one round of
