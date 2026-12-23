@@ -55,13 +55,14 @@ function fillIn(template: string, items: readonly object[], more: object): strin
 
 /** The page whose answers are the block of tests/blocks.ts. */
 function fillAnswers(template: string): string {
+  // The browser gives the line end of Windows back as another one, which is no change of the person's.
   const items = blockCases.map(({ kind, recommended }) => ({
     kind,
     question: 'Is this right?',
     ...(recommended === undefined ? {} : { recommended, reason: 'It is short.' }),
     ...(kind === 'choose'
       ? { options: ['One', 'Two', 'Three'].map((name) => ({ name, line: 'A line.' })) }
-      : { exhibits: [{ text: 'Your order was sent.' }] }),
+      : { exhibits: [{ text: 'Your order\r\nwas sent.' }] }),
   }))
   return fillIn(template, items, { round: 2 })
 }

@@ -222,8 +222,10 @@ function showExhibit(exhibit, item) {
     const name = nameOf(item, 'text')
     const field = make('textarea', { id: name, name, className: 'wording', rows: 8 })
     if (exhibit.where === undefined) field.ariaLabel = item.question
-    field.defaultValue = saved[item.number]?.text ?? exhibit.text
-    field.oninput = () => save(item, { text: field.value === exhibit.text ? undefined : field.value })
+    // As the field gives it back, so that a line end of Windows is no change of the person's.
+    const text = exhibit.text.replace(/\r\n?/g, '\n')
+    field.defaultValue = saved[item.number]?.text ?? text
+    field.oninput = () => save(item, { text: field.value === text ? undefined : field.value })
     const label = make('label', { htmlFor: name }, exhibit.where)
     return make('figure', { className: 'exhibit' }, showWhere(label), draft, field)
   }
@@ -375,6 +377,7 @@ async function copy(block, told) {
     tell(told)
   } catch {
     tell(words.copyByHand, block)
+    bar.byHand.focus()
     bar.byHand.select()
   }
 }
@@ -384,6 +387,7 @@ async function giveBack() {
   if (open !== -1) {
     const group = main.querySelectorAll('.item')[open]
     group.scrollIntoView()
+    group.querySelector('.options')?.scrollTo(0, 0)
     group.querySelector('input').focus({ preventScroll: true, focusVisible: true })
     return
   }
@@ -391,16 +395,17 @@ async function giveBack() {
   // The most a comment may hold.
   const isTooLong = new TextEncoder().encode(block).length > 4096
   if (!canSend || isTooLong) return copy(block, canSend ? words.tooLong : words.copied)
-  // The first sending waits until the person has allowed it. A second tap meanwhile copies and sends nothing twice.
+  // The first sending waits until the person has allowed it. A second tap meanwhile copies.
   canSend = false
   try {
     const anchor = await comments.anchorFor(main.querySelector('h1'))
     await comments.sendToClaude({ anchor, text: block })
     canSend = true
-    tell(words.sent)
+    // An answer that changed meanwhile was not sent.
+    if (writeBlock() === block) tell(words.sent)
   } catch {
     nameButton()
-    await copy(block, words.copied)
+    await copy(writeBlock(), words.copied)
   }
 }
 

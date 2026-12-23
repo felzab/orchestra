@@ -88,6 +88,10 @@ async function copies(check, data) {
   check('with the next change that no longer stands there', foot().told, '')
 
   clipboard.isRefused = true
+  // As in a browser where selecting a field does not move the focus there.
+  HTMLTextAreaElement.prototype.select = function () {
+    this.setSelectionRange(0, this.value.length)
+  }
   await tap()
   const { byHand, told } = foot()
   const selected = byHand.value.slice(byHand.selectionStart, byHand.selectionEnd)
@@ -154,6 +158,12 @@ async function sends(check, data) {
   allow()
   await moment()
   check('once it went through, the page says so', foot().told, word('sent'))
+  await tap()
+  pickAnswer(1, 'A')
+  allow()
+  await moment()
+  check('but not where an answer changed meanwhile, and the button can send again', [foot().told, foot().button.textContent], ['', word('send')])
+  pickAnswer(1, 'B')
   send = async () => {}
 
   // "No answer" comes first, while the button is still called "Send".
@@ -174,6 +184,15 @@ async function sends(check, data) {
   send = async () => Promise.reject(new Error('consent_required'))
   check('a refused sending copies', await use(), [word('send'), 1, 1, word('copied'), true])
   check('and the button is no longer called "Send"', foot().button.textContent, word('copy'))
+  await comeBack()
+  let refuse
+  send = () => new Promise((_, reject) => (refuse = reject))
+  await tap()
+  pickAnswer(1, 'A')
+  refuse(new Error('consent_required'))
+  await moment()
+  check('with an answer that changed meanwhile', [clipboard.copied.at(-1), foot().told], [answered.block.replace('1 B', '1 A'), word('copied')])
+  pickAnswer(1, 'B')
   send = async () => {}
 
   await comeBack()
