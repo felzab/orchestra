@@ -1,5 +1,5 @@
 ---
-applies: ["**", "!**/*.md"]
+applies: ["**", "!**/*.md", "!**/*.mdx", "!**/*.txt", "!**/*.rst", "!**/*.adoc", "!**/*.docx", "!**/*.odt"]
 perspective: [proof]
 ---
 
@@ -24,8 +24,8 @@ added behaviour?
     already? Ask it over all tests of the change together. (C13)
 12. What harm would reach a user once the case is gone, and on what evidence is it likely here? (G2)
 13. Could cases that differ only in data be one case over a list, or keep only the edge values? (C13)
-14. Which test file takes the most seconds, by the runner's own report, and what would be lost by cutting
-    it? (G2)
+14. Which of the test files the change touches takes the most seconds, by the runner's own report, and what
+    would be lost by cutting it? (G2)
 
 Each case to remove or to merge is a finding of its own, which names what holds the same.
 

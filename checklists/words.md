@@ -36,7 +36,8 @@ A page a model loads:
 
 What is published, the commit messages among it:
 
-17. Does a fixture, an example or a log hold a real person's name, address or identifier? (FL3)
+17. Does anything here name a private person, machine or project, such as a real person's name, address or
+    identifier in a fixture, an example or a log, a path of one computer or an internal host? (FL3)
 18. Are another person's words quoted without their leave? (FL3)
 19. Does a commit message name a private record's rulings, reviewers or row ids? The name in a subject
     `Merge <name> into <branch>` is none. (FL3)
