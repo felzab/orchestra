@@ -7,6 +7,7 @@ import {
   factorsOf,
   firstOf,
   inTheirRounds,
+  isMade,
   isTooMuch,
   type Likely,
   likelyOf,
@@ -137,17 +138,24 @@ export async function readOutlook(
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const factors = factorsOf(earlier, helpers, lines)
   const reckoned = likelyOf({ forecast, parts, factors, session: session.name, helpers, lines, now, isHeld })
-  // Once all is done there is no end to name. What is still to come has no time where only those at work now were measured
-  // and a stop holds it back, or where these are late, so that nothing at all is left of what was counted.
+  // Once all is done there is no end to name. Nor is there one where the building still to come was never measured, where
+  // only those at work now were measured and a stop holds the rest back, or where nothing is left of what was counted and
+  // somebody without a time is still at work or to come.
   const isLate = reckoned !== null && endIn(reckoned) < 1
-  const isUnknown = isDone || ((isHeld || isLate) && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job)))
+  const isUnknown =
+    isDone ||
+    toCome.some((job) => isMade(job) && unmeasured.includes(job)) ||
+    (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
+    (isLate && unmeasured.length > 0)
   const likely = isUnknown ? null : reckoned
   const points = pointsForEach(lines)
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
   const said = saidIn(kept, lines, session.name)
+  // A time that was told goes where none can be told any more, unless a stop or the end of all is why.
+  const isGone = likely === null && !isHeld && !isDone && said !== null && !said.isLeast
   const outlook = {
     ...{ session, now, forecast, parts, likely, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
-    ...{ said, move: likely === null ? 'same' : moveOf(likely, said, now) } as const,
+    ...{ said, move: likely === null ? (isGone ? 'gone' : 'same') : moveOf(likely, said, now) } as const,
   }
   if (likely === null || isHeld || points === null || stand === null) return { ...outlook, tooMuch: null }
   const need: WeekNeed = {

@@ -106,7 +106,7 @@ export interface Parts {
   readonly isBegun: boolean
 }
 
-const isMade = (job: Job): boolean => job === 'build' || job === 'research'
+export const isMade = (job: Job): boolean => job === 'build' || job === 'research'
 const isRead = (job: Job): boolean => typeOf(job) === 'reviewer' || job === 'review-proof'
 
 /** The parts of the session and the agents they call for, or `null` where it has no item. */

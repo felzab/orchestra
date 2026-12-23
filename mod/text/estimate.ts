@@ -125,7 +125,7 @@ export const estimateTexts = {
   /** Where no session before left its figures and this one has none yet. Of one part no time ever comes before it is done. */
   firstFigure: ({ all, planned }: Parts): string =>
     `There is no measured figure yet of when this is done. The plan calls for ${agents(planned)} on ${all === 1 ? '1 part' : `${String(all)} parts`} so far, ` +
-    `and repairs usually add more.${all === 1 ? '' : ' A time comes once the first part is done.'}`,
+    `and repairs usually add more.${all === 1 ? '' : ' A time can come once the first part is done.'}`,
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
    * agent, and `null` leaves the share out. `isPaused` is whether the weekly stop will come before it.

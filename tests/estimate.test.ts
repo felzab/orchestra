@@ -218,6 +218,18 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
       [ends(11, 5, 0), estimateTexts.lastOnes],
     ],
     ['a repair nobody has measured', { ...over, helpers: repairs.helpers }, [estimateTexts.notMeasured(['fix'])]],
+    // The reader is late, and nobody knows how long the repair that has just begun takes.
+    [
+      'a repair nobody has measured beside one that is late',
+      { ...over, helpers: [...repairs.helpers, agent('S9', 'review-code', { ...running, name: 'LATE', dispatchedAt: at(-12) })] },
+      [estimateTexts.notMeasured(['fix'])],
+    ],
+    // The coordinator built S1 itself, so nobody knows how long the others take to build.
+    [
+      'building to come that nobody has measured',
+      { plan: some('S1', 'S2', 'S3'), helpers: [agent('S1', 'review-code', { name: 'B', dispatchedAt: at(-300) })], lines: [measured('B', 'review-code', 10).line] },
+      [estimateTexts.notMeasured(['build', 'build'])],
+    ],
     // One reader stands for the other, and only the other was measured.
     [
       'a reader of the other kind',
@@ -248,7 +260,7 @@ const onTop = 'Waiting for you, a computer that is off and a used-up week come o
 
 test('each state is said in words, and a first session names no time before one was built and read', async () => {
   const said = async (given: Given) => (await shop(given).estimate()).split('\n\n')[0]
-  const plan = 'The plan calls for 13 agents on 6 parts so far, and repairs usually add more. A time comes once the first part is done.'
+  const plan = 'The plan calls for 13 agents on 6 parts so far, and repairs usually add more. A time can come once the first part is done.'
   for (const helpers of [[], both.slice(0, 1)]) {
     expect(await said(first(0, helpers))).toBe(`There is no measured figure yet of when this is done. ${plan}`)
   }
@@ -387,6 +399,14 @@ test('an end that moved says from which one, by the clock of the day it was told
   one.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], ...first(0, []).plan }))
   expect(await one.estimate()).toStartWith('The time I said (around 14:30) no longer holds, since the plan has grown: 0 of 6 parts are done.')
   expect(await one.estimate()).toStartWith('0 of 6 parts')
+
+  // Behind a told time no figure is left, since nobody has read yet and the builder is late.
+  const late = shop({
+    plan: { items: [item('S1')] },
+    helpers: [measures[1], measures[3]].flatMap((past) => (past === undefined ? [] : [past.helper])).concat(agent('S1', 'build', { ...running, dispatchedAt: at(-90) })),
+    lines: [before, ...[measures[1], measures[3]].flatMap((past) => (past === undefined ? [] : [past.line])), line('toldEnd', { at: at(-40), end: at(-5) })],
+  })
+  expect(await late.estimate()).toStartWith('The time I said (around 11:55) no longer holds: There is no measured figure yet of when the work ends')
 })
 
 test('typed beside the conversation at work it says the same, and that it asked for no look, and writes nothing', async () => {

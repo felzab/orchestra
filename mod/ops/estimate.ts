@@ -95,7 +95,7 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
     const isMeasured = paid.kind === 'share' && paid.points !== null
     return [
       isHeld ? estimateTexts.noEndNow(isStopped) : null,
-      hasFigures ? estimateTexts.notMeasured(unmeasured) : estimateTexts.firstFigure(parts),
+      `${movedBy(outlook)}${hasFigures ? estimateTexts.notMeasured(unmeasured) : estimateTexts.firstFigure(parts)}`,
       isMeasured && toCome.length > 0 ? estimateTexts.toCome(toCome, paid) : null,
     ]
   }
