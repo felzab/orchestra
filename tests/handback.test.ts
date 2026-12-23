@@ -158,6 +158,7 @@ test('each thing of the session stands once under its heading, and last how the 
           { command: 'pnpm lint', exitCode: 1, seconds: 1, output: 'o' },
           { command: 'pnpm e2e', exitCode: null, seconds: 1, output: 'o' },
         ],
+        notRun: ['pnpm audit'],
       },
       { kind: 'undone', landing: 'c1', revert: 'c2' },
       { kind: 'undone', landing: 'a1', revert: 'a3' },
@@ -245,7 +246,7 @@ test('each thing of the session stands once under its heading, and last how the 
   )
   expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n')
   expect(under(headings.checked)).toEndWith(
-    'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish. ' +
+    'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish, `pnpm audit` did not run, since you have not said yes to it. ' +
       '7 changes came after that and were not checked by them.',
   )
   expect(under(headings.yours)).toBe(

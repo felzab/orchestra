@@ -44,7 +44,8 @@ export function noteTitleEnd(conversation: string, reason: SessionEndReason): vo
 
 /**
  * The title this prompt sets, or `null` where the one that stands stays. The title then in force is written into the
- * folder's file, the person's own included. A plain chat asks the state alone.
+ * folder's file, the person's own included. A plain chat asks the state alone. That this event came at all is noted, since
+ * `away` promises more where it does.
  */
 export async function titleOf(
   $: EngineInterface,
@@ -52,6 +53,7 @@ export async function titleOf(
   run: Run,
 ): Promise<string | null> {
   if (e.agent_id !== undefined) return null
+  await $.state.set({ plugin: 'orchestra', key: 'hearsClassic' }, true)
   const shown = e.session_title === undefined || e.session_title === '' ? null : e.session_title
   if (lastSet !== null && shown !== null && shown !== lastSet.title) lastSet = { ...lastSet, title: null }
   const work = await workToLose($)
