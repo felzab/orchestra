@@ -1,7 +1,7 @@
 // What the coordinator is told to do with a built page: publish it, ask first, or leave it a file on this computer. It
 // reads this at every page, so each sentence is as short as it can be.
 
-const noAnswer = 'A question they close or leave unanswered is a no: close its entry with settle as "moot".'
+const noAnswer = 'A question they close or leave unanswered is a no: close its entry with settle as "moot", with that as its evidence.'
 
 export const showPublishTexts = {
   ask:
