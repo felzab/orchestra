@@ -127,8 +127,10 @@ async function lookAtPictures(check, data) {
   check('the focus is on the button that closes it', document.activeElement === close, true)
   check('that button shows its focus and is large enough', visit(close), [])
   readWords(check, data)
+  await moment()
   const [picture, foot] = [box.querySelector('img'), close].map((element) => element.getBoundingClientRect())
-  check('the picture has the whole width of the box, from its first line on', [picture.left, picture.top, box.scrollWidth], [0, 0, Math.max(size, innerWidth)])
+  check('the picture has the whole width of the box, from its first line on', [picture.width, picture.top, box.scrollWidth], [size, 0, Math.max(size, innerWidth)])
+  check('it opens at the middle of its width', picture.left, Math.min(0, (innerWidth - size) / 2))
   check('the button stands at the foot of the box', [foot.top > innerHeight - 100, foot.bottom <= innerHeight], [true, true])
   box.scrollTo(box.scrollWidth, box.scrollHeight)
   const [edge, inView] = [box.querySelector('img').getBoundingClientRect().right, close.getBoundingClientRect()]

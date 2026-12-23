@@ -251,8 +251,11 @@ function offerFullSize() {
 
 /** The picture at its true size. The browser puts the focus on the button and, once it closes, back to where it was. */
 function showFull(img) {
+  const picture = img.cloneNode()
+  // What a question is about seldom stands at the left edge. Before it is loaded, a copy need not have its width.
+  picture.onload = () => (full.scrollLeft = (full.scrollWidth - full.clientWidth) / 2)
   full.ariaLabel = img.alt
-  full.replaceChildren(make('div', {}, img.cloneNode(), make('button', { onclick: () => full.close() }, words.close)))
+  full.replaceChildren(make('div', {}, picture, make('button', { onclick: () => full.close() }, words.close)))
   full.showModal()
 }
 
