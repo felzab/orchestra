@@ -8,11 +8,13 @@ import { isStage } from './readers.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session } from './records.ts'
 import { timeAt } from './time.ts'
 
-/** How often an earlier session took what it had first counted, in minutes and in agents. */
+/**
+ * How often an earlier session took what it had first counted, in minutes and in agents. Both are `null` where it had
+ * measured nothing yet as it counted: it leaves no factor, but its agents have measured the jobs since.
+ */
 export interface Factors {
-  /** `null` where it had measured nothing yet as it counted, so that its minutes say nothing of the next one's. */
   readonly minutes: number | null
-  readonly agents: number
+  readonly agents: number | null
 }
 
 /** A work of at most so many parts is a small one, whose bounds are closer. */
@@ -32,7 +34,7 @@ export const firstOf = <K extends 'counted' | 'toldEnd'>(lines: readonly LogLine
 /**
  * The factors of the newest of these earlier sessions that left one, or `null`. A session leaves none that was written
  * before the count was, that ended after one agent, or that was cut short, so that fewer than half of the agents it had
- * counted went out. Where none had measured minutes, those of the newest stand without them.
+ * counted went out. Where none had measured anything as it counted, both are `null`.
  */
 export function factorsOf(
   earlier: readonly Pick<Session, 'name'>[],
@@ -48,9 +50,14 @@ export function factorsOf(
     const minutes = minutesAtWork(own, lines.filter(({ session }) => session === name), since)
     const sent = sentSince(own, since)
     if (minutes === 0 || sent * 2 < counted.agents) continue
-    const agents = heldFor(counted.parts, sent / Math.max(1, counted.agents))
-    if (counted.minutes >= leastCount) return { minutes: heldFor(counted.parts, minutes / counted.minutes), agents }
-    unmeasured ??= { minutes: null, agents }
+    if (counted.minutes < leastCount) {
+      unmeasured = { minutes: null, agents: null }
+      continue
+    }
+    return {
+      minutes: heldFor(counted.parts, minutes / counted.minutes),
+      agents: heldFor(counted.parts, sent / Math.max(1, counted.agents)),
+    }
   }
   return unmeasured
 }
@@ -183,13 +190,15 @@ export function likelyOf({ forecast, parts, factors, session, helpers, lines, no
     // A guess by the first parts alone names what was counted as the least.
     return { from: factors === null ? count : likely / 2, likely, to: 1.5 * likely }
   }
-  // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks.
+  // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks. Where the
+  // plan was cut below what was counted then, the repairs of what was given up do not come either.
   const told = firstOf(lines, session, 'toldEnd')
-  const isFloored = told !== null && called.length > 0 && !isHeld
   const counted = firstOf(lines, session, 'counted')
+  const isCut = counted !== null && parts.all < counted.parts
+  const isFloored = told !== null && called.length > 0 && !isHeld && !isCut
   const own = helpers.filter((one) => one.session === session)
   const agentsLeft =
-    counted === null || called.length === 0
+    counted === null || called.length === 0 || isCut
       ? 0
       : counted.agents * heldFor(parts.all, factor.agents) - sentSince(own, Date.parse(counted.at))
   return {

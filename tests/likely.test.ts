@@ -45,7 +45,7 @@ test('the factor is what the newest session that left one really took, within it
     ['8 is held at 5', factorOf(past('s0', { ...counted, minutes: 25 }, [[-9000, -8900], [-8900, -8800]])), { minutes: 5, agents: 1 }],
     ['a half is held at 1', factorOf(past('s0', { ...counted, minutes: 400 }, [[-9000, -8900], [-8900, -8800]])), { minutes: 1, agents: 1 }],
     // A first session is asked before anything is measured, so its minutes say nothing, and an older one's may.
-    ['counted before anything was measured', factorOf(past('s0', { minutes: 0, agents: 1, parts: 1 }, [[-9000, -8960], [-8960, -8950]])), { minutes: null, agents: 2 }],
+    ['counted before anything was measured', factorOf(past('s0', { minutes: 0, agents: 1, parts: 1 }, [[-9000, -8960], [-8960, -8950]])), { minutes: null, agents: null }],
     ['the same behind one that had measured', factorOf(two, past('s1', { ...counted, minutes: 0 }, [[-900, -800], [-800, -700]])), { minutes: 2, agents: 1 }],
     ['cut short, 2 of 20 agents sent', factorOf(two, past('s1', { minutes: 300, agents: 20, parts: 9 }, [[-900, -885], [-885, -870]])), { minutes: 2, agents: 1 }],
     ['a first figure of two parts is held at 3', factorOf(past('s0', { minutes: 25, agents: 0, parts: 2 }, [[-9000, -8900], [-8900, -8800], [-8800, -8790], [-8800, -8790]])), { minutes: 3, agents: 3 }],
@@ -82,7 +82,9 @@ test('the likely end and its range, with a session before and in a first one', (
     // With nobody to come, or while a stop holds the work, the end first told is no reason to name a later one.
     ['the last one at work', ask({ parts: parts(6, 1), factors: { minutes: 5, agents: 1 }, forecast: { minutes: 5, toCome: [] }, ...told(320) }), { basis: 'last', minutes: { from: 12.5, likely: 25, to: 37.5 }, agents: { from: 0, likely: 0, to: 0 } }],
     ['under a stop', ask({ parts: parts(6, 6), factors: { minutes: 2, agents: 1 }, lines: told(200).lines.slice(0, 1), isHeld: true }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 1, likely: 2, to: 3 } }],
-    ['a small work behind one that had measured nothing', ask({ parts: parts(1, 1), factors: { minutes: null, agents: 1 }, count: 50 }), { basis: 'parts', minutes: { from: 50, likely: 75, to: 150 }, agents: { from: 2, likely: 2, to: 6 } }],
+    ['a small work behind one that had measured nothing', ask({ parts: parts(1, 1), factors: { minutes: null, agents: null }, count: 50 }), { basis: 'parts', minutes: { from: 50, likely: 75, to: 150 }, agents: { from: 2, likely: 3, to: 6 } }],
+    // Of the parts first counted some were given up, and what was told for them holds nothing back.
+    ['a plan that was cut', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 5 }, lines: [...told(440).lines.slice(0, 1), line('counted', 'now', -60, { minutes: 240, agents: 25, parts: 12 })] }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 6, to: 6 } }],
     ['once that has passed', ask({ parts: parts(6, 6), factors, lines: told(-1).lines.slice(0, 1) }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['a small work behind a large one', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 1 } }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['no job measured', ask({ parts: parts(6, 6), factors, count: null }), null],
