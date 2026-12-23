@@ -27,9 +27,12 @@ type Values = Readonly<Record<EntryName, Setting>>
 
 export interface Settings {
   readonly inForce: Values
-  /** What each file alone gives: its value, or the default where it holds none that counts. */
+  /**
+   * What each file alone gives: its value, or the default where it holds none that counts. Here and in `defaults` the
+   * default of the weekly stop is right on every plan only where no stop is stored, or with `needsDefaultStop`.
+   */
   readonly byFile: Readonly<Record<SettingsFile, Values>>
-  /** What counts where nobody set anything. Where a weekly stop is stored, its default is right only by `needsDefaultStop`. */
+  /** What counts where nobody set anything. */
   readonly defaults: Values
   /** What somebody set and orchestra could not take. `status` says it, and the next reply says it once. */
   readonly refused: readonly PassedOver[]
@@ -53,7 +56,7 @@ export function settingsPath(scope: Scope, file: SettingsFile): string {
  * whose rulings count, and without it that is the one that stands in this folder.
  *
  * The weekly stop's default depends on the person's plan. Claude Code is asked for that only where no stop is stored, or
- * where the caller has to name the default beside a stored one, as `config` does when it gives the default back.
+ * where the caller has to name the default beside a stored one, as `config` does when it changes the stop.
  */
 export async function readSettings(
   $: EngineInterface,
@@ -216,10 +219,10 @@ async function readRulings($: EngineInterface, scope: Scope, about: string | nul
 // A change
 
 /**
- * Replaces the named values of one file and keeps whatever else stands there. `null` takes an entry out. A change that
- * would leave the file as it is makes none. With `isAnswered` the values are the answers of the set-up window: each is
- * kept though it is a default, and the file is made also where there is none of them, since that it stands there says
- * that the person has seen the window.
+ * Replaces the named values of one file and keeps whatever else stands there. `null` alone takes an entry out: a value
+ * that is the default is kept too, since a later release may change the default and not what somebody chose. A change
+ * that would leave the file as it is makes none. `isAnswered` says that the set-up window was shown: the file is then made
+ * also without a value, since by it a later start knows that the person has seen the window.
  */
 export function changeSettings(
   $: EngineInterface,
@@ -229,25 +232,12 @@ export function changeSettings(
   { isAnswered }: { readonly isAnswered: boolean },
 ): Promise<Written> {
   const path = settingsPath(scope, file)
-  const isOut = (name: string, value: JsonValue): boolean =>
-    isAnswered ? value === null : isLeftOut(file, name, value)
-  const fields = Object.entries(values).map(([name, value]) => [name, isOut(name, value) ? undefined : value] as const)
+  const fields = Object.entries(values).map(([name, value]) => [name, value ?? undefined] as const)
   return changeJson($, scope, path, asObject, (old) =>
     (isAnswered && old === null) || fields.some(([name, value]) => !isSame(old?.[name], value))
       ? Object.fromEntries(fields)
       : null,
   )
-}
-
-/**
- * Whether a value that is set does not go into the file. The person's holds only what differs from a default, so that a
- * later release can better a default. The weekly stop is kept all the same: its default changes with the person's plan,
- * and a figure they named has to outlast that.
- */
-export function isLeftOut(file: SettingsFile, name: string, value: JsonValue): boolean {
-  if (value === null) return true
-  if (file !== 'person' || name === 'usageStopPercent') return false
-  return isEntry(name) && isSame(value, configSchema.properties[name].default)
 }
 
 export const isSame = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>
