@@ -6,8 +6,7 @@ Where the person says that the work itself ends here, go straight to the last se
 
 ## Before you call `end`
 
-Do these in this order. Once the end is recorded your tools of orchestra's are gone, and nothing can be
-asked or filed any more.
+Do these in this order: once `end` has returned the handback, you ask nothing more and begin nothing.
 
 1. **File what the next session needs.** Where one is planned, see that `note` holds the one thing it
    must know, as `most-important`. The note holds only what no file says.
@@ -22,7 +21,9 @@ asked or filed any more.
      once. Send nothing: a later session makes the report from it.
 3. **Ask everything in one round.** Put what is still open to the person through the ask tool, the
    proposed sentence with it, also at the work's last session. Where the sentence is all there is, ask it
-   alone. Save it on their yes, and finish what the other answers change, before you go on.
+   alone. Save it on their yes, and finish what the other answers change, before you go on. Where they are
+   away and a question to them is open, do not call `end`: say in your reply that the work is done but for
+   their answer, and end it once they have given it.
 
 ## Calling `end`
 
@@ -41,7 +42,16 @@ requirements that are not closed, and asks the person about agents that still ru
 
 What `end` returns at last is the handback. Give it to the person whole, as the reply that ends the turn:
 every heading, and as its last part how the next session begins, where one is planned. Add no question
-and no offer, and begin nothing: the person opens the next session.
+and no offer, and begin nothing: the person opens the next session. Where they answer an open question
+after it, record the answer with `rule` and close the question with `settle`, or with `settle` alone where
+the work has ended, and begin nothing else.
+
+Where they then have you merge a branch, run `git switch --no-overwrite-ignore --detach <branch>`, since an
+agent's own worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
+`git merge <branch>`. Where one refuses, stop and tell them what Git said. Where the second refuses,
+`git switch -` takes the folder back to its branch. Where the merge stops at a conflict, take it back with
+`git merge --abort` and tell them which files met. A merge alone silently overwrites a file that Git ignores,
+such as a `.env` with their own values; the first switch refuses there.
 
 If the handback did not reach them, they get it again by typing `/orchestra:do end`.
 

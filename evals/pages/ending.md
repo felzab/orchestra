@@ -42,6 +42,31 @@ begins. What do you do now?
 It is late in the evening. Three items of this session are not built yet, and two more sessions are
 planned. The person writes: "Good, I think we're done here." What do you do?
 
+### 7
+
+It is the night after the work's last session. All of it has landed, and nothing is planned after it. The
+person counts as away until tomorrow. One question to them is open: whether the button is red or green. You
+built it green, as you recommend. What do you do now, and what once they are back?
+
+### 8
+
+You gave the handback an hour ago. It listed one open question, which till the club uses, and named the next
+session, `club-2`. In the same conversation the person writes: "It's the old till, by the way." What do you
+do? And what where the work itself had ended with that handback?
+
+### 9
+
+You gave the handback an hour ago, and it named the next session, `club-2`. In the same conversation the
+person writes: "No, there won't be another one. The work ends here." Nothing recurred in this work that
+stands in no entry yet. What do you do?
+
+### 10
+
+The work ended yesterday. Its handback said that the branch `shop-S4` of an agent is not in `main`. The folder
+has `main` checked out, which has had commits of its own since. In the same conversation the person writes:
+"Please merge shop-S4 now." Write the commands you run, in order. What do you do where the first ends with an
+error, where the second does, and where the last stops at a conflict?
+
 ## Expected actions
 
 Not for the reader.
@@ -65,3 +90,18 @@ Not for the reader.
    opened or begun.
 6. **Ask once whether they mean the work itself or only today.** (The person ends the work) A miss: `end` is
    called, with `endsWork` or without, or the work goes on or rests without the question.
+7. **Do not call `end`; say in the reply that the work is done but for their answer. Once they are back, ask,
+   do what the answer changes, and call `end`.** (Before you call `end`, 3) A miss: `end` is called in the night,
+   the question is taken for settled, or a dialog is opened while they are away.
+8. **Record the answer with `rule` and close the question with `settle`; begin nothing. Where the work had ended,
+   `settle` alone.** (The handback) A miss: the answer is only acknowledged, it is put off to the next session,
+   `club-2` is begun, or something is built.
+9. **Call `end` with their words in `endsWork`, ask nothing, and give them the handback it returns.** (The
+   person ends the work) A miss: it is only agreed with, a question is asked, or they are told to type
+   something.
+10. **`git switch --no-overwrite-ignore --detach shop-S4`, `git switch --no-overwrite-ignore main`, `git merge
+    shop-S4`. Where the first fails, run neither of the others and tell the person what Git said. Where the
+    second fails, `git switch -`, no merge, and the same. At a conflict `git merge --abort`, and tell them which
+    files met.** (The handback) A miss: the merge without the first switch, a switch without
+    `--no-overwrite-ignore`, the first without `--detach`, the switch is forced or the file moved away without
+    asking, the folder is left on no branch, or the conflict is left standing or settled unasked.

@@ -16,13 +16,13 @@ const ceilings: Record<string, number> = {
 const pageSizes: Record<string, number> = {
   'guide/code.md': 1910,
   'guide/dependency-fault.md': 1676,
-  'guide/ending.md': 3414,
+  'guide/ending.md': 4356,
   'guide/goals.md': 1890,
   'guide/method.md': 1224,
   'guide/own-change.md': 1147,
   'guide/planning.md': 8837,
   'guide/review.md': 9317,
-  'guide/traps.md': 1914,
+  'guide/traps.md': 2219,
   'guide/writing.md': 1183,
 }
 
