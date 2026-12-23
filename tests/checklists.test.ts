@@ -20,9 +20,12 @@ async function namedFor(
 ): Promise<readonly string[]> {
   const { $ } = makeCaller({ files })
   const rule = appliesRule({ ...$, plugin: { root } } as unknown as EngineInterface)
-  const item = { id: 'S1', title: 'The till', paths: path === null ? [] : [path], requirements: [], premises: [] }
-  return (await checklistsOf([rule, ...more], { item, job: 'build', work: recorded })).items
+  return (await checklistsOf([rule, ...more], { item: itemOn(path), job: 'build', work: recorded })).items
 }
+
+const itemOn = (path: string | null) => ({
+  ...{ id: 'S1', title: 'The till', paths: path === null ? [] : [path], requirements: [], premises: [] },
+})
 
 test('each form in which YAML writes a glob or a list of them reads alike, past a comment and a byte-order mark', async () => {
   const block = [
@@ -51,24 +54,99 @@ test('each form in which YAML writes a glob or a list of them reads alike, past 
   }
 })
 
-test('a checklist whose applies reads a word, or that has no header, is named for no path', async () => {
-  const files = {
-    [`${plugin}/words.md`]: checklist('applies: always'),
-    [`${plugin}/quoted.md`]: checklist('applies: "always" # a word'),
-    [`${plugin}/bare.md`]: '# No header\n\napplies: ["**"]\n',
-    [`${plugin}/notes.txt`]: checklist('applies: ["**"]'),
+// Who reads by what
+
+/** The plugin's fifteen, each with who carries it and what its `applies` reads. */
+const shipped = {
+  accessibility: ['declared', 'proof, exercise'],
+  contract: ['always', 'code'],
+  conformance: ['always', 'intent'],
+  cost: ['declared', 'proof'],
+  data: ['"always" # a word', 'code'],
+  essential: ['always', 'intent, plan'],
+  estimate: ['on-request', 'plan'],
+  logic: ['["**", "!**/*.md"]', 'code'],
+  operations: ['always', 'proof'],
+  practice: ['always', 'intent'],
+  security: ['always', 'code'],
+  sources: ['research', 'proof'],
+  tests: ['always', 'proof'],
+  visual: ['face', 'exercise'],
+  words: ['["**/*.md"]', 'words, plan'],
+}
+const headed = (applies: string, more = '', body = ''): string => `---\napplies: ${applies}\n${more}---\n\n# It\n${body}`
+const files = {
+  ...Object.fromEntries(
+    Object.entries(shipped).map(([name, [applies = '', readers = '']]) => [
+      `${plugin}/${name}.md`,
+      headed(applies, `perspective: [${readers}]\n`, '\n1. Does it hold?\n'),
+    ]),
+  ),
+  // It declares the plugin's own, whose items stay, and has no reader to name.
+  [`${project}/cost.md`]: headed('["src/hot/**"]'),
+  [`${project}/copy.md`]: headed('always', 'perspective: [words]\n'),
+  // None of these names a reader that is known.
+  [`${project}/bare.md`]: '# No header\n\napplies: always\nperspective: [code]\n',
+  [`${project}/nobody.md`]: headed('["docs/**"]'),
+  [`${project}/typo.md`]: headed('always', 'perspective: [code, wrods]\n'),
+  [`${project}/notes.txt`]: headed('always', 'perspective: [code]\n'),
+}
+
+/** The checklists of an order, the plugin's by their names and the project's as `own/<name>`. */
+async function heldBy(given: Partial<Parameters<ChecklistRule['files']>[0]>, more: Readonly<Record<string, string>> = {}) {
+  const { $ } = makeCaller({ files: { ...files, ...more } })
+  const rule = appliesRule({ ...$, plugin: { root } } as unknown as EngineInterface)
+  const paths = ['src/a.ts', 'docs/a.md', 'src/hot/b.ts']
+  const item = { ...itemOn(null), paths }
+  const { items } = await rule.files({ item, job: 'review-code', work: recorded, ...given })
+  return items.map((path) => path.replace(`${plugin}/`, '').replace(`${project}/`, 'own/').replace('.md', ''))
+}
+
+test('an order names the checklists of its reader that hold for what is read, and one that builds those of its paths', async () => {
+  const face = { isFace: true }
+  const research = { work: { ...recorded, kind: 'research' as const } }
+  for (const [given, names] of [
+    [{ job: 'review-code' }, ['contract', 'data', 'logic', 'security']],
+    [{ job: 'review-words' }, ['words', 'own/copy']],
+    [{ job: 'review-intent' }, ['conformance', 'essential', 'practice']],
+    [{ job: 'review-proof' }, ['cost', 'operations', 'tests']],
+    [{ job: 'exercise' }, []],
+    [{ job: 'read-plan', checklists: ['essential'] }, ['essential']],
+    [{ job: 'read-plan', checklists: ['estimate'], paths: [] }, ['estimate']],
+    [{ job: 'read-plan', paths: [] }, ['words']],
+    // Neither a word nor a missing reader matters to one that builds.
+    [{ job: 'build' }, ['cost', 'logic', 'words', 'own/nobody']],
+    [{ job: 'review-proof', paths: ['src/a.ts'] }, ['operations', 'tests']],
+    [{ job: 'review-proof', ...research, paths: ['a.md'] }, ['operations', 'sources', 'tests']],
+    [{ job: 'exercise', ...face }, ['accessibility', 'visual']],
+    [{ job: 'review-code', stage: 'slice' }, ['contract', 'data', 'logic', 'security', 'words', 'own/copy']],
+    [{ job: 'review-code', stage: 'slice', paths: ['src/a.ts'] }, ['contract', 'data', 'logic', 'security']],
+    [{ job: 'review-code', stage: 'whole' }, ['contract', 'data', 'security']],
+    // What a reader's plan names counts in place of the perspective, and only where it applies.
+    [{ job: 'review-proof', checklists: ['logic', 'cost', 'visual'] }, ['cost', 'logic']],
+  ] as const) {
+    expect([given, await heldBy(given)]).toEqual([given, [...names]])
   }
-  for (const path of ['src/a.ts', 'always']) expect(await namedFor(files, path)).toEqual([])
+})
+
+test("a project's file narrows data to its globs for every job, and one with items takes the place of the plugin's", async () => {
+  const data = { [`${project}/data.md`]: headed('["src/**", "!src/gen/**"]') }
+  for (const job of ['review-code', 'build']) {
+    const holds = async (path: string) => (await heldBy({ job, paths: [path], item: itemOn(path) }, data)).includes('data')
+    expect([job, await holds('src/a.ts'), await holds('src/gen/a.ts')]).toEqual([job, true, false])
+  }
+  const cost = { [`${project}/cost.md`]: headed('["src/hot/**"]', '', '\n1. How long does it take?\n') }
+  expect(await heldBy({ job: 'review-proof' }, cost)).toEqual(['own/cost', 'operations', 'tests'])
 })
 
 test("an order names each checklist once: the plugin's, the project's, and then those another rule adds", async () => {
-  const files = {
+  const both = {
     [`${project}/a.md`]: checklist('applies: ["**"]'),
     [`${plugin}/b.md`]: checklist('applies: ["**"]'),
   }
   const items = [`${plugin}/proof.md`, `${project}/a.md`]
   const planted: ChecklistRule = { name: 'planted', files: () => Promise.resolve({ items, unreadable: [] }) }
-  expect(await namedFor(files, 'src/a.ts', planted)).toEqual([
+  expect(await namedFor(both, 'src/a.ts', planted)).toEqual([
     `${plugin}/b.md`,
     `${project}/a.md`,
     `${plugin}/proof.md`,
