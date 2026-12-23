@@ -1,7 +1,7 @@
 // What the order of a reader holds beside its requirement lines and its checklists: where it reads, what its writer says, what
 // it is asked, and for the one who holds the intent what was asked, planned and decided.
 import type { EngineInterface } from 'claude-code'
-import { onOneLine } from '../core/order.ts'
+import { lineOf, onOneLine } from '../core/order.ts'
 import { guidePages } from '../core/pages.ts'
 import { agentsFolder, amendmentsFile, byHandFile, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { tableOf } from '../core/requirement-table.ts'
@@ -119,13 +119,14 @@ async function describeSpan($: EngineInterface, { job, session, folder, scope, r
 /** A path cannot hold a line break in the order. */
 const oneWord = (path: string): string => path.replace(/\s*[\r\n]+\s*/g, ' ')
 
-/** The pages of the last reports of those who read these items by themselves. */
+/** The pages of the last reports of those who read these items by themselves, or took such a reading up. */
 async function findReadings($: EngineInterface, folder: string, { stages = [] }: Session, items: readonly string[]) {
   const names = stages.filter(({ stage, item }) => stage === 'slice' && items.includes(item)).flatMap(({ readers }) => readers)
   if (names.length === 0) return []
-  const agents = unshut(await readEntries($, agentsFolder(folder), asHelper))
-  return agents.flatMap(({ value: { name, rounds = 1, report } }) =>
-    names.includes(name) && report !== null ? [reportPage(folder, name, rounds)] : [],
+  const agents = unshut(await readEntries($, agentsFolder(folder), asHelper)).map(({ value }) => value)
+  const all = agents.map(({ name, succeeds = null }) => ({ name, succeeds }))
+  return agents.flatMap(({ name, rounds = 1, report }) =>
+    report !== null && lineOf(all, name).some((one) => names.includes(one)) ? [reportPage(folder, name, rounds)] : [],
   )
 }
 

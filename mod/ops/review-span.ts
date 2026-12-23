@@ -285,10 +285,12 @@ async function ofResults(
     if (path !== null && stat?.kind === 'found' && stat.value.kind === 'file') found.push(path)
     else lost.push(word)
   }
+  const results = [...new Set([...pages, ...found])]
+  // By its files a result has a reader of code or none, each by its path from the project's folder where it lies there.
+  const changed = results.map((path) => (path.startsWith(`${workspace}/`) ? path.slice(workspace.length + 1) : path))
   return {
     ...{ ...nothing, on: { paths: [] }, items, commit: null, base: null, tree: 'copy', isInCommit: false, isOnePart },
-    ...{ results: [...new Set([...pages, ...found])], lost },
-    pathsOf: new Map(items.map(({ id, paths }) => [id, paths])),
+    ...{ results, lost, changed },
   }
 }
 

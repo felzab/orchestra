@@ -33,8 +33,8 @@ export const reviewTexts = {
     'A review of a change that exists has no item to name: call `slice` with `span` once for each part you cut the range ' +
       'into, then `whole`, and at `thorough` `exercise`, each with the same `range`.',
     'Where the result is in no Git commit, as with research or an answer, call no `slice`. Once the reports are judged, ' +
-      '`whole` gives one Proof reader at `normal`, and at `thorough` one Intent, one Words and one Proof reader. They ' +
-      'read a copy of the files that the reports name as the result.',
+      '`whole` gives one Proof reader at `normal`, and at `thorough` one Intent, one Words and one Proof reader, with one ' +
+      'Code reader where the result holds code. They read a copy of the reports and of the files these name as the result.',
     'Every other reader reads a state that no later commit changes: a copy of the project at one commit, the change as ' +
       'one file and the commit messages, or for an item that has not landed its writer\'s own tree. A call is refused, ' +
       'and writes nothing, while the project\'s `gate` has not passed on the commit to be read, or for an item that has ' +

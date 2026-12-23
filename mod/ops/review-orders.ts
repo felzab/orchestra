@@ -74,7 +74,7 @@ async function orderOnce(
 
   const open = standing ?? (isShared ? null : findOpen(stand, stage, (id) => isSame(stand, target, id)))
   const goes = open === null ? 'new' : await step(steps.look, () => howFar($, stand, open))
-  if (typeof goes === 'object') return refuse(texts.stillOut(nameOf(open ?? goes.stage), goes.out))
+  if (typeof goes === 'object') return goes
   const isRest = goes === 'read' && stage === 'whole' && open !== null
   if (isRest && live.session.way !== 'thorough') return ran([texts.leftToNobody(nameOf(open))])
   const kept = goes === 'new' || (goes === 'read' && !isRest) ? null : open
@@ -106,22 +106,24 @@ function isSame({ plan }: Stand, { on }: Target, id: string): boolean {
 }
 
 /**
- * How far a stage has come: nobody has gone out for it, one has reported, or, given with their names, some are at it. Of one
- * item alone everybody has to have reported before it is read anew.
+ * How far a stage has come: nobody has gone out for it, or one has reported, and at every stage but the whole each has. In
+ * between the call is refused with the names of those who are at it.
  */
 async function howFar(
   $: EngineInterface,
   { live, helpers }: Stand,
   stage: SessionStage,
-): Promise<'fresh' | 'read' | { readonly stage: SessionStage; readonly out: readonly string[] }> {
-  const { chains } = await lookAtReaders($, live, stage)
+): Promise<'fresh' | 'read' | Outcome> {
+  const { chains, unreadable } = await lookAtReaders($, live, stage)
+  const [shut] = unreadable
+  if (shut !== undefined) return endUnreadable(shut)
   const begun = helpers.filter(({ name }) => chains.some((chain) => chain.includes(name)))
   if (begun.length === 0) return 'fresh'
   const hasReported = (chain: readonly string[]): boolean =>
     begun.some(({ name, report }) => chain.includes(name) && report !== null)
   const out = chains.filter((chain) => !hasReported(chain)).map((chain) => chain.at(-1) ?? '')
   const isEnough = stage.stage === 'whole' ? out.length < chains.length : out.length === 0
-  return isEnough ? 'read' : { stage, out }
+  return isEnough ? 'read' : refuse(texts.stillOut(nameOf(stage), out))
 }
 
 // Who reads what
@@ -154,12 +156,12 @@ async function chooseReaders(
     const { items, unreadable } = await findUnread($, live.folder, rest, chains)
     const [unread] = unreadable
     if (unread !== undefined) return endUnreadable(unread)
-    for (const of of new Set(items.map((one) => one.of))) {
+    // One more for each reader who left something, on the same job.
+    for (const { name: of, job } of helpers) {
       const own = items.filter((one) => one.of === of)
-      const job = helpers.find(({ name }) => name === of)?.job
       const left = own.map(({ what }) => ({ job: job as Job, what, item: itemIn(what, target.items) }))
-      const notes = readerTexts.left(own)
-      drafts.push(...planReaders({ ...asked, left }).map((one) => ({ plan: one, notes, of })))
+      const orders = own.length === 0 ? [] : planReaders({ ...asked, left })
+      drafts.push(...orders.map((one) => ({ plan: one, notes: readerTexts.left(own), of })))
     }
     if (drafts.length === 0) return ran([texts.nothingLeft(nameOf(rest))])
   }
@@ -193,7 +195,8 @@ function pathsFor(
   { job, items: own, files }: ReaderPlan,
   isRest: boolean,
 ): readonly string[] {
-  if (!isInCommit) return []
+  // Such a result is read as one.
+  if (!isInCommit) return changed
   if (!isRest && job !== 'review-intent' && job !== 'exercise') return changed
   if (items.length === 0) return changed
   const theirs = new Set([...own.flatMap((id) => pathsOf.get(id) ?? []), ...files])
@@ -243,7 +246,9 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
   const place = folderOf(call, live, next)
   const said: string[] = []
   const written: { readonly name: string; readonly of?: string }[] = []
-  for (const { plan: reader, paths, isFace, lists: checklists, notes, of } of readers) {
+  for (const { plan: planned, paths, isFace, lists: checklists, notes, of } of readers) {
+    // A part of a review had no item yet as its readers were chosen.
+    const reader = stage === 'slice' ? { ...planned, items: [item.id] } : planned
     const { job, items, flows, files } = reader
     const found = await step(steps.writeOrder, () => nextName($, folder, item.id, job))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
@@ -294,7 +299,10 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
   ])
 }
 
-/** The item of a stage: the one the stage has, one a call left that broke off, or a new one. Of a part it holds what is read. */
+/**
+ * The item of a stage: the one it has, one that a call left which broke off, or a new one. A part of a review that is read
+ * anew keeps the item it had, so that the plan holds each part once.
+ */
 async function noteItem(
   $: EngineInterface,
   call: Call,
@@ -303,7 +311,9 @@ async function noteItem(
 ): Promise<PlannedItem | Outcome> {
   const { stage } = askedIn(call)
   const used = work.sessions.flatMap(({ stages = [] }) => stages.map(({ item }) => item))
-  const id = kept?.item ?? (plan.items ?? []).find((one) => one.stage === stage && one.dropped === undefined && !used.includes(one.id))?.id
+  const isFree = ({ id: own, paths }: PlannedItem): boolean =>
+    stage === 'slice' ? paths.some((path) => on.paths.includes(path)) : !used.includes(own)
+  const id = kept?.item ?? plan.items?.find((one) => one.stage === stage && one.dropped === undefined && isFree(one))?.id
   const made: { item: PlannedItem | null } = { item: null }
   const written = await changeJson($, call, planFile(live.folder), asPlan, (old) => {
     const items = old?.items ?? []

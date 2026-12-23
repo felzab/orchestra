@@ -382,6 +382,11 @@ test('a review is cut into parts that are read and used as the items of a work a
   expect(shop.stages().map(({ number, item, readers }) => [number, item, readers.length])).toEqual([[1, 'S1', 1], [2, 'S2', 1]])
   expect([1, 2].map((number) => Object.keys(change).filter((path) => diffOf(number).includes(path)))).toEqual([['src/1.ts'], ['src/2.ts']])
   expect(shop.orders().map(([, one]) => [one.checklists, one.reads])).toEqual([[['contract', 'data', 'logic', 'security'], ['src/2.ts']]])
+  expect(shop.textOf('S2-REVIEW-CODE')).toContain(readerTexts.items(['S2 "slice-2"']))
+  // A part that was read is read anew, as after a raise of the level, and stays one part of the plan.
+  shop.send('S2-REVIEW-CODE')
+  await shop.review({ stage: 'slice', span: { range, paths: ['src/2.ts'], face: true, flows: ['Buy'] } })
+  expect([shop.stages().map(({ item }) => item), shop.plan().items?.length]).toEqual([['S1', 'S2', 'S2'], 2])
 
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
   const [[, intent] = []] = shop.orders()
@@ -445,19 +450,27 @@ test('at each level a stage has the readers it calls for, and says why where it 
   }
 })
 
-test('a result in no commit is read from copies, and the order names what a report named and nobody finds', async () => {
-  const shop = project({ kind: 'research', way: 'normal', items: [{ paths: [] }], files: { '/shop/docs/tea.md': 'Tea.\n' } })
-  expect((await shop.review({ stage: 'whole' })).text).toContain(texts.nothingJudged)
-  shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: 'See docs/tea.md and `docs/gone.md`.' })
-  shop.files.set(`${folder}/reports/S1-RESEARCH.1.md`, 'The report.\n')
-  shop.note('judged', { agent: 'S1-RESEARCH', round: 1, verdict: 'accepted', reason: null })
-  expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
-  const [[name, order] = ['', null]] = shop.orders()
-  expect([order?.job, order?.checklists, order?.commit]).toEqual(['review-proof', ['sources'], null])
+test('a result in no commit is read from copies, by who fits its files, and the order names what nobody finds', async () => {
   const tree = '/home/ada/.cache/orchestra/shop/shop-1/review/whole-1/tree'
-  expect(shop.textOf(name)).toContain(readerTexts.copies(tree))
-  expect(shop.textOf(name)).toContain('no file bears the name: docs/gone.md')
-  expect([...shop.files.keys()].filter((path) => path.startsWith(tree)).length).toBe(2)
+  for (const [name, way, file, jobs] of [
+    ['one reader', 'normal', 'docs/tea.md', ['review-proof']],
+    ['texts', 'thorough', 'docs/tea.md', ['review-intent', 'review-words', 'review-proof']],
+    ['code', 'thorough', 'src/tea.ts', ['review-intent', 'review-code', 'review-words', 'review-proof']],
+  ] as const) {
+    const shop = project({ kind: 'research', way, items: [{ paths: [] }], files: { [`/shop/${file}`]: 'Tea.\n' } })
+    const early = await shop.review({ stage: 'whole' })
+    expect([name, early.exitCode, early.text.includes(texts.nothingJudged)]).toEqual([name, 1, true])
+    shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: `See ${file} and \`docs/gone.md\`.` })
+    const page = `${folder}/reports/S1-RESEARCH.1.md`
+    shop.files.set(page, 'The report.\n')
+    shop.note('judged', { agent: 'S1-RESEARCH', round: 1, verdict: 'accepted', reason: null })
+    expect([name, (await shop.review({ stage: 'whole' })).exitCode]).toEqual([name, 0])
+    expect([name, shop.orders().map(([, { job }]) => job)]).toEqual([name, jobs])
+    const [last, order] = shop.orders().at(-1) ?? ['', null]
+    expect([name, order?.checklists.includes('sources'), order?.commit, order?.reads]).toEqual([name, true, null, [page, file]])
+    for (const part of [readerTexts.copies(tree), 'no file bears the name: docs/gone.md']) expect(shop.textOf(last)).toContain(part)
+    expect([...shop.files.keys()].filter((path) => path.startsWith(tree))).toEqual([`${tree}${page}`, `${tree}/${file}`])
+  }
 })
 
 test('a call that breaks off leaves no open stage without orders, and the same call then goes through', async () => {
