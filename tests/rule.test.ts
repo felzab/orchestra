@@ -7,6 +7,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { mayRun } from '../mod/io/command-approval.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { configFileTexts } from '../mod/text/config-file.ts'
 import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
@@ -41,15 +42,17 @@ function deskOf(rulings: readonly Ruling[], files: Given['files'] = {}, answers:
   const remove = (file: string) => free(file).then(() => engine.$.fs.remove(file))
   const write = (file: string, text: string) => free(file).then(() => engine.$.fs.write(file, text))
   const $ = { ...engine.$, fs: { ...engine.$.fs, remove, write } } as EngineInterface
-  const call = (operation: string, input: JsonObject = {}, caller: Caller = 'coordinator'): Promise<Answer> =>
-    answerCall($, makeRegistry($), callOf(operation, caller, input), run)
+  const call = (operation: string, input: JsonObject = {}, caller: Caller | 'script' = 'coordinator'): Promise<Answer> => {
+    const incoming = caller === 'script' ? { ...callOf(operation, 'person', input), origin: 'sdk' } : callOf(operation, caller, input)
+    return answerCall($, makeRegistry($), incoming, run)
+  }
   const lineFor = async (name: string) =>
     (await call('config')).text.split('\n').find((line) => line.startsWith(`${name}:`))
   return {
     ...engine,
     $,
     stuck,
-    rule: (input: JsonObject, caller?: Caller) => call('rule', input, caller),
+    rule: (input: JsonObject, caller?: Caller | 'script') => call('rule', input, caller),
     lineFor,
     stored: () =>
       (engine.files.get(path) ?? '')
@@ -98,7 +101,8 @@ test('a call that is no ruling is refused, and nothing is written', async () => 
   const days = { keepWorkingFilesDays: 30 }
   const words = 'Keep files for 30 days.'
   const valued: Ruling = { ...inDialog, number: 2, reach: 'session', sets: { reviewFixRounds: 3 } }
-  const cases: readonly { input: JsonObject; says: string; exitCode: number; caller?: Caller }[] = [
+  const byScript = { says: configFileTexts.notByScript, exitCode: 1, caller: 'script' } as const
+  const cases: readonly { input: JsonObject; says: string; exitCode: number; caller?: Caller | 'script' }[] = [
     { input: { number: 1, reach: 'person' }, says: 'question, session or work', exitCode: 2 },
     { input: { number: 1, reach: 'work', words }, says: ruleTexts.toWiden, exitCode: 2 },
     { input: { number: 1 }, says: ruleTexts.toWiden, exitCode: 2 },
@@ -115,6 +119,11 @@ test('a call that is no ruling is refused, and nothing is written', async () => 
     { input: { number: 7, reach: 'work' }, says: ruleTexts.notStanding(7), exitCode: 1 },
     { input: { withdraw: 'make', words }, says: ruleTexts.noYes('make'), exitCode: 1 },
     { input: { words, reach: 'work' }, says: '', exitCode: 1, caller: 'agent' },
+    // A model can start a script, so none gives a value of the person's, passes one on or takes one back.
+    { input: { words, reach: 'work', sets: { usageStopPercent: 100 } }, ...byScript },
+    { input: { words, reach: 'session', sets: { gate: 'make', publishPages: 'always' } }, ...byScript },
+    { input: { number: 2, reach: 'work' }, ...byScript },
+    { input: { withdraw: 2, words }, ...byScript },
   ]
   for (const { input, says, exitCode, caller } of cases) {
     const desk = deskOf([inDialog, valued])
@@ -124,6 +133,8 @@ test('a call that is no ruling is refused, and nothing is written', async () => 
     expect(answer.text).toContain(says)
     expect(desk.files.get(path)).toBe(before)
   }
+  // A ruling that gives no value stays open to one.
+  expect((await deskOf([]).rule({ words, reach: 'work' }, 'script')).exitCode).toBe(0)
 })
 
 test('a value for this session or this work is in force for as long, and no file of settings changes', async () => {
