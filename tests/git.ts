@@ -764,6 +764,21 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     }
     return moved
   }
+  /** For each file that differs the line that names it, and the lines that went and came. */
+  const patchOf = (args: readonly string[], was: Tree, now: Tree): readonly string[] => {
+    const gone = new Map([...was].filter(([path]) => !now.has(path)))
+    const come = new Map([...now].filter(([path]) => !was.has(path)))
+    const moved = renamesOf('diff', args, gone, come)
+    const old = new Set(moved.values())
+    const paths = [...new Set([...was.keys(), ...now.keys()])].filter((path) => !old.has(path)).sort()
+    return paths.flatMap((path) => {
+      const before = moved.get(path) ?? path
+      const [one = '', other = ''] = [was.get(before), now.get(path)]
+      if (was.get(before) === now.get(path) && before === path) return []
+      const lines = isBinary(one, other) ? [] : changedLines(one, other).map((line) => line.replace(/\n$/, ''))
+      return [`diff --git a/${before} b/${path}`, ...lines]
+    })
+  }
   const fromInput = ['--pathspec-from-file=-', '--pathspec-file-nul']
   /** What stands before `--`, and the paths: those behind it, those that standard input gives, or `null` without either. */
   const pathsOf = (args: readonly string[], stdin: string) => {
@@ -1472,19 +1487,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
             return tree === null ? undefined : new Map([...tree].filter(([path]) => isNamed(path)))
           })
           if (was === undefined || now === undefined) return fatal(`ambiguous argument '${wordsOf(before).join(' ')}'`)
-          const gone = new Map([...was].filter(([path]) => !now.has(path)))
-          const come = new Map([...now].filter(([path]) => !was.has(path)))
-          const moved = renamesOf('diff', args, gone, come)
-          const old = new Set(moved.values())
-          const paths = [...new Set([...was.keys(), ...now.keys()])].filter((path) => !old.has(path)).sort()
-          const said = paths.flatMap((path) => {
-            const before = moved.get(path) ?? path
-            const [one = '', other = ''] = [was.get(before), now.get(path)]
-            if (was.get(before) === now.get(path) && before === path) return []
-            const lines = isBinary(one, other) ? [] : changedLines(one, other).map((line) => line.replace(/\n$/, ''))
-            return [`diff --git a/${before} b/${path}`, ...lines]
-          })
-          files.set(file, printed(said))
+          files.set(file, printed(patchOf(args, was, now)))
           return ok()
         }
         const differing = [...at.index].filter(([path, text]) => isNamed(path) && own.get(path) !== text)
@@ -1494,8 +1497,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         return ok()
       }
       const forms = ['--name-only', '--numstat', '--raw']
-      allow('diff', args, [...forms, '--no-renames', '--no-abbrev', '-z'], 2)
-      const names = wordsOf(args)
+      const { before: options, paths: limits } = pathsOf(args, stdin)
+      allow('diff', options, [...forms, '--no-renames', '--no-abbrev', '-z'], 2)
+      const limitedTo = limits?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
+      const names = wordsOf(options)
       const isCounted = args.includes('--numstat')
       const isRaw = args.includes('--raw')
       if (forms.filter((form) => args.includes(form)).length !== 1 || names.length < 1) {
@@ -1513,7 +1518,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const { own } = diskOf(at)
       const now = second ?? new Map([...own].filter(([path]) => at.index.has(path)))
       const paths = [...new Set([...(was ?? []), ...now].map(([path]) => path))]
-        .filter((path) => was?.get(path) !== now.get(path))
+        .filter((path) => was?.get(path) !== now.get(path) && limitedTo.some((name) => isBelow(path, name)))
         .sort()
       const gone = paths.filter((path) => !now.has(path)).map((path) => [path, was?.get(path) ?? ''] as const)
       const come = paths.filter((path) => was?.has(path) !== true).map((path) => [path, now.get(path) ?? ''] as const)
@@ -1540,6 +1545,23 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         return { path, line: [...counts, path].join('\t') }
       })
       return listed('diff', args, entries)
+    },
+    // Into a file what each of these commits changes, that of a merge against its first parent.
+    show: (at, args) => {
+      const output = args.find((arg) => arg.startsWith('--output='))
+      const named = ['--format=commit %H', '--diff-merges=first-parent']
+      allow('show', args, [output ?? '', ...named, '--no-ext-diff', '--no-textconv'], Infinity)
+      const file = output?.slice('--output='.length) ?? ''
+      if (!named.every((one) => args.includes(one)) || namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0) {
+        throw new Error('The made-up git shows commits by "--output" into a folder that is there, each named by its id.')
+      }
+      const shown = wordsOf(args).map((name) => commits.get(resolve(name, at) ?? ''))
+      if (shown.includes(undefined)) return fatal('ambiguous argument')
+      const said = shown.flatMap((commit) =>
+        commit === undefined ? [] : [`commit ${commit.id}`, ...patchOf(args, treeOf(commit.parents[0] ?? null), commit.tree)],
+      )
+      files.set(file, printed(said))
+      return ok()
     },
     // The submodules of the checkout, each in a line: a sign, a space or a "+" where it moved, the commit, the way to it.
     submodule: (at, [action, ...args], _stdin, folder) => {
