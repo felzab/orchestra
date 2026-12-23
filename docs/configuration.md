@@ -7,8 +7,7 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `faultReports`: it is kept and shown. Claude goes by `reviewFixRounds`, and the others act in the
-program.
+Nothing acts yet on `faultReports`: it is kept and shown. The others act in the program.
 
 ## The settings
 

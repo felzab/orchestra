@@ -2,7 +2,7 @@
 // a reading. Each step is written as orchestra writes it: the order, the agent's record, its report and the judgement.
 import type { EngineInterface } from 'claude-code'
 import { expect } from 'claude-code/testing'
-import type { Helper, LedgerEntry, LogLine, Plan, PlannedItem, Session, SessionStage, Work } from '../mod/core/records.ts'
+import type { Helper, LedgerEntry, Plan, PlannedItem, Session, SessionStage, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -101,7 +101,7 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
 
   return {
     ...engine,
-    ...{ $, scope, git, commit, write, append, work, raise: change, log, call, pass, began },
+    ...{ $, scope, git, commit, append, raise: change, log, call, began },
     /** A writer builds or mends an item on a branch of its own, and its report is accepted. It gives the last commit. */
     build: async (
       name: string,
@@ -116,8 +116,7 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
       return last
     },
     /** One more commit of a writer's. */
-    further: (name: string, text: string, item = 'S1'): string =>
-      commit(treeOf(agents.get(name) ?? ''), `src/${item}.ts`, `${text}\n`),
+    further: (name: string, text: string): string => commit(treeOf(agents.get(name) ?? ''), 'src/S1.ts', `${text}\n`),
     treeOf: (name: string): string => treeOf(agents.get(name) ?? ''),
     /** `review` orders these readers, each of whom has an accepted report on the commit, but those of `silent`. */
     read: async (
@@ -169,18 +168,13 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
       append('ledger/0001.jsonl', { id, at: now(), event: 'change', ...fields })
     },
     /** A change of the coordinator's own, made on the session's branch and recorded by `land`. */
-    change: async (path: string, item: string | null = 'S1', text = `${path}\n`): Promise<string> => {
+    change: async (path: string, item = 'S1', text = `${path}\n`): Promise<string> => {
       await pass()
       const own = commit('/shop', path, text)
-      expect(await call('land', { commit: own, ...(item === null ? {} : { item }) })).toMatchObject({ exitCode: 0 })
+      expect(await call('land', { commit: own, item })).toMatchObject({ exitCode: 0 })
       return own
     },
     entries: async (): Promise<readonly LedgerEntry[]> => (await readOpen($, scope)).items,
-    lines: (): readonly LogLine[] =>
-      (files.get(`${shop}/log/0001.jsonl`) ?? '')
-        .split('\n')
-        .filter((line) => line !== '')
-        .map((line) => JSON.parse(line) as LogLine),
   }
 }
 export type Reviewed = Awaited<ReturnType<typeof reviewed>>

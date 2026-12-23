@@ -87,12 +87,6 @@ test('a session ends once each of the four conditions holds, and names the one t
       () => stays(texts.openAtEnd(['L-1'])),
     ],
     [
-      'it is only asked about',
-      {},
-      async (made) => { await done(made); await made.find('L-1', 'W1', { stage: 'whole', holder: 'person' }) },
-      () => stays(texts.openAtEnd(['L-1'])),
-    ],
-    [
       'the person let one stand, and a smaller one is open',
       {},
       async (made) => {

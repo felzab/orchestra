@@ -29,10 +29,11 @@ export const coveredTexts = {
           `\`review\` with the stage \`slice\` and ${isReview ? 'the range in "span" that ends with that change' : `the item ${gap.item}`}.`
         )
       case 'waits':
-        return gap.names.length === 0
-          ? `${what} was not read yet, and no reader is named for it. Call \`review\` with the stage \`${gap.stage}\`.`
-          : `${what} was ${gap.stage === 'exercise' ? 'not tried out' : 'not read'} yet: no accepted report of ${listed(gap.names)} ` +
-              'is there. Send out each that has not begun, and judge each that has reported.'
+        return (
+          `${what} was ${gap.stage === 'exercise' ? 'not tried out' : 'not read'} yet: no accepted report of ${listed(gap.names)} ` +
+          'is there. Send out each that has not begun, and judge each that has reported. Have one that ended without filing its ' +
+          'report go on by a message that asks for it, or order who takes its work up by `brief` with "after".'
+        )
       case 'unread': {
         const verb = gap.stage === 'exercise' ? 'tried out by anybody' : 'read by all that its level asks for'
         const range = gap.stage === 'slice' ? 'and the range in "span", with "paths" only where it is one part of several' : 'and the same range in "span"'
@@ -42,7 +43,8 @@ export const coveredTexts = {
     }
   },
   noItem: (agent: string): string =>
-    `The work of ${agent} belongs to no item of the plan, so nobody can be asked to read it.`,
+    `The work of ${agent} belongs to no item of the plan, so nobody can be asked to read it. Order it anew on an item with ` +
+    '`brief`, or land it by `override` where the person agrees to that.',
   /** `told` names each file. */
   unreadable: (told: string): string => `Whether this work was read cannot be told. ${told}`,
   unknown: 'Orchestra could not find out whether this work was read and what is open on it, so it was not merged with Git.',
@@ -53,7 +55,12 @@ export const coveredTexts = {
     'it may stay, and record a yes with `settle`.',
 
   // Why a session stays open
-  stays: (session: string, whys: readonly string[]): string => [`The session ${session} stays open.`, ...whys].join(' '),
+  stays: (session: string, whys: readonly string[]): string =>
+    [
+      `The session ${session} was not ended yet, since something is still to be read, mended or checked. Claude does the ` +
+        'following, and then ends it:',
+      ...whys,
+    ].join(' '),
   outside: (paths: readonly string[]): string =>
     `Nobody read what was changed outside every item: ${listed(paths)}. Record a change of your own with \`land\`, or call ` +
     '`review` with the stage `whole`.',
