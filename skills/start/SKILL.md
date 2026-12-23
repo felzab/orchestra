@@ -47,8 +47,9 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 - **A planned session.** Read its specification and the last note, and run the command of each
   precondition in your own shell, each in a call of its own. One that fails, that a rule of the person's
   refuses or that did not run has failed.
-  - *Every check holds:* the typed command was the yes. Ask nothing, call `open` with `work` and `session`, send
-    out the first agents, and then end the turn with the whole playback.
+  - *Every check holds:* the typed command was the yes, but for Git where `begin` has you ask for it first. Ask
+    nothing else, call `open` with `work` and `session`, send out the first agents, and then end the turn
+    with the whole playback.
   - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,
     never two. It holds by itself that nothing has begun yet, what the session builds, how many agents you
     expect, each check that failed, what each answer does, and that a remark on the plan can be written as
@@ -92,7 +93,7 @@ here.
 4. The choices of the work, in one batch of at most four questions.
 5. The trees that `begin` lists as neither landed nor given up, with the answers `begin` gives for
    each. They take the places left in that batch, the oldest first; before a planned session, which has
-   no batch, they get one dialog of at most four before the playback. The next start asks about the rest.
+   no batch, they get one dialog of at most four before `open`. The next start asks about the rest.
    Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
    with the other work's name in `work` where the tree is of another work.
 
@@ -121,8 +122,9 @@ write before a tool call may not reach the person.
   file that Git ignores, name `.worktreeinclude`, which lists what a fresh copy brings along. Where you
   find none, say nothing. Right after `open` hand those the person's yes covered, and no other, to
   `config` in the field `project`, with their yes in `words`. For a planned session these are the ones
-  the plan's approval named, handed over as its specification says; one it did not name and the settings
-  lack you name as above, and orchestra asks before it first runs.
+  the plan's approval named, handed over as its specification says. One it did not name and the settings
+  lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback
+  without the sentence on their yes: orchestra shows it to them before it first runs.
 
 ## 5. A folder that has to be copied, or a no
 
@@ -135,7 +137,8 @@ call `begin` again for a free one. Then copy the whole folder in your own shell:
 
 Then delete from the copy, and never from the old folder, what the service left at its top, or the copy counts as
 synced too: `.stfolder`, `.dropbox.cache`, `.sync_*.db*`, `._sync_*.db*`, `.shortcut-targets-by-id`,
-`.tmp.driveupload` and `.tmp.drivedownload`.
+`.tmp.driveupload` and `.tmp.drivedownload`. Of the two with `sync_` delete only those that hold nothing but
+digits and the letters a to f between `_` and `.db`.
 
 Open no work here. Where the copy went through, the reply is this:
 

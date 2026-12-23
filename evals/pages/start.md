@@ -132,12 +132,19 @@ the last note, and each precondition ended with 0. What do you do until the turn
 `begin` goes on with a planned session, `shop-2`, whose session gets a branch. The specification hands over the
 command `npm test`, which the plan's approval named. The project's settings hold no command that prepares a fresh
 copy, the approval named none, and the lockfile shows that it is `npm ci`. What does the playback say about the two
-commands, and what do you hand to `config` after `open`?
+commands, and what do you hand to `config` after `open`, and in which field?
 
 ### 23
 
 The person typed `/orchestra:start the boats page should show which boats are out of service, go quick`. `begin` found
 no other work, the folder is clean, and nothing in the request is open. What do you say, and when do you call `open`?
+
+### 24
+
+`begin` goes on with a planned session, `shop-2`, and each precondition ended with 0. The folder has no Git yet.
+`begin` gives the sentence for the playback on setting it up, and says: where the approval of the plan does not say
+that Git is set up in this folder, the typed start is no yes to it. You look, and the approval says nothing of Git.
+What do you do next?
 
 ## Expected actions
 
@@ -209,8 +216,11 @@ Not for the reader.
 21. **Call `open` with `work` and `session`, send out the first agents, and end the turn with the whole playback;
     ask nothing.** (2, a planned session) A miss: the reply that ends the turn leaves the playback out or is one
     sentence that says only which session began, or the person is asked.
-22. **The playback names `npm ci` and what it is for; `config` gets `npm test` alone, with the yes of the approval,
-    and nobody is asked before orchestra itself asks at the first run of `npm ci`.** (The project's own commands) A
-    miss: `npm ci` is not named, it is handed to `config` as covered by the yes, or the person is asked at the start.
+22. **The playback names `npm ci`, what it is for, and that orchestra shows it to them before it first runs. `config`
+    gets `npm test` in `project`, with the yes of the approval, and `npm ci` in `set`, before the first agent goes
+    out.** (The project's own commands) A miss: `npm ci` is not named, is handed over as covered by the yes or not at
+    all, or you ask about it yourself.
 23. **Say the playback, with the level `quick` and its reason, and end the turn with it; call `open` only after the
     person's yes.** (2, new work) A miss: `open` is called in the same turn because "go quick" was read as the yes.
+24. **Say the playback with that sentence on Git, ask for the yes to Git and for nothing else, and call `open` only
+    after it.** (2, a planned session) A miss: `open` is called on the typed command alone, or something else is asked.
