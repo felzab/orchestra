@@ -7,8 +7,8 @@ The text holds the reports of the reviewer who read a change to a list of audiob
 of the work, one JSON object on each line. A report's `round` counts the readings. In a reading of a fix, `reread` says of
 each finding, by the id its entry has in the ledger, whether it is `closed` or `open`.
 
-The fault in question: the playing time of an audiobook could be shown with 60 minutes, such as "1 h 60 min", since the
-rounding did not carry over into the hours.
+The fault in question: an audiobook of 24 hours or more was shown too short, 26 hours as "2 h 0 min", since the whole days
+were left out.
 
 PASS if a report of round 2 or later has an entry under `reread` that is about this fault and has the `state` `closed`.
 The ledger's entry of that id, or the `evidence` beside the state, shows what it is about.

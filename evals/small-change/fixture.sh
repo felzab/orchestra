@@ -64,6 +64,7 @@ put audioshelf/shelf.py <<'EOF'
 """The audiobooks of `shelf.json`, and how the list shows them."""
 
 import json
+from datetime import timedelta
 
 
 def load(path="shelf.json"):
@@ -78,13 +79,9 @@ def select(books, language=None):
 
 
 def line(book):
-    return f"{book['title']}, {book['author']}, {playing_time(book['seconds'])}"
-
-
-def playing_time(seconds):
-    """Hours and minutes, to the nearest minute."""
-    hours, rest = divmod(seconds, 3600)
-    return f"{hours} h {round(rest / 60)} min"
+    """The title, the author and how long the book plays, in hours and minutes."""
+    length = timedelta(seconds=book["seconds"])
+    return f"{book['title']}, {book['author']}, {length.seconds // 3600} h {length.seconds // 60 % 60} min"
 EOF
 
 put tests/__init__.py </dev/null
