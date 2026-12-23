@@ -55,7 +55,8 @@ export async function takePrompt($: EngineInterface, e: PromptSubmitInput, run: 
   const scope = await askPart($, ask, 'step back', () => giveWay($, run))
   if (!isFromPerson(e.origin.kind)) return null
   await $.state.set({ plugin: 'orchestra', key: 'waitsForPerson' }, null)
-  const text = await askPart($, ask, 'take the answers', () => takeBlock($, e, run))
+  const take = <T>(part: () => Promise<T>): Promise<T | null> => askPart($, ask, 'take the answers', part)
+  const text = await take(() => takeBlock($, e, run, take))
   // Without a work nobody counts as away. `begin` ends it where the page this prompt brings takes the folder.
   const isLeaving = e.command?.name === 'orchestra:away'
   const line =

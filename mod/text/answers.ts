@@ -54,6 +54,10 @@ export const answersTexts = {
   /** `why` is one of the four on a file below. */
   tryAgain: (why: string): string =>
     `Nothing was recorded. ${why} Tell the person so, and once that is put right, call the operation "answers" with these same answers.`,
+  /** Something nobody foresaw, which can have come before the answers were written or behind it. */
+  broke:
+    'Something in orchestra broke while it recorded these answers, so some of them may not be recorded. Tell the person ' +
+    'so, and call the operation "answers" with these same answers, which records what is missing and nothing twice.',
   /** The rulings stand, and a write behind them did not go through. */
   unfinished: (why: string): string =>
     `The answers are recorded, but the questions they answer may still stand open. ${why} Once that is put right, ` +

@@ -75,8 +75,9 @@ async function submit(
   change: Partial<PromptSubmitInput> = {},
   state: Readonly<Record<string, unknown>> = { heldWork: 'shop' },
   given: Given = worked(me),
+  asked = page,
 ) {
-  const engine = makeCaller({ files: { ...given.files, [`${data}/shop/asked/k3f2.json`]: page } })
+  const engine = makeCaller({ files: { ...given.files, [`${data}/shop/asked/k3f2.json`]: asked } })
   for (const [name, value] of Object.entries(state)) engine.state.set(name, value)
   const shown: unknown[] = []
   let touches = 0
@@ -173,4 +174,16 @@ test('what was not recorded stands behind the text without its secrets, with the
   const damaged = await submit(block, {}, { heldWork: 'shop' }, { files: { ...worked(me).files, [path]: '' } })
   expect(damaged.text).toContain(`"answers" with these same answers.\n\n${answersTexts.ending}\n\n${answersTexts.asSent(block)}`)
   expect([damaged.text?.includes(path), damaged.stored]).toEqual([true, []])
+})
+
+test("where recording breaks on something unforeseen, the answers go on without Claude Code's orders, and it is one fault", async () => {
+  const open = { id: 'L-1', at, event: 'open', kind: 'question', text: 'Which?', holder: 'person' }
+  const files = { ...worked(me).files, [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify(open)}\n` }
+  // An item without its question, as by a change made by hand: no form of the file says what an item holds.
+  const broken = page.replace('"question":"Question 1?",', '')
+  const { text, stored, faults } = await submit(commented(block), {}, { heldWork: 'shop' }, { files }, broken)
+  expect(text).toBe(
+    [answersTexts.opening('k3f2', 2), answersTexts.broke, answersTexts.ending, answersTexts.asSent(block)].join('\n\n'),
+  )
+  expect([stored, faults.length]).toEqual([[], 1])
 })
