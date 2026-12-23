@@ -348,11 +348,12 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt` and `item`, which `null` takes off.
+ * for `askedAt`, `item` and `ruling`, which `null` takes off.
  */
-export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'item'>> {
+export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'item' | 'ruling'>> {
   readonly askedAt?: string | null
   readonly item?: string | null
+  readonly ruling?: number | null
   readonly id: string
   readonly at: string
   readonly event: 'change'
@@ -833,6 +834,12 @@ const requirementId: Schema = { type: 'string', pattern: '^REQ-[1-9]\\d*$', desc
 const itemId: Schema = { type: 'string', pattern: '^S[1-9]\\d*$', description: 'an id such as S7' }
 const amendmentId: Schema = { type: 'string', pattern: '^AM-[1-9]\\d*$', description: 'an id such as AM-7' }
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
+/** An entry's id, or its name in the list of what ended works left. */
+const entryName: Schema = {
+  type: 'string',
+  pattern: '^(?:[a-z0-9-]+-)?L-[1-9]\\d*$',
+  description: 'an id such as L-7, or shop-L-7 for one that the ended work shop left',
+}
 const findingClass: Schema = { enum: ['important', 'minor', 'optional'] }
 const stageName: Schema = { enum: stages }
 
@@ -1259,7 +1266,7 @@ export const reportFields = {
   ),
   verdicts: listOf(
     object<NonNullable<ReportFields['verdicts']>[number]>({
-      entry: ledgerId,
+      entry: entryName,
       verdict: { enum: ['confirmed', 'corrected', 'refuted', 'not-judged'] },
       proof: text,
     }),
@@ -1398,13 +1405,14 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-/** Leaves a `null` of `askedAt` and of `item` standing, by which a change takes the field off. */
+/** Leaves a `null` of `askedAt`, of `item` and of `ruling` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
   if (read.kind !== 'fits' || !isObject(value)) return read
   const askedAt = value.askedAt === null ? { askedAt: null } : {}
   const item = value.item === null ? { item: null } : {}
-  return { kind: 'fits', value: { ...read.value, ...askedAt, ...item } }
+  const ruling = value.ruling === null ? { ruling: null } : {}
+  return { kind: 'fits', value: { ...read.value, ...askedAt, ...item, ...ruling } }
 }
 const asLedgerClose = formOf(ledgerClose)
 
@@ -1447,8 +1455,11 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
     if (event === 'open' && !given.has(line.id)) open.set(line.id, fields as LedgerEntry)
     else if (event === 'close') open.delete(line.id)
     else if (event === 'change' && entry) {
-      const { askedAt = null, item = null, ...others } = { ...entry, ...fields, at: entry.at }
-      open.set(line.id, { ...others, ...(askedAt === null ? {} : { askedAt }), ...(item === null ? {} : { item }) })
+      const { askedAt = null, item = null, ruling = null, ...others } = { ...entry, ...fields, at: entry.at }
+      open.set(line.id, {
+        ...{ ...others, ...(askedAt === null ? {} : { askedAt }) },
+        ...{ ...(item === null ? {} : { item }), ...(ruling === null ? {} : { ruling }) },
+      })
     }
     if (event === 'open') given.add(line.id)
   }

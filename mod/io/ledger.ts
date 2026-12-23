@@ -18,10 +18,11 @@ import { appendLines, readJson, readLines } from './store.ts'
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
 
-/** The fields of an entry that differ from now on. `null` takes `askedAt` or `item` off. */
-type Changed = Partial<Omit<NewEntry, 'askedAt' | 'item'>> & {
+/** The fields of an entry that differ from now on. `null` takes `askedAt`, `item` or `ruling` off. */
+type Changed = Partial<Omit<NewEntry, 'askedAt' | 'item' | 'ruling'>> & {
   readonly askedAt?: string | null
   readonly item?: string | null
+  readonly ruling?: number | null
 }
 
 /** What one call writes into the ledger. */
@@ -132,7 +133,7 @@ export async function openEntry(
 }
 
 /**
- * Gives the fields of an entry that differ from now on, as `enter` does. None but `askedAt` and `item` can be
+ * Gives the fields of an entry that differ from now on, as `enter` does. None but `askedAt`, `item` and `ruling` can be
  * emptied: an entry that waits no more is closed.
  */
 export async function changeEntry(
@@ -200,6 +201,9 @@ export function givenItems(
   return given
 }
 
+/** The commits a close names as its evidence, each by its whole name or its first digits, of which git shows seven. */
+export const commitsIn = (evidence: string): readonly string[] => evidence.match(/\b[0-9a-f]{7,64}\b/g) ?? []
+
 /**
  * Opens again, under a new id and with a text that names the old one, each finding a close with this commit ended, and
  * none that stands open again already. `work` is as `findLedger` takes it.
@@ -214,7 +218,8 @@ export async function reopenFixed(
     const { items } = await readLines($, folder, asLedgerLine)
     const standing = openEntries(items)
     const open = items.flatMap((line, index) => {
-      if (line.event !== 'close' || line.how !== fixed || line.evidence !== commit) return []
+      if (line.event !== 'close' || line.how !== fixed) return []
+      if (!commitsIn(line.evidence).some((named) => commit.startsWith(named))) return []
       const ended = openEntries(items.slice(0, index)).find(({ id }) => id === line.id)
       if (ended?.kind !== 'finding') return []
       const text = `${workTexts.openAgain(ended.id)}${ended.text}`

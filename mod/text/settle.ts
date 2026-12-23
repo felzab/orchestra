@@ -28,7 +28,7 @@ export const settleFields = {
   close: 'Entries that are done with. Where one is refused none is closed.',
   how: 'One of: fixed, not a defect, moot, ruled.',
   evidence:
-    'What shows it. For fixed the commit that fixed it; for moot the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent, or for a finding of class optional the reason in words.',
+    'What shows it. For fixed the commit that fixed it; for moot a text that names the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent, or for a finding of class optional the reason in words.',
   entry: 'the id of an entry such as L-7',
   left: 'the id of an entry such as L-7, or shop-L-7 for one that the ended work shop left',
   carry: 'Requirements this session ends without, each with who holds it from now on.',
@@ -72,7 +72,9 @@ export const settleTexts = {
   noEvidence: (id: string, finding: { readonly how: string; readonly class?: string | undefined } | null): string =>
     `${id} was given no evidence${finding === null ? '' : `: name ${lacking(finding)}`}.`,
   notRefuted: (id: string, weight: string | undefined): string =>
-    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted in its report. Order one agent for all findings that stand so.`,
+    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted in its report. Order one agent for all findings that stand so, and name each to it as it is named here.`,
+  namesNoCommit: (id: string): string =>
+    `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where no commit did, name what became of it by one of the other words.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
   noItem: (named: string, item: string): string => `${named} names ${item}, and the plan holds no such item.`,
   givenUp: (id: string, item: string): string => `${id} cannot be fixed by ${item}, which was given up.`,
