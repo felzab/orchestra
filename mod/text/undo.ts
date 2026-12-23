@@ -104,8 +104,8 @@ export const undoTexts = {
     if (title !== null && hasRest && takesAll) {
       return (
         `Take the changes Claude made itself to "${title}" out of your project? All of these changes go, and not only the ` +
-        `last one. ${one} What else was built of "${title}" stays. They were landed as ${gitCommits(named.commits)} in ` +
-        `"${work}". ${makes}${left}`
+        `last one. ${one} Everything else built for "${title}" stays. The changes that go were landed as ` +
+        `${gitCommits(named.commits)} in "${work}". ${makes}${left}`
       )
     }
     if (title !== null && hasRest) {

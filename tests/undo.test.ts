@@ -587,7 +587,7 @@ test('the question says where more goes than one change, also once that was brou
   expect(mends).toStartWith(
     'Take the changes Claude made itself to "The till" out of your project? All of these changes go, and not only the last one.',
   )
-  expect(mends).toContain('What else was built of "The till" stays. They were landed as')
+  expect(mends).toContain('Everything else built for "The till" stays. The changes that go were landed as')
   expect(mends).not.toMatch(/all of it|The rest of/)
 
   // Of what agents landed on one item each part goes by itself.
