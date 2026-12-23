@@ -124,11 +124,8 @@ test('of a list each command runs whose paths cover what landed or was taken bac
     ['both passed since', [inTill, inBooks, bothPassed], []],
     ['a landing was taken back', [inTill, inBooks, bothPassed, undone('c2', 'c3')], [books]],
     ['an undo was taken back', [inBooks, undone('c2', 'c3'), bothPassed, undone('c3', 'c4')], [books]],
-    [
-      'an undo came while the gate ran',
-      [inTill, inBooks, undone('c1', 'c3'), gated({ [till]: 0, [books]: 0 }, 'shop-1', 'c2')],
-      [till],
-    ],
+    // `land` has the coordinator record an older commit behind the newer one, on which the gate then ran.
+    ['two commits recorded the other way round', [inBooks, inTill, gated({ [till]: 0, [books]: 0 }, 'shop-1', 'c2')], []],
     [
       'an undo of two commits was taken back',
       [inTill, inBooks, undone('c2', 'c3'), undone('c1', 'c3'), bothPassed, undone('c3', 'c4')],
