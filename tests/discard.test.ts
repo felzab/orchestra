@@ -444,6 +444,20 @@ test('a tree the person keeps stays as it is, and the time stands in the record 
   expect(await atWork.call(name, { keep: true })).toEqual({ text: discardTexts.runs(name), exitCode: 1 })
   expect(atWork.files.get(record)).not.toContain('keptAt')
 
+  // Once the copy is gone a branch alone is kept, and with none nothing is left that could stay.
+  for (const [left, answer] of [
+    [branch, { text: discardTexts.stays(name), exitCode: 0 }],
+    [apart, { text: discardTexts.stays(name), exitCode: 0 }],
+    [null, { text: discardTexts.nothingKept(name), exitCode: 1 }],
+  ] as const) {
+    const made = shop()
+    if (left === apart) made.does(tree, 'switch', '-c', apart)
+    made.does('/shop', 'worktree', 'remove', tree)
+    if (left !== branch) made.does('/shop', 'branch', '-D', branch)
+    expect([left, await made.call(name, { keep: true })]).toEqual([left, answer])
+    expect([left, made.files.get(record)?.includes('keptAt')]).toEqual([left, left !== null])
+  }
+
   const misfits: readonly JsonObject[] = [{}, { keep: false }, { keep: true, reason }]
   for (const input of misfits) {
     const made = shop()

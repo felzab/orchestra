@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { readFacts } from '../mod/core/order.ts'
 import type { PlannedSession, Work } from '../mod/core/records.ts'
-import type { EndFacts, EndPart, EndStep } from '../mod/core/types.ts'
+import type { EndFacts, EndPart } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { readingParts } from '../mod/ops/end-reading.ts'
 import { end } from '../mod/ops/end.ts'
@@ -11,6 +11,7 @@ import { endTexts } from '../mod/text/end.ts'
 import { callOf, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
+const window = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
 
 /** A project in whose session `shop-1` this conversation works, and in whose plan `shop-2` comes next. */
 function folderOf(more: Readonly<Record<string, string>> = {}) {
@@ -53,7 +54,7 @@ function readable(more: Readonly<Record<string, string>> = {}) {
   return {
     ...engine,
     end: () =>
-      answerCall($, { operations: [end($, readingParts($), [])], holds: [] }, callOf('end', 'coordinator'), { ...run }),
+      answerCall($, { operations: [end($, readingParts($))], holds: [] }, callOf('end', 'coordinator'), { ...run }),
     /** The orders of this ending, each with its text. */
     orders: () => [...files].filter(([path]) => path.startsWith(`${shop}/briefs/shop-1-`)).map(([, text]) => text),
     append: (path: string, line: string) => files.set(path, (files.get(path) ?? '') + line),
@@ -153,29 +154,41 @@ test('where no session comes next, and at the level quick, nobody reads, and wha
   }
 })
 
-/** Calls `end` with two bars, two sections and two steps planted, one of each broken but the bars, and gives what each saw. */
-async function endWith(sentence: string | null, more: Readonly<Record<string, string>> = {}) {
-  const { $, files, next } = folderOf(more)
+/**
+ * Calls `end` with two bars and two sections planted, one of these broken, and gives what each saw. The window is orchestra's
+ * own, and `usage` is what Claude Code says of the week.
+ */
+async function endWith(
+  sentence: string | null,
+  more: Readonly<Record<string, string>> = {},
+  usage: () => Promise<object> = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: 12 }] }),
+) {
+  const { files, next, ...engine } = folderOf(more)
   const seen: { name: string; end: unknown; facts: EndFacts }[] = []
   const see = (name: string, facts: EndFacts, text: string | null): Promise<string | null> => {
     const { sessions } = JSON.parse(files.get(`${shop}/work.json`) ?? '') as Work
     seen.push({ name, end: sessions[0]?.end, facts })
     return Promise.resolve(text)
   }
-  const steps: EndStep[] = [
-    { name: 'broken', run: () => Promise.reject(new Error('planted')) },
-    { name: 'step', run: (facts) => see('step', facts, 'The step ran.') },
-  ]
+  const set: unknown[] = []
+  const $ = {
+    ...engine.$,
+    env: {
+      get: (name: string) => (name === window ? Promise.resolve('500000') : engine.$.env.get(name)),
+      set: (...given: unknown[]) => Promise.resolve(set.push(given)),
+    },
+    session: { ...engine.$.session, usage },
+  } as unknown as EngineInterface
   const parts: EndPart[] = [
     { kind: 'section', name: 'shut', text: () => Promise.reject(new Error('planted')) },
     { kind: 'section', name: 'section', text: (facts) => see('section', facts, 'The section.') },
     { kind: 'bar', name: 'bar', ask: (facts) => see('bar', facts, sentence) },
     { kind: 'bar', name: 'later bar', ask: (facts) => see('later bar', facts, null) },
   ]
-  const answer = await answerCall($, { operations: [end($, parts, steps)], holds: [] }, callOf('end', 'coordinator'), {
+  const answer = await answerCall($, { operations: [end($, parts)], holds: [] }, callOf('end', 'coordinator'), {
     ...run,
   })
-  return { answer, seen, next, files }
+  return { answer, seen, next, files, set }
 }
 
 test('a bar keeps the session open before anything changes, and no bar behind it is asked', async () => {
@@ -193,18 +206,25 @@ test('where the plan or an agent cannot be read, no bar is asked, and the file i
   }
 })
 
-test('behind the recorded end the sections are printed and then the steps run, each past one that breaks', async () => {
+test("behind the recorded end the sections are printed, the week's share is noted and the window unset, each past one that breaks", async () => {
+  for (const [usage, count] of [
+    [undefined, 1],
+    [() => Promise.reject(new Error('planted')), 0],
+  ] as const) {
+    const { answer, files, set } = await endWith(null, {}, usage)
+    const shares = logged({ files }).filter((kind) => kind === 'usage')
+    expect([count, answer.exitCode, shares.length, set]).toEqual([count, 0, count, [[window, undefined]]])
+  }
   const { answer, seen, next } = await endWith(null)
   expect(answer.exitCode).toBe(0)
   expect(answer.text).toMatch(
-    /^The session shop-1 has ended\.[^]*fault[^]*The section\.[^]*fault[^]*The step ran\.$/,
+    /^The session shop-1 has ended\.[^]*fault[^]*The section\.$/,
   )
   expect(answer.text).toStartWith(endTexts.ended('shop-1'))
   expect(seen.map(({ name, end }) => [name, end === null])).toEqual([
     ['bar', true],
     ['later bar', true],
     ['section', false],
-    ['step', false],
   ])
   expect(seen[0]?.facts).toMatchObject({
     folder: shop,

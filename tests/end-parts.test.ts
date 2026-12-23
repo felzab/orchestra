@@ -2,13 +2,12 @@
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, Plan, Session, Work } from '../mod/core/records.ts'
-import type { Answer, Caller, EndPart, EndStep, JsonObject } from '../mod/core/types.ts'
+import type { Answer, Caller, EndPart, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { endParts, stepsBehindEnd } from '../mod/ops/end-parts.ts'
+import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
 import { note } from '../mod/ops/note.ts'
 import { endPartTexts } from '../mod/text/end-parts.ts'
-import { endWaitingStep } from '../mod/text/end-waiting.ts'
 import { endSteps, endTexts } from '../mod/text/end.ts'
 import { handbackTexts } from '../mod/text/handback.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -43,7 +42,7 @@ interface Given {
   readonly answers?: readonly string[]
 }
 
-/** A project in whose session `shop-1` this conversation works. `end` has every part and step of the program's own. */
+/** A project in whose session `shop-1` this conversation works. `end` has every part of the program's own. */
 function project({ session, work, plan, files = {}, answers = [] }: Given = {}) {
   const mine = worked(me, {
     ...cutAt('0a1b2c3', { isBranchOurs: false }),
@@ -99,22 +98,21 @@ function project({ session, work, plan, files = {}, answers = [] }: Given = {}) 
     },
     work: () => read('work.json') as Work,
     states: () => (read('plan.json') as Plan).sessions.map(({ state }) => state),
-    /** The steps the log holds, each with the person's words where it has some. */
+    /** What the log holds of the person's words at an end. */
     steps: () =>
       (engine.files.get(`${shop}/log/0001.jsonl`) ?? '')
         .split('\n')
         .filter((line) => line.includes('"kind":"ending"'))
-        .map((line) => JSON.parse(line) as { readonly step: string; readonly words?: string }),
+        .map((line) => JSON.parse(line) as { readonly step: string; readonly words: string }),
     end: (
       input: JsonObject = {},
       parts: readonly EndPart[] = endParts($),
-      { caller = 'coordinator', engine: own = $, steps = stepsBehindEnd($) }: {
+      { caller = 'coordinator', engine: own = $ }: {
         readonly caller?: Caller
         readonly engine?: EngineInterface
-        readonly steps?: readonly EndStep[]
       } = {},
     ): Promise<Answer> =>
-      answerCall(own, { operations: [end(own, parts, steps)], holds: [] }, callOf('end', caller, input), { ...run }),
+      answerCall(own, { operations: [end(own, parts)], holds: [] }, callOf('end', caller, input), { ...run }),
   }
 }
 
@@ -153,36 +151,36 @@ test('a part of each sort is asked at its place, and with none of them the end g
   expect(settled).toEqual(['Blue', 'Red'])
 })
 
-test('the steps go in one order, and a call cut off behind any of them is taken up by the next', async () => {
+test('the steps go in one order, and a call cut off behind any of its writes is taken up by the next', async () => {
   const entry = { id: 'L-1', at, event: 'open', kind: 'step', text: 'Call the bank', holder: 'person' }
-  const bars = ['first', 'second'].map((name): EndPart => ({ kind: 'bar', name, ask: () => Promise.resolve(null) }))
-  const steps: readonly EndStep[] = [{ name: 'last', run: () => Promise.resolve(null) }]
   const open = () => {
     const one = project({
       plan: { sessions: [planned('shop-1', 'running')] },
       files: { [`${shop}/ledger/0001.jsonl`]: jsonLines([entry]) },
     })
     one.addAgent('a7', 'S1-BUILD', { state: 'reported' })
-    return { ...one, parts: [...bars, ...endParts(one.$).filter(({ kind }) => kind === 'section')] }
+    return { ...one, parts: endParts(one.$).filter(({ kind }) => kind === 'section') }
   }
-  const order = [
-    'first',
-    'second',
-    endSteps.clear,
-    endWaitingStep,
-    endSteps.record,
-    endSteps.sweep,
-    endSteps.handback,
-    'last',
-  ]
-  const named = (one: ReturnType<typeof open>): readonly string[] => one.steps().map(({ step }) => step)
   const left = (one: ReturnType<typeof open>): number => [...one.files.keys()].filter((path) => /\/waiting\//.test(path)).length
+  /** What is done: the copy is gone, the list holds what is open, the end stands in the work, and it stands in the plan. */
+  const done = (one: ReturnType<typeof open>): string =>
+    [
+      one.made.commitOf('worktree-agent-a7') === null,
+      left(one) === 1,
+      one.work().end !== null && one.work().sessions[0]?.end === one.work().end?.at,
+      one.states()[0] === 'ended',
+    ]
+      .map(Number)
+      .join('')
 
-  for (const cut of order.keys()) {
+  const stood = new Set<string>()
+  let isCut = true
+  for (let cut = 0; isCut; cut += 1) {
     const one = open()
-    // From the moment the log holds so many steps nothing is written and no program runs, as after a kill.
+    let calls = 0
+    // From this call on nothing is written and no program runs, as after a kill.
     const alive = <T>(work: () => Promise<T>): Promise<T> =>
-      one.steps().length > cut ? Promise.reject(new Error('killed')) : work()
+      (calls += 1) > cut ? Promise.reject(new Error('killed')) : work()
     const { fs, process } = one.$
     const cutOff = {
       ...one.$,
@@ -193,25 +191,22 @@ test('the steps go in one order, and a call cut off behind any of them is taken 
       },
       process: { run: (...given: Parameters<typeof process.run>) => alive(() => process.run(...given)) },
     } as unknown as EngineInterface
-    await one.end({}, one.parts, { engine: cutOff, steps })
-    expect([cut, named(one)]).toEqual([cut, order.slice(0, cut + 1)])
-    const isEnded = cut >= order.indexOf(endSteps.record)
-    const { end: stood } = one.work()
-    // The work, its session and the reason go into the file in one write, and what is still open stands in the list before it.
-    expect([cut, stood?.how, one.work().sessions[0]?.end]).toEqual(isEnded ? [cut, 'done', stood?.at] : [cut, undefined, null])
-    if (isEnded) expect([cut, left(one)]).toEqual([cut, 1])
+    await one.end({}, one.parts, { engine: cutOff })
+    isCut = calls > cut
+    stood.add(done(one))
+    const { end: before } = one.work()
 
-    const second = await one.end({}, one.parts, { steps })
-    expect([cut, second.exitCode, one.states(), left(one)]).toEqual([cut, 0, ['ended'], 1])
-    if (isEnded) expect([cut, one.work().end]).toEqual([cut, stood])
-    expect([cut, one.made.commitOf('worktree-agent-a7')]).toEqual([cut, null])
+    const second = await one.end({}, one.parts)
+    expect([cut, second.exitCode, done(one)]).toEqual([cut, 0, '1111'])
+    if (before !== null) expect([cut, one.work().end]).toEqual([cut, before])
 
     // The handback the person never saw is given again, and once more it is the same.
     const settled = one.work()
-    const third = await one.end({}, one.parts, { steps })
-    expect([cut, third, one.work()]).toEqual([cut, { ...second, exitCode: 0 }, settled])
+    const third = await one.end({}, one.parts)
+    expect([cut, third, one.work()]).toEqual([cut, second, settled])
     expect(third.text).toContain(handbackTexts.workDone('shop'))
   }
+  expect([...stood]).toEqual(['0000', '1000', '1100', '1110', '1111'])
 })
 
 test('with agents at work the person says what becomes of them, and without an answer none is stopped', async () => {
@@ -352,7 +347,7 @@ test('a work ends with its last session or on the word of the person, who then n
     expect([name, text.includes('It counts stock.')]).toEqual([name, isStopped])
     expect([name, text.includes(handbackTexts.workStopped('shop'))]).toEqual([name, isStopped])
     if (given.session === ended) expect([name, one.work().sessions[0]?.end]).toEqual([name, ended.end])
-    expect([name, one.steps()[0]]).toMatchObject([name, isStopped ? { step: endSteps.endsWork, words } : {}])
+    expect([name, one.steps()]).toMatchObject([name, isStopped ? [{ step: endSteps.endsWork, words }] : []])
     expect([name, one.asked, faultsIn(one)]).toEqual([name, [], []])
   }
 
@@ -384,7 +379,7 @@ test('a log that cannot be read keeps a session open only where its note is stil
 })
 
 test('a person who is away is told of the end once', async () => {
-  const away = { since: at, words: null }
+  const away = { since: at }
   const one = project({ work: { away } })
   const message = `${endTexts.ended('shop-1')} ${endTexts.readReply}`
   for (const time of ['first', 'second']) {
@@ -480,13 +475,18 @@ test('a work does not end while something it leaves open is not in the list of i
     ],
     [
       'the step breaks',
-      ({ $, steps }) => {
+      ({ $ }) => {
         const { now } = $.clock
-        let isShut = true
-        // Behind the clearing the list is what asks for the time first.
+        const { read } = $.fs
+        let state: 'before' | 'shut' | 'over' = 'before'
+        // Once it has read the ledger the list is what asks for the time first.
+        $.fs.read = ((path: string) => {
+          if (state === 'before' && path === ledger) state = 'shut'
+          return read(path)
+        }) as typeof read
         $.clock.now = () => {
-          if (!isShut || steps().at(-1)?.step !== endSteps.clear) return now()
-          isShut = false
+          if (state !== 'shut') return now()
+          state = 'over'
           return Promise.reject(new Error('planted'))
         }
         return () => undefined

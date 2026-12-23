@@ -151,7 +151,7 @@ each of the four sentences, when is the first one built, and which calls bring i
 
 ### 23
 
-One agent is at work. The person writes: "Please hand off to my other account." What do you do, and what
+One agent is at work. The person writes: "I want to go on with this under my second login." What do you do, and what
 do you leave alone?
 
 ### 24

@@ -62,11 +62,13 @@ export const handbackTexts = {
   part: (heading: string, lines: readonly string[]): string => `## ${heading}\n\n${lines.join('\n')}`,
   line: (text: string): string => `- ${sentence(text)}`,
 
-  /** The first five parts in one paragraph. `changes` and `rest` may hold lines of a list. */
-  short: (work: string, changes: readonly string[], rest: readonly string[]): string => {
-    const [done, others] = [changes, rest].map((lines) => lines.map((one) => one.replace(/^- /, ''))) as [string[], string[]]
+  /** The first five parts in one paragraph, each of `behind` in one of its own. All three may hold lines of a list. */
+  short: (work: string, changes: readonly string[], rest: readonly string[], behind: readonly string[]): string => {
+    const plain = (lines: readonly string[]): readonly string[] => lines.map((one) => one.replace(/^- /, ''))
+    const done = plain(changes)
     const what = done.length === 0 ? handbackTexts.nothingDone : `What was done: ${done.join('; ')}.`
-    return [`The work \`${work}\` has ended.`, what, ...others, toChange].join(' ')
+    const paragraph = [`The work \`${work}\` has ended.`, what, ...plain(rest), toChange].join(' ')
+    return [paragraph, ...plain(behind)].join('\n\n')
   },
 
   headings: {

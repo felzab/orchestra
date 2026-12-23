@@ -2,6 +2,7 @@
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
 import { findLiveSession } from '../io/holder.ts'
 import type { Run } from '../ops/do.ts'
+import { opening } from '../text/due.ts'
 import { tellNothingRuns } from './away.ts'
 import { dueLine } from './due.ts'
 import { workToLose } from './holder.ts'
@@ -35,7 +36,7 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
   if (lines.length > 0) {
     // Not awaited: the answer comes as the new turn starts, and this handler would stay open until then.
     // https://code.claude.com/docs/en/plugins/mods/api, "Start a turn from a background job"
-    void submit($, lines.join('\n'), before, await readTold($))
+    void submit($, `${opening} ${lines.join('\n')}`, before, await readTold($))
     return
   }
   await askPart($, ask, 'nothing runs', () => tellNothingRuns($, scope, live))

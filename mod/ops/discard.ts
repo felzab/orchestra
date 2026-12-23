@@ -10,7 +10,7 @@ import { endClaims } from '../io/claims.ts'
 import { look } from '../io/holder.ts'
 import { keepWork, type Kept } from '../io/keep-work.ts'
 import { lineInto, logLine } from '../io/log.ts'
-import { removeTree } from '../io/remove-tree.ts'
+import { removeTree, tipOf } from '../io/remove-tree.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
@@ -113,12 +113,13 @@ async function findLeft(
 
 /**
  * Notes in the agent's record that the person keeps its tree, so that no start asks about it again, and ends its claims,
- * since such work waits for no landing.
+ * since such work waits for no landing. Where nothing is left, it says so.
  */
 async function keep($: EngineInterface, call: Call, { work, folder }: Owner, agent: string): Promise<Outcome> {
   const left = await step(discardSteps.readAgent, () => findLeft($, folder, agent))
   if (left.kind === 'stops') return failed(left.text)
-  const { name } = left
+  const { name, tree } = left
+  if (!(await step(discardSteps.readAgent, () => isLeft($, call, tree)))) return failed(discardTexts.nothingKept(name))
   const keptAt = timeAt(await $.clock.now())
   const written = await step(discardSteps.noteKept, () =>
     changeJson($, call, recordFile(folder, name), asHelper, (old) => (old === null ? null : { keptAt })),
@@ -127,6 +128,13 @@ async function keep($: EngineInterface, call: Call, { work, folder }: Owner, age
   if (unwritten !== null) return unwritten
   await step(discardSteps.noteKept, () => endClaims($, call, { work, name, why: 'kept' }))
   return ran([discardTexts.stays(name)])
+}
+
+/** Whether the tree or a branch of it still stands, since the record names both for good. */
+async function isLeft($: EngineInterface, { place }: Scope, { path, branch }: AgentTree): Promise<boolean> {
+  if (await $.fs.exists(path)) return true
+  for (const one of [branch, `${branch}-detached`]) if ((await tipOf($, place.workspace, one)) !== null) return true
+  return false
 }
 
 /**

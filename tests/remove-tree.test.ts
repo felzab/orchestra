@@ -160,6 +160,15 @@ test('a tree without work of its own goes, and its branch where the session has 
     ['a file is only missing after its landing', 'landed', (one) => one.files.delete(`${inTree}/a.txt`), false],
     ['a session that records no branch', 'unused', forgetBranch, false],
     [
+      'a session whose branch was merged and went',
+      'unused',
+      (one) => {
+        one.inMain('switch', '-c', 'main')
+        one.inMain('branch', '-D', 'shop-1')
+      },
+      false,
+    ],
+    [
       'a project whose git folder lies elsewhere, as that of a submodule',
       'unused',
       (one) => {

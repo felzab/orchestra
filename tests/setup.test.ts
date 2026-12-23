@@ -277,7 +277,7 @@ test('a word for this session or work is no setting: the window marks the own va
       question: null,
       options: [],
       recommended: null,
-      answer: 'Run to the limit this time.',
+      answer: 'Go past the stop today.',
       reach,
       source: 'chat',
       withdraws: null,

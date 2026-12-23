@@ -110,7 +110,7 @@ function workOf(
   })
   const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   const call = (name: string) =>
-    answerCall($, { operations: [planShow($), end($, planParts($), [])], holds: [] }, callOf(name, 'coordinator'), run)
+    answerCall($, { operations: [planShow($), end($, planParts($))], holds: [] }, callOf(name, 'coordinator'), run)
   return {
     call,
     /** What a call of `end` came to: its exit code, the requirements it names, and whether it recorded the end. */

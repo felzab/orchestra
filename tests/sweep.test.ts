@@ -6,7 +6,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { sweep } from '../mod/io/sweep.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { sweepTexts } from '../mod/text/sweep.ts'
-import { callOf, data, held, logged, makeCaller, me, recorded, run, withGit } from './caller.ts'
+import { agentFiles, callOf, data, held, logged, makeCaller, me, recorded, run, withGit } from './caller.ts'
 import type { Given } from './engine.ts'
 import { makeGit } from './git.ts'
 
@@ -215,6 +215,24 @@ test('a branch of discarded work goes as old as the files do, where it still end
   for (const name of ['worktree-agent-unlanded', 'worktree-agent-till', 'till-1']) {
     expect([name, shop.made.commitOf(name)]).toEqual([name, tip])
   }
+})
+
+test('a branch of discarded work stays where the person said to keep it since, and goes where they had said so before', async () => {
+  const shop = makeShop([sessionOf('shop-1')], {
+    keptSince: ['shop-1', ago(9)],
+    keptBefore: ['shop-1', ago(9)],
+    unreadable: ['shop-1', ago(9)],
+  })
+  const write = (id: string, change: object): void => {
+    for (const [path, text] of Object.entries(agentFiles(id, id, { state: 'reported', ...change }))) {
+      shop.files.set(path, text)
+    }
+  }
+  write('keptSince', { keptAt: ago(8) })
+  write('keptBefore', { keptAt: ago(10) })
+  shop.files.set(`${data}/shop/agents/unreadable.json`, '{')
+  await sweepIn(shop.$)
+  expect(shop.left()).toEqual(['keptSince', 'unreadable'])
 })
 
 test('nothing goes while the settings cannot be read, and what the set-up left in a tree stays while git lists it', async () => {

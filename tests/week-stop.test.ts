@@ -405,8 +405,7 @@ test('one that was held is named once the week lets it start, by the figure and 
 
 // What is said of the stop
 
-const passOn = (message: string): string =>
-  `Orchestra wrote this for Claude, not the person, who need do nothing. Tell the person, in these words: "${message}"`
+const passOn = (message: string): string => `Tell the person, in these words: "${message}"`
 const stopped =
   "96 % of this week's Claude allowance is used, and orchestra stops at 95 %. So no new agent starts, and the rest of the work waits."
 
@@ -501,6 +500,13 @@ test('a session that goes on above the stop says so once, and where it takes mor
   const message = await folder.turn()
   expect(message).toContain('"What is left takes more of the week than I reckoned. 98 % of this')
   expect(await folder.turn()).toBeNull()
+  // Where something is due as well, one prompt says both, and once who wrote it.
+  const both = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
+  await noteTurnEnd(both.$, ended, run)
+  const [prompt = ''] = both.submitted
+  expect(prompt).toStartWith('Orchestra wrote this for Claude, not the person, who need do nothing. Tell the person')
+  expect(prompt).toContain('\nDue now: S1 can begin')
+  expect(prompt.match(/Orchestra wrote/g)).toHaveLength(1)
   // By the person's yes to usage credits it goes on without a reckoning, so nothing is promised.
   const paid = { week: 100, settings: { usageStopPercent: 100 }, session: { mayUseCredits: true } }
   expect(await folderOf({ ...paid, items: [item('S1')], log: measured(0.32) }).turn()).toBeNull()

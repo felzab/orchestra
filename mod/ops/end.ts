@@ -10,25 +10,28 @@ import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Call, EndFacts, EndPart, EndStep, Operation, Outcome } from '../core/types.ts'
+import type { Call, EndFacts, EndPart, Operation, Outcome } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { look, readHeld, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
+import { noteWeek } from '../io/week-log.ts'
+import { takeWindowBack } from '../io/window.ts'
 import { endUnwritten, nameFile, ran, readState, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { endWaitingStep } from '../text/end-waiting.ts'
 import { endSteps, endTexts } from '../text/end.ts'
+import { estimateSteps } from '../text/estimate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-import { clearTrees, findStopped, type Open, tried } from './end-trees.ts'
+import { clearTrees, type Open, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
 
-/** `parts` are asked and printed, and `steps` run, in their order. */
-export function end($: EngineInterface, parts: readonly EndPart[], steps: readonly EndStep[]): Operation {
+/** `parts` are asked and printed in their order. */
+export function end($: EngineInterface, parts: readonly EndPart[]): Operation {
   return {
     name: 'end',
     summary: 'Ends the session, and with the last one the work, and says what came of it and what is left',
@@ -46,7 +49,7 @@ export function end($: EngineInterface, parts: readonly EndPart[], steps: readon
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: (call) => runEnd($, call, parts, steps),
+    handler: (call) => runEnd($, call, parts),
     byHand: [
       'Go on only where no agent runs, or once the person said to stop those that do and you stopped each with TaskStop.',
       'Name each requirement in plan.json that has no evidence and was neither carried, dropped nor amended as not built. Go on only where there is none, or where the person said that the work ends here.',
@@ -65,12 +68,7 @@ export function end($: EngineInterface, parts: readonly EndPart[], steps: readon
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
-async function runEnd(
-  $: EngineInterface,
-  call: Call,
-  parts: readonly EndPart[],
-  steps: readonly EndStep[],
-): Promise<Outcome> {
+async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[]): Promise<Outcome> {
   const standing = await look($, call)
   const name = standing.kind === 'holds' ? standing.held.work : await takeFinished($, call)
   if (name === null) return failed(endTexts.noSession)
@@ -111,12 +109,12 @@ async function runEnd(
   /** What stands in front of the handback. */
   const said: (string | null)[] = [words?.isMasked === true ? secretStrings.notKept : null, words?.fault ?? null]
   const unlogged: string[] = []
-  const note = async (name: string, words?: string): Promise<void> => {
-    // A file that another program holds is waited for, so it is not tried at each step.
+  /** Writes down what the person said. */
+  const note = async (name: string, words: string): Promise<void> => {
+    // A file that another program holds is waited for, so it is not tried for each answer.
     if (unlogged.length > 0) return
-    const fields = { step: name, ...(words === undefined ? {} : { words }) }
     const told = await tried($, call, endSteps.note, async () => [
-      endUnwritten(await logLine($, call, 'ending', fields, open.work))?.text ?? null,
+      endUnwritten(await logLine($, call, 'ending', { step: name, words }, open.work))?.text ?? null,
     ])
     unlogged.push(...told.filter((one) => one !== null))
   }
@@ -134,14 +132,11 @@ async function runEnd(
   if (bars.length === 0 && words !== null) await note(endSteps.endsWork, words.text)
   // None is asked once anything keeps the session open, since a later one may write, as the note is written for a reader
   // who goes out once. One that breaks ends the call and so keeps the session open too, on purpose.
-  const answers: string[] = []
   for (const part of isAgain ? [] : parts) {
     if (bars.length > 0) break
     if (part.kind === 'section' || (part.kind === 'bar' && words !== null)) continue
     const { why, answer } = await step(part.name, () => ask($, part, facts))
-    // An answer that stopped agents counts for a later call too, also where it did not stop them all.
-    if (answer !== undefined) answers.push(answer)
-    if (why === null || answer !== undefined) await note(part.name, answer)
+    if (answer !== undefined) await note(part.name, answer)
     if (why !== null) bars.push(why)
   }
   if (bars.length > 0) return failed(ran([...bars, ...said, ...unlogged]).text)
@@ -153,18 +148,12 @@ async function runEnd(
   ])
   // A tree that such a file names may stand unseen.
   said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
-  const helpers = records.items.map(({ value }) => value)
-  const cleared = await clearTrees($, call, open, {
-    records: helpers,
-    lines: told,
-    stopped: findStopped(helpers, told, session.name, answers),
-  })
+  const cleared = await clearTrees($, call, open, { records: records.items.map(({ value }) => value), lines: told })
   const { stays } = cleared
   /** The answer where the end is not recorded after all. */
   const stop = (why: string): Outcome =>
     failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)
   said.push(...cleared.said)
-  await note(endSteps.clear)
 
   // Before the end of the work is recorded, since nobody would call again for what is missing in the list.
   if (next === null) {
@@ -175,9 +164,10 @@ async function runEnd(
       return [text]
     }
     said.push(...(await tried($, call, endWaitingStep, leave)))
-    if (list.isWhole) await note(endWaitingStep)
-    else if (isAgain) said.push(endTexts.listStillNotWhole)
-    else return stop(endTexts.listNotWhole(session.name))
+    if (!list.isWhole) {
+      if (!isAgain) return stop(endTexts.listNotWhole(session.name))
+      said.push(endTexts.listStillNotWhole)
+    }
   }
   if (!isAgain) {
     const at = timeAt(await $.clock.now())
@@ -193,7 +183,6 @@ async function runEnd(
       ),
     )
     if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
-    await note(endSteps.record)
   }
 
   const isStopped = words !== null || work.end?.how === 'stopped'
@@ -201,7 +190,6 @@ async function runEnd(
   if (why !== null) said.push(endTexts.notInPlan(why))
   // It deletes the session's own branch too, where that is merged.
   said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
-  await note(endSteps.sweep)
   const ended = isStopped ? endTexts.workEnded(name) : endTexts.ended(session.name)
   const tell = async (): Promise<readonly string[]> => {
     await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
@@ -221,12 +209,16 @@ async function runEnd(
     }
     handback.push(...(await tried($, call, part.name, write)))
   }
-  await note(endSteps.handback)
-  // One after another, since a step may rest on what the one before it wrote.
-  for (const { name, run } of steps) {
-    handback.push(...(await tried($, call, name, async () => [await run(facts)])))
-    await note(name)
+  const share = async (): Promise<readonly string[]> => {
+    await noteWeek($, call, 'end')
+    return []
   }
+  const unset = async (): Promise<readonly string[]> => {
+    await takeWindowBack($)
+    return []
+  }
+  handback.push(...(await tried($, call, estimateSteps.noteWeek, share)))
+  handback.push(...(await tried($, call, endSteps.unsetWindow, unset)))
   return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...handback]).text }
 }
 

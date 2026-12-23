@@ -325,7 +325,7 @@ const emptyInKind = [
   'agent of heldPrompt',
   'reason of judged',
 ]
-const missingInKind = ['notRun of gateRan', 'replaces of noted', 'words of ending']
+const missingInKind = ['notRun of gateRan', 'replaces of noted']
 const ruling: Required<Ruling> = {
   number: 3,
   at,

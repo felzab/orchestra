@@ -1,10 +1,8 @@
 import type { ContextWindowSource, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { EndFacts } from '../mod/core/types.ts'
 import { noteOwnWindow } from '../mod/events/own-window.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { setWindow } from '../mod/io/window.ts'
-import { stepsBehindEnd } from '../mod/ops/end-parts.ts'
+import { setWindow, takeWindowBack } from '../mod/io/window.ts'
 import { faultsIn, makeCaller, run } from './caller.ts'
 
 const name = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'
@@ -61,8 +59,8 @@ test("the end of a session takes orchestra's window back and leaves any other", 
     [undefined, undefined],
   ]) {
     const { $, variable } = windowOf(before)
-    const unset = stepsBehindEnd($).find((step) => step.name === 'unset the window')
-    expect([before, await unset?.run({} as EndFacts), variable()]).toEqual([before, null, after])
+    await takeWindowBack($)
+    expect([before, variable()]).toEqual([before, after])
   }
 })
 

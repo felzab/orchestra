@@ -26,10 +26,15 @@ export const endTexts = {
   stays: (agent: string | null, why: string): string =>
     `A copy of the project that ${agent === null ? 'an agent' : `the agent ${agent}`} worked in is still on this computer, ` +
     `whole or in part. If you need nothing from it, tell Claude to remove it. ${why}`,
-  /** Of an agent that was stopped for this end. `tree` is the path of its copy of the project. */
+  /** Of an agent that was stopped, or was not seen to end. `tree` is the path of its copy of the project. */
   stopped: (agent: string, tree: string): string =>
     `${agent} was stopped before it was done. Its copy of the project stays at ${tree}. If you do not need it, ` +
     'tell Claude to remove it.',
+  /** Of an agent whose work the person said to keep. `tree` is `null` where its copy is gone and the branch alone is left. */
+  kept: (agent: string, branch: string, tree: string | null): string =>
+    `What the agent ${agent} left stays, as you said, ` +
+    `${tree === null ? `on its Git branch ${branch}` : `in its copy of the project at ${tree}`}. ` +
+    'Once you no longer need it, tell Claude to remove it.',
   /** In front of what became of the files of a runner whose order names no path. */
   changedNothing: (agent: string): string =>
     `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
@@ -45,17 +50,15 @@ export const endTexts = {
   listStillNotWhole: 'Type `/orchestra:do end` once more: it adds what is missing in the list.',
 }
 
-/** The names of the steps, as the log and the stored report of a fault give them. */
+/** The names of the steps, as the stored report of a fault gives them. The log gives `endsWork` beside the person's words. */
 export const endSteps = {
   maskWords: "take secrets out of the person's words",
-  note: "write a step of the end into the work's log",
+  note: "write the person's words into the work's log",
   endsWork: "end the work on the person's word",
-  clear: "remove the agents' trees that hold nothing",
   giveUp: "keep what an agent left and remove the agent's tree",
-  record: 'record the end',
   sweep: "delete the old working files and the session's merged Git branch",
   tell: 'tell the person who is away',
-  handback: 'put the handback together',
+  unsetWindow: 'unset the window',
 }
 
 /** Why a runner's work is given up, as the log then holds it. */
