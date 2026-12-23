@@ -103,7 +103,7 @@ test("an agent's end names the session's end where it has moved by a quarter, an
 test('the last end says that all have reported, and one that leaves agents out names them', async () => {
   // S2 is at work for longer than its job takes, or for 60 more of its 100 minutes, and nobody has read yet.
   const reader = { items: ['S2'], way: 'normal' } as const
-  expect(await shop({ ...reader }).end()).toContain('come on top. No time is counted yet for the one that checks the proofs."')
+  expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it will take longer."')
   expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }

@@ -152,7 +152,7 @@ const twice = (count: number): Reach => ({ from: count, likely: 2 * count, to: 3
 const ends = (minutes: number, all = 5, open = 4): string =>
   estimateTexts.ends(
     { basis: 'last', minutes: twice(minutes), agents: twice(0) },
-    { parts: { all, open, planned: 0, isBegun: true }, points: null, now, isPaused: false },
+    { parts: { all, open, planned: 0, isBegun: true }, points: null, now, pause: null },
   )
 
 test('the end is twice the one the plan gives by hand, over the jobs that were measured', async () => {
@@ -256,7 +256,7 @@ const first = (landed: number, helpers: readonly ReturnType<typeof measured>[]):
   lines: helpers.map((one) => one.line),
 })
 const both = [measured('A', 'build', 60), measured('B', 'review-code', 20)]
-const onTop = 'Waiting for you, a computer that is off and a used-up week come on top.'
+const notIn = 'Not counted: time spent waiting for your answers, with the computer off or with the week used up.'
 
 test('each state is said in words, and a first session names no time before one was built and read', async () => {
   const said = async (given: Given) => (await shop(given).estimate()).split('\n\n')[0]
@@ -274,7 +274,7 @@ test('each state is said in words, and a first session names no time before one 
   )
   expect(await said(first(2, both))).toBe(
     'As a rough guess, this is done today around 20:30, in about 8.5 hours; it can take between 1.5 and 13 hours. ' +
-      `Based on the measured times of the agents so far. ${onTop}`,
+      `Based on the measured times of the agents so far. ${notIn}`,
   )
   // Behind a session that took five times what it counted, for each agent half a point of the week.
   const later = { ...first(0, both), lines: [...week, line('counted', { at: at(-301), minutes: 5, agents: 1, parts: 9 }, 'shop-1')] }
@@ -282,14 +282,14 @@ test('each state is said in words, and a first session names no time before one 
   const third = { ...later, helpers: olds.map(({ helper }) => helper), lines: [...later.lines, ...olds.map((one) => one.line)] }
   expect(await said({ ...third, percent: 10 })).toBe(
     'This will probably be done today around 20:30, in about 8.5 hours; it can take between 4 and 13 hours. ' +
-      `The rest will use about 33 % of your week, perhaps 16 to 49 %. Based on your last session. ${onTop}`,
+      `The rest will use about 33 % of your week, perhaps 16 to 49 %. Based on how an earlier session went. ${notIn}`,
   )
   const paragraphs = (await shop({ ...third, percent: 69 }).estimate()).split('\n\n')
   expect(paragraphs.slice(0, 3)).toEqual([
     'This will probably not fit into your week: 69 % is used, and the rest needs about 33 % more, perhaps 16 to 49 %. ' +
       'At 80 % the work pauses. From Monday at 04:00 it can go on once you write. What is finished by then stays.',
     'Without the pause at your weekly stop this would probably be done today around 20:30, in about 8.5 hours; it can take between 4 and 13 hours. ' +
-      `Based on your last session. ${onTop}`,
+      `Based on how an earlier session went. ${notIn}`,
     estimateTexts.askFirst,
   ])
   // The pause comes after 169 minutes. It goes on by itself where at most a day is left then until the week begins anew.
@@ -304,7 +304,7 @@ test('a time is told as somebody says it', () => {
   const said = (from: number, likely: number, to: number): string => {
     const agents = { from: 0, likely: 0, to: 0 }
     const parts = { all: 6, open: 6, planned: 6, isBegun: true }
-    return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, isPaused: false }).split(' Based on')[0] ?? ''
+    return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, pause: null }).split(' Based on')[0] ?? ''
   }
   const done = 'This will probably be done'
   expect([said(0, 0, 0), said(1, 2, 3), said(23, 46, 69), said(500, 1000, 1500), said(1500, 3000, 4500), said(5000, 10_000, 15_000)]).toEqual([
@@ -357,6 +357,8 @@ test('that the work does not fit is told once, and again once the stop or the ex
     const text = await one.estimate(caller)
     // Whatever was told before, no end is named as if the pause did not come.
     expect([text.includes('This will probably be done'), text.includes('Without the pause at your weekly stop')]).toEqual([false, true])
+    // The moment the week begins anew is named once, whichever sentence holds it.
+    expect([text.split('Monday at 04:00').length, text.includes(' With it, not before Monday at 04:00. The rest')]).toEqual([2, !text.includes('will probably not fit')])
     return [text.includes(' % is used, and the rest needs about 11 % more'), text.includes(estimateTexts.askFirst)]
   }
   expect(await has()).toEqual([true, true])
@@ -377,6 +379,10 @@ test('that the work does not fit is told once, and again once the stop or the ex
   const limit = (mayUseCredits: boolean) => shop({ ...given, percent: 95, stop: 100, change: { ...given.change, mayUseCredits } }).estimate()
   expect([await limit(false), await limit(true)].map((text) => [text.includes('will probably not fit'), text.includes(estimateTexts.askFirst)])).toEqual([[true, false], [false, false]])
   expect(await shop({ ...given, percent: 60 }).estimate()).not.toContain('not fit')
+  expect([estimateTexts.lastOnes, ...estimateTexts.leftOut(['review-code', 'review-code', 'fix'])]).toEqual([
+    'No further agent is planned after those at work now; repairs can still follow.',
+    'Not counted yet: 2 agents that read the code and 1 agent that repairs, so it will take longer.',
+  ])
   // Of these 156 minutes 60 fall into this week.
   expect(await shop({ ...given, percent: 88, resetsAt: at(60) }).estimate()).not.toContain('not fit')
 })

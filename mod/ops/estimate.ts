@@ -111,7 +111,9 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
 function tell(outlook: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {
   const { parts, now, tooMuch } = outlook
   const isFull = tooMuch !== null && !(isAsked && tooMuch.wasTold)
-  const end = estimateTexts.ends(likely, { parts, points: isFull ? null : points, now, isPaused: tooMuch !== null })
+  // What is said of the week names the moment already.
+  const pause = tooMuch === null ? null : { resetsAt: isFull ? null : tooMuch.resetsAt }
+  const end = estimateTexts.ends(likely, { parts, points: isFull ? null : points, now, pause })
   return [...(isFull ? [estimateTexts.weekFull(tooMuch, likely.agents)] : []), `${movedBy(outlook)}${end}`]
 }
 
@@ -136,7 +138,7 @@ export async function endInOneLine($: EngineInterface, scope: Scope): Promise<st
   if (forecast.isDone) return estimateTexts.nothingLeft
   if (likely === null || likely.minutes.likely === null) return `${movedBy(outlook)}${estimateTexts.noEndYet}`
   const end = move === 'same' && said !== null ? said.end : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
-  return `${movedBy(outlook)}${estimateTexts.end(likely.basis, likely.minutes.likely, end, now, tooMuch !== null)}`
+  return `${movedBy(outlook)}${estimateTexts.end(likely.basis, likely.minutes.likely, end, now, tooMuch)}`
 }
 
 /** What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already. */

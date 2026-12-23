@@ -28,16 +28,16 @@ export const doing = (job: string, count: number): string => {
   return count === 1 ? words.replace(/^have/, 'has').replace(/^(?!has)\w+/, '$&s') : words
 }
 
-/** The agents nobody has a time for, as `the one that reads the texts and the 2 that build`. */
+const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
+
+/** The agents nobody has a time for, as `1 agent that reads the texts and 2 agents that build`. */
 const unmeasuredOnes = (jobs: readonly string[]): string =>
   listed(
     [...new Set(jobs)].map((job) => {
       const count = jobs.filter((one) => one === job).length
-      return `the ${count === 1 ? 'one' : String(count)} that ${doing(job, count)}`
+      return `${agents(count)} that ${doing(job, count)}`
     }),
   )
-
-const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
 
 const figure = (points: number, decimals: number): string => String(Number(points.toFixed(decimals)))
 
@@ -85,8 +85,16 @@ const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: numbe
   return `${opening} ${minutes < 5 ? `in about ${span(minutes)}` : dayOf(end, now)}`
 }
 
-/** What has to be on top of every figure. */
-const onTop = 'Waiting for you, a computer that is off and a used-up week come on top.'
+/** The pause at the weekly stop, with the moment the week begins anew where it is to be named and known. */
+export interface Pause {
+  readonly resetsAt: string | null
+}
+/** Until when the pause holds the work at the least, behind `opening`, or nothing where that is not to be said. */
+const withPause = (pause: Pause | null, opening: string): string =>
+  pause === null || pause.resetsAt === null ? '' : `${opening}not before ${momentOf(pause.resetsAt, ' at ')}.`
+
+/** What stands in no figure. */
+const notIn = 'Not counted: time spent waiting for your answers, with the computer off or with the week used up.'
 
 const partsDone = ({ all, open }: Parts): string =>
   `${String(all - open)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${all - open === 1 ? 'is' : 'are'} done`
@@ -128,11 +136,11 @@ export const estimateTexts = {
     `and repairs usually add more.${all === 1 ? '' : ' A time can come once the first part is done.'}`,
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
-   * agent, and `null` leaves the share out. `isPaused` is whether the weekly stop will come before it.
+   * agent, and `null` leaves the share out. `pause` is given where the weekly stop will come before it.
    */
   ends: (
     { basis, minutes, agents: count }: Likely,
-    { parts, points, now, isPaused }: { readonly parts: Parts; readonly points: number | null; readonly now: number; readonly isPaused: boolean },
+    { parts, points, now, pause }: { readonly parts: Parts; readonly points: number | null; readonly now: number; readonly pause: Pause | null },
   ): string => {
     const share = shareOf(count, points)
     const { from, likely, to } = minutes
@@ -144,12 +152,12 @@ export const estimateTexts = {
       )
     }
     const range = likely < 1 ? '' : `${likely < 5 ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
-    const source = basis === 'parts' ? 'the measured times of the agents so far' : 'your last session'
-    return `${doneIn(basis, likely, toldAt(now + likely * 60_000, likely), now, isPaused)}${range}.${share} Based on ${source}. ${onTop}`
+    const source = basis === 'parts' ? 'the measured times of the agents so far' : 'how an earlier session went'
+    return `${doneIn(basis, likely, toldAt(now + likely * 60_000, likely), now, pause !== null)}${range}.${withPause(pause, ' With it, ')}${share} Based on ${source}. ${notIn}`
   },
   /** The first sentence of `ends` alone, for `status`. An end that was told before is named as it was told then. */
-  end: (basis: Likely['basis'], minutes: number, end: string, now: number, isPaused: boolean): string =>
-    `${doneIn(basis, minutes, end, now, isPaused)}.`,
+  end: (basis: Likely['basis'], minutes: number, end: string, now: number, pause: Pause | null): string =>
+    `${doneIn(basis, minutes, end, now, pause !== null)}${withPause(pause, '; with it, ') || '.'}`,
   noEndYet: 'When this is done is not known yet.',
   /** In front of `ends`, how it differs from the end last told, or nothing where it does not. */
   moved: (move: Move, { end }: SaidEnd, now: number, hasGrown: boolean): string => {
@@ -191,14 +199,14 @@ export const estimateTexts = {
   notFromHere: 'This work belongs to another conversation; nothing was changed there.',
   /** Behind the end, which of the agents it leaves out. */
   leftOut: (unmeasured: readonly string[]): readonly string[] =>
-    unmeasured.length === 0 ? [] : [`No time is counted yet for ${unmeasuredOnes(unmeasured)}.`],
+    unmeasured.length === 0 ? [] : [`Not counted yet: ${unmeasuredOnes(unmeasured)}, so it will take longer.`],
   /** That the person's own stop or the week holds new agents, and what lets them start. Nothing can go on past 100. */
   noEndNow: (isStopped: boolean): string =>
     'There is no end to tell now: ' +
     (isStopped
-      ? 'the person stopped the work, and no new agent starts until they go on, by typing `/orchestra:start` or by saying so.'
-      : 'the weekly stop holds new agents back. Once the week has begun anew, a message of the person lets the work go on. ' +
-        'Before that they can say "run to the limit", as long as less than 100 % of the week is used.'),
+      ? 'the work was stopped, and no new agent starts until it is taken up again, by typing `/orchestra:start` or by saying so.'
+      : 'the weekly stop holds new agents back. Once the week has begun anew, a written message lets the work go on. ' +
+        'Before that, "run to the limit" does, as long as less than 100 % of the week is used.'),
   /**
    * In place of `ends`, where the person's own stop or the week holds new agents. `minutes` is `null` where the level calls
    * for none and one waits all the same, as for a repair.
@@ -212,7 +220,7 @@ export const estimateTexts = {
       : `${opening}From then on what is left probably takes about ${span(likely)}${orBetween(from, to)}.`
   },
   nothingLeft: 'All agents have reported; repairs, if any, and the ending are left.',
-  lastOnes: 'No further agent starts after those at work now.',
+  lastOnes: 'No further agent is planned after those at work now; repairs can still follow.',
   /** `unmeasured` are the jobs of the agents, one at work among them, that no time covers. */
   toCome: (jobs: readonly Job[], paid: Paid, unmeasured: readonly string[] = []): string => {
     const model = paid.kind === 'use' ? `, on ${paid.model}` : ''
