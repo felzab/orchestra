@@ -96,8 +96,9 @@ export const statusTexts = {
   // What the person who typed the command reads first
   /**
    * A page with questions, on lines of its own. `link` is its address, and `file` its file where that is needed, each `null`
-   * where it is not known. `isHere` is whether this conversation holds the work, `isWhole` whether each answer in the chat
-   * that orchestra has could be read, and `mayBeAnswered` whether one could be unknown to it.
+   * where it is not known. `isHere` is whether this conversation holds the work, `isOfEarlier` whether another session than the
+   * newest one built the page, `isWhole` whether each answer in the chat that orchestra has could be read, and
+   * `mayBeAnswered` whether one could be unknown to it.
    */
   pageWaits: (
     count: number,
@@ -105,18 +106,22 @@ export const statusTexts = {
     file: string | null,
     {
       isHere,
+      isOfEarlier,
       isWhole,
       mayBeAnswered,
-    }: { readonly isHere: boolean; readonly isWhole: boolean; readonly mayBeAnswered: boolean },
+    }: { readonly isHere: boolean; readonly isOfEarlier: boolean; readonly isWhole: boolean; readonly mayBeAnswered: boolean },
   ): string => {
-    const waits = `${isWhole ? '' : 'Up to '}${String(count)} ${count === 1 ? 'question waits' : 'questions wait'} for you on`
+    const [noun, verb] = count === 1 ? ['question', 'waits'] : ['questions', 'wait']
+    const questions = `${String(count)} ${noun}${isOfEarlier ? ' from an earlier session' : ''}`
+    const waits = `${isWhole ? '' : 'Up to '}${questions} ${verb} for you on`
     const place = link ?? file
     return [
       place === null
         ? `${waits} a page. If you no longer find it, ask Claude for it${isHere ? '' : ' in the conversation the work belongs to'}.`
         : `${waits} this page: ${place}`,
-      ...(link === null || file === null ? [] : [`If it shows older questions, open this file instead: ${file}`]),
+      ...(link === null || file === null ? [] : [`If it shows older questions, open this file on your computer instead: ${file}`]),
       ...(mayBeAnswered ? [`If you have already answered ${count === 1 ? 'it' : 'them'} in the chat, leave the page as it is.`] : []),
+      ...(mayBeAnswered && count > 1 ? ['If you have answered only some of them there, tell Claude the others there too.'] : []),
     ].join('\n')
   },
   /** `isWhole` is whether every file was read that could name more. */

@@ -558,8 +558,8 @@ test('a page that waits for answers is named first, with how many of its questio
   const ended = { end: today }
   const question = { kind: 'question', text: 'Which currency?' }
   const onlyWork = 'No agent is at work now.'
-  const them = 'If you have already answered them in the chat, leave the page as it is.'
-  const it = them.replace('them', 'it')
+  const it = 'If you have already answered it in the chat, leave the page as it is.'
+  const them = `${it.replace('it', 'them')}\nIf you have answered only some of them there, tell Claude the others there too.`
   for (const [what, files, says] of [
     ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page: ${link}\n${them}\n${onlyWork}`],
     [
@@ -577,7 +577,7 @@ test('a page that waits for answers is named first, with how many of its questio
     [
       'a link that may show an earlier round',
       { ...asked(link, items.slice(0, 1)), [file]: '<html>' },
-      `1 question waits for you on this page: ${link}\nIf it shows older questions, open this file instead: ${file}\n${it}\n${onlyWork}`,
+      `1 question waits for you on this page: ${link}\nIf it shows older questions, open this file on your computer instead: ${file}\n${it}\n${onlyWork}`,
     ],
     [
       'a file nobody finds',
@@ -594,7 +594,7 @@ test('a page that waits for answers is named first, with how many of its questio
         ...asked(link, items.slice(2), 'waiting', 'ef56', 'cart-3'),
         '/home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html': '<html>',
       },
-      `1 question waits for you on this page: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html\n${it}\n${onlyWork}`,
+      `1 question from an earlier session waits for you on this page: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html\n${it}\n${onlyWork}`,
     ],
     [
       'a part of the ledger that cannot be read',

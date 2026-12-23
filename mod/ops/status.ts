@@ -198,6 +198,7 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work, i
         ? null
         : statusTexts.pageWaits(onPage.length, page.link, file, {
             isHere,
+            isOfEarlier: page.session !== work.sessions.at(-1)?.name,
             isWhole: ledger.unreadable.length === 0,
             // Without an entry orchestra does not know of an answer in the chat.
             mayBeAnswered: onPage.some(({ entry }) => typeof entry !== 'string'),

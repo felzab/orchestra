@@ -118,11 +118,14 @@ export const planTexts = {
   added: (items: readonly { readonly id: string; readonly title: string }[]): string =>
     `Added to the plan: ${items.map(({ id, title }) => `${id} ${quoted(title)}`).join(', ')}.`,
   requirementsAdded: (ids: readonly string[]): string => `Requirements added, in the order given: ${listed(ids)}.`,
-  addedLater: (added: readonly { readonly id: string; readonly session: string }[]): string =>
+  /** `isBuilding` is whether the open session builds, so that what the person asked for is due in it. */
+  addedLater: (added: readonly { readonly id: string; readonly session: string }[], isBuilding: boolean): string =>
     `Built in a later session, so this one ends without it: ${listed(added.map(({ id, session }) => `${id} in ${session}`))}. ` +
-    'Write each with its id into the specification of its session too, where it has one: whoever builds there reads that. ' +
-    'Where a ruling in its source does not say that the person wants it later, give it back to the open session by "sessions" ' +
-    'and ask them.',
+    'Write each with its id into the specification of its session too, where it has one: whoever builds there reads that.' +
+    (isBuilding
+      ? ' Where a ruling in its source does not say that the person wants it later, give it back to the open session by ' +
+        '"sessions" and ask them.'
+      : ''),
   /** `place` is the entry of the call in quotes, or what `line` gives. */
   matched: (found: readonly { readonly id: string; readonly place: string }[]): string =>
     'Not added, since the plan holds it with the same statement, source and proof: ' +

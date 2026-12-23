@@ -387,7 +387,7 @@ test('a new requirement stands in the session to come that the call names, and t
   const early = folderOf({ ...cut, [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
   const asked = { ...tea, statement: 'It pours.' }
   const placed = await callPlan(early, { requirements: [{ ...asked, session: 'shop-3' }] })
-  expect(placed).toEqual({ exitCode: 0, text: expect.stringContaining('REQ-5 in shop-3. Write each') })
+  expect(placed).toEqual({ exitCode: 0, text: expect.stringMatching(/REQ-5 in shop-3\. Write each .* reads that\.$/m) })
   expect(readPlan(early).requirements?.at(-1)).toEqual({ id: 'REQ-5', ...asked, session: 'shop-3' })
 })
 
