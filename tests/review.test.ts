@@ -723,7 +723,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
       'the use of one item again, by the one flow of it that a repair touched',
       { items: [{ tier: 'high', flows: ['Buy', 'Bye'] }, {}] },
       (shop) => (landAll(shop, 1), { stage: 'exercise', item: 'S1', flow: 'Bye' }),
-      ['exercise'],
+      readerTexts.flows(['"Bye"']),
     ],
     ['their use', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), texts.noExercise],
     [

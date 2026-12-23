@@ -68,7 +68,8 @@ export const reviewTexts = {
     'Closes each open stage of this kind, or the one of `item`, and removes the copy of the project its readers read. ' +
     'Call it once every report of the stage is judged: before that the stage stays open, and the answer names who is ' +
     'missing. At `thorough` and at `final` it stays open too while something a reader named as unread was given to ' +
-    'nobody. A session does not end while a stage is open.',
+    'nobody. A stage that nobody has gone out for closes at once, and its orders are taken back. A session does not end ' +
+    'while a stage is open.',
 
   // A call that is refused, each a clause in lower case without a full stop
   itemMissing: '"item" or "span" is missing, one of which the stage "slice" needs',
