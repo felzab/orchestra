@@ -742,12 +742,11 @@ interface SavingsNoted {
 }
 
 /**
- * That the coordinator was told that the work will not fit into the week, with what held then: the person's stop, the agents
- * that were planned, and whether extra usage was on. It is told again only where one of them has changed.
+ * That the coordinator was told that the work will not fit into the week, with what held then: the person's stop, and whether
+ * extra usage was on. It is told again only where one of them has changed.
  */
 interface WeekFull {
   readonly stop: number
-  readonly agents: number
   readonly hasExtra: boolean
 }
 
@@ -1167,7 +1166,6 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   toldEnd: object<ToldEnd>({ end: time }),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },
-    agents: { type: 'integer', minimum: 0 },
     hasExtra: { type: 'boolean' },
   }),
   savings: object<SavingsNoted>({
