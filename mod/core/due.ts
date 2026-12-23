@@ -30,6 +30,8 @@ export interface DueFacts {
   readonly unlanded: readonly Helper[] | null
   /** The open entries of the ledger. */
   readonly entries: readonly LedgerEntry[]
+  /** The item each of them holds and since when, as `givenItems` in `mod/io/ledger.ts` gives them. */
+  readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }>
   /** `null` where a part of it could not be read, since what was judged is then unknown. */
   readonly log: readonly LogLine[] | null
   readonly orders: readonly (Pick<OrderFacts, 'item' | 'succeeds'> & { readonly name: string })[]
@@ -253,13 +255,15 @@ function findJudged(facts: DueFacts, reports: readonly { readonly item: string |
  * landing would not close as fixed. `null` where only the person's answer to one is waited for, which is named by itself.
  */
 function landingOf(item: string, { agent, round }: NonNullable<ReturnType<typeof acceptedOf>>, facts: DueFacts) {
-  const { helpers, entries, log } = facts
+  const { helpers, entries, given, log } = facts
   const { name } = agent
   const again = log?.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
   const begun = Date.parse(again?.at ?? agent.dispatchedAt ?? '')
   const agents = helpers.filter((one) => one.item === item).map((one) => one.name)
-  const isGiven = (entry: LedgerEntry): boolean =>
-    entry.item !== undefined && (entry.item !== item || Date.parse(entry.at) < begun)
+  const isGiven = ({ id }: LedgerEntry): boolean => {
+    const to = given.get(id)
+    return to !== undefined && (to.item !== item || Date.parse(to.at) < begun)
+  }
   const open = entries.filter(
     (entry) => entry.class === 'important' && agents.includes(entry.from?.split(' ')[0] ?? '') && !isGiven(entry),
   )

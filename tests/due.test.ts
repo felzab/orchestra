@@ -1,5 +1,5 @@
 // What the text at a turn's end names. That it is submitted, and after which turns, stands in tests/turn.test.ts.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, nameDue } from '../mod/core/due.ts'
 import type {
@@ -9,12 +9,20 @@ import type {
   PlannedItem,
   PlannedRequirement,
 } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
+import type { JsonObject } from '../mod/core/types.ts'
 import { dueLine } from '../mod/events/due.ts'
+import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
+import { closeFixed } from '../mod/io/ledger.ts'
+import { logLine } from '../mod/io/log.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { dialogTexts } from '../mod/text/dialog.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
-import { agentFiles, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, callOf, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const [session] = recorded.sessions
 if (session === undefined) throw new Error('no session')
@@ -49,7 +57,7 @@ const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sess
 const nothing: DueFacts = {
   work: { kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: null, helpers: [], running: [], filed: [] },
-  ...{ unlanded: [], entries: [], log: [], orders: [] },
+  ...{ unlanded: [], entries: [], given: new Map(), log: [], orders: [] },
 }
 const nameIn = (facts: Partial<DueFacts>, told: readonly string[] = []) => nameDue({ ...nothing, ...facts }, told)
 const said = (sentences: readonly string[]): string | null =>
@@ -199,6 +207,11 @@ test('a judged report is named until its next step has begun', () => {
   const kept = [dueTexts.kept('S1', 'S1-BUILD', ['L-4'])]
   const read = { ...accepted, helpers: [work, reader], log: [...accepted.log, judged(reader.name, 'accepted')] }
   const found = (given: Partial<LedgerEntry> = {}) => ({ ...read, entries: [important('S1-REVIEW-CODE 1 F1', given)] })
+  const before = '2026-01-02T02:00:00+00:00'
+  const givenTo = (id: string, when: string) => ({
+    ...found({ item: id, at: before }),
+    given: new Map([['L-4', { item: id, at: when }]]),
+  })
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['accepted', accepted, lands],
     [
@@ -214,10 +227,10 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, with an id not met', { ...accepted, entries: [important('S1-BUILD 1 REQ-2', { requirement: 'REQ-2' })] }, kept],
     ['accepted, with an important finding of its reader', found(), kept],
     ['accepted, with a smaller finding of its reader', found({ class: 'minor' }), lands],
-    ['accepted, with that finding given to another item', found({ item: 'S3' }), lands],
-    ['accepted, with that finding given to it since', found({ item: 'S1' }), kept],
+    ['accepted, with that finding given to another item', givenTo('S3', late), lands],
+    ['accepted, with that finding given to it since', givenTo('S1', late), kept],
     // The next landing closes it.
-    ['accepted in the round that mended the finding', found({ item: 'S1', at: '2026-01-02T02:00:00+00:00' }), lands],
+    ['accepted in the round that mended the finding', givenTo('S1', before), lands],
     ['accepted, with that finding held by the person', found({ holder: 'person' }), lands],
     ['accepted, with that finding asked and not answered', found({ kind: 'question', holder: 'person', askedAt: at }), []],
     ['accepted, with a finding on another item', { ...accepted, entries: [important('S2-BUILD 1 F1')] }, lands],
@@ -328,6 +341,85 @@ test('each thing is named once, and again once its own state has changed', () =>
     told = named.told
   }
   expect(told[0]).toBe('what the text on the week noted')
+})
+
+test('an important finding holds the landing of its item while it is asked about or its reader names it again', async () => {
+  const shop = `${data}/shop`
+  const tree = '/shop/.claude/worktrees/agent-a1'
+  const recordsOf = (rounds: number) => ({
+    ...agentFiles('a1', 'S1-BUILD', { state: 'reported', rounds }),
+    ...agentFiles('a2', 'S1-REVIEW-CODE', { type: 'orchestra:reviewer', state: 'reported', rounds, tree: null, branch: null }),
+  })
+  const { files = {} } = worked(me)
+  const plan = JSON.stringify(planOf(item('S1')))
+  const folder = inProject(
+    makeCaller({ now: Date.parse(at), files: { ...files, ...recordsOf(1), [`${shop}/plan.json`]: plan } }),
+  )
+  folder.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', tree, 'main'])
+  folder.files.set(`${tree}/till.ts`, '')
+  for (const args of [['add', 'till.ts'], ['commit', '-m', 'till']]) folder.made.run(tree, args)
+  folder.state.set('heldWork', 'shop')
+  const $ = {
+    ...folder.$,
+    plugin: { name: 'orchestra', root: '/plugin' },
+    session: { ...folder.$.session, redact: (text: string) => Promise.resolve(text) },
+    agent: { list: () => Promise.resolve([]) },
+  } as unknown as EngineInterface
+  const scope = await makeScope($, run)
+  const call = async (operation: string, input: JsonObject): Promise<void> => {
+    await folder.$.clock.sleep(60_000)
+    const { exitCode, text } = await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
+    expect([operation, exitCode, text]).toEqual([operation, 0, text])
+  }
+  /** Both are in this round, which a message began but for the first, and this one's report on it is judged. */
+  const reports = async (agent: string, round: number, titles: readonly string[] = []): Promise<void> => {
+    await folder.$.clock.sleep(60_000)
+    for (const [path, text] of Object.entries(recordsOf(round))) folder.files.set(path, text)
+    if (round > 1) await logLine($, scope, 'messaged', { agent, round })
+    const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+    const about = { class: 'important', place: { path: 'till.ts', symbol: 'total' }, harm: 'A sale is lost.', likelihood: 'high', repair: 'Mend it.' }
+    const findings = titles.map((title) => ({ ...about, title, proof: 'pnpm test' }))
+    const report = { name: agent, round, at, status: 'done', summary: 'Done.', ...lists, findings }
+    folder.files.set(`${shop}/reports/${agent}.${String(round)}.json`, JSON.stringify(report))
+    await call('judge', { agent, verdict: 'accepted' })
+  }
+  /** The line at this end, as if none had been told before. */
+  const end = async (): Promise<string | null> => {
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no live session')
+    folder.state.set('toldDue', [])
+    return dueLine($, scope, live)
+  }
+  const lands = said([dueTexts.accepted('S1', 'S1-BUILD')])
+  const kept = (id: string) => said([dueTexts.kept('S1', 'S1-BUILD', [id])])
+  const question = { text: 'It still rounds twice. Another round?', options: ['Another round', 'Leave it'], recommended: 'Another round' }
+  const steps: readonly (readonly [string, () => Promise<unknown>, string | null])[] = [
+    ['built', () => reports('S1-BUILD', 1), lands],
+    ['found', () => reports('S1-REVIEW-CODE', 1, ['Rounds twice']), kept('L-1')],
+    ['given', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
+    // The line itself says that its reader may come first.
+    ['repaired', () => reports('S1-BUILD', 2), lands],
+    ['named again', () => reports('S1-REVIEW-CODE', 2, ['Rounds twice']), kept('L-1')],
+    ['given once more', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
+    ['asked', () => call('settle', { ask: [{ id: 'L-1', ...question }] }), said([dueTexts.unasked(1)])],
+  ]
+  for (const [what, take, line] of steps) {
+    await take()
+    expect([what, await end()]).toEqual([what, line])
+  }
+  // A landing at this moment closes nothing either.
+  await closeFixed($, scope, 'S1', '0a1b2c3', timeAt(await folder.$.clock.now()))
+  const answers = { [question.text]: 'Another round' }
+  const asked = { tool: 'AskUserQuestion', questions: [{ question: question.text, options: [{ label: 'Another round' }] }] }
+  const goOn = () => Promise.resolve({ result: { answers } } as unknown as ToolCallResult)
+  const { context = [] } = await answerAsk($, asked as unknown as ToolCallInput, { ...run, goOn }, { plugin: 'engine' })
+  expect(context).toContain(dialogTexts.finding('L-1', 1))
+  // From here on the ruling says what is to be done, until something in the plan cites it.
+  const shown = await answerCall($, makeRegistry($), callOf('plan-show', 'coordinator'), run)
+  expect(shown.text).toContain('ruling 1')
+  await reports('S1-BUILD', 3)
+  await reports('S1-REVIEW-CODE', 3, ['Rounds twice'])
+  expect(await end()).toBe(kept('L-2'))
 })
 
 test("a turn's end reads the work's files, and closes a dispatch no start closes once its name was taken in", async () => {

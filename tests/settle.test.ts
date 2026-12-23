@@ -92,7 +92,7 @@ test('a finding to be fixed ends with the next landing of its item, and one that
   const one = shopWith([
     { ...finding, class: 'important', text: 'The till is slow.' },
     { ...finding, text: 'A word is wrong.' },
-    { ...finding, text: 'The till could print.' },
+    { ...finding, text: 'The till could print.', item: 'S1' },
   ])
   const before = Date.parse(at) - minute
   const question = { text: 'Shall the till print?', options: ['Yes', 'No'], recommended: 'No' }
@@ -109,6 +109,7 @@ test('a finding to be fixed ends with the next landing of its item, and one that
     { id: 'L-2', kind: 'finding', item: 'S1' },
     { id: 'L-3', kind: 'question', holder: 'person', ...question },
   ])
+  expect((await one.open())[2]?.item).toBeUndefined()
 
   const now = await one.$.clock.now()
   const ids = async () => (await one.open()).map(({ id }) => id)

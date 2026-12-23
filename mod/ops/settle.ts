@@ -363,8 +363,11 @@ async function write(
     open: [...open, ...steps],
     change: [
       ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator' } })),
-      ...ask.map(({ id, ...question }) => ({ id, fields: { ...question, kind: 'question', holder: 'person' } })),
       // Else the next landing of an item it had would close it as fixed.
+      ...ask.map(({ id, ...question }) => ({
+        id,
+        fields: { ...question, kind: 'question', holder: 'person', item: null },
+      })),
       ...leave.map(({ id, holder }) => ({ id, fields: { holder, item: null } })),
       ...moved,
     ],

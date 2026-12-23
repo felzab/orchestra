@@ -33,7 +33,7 @@ export const judgeTexts = {
   unmetProof: (verdict: Verdict, evidence: string): string => `The agent calls it ${verdictWords[verdict]}: ${evidence}`,
   finding: (title: string, place: string): string => `${title} (${place})`,
   /** Before the text of what a later round names again. */
-  openAgain: (id: string): string => `Open again, since a later report names it although ${id} was closed as fixed: `,
+  openAgain: (id: string): string => `Open again, since a later report names it although ${id} was closed: `,
 
   // The answer
   judged: (name: string, round: number, isAccepted: boolean): string =>

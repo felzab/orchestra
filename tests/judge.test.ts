@@ -237,6 +237,22 @@ test('an id not met stands in the words of the plan, in one entry also once they
   expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
 })
 
+test('what a later round names again has to be given to its item anew, but not what another item has', async () => {
+  const { judge, lines, report, write } = makeShop()
+  const findings = [finding('Rounds twice', 'important'), finding('Slow'), finding('Too loud')]
+  report({ requirements: [inPart], findings })
+  await judge()
+  const given = [['L-1', 'S1'], ['L-2', 'S1'], ['L-3', 'S3'], ['L-4', 'S1']]
+  write(...given.map(([id, item]) => ({ id, at: recorded.createdAt, event: 'change', item })))
+  const items = () => openEntries(lines()).map(({ id, item }) => [id, item])
+  // The same round, judged once more, says nothing new.
+  await judge()
+  expect(items()).toEqual(given)
+  report({ requirements: [inPart], findings: findings.slice(0, 2) }, 2)
+  await judge()
+  expect(items()).toEqual([['L-1', undefined], ['L-2', undefined], ['L-3', 'S3'], ['L-4', 'S1']])
+})
+
 test('a report judged again, and a later round of the agent, open nothing twice and close what is met', async () => {
   const made = makeShop()
   const { files, judge, lines, report, write } = made

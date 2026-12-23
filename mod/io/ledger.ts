@@ -188,7 +188,9 @@ export async function closeFixed(
 }
 
 /** When each entry got the item it holds, by its id. A line that names the item it holds already gives nothing anew. */
-function givenItems(lines: readonly LedgerLine[]): ReadonlyMap<string, { readonly item: string; readonly at: string }> {
+export function givenItems(
+  lines: readonly LedgerLine[],
+): ReadonlyMap<string, { readonly item: string; readonly at: string }> {
   const given = new Map<string, { item: string; at: string }>()
   for (const line of lines) {
     if (line.event === 'close' || line.item === undefined || given.get(line.id)?.item === line.item) continue
