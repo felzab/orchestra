@@ -47,13 +47,14 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   const settings = readSettings($, call)
   return [
     { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
-    tableSection($),
     { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
     agentsSection($, works, settings),
     // What an ended work left is named too, and so is the branch of an ended session.
     unlandedSection($, allWorks, settings),
     changedSection($, works),
     branchSection($, allWorks),
+    // It may hold a hundred lines, so what waits for the person stands before it.
+    tableSection($),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     health($, works, settings),
   ]
