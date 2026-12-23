@@ -222,6 +222,8 @@ function open(browser: string, folder: string, file: string, { width, state }: O
   return [{ name: 'the page has the width asked for', seen: String(result.width), wanted: String(width) }, ...result.misses]
 }
 
+// Elsewhere on Windows `bash` is the one of WSL, which would run the script in Linux, with a path it cannot read.
+if (system === 'windows' && process.env.MSYSTEM === undefined) throw new Error('Start this in Git Bash')
 const template = readFileSync(new URL('../pages/decide.html', import.meta.url), 'utf8')
 const forbidden = template.match(/\b(alert|confirm|prompt)\s*\(|\bon(touch|pointer|key)\w*|['"](touch|pointer|key(down|up|press))\w*['"]/g) ?? []
 for (const use of forbidden) console.error(`pages/decide.html: ${use} has no place in the page`)
