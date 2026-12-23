@@ -36,8 +36,9 @@ const weekOf = ({ resetsAt }: WeekStand): string => `week ${resetsAt ?? ''} `
  *
  * At or above the stop each of three texts comes once for each reset of the week and each stop, since a person who raised
  * theirs has to hear of the new one: that the session goes on, the message on the stop once no agent runs, and that
- * message where the first was given before. Where the week began anew before the message
- * came, one text says that the work waits for the person. None comes where nothing is left to start.
+ * message where the first was given before. The message comes once more where the session was to go on by itself after
+ * the reset and cannot, and where it can after all. Where the week began anew before the message came, one text says that
+ * the work waits for the person. None comes where nothing is left to start.
  */
 export async function weekLine(
   $: EngineInterface,
@@ -103,7 +104,9 @@ async function findMessage(
   const ofWeek = weekOf(stand)
   const ofStop = `at ${String(stand.stop)}`
   const wasReckoned = told.includes(`${ofWeek}goes on ${ofStop}`)
-  const stopped = `stopped ${wasReckoned ? 'after all ' : ''}${ofStop}`
+  // Of what was said of the reset the last counts, so that it is put right each time it no longer holds.
+  const isFar = stand.continueAfterReset && stand.resetsAt !== null && !isNear
+  const stopped = `stopped ${wasReckoned ? 'after all ' : ''}${isFar ? 'far ' : ''}${ofStop}`
   const text = stand.isHeld ? stopped : `goes on ${ofStop}`
   // That the work waits names no reset, since the week that held it is over by then, so the next stop takes it out.
   const key = isReached ? `${ofWeek}${text}` : `week waits ${ofStop}`
@@ -112,7 +115,7 @@ async function findMessage(
   const facts = await readDue($, scope, live)
   if (!isAny(findWaiting(facts)) || (stand.isHeld && facts.running.length > 0)) return null
   const message = isReached ? messageOf(stand, isNear, wasReckoned) : weekStopTexts.waits
-  return message === null ? null : { told: [...told, key], message }
+  return message === null ? null : { told: [...told.filter((one) => !isMessage(one)), key], message }
 }
 
 /** `null` where the session goes on by the person's yes to usage credits, of which nothing is reckoned. */

@@ -576,6 +576,17 @@ test('whoever leaves while the week holds the work back reads what it waits for,
   }
 })
 
+test('where the session was to go on by itself and cannot, or can after all, the message comes once more with that', async () => {
+  const folder = folderOf({ items: [item('S1')], resetsAt: inHours(25) })
+  expect(await folder.turn()).toContain(stopped)
+  folder.change(settingsFile, { continueAfterReset: true })
+  expect(await folder.turn()).toContain('That is more than a day away, so I do not go on by myself.')
+  expect(await folder.turn()).toBeNull()
+  await folder.pass(2)
+  expect(await folder.turn()).toContain('I go on by myself once the week has begun anew')
+  expect(await folder.turn()).toBeNull()
+})
+
 // The timer
 
 test('after the reset the session goes on by itself where the person lets it and something is left, and else not', async () => {
