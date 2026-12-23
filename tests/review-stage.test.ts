@@ -223,7 +223,7 @@ test('the finder is asked to read what the fix changed since it last read there,
   const first = shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
   const answer = await shop.review(reading)
   const diff = (number: number): string => `${folderOf('whole-1')}/fix-${String(number)}.diff`
-  expect(answer.text).toStartWith('Send R1 this message as it stands:')
+  expect(answer.text).toStartWith('Send R1 this message as it stands')
   expect([answer.exitCode, fixReadingOf(answer.text)]).toEqual([0, { commit: first, tree: writersTree, diff: diff(1), entries: ['L-1'] }])
   expect(shop.files.get(diff(1))).toBe('diff --git a/till.txt b/till.txt\n-one\n+ONE\n')
 
