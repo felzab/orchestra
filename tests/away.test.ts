@@ -116,8 +116,14 @@ test('the reply says what goes on and what is held, and more where it is the fir
   // Where Claude Code brings no permission prompt here, such a prompt waits.
   folder.state.delete('hearsClassic')
   expect(await reply()).toContain(awayTexts.heldQuestions)
-  // A command that is typed raises none either, so it shows nothing.
-  expect((await folder.call(words, 'person')).text).toContain(awayTexts.held)
+  // A command that is typed raises no prompt, so before the first one it cannot tell, and after it it can.
+  const typed = shopWith({ away: null })
+  typed.state.delete('hearsClassic')
+  expect((await typed.call(words, 'person')).text).toContain(awayTexts.held)
+  await typed.type('How far are you?')
+  expect((await typed.call(words, 'person')).text).toContain(awayTexts.heldQuestions)
+  typed.state.set('hearsClassic', true)
+  expect((await typed.call(words, 'person')).text).toContain(awayTexts.held)
   // A session that plans or researches has no Git branch.
   expect(await reply(shopWith({ away: null }))).toContain(awayTexts.goesOnKept)
   // "Stop everything, good night": nothing goes on then.
