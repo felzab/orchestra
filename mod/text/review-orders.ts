@@ -100,6 +100,7 @@ export const readerTexts = {
       'An earlier reader did not read the following, and it alone is yours. Beside each stands what is left of it.',
       ...all.map(({ what, left }) => `${what}: ${left}`),
     ].join('\n'),
+  studies: (pages: readonly string[]): string => `What studies of this work found, on which it was built: ${listed(pages)}.`,
   results: ({ results, lost, left }: Readonly<Record<'results' | 'lost' | 'left', readonly string[]>>): string =>
     [
       `The result was taken from what the accepted reports and the plan name. Copied for you: ${listed(results)}.`,

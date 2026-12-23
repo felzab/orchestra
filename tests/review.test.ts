@@ -608,6 +608,18 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
       ['review-code'],
     ],
     [
+      'a study stands beside what was built',
+      { way: 'normal', items: [{}, {}, { paths: [] }] },
+      (shop) => {
+        landAll(shop, 1, 2)
+        shop.agent('w3', 'S3-RESEARCH', { job: 'research', item: 'S3', tree: null, branch: null })
+        shop.note('judged', { agent: 'S3-RESEARCH', round: 1, verdict: 'accepted', reason: null })
+        return Promise.resolve(whole)
+      },
+      readerTexts.studies([`${folder}/reports/S3-RESEARCH.1.md`]),
+      ['review-code'],
+    ],
+    [
       'the one item landed, and nobody has read it',
       {},
       (shop) => {

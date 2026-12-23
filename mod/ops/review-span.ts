@@ -71,6 +71,8 @@ export interface Target
   readonly left: readonly string[]
   /** For work that stands on no merged state: who wrote it and what its checks ended with, `null` where nothing says it. */
   readonly checks?: { readonly of: string; readonly ran: Checks | null }
+  /** The pages of what a study beside the code found. */
+  readonly studies: readonly string[]
   /** The ids of the items that are not built yet. */
   readonly ahead: readonly string[]
   /** What landed behind the commit that is read. */
@@ -97,7 +99,7 @@ export const askedIn = ({ input }: Call): Asked => input as unknown as Asked
 /** What every target but one of an item alone has in common. */
 const nothing = {
   ...{ item: null, items: [], changed: [], outside: [], changedLines: 0, writersTree: null, only: [] },
-  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], left: [], ahead: [], later: [], replaces: [] },
+  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], left: [], studies: [], ahead: [], later: [], replaces: [] },
 } satisfies Partial<Target>
 
 export async function readStand($: EngineInterface, call: Call, live: Live): Promise<Stand | Outcome> {
@@ -292,6 +294,10 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   return {
     ...{ ...nothing, on: { paths: [] }, items, commit, base: beganAt, tree: 'worktree', changed, changedLines, pathsOf },
     ...{ outside: outside.every((path) => path === settings) ? [] : outside, isInCommit: true, isOnePart, later: [...later] },
+    // A study beside the code is in no commit, and what was built rests on it.
+    studies: parts
+      .filter((one) => !isBuilt(stand, one))
+      .flatMap(({ id }) => acceptedOn(stand, id).map(({ name, round }) => reportPage(live.folder, name, round))),
     ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(stand, one)).map(({ id }) => id),
   }
 }
@@ -305,6 +311,15 @@ function isOfSession({ plan, live }: Stand, { requirements }: PlannedItem): bool
 /** A path as a report can name one, in the letters of any language: in backticks, where a line may follow, or as a word. */
 const named =
   /`([^`\n]+?\.[\p{L}\p{M}\p{N}_]+)(?::\d+(?:-\d+)?)?`|(?<![\p{L}\p{M}\p{N}_`/\\.:-])((?:[A-Za-z]:)?[\p{L}\p{M}\p{N}_.~/\\-]*[/\\][\p{L}\p{M}\p{N}_./\\-]*\.[\p{L}\p{M}\p{N}_]+)/gu
+
+/** The last round of each agent of this session on this item whose report was accepted. */
+const acceptedOn = ({ live, helpers, log }: Stand, id: string): readonly { readonly name: string; readonly round: number }[] =>
+  helpers
+    .filter((one) => one.item === id && one.session === live.session.name)
+    .flatMap(({ name }) => {
+      const judged = log.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === name)
+      return judged?.verdict === 'accepted' ? [{ name, round: judged.round }] : []
+    })
 
 /** Whether a report only rests on this file of the project: Git holds it as it is, so nothing of the result is in it. */
 async function cited($: EngineInterface, workspace: string): Promise<(path: string) => Promise<boolean>> {
@@ -334,11 +349,12 @@ async function isPrivate($: EngineInterface, path: string, folders: readonly str
 async function ofResults(
   $: EngineInterface,
   call: Call,
-  { live, helpers, log }: Stand,
+  stand: Stand,
   parts: readonly PlannedItem[],
   isOnePart: boolean,
 ): Promise<Target | string> {
   const { workspace } = call.place
+  const { live, helpers } = stand
   const pages: string[] = []
   const words = new Set<string>()
   const items: PlannedItem[] = []
@@ -350,12 +366,7 @@ async function ofResults(
       for (const path of item.paths) words.add(path)
       continue
     }
-    const accepted = helpers
-      .filter((one) => one.item === item.id && one.session === live.session.name)
-      .flatMap((one) => {
-        const judged = log.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === one.name)
-        return judged?.verdict === 'accepted' ? [{ name: one.name, round: judged.round }] : []
-      })
+    const accepted = acceptedOn(stand, item.id)
     if (accepted.length === 0) continue
     items.push(item)
     for (const path of item.paths) words.add(path)
