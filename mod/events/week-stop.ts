@@ -20,20 +20,25 @@ const longest = 24 * 60 * 60_000
 const margin = 60_000
 
 /** Milliseconds from now to the reset, where it lies at most 24 hours ahead, or else `null`. */
-async function untilReset($: EngineInterface, resetsAt: string | null): Promise<number | null> {
+export async function untilReset($: EngineInterface, resetsAt: string | null): Promise<number | null> {
   const wait = Date.parse(resetsAt ?? '') - (await $.clock.now())
   return wait >= 0 && wait <= longest ? wait : null
 }
 
+/** What each key of `toldDue` on this week begins with. */
+const weekOf = ({ resetsAt }: WeekStand): string => `week ${resetsAt ?? ''} `
+
 /**
  * Run after every turn of the main conversation. It gives the text on the stop, or `null`, and always `null` where the
- * turn did not end with an answer, since nothing is said then. What it notes in `toldDue` counts as told only once the
- * text went in: `noteTurnEnd` takes the note back otherwise.
+ * turn did not end with an answer, since nothing is said then: at the limit itself, where every turn fails, a person who
+ * is away is notified and no more. What it notes in `toldDue` counts as told only once the text went in: `noteTurnEnd`
+ * takes the note back otherwise.
  *
  * At or above the stop each of three texts comes once for each reset of the week and each stop, since a person who raised
  * theirs has to hear of the new one: that the session goes on, the message on the stop once no agent runs, and that
- * message where the first was given before. Where the week began anew before the message came, one text says that the work
- * waits for the person. None comes where nothing is left to start.
+ * message where the first was given before. The message comes once more where the session was to go on by itself after
+ * the reset and cannot, and where it can after all. Where the week began anew before the message came, one text says that
+ * the work waits for the person. None comes where nothing is left to start.
  */
 export async function weekLine(
   $: EngineInterface,
@@ -50,27 +55,67 @@ export async function weekLine(
   const wait = isReached ? await untilReset($, stand.resetsAt) : null
   if (wait !== null) setTimer($, scope.place.conversation, wait)
 
-  const ofWeek = `week ${stand.resetsAt ?? ''} `
+  const ofWeek = weekOf(stand)
   const { value: before = [] } = await $.state.get(toldDue)
   // What an earlier week was told says nothing of this one.
   const told = before.filter((key) => !isReached || !key.startsWith('week ') || key.startsWith(ofWeek))
   if (told.length < before.length) await $.state.set(toldDue, told)
-  if (!isAnswered || live.session.stoppedAt !== null) return null
+  const isAtLimit = stand.isHeld && stand.share >= 100
+  if (!isAnswered && !isAtLimit) return null
+  const found = await findMessage($, scope, live, { stand, isNear: wait !== null, told })
+  if (found === null) return null
+  if (stand.isHeld) await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand))
+  if (!isAnswered) return null
+  await $.state.set(toldDue, [...found.told])
+  return weekStopTexts.passOn(found.message)
+}
 
+/**
+ * The message on the stop where it is due as a session starts, or `null`. It counts as told, so the end of that turn does
+ * not say it again.
+ */
+export async function takeStopMessage($: EngineInterface, scope: Scope, stand: WeekStand): Promise<string | null> {
+  const live = await findLiveSession($, scope)
+  if (live === null || !stand.isHeld || stand.share < stand.stop) return null
+  const { value: told = [] } = await $.state.get(toldDue)
+  const isNear = (await untilReset($, stand.resetsAt)) !== null
+  const found = await findMessage($, scope, live, { stand, isNear, told })
+  if (found !== null) await $.state.set(toldDue, [...found.told])
+  return found?.message ?? null
+}
+
+interface Told {
+  readonly stand: WeekStand
+  /** Whether the reset lies at most 24 hours ahead. */
+  readonly isNear: boolean
+  /** What `toldDue` holds. */
+  readonly told: readonly string[]
+}
+
+/** What the person is to hear now of the week, with what `toldDue` holds once they have, or `null`. */
+async function findMessage(
+  $: EngineInterface,
+  scope: Scope,
+  live: Live,
+  { stand, isNear, told }: Told,
+): Promise<{ readonly told: readonly string[]; readonly message: string } | null> {
+  if (live.session.stoppedAt !== null) return null
+  const isReached = stand.share >= stand.stop
+  const ofWeek = weekOf(stand)
   const ofStop = `at ${String(stand.stop)}`
   const wasReckoned = told.includes(`${ofWeek}goes on ${ofStop}`)
-  const text = !stand.isHeld ? 'goes on' : wasReckoned ? 'stopped after all' : 'stopped'
+  // Of what was said of the reset the last counts, so that it is put right each time it no longer holds.
+  const isFar = stand.continueAfterReset && stand.resetsAt !== null && !isNear
+  const stopped = `stopped ${wasReckoned ? 'after all ' : ''}${isFar ? 'far ' : ''}${ofStop}`
+  const text = stand.isHeld ? stopped : `goes on ${ofStop}`
   // That the work waits names no reset, since the week that held it is over by then, so the next stop takes it out.
-  const key = isReached ? `${ofWeek}${text} ${ofStop}` : `week waits ${ofStop}`
-  const hadMessage = !isReached && told.some((one) => one.includes(' stopped ') && one.endsWith(ofStop))
-  if (hadMessage || told.includes(key)) return null
+  const key = isReached ? `${ofWeek}${text}` : `week waits ${ofStop}`
+  const isMessage = (one: string): boolean => one.includes(' stopped ') && one.endsWith(ofStop)
+  if ((!isReached && told.some(isMessage)) || told.includes(key)) return null
   const facts = await readDue($, scope, live)
   if (!isAny(findWaiting(facts)) || (stand.isHeld && facts.running.length > 0)) return null
-  const message = isReached ? messageOf(stand, wait !== null, wasReckoned) : weekStopTexts.waits
-  if (message === null) return null
-  await $.state.set(toldDue, [...told, key])
-  if (stand.isHeld) await tellWhileAway($, scope, 'week', message)
-  return weekStopTexts.passOn(message)
+  const message = isReached ? messageOf(stand, isNear, wasReckoned) : weekStopTexts.waits
+  return message === null ? null : { told: [...told.filter((one) => !isMessage(one)), key], message }
 }
 
 /** `null` where the session goes on by the person's yes to usage credits, of which nothing is reckoned. */

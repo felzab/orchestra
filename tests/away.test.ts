@@ -13,7 +13,6 @@ import { away } from '../mod/ops/away.ts'
 import { begin } from '../mod/ops/begin.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { awayTexts } from '../mod/text/away.ts'
-import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, held, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -21,7 +20,7 @@ const workPath = `${shop}/work.json`
 const ledger = `${shop}/ledger/0001.jsonl`
 const log = `${shop}/log/0001.jsonl`
 const at = recorded.createdAt
-const isAway: Away = { since: at, words: 'Off to bed.' }
+const isAway: Away = { since: at }
 
 interface Setting {
   readonly away?: Away | null
@@ -30,10 +29,12 @@ interface Setting {
   readonly holder?: string
   readonly files?: Readonly<Record<string, string>>
   readonly agents?: readonly Partial<AgentInfo>[]
+  readonly surfaces?: readonly string[]
 }
 
 /** The work `shop`, which this conversation holds with the person away, unless the case says otherwise. */
-function shopWith({ away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [] }: Setting = {}) {
+function shopWith(setting: Setting = {}) {
+  const { away: absence = isAway, session, work = {}, holder = me, files = {}, agents = [], surfaces = [] } = setting
   const mine = { conversations: [{ id: me, title: null, since: at }], ...session }
   const { files: made = {} } = worked(holder, mine)
   const record = { ...(JSON.parse(made[workPath] ?? '') as object), ...work, ...(absence === null ? {} : { away: absence }) }
@@ -48,6 +49,7 @@ function shopWith({ away: absence = isAway, session, work = {}, holder = me, fil
     session: {
       ...engine.$.session,
       turns: () => Promise.resolve(1),
+      surfaces: () => Promise.resolve(surfaces),
       usage: () => Promise.resolve({ context: {}, rateLimits: [] }),
     },
     agent: { list: () => Promise.resolve(agents) },
@@ -78,25 +80,11 @@ const inLog = (kind: string, fields: object, when = at) => ({
 
 // Going away
 
-test("only the person's words make them away, and no secret of theirs is kept", async () => {
-  // Put together as the test runs, so that no scanner takes this file for a leak.
-  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
-  const cases: readonly (readonly [JsonObject, string | null])[] = [
-    [{ state: 'on', words: 'I am going out for two hours' }, 'I am going out for two hours'],
-    [{ state: 'on', words: '/orchestra:away' }, null],
-    [{ state: 'on', words: `Bye, it is ${key}` }, `Bye, it is ${secretStrings.removed}`],
-  ]
-  for (const [input, words] of cases) {
-    const folder = shopWith({ away: null })
-    const { exitCode, text } = await folder.call(input)
-    expect([exitCode, folder.record().away, logged(folder)]).toEqual([
-      0,
-      { since: expect.any(String), words },
-      ['away'],
-    ])
-    expect(text.includes(secretStrings.notKept)).toBe(words?.includes(secretStrings.removed) === true)
-    expect([...folder.files.values()].join('\n')).not.toContain(key)
-  }
+test("only the person's words make them away, and orchestra keeps none of them", async () => {
+  const left = shopWith({ away: null })
+  expect((await left.call({ state: 'on', words: 'Off to the doctor' })).exitCode).toBe(0)
+  expect([left.record().away, logged(left)]).toEqual([{ since: expect.any(String) }, ['away']])
+  expect([...left.files.values()].join('\n')).not.toContain('doctor')
   for (const input of [{ state: 'on' }, { state: 'on', words: ' ' }] as readonly JsonObject[]) {
     const folder = shopWith({ away: null })
     const before = new Map(folder.files)
@@ -111,7 +99,7 @@ test('the reply says what goes on and what is held, and more where it is the fir
   const plain = [awayTexts.tell, awayTexts.goesOn, awayTexts.held, awayTexts.endsBy]
   const words = { state: 'on', words: 'Good night' }
   const reply = async (one = folder) => (await one.call(words)).text.split('\n\n')
-  expect(await reply()).toEqual([...plain, awayTexts.phone, awayTexts.stillHere])
+  expect(await reply()).toEqual([...plain, awayTexts.phone.either, awayTexts.stillHere])
   await folder.type('How far are you?')
   expect(await reply()).toEqual([...plain, awayTexts.stillHere])
   // In accept-edits mode an agent changes files, and each command without an allow rule still asks.
@@ -145,6 +133,19 @@ test('the reply says what goes on and what is held, and more where it is the fir
   ])
 })
 
+test('the first reply names the switch for the phone where the person can reach it', async () => {
+  const config = 'in a terminal, type `/config` and switch on "Push when Claude decides"'
+  const ask = 'say to Claude: "Let Claude send messages to my phone."'
+  for (const [surfaces, isTerminal, isApp] of [
+    [['desktop', 'mobile'], false, true],
+    [['terminal'], true, false],
+    [[], true, true],
+  ] as const) {
+    const { text } = await shopWith({ away: null, surfaces }).call({ state: 'on', words: 'Bye' })
+    expect([surfaces, text.includes(config), text.includes(ask)]).toEqual([surfaces, isTerminal, isApp])
+  }
+})
+
 test('being away is ended by hand, is not begun where nothing runs, and goes on from its beginning', async () => {
   const folder = shopWith()
   expect(await folder.call({ state: 'off' })).toEqual({
@@ -156,7 +157,7 @@ test('being away is ended by hand, is not begun where nothing runs, and goes on 
 
   // A person who typed the call is answered themselves, and no turn of Claude's follows.
   const typed = shopWith()
-  expect((await typed.call({ state: 'on', words: 'Bye' }, 'person')).text).not.toMatch(/Claude:|Tell the person/)
+  expect((await typed.call({ state: 'on', words: 'Bye' }, 'person')).text).not.toMatch(/For you, Claude:|Tell the person/)
   expect((await typed.call({ state: 'off' }, 'person')).text).toMatch(/^You count as back, so .*\/orchestra:away\.$/)
 
   const none = shopWith({ away: null })
@@ -174,7 +175,7 @@ test('being away is ended by hand, is not begun where nothing runs, and goes on 
 
   const told = shopWith({ away: { ...isAway, told: ['waits'] } })
   await told.call({ state: 'on', words: 'Until tomorrow' })
-  expect(told.record().away).toEqual({ since: at, words: 'Until tomorrow', told: ['waits'] })
+  expect(told.record().away).toEqual({ since: at, told: ['waits'] })
 })
 
 // While away: dialogs
@@ -301,7 +302,7 @@ test('the person hears what waits, what was refused and what landed while they w
     ],
   }
   const folder = shopWith({
-    away: { since, words: null },
+    away: { since },
     files: {
       [ledger]: lines(question('L-1', 'person'), question('L-2', 'person'), question('L-3', 'coordinator')),
       [`${shop}/plan.json`]: JSON.stringify(plan),

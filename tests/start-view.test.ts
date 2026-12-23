@@ -430,7 +430,7 @@ test('begin names accept-edits and auto mode in default mode, and in no other', 
 })
 
 test("the line on the person's return is Claude's to pass on where Claude called", async () => {
-  const work = recordOf({ away: { since: at, words: 'good night' }, sessions: [session(inOther)] })
+  const work = recordOf({ away: { since: at }, sessions: [session(inOther)] })
   const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
   expect(text).toStartWith(`${awayTexts.tell}\n\nYou count as back.`)
 })

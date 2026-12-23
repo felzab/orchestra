@@ -117,7 +117,7 @@ test('words typed after /orchestra:stop that are no field end with saying to typ
 test('a command the person types and the program answers ends being away first, and its answer says so', async () => {
   const path = `${data}/shop/work.json`
   const { files = {} } = worked(me)
-  const away = { since: recorded.createdAt, words: null }
+  const away = { since: recorded.createdAt }
   const waiting = { at: recorded.createdAt, event: 'open', kind: 'question', text: 'Which day?', holder: 'person' }
   const type = async (command: string, args: string, kind: 'composer' | 'sdk', isShut = false) => {
     const engine = makeCaller({
