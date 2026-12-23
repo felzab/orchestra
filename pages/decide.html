@@ -50,12 +50,13 @@ legend { padding: 0; }
 .question { max-width: 44rem; font-size: 1.3125rem; }
 .number { margin-right: 0.25rem; color: var(--quiet); }
 .about { max-width: 44rem; margin-top: 0.5rem; }
+.about a { display: inline-block; min-width: 2.75rem; padding: 0.625rem 0; color: var(--accent); }
 
 /* An answer is one large target: the label covers its whole card. */
-.answers { display: grid; align-content: start; gap: var(--gap); margin-top: 1rem; }
+.answers { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--gap); margin-top: 1rem; }
 .answer { position: relative; padding: 0.75rem 0.875rem; border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--card); }
 .answer:has(:checked) { background: var(--chosen); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.answer:has(input:focus-visible), button:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.answer:has(input:focus-visible), button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .answer > label { display: flex; flex-wrap: wrap; gap: 0 0.625rem; font-weight: 600; }
 .answer > label::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
 input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.125rem 0 0; accent-color: var(--accent); outline: 0; }
@@ -133,17 +134,21 @@ textarea {
 .add { justify-self: start; }
 .note > label { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; color: var(--quiet); }
 
-/* With "Change" the draft becomes a field and the note is open. Else the note opens with its button, which then goes. */
+/* With "Change" the draft becomes a field. With it or "None of these" the note is open, since neither says what is wanted
+   instead. Else the note opens with its button, which then goes. */
 .wording, .add:not([hidden]) + .note { display: none; }
-.item:has([value=change]:checked) :is(.draft, .add) { display: none; }
-.item:has([value=change]:checked) :is(.wording, .note) { display: block; }
+.item:has([value=change]:checked) .draft { display: none; }
+.item:has([value=change]:checked) .wording { display: block; }
+.item:has(:is([value=change], [value=none]):checked) .add { display: none; }
+.item:has(:is([value=change], [value=none]):checked) .note { display: block; }
 
 /* The button below a picture that is shown smaller covers the picture too, above the answer's own target. */
 .exhibit:has(.zoom:not([hidden])) { position: relative; }
 .zoom::after { content: ""; position: absolute; inset: 0; }
 dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: var(--ground); color: inherit; overscroll-behavior: contain; }
-dialog > div { width: max-content; min-width: 100%; padding: 0.5rem var(--gutter) var(--gutter); }
-dialog button { position: sticky; top: 0.5rem; left: var(--gutter); margin-bottom: 0.5rem; padding: 0 1rem; border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--card); }
+/* The picture has the whole width, and the button stands at the foot, where a thumb reaches it. */
+dialog > div { display: grid; align-content: space-between; width: max-content; min-width: 100%; min-height: 100%; }
+dialog button { position: sticky; bottom: 0.75rem; left: var(--gutter); justify-self: start; margin: 0.75rem var(--gutter); padding: 0 1rem; border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--card); }
 dialog img { display: block; outline: 1px solid var(--edge); }
 
 .bar { position: sticky; bottom: 0; border-top: 1px solid var(--edge); background: var(--card); }
@@ -161,7 +166,7 @@ dialog img { display: block; outline: 1px solid var(--edge); }
   h1 { font-size: 2rem; }
   .question { font-size: 1.5rem; }
   /* What is judged stands beside the question and its answers. */
-  .approve:has(.exhibits) { display: grid; grid-template: auto auto 1fr / 20rem 1fr; column-gap: 3rem; }
+  .approve:has(.exhibits) { display: grid; grid-template: auto auto 1fr / 20rem minmax(0, 1fr); column-gap: 3rem; }
   .approve > * { grid-column: 1; }
   .approve:has(.exhibits) > legend { float: left; }
   .approve > .exhibits { grid-area: 1 / 2 / span 3; display: flex; flex-wrap: wrap; gap: 1rem; }
@@ -233,23 +238,21 @@ function showExhibit(exhibit, item) {
   const srcset = `${data.pictures[exhibit.file]} ${exhibit.scale ?? 1}x`
   const caption = exhibit.caption === undefined ? null : make('figcaption', {}, exhibit.caption)
   const img = make('img', { alt: exhibit.text, srcset })
-  const zoom = make('button', { className: 'zoom', hidden: true, onclick: () => showFull(img) })
+  const zoom = make('button', { className: 'zoom', hidden: true, onclick: () => showFull(img) }, words.fullSize)
   return make('figure', { className: 'exhibit' }, caption, img, zoom)
 }
 
-/** Says of each picture that does not fit how large it is shown. */
-function tellSizes() {
+/** Offers the full size of each picture that is shown clearly smaller. */
+function offerFullSize() {
   for (const img of document.querySelectorAll('.exhibit img')) {
-    const percent = Math.round((100 * img.getBoundingClientRect().width) / img.naturalWidth)
-    img.nextElementSibling.hidden = percent >= 100
-    img.nextElementSibling.textContent = words.fullSize.replace('{n}', percent)
+    img.nextElementSibling.hidden = img.getBoundingClientRect().width >= 0.95 * img.naturalWidth
   }
 }
 
 /** The picture at its true size. The browser puts the focus on the button and, once it closes, back to where it was. */
 function showFull(img) {
   full.ariaLabel = img.alt
-  full.replaceChildren(make('div', {}, make('button', { onclick: () => full.close() }, words.close), img.cloneNode()))
+  full.replaceChildren(make('div', {}, img.cloneNode(), make('button', { onclick: () => full.close() }, words.close)))
   full.showModal()
 }
 
@@ -290,6 +293,12 @@ function showExhibits(exhibits = [], item) {
   return exhibits.length > 0 ? make('div', { className: 'exhibits' }, ...exhibits.map((exhibit) => showExhibit(exhibit, item))) : null
 }
 
+/** Below the question, what it rests on. A line that is nothing but an address becomes a link, which bears it in full. */
+function showAbout(item) {
+  const link = (line) => (/^https:\/\/\S+$/.test(line) ? make('a', { href: line, target: '_blank' }, line) : line)
+  return item.line === undefined ? null : make('p', { className: 'about' }, ...item.line.split(/(\r?\n)/).map(link))
+}
+
 function showItem(item, level) {
   const number = make('span', { className: 'number', ariaHidden: 'true' }, String(item.number))
   const legend = make('legend', {}, make(level, { className: 'question' }, number, ' ', item.question))
@@ -298,12 +307,12 @@ function showItem(item, level) {
     const options = item.options.map((option, at) => showAnswer(item, String.fromCharCode(65 + at), option.name, option))
     const row = make('div', { className: 'options' }, ...options)
     row.style.setProperty('--count', options.length)
-    fieldset.append(row, make('div', { className: 'answers' }, showAnswer(item, 'none', words.none), ...showNote(item)))
+    const others = make('div', { className: 'answers' }, showAnswer(item, 'none', words.none), ...showNote(item))
+    fieldset.append(...[showAbout(item), row, others].filter((part) => part !== null))
     return fieldset
   }
-  const about = item.line === undefined ? null : make('p', { className: 'about' }, item.line)
   const answers = ['fits', 'change'].map((value) => showAnswer(item, value, words[value]))
-  const parts = [about, showExhibits(item.exhibits, item), make('div', { className: 'answers' }, ...answers, ...showNote(item))]
+  const parts = [showAbout(item), showExhibits(item.exhibits, item), make('div', { className: 'answers' }, ...answers, ...showNote(item))]
   fieldset.append(...parts.filter((part) => part !== null))
   return fieldset
 }
@@ -340,11 +349,13 @@ function writeBlock() {
 const isUnmarked = (item) => !answerOf(item).pick && !answerOf(item).note
 const isOpen = (item) => item.recommended === undefined && isUnmarked(item)
 
+const count = (word, test) => words[word].replace('{n}', data.items.filter(test).length)
+
 /** Counts anew after each change. What the button did before then no longer holds. */
 function tellCount() {
-  const count = (word, test) => words[word].replace('{n}', data.items.filter(test).length)
-  const counts = [count('marked', (item) => answerOf(item).pick), count('recommendedCount', isUnmarked)]
-  bar.count.textContent = data.items.some(isOpen) ? count('needsAnswer', isOpen) : counts.join(', ')
+  const counts = [count('marked', (item) => !isUnmarked(item)), count('recommendedCount', isUnmarked)]
+  bar.count.textContent = data.items.some(isOpen) ? '' : counts.join(', ')
+  nameButton()
   tell('')
 }
 
@@ -359,7 +370,11 @@ function tell(text, block = '') {
 let comments = null
 let canSend = false
 
-const nameButton = () => (bar.button.textContent = canSend ? words.send : words.copy)
+/** The button says what a tap does: while an answer is missing, it goes there. */
+function nameButton() {
+  const giving = canSend ? words.send : words.copy
+  bar.button.textContent = data.items.some(isOpen) ? count('needsAnswer', isOpen) : giving
+}
 
 async function askRuntime() {
   canSend = false
@@ -397,10 +412,12 @@ async function giveBack() {
   if (!canSend || isTooLong) return copy(block, canSend ? words.tooLong : words.copied)
   // The first sending waits until the person has allowed it. A second tap meanwhile copies.
   canSend = false
+  tell(words.sending)
   try {
     const anchor = await comments.anchorFor(main.querySelector('h1'))
     await comments.sendToClaude({ anchor, text: block })
     canSend = true
+    nameButton()
     // An answer that changed meanwhile was not sent.
     if (writeBlock() === block) tell(words.sent)
   } catch {
@@ -441,8 +458,8 @@ addEventListener('pageshow', () => {
   for (const input of main.querySelectorAll('input:checked:not([checked])')) input.onclick()
   for (const field of main.querySelectorAll('textarea')) if (field.value !== field.defaultValue) field.oninput()
 })
-addEventListener('load', tellSizes)
-addEventListener('resize', tellSizes)
+addEventListener('load', offerFullSize)
+addEventListener('resize', offerFullSize)
 </script>
 </body>
 </html>

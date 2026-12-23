@@ -58,11 +58,12 @@ const slot = '<script type="application/json" id="data">'
 
 /**
  * The page with this data in it. As each `<` is escaped, no text in it can end the script or begin an element, and as it
- * goes in through a function, `replace` reads no `$&` in it.
+ * goes in through a function, `replace` reads no `$&` in it. Claude Code publishes no file with the sign U+FFFD in it.
  */
 export async function buildPage($: EngineInterface, data: JsonObject): Promise<string> {
   const template = await $.fs.read(`${$.plugin.root}/pages/decide.html`)
-  return template.replace(slot, () => slot + JSON.stringify(data).replaceAll('<', '\\u003c'))
+  const json = JSON.stringify(data).replaceAll('<', '\\u003c').replaceAll('\uFFFD', '\\ufffd')
+  return template.replace(slot, () => slot + json)
 }
 
 /**
