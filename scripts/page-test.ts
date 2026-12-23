@@ -291,13 +291,17 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   /** Puts a finger down at the middle of an element, moves it by `distance` to the side, and lifts it. */
   const touch = async (element: string, distance = 0) => {
     const steps = distance === 0 ? 0 : 6
+    // Chromium takes a finger that rests for 40 milliseconds between two events for a still one, so a slow computer would lose
+    // the speed of the swipe. So each event has its own time.
+    const start = Date.now() / 1000
+    const timeOf = (step: number) => start + step * 0.012
     const [x = 0, y = 0] = (await evaluate(`(() => { const { left, top, width, height } = ${element}.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()`)) as number[]
-    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp: timeOf(0) })
     for (let step = 1; step <= steps; step += 1) {
-      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (distance * step) / steps, y }] })
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (distance * step) / steps, y }], timestamp: timeOf(step) })
       await wait(12)
     }
-    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timeOf(steps + 1) })
     // Longer than the bar stays away after a field, and than the pictures take to come to rest.
     await wait(1000)
   }
