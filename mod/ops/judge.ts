@@ -191,7 +191,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
     ...(isReady ? [texts.landing(name, helper.item ?? null)] : []),
   ]
-  if (given !== null) return ran([tell(given, named, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
+  if (given !== null) return ran([tell(given, named, { head, tail, page, isReview })])
 
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const order = await step(judgeSteps.readReport, () => readText($, briefFile(folder, name)))
@@ -372,19 +372,18 @@ interface Around {
   /** The sentences behind the lists, each of which always stands. */
   readonly tail: readonly string[]
   readonly page: string
-  readonly ledger: string
   readonly isReview: boolean
 }
 
 /**
  * The answer on a report with fields. `named` begins with the ids of its entries in the order of `entriesOf`. Where it would pass
- * `mostBytes`, a finding or a wrong claim is counted and not named: the important findings are taken first, then the
+ * `mostBytes`, a finding is given by its number alone and a wrong claim is counted: the important findings are taken first, then the
  * claims, then the others.
  */
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, page, ledger, isReview }: Around,
+  { head, tail, page, isReview }: Around,
 ): string {
   const unmet = unmetIn(report).map(({ id, verdict }, index) => ({ id, verdict, entry: named[index]?.id ?? '' }))
   const behind = named.slice(unmet.length)
@@ -404,8 +403,9 @@ function tell(
       return lines.length === 0 ? [] : [heading, ...lines]
     }
     const count = (all: readonly object[]): number => all.filter((one) => !shown.has(one)).length
-    const countOf = (weight: string): number => count(ofClass(weight))
-    const left = { important: countOf('important'), minor: countOf('minor'), optional: countOf('optional') }
+    const left = (['important', 'minor', 'optional'] as const).map(
+      (weight) => [weight, ofClass(weight).filter((one) => !shown.has(one)).map(({ id }) => id)] as const,
+    )
     return [
       head,
       ...(unmet.length === 0 ? [] : [texts.unmet(unmet)]),
@@ -417,7 +417,7 @@ function tell(
             ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
             ...list(texts.fixOrTurnDown, ofClass('optional')),
           ]),
-      ...(count(due) === 0 ? [] : [texts.leftOut(left, ledger)]),
+      ...(count(due) === 0 ? [] : [texts.leftOut(left, page)]),
       ...(settled.length === 0 ? [] : [texts.settled(settled)]),
       ...(besides.length === 0 ? [] : [texts.besides(besides)]),
       ...tail,

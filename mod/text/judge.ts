@@ -1,6 +1,6 @@
 /** What `judge` answers, and the words of the ledger's entries it opens. */
 import type { GivenReport } from '../core/records.ts'
-import { type FindingCounts, verdictWords } from './report.ts'
+import { verdictWords } from './report.ts'
 
 type Verdict = GivenReport['requirements'][number]['verdict']
 
@@ -50,8 +50,11 @@ export const judgeTexts = {
   /** In a work that only reviews something, for all three classes. */
   result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
   fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
-  leftOut: ({ important, minor, optional }: FindingCounts, ledger: string): string =>
-    `Findings not named here: ${String(important)} important, ${String(minor)} minor, ${String(optional)} optional. They stand in ${ledger}.`,
+  /** `left` holds each class with those of it that are left out, by the number `settle` takes. */
+  leftOut: (left: readonly (readonly [weight: string, ids: readonly string[]])[], page: string): string => {
+    const classes = left.filter(([, ids]) => ids.length > 0).map(([weight, ids]) => `${idsOf(ids)} (${weight})`)
+    return `Findings not named here, those of each class in the order of the report: ${classes.join(', ')}. They stand at ${page}.`
+  },
   settled: (ids: readonly string[]): string => `Findings that were settled before: ${idsOf(ids)}.`,
   besides: (ids: readonly string[]): string => `Met beside its task and entered in the ledger: ${idsOf(ids)}.`,
   /** What an earlier round left whose report was not judged before the agent went on. */
