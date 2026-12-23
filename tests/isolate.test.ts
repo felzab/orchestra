@@ -13,7 +13,7 @@ import { briefFile, keyOf } from '../mod/core/paths.ts'
 import type { LogLine } from '../mod/core/records.ts'
 import type { AgentTree } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
-import { answerIsolate, type TreeSteps } from '../mod/events/isolate.ts'
+import { answerIsolate, startInTurn, type TreeSteps } from '../mod/events/isolate.ts'
 import { startSteps } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { agentFiles, data, faultsIn, logged, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
@@ -205,7 +205,9 @@ test('each of several agents that start at once is set up at the commit its own 
     }
     return one.$.fs.write(file, text)
   }
-  const engine = { fs: { ...one.$.fs, write }, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } }
+  // The clock of these tests is over a wait at once, and here each turn comes in time.
+  const clock = { ...one.$.clock, sleep: () => new Promise(() => undefined) }
+  const engine = { clock, fs: { ...one.$.fs, write }, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } }
   const $ = { ...one.$, ...engine } as unknown as EngineInterface
   const going = <E, R>(goOn: (e: E) => Promise<R>) => ({ ...run, goOn })
   const isolate = (id: string, beneath?: VcsIsolateResult) => {
@@ -265,6 +267,31 @@ test('each of several agents that start at once is set up at the commit its own 
   expect(setUpAt).toEqual({ a1: read, a2: base, a3: read, a4: base, a5: read, a6: base })
   // The commit that does not exist, which that agent finds out by its own comparison.
   expect(faultsIn(one)).toHaveLength(1)
+})
+
+test('behind a start that hangs the next ones go on without a commit, until the line is empty', async () => {
+  const one = project()
+  const began = one.git.commitOf('main')
+  one.git.run('/shop', ['commit', '--allow-empty', '-m', 'two'])
+  const later = one.git.commitOf('main')
+  let answer = (): void => undefined
+  const hanging = startInTurn(one.$, run.signal, began, () => new Promise<void>((resolve) => (answer = resolve)))
+  const start = async (id: string, signal = run.signal): Promise<string> => {
+    const folder = `/shop/.claude/worktrees/agent-${id}`
+    const goOn = () => {
+      one.git.run('/shop', ['worktree', 'add', '-b', `of-${id}`, folder])
+      return Promise.resolve({ path: folder, vcs: 'git', branch: `of-${id}` })
+    }
+    const e = { ...event, name: `agent-${id}`, agentId: id }
+    await startInTurn(one.$, signal, began, () => answerIsolate(one.$, e, { ...run, goOn }))
+    return one.git.run(folder, ['rev-parse', 'HEAD']).stdout.trim()
+  }
+  // The person stopped this one as it waited.
+  expect(await start('a1', AbortSignal.abort()).catch(() => 'stopped')).toBe('stopped')
+  expect([await start('a2'), await start('a3')]).toEqual([later, later])
+  answer()
+  await hanging
+  expect(await start('a4')).toBe(began)
 })
 
 test("Claude Code's own spelling of a path is answered, and the log holds orchestra's", async () => {

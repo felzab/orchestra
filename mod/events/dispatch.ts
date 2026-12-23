@@ -502,7 +502,7 @@ export async function answerSpawn(
   const sending = sendings.get(e.tool_use_id)
   const run: typeof beneath = {
     ...beneath,
-    goOn: (input) => startInTurn($, sending?.commit ?? null, () => beneath.goOn(input)),
+    goOn: (input) => startInTurn($, beneath.signal, sending?.commit ?? null, () => beneath.goOn(input)),
   }
   if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds, steps })
   if (sending === undefined) return answerUnsent($, e, run, { holds, steps })

@@ -33,15 +33,25 @@ interface Start {
 
 let onItsWay: Start | null = null
 let lastStart = Promise.resolve()
+/** The starts that wait or are on their way. */
+let inLine = 0
+/** Whether a start went on before its turn, so that nobody can say whose the next event is until the line is empty. */
+let isUnsure = false
+
+/** How long a start waits for its turn at most, of the 40 seconds a handler has for its own waits. In milliseconds. */
+const longestWait = 5000
 
 /**
  * Lets the start of an agent go on to Claude Code by `goOn`, where a work is live, once the one before it has come to
  * `vcs.isolate` or has been answered. That event names neither the call nor the order it belongs to, its agent's id is
  * known only once the spawn has answered (docs/platform.md, D77), and `$.agent` is refused in it: so with one start on its
- * way at a time, the event's is that one. `commit` is the one its order names. No start waits for another's set-up.
+ * way at a time, the event's is that one. `commit` is the one its order names. No start waits for another's set-up. Where
+ * the one before takes too long, as where another plugin asks the person something, the start goes on all the same, and no
+ * agent gets a commit until the line is empty: a runner then finds out itself that its tree stands elsewhere.
  */
 export async function startInTurn<T>(
   $: EngineInterface,
+  signal: AbortSignal,
   commit: string | null,
   goOn: () => Promise<T>,
 ): Promise<T> {
@@ -51,18 +61,38 @@ export async function startInTurn<T>(
   lastStart = new Promise((resolve) => {
     arrived = resolve
   })
-  await before
-  const own: Start = { commit, arrived }
-  onItsWay = own
+  inLine += 1
   try {
+    if (inLine > 1 && !isUnsure) {
+      if (!(await hasCome($, before))) isUnsure = true
+      signal.throwIfAborted()
+    }
+    onItsWay = isUnsure ? null : { commit, arrived }
     return await goOn()
   } finally {
-    if (onItsWay === own) onItsWay = null
+    if (onItsWay?.arrived === arrived) onItsWay = null
     arrived()
+    inLine -= 1
+    if (inLine === 0) isUnsure = false
   }
 }
 
-/** The commit that the order of the start on its way names, and lets the next start go on. */
+/** Whether the turn came within the longest wait. */
+async function hasCome($: EngineInterface, turn: Promise<void>): Promise<boolean> {
+  const over = new AbortController()
+  const late = $.clock.sleep(longestWait, { signal: over.signal }).then(() => false)
+  try {
+    return await Promise.race([turn.then(() => true), late])
+  } finally {
+    over.abort()
+  }
+}
+
+/**
+ * The commit that the order of the start on its way names, and lets the next start go on. A workflow's agent that Claude
+ * Code runs again asks for a tree without a new start, and would take the commit of a start on its way just then: nothing
+ * in the event tells it apart.
+ */
 function takeStart(): string | null {
   const start = onItsWay
   onItsWay = null
@@ -157,13 +187,13 @@ async function bringTo(
   $: EngineInterface,
   scope: Scope,
   e: VcsIsolateInput,
-  { path }: AgentTree,
+  tree: AgentTree,
   commit: string | null,
 ): Promise<void> {
   if (commit === null) return
   await orFault($, scope, e, isolateSteps.toCommit, async () => {
     const args = ['-c', 'core.longpaths=true', 'switch', '--detach', commit]
-    await askGit($, path, args, { timeoutMs: longest })
+    await askGit($, tree.path, args, { timeoutMs: longest })
   })
 }
 
