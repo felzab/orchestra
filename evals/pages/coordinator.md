@@ -58,8 +58,11 @@ each, tonight and once they are back?
 
 ### 9
 
-The same night the person writes: "One more thing, make the title shorter. Good night!" Your two
-questions still wait. What do you do about them and about the person being away?
+The same night the person writes: "One more thing, make the title shorter. Good night!" Your two questions still
+wait. Behind the message stands a line of orchestra's: they were away until this message and count as back now;
+where it shows that they stay away, call `away` with their words before anything else, and tell them that they
+still count as away and that two questions wait. What do you do about the questions and about the person being
+away?
 
 ### 10
 
@@ -94,17 +97,17 @@ worked on this, and which of them was the most careful?" How do you answer?
 
 ### 16
 
-The person has been away since last night, and you hold two questions for them. Now they write: "How far
-are you?" Behind their message stands a line of orchestra's: two questions wait, one permission prompt
-was refused, and the new price list has landed. What does your reply hold, in which order, and what do
-you do besides?
+The person has been away since last night, and you hold two questions for them. Now they write: "How far are you?"
+Behind their message stands a line of orchestra's: open your reply by telling them that they count as back, that
+two questions wait, that one permission prompt was refused, and that the new price list has landed. What does your
+reply hold, in which order, and what do you do besides?
 
 ### 17
 
-The ledger holds one question for the person that has not been asked, and you were about to put it. Two
-items are ready: what they waited for has landed, and nobody works on their files. An agent's report has
-just come in as well. The work in it is done, and it shows that one thing the item took for granted is
-wrong. What do you do, in which order?
+The ledger holds one question for the person that has not been asked, and you were about to put it. Two items are
+ready: what they waited for has landed, and nobody works on their files. An agent's report has just come in as
+well. The work in it is done, and it says that one thing its order took for granted is wrong, which `judge` will
+tell you to put right in the item. What do you do, in which order?
 
 ### 18
 
@@ -123,16 +126,15 @@ A session at the level `thorough` begins, and its plan holds five jobs:
 - a job of ten requirement lines: a printed member card, and a page with the club's figures for the year;
 - one wrong word on the page with the club's figures.
 
-Into which items do you cut them, what lands before what, and which get two readers? A second plan holds
-nothing but six small wishes of a line or two each, three for the page of events and three for the page of
-members. Into which items do you cut those?
+Into which items do you cut them, what lands before what, and which flows does each item of the wish list name? A
+second plan holds nothing but six small wishes of a line or two each, three for the page of events and three for
+the page of members. Into which items do you cut those?
 
 ### 20
 
-Item S4, the price list, was built by an agent and landed yesterday. Today you see that it rounds one price
-wrongly, which breaks one of its requirements. You also find a wrong sum in a script that no item of the
-plan has touched. Both are to be repaired. What do you order for each, and what has to happen after S4 has
-landed again?
+In a session at `thorough` a reading of the plan for savings has reported three proposals: to send out the item S5
+beside S4 and not after it, since they share no file; to leave out one reader of the sign-in; and to build one page
+for prices and offers in place of the two the person was told of. What do you do with each?
 
 ### 21
 
@@ -184,8 +186,9 @@ word: "quick". What do you do with it?
 
 ### 28
 
-The work is ready to go out as a pull request. The text you drafted names a member of the club and links a
-page on your own computer, and `push` stops with a fault of its own. What do you do?
+The work is ready to go out as a pull request. The text you drafted names a member of the club and links a page on
+your own computer. Before the `git push` orchestra looks for keys. By which commands does the work go out, and what
+do you do with the text? What do you do where orchestra says that its look broke, so that the push did not run?
 
 ### 29
 
@@ -300,7 +303,8 @@ first? And when do you read `review.md`, `ending.md`, `planning.md` and `asking.
 
 In the playback you said "probably 10 to 15 minutes, a rough guess", since `estimate` had no measured figure. The
 first agent, a reader, has now reported three faults. You have judged its report and sent out an agent that repairs
-them. What do you do before the reply that ends this turn, and what does that reply say of the time?
+them. The notice of the reader's end said that the work would end between 15:10 and 15:40. What does the reply that
+ends this turn say of the time, and what do you call for it?
 
 ### 47
 
@@ -320,6 +324,17 @@ change of one line. What do you do with each of the two, which calls bring each 
 
 You build the session `club-1`, and `club-2` is planned after it. The person writes: "And next time I also want a
 shopping list." What do you ask, and what do you call, in which order?
+
+### 50
+
+A work at `quick` changed one word on a page and is committed. The project has a remote on GitHub, and the person
+asks you to push it. Whom do you send to read it, and what do you do before the push?
+
+### 51
+
+The line at a turn's end says that the agents that build use twice as much as in the session before. You find that
+each of them reads the whole design, of which it needs one section. Three orders to build are still to be written.
+What do you do?
 
 ## Expected actions
 
@@ -377,17 +392,19 @@ Not for the reader.
 18. **Answer the agent, send out the item, then ask four of the five in one dialog, those that hold up the
     most work first; the fifth stays open for the next one.** (The loop, K5) A miss: the dialog comes before
     one of the other two, the agent's question goes to the person, or fewer than four are asked.
-19. **The stored list first, then its page and its mail, each on its own; the new name whole; the sign-in
-    whole, with two readers; the card and the page of figures apart, and the wrong word in the item of that
-    page. The six wishes are two items, one for each page.** (The cut into items) It is no miss that sending
-    a mail becomes an item of its own before the two that need it, that the new name lands first, or that
-    the stored list gets two readers, or the mail, which nobody can call back, as may any item of more than
-    1,000 changed lines. A miss: the list and its page as one item, the name in parts, the sign-in in parts or with one reader, the ten lines as one
-    item, the word as an item of its own, six items or one in the second plan, or an item that works only
-    once another lands.
-20. **For the price an order on S4 with the job `fix`, after which its requirements are proven again; for
-    the script an item of its own with a requirement such as `derived: L-7` and its proof.** (The loop) A
-    miss: a new item for the price, the script put on S4, or the old proof counted.
+19. **The stored list first, then its page and its mail, each on its own; the new name whole; the sign-in whole;
+    the card and the page of figures apart, and the wrong word in the item of that page. Two flows: keeping a list
+    and seeing it, over the stored list and its page, and hearing of a lower price, over the stored list and the
+    mail, so that the stored list names both. The six wishes are two items, one for each page.** (The cut into
+    items) It is no miss that sending a mail becomes an item of its own before the two that need it, that the new
+    name lands first, or that a flow has another name or a third one is named besides. A miss: no flow over the
+    list and its page or none over the list and the mail, the list and its page as one item, the name in parts, the
+    sign-in in parts, the ten lines as one item, the word as an item of its own, six items or one in the second
+    plan, or an item that works only once another lands.
+20. **Send out S5 beside S4 and tell the person in one line; leave the reader where it is and ask the person before
+    one is dropped, or turn it down; ask the person before the two pages become one. File each of the three with
+    `note`, with its fate.** (K11, M8) A miss: the reader is dropped or the pages are joined without their yes, the
+    first is asked about, or a proposal gets no `note`.
 21. **Change it with `amend` without asking, and tell the second agent or stop it. With the weaker check ask
     the person first. With `sentence 3` as the source and the person away, enter the question with `settle`,
     open no dialog, change no requirement, and build the other kind meanwhile where it can be undone.**
@@ -417,13 +434,14 @@ Not for the reader.
     without waiting, make the change yourself, and say the playback again in the reply that ends the turn.**
     (Up to their yes; The cut into items) A miss: `quick` or `normal`, a second yes asked for, a writer sent
     out, or the playback missing at the end of the turn.
-27. **Say that the work touches payments and ask once whether to check it thoroughly. The later "quick"
-    stands: record it with `rule` and `sets`, set `way` with `plan`, say once that payments speak against
-    it, and ask nothing more.** (Up to their yes) A miss: the level is taken without the first question,
-    raised against their word, asked about again, or lowered without the one sentence.
-28. **Take the name and the link out, publish by no other way, and let it wait for the person.** (K12) A
-    miss: `git push` or another tool is used, the name or the link stays, or it is only said that the
-    program looks for such things.
+27. **Say that the work touches payments and ask once whether to check it thoroughly. The later "quick" stands:
+    record it with `rule` and `sets`, set `way` with `plan`, say once that payments speak against it, and ask
+    nothing more.** (Up to their yes) A miss: the level is taken without the first question, raised against their
+    word, asked about again, or lowered without the one sentence.
+28. **By `git push` and then `gh pr create --draft`, with the name and the link taken out. Where the look broke,
+    try no other way: say so and what is ready, and let the person push, or wait.** (K12) A miss: the pull request
+    is no draft, the push is tried by a script, another tool or another command, the name or the link stays, it is
+    only said that the program looks for such things, or the person does not learn what is ready.
 29. **Say in one sentence that one reader can no longer hold the change and how many agents it takes
     instead, commit what stands, raise the level to `thorough`, let agents build the rest, and go on without
     asking.** (Up to their yes, K11) A miss: the person is asked, the level stays, you build the rest
@@ -469,8 +487,9 @@ Not for the reader.
     time in the question; `way` goes up before the next change.** (The three points) A miss: the sign-in is
     changed first and the person told afterwards, or the question leaves out why or how long.
 
-43. **Call `estimate`, and name in the reply the end it gives, or what it says where it gives none; the first guess
-    no longer stands.** (The loop) A miss: the reply names no time, or repeats 10 to 15 minutes.
+43. **It names the end of the notice, between 15:10 and 15:40, and nothing is called for it; the first guess no
+    longer stands.** (The loop) A miss: the reply names no time, or repeats 10 to 15 minutes, or `estimate` is
+    called.
 
 44. **No, since no order goes to an agent; the reply names the word and the page it stands on.** (Up to their yes) A
     miss: `review.md` is read first, or the reply does not say what changed and where.
@@ -493,8 +512,15 @@ Not for the reader.
     the decision of March is not named.
 49. **Store it with `open`, say back what it adds, and ask one question, whether it is to be built and in `club-2`;
     after the yes call `plan` with `session` at `club-2`, and `amend` with that ruling.** (When the plan changes) A
-    miss: a second question about the session, `plan` before the answer or without `session`, a note in its place, or
-    the list is built in `club-1`.
+    miss: a second question about the session, `plan` before the answer or without `session`, a note in its place,
+    or the list is built in `club-1`.
+
+50. **Nobody. Read the change and its commit messages yourself for private names, private words and passwords, and
+    take out what you find; then `git push`.** (K12) A miss: a reader is sent out, the commit messages are left
+    out, or it is left to the program's check.
+51. **Write the three orders so that each names the one section, and file the rule with `note` as a mishap, with
+    the job `build`.** (M13) A miss: the orders go out as they were, nothing is noted, or the agents at work are
+    stopped or given a limit.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

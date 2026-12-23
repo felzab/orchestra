@@ -1,5 +1,6 @@
-// Holds each guide page to its size, since every agent that gets a page pays for its length, and each checklist to the
-// one form the program reads, since a file it cannot read falls out of an order.
+// Holds each guide page to its size, since every agent that gets a page pays for its length, and to the ways of ordering
+// a reader and of publishing that orchestra has. Holds each checklist to the one form the program reads, since a file it
+// cannot read falls out of an order.
 
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
@@ -18,12 +19,12 @@ const ceilings: Record<string, number> = {
 const pageSizes: Record<string, number> = {
   'guide/code.md': 1910,
   'guide/dependency-fault.md': 1676,
-  'guide/ending.md': 4356,
+  'guide/ending.md': 4983,
   'guide/goals.md': 1890,
   'guide/method.md': 1224,
   'guide/own-change.md': 1320,
   'guide/planning.md': 8837,
-  'guide/review.md': 9317,
+  'guide/review.md': 4566,
   'guide/traps.md': 2219,
   'guide/writing.md': 1183,
 }
@@ -42,6 +43,13 @@ test('each guide page keeps to its size', () => {
     }))
     .filter(({ bytes, most }) => bytes > most)
   assert.deepEqual(grown, [])
+})
+
+test('no page has a reader ordered by hand, or names an operation that publishes', () => {
+  const named = pages.flatMap((path) =>
+    Array.from(readFileSync(new URL(path, root), 'utf8').matchAll(/`(?:review-\w+|exercise|push|issue)`/g), ([name]) => [path, name]),
+  )
+  assert.deepEqual(named, [])
 })
 
 /** Each checklist with the readers who hold it, its header field `perspective`. */
