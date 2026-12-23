@@ -30,6 +30,8 @@ type Kind = 'merge' | 'revert' | 'cherry-pick'
 /** One folder with a checkout: the main one, or a worktree. */
 interface Checkout {
   readonly path: string
+  /** What git calls it in its own folder: the last name of its path, with a number where that is taken. */
+  readonly name: string
   /** `null` where it stands on a commit alone. */
   branch: string | null
   /** The commit where there is no branch. */
@@ -157,21 +159,41 @@ function mergeTrees(base: Tree, ours: Tree, theirs: Tree) {
   return { files, unmerged }
 }
 
-/** The lines the change from one text to the other adds and deletes, as `--numstat` counts them. */
-function countLines(was: string, now: string): readonly [string, string] {
-  if (`${was}${now}`.includes('\0')) return ['-', '-']
+const isBinary = (...texts: readonly string[]): boolean => texts.some((text) => text.includes('\0'))
+
+/** The lines the change from one text to the other deletes and adds, each behind its sign, the deleted ones first. */
+function changedLines(was: string, now: string): readonly string[] {
   const [old, young] = [linesOf(was), linesOf(now)]
-  // The most lines both hold in one order, row by row.
-  let kept = new Array<number>(young.length + 1).fill(0)
-  for (const line of old) {
-    const row = [0]
-    for (const [index, other] of young.entries()) {
-      row.push(line === other ? (kept[index] ?? 0) + 1 : Math.max(kept[index + 1] ?? 0, row[index] ?? 0))
+  // How many lines both hold in one order from the two places on.
+  const rows: number[][] = Array.from({ length: old.length + 1 }, () => new Array<number>(young.length + 1).fill(0))
+  const at = (one: number, other: number): number => rows[one]?.[other] ?? 0
+  for (let one = old.length - 1; one >= 0; one -= 1) {
+    for (let other = young.length - 1; other >= 0; other -= 1) {
+      const isSame = old[one] === young[other]
+      rows[one]?.splice(other, 1, isSame ? at(one + 1, other + 1) + 1 : Math.max(at(one + 1, other), at(one, other + 1)))
     }
-    kept = row
   }
-  const both = kept.at(-1) ?? 0
-  return [String(young.length - both), String(old.length - both)]
+  const changed: string[] = []
+  for (let one = 0, other = 0; one < old.length || other < young.length; ) {
+    if (one < old.length && old[one] === young[other]) {
+      one += 1
+      other += 1
+    } else if (one < old.length && at(one + 1, other) >= at(one, other + 1)) {
+      changed.push(`-${old[one] ?? ''}`)
+      one += 1
+    } else {
+      changed.push(`+${young[other] ?? ''}`)
+      other += 1
+    }
+  }
+  return changed
+}
+
+/** How many lines the change adds and deletes, as `--numstat` counts them. */
+function countLines(was: string, now: string): readonly [string, string] {
+  if (isBinary(was, now)) return ['-', '-']
+  const deleted = changedLines(was, now).filter((line) => line.startsWith('-')).length
+  return [String(changedLines(was, now).length - deleted), String(deleted)]
 }
 
 const same = (one: Tree, other: Tree): boolean =>
@@ -196,7 +218,13 @@ function takesIn(line: string, path: string): boolean {
 }
 
 /** The options of `log` and `rev-list` that leave commits out. */
-const choosing = ['--first-parent', '--merges', '--no-merges']
+const choosing = ['--first-parent', '--merges', '--no-merges', '--not']
+const ofRemote = '--remotes='
+/** The one of them that names a remote, or none. */
+const remoteIn = (args: readonly string[]): readonly string[] => args.filter((arg) => arg.startsWith(ofRemote))
+
+/** Git's name for a tree that holds nothing, which stands for what was before the first commit. */
+const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
 /** The commands that git ends with 128 at once where `index.lock` stands. The others that write look for it themselves. */
 const takesLock = ['add', 'read-tree', 'commit', 'reset', 'checkout', 'restore']
@@ -290,13 +318,18 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
 
   /**
    * The commits of `<a>..<b>`, or of a name with all before it, the newest first; `null` where one stands for none. The
-   * options are those of `log` and `rev-list` that leave some out.
+   * options are those of `log` and `rev-list` that leave some out, `--not --remotes=<name>` behind the name among them.
    */
   const rangeOf = (range: string, at: Checkout, args: readonly string[]): readonly string[] | null => {
     const [from = '', to] = range.split('..')
     const [first, last] = [resolve(from, at), resolve(to ?? from, at)]
     if (first === null || last === null) return null
-    const known = to === undefined ? [] : pastOf(first)
+    const there = args.find((arg) => arg.startsWith(ofRemote))?.slice(ofRemote.length)
+    if ((there !== undefined) !== args.includes('--not') || (there !== undefined && args.at(-2) !== '--not')) {
+      throw new Error('The made-up git leaves out what a remote holds by "--not --remotes=<name>" at the end alone.')
+    }
+    const pushed = [...(remotes.get(there ?? '')?.tracked.values() ?? [])].flatMap((tip) => pastOf(tip))
+    const known = [...pushed, ...(to === undefined ? [] : pastOf(first))]
     const isMerge = (commit: string): boolean => (commits.get(commit)?.parents.length ?? 0) > 1
     return pastOf(last, args.includes('--first-parent')).filter(
       (commit) =>
@@ -320,6 +353,15 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     return id
   }
   const treeId = (tree: Tree): string => objectOf(JSON.stringify([...tree].sort()))
+
+  /** The files that a commit's name or a tree's own id stands for, or `null`. */
+  const treeNamed = (name: string, at: Checkout): Tree | null => {
+    if (name === emptyTree) return new Map()
+    const commit = resolve(name, at)
+    const content = [...objects].find(([text, id]) => id === name && text.startsWith('['))?.[0]
+    if (commit !== null || content === undefined) return commit === null ? null : treeOf(commit)
+    return new Map(JSON.parse(content) as [string, string][])
+  }
 
   const namesBelow = (folder: string): readonly string[] =>
     [...files.keys(), ...links.keys()].filter((path) => path.startsWith(`${folder}/`))
@@ -782,6 +824,44 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   }
   const isUsed = (branch: string): boolean => checkouts.some((one) => one.branch === branch)
 
+  /** Checks another branch out, a new one, or by "--detach" a commit alone. */
+  const switchTo = (at: Checkout, args: readonly string[]): GitAnswer => {
+    const isNew = args.includes('-c')
+    const ignoring = ['--no-overwrite-ignore', '--overwrite-ignore']
+    allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', ...ignoring], isNew ? 2 : 1)
+    // The last of the two counts.
+    const sparesIgnored = args.findLast((arg) => ignoring.includes(arg)) === ignoring[0]
+    const words = wordsOf(args)
+    const [name = '', base = 'HEAD'] = words
+    if (at.open !== null) {
+      const doing = { merge: 'merging', revert: 'reverting', 'cherry-pick': 'cherry-picking' }[at.open.kind]
+      return fatal(`cannot switch branch while ${doing}`)
+    }
+    if (isNew && branches.has(name)) return fatal(`a branch named '${name}' already exists`)
+    const isGuessed = !isNew && !args.includes('--no-guess') && !branches.has(name)
+    if (isGuessed && [...remotes.values()].some(({ tracked }) => tracked.has(name))) {
+      throw new Error('The made-up git makes no branch by the name of a remote one: name it by "-c".')
+    }
+    if (!isNew && !args.includes('--detach') && !branches.has(name)) return fatal(`invalid reference: ${name}`)
+    if (!isNew && isUsed(name) && at.branch !== name && !args.includes('--detach')) {
+      return fatal(`'${name}' is already used by worktree`)
+    }
+    const to = resolve(isNew ? base : name, at)
+    if (to === null) return fatal(`invalid reference: ${isNew ? base : name}`)
+    // A new branch where the checkout stands touches no file, so git asks for no lock.
+    const locked = isNew && words.length === 1 ? null : lockedBy(at)
+    if (locked !== null) return locked
+    const from = treeOf(headOf(at))
+    const ways = inTheWay(at, from, treeOf(to), sparesIgnored)
+    if (ways.length > 0) return overwritten(at, ways, 1)
+    const kept = lay(at, from, treeOf(to)).filter((path) => treeOf(to).has(path) && isHeld(at, path))
+    at.branch = args.includes('--detach') ? null : name
+    at.detached = args.includes('--detach') ? to : null
+    if (isNew) branches.set(name, to)
+    if (isNew && !args.includes('--no-track')) follow(name, base)
+    return ended(0, '', kept.map(unlinkFailed).join(''))
+  }
+
   /** Each by its name, a hyphen and the letter behind it written as a capital. */
   const commands: Readonly<
     Record<
@@ -811,8 +891,11 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
             throw new Error(`The made-up git writes no ${arg}: ask "rev-parse --verify --quiet".`)
           lines.push(`${isShared(arg) ? ownFolder(index - 1) : gitFolderOf(at)}/${arg}`)
         } else if (!arg.startsWith('-')) {
-          // A whole id is taken for one unseen, unless "^{commit}" behind it asks for the commit.
-          const commit = resolve(arg, at) ?? (/^[0-9a-f]{40}$/.test(arg) ? arg : null)
+          const [name = '', behind] = arg.split('^{tree}')
+          const known = resolve(name, at)
+          // A whole id is taken for one unseen, unless "^{commit}" or "^{tree}" behind it asks what it is.
+          const seen = known !== null && behind !== undefined ? treeId(treeOf(known)) : known
+          const commit = seen ?? (/^[0-9a-f]{40}$/.test(arg) ? arg : null)
           if (commit === null) return args.includes('--quiet') ? ended(1) : fatal(`ambiguous argument '${arg}'`)
           // `origin/HEAD` is written as the branch it points to.
           const short =
@@ -1005,42 +1088,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       branches.delete(name)
       return ok()
     },
-    switch: (at, args) => {
-      const isNew = args.includes('-c')
-      const ignoring = ['--no-overwrite-ignore', '--overwrite-ignore']
-      allow('switch', args, ['-c', '--detach', '--no-track', '--no-guess', ...ignoring], isNew ? 2 : 1)
-      // The last of the two counts.
-      const sparesIgnored = args.findLast((arg) => ignoring.includes(arg)) === ignoring[0]
-      const words = wordsOf(args)
-      const [name = '', base = 'HEAD'] = words
-      if (at.open !== null) {
-        const doing = { merge: 'merging', revert: 'reverting', 'cherry-pick': 'cherry-picking' }[at.open.kind]
-        return fatal(`cannot switch branch while ${doing}`)
-      }
-      if (isNew && branches.has(name)) return fatal(`a branch named '${name}' already exists`)
-      const isGuessed = !isNew && !args.includes('--no-guess') && !branches.has(name)
-      if (isGuessed && [...remotes.values()].some(({ tracked }) => tracked.has(name))) {
-        throw new Error('The made-up git makes no branch by the name of a remote one: name it by "-c".')
-      }
-      if (!isNew && !args.includes('--detach') && !branches.has(name)) return fatal(`invalid reference: ${name}`)
-      if (!isNew && isUsed(name) && at.branch !== name && !args.includes('--detach')) {
-        return fatal(`'${name}' is already used by worktree`)
-      }
-      const to = resolve(isNew ? base : name, at)
-      if (to === null) return fatal(`invalid reference: ${isNew ? base : name}`)
-      // A new branch where the checkout stands touches no file, so git asks for no lock.
-      const locked = isNew && words.length === 1 ? null : lockedBy(at)
-      if (locked !== null) return locked
-      const from = treeOf(headOf(at))
-      const ways = inTheWay(at, from, treeOf(to), sparesIgnored)
-      if (ways.length > 0) return overwritten(at, ways, 1)
-      const kept = lay(at, from, treeOf(to)).filter((path) => treeOf(to).has(path) && isHeld(at, path))
-      at.branch = args.includes('--detach') ? null : name
-      at.detached = args.includes('--detach') ? to : null
-      if (isNew) branches.set(name, to)
-      if (isNew && !args.includes('--no-track')) follow(name, base)
-      return ended(0, '', kept.map(unlinkFailed).join(''))
-    },
+    switch: (at, args) => switchTo(at, args),
     // Its paths behind the options, or by "--pathspec-from-file=-" with "--pathspec-file-nul" from standard input.
     add: (at, args, stdin, folder, isLiteral) => {
       const { before, paths } = pathsOf(args, stdin)
@@ -1178,15 +1226,23 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     },
     // "checkout -- <path>" from the index, "checkout HEAD -- <path>" from the commit; the paths may come as those of "add".
     // "checkout --force <branch> --" checks a branch out over everything that stands in the way, an open merge too.
+    // "checkout --detach <commit>" does what "switch --detach" does, and by "--force" goes over everything as well.
     checkout: (at, args, stdin, folder, isLiteral) => {
       const { before, paths } = pathsOf(args, stdin)
       const isForced = before.includes('--force')
-      allow('checkout', before, ['--force', ...fromInput], 1)
-      if (paths === null) throw new Error('The made-up git checks out paths alone, behind "--".')
+      const isDetached = before.includes('--detach')
+      allow('checkout', before, ['--force', '--detach', ...fromInput], 1)
+      if (isDetached && (paths !== null || at.open !== null)) {
+        throw new Error('The made-up git checks out by "--detach" one commit alone, with nothing left open.')
+      }
+      if (isDetached && !isForced) return switchTo(at, before)
+      if (paths === null && !isDetached) throw new Error('The made-up git checks out paths alone, behind "--".')
       const [name] = wordsOf(before)
       const commit = name === undefined ? null : resolve(name, at)
       if (isForced) {
-        if (paths.length > 0 || name === undefined || commit === null || !branches.has(name)) {
+        if (isDetached && commit === null) return fatal(`reference is not a tree: ${name ?? ''}`)
+        const isBranch = paths?.length === 0 && name !== undefined && branches.has(name)
+        if (commit === null || !(isDetached || isBranch)) {
           throw new Error('The made-up git checks out by "--force" one branch alone, with "--" behind it.')
         }
         const [to, { own }] = [treeOf(commit), diskOf(at)]
@@ -1199,14 +1255,14 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         const differing = [...new Set(known)].filter((path) => own.get(path) !== to.get(path))
         const kept = differing.find((path) => to.has(path) && isHeld(at, path))
         for (const path of differing) put(at, path, to.get(path))
-        at.branch = name
-        at.detached = null
+        at.branch = isDetached ? null : (name ?? null)
+        at.detached = isDetached ? commit : null
         at.index = new Map(to)
         at.open = null
         return kept === undefined ? ok() : ended(1, '', unlinkFailed(kept))
       }
       if (name !== undefined && commit === null) return fatal(`invalid reference: ${name}`)
-      const names = paths.map((path) => nameOf(at, folder, path, isLiteral))
+      const names = (paths ?? []).map((path) => nameOf(at, folder, path, isLiteral))
       return bringBack(at, name === undefined ? null : treeOf(commit), names, false)
     },
     // "restore --source=HEAD --staged --worktree" puts back what is staged too and takes a new file away that is staged.
@@ -1335,10 +1391,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok(printed(ids))
     },
     revList: (at, args) => {
-      allow('rev-list', args, choosing, 1)
+      allow('rev-list', args, [...choosing, ...remoteIn(args)], 1)
       const [range = ''] = wordsOf(args)
-      if (!range.includes('..')) {
-        throw new Error('The made-up git lists the commits of "<a>..<b>" alone.')
+      if (!range.includes('..') && !args.includes('--not')) {
+        throw new Error('The made-up git lists the commits of "<a>..<b>" alone, or those behind a name that no remote holds.')
       }
       const commits = rangeOf(range, at, args)
       return commits === null ? fatal(`bad revision '${range}'`) : ok(printed(commits))
@@ -1347,7 +1403,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const form = args.find((arg) => arg.startsWith('--format='))
       const words = args.find((arg) => arg.startsWith('--grep='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
-      allow('log', args, [form ?? '', words ?? '', most ?? '', '-z', ...choosing], 1)
+      allow('log', args, [form ?? '', words ?? '', most ?? '', '-z', ...choosing, ...remoteIn(args)], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
@@ -1392,12 +1448,14 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok(shown.map((id) => `${say(id)}${end}`).join(''))
     },
     // With "--output=<whole path>" it writes what differs between the index and the disk into that file, here a line for each
-    // path in place of the change. The file's folder has to hold something, since an empty one is not seen.
+    // path in place of the change, or what differs between two commits: here the line that names each file and the lines that
+    // went and came, without their places. The file's folder has to hold something, since an empty one is not seen.
     diff: (at, args, stdin, folder, isLiteral) => {
       const output = args.find((arg) => arg.startsWith('--output='))
       if (output !== undefined) {
         const { before, paths } = pathsOf(args, stdin)
-        allow('diff --output', before, [output, '--binary', '--no-ext-diff', '--no-textconv'], 0)
+        const isOfTwo = wordsOf(before).length === 2
+        allow('diff --output', before, [output, '--binary', '--no-ext-diff', '--no-textconv'], isOfTwo ? 2 : 0)
         const file = output.slice('--output='.length)
         const names = paths?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
         const { own } = diskOf(at)
@@ -1407,6 +1465,27 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         }
         if (namesBelow(file.slice(0, file.lastIndexOf('/'))).length === 0 || unreadable.has(file)) {
           return fatal(`could not open '${file}' for writing: No such file or directory`)
+        }
+        if (isOfTwo) {
+          const [was, now] = wordsOf(before).map((name) => {
+            const tree = treeNamed(name, at)
+            return tree === null ? undefined : new Map([...tree].filter(([path]) => isNamed(path)))
+          })
+          if (was === undefined || now === undefined) return fatal(`ambiguous argument '${wordsOf(before).join(' ')}'`)
+          const gone = new Map([...was].filter(([path]) => !now.has(path)))
+          const come = new Map([...now].filter(([path]) => !was.has(path)))
+          const moved = renamesOf('diff', args, gone, come)
+          const old = new Set(moved.values())
+          const paths = [...new Set([...was.keys(), ...now.keys()])].filter((path) => !old.has(path)).sort()
+          const said = paths.flatMap((path) => {
+            const before = moved.get(path) ?? path
+            const [one = '', other = ''] = [was.get(before), now.get(path)]
+            if (was.get(before) === now.get(path) && before === path) return []
+            const lines = isBinary(one, other) ? [] : changedLines(one, other).map((line) => line.replace(/\n$/, ''))
+            return [`diff --git a/${before} b/${path}`, ...lines]
+          })
+          files.set(file, printed(said))
+          return ok()
         }
         const differing = [...at.index].filter(([path, text]) => isNamed(path) && own.get(path) !== text)
         const shut = differing.find(([path]) => own.has(path) && unreadable.has(`${at.path}/${path}`))
@@ -1557,8 +1636,13 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         branches.set(branch, commit)
         follow(branch, ref)
       }
+      const last = path.split('/').at(-1) ?? ''
+      const names = checkouts.map((one) => one.name)
+      let own = last
+      for (let number = 1; names.includes(own); number += 1) own = `${last}${String(number)}`
       const made: Checkout = {
         path,
+        name: own,
         branch: isDetached ? null : (branch ?? ref),
         detached: isDetached ? commit : null,
         index: new Map(),
@@ -1566,7 +1650,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         lock: null,
       }
       checkouts.push(made)
-      files.set(`${path}/.git`, `gitdir: ${checkouts[0]?.path ?? ''}/.git/worktrees/${path.split('/').at(-1) ?? ''}\n`)
+      files.set(`${path}/.git`, `gitdir: ${checkouts[0]?.path ?? ''}/.git/worktrees/${own}\n`)
       lay(made, new Map(), treeOf(commit))
       return ok()
     },
@@ -1585,7 +1669,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
           throw new Error('The made-up git names its first branch by "-b", since git asks a setting.')
         if (checkouts.some(({ path }) => path === folder)) return ok()
         if (checkouts.length > 0) throw new Error(`The made-up git holds one repository, and makes none in ${folder}.`)
-        checkouts.push({ path: folder, branch, detached: null, index: new Map(), open: null, lock: null })
+        checkouts.push({ path: folder, name: '', branch, detached: null, index: new Map(), open: null, lock: null })
         files.set(`${folder}/.git/HEAD`, `ref: refs/heads/${branch}\n`)
         return ok()
       }
