@@ -116,6 +116,17 @@ test('the agents whose order holds an id are named from their held start until t
     lineOf('ended', 'UNSAID', { round: 2, state: 'ended' }),
   ]
   const written = Object.fromEntries(files) as Record<string, string>
+  // Two whose order held no requirement, as a study's, and one whose requirement went to another item since.
+  for (const [name, given, ids] of [
+    ['STUDIES', {}, []],
+    ['STUDIED', reported, []],
+    ['BUILT', reported, ['REQ-20']],
+  ] as const) {
+    const header = [briefTexts.agent(name), briefTexts.job('build'), briefTexts.item('S8', 'A part')].join('\n')
+    const lines = ids.map((id) => `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}\n`)
+    written[`${folder}/briefs/${name}.md`] = [header, `## ${briefTexts.requirements}`, ...lines].join('\n\n')
+    written[`${folder}/agents/${name}.json`] = JSON.stringify(helper(name, given))
+  }
   const entry = { id: 'L-1', at, event: 'open', kind: 'dispatch', text: 'It waits.', holder: 'coordinator' }
   const { $ } = makeEngine({
     files: {
@@ -127,5 +138,7 @@ test('the agents whose order holds an id are named from their held start until t
   expect(await findOrdered($, folder, ['REQ-1', 'REQ-2'])).toEqual([
     ...['AGAIN', 'HANDS-OVER', 'HELD', 'READS', 'STOPPED', 'UNSAID', 'WAITS', 'WORKS'],
   ])
-  expect(await findOrdered($, folder, ['REQ-9'])).toEqual([])
+  expect(await findOrdered($, folder, ['REQ-9'], ['S9'])).toEqual([])
+  // By its item alone, an agent whose order holds no requirement is meant while it is under way.
+  expect(await findOrdered($, folder, [], ['S8'])).toEqual(['BUILT', 'STUDIES'])
 })
