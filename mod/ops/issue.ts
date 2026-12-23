@@ -5,6 +5,7 @@ import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
 import { keepShown, readVersions } from '../io/fault.ts'
+import { showLines } from '../io/long-question.ts'
 import { describeLook } from '../io/newer-release.ts'
 import { readHome, readJson } from '../io/store.ts'
 import { endUnreadable, ran, step } from '../io/work.ts'
@@ -104,6 +105,11 @@ async function give(
   fault: string | null,
 ): Promise<Outcome> {
   const lines = [...linesOf(text, [texts.opens(kind, text.isFilled)], await describeLook($, kind)), ...(notKept === null ? [] : ['', notKept])]
-  if (caller !== 'person') for (const one of lines) if (one !== '') $.ui.log(one)
+  if (caller !== 'person') {
+    for (const one of lines) {
+      if (one === text.link) $.ui.log(one)
+      else showLines($, one)
+    }
+  }
   return ran([caller === 'person' ? null : texts.isShown, lines.join('\n'), fault])
 }

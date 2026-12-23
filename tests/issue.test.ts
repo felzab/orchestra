@@ -334,14 +334,17 @@ test('a report, a question and a wish each give the seven sections and a link of
 
 test('a text too long for a link is given whole, with a link that fills in the title alone', async () => {
   const desk = sit()
-  const what = 'Слово '.repeat(60).trim()
+  const what = 'Слово '.repeat(450).trim()
   const { text, exitCode } = await issue(desk, { kind: 'wish', ...asked, what })
   expect([exitCode, text.includes(`: ${what}\n`), decoded(linkIn(shownIn(desk)))]).toEqual([
     0,
     true,
     { template: 'wish.yml', title: `wish: ${asked.line}` },
   ])
-  expect(shownIn(desk)[0]).toBe(
+  // A terminal draws no more of one line, and the person pastes what they see.
+  const shown = shownIn(desk)
+  expect([shown.filter((line) => line.length > 2000), shown.join('').includes(what)]).toEqual([[], true])
+  expect(shown[0]).toBe(
     'This link opens a new wish on GitHub with its title alone, since the rest is too long for a link: paste each part below into the field of its name. It is published only if you send it there, under your GitHub name.',
   )
 })
