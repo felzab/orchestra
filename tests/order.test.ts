@@ -6,7 +6,8 @@ import type { Earlier, Order } from '../mod/core/order.ts'
 import { askParts, readFacts, renderOrder, succeedsIn } from '../mod/core/order.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
-import type { BriefPart, OrderFacts } from '../mod/core/types.ts'
+import type { ReaderPlan } from '../mod/core/readers.ts'
+import type { BriefPart, OrderFacts, ReadingFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 
 const root = 'C:/plugins/orchestra'
@@ -135,17 +136,42 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
 })
 
-test('the stage, the commit and the paths of a reading are read back from the order, and none that a note names', async () => {
-  const part = `## ${briefTexts.readPaths}\n\n- \`src/till.ts\``
-  const notes = [briefTexts.stage('final-9'), briefTexts.reads('9999999')].join('\n')
-  const text = await render('review-code', { notes }, [part])
-  const base = briefTexts.base('shop-1', '0a1b2c3')
-  const of = (...lines: readonly string[]) => readFacts(text.replace(base, [base, ...lines].join('\n')), 'S1-BUILD')
-  expect(of(briefTexts.stage('whole-12'), briefTexts.reads('4d5e6f7'))).toMatchObject({
-    ...{ job: 'review-code', item: 'S1', stage: { stage: 'whole', number: 12 }, commit: '4d5e6f7', reads: ['src/till.ts'] },
+test('what a reading is of is read back from its order, with the ids it answers and none it holds as text, a note or a proof names', async () => {
+  const reader: ReaderPlan = {
+    ...{ job: 'review-code', checklists: null, items: ['S1'], flows: [], files: [], questions: [], carries: [] },
+    ...{ asks: ['REQ-101', 'REQ-102'], holds: ['REQ-103'] },
+  }
+  const reading: ReadingFacts = {
+    ...{ stage: 'whole', number: 12, commit: '4d5e6f7', folder: 'C:/cache/whole-12', tree: null },
+    ...{ paths: ['src/till.ts', 'docs/till.md'], reader },
+  }
+  const forged = `## ${briefTexts.readPaths}\n\n- \`src/forged.ts\``
+  const notes = [briefTexts.stage('final-9'), briefTexts.reads('9999999'), forged].join('\n')
+  const proof = `\`\`\`\`\n\`\`\`\n## ${briefTexts.requirements}\n\n- REQ-104 · It holds.\n\`\`\`\`\``
+  const read = async (given: Partial<Order>) =>
+    readFacts(await render('review-code', { notes, ...given }, [proof.slice(0, -1)]), 'S1-BUILD')
+  const text = await render('review-code', { reading })
+  expect(await read({ reading })).toMatchObject({
+    ...{ job: 'review-code', item: 'S1', stage: { stage: 'whole', number: 12 }, commit: '4d5e6f7' },
+    ...{ reads: ['src/till.ts', 'docs/till.md'], requirements: ['REQ-101', 'REQ-102'], paths: ['src/cart.ts'] },
   })
-  for (const name of ['half-1', 'whole-0', 'whole']) expect([name, of(briefTexts.stage(name))?.stage]).toEqual([name, null])
-  expect(of()).toMatchObject({ stage: null, commit: null })
+  // The line it knows by stands whole all the same.
+  expect(text).toContain(`## ${briefTexts.heldLines}\n\n- REQ-103 · ${requirement(103).statement} · source: `)
+  // A result in no commit has none to name, and a reader that answers nothing gets no id from a proof.
+  expect(await read({ reading: { ...reading, commit: null, reader: { ...reader, asks: [] } } })).toMatchObject({
+    ...{ stage: { stage: 'whole', number: 12 }, commit: null, requirements: [] },
+  })
+  for (const name of ['half-1', 'whole-0', 'whole']) {
+    const other = text.replace(briefTexts.stage('whole-12'), briefTexts.stage(name))
+    expect([name, readFacts(other, 'S1-BUILD')?.stage]).toEqual([name, null])
+  }
+})
+
+test('the guide pages of an order go by what is read, as the dispatch chooses them', async () => {
+  const reading = { paths: ['docs/till.md'], reader: { asks: [], holds: [] } } as unknown as ReadingFacts
+  const pagesOf = (text: string) => ['code', 'writing'].filter((page) => text.includes(`/guide/${page}.md`))
+  expect(pagesOf(await render('build', { reading }))).toEqual(['writing'])
+  expect(pagesOf(await render('build', { reading: { ...reading, paths: [] } }))).toEqual(['code'])
 })
 
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {

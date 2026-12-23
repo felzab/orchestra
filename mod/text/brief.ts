@@ -91,6 +91,16 @@ export const briefCallTexts = {
   afterRuns: (name: string): string =>
     `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +
     "with Claude Code's TaskStop, or send it more work with SendMessage.",
+  /** A clause, as each on a field that does not fit. */
+  checklistsElsewhere: (job: string): string =>
+    `"checklists" goes with the job "read-plan" alone, since the job "${job}" gets those that fit what it reads`,
+  /** The names of the call that no usable file bears. */
+  noChecklist: (names: readonly string[]): string =>
+    `No checklist that a reader can be given bears the name ${names.map(quoted).join(' or ')}. They stand in the ` +
+    "checklists/ of the plugin and in the project's .claude/orchestra/checklists/, and /orchestra:do doctor names each " +
+    'whose header cannot be used.',
+  /** `name` was given out by the caller of the writing. */
+  nameTaken: (name: string): string => `An order for the agent ${quoted(name)} stands already, so none was written.`,
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
   /** `check` is the name of the reason that could not be asked, and `told` the sentence on the fault. */

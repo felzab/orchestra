@@ -55,11 +55,15 @@ export async function renderOrder(
   order: Order,
   added: readonly string[] | Promise<readonly string[]>,
 ): Promise<string> {
-  const { name, job, item, base, root, notes } = order
+  const { name, job, item, base, root, notes, reading } = order
   const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
-  const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
+  if (reading !== undefined) header.push(briefTexts.stage(`${reading.stage}-${String(reading.number)}`))
+  if (typeof reading?.commit === 'string') header.push(briefTexts.reads(reading.commit))
+  // As the dispatch chooses the pages it puts before the order.
+  const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
+  const pages = guidePages(root, { job, paths, isPlanSession: order.isPlanSession })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
@@ -74,27 +78,14 @@ export async function renderOrder(
         ),
     section(briefTexts.pages, listOf(pages.map(quoted))),
     placesSection(order),
-    section(
-      briefTexts.requirements,
-      listOf(
-        order.requirements
-          .filter(({ id }) => item.requirements.includes(id))
-          .map(({ id, statement, source, kind, proof }) =>
-            briefTexts.requirement(
-              id,
-              oneLine(statement),
-              oneLine(source),
-              // As a line of a specification has it. A plan of an earlier orchestra names no kind.
-              oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
-            ),
-          ),
-      ),
-    ),
+    section(briefTexts.requirements, requirementLines(order, reading?.reader.asks ?? item.requirements)),
+    section(briefTexts.heldLines, requirementLines(order, reading?.reader.holds ?? [])),
     section(
       briefTexts.premises,
       listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
     ),
     section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
+    section(briefTexts.readPaths, listOf((reading?.paths ?? []).map((path) => quoted(oneLine(path))))),
     section(briefTexts.checklists, listOf(order.checklists.map((path) => quoted(oneLine(path))))),
     ...(await added),
     section(briefTexts.always, always.join('\n\n')),
@@ -104,6 +95,22 @@ export async function renderOrder(
   ]
   return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
 }
+
+/** The lines of the plan that bear these ids. */
+const requirementLines = ({ requirements }: Order, ids: readonly string[]): string =>
+  listOf(
+    requirements
+      .filter(({ id }) => ids.includes(id))
+      .map(({ id, statement, source, kind, proof }) =>
+        briefTexts.requirement(
+          id,
+          oneLine(statement),
+          oneLine(source),
+          // As a line of a specification has it. A plan of an earlier orchestra names no kind.
+          oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
+        ),
+      ),
+  )
 
 function placesSection({ job, item, places, workFolder, treeSetup }: Order): string {
   if (places.length === 0) return section(briefTexts.places, briefTexts.writeNothing)
@@ -214,15 +221,19 @@ export function readFacts(order: string, name: string): OrderFacts | null {
   }
 }
 
+/** A block whose fence is longer than each run of backticks in it, as `fenceOf` makes one: an agent's text as it stands. */
+const fenced = /^(`{3,})\n[^]*?\n\1$/gm
+
 /**
- * What the pattern finds in each line under a heading of the order. Notes cannot open such a heading, since `renderOrder`
- * indents their lines.
+ * What the pattern finds in each line under a heading of the order. Nothing typed can open such a heading: `renderOrder`
+ * indents the lines of the notes, and a text that stands as it is stands in a fence, which is passed over.
  */
 function listedIn(order: string, title: string, pattern: RegExp): readonly string[] {
   const heading = `## ${title}\n\n`
-  const start = order.indexOf(`\n${heading}`)
+  const own = order.replace(fenced, '')
+  const start = own.indexOf(`\n${heading}`)
   if (start === -1) return []
-  const body = order.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
+  const body = own.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
   return body
     .split('\n')
     .map((line) => pattern.exec(line)?.[1])

@@ -102,10 +102,19 @@ export function brief(
           pattern: '^[\\w-]+$',
           description: 'The name of an agent of this work that does not run, whose work this one takes up.',
         },
+        checklists: {
+          type: 'array',
+          items: line,
+          minItems: 1,
+          description:
+            'For the job read-plan alone: the names of the checklists the agent reads by, such as essential. Left out, it is words.',
+        },
       },
       required: ['item', 'job'],
       additionalProperties: false,
     },
+    findMisfit: ({ job, checklists }) =>
+      checklists === undefined || job === 'read-plan' ? null : briefCallTexts.checklistsElsewhere(job as string),
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runBrief($, call, { parts, refusals, rules }),
@@ -235,6 +244,7 @@ interface Given {
   readonly notes?: string
   readonly paths?: readonly string[]
   readonly after?: string
+  readonly checklists?: readonly string[]
 }
 
 /** The dispatch has held the fields to the schema, so each has its type here. */
@@ -474,13 +484,25 @@ async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<O
   return judge($, call, read, lists.refusals, () => writeBrief($, call, read, lists))
 }
 
+/** What an order is written from: a call as it was read, or what another operation gives in its place. */
+type ToWrite = Extract<Read, { kind: 'read' }> & {
+  /** The agent's name, where the caller has given it out already. Left out, it is the next free one. */
+  readonly name?: string
+  /** Whether a person sees what is read. Left out, the item says it. */
+  readonly isFace?: boolean
+}
+
+/**
+ * Writes one order and gives the `Agent` call for it: for `brief`, and for each operation that orders an agent itself.
+ * With `facts.reading`, the order is a reader's, by what its plan gives it.
+ */
 export async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, told, held, job, work, requirements, earlier, handedOn }: Extract<Read, { kind: 'read' }>,
+  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace }: ToWrite,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
-  const { item, session, input, folder, isPlanSession, history } = facts
+  const { item, session, input, folder, isPlanSession, history, reading } = facts
   // The notes and the paths as they were judged, which the order holds.
   const fields = givenOf(input)
   const notes = fields.notes ?? null
@@ -490,11 +512,19 @@ export async function writeBrief(
   const type = typeOf(job)
   const root = $.plugin.root
   const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history, isPlanSession }, paths, folder))
-  const found = await step(briefSteps.findChecklists, () => checklistsOf(rules, { item: gathered.item, job, work }))
+  const named = reading === undefined ? fields.checklists : (reading.reader.checklists ?? undefined)
+  const found = await step(briefSteps.findChecklists, () =>
+    checklistsOf(rules, {
+      ...{ item: gathered.item, job, work, stage: reading?.stage, paths: reading?.paths, checklists: named, isFace },
+    }),
+  )
   // A checklist that cannot be read would be left out of the order without a word.
   const [unreadable] = found.unreadable
   if (unreadable !== undefined) return endUnreadable(unreadable)
   const checklists = found.items
+  // A reader's plan names what may hold, and a call what has to.
+  const absent = (fields.checklists ?? []).filter((one) => !checklists.some((path) => path.endsWith(`/${one}.md`)))
+  if (absent.length > 0) return refuse(briefCallTexts.noChecklist(absent))
   const begun = work.sessions.map((one) => one.name)
   const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
@@ -519,15 +549,22 @@ export async function writeBrief(
     earlier,
     checklists,
     notes,
+    reading,
   })
 
   for (;;) {
-    const found = await step(briefSteps.findName, () => nextName($, folder, item.id, job))
+    const found =
+      given === undefined
+        ? await step(briefSteps.findName, () => nextName($, folder, item.id, job))
+        : ({ kind: 'name', name: given } as const)
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     const path = briefFile(folder, found.name)
     const text = await renderOrder(order(found.name), askParts(parts, { ...facts, item: gathered.item }))
     const made = await step(briefSteps.writeOrder, () => createText($, call, path, text))
-    if (made.kind === 'taken') continue
+    if (made.kind === 'taken') {
+      if (given === undefined) continue
+      return { kind: 'failed', text: briefCallTexts.nameTaken(given) }
+    }
     const unwritten = endUnwritten(made)
     if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, ...told]).text }
     // Only once the order that carries them stands.

@@ -4,9 +4,10 @@ import { readFacts, renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
-import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject } from '../mod/core/types.ts'
+import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject, ReadingFacts } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { brief, pathRefusal } from '../mod/ops/brief.ts'
+import { brief, pathRefusal, writeBrief } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
@@ -339,6 +340,65 @@ test('an order names the checklists that every rule gives for its item and its j
   expect(folder.files.get(briefFile(shop, 'S1-PROOF'))).toContain(`## Checklists\n\n- \`${own}\`\n- \`/planted.md\`\n`)
   expect((await callBrief(folder, { item: 'S2', job: 'build' }, [], undefined, rules)).exitCode).toBe(0)
   expect(folder.files.get(briefFile(shop, 'S2-BUILD'))).not.toContain('## Checklists')
+})
+
+test('only the reader of a plan is given checklists by name, and one that names none that stands gets no order', async () => {
+  const own = '/shop/.claude/orchestra/checklists/till.md'
+  const folder = folderOf({ files: { [own]: '---\napplies: on-request\nperspective: [plan]\n---\n\n# Till\n' } })
+  expect((await callBrief(folder, { item: 'S1', job: 'review-code', checklists: ['till'] })).exitCode).toBe(2)
+  const absent = await callBrief(folder, { item: 'S1', job: 'read-plan', checklists: ['till', 'tyll'] })
+  expect([absent.exitCode, absent.text]).toEqual([1, expect.stringContaining(briefCallTexts.noChecklist(['tyll']))])
+  expect(briefed(folder)).toEqual([])
+  expect((await callBrief(folder, { item: 'S1', job: 'read-plan', checklists: ['till'] })).exitCode).toBe(0)
+  expect(folder.files.get(briefFile(shop, 'S1-READ-PLAN'))).toContain(`## Checklists\n\n- \`${own}\`\n`)
+})
+
+test("a reader's order is written under the name given, with the checklists of its stage and of what it reads, and never twice", async () => {
+  const lists = '/shop/.claude/orchestra/checklists'
+  const headed = (applies: string): string => `---\napplies: ${applies}\nperspective: [code]\n---\n`
+  const folder = folderOf({
+    files: {
+      [`${lists}/contract.md`]: headed('["docs/**"]'),
+      [`${lists}/data.md`]: headed('["src/**"]'),
+      [`${lists}/logic.md`]: headed('always'),
+      [`${lists}/security.md`]: headed('face'),
+    },
+  })
+  const { $ } = folder
+  const asks = { asks: ['REQ-7'], holds: [], items: [], flows: [], files: [], questions: [], carries: [] }
+  const order = async (name: string, checklists: readonly string[] | null) => {
+    const { place } = await makeScope($, run)
+    const scope = { place, signal: run.signal, patience: { msLeft: 1000 }, whatBars: () => Promise.resolve(null) }
+    const reading: ReadingFacts = {
+      ...{ stage: 'whole', number: 1, commit: 'abc', folder: '/cache/whole-1', tree: null, paths: ['docs/a.md'] },
+      reader: { job: 'review-code', checklists, ...asks },
+    }
+    const facts = { item: till, job: 'review-code', session, input: {}, folder: shop, scope, isPlanSession: false, reading }
+    return writeBrief(
+      $,
+      { ...scope, input: {}, caller: 'coordinator', agentId: null, origin: null, isTyped: false, notes: [] },
+      {
+        ...{ kind: 'read', told: [], held: 'shop', job: 'review-code', work: recorded, requirements: [requirement] },
+        ...{ earlier: null, handedOn: [], name, isFace: true },
+        facts: {
+          ...facts,
+          history: () => Promise.resolve({ git: 'no', outer: null, hasRepository: false } as const),
+          orders: () => Promise.resolve({ items: [], unreadable: [] }),
+        },
+      },
+      { parts: [], refusals: [], rules: makeRegistry($).checklistRules },
+    )
+  }
+  const heldBy = (name: string) => {
+    const facts = readFacts(folder.files.get(briefFile(shop, name)) ?? '', name)
+    return [facts?.stage?.stage, facts?.checklists.map((path) => path.replace(`${lists}/`, ''))]
+  }
+  expect((await order('S1-REVIEW-CODE-4', null)).kind).toBe('ran')
+  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'security.md']])
+  expect((await order('S1-REVIEW-CODE-5', ['logic', 'data'])).kind).toBe('ran')
+  expect(heldBy('S1-REVIEW-CODE-5')).toEqual(['whole', ['logic.md']])
+  expect(await order('S1-REVIEW-CODE-4', ['logic'])).toMatchObject({ kind: 'failed' })
+  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'security.md']])
 })
 
 test('a path that holds a line separator is refused as a misfit, and no order is written', async () => {
