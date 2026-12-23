@@ -294,12 +294,13 @@ test('a commit that takes a recorded one back is an undo and no change, and the 
   expect((await undo()).text).toContain(`landed as ${first}, was taken back`)
   expect(files.get('/shop/a.txt')).toBe('1\n2\n3\n')
 
-  // Where neither commit stood in the log yet, the one that takes the other back can be recorded before it.
+  // One that takes another back can be recorded before that one is.
   const other = shop()
   const start = other.commit({ 'a.txt': '1\n2\n3\n' })
   const ids = [other.commit({ 'a.txt': one }), other.commit({ 'a.txt': 'one\n2\nthree\n' })]
   other.git('revert', '--no-edit', 'HEAD')
-  for (const id of [other.tip(), ...ids.reverse()]) expect((await other.own(id)).exitCode).toBe(0)
+  const [oldest = '', undone = ''] = ids
+  for (const id of [oldest, other.tip(), undone]) expect((await other.own(id)).exitCode).toBe(0)
   await answerCall(other.$, makeRegistry(other.$), callOf('undo', 'coordinator'), run)
   expect(other.git('diff', '--name-only', start, 'HEAD')).toBe('')
 })
