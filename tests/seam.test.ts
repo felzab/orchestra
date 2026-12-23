@@ -92,8 +92,8 @@ const reported = (round: number, filed: number, judged: number | null, session =
         [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ at, kind: 'judged', session, conversation: me, agent: 'S1-BUILD', round: judged, verdict: 'accepted', reason: null })}\n`,
       }),
 })
-const asked = (holder: string) => ({
-  [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at, event: 'open', kind: 'question', text: 'Which till?', holder })}\n`,
+const asked = (holder: string, kind = 'question') => ({
+  [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at, event: 'open', kind, text: 'Which till?', holder })}\n`,
 })
 
 test('the conversation is compacted at a seam past one of the two figures, and not while something waits for it', async () => {
@@ -114,6 +114,7 @@ test('the conversation is compacted at a seam past one of the two figures, and n
     ['a report of an earlier session', 1, 301_000, own, reported(1, 1, null, 'shop-0')],
     ["an agent's question", 0, 301_000, own, asked('coordinator')],
     ["the person's question", 1, 301_000, own, asked('person')],
+    ['a finding', 1, 301_000, own, asked('coordinator', 'finding')],
   ]
   for (const [what, compactions, tokens, size, files, running] of rows) {
     const { endAt, ...engine } = await sessionWith(size, files, running)

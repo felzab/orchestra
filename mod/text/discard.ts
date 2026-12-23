@@ -45,8 +45,9 @@ export const discardTexts = {
     `What ${name} left stays as it is, in its copy of the project or on its Git branch, and no start asks about it again.`,
   /** Behind it. `why` is what Git said, or a sentence of the program's own. */
   notLocked: (why: string): string =>
-    'But that copy could not be locked in Git, so Claude Code may delete it by itself after some weeks, with the files in ' +
-    `it that Git ignores. This is why:\n${workTexts.quote(why.trim())}`,
+    'But that copy could not be locked in Git. Without the lock Claude Code may delete it by itself after some weeks, with ' +
+    'the files in it that Git ignores. Tell Claude to keep it once more, or copy out what you need. This is why:\n' +
+    workTexts.quote(why.trim()),
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

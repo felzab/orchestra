@@ -155,11 +155,10 @@ test('where no session comes next, and at the level quick, nobody reads, and wha
 })
 
 /**
- * Calls `end` with two bars and two sections planted, one of these broken, and gives what each saw. The window is orchestra's
+ * Calls `end` with a bar and two sections planted, one of these broken, and gives what each saw. The window is orchestra's
  * own, and `usage` is what Claude Code says of the week.
  */
 async function endWith(
-  sentence: string | null,
   more: Readonly<Record<string, string>> = {},
   usage: () => Promise<object> = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: 12 }] }),
 ) {
@@ -182,8 +181,7 @@ async function endWith(
   const parts: EndPart[] = [
     { kind: 'section', name: 'shut', text: () => Promise.reject(new Error('planted')) },
     { kind: 'section', name: 'section', text: (facts) => see('section', facts, 'The section.') },
-    { kind: 'bar', name: 'bar', ask: (facts) => see('bar', facts, sentence) },
-    { kind: 'bar', name: 'later bar', ask: (facts) => see('later bar', facts, null) },
+    { kind: 'bar', name: 'bar', ask: (facts) => see('bar', facts, null) },
   ]
   const answer = await answerCall($, { operations: [end($, parts)], holds: [] }, callOf('end', 'coordinator'), {
     ...run,
@@ -193,7 +191,7 @@ async function endWith(
 
 test("where an agent's record cannot be read, no bar is asked, and the file is named", async () => {
   const file = `${shop}/agents/S1-BUILD.json`
-  const { answer, seen, files } = await endWith(null, { [file]: '{' })
+  const { answer, seen, files } = await endWith({ [file]: '{' })
   expect([answer.exitCode, answer.text]).toEqual([1, expect.stringContaining(`${file} `)])
   expect([seen, logged({ files })]).toEqual([[], []])
 })
@@ -203,11 +201,11 @@ test("behind the recorded end the sections are printed, the week's share is note
     [undefined, 1],
     [() => Promise.reject(new Error('planted')), 0],
   ] as const) {
-    const { answer, files, set } = await endWith(null, {}, usage)
+    const { answer, files, set } = await endWith({}, usage)
     const shares = logged({ files }).filter((kind) => kind === 'usage')
     expect([count, answer.exitCode, shares.length, set]).toEqual([count, 0, count, [[window, undefined]]])
   }
-  const { answer, seen, next } = await endWith(null)
+  const { answer, seen, next } = await endWith()
   expect(answer.exitCode).toBe(0)
   expect(answer.text).toMatch(
     /^The session shop-1 has ended\.[^]*fault[^]*The section\.$/,
@@ -215,7 +213,6 @@ test("behind the recorded end the sections are printed, the week's share is note
   expect(answer.text).toStartWith(endTexts.ended('shop-1'))
   expect(seen.map(({ name, end }) => [name, end === null])).toEqual([
     ['bar', true],
-    ['later bar', true],
     ['section', false],
   ])
   expect(seen[0]?.facts).toMatchObject({

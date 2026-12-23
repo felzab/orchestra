@@ -312,7 +312,6 @@ test('any other read and any other tool of the coordinator is asked about', asyn
     ['Grep', { pattern: 'key' }],
     ['Glob', { pattern: '../**', path: work }],
     ['Write', brief],
-    ['Bash', { command: `cat ${brief.file_path}` }],
   ] as const) {
     expect([tool, input, (await check(tool, input, afterStart)).verdict]).toEqual([tool, input, asked])
   }

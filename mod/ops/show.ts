@@ -39,8 +39,8 @@ export function show($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runShow($, call),
     byHand: [
-      'Ask the person the questions in the dialog, at most four at a time: each with all its options, the recommended one first, and what speaks for it.',
-      'Name in each question the whole path of every picture that belongs to it, so that the person can open it.',
+      'Ask the person the questions in the dialog, at most four at a time: each with all its options, the recommended one first, and what speaks for it. The dialog takes four options: where a question has more, write them all into its text and offer the likeliest.',
+      'Name on the lines below each question the whole path of every picture that belongs to it, so that the person can open it.',
       'See that rulings.jsonl in the work\'s folder holds each answer, and record one that is missing with the operation "rule", in the person\'s words.',
       noteByHand,
     ],
