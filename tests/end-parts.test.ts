@@ -7,7 +7,10 @@ import { answerCall } from '../mod/ops/do.ts'
 import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
 import { note } from '../mod/ops/note.ts'
-import { endPartTexts } from '../mod/text/end-parts.ts'
+import { writePage } from '../mod/text/end-note.ts'
+import { askAboutAgents, askAboutReports, endPartTexts } from '../mod/text/end-parts.ts'
+import { endPlanStep } from '../mod/text/end-plan.ts'
+import { readingStep } from '../mod/text/end-reading.ts'
 import { endSteps, endTexts } from '../mod/text/end.ts'
 import { handbackTexts } from '../mod/text/handback.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -149,6 +152,9 @@ test('a part of each sort is asked at its place, and with none of them the end g
     if (given === answers) expect(one.steps()[0]).toMatchObject({ step: 'planted question', words: 'Blue' })
   }
   expect(settled).toEqual(['Blue', 'Red'])
+  // No agent is stopped for an end the plan refuses, and the reader finds the note written.
+  const asked = endParts(project().$).flatMap(({ kind, name }) => (kind === 'section' ? [] : [name]))
+  expect(asked).toEqual([endPlanStep, askAboutAgents, askAboutReports, writePage, readingStep])
 })
 
 test('the steps go in one order, and a call cut off behind any of its writes is taken up by the next', async () => {
@@ -353,7 +359,7 @@ test('a work ends with its last session or on the word of the person, who then n
 
   // A call that ends without an end leaves the plan as it was, and a key in the words is kept nowhere.
   const key = `sk-ant-api03-${'a1B2'.repeat(20)}`
-  const kept = project({ plan: open })
+  const kept = project({ plan: open, answers: [`Wait, the key is ${key}.`] })
   kept.addAgent('a7', 'S1-BUILD')
   kept.listed.push({ id: 'a7', status: 'running', type: 'orchestra:writer' })
   const { exitCode, text } = await kept.end({ endsWork: `Stop, the key is ${key}.` })

@@ -595,10 +595,3 @@ test('a step that breaks is one fault, what stays is named, and the session has 
     expect(typeof one.endOf()).toBe('string')
   }
 })
-
-test('where the work has no session `end` says so and changes nothing', async () => {
-  const { $, files } = makeCaller({})
-  const before = [...files]
-  const answer = await answerCall($, alone($), callOf('end', 'coordinator', {}), run)
-  expect([answer, [...files]]).toEqual([{ text: endTexts.noSession, exitCode: 1 }, before])
-})

@@ -248,6 +248,9 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   })
   // The statement stands beside the id, so that a wrong number is seen.
   expect([exitCode, text]).toEqual([0, expect.stringContaining('REQ-1 holds.')])
+  const held = shopWith([{ ...finding, text: 'The till is slow.' }])
+  held.holdFile(ledger, 'EPERM', 1000)
+  expect((await held.settle({ fix: [{ id: 'L-1', item: 'S1' }] })).exitCode).toBe(1)
   const byId = () => new Map(one.planned().requirements?.map((each) => [each.id, each]))
   expect(byId().get('REQ-1')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: null } })
   expect(byId().get('REQ-2')).toMatchObject({ session: 'shop-1', carried: { holder: 'person', ruling: 2 } })

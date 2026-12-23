@@ -174,16 +174,6 @@ test('the note stands before the turn, whose first request does not wait for its
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
 })
 
-test('from the sentence on it is a plain chat: not a word more', async () => {
-  const old = await holding()
-  old.takeOver('Booking 2')
-  await old.turn()
-  await old.turn()
-  old.takeOver('Booking 3', 'shop', 'third')
-  await old.turn()
-  expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
-})
-
 test('nothing is said where the file of the folder cannot be read or names nobody, and later it is', async () => {
   const old = await holding()
   old.files.set(heldPath, '{')

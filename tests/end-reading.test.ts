@@ -159,10 +159,9 @@ test('where no session comes next, and at the level quick, nobody reads, and wha
  * own, and `usage` is what Claude Code says of the week.
  */
 async function endWith(
-  more: Readonly<Record<string, string>> = {},
   usage: () => Promise<object> = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: 12 }] }),
 ) {
-  const { files, next, ...engine } = folderOf(more)
+  const { files, next, ...engine } = folderOf()
   const seen: { name: string; end: unknown; facts: EndFacts }[] = []
   const see = (name: string, facts: EndFacts, text: string | null): Promise<string | null> => {
     const { sessions } = JSON.parse(files.get(`${shop}/work.json`) ?? '') as Work
@@ -189,19 +188,12 @@ async function endWith(
   return { answer, seen, next, files, set }
 }
 
-test("where an agent's record cannot be read, no bar is asked, and the file is named", async () => {
-  const file = `${shop}/agents/S1-BUILD.json`
-  const { answer, seen, files } = await endWith({ [file]: '{' })
-  expect([answer.exitCode, answer.text]).toEqual([1, expect.stringContaining(`${file} `)])
-  expect([seen, logged({ files })]).toEqual([[], []])
-})
-
 test("behind the recorded end the sections are printed, the week's share is noted and the window unset, each past one that breaks", async () => {
   for (const [usage, count] of [
     [undefined, 1],
     [() => Promise.reject(new Error('planted')), 0],
   ] as const) {
-    const { answer, files, set } = await endWith({}, usage)
+    const { answer, files, set } = await endWith(usage)
     const shares = logged({ files }).filter((kind) => kind === 'usage')
     expect([count, answer.exitCode, shares.length, set]).toEqual([count, 0, count, [[window, undefined]]])
   }

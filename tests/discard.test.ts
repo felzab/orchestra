@@ -7,6 +7,7 @@ import { timeAt } from '../mod/core/time.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { discardTexts } from '../mod/text/discard.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
 import { agentFiles, callOf, cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -444,6 +445,10 @@ test('a tree the person keeps stays as it is, and the time stands in the record 
     expect(made.does(tree, 'status', '--porcelain')).toBe('?? b.ts')
   }
 
+  const unwritten = shop()
+  unwritten.holdFile(record, 'EPERM', Infinity)
+  expect((await unwritten.call(name, { keep: true })).exitCode).toBe(1)
+
   // What it does next would else never be asked about.
   const atWork = shop()
   atWork.listed.push({ id: 'a7', status: 'running' })
@@ -501,10 +506,11 @@ test('once the session has ended its conversation can still give up what an agen
   made.write('a.ts')
   expect(await made.call(name, { keep: true })).toEqual({ text: discardTexts.stays(name), exitCode: 0 })
   expect(made.treeStands()).toBe(true)
-  const { text, exitCode } = await made.call()
+  const { text, exitCode } = await made.call(name, { reason: `Not with ghp_${'a1B2'.repeat(9)}.` })
   expect([exitCode, made.treeStands(), made.kept()]).toEqual([0, false, [[branch, unfinished, ['a.ts']]]])
+  expect(text).toContain(secretStrings.notKept)
   expect(text).toContain(discardTexts.kept([{ branch, tip: made.git.commitOf(branch) ?? '' }], true))
-  expect(made.discarded()).toMatchObject([{ agent: name, session: 'shop-1', conversation: me, reason }])
+  expect(made.discarded()).toMatchObject([{ agent: name, session: 'shop-1', conversation: me, reason: `Not with ${secretStrings.removed}.` }])
 })
 
 test('the work of an agent of an ended work is given up in the log of that work', async () => {

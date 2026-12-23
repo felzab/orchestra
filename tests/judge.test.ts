@@ -17,6 +17,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
 import { agentFiles, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const name = 'S1-BUILD'
@@ -157,7 +158,8 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
 
 test('the landing is named only where the report is accepted, calls each id met, and its work has not landed', async () => {
   const landing = judgeTexts.landing(name, 'S1')
-  const reason = 'The total is wrong.'
+  const reason = `The total is wrong, ${secretStrings.removed}.`
+  const key = `ghp_${'a1B2'.repeat(9)}`
   const cases: readonly (readonly [
     string,
     JsonObject,
@@ -166,7 +168,7 @@ test('the landing is named only where the report is accepted, calls each id met,
     boolean,
   ])[] = [
     ['accepted', {}, [met], null, true],
-    ['sent back', { verdict: 'sent-back', reason }, [met], null, false],
+    ['sent back', { verdict: 'sent-back', reason: `The total is wrong, ${key}.` }, [met], null, false],
     ['built differently', {}, [met, { ...inPart, verdict: 'built-differently' }], null, false],
     ['uncommitted', {}, [met], ({ files }) => files.set(`${tree}/more.ts`, 'more\n'), false],
     ['landed', {}, [met],({ made }) => made.run('/shop', ['merge', '--no-ff', '--no-edit', branch]), false],
@@ -179,7 +181,8 @@ test('the landing is named only where the report is accepted, calls each id met,
     expect([state, exitCode, text.includes(landing)]).toEqual([state, 0, isNamed])
     // Any other model reads its rules again.
     expect(text).not.toContain(judgeTexts.compacted(name))
-    expect(judgedIn(made)).toMatchObject([{ verdict: input.verdict ?? 'accepted', reason: input.reason ?? null }])
+    expect(judgedIn(made)).toMatchObject([{ verdict: input.verdict ?? 'accepted', reason: state === 'sent back' ? reason : null }])
+    expect([state, text.includes(secretStrings.notKept)]).toEqual([state, state === 'sent back'])
   }
 })
 
@@ -296,6 +299,10 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   const findings = [finding('Rounds twice', 'important'), finding('Slow')]
   report({ requirements: [met, inPart], findings, besides: ['The footer has a wrong year.'] })
 
+  // Nothing is judged before the entries stand.
+  made.holdFile(`${ledger}/0001.jsonl`, 'EPERM', 1000)
+  expect([(await judge()).exitCode, openIds(), judgedIn(made)]).toEqual([1, [], []])
+  made.holdFile(`${ledger}/0001.jsonl`, 'EPERM', 0)
   // Cut off behind the entries: the log cannot be written.
   files.set(log, 'no line\n')
   made.holdFile(log, 'EPERM', 1000)

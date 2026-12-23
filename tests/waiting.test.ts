@@ -117,6 +117,8 @@ test('what a work leaves is one file each, and any conversation of the project c
   const unknown = await close('shop-L-1', 'shop-L-9')
   expect([unknown.exitCode, unknown.text]).toEqual([1, expect.stringContaining(settleTexts.notLeft('shop-L-9'))])
   expect([listed().sort(), files.get(ledger)]).toEqual([all, before])
+  const bare = await call('settle', there, { close: [{ id: 'shop-L-1', how: 'moot' }] })
+  expect([bare.exitCode, listed().sort()]).toEqual([1, all])
   holdFile(ledger, 'EPERM', 1000)
   expect((await close('shop-L-1')).exitCode).toBe(1)
   expect(listed().sort()).toEqual(all)

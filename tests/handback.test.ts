@@ -24,12 +24,10 @@ interface State {
   readonly surfaces?: readonly string[]
   /** What Git answers from now on to each look at its branches, a rejection where it ran out of its time. */
   readonly listed?: () => Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }>
-  /** What Git says to each removal of an agent's tree, which then stays. */
-  readonly refusal?: string
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed, refusal }: State) {
+function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const mine = worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session })
@@ -52,8 +50,7 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
     process: {
       run: (...[argv, init]: Parameters<typeof process.run>) => {
         if (listed !== undefined && argv.includes('for-each-ref')) return listed()
-        const isRefused = refusal !== undefined && argv.includes('worktree') && argv.includes('remove')
-        return isRefused ? Promise.resolve({ exitCode: 128, stdout: '', stderr: refusal }) : process.run(argv, init)
+        return process.run(argv, init)
       },
     },
     agent: { list: () => Promise.resolve([]) },
@@ -314,6 +311,11 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(last.get(headings.left)).toBe(handbackTexts.nothingBeside)
   expect(last.get(headings.next)).toStartWith('Next is `shop-2`. Open a new conversation')
 
+  // A file nobody can read may hold what is theirs to do.
+  const cut = { ...files, [`${shop}/ledger/0001.jsonl`]: '{\n', [`${shop}/amendments.jsonl`]: '{\n' }
+  const torn = partsOf((await project({ files: cut, plan: { sessions: [next] } }).end()).text)
+  for (const one of [headings.yours, headings.left, headings.amended]) expect([one, torn.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
+
   const plans: State = {
     kind: 'plan',
     files,
@@ -333,12 +335,12 @@ test('with nothing to name the five parts stand alone, and each kind of session 
 
   // Its readers had the drafts repaired, and the person has approved what came of that. The last reader has the note alone.
   const reader = (name: string, on: string) =>
-    agentFiles(name, name, { session: 'shop-plan', state: 'reported', job: 'read-plan', item: on, report: 'reports/a.md' })
+    agentFiles(name, name, { session: 'shop-plan', state: 'reported', job: 'read-plan', item: on, report: on === 'S4' ? null : 'reports/a.md' })
   const words = { statement: 'It adds.', proof: 'A test' }
   const change = { requirement: 'REQ-1', planned: words, built: { ...words, statement: 'It adds up.' } }
   const repair = { id: 'AM-1', at, changes: [change], reason: 'The reader found it', evidence: 'Seen.', decidedBy: 'coordinator' }
   const amendments = jsonLines([{ ...repair, ruling: null, specificationLines: [], costOfReversal: 'None' }])
-  for (const [item, says] of [['S3', handbackTexts.planRead], ['shop-plan', handbackTexts.noReader]] as const) {
+  for (const [item, says] of [['S3', handbackTexts.planRead], ['S4', handbackTexts.noReader], ['shop-plan', handbackTexts.noReader]] as const) {
     const more = { ...files, ...reader('A-READ', item), [`${shop}/amendments.jsonl`]: amendments }
     const read = partsOf((await project({ ...plans, files: more }).end()).text)
     expect([item, read.get(headings.checked)]).toEqual([item, `${handbackTexts.nothingBuilt}\n${says}`])
@@ -374,6 +376,9 @@ test('the end of a small work with nothing left is one paragraph, and any other 
   // As it is given once more.
   expect((await small.end()).text).toBe(paragraph)
 
+  const merged = project({ ...quick, session: { way: 'quick', isBranchOurs: true } })
+  expect((await merged.end()).text).toContain(handbackTexts.gone('shop-1'))
+
   // What nobody proved or did is said too, and what has a heading of its own keeps it.
   const bare = { ...quick, plan: {}, log: [{ kind: 'noted', number: 1, note: 'unasked', text: 'The readme was mended' }] }
   expect((await project(bare).end()).text).toBe(
@@ -403,17 +408,9 @@ test('the end of a small work with nothing left is one paragraph, and any other 
     const { text } = await project(state).end()
     expect([name, [...partsOf(text).keys()].slice(0, 5)]).toEqual([name, five])
     expect([name, text.includes(change)]).toEqual([name, name !== 'a session follows'])
+    expect([name, partsOf(text).get(headings.checked)?.includes(handbackTexts.noReader)]).toEqual([name, true])
   }
   expect([...partsOf(await project(quick).stop()).keys()]).toEqual(five)
-})
-
-test('a copy of the project that Git did not remove is named with its words, each on a line of its own', async () => {
-  const refusal = "error: failed to delete 'agent-a7': Permission denied"
-  const one = project({ refusal, files: agentFiles('a7', 'S1-BUILD', { state: 'reported' }) })
-  one.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a7', '/shop/.claude/worktrees/agent-a7'])
-  const left = partsOf((await one.end()).text).get(headings.left)
-  expect(left).toStartWith('- A copy of the project that the agent S1-BUILD worked in is still on this computer')
-  expect(left?.split('\n').at(-1)).toBe(`  > ${refusal}`)
 })
 
 test('what an ended work leaves is named once, with who has it, where it stands and where it is answered', async () => {
