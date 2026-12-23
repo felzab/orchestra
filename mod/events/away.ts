@@ -9,7 +9,7 @@ import { readAway, tellWhileAway } from '../io/away.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { type Live, look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { holdForPerson, type PersonQuestion, readForPerson } from '../io/questions.ts'
+import { holdForPerson, type PersonQuestion, readForPerson, readQuestions } from '../io/questions.ts'
 import { changeJson, readJson, readLines } from '../io/store.ts'
 import { holdsWorkBack } from '../io/week-held.ts'
 import { maskValue } from '../io/words.ts'
@@ -64,30 +64,6 @@ async function keep($: EngineInterface, scope: Scope, question: PersonQuestion):
     showFault($, place, await recordFault($, scope, new StepFailed(awaySteps.keep, error), place))
     return null
   }
-}
-
-/**
- * The questions of a call of the ask tool, or `null` where it has not the tool's form, since this runs before Claude Code
- * looks at that: https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion". What each option means goes into
- * the note, which an entry holds for what to know before the answer (docs/state.md), since Claude may ask only after a
- * compaction.
- */
-function readQuestions(e: ToolCallInput): readonly PersonQuestion[] | null {
-  const { questions } = e as { readonly questions?: unknown }
-  if (!Array.isArray(questions)) return null
-  const read = (questions as readonly unknown[]).map((one): PersonQuestion | null => {
-    const { question, options } = Object(one) as { readonly question?: unknown; readonly options?: unknown }
-    if (typeof question !== 'string' || !Array.isArray(options)) return null
-    const given = options.map((option) => Object(option) as Readonly<Partial<Record<string, unknown>>>)
-    const labels = given.map(({ label }) => String(label))
-    const recommended = labels.find((label) => /\(recommended\)/i.test(label)) ?? null
-    const meanings = given.flatMap(({ description, preview }, index) => {
-      const said = [description, preview].filter((text) => typeof text === 'string' && text !== '')
-      return said.length === 0 ? [] : [`${labels[index] ?? ''}: ${said.join('\n')}`]
-    })
-    return { question, options: labels, recommended, note: meanings.length === 0 ? null : meanings.join('\n') }
-  })
-  return read.includes(null) ? null : read.filter((one) => one !== null)
 }
 
 /**

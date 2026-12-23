@@ -44,6 +44,12 @@ function shopWith({ away: absence = isAway, session, work = {}, holder = me, fil
   const push = (given: { readonly message: string }) => (sent.push(given.message), Promise.resolve({ output: 'Sent.' }))
   const $ = {
     ...engine.$,
+    // As a turn's end looks at the context once nothing is due.
+    session: {
+      ...engine.$.session,
+      turns: () => Promise.resolve(1),
+      usage: () => Promise.resolve({ context: {} }),
+    },
     agent: { list: () => Promise.resolve(agents) },
     tool: { ...engine.$.tool, call: push },
   } as unknown as EngineInterface
