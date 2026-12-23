@@ -236,10 +236,33 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
     [
       'the same of an agent that was stopped',
       (one) => {
+        one.makeTree()
         one.record('a7', name, { state: 'stopped' })
-        one.write('open.txt')
+        one.files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n.env\n')
+        one.write('.env')
+        one.git.held.add(`${tree}/.env`)
+        // Git takes it off its list and stops at the held file, before it comes to ".git".
+        expect(one.git.run('/shop', ['worktree', 'remove', tree]).exitCode).not.toBe(0)
+        expect(one.files.has(`${tree}/.git`)).toBe(true)
       },
       { hasTree: true, hasBranch: false, says: 'Git no longer knows it' },
+    ],
+    [
+      'an agent was stopped, and a removal cut short took the ".git" of its tree',
+      (one) => {
+        one.makeTree()
+        one.record('a7', name, { state: 'stopped' })
+        one.files.delete(`${tree}/.git`)
+      },
+      { ...stands, says: 'no longer a copy of the project' },
+    ],
+    [
+      'an agent filed its report and then ended with an error',
+      (one) => {
+        one.makeTree()
+        one.record('a7', name, { state: 'failed', report: 'reports/S1-BUILD.1.md' })
+      },
+      gone,
     ],
 
     // Of a runner
@@ -438,6 +461,12 @@ test('what the person said to keep of a runner, or what one left that did not en
       giveUpAt(one, kept)
     }, [false, null]],
     ['stopped, with nothing that Git names', { state: 'stopped' }, () => undefined, [true, endTexts.stopped(name, tree)]],
+    ['the same, where Git does not list the copies', { state: 'stopped' }, (one) => {
+      one.beside.call = (args) => {
+        if (args.includes('worktree') && args.includes('list')) throw new Error('planted')
+      }
+    }, [true, endTexts.stopped(name, tree)]],
+    ['ended with an error, with nothing that Git names', { state: 'failed' }, () => undefined, [true, endTexts.stopped(name, tree)]],
     ['not seen to end, as after a kill', { state: 'running' }, (one) => one.write('found.txt'), asks],
     ['ended with an error', { state: 'failed' }, (one) => one.write('found.txt'), asks],
   ]
@@ -452,6 +481,11 @@ test('what the person said to keep of a runner, or what one left that did not en
     expect([state, one.discarded().length, text.split(name).length - 1]).toEqual([state, before, says === null ? 0 : 1])
     if (says !== null) expect([state, text]).toEqual([state, expect.stringContaining(says)])
   }
+  // Claude Code clears such a copy away later, with the files in it that Git ignores.
+  expect(endTexts.stopped(name, tree)).toEndWith(
+    `stays at ${tree}. Claude Code may delete it after some weeks. Tell Claude to keep it if you want it for longer, or ` +
+      'to remove it if you do not need it.',
+  )
 })
 
 test('agents whose tree and branch went long ago cost no look at the trees, of which each takes a second', async () => {
