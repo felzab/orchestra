@@ -427,9 +427,16 @@ test('a review is cut into parts that are read and used as the items of a work a
   await shop.review({ stage: 'slice', span: { range, paths: ['src/2.ts'], face: true, flows: ['Buy'] } })
   expect([shop.stages().map(({ item }) => item), shop.plan().items?.length]).toEqual([['S1', 'S2', 'S2'], 2])
 
+  // The reader of the first part broke off, and who took it up has read it.
+  const heir = { job: 'review-code', item: 'S1', tree: null, branch: null, succeeds: 'S1-REVIEW-CODE' }
+  shop.send('S1-REVIEW-CODE', null)
+  shop.running.pop()
+  shop.agent('heir', 'S1-REVIEW-CODE-2', heir)
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
-  const [[, intent] = []] = shop.orders()
+  const [[first, intent] = ['', null]] = shop.orders()
   expect([shop.orders().length, intent?.reads]).toEqual([4, ['docs/3.md', 'src/1.ts', 'src/2.ts']])
+  const pages = ['S1-REVIEW-CODE-2', 'S2-REVIEW-CODE'].map((name) => `${folder}/reports/${name}.1.md`)
+  expect(shop.textOf(first)).toContain(readerTexts.readings(pages))
   expect((await shop.review({ stage: 'exercise', span: { range } })).exitCode).toBe(0)
   // What a person sees is tried out by its look and by keyboard.
   expect(shop.orders().map(([, one]) => [one.job, one.checklists])).toEqual([['exercise', ['accessibility', 'visual']]])
