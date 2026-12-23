@@ -29,7 +29,10 @@ interface Ordered extends Filed {
   readonly agent: Helper | null
 }
 
-/** Why the session stays open for the reading, or `null`. `end` itself asks about agents that run, before this. */
+/**
+ * Why the session stays open for the reading, or `null`. `end` itself asks about agents that run and
+ * about reports nobody judged, before this.
+ */
 async function askReading($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, work, session, next, lines } = facts
   if (next === null || session.way === 'quick') return null
@@ -57,7 +60,6 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
   const verdict = lines
     .filter((line) => isOfKind(line, 'judged'))
     .findLast((line) => line.agent === name && line.round === (agent.rounds ?? 1))?.verdict
-  if (verdict === undefined) return readingTexts.notJudged(name)
   if (verdict === 'sent-back') return readingTexts.sentBack(name)
   const ledger = await readOpen($, call, work.name)
   const [unread] = ledger.unreadable
