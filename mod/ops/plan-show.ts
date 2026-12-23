@@ -32,7 +32,7 @@ import { gapLines } from '../text/plan-gaps.ts'
 import { planShowByHand, planShowStep, planShowTexts } from '../text/plan-show.ts'
 import { tableTexts } from '../text/requirement-table.ts'
 import { statusTexts } from '../text/status.ts'
-import { readNumbers } from './plan.ts'
+import { readSentences } from './plan.ts'
 
 export function planShow($: EngineInterface): Operation {
   return {
@@ -57,10 +57,10 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   if (found.kind === 'unreadable') return endUnreadable(found.file)
   if (found.kind === 'missing') return { kind: 'failed', text: statusTexts.noWork }
   const { folder, work, plan } = found.value
-  const rows = await readTable($, folder, work, plan)
-  const gaps = await step(planShowStep, () => nameGaps($, folder, work, plan))
+  const judged = await judgePlan($, folder, work, plan)
+  const gaps = await step(planShowStep, () => nameGaps($, folder, judged))
   const parts = [
-    describePlan(plan, rows, 'all'),
+    describePlan(plan, judged.rows, 'all'),
     gaps.length === 0 ? [planShowTexts.noGaps] : [planShowTexts.gapsHeading, ...gaps.map((line) => `- ${line}`)],
   ]
   const text = parts
@@ -99,16 +99,28 @@ async function readStanding(
   return { kind: 'found', value: { folder, work: work.value, plan: plan.kind === 'found' ? plan.value : noPlan } }
 }
 
-/** The two files beside the plan that a state is judged by. */
-async function readBeside(
+/** The plan with the state of each requirement, and the two files beside it that a state is judged by. */
+interface Judged {
+  readonly plan: Plan
+  readonly work: Work
+  readonly rows: readonly TableRow[]
+  readonly amendments: Gathered<Amendment>
+  readonly rulings: Gathered<Ruling>
+}
+
+/** `plan` is `null` where the work has none. */
+export async function judgePlan(
   $: EngineInterface,
   folder: string,
-): Promise<{ readonly amendments: Gathered<Amendment>; readonly rulings: Gathered<Ruling> }> {
+  work: Work,
+  plan: Plan | null,
+): Promise<Judged> {
   const [amendments, rulings] = await Promise.all([
     readLines($, amendmentsFile(folder), asAmendment),
     readLines($, rulingsFile(folder), asRuling),
   ])
-  return { amendments, rulings }
+  const facts = { plan: plan ?? noPlan, work }
+  return { ...facts, rows: tableOf({ ...facts, amendments: amendments.items, rulings: rulings.items }), amendments, rulings }
 }
 
 /** Each requirement of the plan with its state. A file that cannot be read is named by whoever asks for the gaps. */
@@ -118,8 +130,7 @@ export async function readTable(
   work: Work,
   plan: Plan,
 ): Promise<readonly TableRow[]> {
-  const { amendments, rulings } = await readBeside($, folder)
-  return tableOf({ plan, work, amendments: amendments.items, rulings: rulings.items })
+  return (await judgePlan($, folder, work, plan)).rows
 }
 
 /** The items and the requirements, a line each. With `due` only the requirements that need something have one. */
@@ -143,25 +154,16 @@ function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due
   ]
 }
 
-/**
- * What the plan leaves out, a sentence each, with each file that may hold a wish nobody has read. `plan` is `null` where
- * the work has none.
- */
-export async function nameGaps(
-  $: EngineInterface,
-  folder: string,
-  work: Work,
-  plan: Plan | null,
-): Promise<readonly string[]> {
-  const [{ sentences }, { rulings, amendments }, ledger] = await Promise.all([
-    readNumbers($, folder),
-    readBeside($, folder),
+/** What the plan leaves out, a sentence each, with each file that may hold a wish nobody has read. */
+export async function nameGaps($: EngineInterface, folder: string, judged: Judged): Promise<readonly string[]> {
+  const { rulings, amendments } = judged
+  const [sentences, ledger] = await Promise.all([
+    readSentences($, folder),
     readLines($, ledgerFolder(folder), asLedgerLine),
   ])
   const request = sentences.isMissing ? planShowTexts.noRequest(requestFile(folder)) : sentences.shut
   const gaps = findGaps({
-    plan: plan ?? noPlan,
-    work,
+    ...judged,
     sentences: sentences.known,
     ledger: ledger.items,
     rulings: rulings.items,
