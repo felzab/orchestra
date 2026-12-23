@@ -61,12 +61,15 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
   const after = { commit: () => undefined as unknown }
   /** The files git deletes before it is killed within its removal of the tree. Without one the removal ends. */
   const killed: string[] = []
+  /** The words of git's command that it refuses. */
+  const refusing = new Set<string>()
   const process = {
     run: async (argv: readonly string[], init: ProcessRunInit) => {
       if (argv.includes('remove') && killed.length > 0) {
         for (const path of killed.splice(0)) files.delete(`${tree}/${path}`)
         throw new Error('$.process.run(git) was aborted')
       }
+      if (argv.some((word) => refusing.has(word))) return { exitCode: 128, stdout: '', stderr: 'fatal: planted' }
       const answer = await $.process.run([...argv], init)
       if (argv.includes('commit')) after.commit()
       return answer
@@ -87,6 +90,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     listed,
     after,
     killed,
+    refusing,
     discarded,
     call: (agent = name, input: JsonObject = { reason }): Promise<Answer> =>
       answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, ...input }), run),
@@ -464,6 +468,30 @@ test('a tree the person keeps stays as it is, and the time stands in the record 
     expect((await made.call(name, input)).text).toContain(discardTexts.reasonOrKeep)
     expect(made.treeStands()).toBe(true)
   }
+})
+
+test("a kept copy is locked against Claude Code's own clean-up, beside a lock of the person's, and goes once it is given up", async () => {
+  const kept = 'kept by orchestra'
+  const cases: readonly (readonly [string | null, string])[] = [
+    [null, kept],
+    [kept, kept],
+    ['my notes', 'my notes'],
+    ['claude agent agent-a7 (pid 19520)', kept],
+  ]
+  for (const [before, after] of cases) {
+    const made = shop()
+    if (before !== null) made.does('/shop', 'worktree', 'lock', '--reason', before, tree)
+    expect([before, await made.call(name, { keep: true })]).toEqual([before, { text: discardTexts.stays(name), exitCode: 0 }])
+    const [, lock] = /^locked (.*)$/m.exec(made.does('/shop', 'worktree', 'list', '--porcelain')) ?? []
+    expect([before, lock]).toEqual([before, after])
+    expect([before, (await made.call()).exitCode, made.treeStands()]).toEqual([before, ...(after === kept ? [0, false] : [1, true])])
+  }
+
+  const refused = shop()
+  refused.refusing.add('lock')
+  const { text, exitCode } = await refused.call(name, { keep: true })
+  expect([text, exitCode]).toEqual([`${discardTexts.stays(name)}\n\n${discardTexts.notLocked('fatal: planted')}`, 0])
+  expect(refused.files.get(record)).toContain('keptAt')
 })
 
 test('the work of an agent of an ended work is given up in the log of that work', async () => {

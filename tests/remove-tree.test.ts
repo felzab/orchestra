@@ -383,6 +383,17 @@ test('a tree that holds something, or whose agent may run, stays with all in it 
       },
       'for this reason: my notes',
     ],
+    ...(['landed', 'unused'] as const).map(
+      (reason) =>
+        [
+          `the lock of a kept copy, as ${reason}`,
+          reason,
+          (one: Project) => {
+            one.inMain('worktree', 'lock', '--reason', 'kept by orchestra', inTree)
+          },
+          'for this reason: kept by orchestra',
+        ] as const,
+    ),
     [
       'the copy is gone, and its branch holds work',
       'unused',

@@ -10,7 +10,7 @@ import { endClaims } from '../io/claims.ts'
 import { look } from '../io/holder.ts'
 import { keepWork, type Kept } from '../io/keep-work.ts'
 import { lineInto, logLine } from '../io/log.ts'
-import { removeTree, tipOf } from '../io/remove-tree.ts'
+import { lockTree, removeTree, tipOf } from '../io/remove-tree.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
@@ -39,7 +39,7 @@ export function discard($: EngineInterface): Operation {
     handler: (call) => runDiscard($, call),
     byHand: [
       "Read the agent's tree and branch in its file in agents/, which lies in the folder of the agent's own work, also where that work has ended. Go on only where the agent does not run.",
-      'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, change nothing else, and go on with the last step.',
+      'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, and change nothing else there. Then run git worktree lock --reason "kept by orchestra" <the tree> in the main folder, since Claude Code may else delete the tree after some weeks, and go on with the last step.',
       'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
       'On Windows delete with rm, and without a slash behind its name, each link that find "<the tree>" -type l prints and git ls-files in the tree does not, and stop where find ends with another exit code than 0. Git would commit what lies behind it, and empty that folder as it removes the tree.',
       "Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of <the agent's name>.",
@@ -112,8 +112,9 @@ async function findLeft(
 }
 
 /**
- * Notes in the agent's record that the person keeps its tree, so that no start asks about it again, and ends its claims,
- * since such work waits for no landing. Where nothing is left, it says so.
+ * Notes in the agent's record that the person keeps its tree, so that no start asks about it again, ends its claims, since
+ * such work waits for no landing, and locks the tree against Claude Code's own clean-up. A tree that could not be locked
+ * counts as kept all the same. Where nothing is left, it says so.
  */
 async function keep($: EngineInterface, call: Call, { work, folder }: Owner, agent: string): Promise<Outcome> {
   const left = await step(discardSteps.readAgent, () => findLeft($, folder, agent))
@@ -127,7 +128,11 @@ async function keep($: EngineInterface, call: Call, { work, folder }: Owner, age
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return unwritten
   await step(discardSteps.noteKept, () => endClaims($, call, { work, name, why: 'kept' }))
-  return ran([discardTexts.stays(name)])
+  const unlocked = await lockTree($, call.place.workspace, tree).then(
+    () => null,
+    (error: unknown) => discardTexts.notLocked(error instanceof Error ? error.message : String(error)),
+  )
+  return ran([discardTexts.stays(name), unlocked])
 }
 
 /** Whether the tree or a branch of it still stands, since the record names both for good. */
