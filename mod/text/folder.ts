@@ -128,6 +128,8 @@ export const folderTexts = {
         `on your computer. It lies in a hidden folder named \`.git\` inside this one${size === null ? '' : ` (${size})`}. None ` +
         'of your files changes and nothing is uploaded. From then on several agents can work at once, and you can take ' +
         'back any step with "undo".',
+      '  Where their yes stands already, as for a planned session or in the request itself, say "I set one up" in place of ' +
+        '"With your yes I set one up", and at the end of the turn that it is done.',
     ].join('\n'),
   begun:
     '  Orchestra began to set Git up here and was cut off before the first Git commit. `open` finishes that: the ' +

@@ -67,7 +67,8 @@ function answersOn({ branch, base, state }: Unmerged): string {
 }
 
 const onNo = ({ name }: Level): string =>
-  `On a no call open with "base" at ${quoted(name)}, which leaves that branch as it is.`
+  `On a no call open with "base" at ${quoted(name)}, which leaves that branch as it is. Where the request held the yes ` +
+  'to the work already, leave the question out, make that call, and say in one sentence that the branch was left as it is.'
 
 export const startBaseTexts = {
   /** For new work. */
