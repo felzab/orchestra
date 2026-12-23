@@ -107,6 +107,13 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
 }
 
 export const folderTexts = {
+  /** What the coordinator left half made. `mixed` are those of them that held a change of the person's before. */
+  halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
+    `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
+    (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
+    'Look with `git diff`, and into each new file, at what was done, and finish it by guide/own-change.md before anything ' +
+    'goes out for that item.',
+
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
     'work that only reads, a question, a review or a plan, leave all of it out. There is one exception: before a plan ' +

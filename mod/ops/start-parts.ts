@@ -1,16 +1,16 @@
 // The parts of the answer of `begin`.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, briefFile, ledgerFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, briefFile, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { readFacts } from '../core/order.ts'
 import { readyItems } from '../core/ready.ts'
-import { asHelper, asPlan, asWork, type Helper, type LedgerEntry, type Work } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type Work } from '../core/records.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { reach, readEntries, readJson, readText } from '../io/store.ts'
+import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { describeWork, type WorkState } from '../io/work.ts'
 import type { Masked } from '../io/words.ts'
@@ -18,12 +18,14 @@ import { commandStrings } from '../text/commands.ts'
 import { startViewTexts } from '../text/start-view.ts'
 import { workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
+import { readMade } from './land-direct.ts'
 import { tellFault } from './sections.ts'
 import { baseParts } from './start-base.ts'
 import { leftParts } from './start-left.ts'
 import { needParts } from './start-needs.ts'
 import { setUpParts } from './start-setup.ts'
 import { weekParts } from './start-week.ts'
+import { landingsIn, undosIn } from './undo-parts.ts'
 
 /** What an answer of `begin` shows. */
 export interface View {
@@ -60,7 +62,7 @@ export function parts($: EngineInterface, view: View): readonly Section[] {
     { name: 'way of the start', lines: () => Promise.resolve(isUntyped ? [startViewTexts.nobodyThere] : []) },
     ...works,
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
-    folderSection($),
+    folderSection($, goesOn ? states[0]?.work : undefined),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
     { name: 'permission mode', lines: () => nameMode($) },
   ]
@@ -177,16 +179,19 @@ async function planParts(
     const ready = readyItems(plan, agents, claimed).find(({ id }) => !given.includes(id))
     return ready === undefined ? startViewTexts.noneReady : startViewTexts.ready(ready)
   }
-  const askGit = async (): Promise<readonly string[]> => {
+  const findNext = async (): Promise<readonly string[]> => {
+    const { items: agents } = await unlandedAgents($, call, work.name)
+    const session = work.sessions.at(-1)?.name
+    const reported = agents.filter((agent) => agent.session === session && !helpers.includes(agent.name))
+    return [...(reported.length === 0 ? [] : [startViewTexts.reported(reported)]), await nextOf(agents)]
+  }
+  /** What git could not say is left out, and the rest of the view stands. */
+  const askGit = async (name: string, ask: () => Promise<readonly string[]>): Promise<readonly string[]> => {
     try {
-      const { items: agents } = await unlandedAgents($, call, work.name)
-      const session = work.sessions.at(-1)?.name
-      const reported = agents.filter((agent) => agent.session === session && !helpers.includes(agent.name))
-      return [...(reported.length === 0 ? [] : [startViewTexts.reported(reported)]), await nextOf(agents)]
+      return await ask()
     } catch (error) {
-      // Git could not say whose work is left. The rest of the view stands.
       if (call.signal.aborted) throw error
-      return [commandStrings.sectionLeftOut('next item', await tellFault($, call, error, call, 'begin'))]
+      return [commandStrings.sectionLeftOut(name, await tellFault($, call, error, call, 'begin'))]
     }
   }
   return [
@@ -195,8 +200,19 @@ async function planParts(
       ? { lines: [] }
       : { lines: [startViewTexts.left(left)], count: startViewTexts.leftCount(left.length, path) },
     { lines: [startViewTexts.landed(landed)], count: startViewTexts.landedCount(landed.length, path) },
-    { lines: await askGit() },
+    { lines: await askGit('unrecorded commits', () => listUnrecorded($, call, work)) },
+    { lines: await askGit('next item', findNext) },
   ]
+}
+
+/** The commits on the open session's branch that no line of the log holds, as `land` finds them. */
+async function listUnrecorded($: EngineInterface, call: Call, work: Work): Promise<readonly string[]> {
+  const { branch = null, beganAt } = findOpenSession(work) ?? {}
+  if (branch === null || beganAt === undefined) return []
+  const { items: log } = await readLines($, logFolder(workFolder(call.place.roots, work.name)), asLogLine)
+  const about = { beganAt, branch, landings: landingsIn(log), undos: undosIn(log) }
+  const { unrecorded } = await readMade($, call, about)
+  return unrecorded.length === 0 ? [] : [startViewTexts.unrecorded(unrecorded)]
 }
 
 /** The items of the orders that wait to go out, as after the person's stop. Their agents have no record yet. */

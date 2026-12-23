@@ -2,6 +2,7 @@
 import { onOneLine } from '../core/order.ts'
 import type { Helper, LedgerEntry, PlannedItem } from '../core/records.ts'
 import { moment } from './holder.ts'
+import { listedCommits } from './land-direct.ts'
 
 type Item = Pick<PlannedItem, 'id' | 'title'>
 
@@ -39,6 +40,11 @@ export const startViewTexts = {
   left: (items: readonly Item[]): string => `Not landed: ${listed(items)}.`,
   leftCount: (count: number, path: string): string => `Not landed: ${counted(count, path)}.`,
   allLanded: 'Every item has landed or was given up, so none is ready to go out.',
+  /** Commits on the session's branch that nobody has recorded, as where Claude made one and was cut off before `land`. */
+  unrecorded: (commits: Parameters<typeof listedCommits>[0]): string =>
+    `These commits came onto the branch since the session began, and the log holds none of them:\n${listedCommits(commits, 5)}\n` +
+    'Record each that is your own change by `land`, with the item it is for, before anything goes out for that item. ' +
+    "Record none that the person made, and none by which you stored a change of the person's.",
   /** Those that have not reported stand in a sentence of their own. */
   reported: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
     'These agents have reported, and their work has not landed: ' +

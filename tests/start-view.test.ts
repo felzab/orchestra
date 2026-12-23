@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { folderTexts } from '../mod/text/folder.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
@@ -218,6 +219,45 @@ test('of a session that stopped the view says what landed, what is left, who lef
 
   files.set(`${shop}/ledger/0002.jsonl`, ledgerOf([{ kind: 'step', text: 'x'.repeat(2500), holder: 'person' }]).replace('L-1', 'L-9'))
   expect((await begin(project)).text, 'however long the lines of the person are').toContain(left)
+})
+
+test('what Claude left half made is named as its own, and what the person changed as theirs', async () => {
+  const project = inProject(engineOf({ '/shop/till.ts': 'one\n', '/shop/sign.ts': 'one\n', '/shop/a.ts': 'one\n' }))
+  const { made, files } = project
+  const git = (...args: readonly string[]): string => made.run('/shop', args).stdout.trim()
+  const commit = (path: string, text: string): string => {
+    files.set(path, text)
+    git('add', '-A')
+    git('commit', '-m', `Change ${path}`)
+    return git('rev-parse', 'HEAD')
+  }
+  git('switch', '-c', 'shop-1')
+  const open = session(cutAt(git('rev-parse', 'HEAD'), { carried: ['sign.ts'] }))
+  files.set(`${shop}/work.json`, recordOf({ sessions: [open] }))
+  files.set(`${shop}/plan.json`, planOf([], [{ id: 'S1' }]))
+  const landed = commit('/shop/a.ts', 'two\n')
+  const line = (kind: string, fields: object, of = 'shop-1'): string =>
+    `${JSON.stringify({ at, kind, session: of, conversation: me, ...fields })}\n`
+  const edit = (name: string, of?: string): string => line('ownEdit', { path: `/shop/${name}` }, of)
+  files.set(
+    `${shop}/log/0001.jsonl`,
+    [
+      edit('a.ts'),
+      line('landed', { agent: null, commit: landed, item: 'S1', paths: ['a.ts'], steps: [] }),
+      ...['till.ts', 'sign.ts', 'new/one.ts'].map((name) => edit(name)),
+      edit('old.ts', 'shop-0'),
+    ].join(''),
+  )
+  const unrecorded = commit('/shop/b.ts', 'two\n')
+  // The person changed `a.ts` once Claude's change of it had landed, and `old.ts` is an earlier session's.
+  for (const name of ['till.ts', 'sign.ts', 'new/one.ts', 'a.ts', 'old.ts']) files.set(`/shop/${name}`, 'three\n')
+  const { text } = await begin(project)
+  expect(text).toContain(folderTexts.halfMade(['sign.ts', 'till.ts', 'new/'], ['sign.ts']))
+  expect(text).toContain('no Git commit yet: "a.ts", "old.ts". The playback says')
+  expect(text).toContain(startViewTexts.unrecorded([{ id: unrecorded, subject: 'Change /shop/b.ts' }]))
+
+  files.set(`${shop}/log/0002.jsonl`, line('landed', { agent: null, commit: unrecorded, item: 'S1', paths: ['b.ts'], steps: [] }))
+  expect((await begin(project)).text).not.toContain('the log holds none of them')
 })
 
 test('a session that stopped with nothing to send out says why', async () => {
