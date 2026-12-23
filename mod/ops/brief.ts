@@ -541,6 +541,10 @@ export async function writeBrief(
   const due = await step(briefSteps.findFindings, () => findDue($, facts, before))
   if (due.kind === 'unreadable') return endUnreadable(due.file)
   if (due.kind === 'notGiven') return refuse(briefCallTexts.notGiven(due.ids, item.id))
+  if (due.kind === 'unplaced') return refuse(briefCallTexts.unplaced(due.ids, item.id))
+  const isEmpty = job === 'fix' && due.findings.length === 0
+  // Once an order takes up the agent's work, no second one can, so an empty one would keep the findings from it.
+  if (isEmpty && earlier !== null && item.requirements.length === 0) return refuse(briefCallTexts.nothingToMend(item.id))
   const begun = work.sessions.map((one) => one.name)
   const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
@@ -570,8 +574,9 @@ export async function writeBrief(
 
   const added = await askParts(parts, { ...facts, item: gathered.item, findings: due.findings })
   const untold = [
-    job === 'fix' && due.findings.length === 0 ? briefCallTexts.noFinding(item.id) : null,
+    isEmpty ? briefCallTexts.noFinding(item.id, earlier !== null) : null,
     due.leftOut.length === 0 ? null : briefCallTexts.leftOut(due.leftOut, item.id),
+    ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, earlier !== null)),
   ]
 
   for (;;) {

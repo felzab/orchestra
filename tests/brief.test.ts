@@ -463,14 +463,22 @@ test('a fix and a successor hold each open finding that is theirs with its proof
     [briefFile(shop, 'S1-REVIEW-CODE-2')]: 'Agent: S1-REVIEW-CODE-2\nJob: review-code\nSucceeds: S1-REVIEW-CODE\n',
     [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nJob: fix\nFindings: L-3, L-5\n',
     [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX'),
+    // What this one was given is closed.
+    [briefFile(shop, 'S1-BUILD')]: 'Agent: S1-BUILD\nJob: build\nFindings: L-3\n',
+    // The work of the first was taken up, and nobody has been sent out with the second.
+    [briefFile(shop, 'S2-FIX')]: 'Agent: S2-FIX\nJob: fix\nFindings: L-5\n',
+    [`${shop}/agents/S2-FIX.json`]: recordOf('ended', false, 'S2-FIX'),
+    [briefFile(shop, 'S2-FIX-2')]: 'Agent: S2-FIX-2\nJob: fix\nSucceeds: S2-FIX\nFindings: L-5\n',
   }
   const { confirmFirst, foundBefore } = briefTexts
-  for (const [input, name, blocks, findings, leftOut] of [
-    [{ job: 'fix' }, 'S1-FIX-2', [confirmFirst, first, second, third], ['L-1', 'L-2', 'L-5'], []],
-    [{ job: 'fix', findings: ['L-5', 'L-1'] }, 'S1-FIX-2', [confirmFirst, first, third], ['L-1', 'L-5'], ['L-2']],
-    [{ job: 'build', after: 'S1-BUILD' }, 'S1-BUILD-2', [confirmFirst, first, second, third], ['L-1', 'L-2', 'L-5'], []],
+  const { leftOut, sharedFinding } = briefCallTexts
+  const all = [confirmFirst, first, second, third]
+  for (const [input, name, blocks, findings, said] of [
+    [{ job: 'fix' }, 'S1-FIX-2', all, ['L-1', 'L-2', 'L-5'], [sharedFinding('L-5', 'S1-FIX', false)]],
+    [{ job: 'fix', findings: ['L-1'] }, 'S1-FIX-2', [confirmFirst, first], ['L-1'], [leftOut(['L-2', 'L-5'], 'S1')]],
+    [{ job: 'build', after: 'S1-BUILD' }, 'S1-BUILD-2', all, ['L-1', 'L-2', 'L-5'], [sharedFinding('L-5', 'S1-FIX', true)]],
     // What the order before it was given, as far as it stands open.
-    [{ job: 'fix', after: 'S1-FIX' }, 'S1-FIX-2', [confirmFirst, third], ['L-5'], ['L-1', 'L-2']],
+    [{ job: 'fix', after: 'S1-FIX' }, 'S1-FIX-2', [confirmFirst, third], ['L-5'], [leftOut(['L-1', 'L-2'], 'S1')]],
     // What any agent before it in the line found.
     [{ job: 'review-code', after: 'S1-REVIEW-CODE-2' }, 'S1-REVIEW-CODE-3', [foundBefore, first, third], [], []],
     [{ job: 'build' }, 'S1-BUILD-2', null, [], []],
@@ -478,7 +486,7 @@ test('a fix and a successor hold each open finding that is theirs with its proof
     const folder = earlierOf('ended', files)
     const { exitCode, text } = await callBrief(folder, { item: 'S1', ...input }, [findingsPart(folder.$)])
     expect([name, exitCode]).toEqual([name, 0])
-    expect(text.includes(briefCallTexts.leftOut(leftOut, 'S1'))).toBe(leftOut.length > 0)
+    expect([input, text.split('\n}\n\n')[1] ?? '']).toEqual([input, said.join('\n\n')])
     const order = folder.files.get(briefFile(shop, name)) ?? ''
     const [, found = null] = order.split(`## ${briefTexts.findings}\n\n`)
     expect([input, found?.split(`\n\n## ${briefTexts.always}`)[0] ?? null]).toEqual([input, blocks?.join('\n\n') ?? null])
@@ -486,18 +494,30 @@ test('a fix and a successor hold each open finding that is theirs with its proof
   }
 })
 
-test('a fix is told where it has no finding, and refused where it names one its item was not given or the ledger cannot be read', async () => {
+test('a fix is told where it has no finding, and refused where a finding would stay behind or the ledger cannot be read', async () => {
   const given = findingLine('L-1', { item: 'S1' }) + findingLine('L-2', { item: 'S2' })
+  const after = { job: 'fix', after: 'S1-FIX' }
+  const files = {
+    [`${shop}/plan.json`]: planOf([till, { ...till, id: 'S3', requirements: [] }]),
+    [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nJob: fix\nFindings: L-1\n',
+    [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX'),
+  }
   for (const [ledger, input, exitCode, said] of [
-    [findingLine('L-2', { item: 'S2' }), { job: 'fix' }, 0, briefCallTexts.noFinding('S1')],
+    [findingLine('L-2', { item: 'S2' }), { job: 'fix' }, 0, briefCallTexts.noFinding('S1', false)],
+    // The person lets that one stand.
+    [findingLine('L-1', { holder: 'person' }), after, 0, briefCallTexts.noFinding('S1', true)],
+    [findingLine('L-1', {}), after, 1, briefCallTexts.unplaced(['L-1'], 'S1')],
+    // A second order after the same agent is refused, so an empty one is not written.
+    [findingLine('L-2', { item: 'S2' }), { ...after, item: 'S3' }, 1, briefCallTexts.nothingToMend('S3')],
     [given, { job: 'fix', findings: ['L-1', 'L-2', 'L-9'] }, 1, briefCallTexts.notGiven(['L-2', 'L-9'], 'S1')],
     [given, { job: 'build', findings: ['L-1'] }, 2, briefCallTexts.findingsElsewhere('build')],
     [`${given}{"id"\n`, { job: 'fix' }, 1, earlierFiles.ledger],
   ] as const) {
-    const folder = folderOf({ files: { [earlierFiles.ledger]: ledger } })
+    const folder = earlierOf('ended', { ...files, [earlierFiles.ledger]: ledger })
+    const stood = briefed(folder).length
     const answer = await callBrief(folder, { item: 'S1', ...input }, [findingsPart(folder.$)])
     expect([input, answer]).toEqual([input, { exitCode, text: expect.stringContaining(said) }])
-    expect([input, briefed(folder).length]).toEqual([input, exitCode === 0 ? 1 : 0])
+    expect([input, briefed(folder).length - stood]).toEqual([input, exitCode === 0 ? 1 : 0])
   }
 })
 
