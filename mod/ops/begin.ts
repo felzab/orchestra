@@ -125,7 +125,7 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (name !== undefined) {
     if (waiting.some((work) => work.name === name)) return goOn($, call, name, found)
     const moved = both.all.items.find((work) => work.name === name && work.end === null)
-    return moved !== undefined && (await isGone($, moved.workspace))
+    return moved !== undefined && (await isGone($, moved.workspace, call.place.workspace))
       ? takeMoved($, call, moved, both.all)
       : refuse(whyNotWaiting(call, name, waiting, unreadable))
   }
@@ -174,10 +174,14 @@ async function takeMoved($: EngineInterface, call: Call, work: Work, all: Gather
   // Asked before anything is written. A yes is kept, so nobody is asked twice.
   const settled = await settleFolder($, call, { kind: 'named', work: work.name })
   if (settled.kind !== 'free') return endUnsettled(settled)
-  const fault = await step(movedFolderSteps.bring, () => bringHere($, call, work, all))
-  if (fault !== null) return { kind: 'failed', text: ran([fault, movedFolderTexts.cutShort(work.name)]).text }
-  // It waits here from now on, as its record says.
-  return runBegin($, call)
+  const brought = await step(movedFolderSteps.bring, () => bringHere($, call, work, all))
+  if (brought.kind === 'stops') {
+    return { kind: 'failed', text: ran([brought.text, movedFolderTexts.cutShort(work.name)]).text }
+  }
+  // Its record names that folder now. In this one the work waits, and `begin` takes it as any other.
+  return brought.folder === call.place.workspace
+    ? runBegin($, call)
+    : { kind: 'failed', text: workTexts.elsewhere(work.name, brought.folder) }
 }
 
 /** Deletes what ended sessions left, and gives the sentences on it. */
