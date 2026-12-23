@@ -149,6 +149,9 @@ test('a session has one page, whose rounds follow each other under one link, and
     expect([exitCode, text.includes(`"${other}" is not the page of this session`)]).toEqual([1, true])
   }
   expect(first.files).toEqual(before)
+  first.holdFile(`${asked}/${page}.json`, 'EPERM', Infinity)
+  expect((await first.ask({ page, link: 'https://claude.ai/x' })).exitCode).toBe(1)
+  first.holdFile(`${asked}/${page}.json`, 'EPERM', 0)
   for (const link of ['https://claude.ai/one', 'https://claude.ai/two']) {
     expect((await first.ask({ page, link })).exitCode).toBe(0)
     expect(first.kept().map((one) => [one.link, statesOf(one)])).toEqual([[link, [[1, 'waiting']]]])

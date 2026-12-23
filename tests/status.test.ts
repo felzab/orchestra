@@ -356,7 +356,7 @@ test('each item of the plan has its state, and of a hundred requirements the coo
     ],
     items: [
       item('S1', ids.filter((id) => id !== 'REQ-3'), { landed: 'b2' }),
-      item('S2', ['REQ-3']),
+      item('S2', ['REQ-3', 'REQ-103']),
       item('S3', [], { dropped: 'Not wanted' }),
       // Nobody built what was passed on or left out.
       item('S4', ['REQ-101']),

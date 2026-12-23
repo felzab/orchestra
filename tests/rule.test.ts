@@ -206,6 +206,10 @@ test('before a session or a work is open the answer says when the call will be t
     expect([answer.exitCode, answer.text.includes(ruleTexts.noSession)]).toEqual([1, true])
   }
   expect(between.stored()).toEqual([inDialog])
+  // A wish that comes after the work has ended is read nowhere any more.
+  const ended = { ...recorded, sessions: recorded.sessions.map((one) => ({ ...one, end: recorded.createdAt })), end: { at: recorded.createdAt, how: 'done' } }
+  between.files.set(`${data}/shop/work.json`, JSON.stringify(ended))
+  expect((await between.rule({ words: 'Print it too.', reach: 'work' })).exitCode).toBe(1)
 
   const { $ } = makeCaller()
   const answer = await answerCall($, makeRegistry($), callOf('rule', 'coordinator', forSession), run)

@@ -318,7 +318,7 @@ test('any other read and any other tool of the coordinator is asked about', asyn
 })
 
 test("a work's folder that another conversation holds is asked about, and the pages are not", async () => {
-  const other = { ...afterStart, files: worked('other').files }
+  const other = { ...afterStart, files: worked('other').files, heldWork: 'shop' }
   expect((await check('Read', brief, other)).verdict).toEqual(asked)
   expect((await check('Read', guidePage, other)).verdict).toEqual(allowed)
 })

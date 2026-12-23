@@ -294,6 +294,7 @@ test('a word for this session or work is no setting: the window marks the own va
 
   for (const reach of ['session', 'work'] as const) {
     const desk = withWord(reach)
+    expect((await save(desk, { usageStopPercent: 100 })).text).toContain('extra usage is switched on')
     const { text } = await save(desk, { usageStopPercent: 90 })
     expect(kept(desk)).toEqual({ usageStopPercent: 90 })
     expect(text.split('\n\n')).toContain(

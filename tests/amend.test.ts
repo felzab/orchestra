@@ -312,3 +312,11 @@ test('a call that was cut off behind a write is made good by the same call, and 
     expect(planned(folder, 3)?.evidence).toBe(undefined)
   }
 })
+
+test('a secret in an amendment stands in no file', async () => {
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const folder = folderOf()
+  await callAmend(folder, [{ requirement: 'REQ-1', statement: `It logs in with ${key}.` }], { evidence: `${key} works` })
+  expect(entriesIn(folder)).toHaveLength(1)
+  expect([...folder.files.values()].join('\n')).not.toContain(key)
+})

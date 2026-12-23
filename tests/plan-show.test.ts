@@ -113,6 +113,11 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
     ['one for the session', { rulings: [ruling(2, { reach: 'session' })] }, {}],
     // The program acts on both by itself.
     ['one that sets a value, and a withdrawal', { rulings: [ruling(2, { sets: { away: true } }), ruling(3, { withdraws: 2 })] }, {}],
+    [
+      'one taken back of two',
+      { rulings: [ruling(2), ruling(3), ruling(4, { withdraws: 2 })], requirements: cites('ruling 2, ruling 3') },
+      {},
+    ],
     ['a widened one cited by its first number', { rulings: wide, requirements: cites('ruling 2') }, {}],
     ['the same by its second', { rulings: wide, requirements: cites('ruling 3') }, {}],
     ['a widened one nobody cites', { rulings: wide }, { rulings: [3] }],

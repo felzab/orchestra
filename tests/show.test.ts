@@ -138,6 +138,7 @@ const whole: JsonObject = {
 test('each fault of one kind is named with its place in one answer, and nothing is written', async () => {
   const folder = shop()
   expect((await folder.ask(whole)).exitCode).toBe(0)
+  expect(folder.files.get(folder.pages()[0] ?? '')).toContain('"send":"Senden"')
   // Well formed, though this session has no page of that name.
   expect((await folder.ask({ page: 'k3f9', link: 'https://claude.ai/x' })).exitCode).not.toBe(2)
 
