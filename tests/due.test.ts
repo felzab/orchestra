@@ -309,6 +309,12 @@ test('a judged report is named until its next step has begun', () => {
       [],
     ],
     ['sent back and given up', { ...sent, log: [...sent.log, discarded] }, []],
+    ['accepted, and its item given up', { ...accepted, plan: planOf(item('S1', { dropped: 'No.' })) }, []],
+    [
+      'accepted, and cut off in its next round',
+      { ...accepted, helpers: [helper('S1-BUILD', { rounds: 2, state: 'stopped' })] },
+      [],
+    ],
   ]
   for (const [what, facts, sentences] of states) expect([what, nameIn(facts).line]).toEqual([what, said(sentences)])
 })

@@ -65,11 +65,12 @@ export const stopTexts = {
 
   // Going on
   lifted: 'The stop is lifted: new agents can start again.',
-  /** In place of `lifted` while the week holds new agents, since no start is named then. */
+  /** In place of `lifted` while the week holds new agents. */
   liftedWhileHeld:
-    'The stop is lifted, but the week still holds new agents back: orchestra names each that waits once it may go out.',
+    'The stop is lifted, but the week still holds new agents back. Tell the person so, and that they can say "run to the ' +
+    'limit" as long as less than 100 % of the week is used. Orchestra names each that waits once it may go out.',
   /** Shown to the person where the coordinator lifted a stop that stood, as a pass of `override` is. */
-  liftedByClaude: "Claude lifted your stop, so orchestra's agents can start again.",
+  liftedByClaude: 'Claude lifted your stop.',
   noStop: 'No stop stood, so nothing changed.',
   /** The entries that waited for the person to go on, which the coordinator makes again now. */
   waited: (entries: readonly LedgerEntry[]): string =>

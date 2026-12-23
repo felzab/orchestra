@@ -96,7 +96,8 @@ export const awayTexts = {
   noPrompt: (isListed: boolean): string =>
     'The person is away and nobody else can allow this call, so it was refused. ' +
     (isListed ? 'It is listed for them. ' : 'It could not be listed for them, so name it in your report or reply. ') +
-    'Go on with what does not need it, and look for no other way to the same end.',
+    'Go on with what does not need it, and look for no other way to the same end. What orchestra keeps of the work, ' +
+    'such as request.md, opens with Read, which needs no permission.',
 
   // On their phone
   waits: (work: string, questions: number): string =>

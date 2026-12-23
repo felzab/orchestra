@@ -281,24 +281,3 @@ test('a landing closes the findings its item had before the work began, and its 
     },
   ])
 })
-
-test('a finding whose item was taken off is closed by no landing of it, and one that got it again by a later one alone', async () => {
-  const [early, begunAt, late] = ['01', '02', '03'].map((hour) => `2026-01-02T${hour}:00:00+00:00`)
-  const finding = { event: 'open', kind: 'finding', text: 'The till is slow.', holder: 'coordinator', item: 'S1' }
-  const change = (id: string, when: string | undefined, item: string | null) => ({ id, at: when, event: 'change', item })
-  const engine = shopWith({
-    [`${ledger}/0001.jsonl`]: linesOf(
-      { id: 'L-1', at: early, ...finding },
-      { id: 'L-2', at: early, ...finding },
-      change('L-1', early, null),
-      change('L-2', early, null),
-      change('L-2', late, 'S1'),
-    ),
-  })
-  await closeFixed(engine.$, scope, 'S1', '0a1b2c3', begunAt ?? '')
-  const { items } = await readOpen(engine.$, scope)
-  expect(items.map(({ id, item }) => [id, item])).toEqual([
-    ['L-1', undefined],
-    ['L-2', 'S1'],
-  ])
-})

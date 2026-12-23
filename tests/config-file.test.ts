@@ -522,6 +522,8 @@ test('the person is shown what the coordinator changed, and nothing of what they
   expect(shown).toEqual(lines.map(configFileTexts.byClaude))
   expect((await callBeside('composer', set, {})).shown).toEqual([])
   expect((await callBeside(null, { keepWorkingFilesDays: null }, {})).shown).toEqual([])
+  // Today's default, once it is named, no longer follows a later one.
+  expect((await callBeside(null, { keepWorkingFilesDays: 7 }, {})).shown).toHaveLength(1)
 })
 
 test('what the coordinator changed is shown though the next file breaks, and so is a value that did not count', async () => {

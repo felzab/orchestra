@@ -263,9 +263,7 @@ test('a path that this user may not look at is left to Claude Code, and the rule
     ['Glob', { pattern: '*', path: `${elsewhere}/uv` }],
     ['Read', { file_path: `${work}/link/secret.txt` }],
   ] as const) {
-    // A person without a rule on files, since those are matched before the place is looked at.
-    const state = { rules: { rules: [], directories: [] } }
-    const { verdict } = await check(tool, input, { barred: tool === 'Glob' ? elsewhere : `${work}/link`, state })
+    const { verdict } = await check(tool, input, { barred: tool === 'Glob' ? elsewhere : `${work}/link` })
     expect([tool, verdict]).toEqual([tool, asked])
   }
 })
@@ -286,9 +284,13 @@ test("a shell command, another agent's call and a plain chat's are left as Claud
 const afterStart: Setting = { agentId: null, state: { offered: true, startOrigin: 'composer' } }
 const guidePage = { file_path: `${root}/guide/method.md` }
 
-test("after a start the coordinator reads orchestra's pages and its work's folder unasked, a script's run too", async () => {
+test("after a start the coordinator reads and searches orchestra's pages and its work's folder unasked, a script's run too", async () => {
   for (const file of [guidePage.file_path, `${root}/jobs/exercise.md`, `${root}/checklists/web.md`, brief.file_path]) {
     expect([file, (await check('Read', { file_path: file }, afterStart)).verdict]).toEqual([file, allowed])
+  }
+  for (const path of [work, `${root}/guide`]) {
+    expect([path, (await check('Grep', { pattern: 'till', path }, afterStart)).verdict]).toEqual([path, allowed])
+    expect([path, (await check('Glob', { pattern: '**/*.md', path }, afterStart)).verdict]).toEqual([path, allowed])
   }
   const script = { ...afterStart, state: { offered: true, startOrigin: 'sdk' } }
   expect((await check('Read', guidePage, script)).verdict).toEqual(allowed)
@@ -306,7 +308,11 @@ test('any other read and any other tool of the coordinator is asked about', asyn
     ['Read', { file_path: `${root}/mod/index.ts` }],
     ['Read', { file_path: `${session}/captures/home.png` }],
     ['Read', { file_path: 'guide/method.md' }],
+    ['Grep', { pattern: 'key', path: `${work}/link` }],
+    ['Grep', { pattern: 'key' }],
+    ['Glob', { pattern: '../**', path: work }],
     ['Write', brief],
+    ['Bash', { command: `cat ${brief.file_path}` }],
   ] as const) {
     expect([tool, input, (await check(tool, input, afterStart)).verdict]).toEqual([tool, input, asked])
   }

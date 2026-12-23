@@ -488,11 +488,11 @@ test('a dispatch and a message that wait are named with what they wait for, in t
   ])
   expect(text).not.toContain('Held ')
   expect(text).toContain('delete the folder')
-  // Once the stop is lifted, what it held waits for nobody but the coordinator.
+  // Once the stop is lifted, what it held waits for the coordinator, or for the week.
   expect((await agentLines(makeAgents(files, []))).slice(2)).toEqual([
-    '- L-3: A message to S1-BUILD waits to be sent again, since your stop was lifted',
+    '- L-3: A message to S1-BUILD was held by your stop, which is lifted now, and is sent once new agents may start',
     "- L-4: S5-FIX waits to start, until S4-BUILD's work is merged",
-    '- L-5: S6-BUILD waits to be started again, since your stop was lifted',
+    '- L-5: S6-BUILD was held by your stop, which is lifted now, and starts once new agents may',
     '- L-6: S7-BUILD waits to start, held at your weekly stop',
   ])
 })

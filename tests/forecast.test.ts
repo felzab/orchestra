@@ -207,6 +207,7 @@ test('the end is the one the plan gives by hand, and without a measured figure f
       [ends(20), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare)],
     ],
     ['no item', { plan: {} }, [estimateTexts.noItem]],
+    ['between two sessions', { end: at(0) }, [estimateTexts.noSession]],
     ['all done', over, [estimateTexts.nothingLeft]],
     // The level calls for no repair, and one waits all the same.
     ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, false)]],
@@ -247,6 +248,9 @@ test('the end is the one the plan gives by hand, and without a measured figure f
   for (const [name, given, said] of cases) {
     expect([name, await shop({ ...planted, ...given }).estimate()]).toEqual([name, answer(...said)])
   }
+  const cut = shop(planted)
+  cut.files.set(`${data}/shop/agents/CUT.json`, '{')
+  expect((await cut.estimate()).exitCode).toBe(1)
 })
 
 test('the agents to come are those of the level that have not gone out yet', () => {

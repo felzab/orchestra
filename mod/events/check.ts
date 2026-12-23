@@ -20,8 +20,8 @@ import { fenceShell } from './shell-fence.ts'
 /**
  * The verdict. It takes the one beneath from `goOn`, once for every call. Of an agent of orchestra's it then refuses a
  * shell command by the fence and a call on a file by the person's own rules, and gives every `allow` by `allowOpen`
- * alone. A `deny` beneath stands. Of the coordinator's calls it answers a `Read` alone, by the first line on `agentId`: without
- * that line Claude Code asks about each of them again.
+ * alone. A `deny` beneath stands. Of the coordinator's calls it answers `Read`, `Grep` and `Glob` alone, by the first line
+ * on `agentId`: without that line Claude Code asks about each of them again.
  */
 export async function answerCheck(
   $: EngineInterface,
@@ -30,7 +30,7 @@ export async function answerCheck(
 ): Promise<ToolCheckResult> {
   const beneath = await run.goOn(e)
   const { tool, input, agentId } = e
-  if (agentId === undefined && tool === 'Read') return allowOpen(beneath, () => isCoordinatorRead($, run, input))
+  if (agentId === undefined && /^(?:Read|Grep|Glob)$/.test(tool)) return allowOpen(beneath, () => isCoordinatorRead($, run, e))
   const shell = shellCallOf(tool, input, agentId, e.isReadOnly)
   if (agentId === undefined || beneath.decision === 'deny') return beneath
   const file = fileCallOf(tool, input, agentId)
@@ -47,17 +47,17 @@ export async function answerCheck(
 }
 
 /**
- * Whether a `Read` of the main conversation is one of the coordinator's in its own places. A rule of the person's on such a
+ * Whether a `Read`, `Grep` or `Glob` of the main conversation is one of the coordinator's in its own places. A rule of the person's on such a
  * file needs no `judgeFile`, which speaks of copies in an agent's tree: Claude Code matches it itself and names it beneath.
  */
 async function isCoordinatorRead(
   $: EngineInterface,
   run: GoingOn<ToolCheckInput, ToolCheckResult>,
-  input: unknown,
+  { tool, input }: ToolCheckInput,
 ): Promise<boolean> {
   // The state alone is asked first, since every read of a plain chat that Claude Code asks about comes by here.
   if (!(await isOffered($)) || !(await hasStarted($))) return false
-  const asked = fileCallOf('Read', input)?.path
+  const asked = (fileCallOf(tool, input) ?? globCallOf(tool, input))?.path
   if (asked === undefined || !isAbsoluteOn((await $.session.info()).platform, asked)) return false
   const path = await spellOrNull($, asked)
   if (path === null) return false

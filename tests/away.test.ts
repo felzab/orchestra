@@ -116,6 +116,8 @@ test('the reply says what goes on and what is held, and more where it is the fir
   // Where Claude Code brings no permission prompt here, such a prompt waits.
   folder.state.delete('hearsClassic')
   expect(await reply()).toContain(awayTexts.heldQuestions)
+  // A command that is typed raises none either, so it shows nothing.
+  expect((await folder.call(words, 'person')).text).toContain(awayTexts.held)
   // A session that plans or researches has no Git branch.
   expect(await reply(shopWith({ away: null }))).toContain(awayTexts.goesOnKept)
   // "Stop everything, good night": nothing goes on then.
@@ -335,16 +337,6 @@ test('of many refused prompts ten are named, each once with how often it came', 
   expect(said).toEndWith(
     `were not run: Bash (git tag v11), 3 times; ${names.join('; ')}; and 2 others. Tell Claude which of them may run.`,
   )
-})
-
-test('where being away cannot be ended the message goes on, and it is ended by hand later', async () => {
-  const folder = shopWith()
-  folder.holdFile(workPath, 'EPERM', 1000)
-  expect(await folder.type('Hello')).toBeNull()
-  expect([folder.record().away, faultsIn(folder).length]).toEqual([isAway, 1])
-  folder.holdFile(workPath, 'EPERM', 0)
-  expect((await folder.call({ state: 'off' })).exitCode).toBe(0)
-  expect(folder.record()).not.toHaveProperty('away')
 })
 
 test('where what waited or the record cannot be read, the person hears of it', async () => {

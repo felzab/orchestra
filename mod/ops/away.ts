@@ -64,7 +64,8 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   if (record.kind === 'missing' || record.value.end !== null) return none
 
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  const { value: hearsPrompts = false } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
+  // Its first prompt sets it, and what the person types here raises none, so without it nothing is known.
+  const { value: hearsPrompts = isTyped } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const { items } = await readLines($, logFolder(folder), asLogLine)
   const isFirst = !items.some((line) => isOfKind(line, 'away') && line.isOn)
   const now = timeAt(await $.clock.now())
