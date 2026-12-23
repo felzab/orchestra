@@ -63,7 +63,13 @@ test("what stands around a block is the person's own, and a message without one 
     [`${own}\n\n2 more things:\n- be quick`, '2 more things:\n- be quick'],
     [`here you go ${pasted(own)}\n and please be quick`, 'here you go\n\nand please be quick'],
     [`${pasted('a log\nof two lines')}${pasted(own, '0002')}`, pasted('a log\nof two lines').trim()],
-    [`here you go\n${own}`, null],
+    [`here you go\n\n${own}`, 'here you go'],
+    // On the last line of a short paste, which has no frame.
+    ['orchestra answers k3f2 round 2\n1 to 18 as recommended and please be quick', 'and please be quick'],
+    // Quoted, and not sent.
+    [`I got this:\n${own}\nWhat is it?`, null],
+    ['I got this:\norchestra answers k3f2 round 2', null],
+    [`I got this:\n${own}\n3 or so\n2 fits`, null],
     [pasted('make the title bigger'), null],
     [commented('make the title bigger'), null],
     // The frame of a paste that ends in another one's line, and one of a comment that has no end.
@@ -74,4 +80,10 @@ test("what stands around a block is the person's own, and a message without one 
   }
   // The END line within a comment stands behind the sign of a quotation, as each line of it does.
   expect(findBlock(commented(`${own}: ${end}\n${end}\n2 fits`))?.lines).toHaveLength(3)
+  // Words behind a run belong to nobody but on the last line, and a line separator within a text ends no line.
+  expect(findBlock(`orchestra answers k3f2 round 2\n1 as recommended or so\n2 fits`)?.lines[0]).toBeNull()
+  expect(findBlock('orchestra answers k3f2 round 2\n1 text: a\u2028b\n2 B: a\u2029b')?.lines).toMatchObject([
+    { wording: 'a\u2028b' },
+    { note: 'a\u2029b' },
+  ])
 })

@@ -15,6 +15,8 @@ interface BlockLine {
   readonly pick?: string
   readonly wording?: string
   readonly note?: string
+  /** The person's own words behind a run, where a short paste was typed on without a new line. */
+  readonly behind?: string
 }
 
 export interface Block {
@@ -24,6 +26,8 @@ export interface Block {
   readonly lines: readonly (BlockLine | null)[]
   /** What the person wrote around it, as they wrote it, or an empty text. */
   readonly words: string
+  /** The block itself as it came, without the frame. */
+  readonly text: string
 }
 
 /** What a block says of one item: both `null` where it was left as recommended, `answer` alone for a note by itself. */
@@ -44,42 +48,60 @@ const paste = /^<pasted_content id="([^"\n]*)">\n(.*?)\n<\/pasted_content id="\1
  */
 export function findBlock(message: string): Block | null {
   const text = message.replace(/\r\n?/g, '\n')
-  for (const { 0: whole, 2: content = '', index } of text.matchAll(paste)) {
+  const pastes = [...text.matchAll(paste)]
+  for (const { 0: whole, 2: content = '', index } of pastes) {
     const block = readBlock(content)
     if (block === null) continue
     const around = [text.slice(0, index), block.words, text.slice(index + whole.length)]
     const words = around.map((part) => part.trim()).filter((part) => part !== '')
     return { ...block, words: words.join('\n\n') }
   }
-  return readBlock(text)
+  return readBlock(text) ?? (pastes.length === 0 ? findBelow(text) : null)
+}
+
+/**
+ * The block below words of the person's. It has to be whole, with nothing behind it, so that a message that only quotes
+ * one goes on as it came.
+ */
+function findBelow(text: string): Block | null {
+  const lines = text.split('\n')
+  const first = lines.findIndex((line) => opening.test(line.trim()))
+  const block = first < 0 ? null : readBlock(lines.slice(first).join('\n'))
+  if (block === null || block.words !== '' || block.lines.length === 0 || block.lines.includes(null)) return null
+  return { ...block, words: lines.slice(0, first).join('\n').trim() }
 }
 
 /** Reads a bare block, or the one in a page's comment. What stands behind the last line with a form is the person's words. */
 function readBlock(text: string): Block | null {
-  const all = (readComment(text) ?? text).trim().split('\n')
-  const [first = '', ...below] = all
+  const [first = '', ...below] = (readComment(text) ?? text).trim().split('\n')
   const [, page, round] = opening.exec(first.trim()) ?? []
   if (page === undefined || round === undefined) return null
   const read = below.map((line) => ({ line, said: readLine(line.trim()) }))
-  const end = read.findLastIndex(({ said }) => said !== null) + 1
+  const last = read.findLastIndex(({ said }) => said !== null)
+  const behind = read[last]?.said?.behind ?? ''
+  const own = read.slice(0, last + 1).filter(({ line }) => line.trim() !== '')
   return {
     page,
     round: Number(round),
-    lines: read.slice(0, end).flatMap(({ line, said }) => (line.trim() === '' ? [] : [said])),
-    words: below.slice(end).join('\n').trim(),
+    lines: own.map(({ said }, index) => (index < own.length - 1 && said?.behind !== undefined ? null : said)),
+    words: [behind, ...below.slice(last + 1)].join('\n').trim(),
+    text: [first, ...own.map(({ line }) => line)].join('\n').trimEnd().slice(0, behind === '' ? undefined : -behind.length).trim(),
   }
 }
 
 function readLine(line: string): BlockLine | null {
-  const run = /^(\d+)(?: to (\d+))? as recommended$/.exec(line)
-  if (run !== null) return { from: Number(run[1]), to: Number(run[2] ?? run[1]) }
+  const run = /^(\d+)(?: to (\d+))? as recommended(?:\s+(.+))?$/s.exec(line)
+  if (run !== null) {
+    const items = { from: Number(run[1]), to: Number(run[2] ?? run[1]) }
+    return run[3] === undefined ? items : { ...items, behind: run[3] }
+  }
   // A letter an item cannot have is read too, so that it is named, also where it stands last.
-  const [, item, pick, note = ''] = /^(\d+) ([A-Z]{1,2}|none|fits|change)(?::(.*))?$/.exec(line) ?? []
+  const [, item, pick, note = ''] = /^(\d+) ([A-Z]{1,2}|none|fits|change)(?::(.*))?$/s.exec(line) ?? []
   if (item !== undefined && pick !== undefined) {
     const own = { from: Number(item), to: Number(item), pick }
     return note.trim() === '' ? own : { ...own, note: unescape(note.trim()) }
   }
-  const [, number, field, words = ''] = /^(\d+) (text|note): (.+)$/.exec(line) ?? []
+  const [, number, field, words = ''] = /^(\d+) (text|note): (.+)$/s.exec(line) ?? []
   if (number === undefined) return null
   const own = { from: Number(number), to: Number(number) }
   return field === 'text' ? { ...own, pick: field, wording: unescape(words) } : { ...own, note: unescape(words) }
