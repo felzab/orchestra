@@ -16,6 +16,8 @@ const record = `${data}/shop/work.json`
 const both = { 'tree.setup': 'npm ci', gate: 'npm test' }
 
 const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+/** Claude Code's own look takes whatever is given to such a name, a variable among it. */
+const redact = (text: string) => Promise.resolve(text.replace(/(?<=TOKEN=["']?)[^\s"']{4,}/g, '[REDACTED]'))
 
 /** The session's checkout on its branch, with these files committed, and changes of the person's, one of them staged. */
 function shop(files: Readonly<Record<string, string>> = {}, branch: string | null = 'shop-1') {
@@ -35,6 +37,7 @@ function shop(files: Readonly<Record<string, string>> = {}, branch: string | nul
   const breaks = { isLate: false, yesTo: null as string | null }
   const engine = {
     ...$,
+    session: { ...$.session, redact },
     fs: {
       ...$.fs,
       write: (path: string, text: string) =>
@@ -212,4 +215,23 @@ test('no script gives a yes, no command with a key is saved, and on another bran
   const elsewhere = await desk.call(input)
   expect([elsewhere.exitCode, desk.yes().length, desk.held()]).toEqual([1, 2, null])
   expect(elsewhere.text).toContain('Switch back to "shop-1"')
+})
+
+test('a command that names a variable for its key is saved either way, and one with a key beside it is not', async () => {
+  for (const [value, isSaved] of [
+    ['$NPM_TOKEN', true],
+    ['"${NPM_TOKEN}"', true],
+    ['q8Zr2Lx9Tb4Wm7$NPM_TOKEN', false],
+    ['$NPM_TOKENq8Zr2Lx9Tb4Wm7', false],
+    // A password can begin like a variable.
+    ["'$q8Zr2Lx9Tb4Wm7'", false],
+  ] as const) {
+    const gate = `NPM_TOKEN=${value} npm ci`
+    for (const input of [{ set: { gate } }, { project: { gate }, words: 'Yes.' }] as readonly JsonObject[]) {
+      const desk = shop()
+      const { text, exitCode } = await desk.call(input)
+      expect([value, exitCode, desk.held()]).toEqual([value, isSaved ? 0 : 1, isSaved ? { gate } : null])
+      expect([value, text === texts.holdsKey]).toEqual([value, !isSaved])
+    }
+  }
 })

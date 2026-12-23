@@ -14,14 +14,13 @@ import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Se
 import { askCredits } from '../io/extra-usage.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
-import { maskWords } from '../io/words.ts'
 import { configTexts } from '../text/config.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { configProjectTexts } from '../text/config-project.ts'
 import { faultTexts } from '../text/faults.ts'
 import { storeTexts } from '../text/store.ts'
 import { noteByHand } from '../text/work.ts'
-import { saveProject } from './config-project.ts'
+import { holdKey, saveProject } from './config-project.ts'
 import { answerSetUp } from './config-setup.ts'
 
 /** The schemas of these entries, as fields of an object. */
@@ -121,8 +120,7 @@ async function change(
   const inProjects = names.filter((name) => !inPersons.includes(name))
   // The project's file is made to be committed, and the log outlives the session.
   const commands = inProjects.flatMap((name) => commandsIn(set[name] ?? null))
-  const masked = await Promise.all(commands.map((one) => maskWords($, call, one)))
-  if (masked.some(({ isMasked }) => isMasked)) return { kind: 'failed', text: configProjectTexts.holdsKey }
+  if (await holdKey($, call, commands)) return { kind: 'failed', text: configProjectTexts.holdsKey }
   const parts = [
     { file: 'project', mine: inProjects },
     { file: 'person', mine: inPersons },
