@@ -1,5 +1,6 @@
 // Which items of the plan an agent can be sent out for now.
 import { isDeclared } from './declared.ts'
+import { isStage, partsOf } from './readers.ts'
 import {
   type Helper,
   isOfKind,
@@ -11,7 +12,7 @@ import {
 } from './records.ts'
 
 /**
- * The items that can begin, in the plan's order: each that has neither landed nor was given up, whose every item in
+ * The items that can begin, in the plan's order: each that is work and has neither landed nor was given up, whose every item in
  * `after` has landed or was given up, which no agent has, and none of whose paths is claimed. `helpers` are the agents
  * `unlandedAgents` in `mod/io/unlanded-agents.ts` gives, and no others: a record alone does not say that its agent's work
  * was given up or that there is none. `claimed` are the paths the open claims of the ledger name, from the repository's
@@ -24,6 +25,7 @@ export function readyItems(plan: Plan, helpers: readonly Helper[], claimed: read
   const taken = new Set(helpers.map(({ item }) => item))
   return items.filter(
     (one) =>
+      !isStage(one) &&
       !over.has(one.id) &&
       (one.after ?? []).every((id) => over.has(id)) &&
       !taken.has(one.id) &&
@@ -43,18 +45,20 @@ export interface Sent {
  * The items no agent is to be sent out for though `readyItems` may give them: each whose writer's report is accepted, since
  * its work is to be landed or was put in place without a landing, each study whose report is accepted, each of which
  * nothing is left to build, and each that an agent was sent out for and of which nothing ever lands, as one without paths
- * and any in a review. An order alone is no such agent: it may never have gone out.
+ * and any in a review. An order alone is no such agent: it may never have gone out. An item that is no part of the work is
+ * idle too, as in a review each one of the plan once `review` has cut the parts that are read.
  */
 export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
   const { kind, sessions } = sent.work
   const begun = sessions.map(({ name }) => name)
+  const parts = partsOf(plan)
   const isRead = ({ id, paths }: PlannedItem): boolean =>
     (paths.length === 0 || kind === 'review') && sent.helpers.some(({ item }) => item === id)
   // A study made for an item that holds a requirement leaves that still to be built.
   const isStudied = ({ id, requirements }: PlannedItem): boolean =>
     requirements.length === 0 && acceptedOf(id, sent, isStudy) !== null
   const isIdle = (item: PlannedItem): boolean =>
-    acceptedOf(item.id, sent) !== null || isStudied(item) || isRead(item) || hasNothingLeft(item, plan, begun)
+    !parts.includes(item) || acceptedOf(item.id, sent) !== null || isStudied(item) || isRead(item) || hasNothingLeft(item, plan, begun)
   return new Set((plan.items ?? []).filter(isIdle).map(({ id }) => id))
 }
 
