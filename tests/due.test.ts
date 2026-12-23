@@ -1,0 +1,355 @@
+// What the text at a turn's end names. That it is submitted, and after which turns, stands in tests/turn.test.ts.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { type DueFacts, nameDue } from '../mod/core/due.ts'
+import type { Helper, LedgerEntry, LogLine, PlannedItem } from '../mod/core/records.ts'
+import { dueLine } from '../mod/events/due.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
+import { briefTexts } from '../mod/text/brief.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
+import { dueTexts } from '../mod/text/due.ts'
+import { agentFiles, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+
+const [session] = recorded.sessions
+if (session === undefined) throw new Error('no session')
+const early = '2026-01-02T03:00:00+00:00'
+const at = '2026-01-02T04:00:00+00:00'
+const late = '2026-01-02T05:00:00+00:00'
+
+const item = (id: string, given: Partial<PlannedItem> = {}): PlannedItem => ({
+  ...{ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [] },
+  ...given,
+})
+const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
+  ...{ name, session: 'shop-1', state: 'reported', report: null, type: 'orchestra:writer', rounds: 1 },
+  ...{ item: name.split('-')[0] ?? '', dispatchedAt: early },
+  ...given,
+})
+const entry = (id: string, kind: string, given: Partial<LedgerEntry> = {}): LedgerEntry => ({
+  ...{ id, at, kind, text: `Do ${id}`, holder: 'coordinator' },
+  ...given,
+})
+const line = (kind: string, given: object): LogLine => ({
+  ...{ at, kind, session: 'shop-1', conversation: me },
+  ...given,
+})
+const judged = (agent: string, verdict: 'accepted' | 'sent-back', round = 1): LogLine =>
+  line('judged', { agent, round, verdict, reason: null })
+const order = (name: string, succeeds: string | null = null): DueFacts['orders'][number] => ({
+  ...{ name, item: name.split('-')[0] ?? '', succeeds },
+})
+const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sessions: [], items })
+
+const nothing: DueFacts = {
+  ...{ session, isWeekHeld: false, isAway: false, plan: null, helpers: [], running: [], filed: [] },
+  ...{ unlanded: [], entries: [], log: [], orders: [] },
+}
+const nameIn = (facts: Partial<DueFacts>, told: readonly string[] = []) => nameDue({ ...nothing, ...facts }, told)
+const said = (sentences: readonly string[]): string | null =>
+  sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' ')
+
+test('the line names each thing that is due in one order, and what is held back is silent', () => {
+  const lands = helper('S5-BUILD')
+  // It ended without the call, so the program filed its last text, in a session whose reports `judge` takes no more.
+  const older = helper('S7-OLDER', { state: 'ended', session: 'shop-0' })
+  const full: Partial<DueFacts> = {
+    plan: planOf(
+      ...[item('S1', { landed: '0a1b2c3' }), item('S2', { dropped: 'Nobody\nneeds it.' }), item('S3')],
+      ...[item('S4', { after: ['S1'] }), item('S5'), item('S6'), item('S7')],
+    ),
+    helpers: [helper('S7-BUILD', { rounds: 2 }), older, lands, helper('S6-BUILD')],
+    filed: ['S7-BUILD.2.json', 'S7-OLDER.1.json', 'S5-BUILD.1.json', 'S6-BUILD.1.json'],
+    unlanded: [lands],
+    log: [judged('S7-BUILD', 'sent-back'), judged('S5-BUILD', 'accepted'), judged('S6-BUILD', 'sent-back')],
+    entries: [
+      entry('L-1', 'action', { trigger: 'landed:S1' }),
+      entry('L-2', 'action', { trigger: 'landed:S2' }),
+      entry('L-3', 'action', { trigger: 'reported:S7-BUILD' }),
+      entry('L-4', 'action', { trigger: 'reported:S7-OLDER' }),
+      entry('L-5', 'dispatch', { trigger: 'reset', agent: 'S9-BUILD' }),
+      entry('L-6', 'question', { agent: 'S6-BUILD' }),
+      ...['L-7', 'L-8', 'L-9', 'L-10', 'L-11'].map((id) => entry(id, 'question', { holder: 'person' })),
+      // Put to the person already.
+      entry('L-12', 'question', { holder: 'person', askedAt: at }),
+      // Of no trigger, of one that is named elsewhere, and of ones that have not come.
+      entry('L-13', 'action'),
+      entry('L-14', 'dispatch', { trigger: 'go-on', agent: 'S9-FIX' }),
+      entry('L-15', 'action', { trigger: 'landed:S3' }),
+      entry('L-16', 'action', { trigger: 'reported:S9-BUILD' }),
+      entry('L-17', 'message', { trigger: 'landed:S1', agent: 'S1' }),
+    ],
+  }
+  const report = dueTexts.unjudged('S7-BUILD', 2)
+  const actions = [
+    dueTexts.entry('L-1', dueTexts.landed('S1'), 'Do L-1'),
+    dueTexts.entry('L-2', dueTexts.dropped('S2', '"Nobody\\nneeds it."'), 'Do L-2'),
+    dueTexts.entry('L-3', dueTexts.reported('S7-BUILD'), 'Do L-3'),
+    dueTexts.entry('L-4', dueTexts.unreported('S7-OLDER'), 'Do L-4'),
+  ]
+  const reset = dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5')
+  const ready = dueTexts.ready(['S3', 'S4'])
+  const judgements = [dueTexts.accepted('S5', 'S5-BUILD'), dueTexts.sentBack('S6', 'S6-BUILD')]
+  const question = dueTexts.question('L-6', 'S6-BUILD')
+  const all = [report, ...actions, reset, ready, ...judgements, question, dueTexts.unasked(5)]
+  const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
+    ['nothing', nothing, []],
+    ['everything', full, all],
+    ['the stop stands', { ...full, session: { ...session, stoppedAt: at } }, [report, question]],
+    [
+      'the week holds',
+      { ...full, isWeekHeld: true },
+      [report, ...actions, ...judgements, question, dueTexts.unasked(5)],
+    ],
+    ['the person is away', { ...full, isAway: true }, all.slice(0, -1)],
+    ['git cannot say what is left', { ...full, unlanded: null }, all.filter((one) => one !== ready && one !== judgements[0])],
+  ]
+  for (const [what, facts, sentences] of states) expect([what, nameIn(facts).line]).toEqual([what, said(sentences)])
+})
+
+test('a dispatch that waits for a free place keeps every item back, and is named where no agent is left to end', () => {
+  const waits = entry('L-1', 'dispatch', { trigger: 'slot', agent: 'S9-BUILD' })
+  const facts = { plan: planOf(item('S1')), entries: [waits] }
+  const free = said([dueTexts.entry('L-1', dueTexts.slotFree, 'Do L-1')])
+  expect(nameIn(facts).line).toBe(free)
+  expect(nameIn({ ...facts, running: ['S2-BUILD'] }).line).toBeNull()
+  // Silent while the week holds, it is not told, so it is named once the week lets new agents start.
+  const held = nameIn({ ...facts, isWeekHeld: true })
+  expect(held).toEqual({ line: null, told: [], closes: [] })
+  expect(nameIn(facts, held.told).line).toBe(free)
+})
+
+test('an item is no ready work while its dispatch waits, or once an agent was ordered for one without paths', () => {
+  const bare = planOf(item('S1', { paths: [] }))
+  const states: readonly (readonly [string, Partial<DueFacts>, boolean])[] = [
+    ['no paths, and no order', { plan: bare }, true],
+    ['no paths, and an order', { plan: bare, orders: [order('S1-REVIEW-CODE')] }, false],
+    ['an order alone', { plan: planOf(item('S1')), orders: [order('S1-BUILD')] }, true],
+    [
+      'an order whose dispatch waits',
+      {
+        plan: planOf(item('S1')),
+        orders: [order('S1-BUILD')],
+        entries: [entry('L-1', 'dispatch', { trigger: 'go-on', agent: 'S1-BUILD' })],
+      },
+      false,
+    ],
+    [
+      'a claimed path',
+      { plan: planOf(item('S1')), entries: [entry('L-1', 'claim', { text: 'src/S1.ts', holder: 'S2-BUILD' })] },
+      false,
+    ],
+  ]
+  for (const [what, facts, isReady] of states) {
+    expect([what, nameIn(facts).line]).toEqual([what, said(isReady ? [dueTexts.ready(['S1'])] : [])])
+  }
+})
+
+test('a judged report is named until its next step has begun', () => {
+  const work = helper('S1-BUILD')
+  const plan = planOf(item('S1'))
+  const base = { plan, helpers: [work], filed: ['S1-BUILD.1.json'], unlanded: [work] }
+  const lands = [dueTexts.accepted('S1', 'S1-BUILD')]
+  const isBack = [dueTexts.sentBack('S1', 'S1-BUILD')]
+  const landed = line('landed', { agent: 'S1-BUILD', item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
+  const discarded = line('discarded', { agent: 'S1-BUILD', branches: [], reason: 'No.' })
+  const again = [helper('S1-BUILD', { rounds: 2, state: 'running' })]
+  const accepted = { ...base, log: [judged('S1-BUILD', 'accepted')] }
+  const sent = { ...base, log: [judged('S1-BUILD', 'sent-back')] }
+  const next = helper('S1-FIX', { dispatchedAt: late, state: 'stopped' })
+  const reader = helper('S1-REVIEW-CODE', { type: 'orchestra:reviewer' })
+  const successor = helper('S1-BUILD-2', { state: 'stopped' })
+  const waits = (agent: string) => [entry('L-1', 'dispatch', { trigger: 'go-on', agent })]
+  const mended = line('landed', { agent: null, item: 'S1', commit: '0a1b2c3', paths: [], steps: [] })
+  const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
+    ['accepted', accepted, lands],
+    [
+      'accepted, and a reader of it as well',
+      {
+        ...accepted,
+        helpers: [work, reader],
+        filed: ['S1-BUILD.1.json', 'S1-REVIEW-CODE.1.json'],
+        log: [...accepted.log, judged('S1-REVIEW-CODE', 'accepted')],
+      },
+      lands,
+    ],
+    ['accepted, while a reader reads it', { ...accepted, helpers: [work, reader], running: [reader.name] }, []],
+    [
+      'accepted, with the report of its reader to be judged',
+      { ...accepted, helpers: [work, reader], filed: ['S1-BUILD.1.json', 'S1-REVIEW-CODE.1.json'] },
+      [dueTexts.unjudged(reader.name, 1)],
+    ],
+    [
+      'accepted, with the report of its reader sent back',
+      { ...accepted, helpers: [work, reader], log: [...accepted.log, judged(reader.name, 'sent-back')] },
+      [dueTexts.sentBack('S1', reader.name)],
+    ],
+    // What it left in its tree is not what was accepted.
+    ['accepted and landed', { ...accepted, log: [...accepted.log, landed] }, []],
+    ['landed once, and a later round accepted', { ...accepted, log: [landed, ...accepted.log] }, lands],
+    // As a document of the plan session, which the coordinator puts in place itself.
+    ['accepted, with nothing left to land', { ...accepted, unlanded: [] }, []],
+    [
+      'landed, and taken back since',
+      { ...accepted, log: [...accepted.log, landed], unlanded: [] },
+      [dueTexts.ready(['S1'])],
+    ],
+    ['accepted and at work again', { ...accepted, helpers: again, running: ['S1-BUILD'] }, []],
+    ['accepted, with a successor that never went out', { ...accepted, orders: [order(successor.name, 'S1-BUILD')] }, lands],
+    [
+      'accepted, with a successor that waits to go out',
+      { ...accepted, orders: [order(successor.name, 'S1-BUILD')], entries: waits(successor.name) },
+      [],
+    ],
+    [
+      'accepted and taken up',
+      { ...accepted, helpers: [work, successor], orders: [order(successor.name, 'S1-BUILD')] },
+      [],
+    ],
+    ['sent back', sent, isBack],
+    ['sent back, with the older order of a reader', { ...sent, helpers: [work, reader], orders: [order(reader.name)] }, isBack],
+    ['sent back and in its next round', { ...sent, helpers: again }, []],
+    ['sent back, with an agent at work', { ...sent, helpers: [work, next], running: ['S1-FIX'] }, []],
+    [
+      'sent back for what its reader found, whose report is then accepted',
+      { ...sent, helpers: [work, reader], log: [...sent.log, judged(reader.name, 'accepted')] },
+      isBack,
+    ],
+    ['sent back, and accepted after all', { ...sent, log: [...sent.log, ...accepted.log] }, lands],
+    ['sent back and mended by the coordinator', { ...sent, log: [...sent.log, mended] }, []],
+    ['sent back, with an order that never went out', { ...sent, orders: [order('S1-FIX')] }, isBack],
+    ['sent back, with an order that waits to go out', { ...sent, orders: [order('S1-FIX')], entries: waits('S1-FIX') }, []],
+    ['sent back, with another agent gone since', { ...sent, helpers: [work, next], orders: [order('S1-FIX')] }, []],
+    [
+      'sent back, with the message held',
+      { ...sent, entries: [entry('L-1', 'message', { trigger: 'go-on', agent: 'S1-BUILD' })] },
+      [],
+    ],
+    ['sent back and given up', { ...sent, log: [...sent.log, discarded] }, []],
+  ]
+  for (const [what, facts, sentences] of states) expect([what, nameIn(facts).line]).toEqual([what, said(sentences)])
+})
+
+test('an earlier report nobody judged is named where the last round ended without one, until a later one is judged', () => {
+  const failed = helper('S1-BUILD', { rounds: 3, state: 'failed' })
+  const action = entry('L-1', 'action', { trigger: 'reported:S1-BUILD' })
+  const facts = { helpers: [failed], entries: [action], filed: ['S1-BUILD.1.json', 'S1-BUILD.2.json'] }
+  const ended = dueTexts.entry('L-1', dueTexts.unreported('S1-BUILD'), 'Do L-1')
+  const states: readonly (readonly [string, readonly LogLine[], readonly string[]])[] = [
+    ['none judged', [], [dueTexts.unjudged('S1-BUILD', 2), ended]],
+    ['the first judged', [judged('S1-BUILD', 'accepted')], [dueTexts.unjudged('S1-BUILD', 2), ended]],
+    // A judgement takes in the rounds before it.
+    ['the second judged', [judged('S1-BUILD', 'accepted', 2)], [ended]],
+  ]
+  for (const [what, log, sentences] of states) expect([what, nameIn({ ...facts, log }).line]).toEqual([what, said(sentences)])
+})
+
+test('each thing is named once, and again once its own state has changed', () => {
+  const question = (id: string, given: Partial<LedgerEntry> = {}) => entry(id, 'question', { holder: 'person', ...given })
+  const landed = item('S1', { landed: '0a1b2c3' })
+  const plan = planOf(landed, item('S2'))
+  const ends: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
+    ['an item and a question', { plan, entries: [question('L-1')] }, [dueTexts.ready(['S2']), dueTexts.unasked(1)]],
+    ['nothing changed', { plan, entries: [question('L-1')] }, []],
+    // The coordinator declined the item, and gave it an edge that is met.
+    [
+      'another edge is met',
+      { plan: planOf(landed, item('S2', { after: ['S1'] })), entries: [question('L-1', { askedAt: at })] },
+      [dueTexts.ready(['S2'])],
+    ],
+    ['the question was put', { entries: [question('L-1', { askedAt: at })] }, []],
+    ['it is no longer put, and there is one more', { entries: [question('L-1'), question('L-2')] }, [dueTexts.unasked(2)]],
+    ['one was answered', { entries: [question('L-2')] }, []],
+  ]
+  let told: readonly string[] = ['what the text on the week noted']
+  for (const [what, facts, sentences] of ends) {
+    const named = nameIn(facts, told)
+    expect([what, named.line]).toEqual([what, said(sentences)])
+    told = named.told
+  }
+  expect(told[0]).toBe('what the text on the week noted')
+})
+
+test("a turn's end reads the work's files, and closes a dispatch no start closes once its name was taken in", async () => {
+  const shop = `${data}/shop`
+  const unordered = holdTexts.unordered('orchestra:writer')
+  const ledger = [
+    entry('L-1', 'dispatch', { trigger: 'reset', text: unordered }),
+    entry('L-2', 'dispatch', { trigger: 'reset', agent: 'S9-BUILD', text: holdTexts.dispatch('S9-BUILD') }),
+    entry('L-3', 'question', { holder: 'person' }),
+    // What becomes of an action is the coordinator's to say.
+    entry('L-5', 'action', { trigger: 'reset' }),
+  ]
+  const lines = (all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
+  const header = (name: string, id: string): string =>
+    `${[briefTexts.agent(name), briefTexts.job('build'), briefTexts.item(id, 'The till')].join('\n')}\n`
+  const { files = {} } = worked(me)
+  const folder = inProject(
+    makeCaller({
+      files: {
+        ...files,
+        ...agentFiles('a1', 'S1-BUILD', { state: 'reported' }),
+        ...agentFiles('a2', 'S2-BUILD', { item: 'S2', state: 'reported', tree: null, branch: null }),
+        ...agentFiles('a3', 'S3-BUILD', { item: 'S3', tree: null, branch: null }),
+        [`${shop}/reports/S1-BUILD.1.json`]: '{}',
+        [`${shop}/reports/S2-BUILD.1.json`]: '{}',
+        // Its agent still runs.
+        [`${shop}/reports/S3-BUILD.1.json`]: '{}',
+        [`${shop}/plan.json`]: JSON.stringify(
+          planOf(item('S1'), item('S2'), item('S3'), item('S4'), item('S5', { paths: [] })),
+        ),
+        [`${shop}/log/0001.jsonl`]: lines([judged('S1-BUILD', 'accepted')]),
+        [`${shop}/ledger/0001.jsonl`]: lines(ledger.map((one) => ({ ...one, event: 'open' }))),
+        [`${shop}/briefs/S5-REVIEW-CODE.md`]: header('S5-REVIEW-CODE', 'S5'),
+      },
+    }),
+  )
+  const tree = '/shop/.claude/worktrees/agent-a1'
+  folder.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', tree, 'main'])
+  folder.files.set(`${tree}/till.ts`, '')
+  for (const args of [['add', 'till.ts'], ['commit', '-m', 'till']]) folder.made.run(tree, args)
+  const list = () => Promise.resolve([{ id: 'a3', type: 'orchestra:writer', status: 'running' }])
+  const shut = new Set<string>()
+  const read = (path: string): Promise<string> =>
+    shut.has(path) ? Promise.reject(new Error(`$.fs.read(${path}) failed: EBUSY`)) : folder.$.fs.read(path)
+  const $ = { ...folder.$, agent: { list }, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+  const scope = await makeScope($, run)
+  const end = async (): Promise<string | null> => {
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no live session')
+    return dueLine($, scope, live)
+  }
+  const closed = (): boolean => (folder.files.get(`${shop}/ledger/0001.jsonl`) ?? '').includes('"close"')
+
+  const report = dueTexts.unjudged('S2-BUILD', 1)
+  const entries = [
+    dueTexts.entry('L-1', dueTexts.weekFree, unordered),
+    dueTexts.entry('L-2', dueTexts.weekFree, holdTexts.dispatch('S9-BUILD')),
+    dueTexts.entry('L-5', dueTexts.weekFree, 'Do L-5'),
+  ]
+  const items = [dueTexts.ready(['S4']), dueTexts.accepted('S1', 'S1-BUILD')]
+  // What a file another program holds would have said is not taken for nothing, and is named at the next end.
+  const held: readonly (readonly [string, readonly string[]])[] = [
+    [`${shop}/agents/S3-BUILD.json`, [report, ...entries, dueTexts.unasked(1)]],
+    [`${shop}/ledger/0001.jsonl`, [report]],
+    [`${shop}/log/0001.jsonl`, [...entries, dueTexts.unasked(1)]],
+  ]
+  for (const [path, sentences] of held) {
+    shut.add(path)
+    expect([path, await end()]).toEqual([path, said(sentences)])
+    shut.clear()
+    folder.state.set('toldDue', [])
+  }
+  // A line that is broken for good costs itself alone.
+  folder.files.set(`${shop}/log/0001.jsonl`, `{\n${folder.files.get(`${shop}/log/0001.jsonl`) ?? ''}`)
+  expect(await end()).toBe(said([report, ...entries, ...items, dueTexts.unasked(1)]))
+  expect(closed()).toBe(false)
+  // While the person is away a further question is kept for their return.
+  const record = JSON.parse(folder.files.get(`${shop}/work.json`) ?? '') as object
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...record, away: { since: at, words: null } }))
+  const further = { ...entry('L-4', 'question', { holder: 'person' }), event: 'open' }
+  folder.files.set(`${shop}/ledger/0001.jsonl`, `${folder.files.get(`${shop}/ledger/0001.jsonl`) ?? ''}${lines([further])}`)
+  expect(await end()).toBeNull()
+  const last = (folder.files.get(`${shop}/ledger/0001.jsonl`) ?? '').trim().split('\n').slice(ledger.length + 1)
+  expect(last.map((one) => JSON.parse(one) as object)).toMatchObject([{ id: 'L-1', event: 'close', how: 'named' }])
+})

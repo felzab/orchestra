@@ -36,6 +36,8 @@ declare module 'claude-code' {
       /** The work this conversation holds or held, `null` for none. */
       heldWork: string | null
       typedStart: TypedStart | null
+      /** The kind of the origin with which `/orchestra:start` last ran in this conversation: the person's or a script's. */
+      startOrigin: string
       folderYes: FolderYes | null
       /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
       passOnce: string | null
@@ -67,9 +69,10 @@ declare module 'claude-code' {
       /**
        * The person's answer in this conversation to a command of the project's file, under the SHA-256 in hex of the folder's
        * path, a line break and the command: `true` for a no, and `false` for a yes that could not be stored, which allows
-       * the command here. A yes that is stored stands in `policies/` alone, and counts before a no.
+       * the command here. A yes that is stored stands in `policies/` alone, and counts before a no. `null` where a yes was
+       * taken back, so that the command is shown again.
        */
-      refusedCommands: StateFamily<boolean>
+      refusedCommands: StateFamily<boolean | null>
       /** What the person answered while a typed start counted and no work was open yet. A new start empties it. */
       keptAnswers: KeptAnswer[]
       /**

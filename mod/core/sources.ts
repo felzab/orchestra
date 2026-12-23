@@ -54,3 +54,24 @@ export function standingRulings(rulings: readonly Ruling[]): readonly StandingRu
   }
   return standing
 }
+
+/**
+ * What keeps the person's word from allowing a change of what comes from `source`, or `null`: none is given where the source
+ * is their own words, the one given does not count, or it is no later than each ruling the source names. One that was
+ * widened is as old as its first number, so that the same words, said again, allow nothing. `standing` are the rulings
+ * that count.
+ */
+export function judgeRuling(
+  source: string,
+  ruling: number | undefined,
+  standing: readonly StandingRuling[],
+): 'needed' | 'notStanding' | 'notLater' | null {
+  const read = readSource(source)
+  // A source in another form may be the person's words too.
+  if (ruling === undefined) return read === null || read.sentences.length + read.rulings.length > 0 ? 'needed' : null
+  const firstOf = (number: number): number | undefined =>
+    standing.find(({ numbers }) => numbers.includes(number))?.numbers[0]
+  const first = firstOf(ruling)
+  if (first === undefined) return 'notStanding'
+  return read?.rulings.some((number) => first <= (firstOf(number) ?? number)) === true ? 'notLater' : null
+}

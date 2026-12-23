@@ -35,17 +35,19 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
 test('the schema holds these entries, each with its owner, and no other', () => {
   expect(owned('person')).toEqual([
     'usageStopPercent',
-    'keepWorkingFilesDays',
+    'continueAfterReset',
     'faultReports',
     'publishPages',
+    'thoroughness',
     'fixFindings',
     'strongestModelFor',
     'agentModel',
     'searchTimeLimitSeconds',
+    'keepWorkingFilesDays',
   ])
   expect(owned('both')).toEqual(['reviewFixRounds'])
   expect(owned('project')).toEqual(['base', 'gate', 'land.steps', 'tree.setup'])
-  expect(names).toHaveLength(13)
+  expect(names).toHaveLength(15)
 })
 
 test('the schema knows no key of 0.5.3 that was dropped', () => {
@@ -147,9 +149,11 @@ const step = { command: 'pnpm run gate', paths: ['mod/**'] }
 const braces = { command: 'pnpm run gate', paths: ['mod/**', 'src/*.{ts,tsx}'] }
 const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: readonly JsonValue[] }>> = {
   usageStopPercent: { fit: [1, 100], misfit: [0, 101, 70.5] },
+  continueAfterReset: { fit: [true, false], misfit: ['true', 1] },
   keepWorkingFilesDays: { fit: [0, 3650], misfit: [-1, 3651, '30'] },
-  faultReports: { fit: ['show-first', 'automatic', 'never'], misfit: ['ask'] },
+  faultReports: { fit: ['show-first', 'never'], misfit: ['ask', 'automatic'] },
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
+  thoroughness: { fit: ['auto', 'quick', 'normal', 'thorough'], misfit: ['full'] },
   reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
   fixFindings: { fit: ['in-session', 'ask', 'important-only'], misfit: ['never'] },
   strongestModelFor: { fit: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'], misfit: ['all'] },

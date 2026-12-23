@@ -485,7 +485,7 @@ test('while the stop stands a dispatch with an order, one without and a message 
 
 // Going on by a typed start, which begin uses up where it takes the folder
 
-/** The work `shop` with its stop set, a dispatch that waited for it and one for a free place, held by `holder`. */
+/** The work `shop` with its stop set, a dispatch and an action that waited for it and a dispatch for a free place, held by `holder`. */
 function stoppedIn(holder: string) {
   const folder = folderOf({}, [], { stoppedAt: timeAt(now) })
   folder.files.set(held, JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }))
@@ -499,7 +499,8 @@ function stoppedIn(holder: string) {
     trigger,
     agent,
   })
-  const lines = [entry('L-1', 'S1-BUILD', 'go-on'), entry('L-2', 'S2-BUILD', 'slot')]
+  const queued = { ...entry('L-3', '', 'go-on'), kind: 'action', text: 'Tag the release.', agent: undefined }
+  const lines = [entry('L-1', 'S1-BUILD', 'go-on'), entry('L-2', 'S2-BUILD', 'slot'), queued]
   folder.files.set(ledger, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
   return folder
 }
@@ -519,6 +520,9 @@ test('a typed start lifts the stop where begin takes the folder, from another co
     // What waited for a free place was named at no end while the stop stood.
     expect(text).toContain('- L-1: Dispatch S1-BUILD: make the Agent call that brief gave for it again.')
     expect(text).toContain('- L-2: Dispatch S2-BUILD: make the Agent call that brief gave for it again.')
+    expect(text).toContain('- L-3: Tag the release.')
+    // Only what no start closes and is no work of its own is closed as it is named.
+    expect(openIn(folder.files)).toEqual(['L-1', 'L-2', 'L-3'])
     expect(logged(folder)).toContain('stopLifted')
   }
 })
