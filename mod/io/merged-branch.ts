@@ -37,12 +37,13 @@ export function noteFetched(scope: Scope): void {
 /**
  * Deletes the session's own branch where nothing on it can be lost, and gives what is to be said: that it went, why it
  * stays, or that the checkout moved. On the remote it goes once its pull request is merged, and on this computer once the
- * session has ended too. A branch that `open` did not make is left alone.
+ * session has ended too. A branch that `open` did not make is left alone. `isStart` has it say too how the work gets in.
  */
 export async function settleBranch(
   $: EngineInterface,
   scope: Scope,
   { branch, base, end, isBranchOurs }: Session,
+  isStart = false,
 ): Promise<string | null> {
   // `open` records the two names together.
   if (isBranchOurs !== true || branch === null || base === null) return null
@@ -64,7 +65,7 @@ export async function settleBranch(
   if (tip === null) return there.said
   scope.signal.throwIfAborted()
   const isFetched = fetching.has(scope)
-  const standing = { branch, base: await standIn($, scope, base, remote), tip, pull, remote, isFetched }
+  const standing = { branch, base: await standIn($, scope, base, remote), tip, pull, remote, isFetched, isStart }
   const here = await settleHere($, folder, standing, there.isGone)
   // Where it went from both places one sentence says so.
   return [there.isGone && here.isGone ? null : there.said, here.said].filter((one) => one !== null).join('\n')
@@ -113,19 +114,23 @@ interface Here {
   readonly pull: Pull | null
   readonly remote: string | null
   readonly isFetched: boolean
+  readonly isStart: boolean
 }
 
 /** Deletes the branch of an ended session on this computer, and says so or why it stays. */
 async function settleHere(
   $: EngineInterface,
   folder: string,
-  { branch, base, tip, pull, remote, isFetched }: Here,
+  { branch, base, tip, pull, remote, isFetched, isStart }: Here,
   isGoneThere: boolean,
 ): Promise<Settled> {
   const left = (said: string): Settled => ({ isGone: false, said })
   const stays = (reason: string): Settled => left(branchTexts.stays(branch, reason))
   if (pull === null) {
-    if (!(await isInBase($, folder, tip, base, remote))) return stays(branchReasons.notInBase(branch, base))
+    if (!(await isInBase($, folder, tip, base, remote))) {
+      const said = branchTexts.stays(branch, branchReasons.notInBase(base))
+      return left(isStart ? `${said} ${branchTexts.toMerge(base)}` : said)
+    }
   } else if (pull.state !== 'MERGED') return stays(branchReasons.notMerged)
   else if (!isOf(pull, tip)) return stays(branchReasons.otherCommit)
   const isOnIt = (await checkedOut($, folder)) === branch
