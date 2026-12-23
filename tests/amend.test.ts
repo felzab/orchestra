@@ -223,8 +223,8 @@ test('a call that may not be made, or changes nothing, is refused by name and ch
     [one(3), { ruling: 1 }, amendTexts.notLater('REQ-3', requirements[2]?.source ?? '', 1)],
     // The same ruling by the number it got when it was widened
     [one(3), { ruling: 5 }, amendTexts.notLater('REQ-3', requirements[2]?.source ?? '', 5)],
-    [one(2), { ruling: 3 }, amendTexts.notStanding(3)],
-    [one(2), { ruling: 9 }, amendTexts.notStanding(9)],
+    [one(2), { ruling: 3 }, amendTexts.notStanding('REQ-2', 3)],
+    [one(2), { ruling: 9 }, amendTexts.notStanding('REQ-2', 9)],
     [one(1, { dropped: true }), {}, amendTexts.dropNeedsRuling('REQ-1')],
     // What needs no word of theirs
     [one(9), {}, amendTexts.notInPlan('changes[0]', 'REQ-9')],

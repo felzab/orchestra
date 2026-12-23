@@ -20,7 +20,7 @@ import {
   type Ruling,
 } from '../core/records.ts'
 import { readRequirementLine } from '../core/requirement-lines.ts'
-import { readSource, standingRulings } from '../core/sources.ts'
+import { judgeRuling, standingRulings } from '../core/sources.ts'
 import {
   amendLine,
   amendRequirement,
@@ -285,11 +285,6 @@ function faultsIn(
     .filter((field) => given[field] === undefined)
     .map(amendTexts.missing)
   const standing = standingRulings(rulings)
-  /** A ruling that was widened counts from its first number on. */
-  const firstOf = (number: number): number => standing.find(({ numbers }) => numbers.includes(number))?.numbers[0] ?? number
-  const isStanding = standing.some(({ numbers }) => numbers.some((number) => number === ruling))
-  if (ruling !== undefined && !isStanding) faults.push(amendTexts.notStanding(ruling))
-
   for (const [index, change] of changes.entries()) {
     const field = `changes[${String(index)}]`
     const { requirement: id, statement, proof, kind, added, notBuilt, dropped } = change
@@ -314,17 +309,13 @@ function faultsIn(
       faults.push(planTexts.noReason(`"${field}.proof"`, kind))
     }
 
-    // A source in another form, as an earlier orchestra took it, may name the person's words too.
-    const source = readSource(one.source)
-    const isAsked = source === null || source.sentences.length > 0 || source.rulings.length > 0
+    const bar = judgeRuling(one.source, ruling, standing)
     if (ruling === undefined) {
       if (dropped === true) faults.push(amendTexts.dropNeedsRuling(id))
-      else if (isAsked) faults.push(amendTexts.needsRuling(id, one.source))
-      continue
-    }
+      else if (bar === 'needed') faults.push(amendTexts.needsRuling(id, one.source))
+    } else if (bar === 'notStanding') faults.push(amendTexts.notStanding(id, ruling))
     // One that was added departs from nothing, and may come from the very ruling that asked for it.
-    const isLater = (source?.rulings ?? []).every((number) => firstOf(ruling) > firstOf(number))
-    if (isStanding && !isLater && added !== true) faults.push(amendTexts.notLater(id, one.source, ruling))
+    else if (bar === 'notLater' && added !== true) faults.push(amendTexts.notLater(id, one.source, ruling))
   }
   return faults
 }

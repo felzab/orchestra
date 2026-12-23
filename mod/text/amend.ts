@@ -22,8 +22,8 @@ export const amendTexts = {
     `${id} is given up on the person's word alone: ask them, and give the number of that ruling in "ruling"`,
   needsRuling: (id: string, source: string): string =>
     `${id} is what the person asked for (${quoted(source)}): ask them first, and give the number of that ruling in "ruling"`,
-  notStanding: (ruling: number): string =>
-    `"ruling" names ruling ${String(ruling)}, which is not recorded, was taken back or was replaced, so it permits nothing`,
+  notStanding: (id: string, ruling: number): string =>
+    `ruling ${String(ruling)} is not recorded, was taken back or was replaced, so it permits no change of ${id}`,
   notLater: (id: string, source: string, ruling: number): string =>
     `ruling ${String(ruling)} is no later than what ${id} comes from (${quoted(source)}), so it cannot permit the change: ` +
     'ask the person, and give the number of the new ruling',
