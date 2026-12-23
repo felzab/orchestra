@@ -27,8 +27,13 @@ export async function describeUpdate($: EngineInterface, scope: Scope, report: F
   return issueTexts.newer(await isInApp($), newest, report.versions.plugin)
 }
 
+/** Where Claude Code cannot say it, the way for a terminal is given: no report is lost for its last line. */
 async function isInApp($: EngineInterface): Promise<boolean> {
-  return (await $.session.surfaces()).includes('desktop')
+  try {
+    return (await $.session.surfaces()).includes('desktop')
+  } catch {
+    return false
+  }
 }
 
 /**
