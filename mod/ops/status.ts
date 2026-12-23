@@ -125,7 +125,7 @@ async function describeWaiting(
 }
 
 /** What ended works left for this project, or why that is not known. The rest of its section needs no git. */
-async function listLeft($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
+export async function listLeft($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
   let folder: string
   try {
     folder = await waitingPlace($, place)
