@@ -52,12 +52,16 @@ program.
 
 ## Changing a value of yours
 
-`/orchestra:setup` opens a short window with up to three questions: when to stop for the week, whether reports of
-faults go out, and where pages go. Your first `/orchestra:start` opens it once by itself. Type the command whenever you
-want to see it again, also while orchestra works: the answers in force are marked "(now)", and the reply lists every
-other value. A question is left out where it cannot apply: the first where your account shows no weekly limit, the
-second without GitHub's program `gh`, and the third where this conversation can publish no page. Behind the command you
-can also say what you want, as in `/orchestra:setup keep working files for 30 days`, and no window opens.
+`/orchestra:setup` asks you up to six questions: when to stop for the week, whether work that was held goes on by itself
+after the weekly reset, how thoroughly work is checked, which model the agents run on, whether reports of faults go out,
+and where pages go. A dialog holds four, so what is left comes in a second one right after the first. Where you close the
+first, nothing is changed and the second does not come. Your answers to the first are saved before the second opens.
+
+Your first `/orchestra:start` asks them once by itself. Type the command whenever you want to see them again, also while
+orchestra works: the answers in force are marked "(now)", and the reply lists every other value. A question is left out
+where it cannot apply: the first two where your account shows no weekly limit, the one on faults without GitHub's program
+`gh`, and the one on pages where this conversation can publish no page. Behind the command you can also say what you
+want, as in `/orchestra:setup keep working files for 30 days`, and no dialog opens.
 
 Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 
@@ -155,6 +159,20 @@ Where Claude Code's sandbox is on, these hooks still run outside it, with all th
 A project tells orchestra's agents what holds in it, such as its goals and its conventions, in the file
 `.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
 whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
+
+## What Claude reads without asking you
+
+Claude Code asks you before Claude reads a file outside your project. For a `Read`, `Grep` or `Glob` of the conversation
+in what is orchestra's own, orchestra answers that question with yes, in every conversation:
+
+- the folder of the plugin, with its pages and its code;
+- `my-settings.json`;
+- what orchestra keeps for this project: the folder of each of its works, an ended one's too, with the pictures and the
+  files its agents made.
+
+What it keeps for another project, and every other file, is asked about as before. A permission rule of yours, such as
+`Read(~/.local/share/orchestra/**)` under `deny` or `ask`, comes before this. Orchestra writes nothing into your settings
+for it.
 
 ## Your permission rules in an agent's copy
 
