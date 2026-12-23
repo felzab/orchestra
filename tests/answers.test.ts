@@ -1,9 +1,11 @@
 // The answers of a page in the work's record, driven through the dispatch as the coordinator calls `answers`.
 import { expect, test } from 'claude-code/testing'
+import { findBlock } from '../mod/core/block.ts'
 import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { readForPerson } from '../mod/io/questions.ts'
+import { recordAnswers } from '../mod/ops/answers.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { answersTexts } from '../mod/text/answers.ts'
@@ -249,7 +251,10 @@ test('whichever write is cut off, the same block once more makes good what is mi
   }
 
   const twice = make()
-  await Promise.all([twice.send(1, ...lines), twice.send(1, ...lines)])
+  // As the handler of a prompt calls it, for each of two taps.
+  const scope = await makeScope(twice.$, run)
+  const tapped = findBlock(['orchestra answers k3f2 round 1', ...lines].join('\n'))
+  if (tapped !== null) await Promise.all([1, 2].map(() => recordAnswers(twice.$, scope, tapped)))
   expect(await whole(twice)).toEqual(wanted)
   expect(faultsIn(twice)).toEqual([])
 })
