@@ -26,7 +26,7 @@ import { answerCompact } from './events/seam.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { layBaseRef } from './events/settings.ts'
 import { answerShellCall } from './events/shell.ts'
-import { titleOf } from './events/title.ts'
+import { noteTitleEnd, titleOf } from './events/title.ts'
 import { answerTool } from './events/tool.ts'
 import { noteTurnEnd } from './events/turn-end.ts'
 import { beginTurn, takePrompt } from './events/turn.ts'
@@ -380,6 +380,7 @@ export const register: Register = (on) => {
   on('session.end', async ($, e, next) => {
     await guard($, placeAt('session.end'), next.signal, () => {
       noteEnd(e.sessionId, e.reason)
+      noteTitleEnd(e.sessionId, e.reason)
       return setOffered($, false)
     })
     return next(e)

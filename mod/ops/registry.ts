@@ -50,6 +50,7 @@ import { planShow } from './plan-show.ts'
 import { plan } from './plan.ts'
 import { prove } from './prove.ts'
 import { remove } from './remove.ts'
+import { render } from './render.ts'
 import { report } from './report.ts'
 import { rule } from './rule.ts'
 import { settle } from './settle.ts'
@@ -92,6 +93,7 @@ function operations($: EngineInterface): readonly Operation[] {
     undo($, undoParts($)),
     end($, endParts($), stepsBehindEnd($)),
     remove($),
+    render($),
   ]
 }
 

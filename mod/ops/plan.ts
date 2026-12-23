@@ -1,43 +1,38 @@
-// Adds items to the work's plan, each with its requirements, paths and premises, from which `brief` renders an order.
+// Writes the work's plan: its requirements, its items with their edges, its sessions, and what is marked as context.
+// `brief` renders an order from an item.
 //
-// A call is added whole or not at all: where any part of it is refused, nothing is written. Each requirement stands once in
-// the plan and an item names its own by id. The plan is read and written in one change of the file, so what stands there
-// is judged as it is written, and the fields the program does not know stay. A secret in any text the call stores is
-// taken out before anything is compared or written, since every order rendered from the item would carry it.
+// A call is taken whole or not at all: where any part of it is refused, nothing is written. `mod/core/plan-change.ts` judges
+// it. The plan is read and written in one change of the file, so what stands there is judged as it is written, and the
+// fields the program does not know stay. A secret in any text the call stores is taken out before anything is compared or
+// written, since every order rendered from the plan would carry it.
+//
+// `plan.json` is written first, and behind it the file `from` and the level in `work.json`. A call that is cut off between
+// them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps the id it has
+// there, in the call and in the file.
 import type { EngineInterface } from 'claude-code'
+import { findOpenSession } from '../core/holder.ts'
 import { lineBreaks } from '../core/order.ts'
-import { planFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asWork, type Plan, type PlannedItem } from '../core/records.ts'
-import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
+import { planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
+import { asPlan, asRuling, asWork, proofKinds } from '../core/records.ts'
+import { giveId, readRequirementLine } from '../core/requirement-lines.ts'
+import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
+import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
-import { changeJson, readJson, type Change } from '../io/store.ts'
-import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
+import { changeJson, changeText, readJson, readLines, readText } from '../io/store.ts'
+import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { tellFault } from './sections.ts'
 
-type Requirement = NonNullable<Plan['requirements']>[number]
-
-/** A requirement as a call gives it: whole, or by its id alone. */
-interface GivenRequirement {
-  readonly id: string
-  readonly statement?: string
-  readonly source?: string
-  readonly proof?: string
+/** The fields of a call, which the dispatch has held to the schema. */
+interface Given extends PlanCall {
+  readonly from?: string
 }
-
-interface GivenItem {
-  readonly title: string
-  readonly paths: readonly string[]
-  readonly requirements: readonly GivenRequirement[]
-  readonly premises: PlannedItem['premises']
-}
-
-/** The words of a requirement beside its id, which a call gives all or none of. */
-const words = ['statement', 'source', 'proof'] as const
 
 const text: Schema = { type: 'string', minLength: 1 }
 
@@ -51,87 +46,133 @@ export const line: Schema = {
   description: 'A text on one line.',
 }
 
+const requirementId: Schema = { type: 'string', pattern: '^REQ-[1-9]\\d*$', description: 'an id such as REQ-7' }
+const itemId: Schema = { type: 'string', pattern: '^S[1-9]\\d*$', description: 'an id such as S7' }
+const listOf = (items: Schema, description: string): Schema => ({ type: 'array', items, description })
+const objectOf = (properties: Readonly<Record<string, Schema>>, required: readonly string[] = []): Schema => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false,
+})
+
+const parts = {
+  statement: { ...line, description: 'What has to hold, on one line.' },
+  source: {
+    ...line,
+    description:
+      'Where it comes from, on one line: "sentence 3" of the request, "ruling 2", or "derived: <what it follows from>", several set apart by commas, with "derived:" last.',
+  },
+  proof: {
+    ...line,
+    description:
+      'What shows that it holds, on one line. For the kinds reading and look it says why no command can decide, in the words "no command".',
+  },
+  kind: { enum: proofKinds, description: 'What sort of proof that is.' },
+}
+
 export function plan($: EngineInterface): Operation {
-  const item: Schema = {
-    type: 'object',
-    properties: {
-      title: { ...text, description: 'What the item is, in a few words.' },
-      paths: {
-        type: 'array',
-        items: line,
-        description:
-          "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
-      },
-      requirements: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            id: { type: 'string', pattern: '^REQ-[1-9]\\d*$', description: 'an id such as REQ-7' },
-            statement: { ...line, description: 'What has to hold, on one line.' },
-            source: {
-              ...line,
-              description: 'Where it comes from, such as a sentence of the request or a ruling, on one line.',
-            },
-            proof: { ...line, description: 'What shows that it holds, on one line.' },
-          },
-          required: ['id'],
-          additionalProperties: false,
+  const requirement = objectOf({
+    id: requirementId,
+    ...parts,
+    needs: listOf(requirementId, 'The ids of the requirements of the plan it needs.'),
+  })
+  const item = objectOf({
+    id: { ...itemId, description: 'An item of the plan, of which the fields given here change. A new one has none.' },
+    title: { ...text, description: 'What the item is, in a few words.' },
+    paths: listOf(
+      line,
+      "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
+    ),
+    requirements: listOf(
+      objectOf({ id: requirementId, ...parts }, ['id']),
+      'All its requirements, each by its id alone where the plan holds it already, or whole, with id, statement, source, proof and kind. One that sits on another item is moved.',
+    ),
+    premises: listOf(
+      objectOf({ claim: line, source: line }, ['claim', 'source']),
+      'What it takes as given, each claim with the place where it can be checked.',
+    ),
+    after: listOf(itemId, 'The ids of all items that have to land before it begins.'),
+    dropped: { ...line, description: 'Why the item is given up. One that has landed is not.' },
+  })
+  const session = objectOf({
+    name: { ...line, description: 'A session of the plan, of which the fields given here change. A new one has none.' },
+    builds: { ...line, description: 'One sentence on what it builds. A new session needs it.' },
+    buys: { ...line, description: 'One sentence on what its boundary buys. Every new session but the first needs it.' },
+    costs: { ...line, description: 'One sentence on what its boundary costs. Every new session but the first needs it.' },
+    requirements: listOf(requirementId, 'Requirements it owns from now on. Those it owns already stay.'),
+    specification: { ...line, description: "The path of its specification, below specs/ or design/ of the work's folder." },
+    preconditions: listOf(
+      objectOf(
+        {
+          text: line,
+          command: { ...listOf(text, 'The program and its arguments.'), minItems: 1 },
+          requirement: requirementId,
         },
-        description:
-          'Its requirements, each whole, with statement, source and proof, or by its id alone where the plan holds it already.',
-      },
-      premises: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: { claim: line, source: line },
-          required: ['claim', 'source'],
-          additionalProperties: false,
-        },
-        description: 'What it takes as given, each claim with the place where it can be checked.',
-      },
-    },
-    required: ['title', 'paths', 'requirements', 'premises'],
-    additionalProperties: false,
-  }
+        ['text'],
+      ),
+      'What has to hold before it begins, each with a command that ends with 0 where it holds, or with a requirement.',
+    ),
+    state: { enum: ['dropped'], description: 'Gives up a session that has not begun.' },
+    way: { enum: ['quick', 'normal', 'thorough'], description: 'The level the open session is checked at from now on.' },
+    wayReason: { ...line, description: 'Why it is checked at that level.' },
+  })
   return {
     name: 'plan',
-    summary: "Adds items to the work's plan, each with its requirements, paths and premises",
+    summary: "Writes the work's plan: its requirements, items and sessions, and what is only context",
     input: {
       type: 'object',
       properties: {
-        items: {
-          type: 'array',
-          items: item,
-          description: 'The items to add. Each gets its id, S1, S2 and so on, by one counter for the work.',
+        requirements: listOf(
+          requirement,
+          'The requirements to add, each with statement, source, proof and kind. Each gets its id, REQ-1, REQ-2 and so on. An entry of "id" and "needs" alone sets what a requirement of the plan needs.',
+        ),
+        from: {
+          ...line,
+          description:
+            "The path of a file below design/ or specs/ of the work's folder. Each line there of the form \"- <statement> · source: sentence 3 · proof: test: <what shows it> · needs: REQ-4\" that has no id is added, and its id is written into it.",
         },
+        items: listOf(item, 'The items to add or to change. A new one gets its id, S1, S2 and so on, by one counter for the work.'),
+        context: listOf(
+          {
+            anyOf: [
+              { type: 'integer', minimum: 1 },
+              { type: 'string', pattern: '^ruling [1-9]\\d*$', description: 'a ruling such as "ruling 2"' },
+            ],
+          },
+          'Each sentence of the request, by its number, and each ruling, as "ruling 2", that asks for nothing.',
+        ),
+        sessions: listOf(session, 'The sessions to add or to change. A new one gets its name from the program.'),
       },
       additionalProperties: false,
     },
-    findMisfit: (input) => findPartial(itemsOf(input)),
+    findMisfit: (input) => findPartial(input),
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runPlan($, call),
     byHand: [
       `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
-      'Keep the list of the items, with their requirements, paths and premises, in your reply, and write each item as one line into byhand.md.',
-      'Compare the ids by a search for REQ-[0-9]+ over the specification and the briefs.',
+      'Keep the plan in your reply: the requirements with statement, source, proof and what each needs, the items with their requirements, paths, premises and edges, the sessions with what each builds, buys and costs and, for the open one, its level with the reason, and the sentences and rulings that are only context. Write each as one line into byhand.md.',
+      'Give a new requirement the id behind the highest one. Compare the ids by a search for REQ-[0-9]+ over the specification and the briefs.',
       noteByHand,
     ],
   }
 }
 
-/** The dispatch has held the fields to the schema, so each has its type here. */
-const itemsOf = (input: JsonObject): readonly GivenItem[] => (input.items ?? []) as unknown as readonly GivenItem[]
-
-/** The first word of a requirement that is missing where another is given, as a misfit names it, or `null`. */
-function findPartial(items: readonly GivenItem[]): string | null {
-  for (const [index, { requirements }] of items.entries()) {
-    for (const [place, requirement] of requirements.entries()) {
+/** The first field that is missing where others are given, or that may not stand beside them, as a misfit, or `null`. */
+function findPartial({ requirements = [], items = [] }: Given): string | null {
+  for (const [index, one] of requirements.entries()) {
+    const isNeedsAlone = one.needs !== undefined && words.every((word) => one[word] === undefined)
+    if (one.id !== undefined && !isNeedsAlone) return planTexts.needsAlone(`requirements[${String(index)}].id`)
+  }
+  for (const [index, one] of items.entries()) {
+    const field = `items[${String(index)}]`
+    const missing = (['title', 'paths', 'requirements', 'premises'] as const).find((name) => one[name] === undefined)
+    if (one.id === undefined && missing !== undefined) return planTexts.partOfItem(`${field}.${missing}`)
+    for (const [place, requirement] of (one.requirements ?? []).entries()) {
       const lacking = words.find((word) => requirement[word] === undefined)
       if (lacking !== undefined && words.some((word) => requirement[word] !== undefined)) {
-        return planTexts.partOfRequirement(`items[${String(index)}].requirements[${String(place)}].${lacking}`)
+        return planTexts.partOfRequirement(`${field}.requirements[${String(place)}].${lacking}`)
       }
     }
   }
@@ -149,27 +190,203 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
   if (work.kind === 'missing') return refuse(workTexts.noWork(name))
   if (work.value.end !== null) return refuse(workTexts.workEnded(name))
 
-  // Before the requirements are compared, so that one given again with the same secret is the one that stands.
-  const { value, fields, fault } = await step(planSteps.maskTexts, () =>
-    maskValue($, call, call.input.items ?? [], 'items'),
-  )
-  const items = value as unknown as readonly GivenItem[]
-  const told = [fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`, fault]
+  // Before anything is compared, so that a requirement given again with the same secret is the one that stands.
+  const masked = await step(planSteps.maskTexts, () => maskValue($, call, call.input, ''))
+  const placed = await placeOwn($, folder, masked.value as unknown as Given)
+  if ('refusal' in placed) return refuse(placed.refusal)
+  const { from, ...given } = placed.given
+  const file = from === undefined ? null : await step(planSteps.readFile, () => readNewLines($, call, from))
+  if (file !== null && 'kind' in file) return file
+  const { lines = [], met = [] } = file ?? {}
+  const fields = [...masked.fields, ...(file?.fields ?? [])]
+  const told = [
+    fields.length === 0 ? null : `${secretStrings.notKept} ${planTexts.maskedIn(fields)}`,
+    from === undefined || file === null || file.fields.length === 0 ? null : planTexts.stillIn(from),
+    masked.fault ?? file?.fault ?? null,
+  ]
+  const { sentences, rulings } = await step(planSteps.readNumbers, () => readNumbers($, folder))
 
   // Asked anew at each try of the write, from the plan as it stands then.
-  let made = null as Made | null
+  let made = { refusal: '' } as ReturnType<typeof changePlan>
   const written = await step(planSteps.writePlan, () =>
     changeJson($, call, planFile(folder), asPlan, (old) => {
-      made = addItems(old, items)
+      made = changePlan(old, given, { work: work.value, lines, met, sentences, rulings })
       return 'refusal' in made ? null : made.fields
     }),
   )
-  // The coordinator may write the items down by hand now, so it hears of the secret all the same.
+  // The coordinator may write the plan down by hand now, so it hears of the secret all the same.
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, ...told]).text }
-  if (made !== null && 'refusal' in made) return refuse(made.refusal)
-  const added = made?.added ?? []
-  return ran([added.length === 0 ? planTexts.noItem : planTexts.added(added), ...told])
+  if ('refusal' in made) return refuse(made.refusal)
+  const change: PlanChange = made
+
+  const unsaved: string[] = []
+  const said = [...change.said]
+  if (from !== undefined && file !== null) {
+    if (lines.length === 0) said.push(planTexts.noNewLine(from))
+    else {
+      const ids = new Map(lines.map(({ raw }, index) => [raw, change.lineIds[index] ?? '']))
+      const fault = await findFault($, call, () => step(planSteps.writeIds, () => writeIds($, call, from, ids)))
+      if (fault === null) said.push(planTexts.idsWritten(from))
+      else unsaved.push(fault, planTexts.idsNotWritten(from))
+    }
+  }
+  const { way } = change
+  if (way !== null) {
+    const fault = await findFault($, call, () =>
+      step(planSteps.writeWay, () =>
+        changeJson($, call, workFile(folder), asWork, (old) => {
+          const open = old === null ? null : findOpenSession(old)
+          return old === null ? null : { sessions: old.sessions.map((one) => (one === open ? { ...one, ...way } : one)) }
+        }),
+      ),
+    )
+    if (fault === null) said.push(planTexts.waySet(way.way))
+    else unsaved.push(fault, planTexts.wayNotWritten)
+  }
+  const { outdated } = change
+  let agents: readonly string[] = []
+  const unread = await findFault($, call, async () => {
+    if (outdated.items.length === 0) return null
+    const { requirements, items } = outdated
+    agents = await step(planSteps.findOrders, () => findOrdered($, folder, requirements, items))
+    return null
+  })
+  if (unread !== null) unsaved.push(unread, planTexts.ordersNotRead)
+  const { text } = ran([
+    ...(said.length === 0 ? [planTexts.nothing] : said),
+    agents.length === 0 ? null : planTexts.oldOrders(agents),
+    ...unsaved,
+    ...told,
+  ])
+  return { kind: unsaved.length === 0 ? 'ran' : 'failed', text }
+}
+
+/**
+ * Why a step behind the write of the plan did not go through, or `null` where it did. A fault is told and not thrown: the
+ * general answer to one says to make the same call again, which would add each item and session once more.
+ */
+async function findFault($: EngineInterface, call: Call, run: () => Promise<Written | null>): Promise<string | null> {
+  try {
+    return endUnwritten(await run())?.text ?? null
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return tellFault($, call, error, call, 'plan')
+  }
+}
+
+// What the call is judged by
+
+/** The call with each path into the work's folder as it is stored and opened, or why one of them is refused. */
+async function placeOwn(
+  $: EngineInterface,
+  folder: string,
+  given: Given,
+): Promise<{ readonly given: Given } | { readonly refusal: string }> {
+  const { from, sessions } = given
+  const file = from === undefined ? undefined : await findOwn($, folder, from)
+  if (from !== undefined && file === null) return { refusal: planTexts.notOwn('from', from, folder) }
+  const placed = []
+  for (const [index, session] of (sessions ?? []).entries()) {
+    const { specification } = session
+    if (specification === undefined || specification === null) placed.push(session)
+    else {
+      const path = await findOwn($, folder, specification)
+      const field = `sessions[${String(index)}].specification`
+      if (path === null) return { refusal: planTexts.notOwn(field, specification, folder) }
+      placed.push({ ...session, specification: path.slice(folder.length + 1) })
+    }
+  }
+  return { given: { ...given, ...(file ? { from: file } : {}), ...(sessions === undefined ? {} : { sessions: placed }) } }
+}
+
+/** A line of the file `from` as it is judged, and as it stands there. */
+interface ReadLine extends NewLine {
+  readonly raw: string
+}
+
+/** What a file of requirements holds. */
+interface ReadFile {
+  /** The lines that have no id yet, their secrets taken out. */
+  readonly lines: readonly ReadLine[]
+  /** The ids of the others. */
+  readonly met: readonly MetId[]
+  /** The places a secret was taken out of. */
+  readonly fields: readonly string[]
+  readonly fault: string | null
+}
+
+/** Reads the file `from`, or gives how the call ends without it. */
+async function readNewLines($: EngineInterface, call: Call, path: string): Promise<ReadFile | Outcome> {
+  const found = await readText($, path)
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  if (found.kind === 'missing') return refuse(planTexts.noFile(path))
+  const lines: ReadLine[] = []
+  const met: MetId[] = []
+  const fields: string[] = []
+  let fault: string | null = null
+  for (const [index, raw] of found.value.split(lineEnd).entries()) {
+    const read = readRequirementLine(raw)
+    const number = index + 1
+    if (read === null) continue
+    if (read.id !== null) {
+      met.push({ id: read.id, line: number })
+      continue
+    }
+    const { statement, source, proof } = read
+    const masked = await maskValue($, call, { statement, source, proof }, `line ${String(number)}`)
+    fields.push(...masked.fields)
+    fault ??= masked.fault
+    lines.push({ ...read, ...(masked.value as unknown as Pick<ReadLine, 'statement' | 'source' | 'proof'>), number, raw })
+  }
+  return { lines, met, fields, fault }
+}
+
+const lineEnd = /\r?\n/
+
+/** Writes the ids into the lines, found by their whole text, since the file may have changed since it was read. */
+function writeIds(
+  $: EngineInterface,
+  scope: Scope,
+  path: string,
+  ids: ReadonlyMap<string, string>,
+): ReturnType<typeof changeText> {
+  return changeText($, scope, path, (old) => {
+    if (old === null) return null
+    // The line ends stand between the lines, so that each stays as it is.
+    return old
+      .split(/(\r?\n)/)
+      .map((one) => {
+        const id = ids.get(one)
+        return id === undefined ? one : giveId(one, id)
+      })
+      .join('')
+  })
+}
+
+async function readNumbers(
+  $: EngineInterface,
+  folder: string,
+): Promise<{ readonly sentences: Numbers; readonly rulings: Numbers }> {
+  const path = requestFile(folder)
+  const [request, { items, unreadable }] = await Promise.all([
+    readText($, path),
+    readLines($, rulingsFile(folder), asRuling),
+  ])
+  const words = request.kind === 'found' ? request.value : ''
+  const [shut] = unreadable
+  return {
+    sentences: {
+      known: [...words.matchAll(/^(\d+)\. /gm)].map(([, number]) => Number(number)),
+      shut:
+        request.kind === 'found'
+          ? null
+          : request.kind === 'missing'
+            ? planTexts.noRequest(path)
+            : nameFile(request.file),
+    },
+    rulings: { known: items.map(({ number }) => number), shut: shut === undefined ? null : nameFile(shut) },
+  }
 }
 
 // The paths of an item, which `brief` judges as it writes the order
@@ -231,65 +448,15 @@ export async function findMisplaced(
   return null
 }
 
-// The plan
-
-type Made =
-  | { readonly refusal: string }
-  | { readonly fields: Change<Plan>; readonly added: readonly { readonly id: string; readonly title: string }[] }
-
-/** A requirement the plan or the call holds, with the field of the call that gave it first, or `null` for the plan. */
-interface Known {
-  readonly requirement: Requirement
-  readonly earlier: string | null
-}
-
-/** The plan's new lists, or why the call is refused. `old` is `null` where the work has no plan yet. */
-function addItems(old: Plan | null, items: readonly GivenItem[]): Made {
-  const standing = old?.requirements ?? []
-  const known = new Map<string, Known>(standing.map((one) => [one.id, { requirement: one, earlier: null }]))
-  const added: Requirement[] = []
-  const given = items.flatMap(({ requirements }, index) =>
-    requirements.map((requirement, place) => ({
-      requirement,
-      field: `items[${String(index)}].requirements[${String(place)}]`,
-    })),
-  )
-  // Those given whole first, so that an item may name by its id one that a later item of the call gives.
-  for (const { requirement, field } of given) {
-    const { id, statement, source, proof } = requirement
-    if (statement === undefined || source === undefined || proof === undefined) continue
-    const whole: Requirement = { id, statement, source, proof }
-    const before = known.get(id)
-    if (before === undefined) {
-      known.set(id, { requirement: whole, earlier: field })
-      added.push(whole)
-      continue
-    }
-    const differing = words.find((word) => before.requirement[word] !== whole[word])
-    if (differing !== undefined) {
-      const [was, is] = [before.requirement[differing], whole[differing]]
-      return { refusal: planTexts.otherwiseGiven(`${field}.${differing}`, id, differing, before.earlier, was, is) }
-    }
+/**
+ * The path below the work's folder, in that folder's own spelling, that a path names which is absolute or relative to that
+ * folder, or `null` where it lies in neither its design/ nor its specs/.
+ */
+async function findOwn($: EngineInterface, folder: string, path: string): Promise<string | null> {
+  const spelled = await spellPath($, isAbsolute(path) ? path : `${folder}/${path}`).catch(() => null)
+  for (const inside of [`${folder}/design`, `${folder}/specs`]) {
+    const start = `${await spellPath($, inside)}/`
+    if (spelled?.startsWith(start) === true) return `${inside}/${spelled.slice(start.length)}`
   }
-  const unknown = given.find(({ requirement }) => !known.has(requirement.id))
-  if (unknown !== undefined) {
-    return { refusal: planTexts.unknownRequirement(`${unknown.field}.id`, unknown.requirement.id) }
-  }
-
-  const counted = (old?.items ?? []).map(({ id }) => Number(id.slice(1)))
-  const first = Math.max(0, ...counted) + 1
-  const made = items.map((item, index): PlannedItem => ({
-    id: `S${String(first + index)}`,
-    title: item.title,
-    paths: item.paths,
-    requirements: item.requirements.map(({ id }) => id),
-    premises: item.premises,
-  }))
-  const fields: Change<Plan> = {
-    format: 1,
-    sessions: old?.sessions ?? [],
-    requirements: [...standing, ...added],
-    items: [...(old?.items ?? []), ...made],
-  }
-  return { fields, added: made.map(({ id, title }) => ({ id, title })) }
+  return null
 }
