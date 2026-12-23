@@ -899,6 +899,31 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       remote.tracked.set(branch, tip)
       return ok()
     },
+    // One branch by its two whole names: "fetch <remote> +refs/heads/<branch>:refs/remotes/<remote>/<branch>", and from
+    // here "fetch . refs/remotes/<remote>/<branch>:refs/heads/<branch>", which moves a branch by a fast-forward alone.
+    fetch: (at, args) => {
+      allow('fetch', args, ['--no-tags'], 2)
+      const [name = '', words = ''] = wordsOf(args)
+      const [from = '', to = ''] = words.replace(/^\+/, '').split(':')
+      const branch = to.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, '')
+      const remote = remotes.get(name)
+      if (name !== '.' && remote === undefined) return unknownRemote(name)
+      const isToHere = name === '.' && !words.startsWith('+') && /^refs\/heads\/./.test(to)
+      const isFromThere = words.startsWith('+refs/heads/') && to.startsWith(`refs/remotes/${name}/`)
+      if (branch === '' || !(isToHere || isFromThere)) {
+        throw new Error('The made-up git fetches one branch by its two whole names, with "+" from a remote alone.')
+      }
+      const tip = remote === undefined ? resolve(from, at) : remote.branches.get(from.replace('refs/heads/', ''))
+      if (tip === null || tip === undefined) return fatal(`couldn't find remote ref ${from}`)
+      if (remote !== undefined) remote.tracked.set(branch, tip)
+      else {
+        if (isUsed(branch)) return fatal(`refusing to fetch into branch '${to}' checked out`)
+        const own = branches.get(branch)
+        if (own !== undefined && !pastOf(tip).includes(own)) return ended(1, '', `! [rejected] ${from} -> ${branch}\n`)
+        branches.set(branch, tip)
+      }
+      return ok()
+    },
     checkIgnore: (at, args, _stdin, folder) => {
       allow('check-ignore', args, ['-q'], 1)
       const [path = ''] = wordsOf(args)
