@@ -349,17 +349,23 @@ function laterLandings(
 async function askFirst($: EngineInterface, found: Found): Promise<string | null> {
   const { commit, taken, landings, undos, undone, items, work, branch, unrecorded } = found
   const back = isBack(found, commit)
-  const landed = leadOf(landings, undos, commit)?.landed
+  const lead = leadOf(landings, undos, commit)
+  const landed = lead?.landed
+  // Those behind the commit that brought a change back go with it.
+  const going = [...taken, ...(lead?.all ?? []).map((one) => one.commit)]
   const title = items.find(({ id }) => id === landed?.item)?.title ?? null
   const hasRest = landings.some(
-    (one) => one.item === landed?.item && !undone.has(one.commit) && !taken.includes(one.commit),
+    (one) => one.item === landed?.item && !undone.has(one.commit) && !going.includes(one.commit),
   )
-  const asked = { ...nameOf(found, taken), title, hasRest, work, branch, unrecorded: back ? [] : unrecorded }
+  const isSeveral = landings.filter((one) => going.includes(one.commit)).length > 1
+  const named = { ...nameOf(found, taken), title, work, branch }
+  const asked = { ...named, hasRest, isSeveral, unrecorded: back ? [] : unrecorded }
   const question = undoTexts.question(asked, back)
   // Every way of getting no answer arrives as a rejection: Esc, nobody to ask, and don't-ask mode.
-  const words = await $.ui.ask(question, [undoTexts.yes(back), undoTexts.no]).catch(() => null)
+  const yes = undoTexts.yes(back, isSeveral)
+  const words = await $.ui.ask(question, [yes, undoTexts.no]).catch(() => null)
   if (words === null) return undoTexts.unanswered(question)
-  return words === undoTexts.yes(back) ? null : undoTexts.saidNo
+  return words === yes ? null : undoTexts.saidNo
 }
 
 /**

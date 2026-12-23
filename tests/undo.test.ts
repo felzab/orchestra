@@ -488,6 +488,7 @@ test('with another branch than the open session has checked out nothing is taken
 })
 
 const ended = { end: '2026-01-03T03:04:05+00:00' }
+const item = { id: 'S1', title: 'The till', paths: [], requirements: [], premises: [] }
 const yes = 'Take it back'
 
 /** The folder after the last session's end, its branch merged and deleted, with an older work beside it, on the base. */
@@ -543,6 +544,62 @@ test('where another landing of the item stands, the question says that the rest 
     'Take the change Claude made itself to "The till" out of your project? The rest of "The till" stays.',
   )
   for (const words of [id, theirs, '"shop"', '"shop-1"']) expect(question).toContain(words)
+})
+
+test('the question says where more goes than one change, also once that was brought back, and else it does not', async () => {
+  const all = 'This takes out all of it, and not only the last change. For one change alone, choose "Change nothing" and tell'
+  const its = 'It is the change Claude made itself in "shop",'
+  const several = shop(ended, ['Take all of it out', 'Bring it back', 'Take all of it out'])
+  const before = several.texts()
+  const changes: readonly Files[] = [{ 'a.txt': 'one\n' }, { 'b.txt': 'two\n' }]
+  const commits = changes.map((change) => {
+    const { id, record } = several.own(change, 'Till')
+    record()
+    return id
+  })
+  several.files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [item] }))
+  expect((await several.undo()).exitCode).toBe(0)
+  expect(several.texts()).toEqual(before)
+  const revert = several.tip()
+  expect((await several.undo(revert)).exitCode).toBe(0)
+  expect(several.texts().slice(0, 2)).toEqual(['one\n', 'two\n'])
+  expect((await several.undo(several.tip())).exitCode).toBe(0)
+  expect(several.texts()).toEqual(before)
+  const [out = '', back = '', again = ''] = several.asked
+  expect(out).toStartWith(`Take "The till" out of your project again? ${all} Claude which one. ${its} landed as`)
+  for (const id of commits) expect(out).toContain(id)
+  expect(back).toStartWith(`Bring "The till" back into your project? ${its} taken back by the Git commit ${revert}.`)
+  expect(again).toStartWith(`Take "The till" out of your project again? ${all}`)
+
+  const single = shop(ended, ['Take it back'])
+  single.own({ 'a.txt': 'one\n' }, 'Till').record()
+  single.files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [item] }))
+  expect((await single.undo()).exitCode).toBe(0)
+  expect(single.asked).toEqual([expect.stringMatching(`^Take "The till" out of your project again\\? ${its}`)])
+
+  // Of what agents landed on one item each part goes by itself.
+  const part = shop(ended, ['Take it back'])
+  part.land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+  part.land('S1-FIX', { 'b.txt': 'till\n' }, { item: 'S1' })
+  expect((await part.undo()).exitCode).toBe(0)
+  expect(part.asked).toEqual([
+    expect.stringMatching(/^Take the work of S1-FIX on "The till" out of your project\? The rest of "The till" stays\./),
+  ])
+})
+
+test('one commit of a change that Claude took back by hand is written down by its name, asks nothing and leaves the rest', async () => {
+  for (const change of [{}, ended]) {
+    const { undo, own, git, tip, texts, lines, landedOf, files, asked } = shop(change)
+    const first = own({ 'a.txt': 'one\n' }, 'Till: Open')
+    const second = own({ 'b.txt': 'two\n' }, 'Till: Close')
+    for (const { record } of [first, second]) record()
+    files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [{ ...item, landed: second.id }] }))
+    git('revert', '--no-edit', second.id)
+    const revert = tip()
+    expect(await undo(second.id)).toEqual({ exitCode: 0, text: expect.stringContaining('was not written down') })
+    expect([tip(), texts().slice(0, 2), landedOf('S1'), asked]).toEqual([revert, ['one\n', 'b\n'], first.id, []])
+    expect(lines('undone')).toMatchObject([{ landing: second.id, revert }])
+  }
 })
 
 test('any other answer than the yes, or none, changes nothing', async () => {
