@@ -18,7 +18,7 @@ export const dueTexts = {
   weekFree: "the week's usage lets new agents start again",
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
-    `${listed(items)} can begin: send out an agent for each, or say in one line why not.`,
+    `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or say in one line why not.`,
   accepted: (item: string, name: string): string =>
     `${item} waits to be merged with Git: the report of ${name} is accepted, so land it by calling land with the agent ${name}, or send out its reader first where the level asks for one.`,
   /** For a writer that ended without a report, whose last text was filed in its place. */
