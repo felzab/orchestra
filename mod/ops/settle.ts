@@ -7,7 +7,7 @@ import type { EngineInterface } from 'claude-code'
 import { isSessionName } from '../core/names.ts'
 import { briefFile, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asRuling, asWork, type LedgerEntry, type Plan, type Work } from '../core/records.ts'
-import { readSource, standingRulings } from '../core/sources.ts'
+import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { enter, type NewEntry, readOpen } from '../io/ledger.ts'
@@ -315,17 +315,12 @@ function judgeCarried(
   if (requirement === undefined) return [settleTexts.noRequirement(id)]
   const refusals: string[] = []
   if (requirement.dropped !== undefined || requirement.notBuilt !== undefined) refusals.push(settleTexts.isOver(id))
-  // A source in another form may be the person's words too.
-  const source = readSource(requirement.source)
-  const isDerived = source !== null && source.sentences.length + source.rulings.length === 0
-  if (ruling === undefined && !isDerived) refusals.push(settleTexts.needsRuling(id, requirement.source))
-  // One that was widened counts from its first number on, so that its own words, said again, allow nothing.
-  const firstOf = (number: number): number | undefined =>
-    rulings.find(({ numbers }) => numbers.includes(number))?.numbers[0]
-  const first = ruling === undefined ? undefined : firstOf(ruling)
-  if (ruling !== undefined && first === undefined) refusals.push(settleTexts.noRuling(id, ruling))
-  if (ruling !== undefined && first !== undefined && source?.rulings.some((one) => first <= (firstOf(one) ?? one)))
-    refusals.push(settleTexts.notLater(id, ruling, requirement.source))
+  const { source } = requirement
+  const bar = judgeRuling(source, ruling, rulings)
+  if (ruling === undefined) {
+    if (bar === 'needed') refusals.push(settleTexts.needsRuling(id, source))
+  } else if (bar === 'notStanding') refusals.push(settleTexts.noRuling(id, ruling))
+  else if (bar === 'notLater') refusals.push(settleTexts.notLater(id, ruling, source))
   const isAhead =
     plan?.sessions.some(({ name, state }) => name === holder && state === 'planned') === true &&
     !work.sessions.some(({ name }) => name === holder)
