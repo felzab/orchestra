@@ -19,7 +19,7 @@ const does: Readonly<Record<Job, string>> = {
 }
 /** A job this release does not know, as a record may name one, stands as it is. */
 const isKnown = (job: string): job is Job => Object.hasOwn(does, job)
-const doing = (job: string, count: number): string => {
+export const doing = (job: string, count: number): string => {
   const words = isKnown(job) ? does[job] : `have the job ${job}`
   return count === 1 ? words.replace(/^have/, 'has').replace(/^(?!has)\w+/, '$&s') : words
 }

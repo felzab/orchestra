@@ -1,9 +1,19 @@
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { heldFile, ledgerFolder, policiesFolder, workFile, workFolder } from '../core/paths.ts'
-import { asLedgerLine, asPolicy, asWaitingEntry, asWork, openEntries, type Work } from '../core/records.ts'
+import { agentsFolder, heldFile, ledgerFolder, policiesFolder, workFile, workFolder } from '../core/paths.ts'
+import {
+  asHelper,
+  asLedgerLine,
+  asPolicy,
+  asWaitingEntry,
+  asWork,
+  openEntries,
+  type WaitingEntry,
+  type Work,
+} from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import { runs } from '../io/agents.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
@@ -39,7 +49,9 @@ export function status($: EngineInterface): Operation {
   }
 }
 
-/** What `status` prints, in this order. A later session adds its section in a file of its own and its line here. */
+/**
+ * What `status` prints, in this order. The person who typed it reads first what goes on and what waits for them, and no id,
+ * commit or folder, and no version, but where one has a fault to tell. A later session adds its section in a file of its own and its line here. */
 function sections($: EngineInterface, call: Call): readonly Section[] {
   // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
   const both = findBothWorks($, call)
@@ -47,8 +59,8 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
   const allWorks = both.then(({ all }) => all)
   const settings = readSettings($, call)
   return [
-    { name: 'work', lines: async (scope) => [...(await describeHere($, scope, works)), ...(await describePass($))] },
-    { name: 'waiting', lines: (scope) => describeWaiting($, scope, works) },
+    { name: 'work', lines: async () => [...(await describeHere($, call, works)), ...(await describePass($))] },
+    { name: 'waiting', lines: () => describeWaiting($, call, works) },
     agentsSection($, works, settings),
     // What an ended work left is named too, and so is the branch of an ended session.
     unlandedSection($, allWorks, settings),
@@ -56,8 +68,8 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     branchSection($, allWorks),
     // It may hold a hundred lines, so what waits for the person stands before it.
     tableSection($),
-    { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
-    health($, works, settings),
+    { name: 'stored yeses', lines: () => describePolicies($, call) },
+    { name: 'health', lines: () => describeHealth($, call, health($, works, settings)) },
   ]
 }
 
@@ -69,7 +81,7 @@ async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
 
 async function describeHere(
   $: EngineInterface,
-  scope: Scope,
+  scope: Call,
   works: Promise<Gathered<Work>>,
 ): Promise<readonly string[]> {
   const held = await readHeld($, scope)
@@ -89,15 +101,51 @@ async function describeHere(
   const isStopped = (open?.stoppedAt ?? null) !== null
   // Of the two stops the person's own is said alone, and only the conversation that works here knows how the week stands.
   const week = isThisOne && open !== null && !isStopped ? await readStand($, scope) : null
+  const holds = isStopped
+    ? statusTexts.stopStands
+    : week?.isHeld === true
+      ? statusTexts.weekHolds(week.share, week.stop, week.resetsAt)
+      : null
+  const isPlain = scope.caller === 'person'
+  const now = isThisOne ? statusTexts.atWork(await findJobs($, scope, name)) : statusTexts.atWorkThere(name, title)
   return [
+    ...(isPlain ? [[now, holds, await countForPerson($, scope, name)].filter((one) => one !== null).join(' '), ''] : []),
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
-    ...(isStopped ? [statusTexts.stopStands] : []),
-    ...(week?.isHeld === true ? [statusTexts.weekHolds(week.share, week.stop, week.resetsAt)] : []),
+    ...(isPlain || holds === null ? [] : [`- ${holds}`]),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
+}
+
+/** The job of each agent of the work that runs, `null` where its record names none. */
+async function findJobs($: EngineInterface, { place }: Scope, work: string): Promise<readonly (string | null)[]> {
+  const { items } = await readEntries($, agentsFolder(workFolder(place.roots, work)), asHelper)
+  const jobs = await Promise.all(items.map(async ({ value }) => ((await runs($, value)) ? [value.job ?? null] : [])))
+  return jobs.flat()
+}
+
+/** How much of what this work and those that have ended left open is the person's: questions, and the rest. */
+async function countForPerson($: EngineInterface, { place }: Scope, work: string): Promise<string> {
+  const [ledger, left] = await Promise.all([
+    readLines($, ledgerFolder(workFolder(place.roots, work)), asLedgerLine),
+    // The section on what waits says where that is not known.
+    readLeft($, place).catch(() => []),
+  ])
+  const own = [...openEntries(ledger.items), ...left].filter(({ holder }) => holder === 'person')
+  const questions = own.filter(({ kind }) => kind === 'question').length
+  return statusTexts.waitsForYou(questions, own.length - questions)
+}
+
+/** The health block, without the versions and the folders for the person, who reads of one only where a line names its fault. */
+async function describeHealth($: EngineInterface, call: Call, block: Section): Promise<readonly string[]> {
+  const lines = await block.lines(call)
+  if (call.caller !== 'person') return lines
+  const { data, cache } = call.place.roots
+  const sound = statusTexts.folders(data, cache)
+  const left = lines.filter((line) => !sound.includes(line) && !line.startsWith(statusTexts.versionsAre))
+  return left.length === 1 ? [] : left
 }
 
 /** The line on a pass that no refusal has used yet. It counts in a folder without a work too. */
@@ -109,10 +157,11 @@ async function describePass($: EngineInterface): Promise<readonly string[]> {
 /** The other works of this folder, what the work at hand left open, and what an ended one left. */
 async function describeWaiting(
   $: EngineInterface,
-  scope: Scope,
+  scope: Call,
   works: Promise<Gathered<Work>>,
 ): Promise<readonly string[]> {
   const { roots } = scope.place
+  const isPlain = scope.caller === 'person'
   const [held, { items: waiting }] = await Promise.all([readHeld($, scope), works])
   const standing = held.kind === 'found' ? held.value.work : null
   // What an ended work left open has its own file in `waiting/`, and its ledger is written no more.
@@ -120,36 +169,39 @@ async function describeWaiting(
   const [states, ledger, left] = await Promise.all([
     Promise.all(waiting.filter((work) => work !== atHand).map((work) => readState($, scope, work))),
     atHand === undefined ? null : readLines($, ledgerFolder(workFolder(roots, atHand.name)), asLedgerLine),
-    listLeft($, scope),
+    listLeft($, scope, isPlain),
   ])
   const lines = [
     ...states.map((state) => `- ${describeWork(state, scope)}`),
     // An agent that waits stands in the section of the agents, and a path that a writer holds waits for nobody.
     ...openEntries(ledger?.items ?? [])
       .filter(({ kind }) => !agentKinds.includes(kind) && kind !== 'claim')
-      .map(statusTexts.entry),
+      .map((entry) => statusTexts.entry(entry, isPlain)),
     ...left,
   ]
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
 }
 
 /** What ended works left for this project, or why that is not known. The rest of its section needs no git. */
-export async function listLeft($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
-  let folder: string
+export async function listLeft($: EngineInterface, { place }: Scope, isPlain = false): Promise<readonly string[]> {
   try {
-    folder = await waitingPlace($, place)
+    return (await readLeft($, place)).map(isPlain ? statusTexts.plainLeftEntry : statusTexts.leftEntry)
   } catch (error) {
     const cause = error instanceof StepFailed ? error.cause : error
     const words = cause instanceof Error ? cause.message : String(cause)
     return [statusTexts.notFound(healthTexts.partLeft, words.trim().replace(/\s+/g, ' '))]
   }
-  const { items } = await readEntries($, folder, asWaitingEntry)
-  return items.map(({ value }) => statusTexts.leftEntry(value))
 }
 
-async function describePolicies($: EngineInterface, { place }: Scope): Promise<readonly string[]> {
+async function readLeft($: EngineInterface, place: Scope['place']): Promise<readonly WaitingEntry[]> {
+  const { items } = await readEntries($, await waitingPlace($, place), asWaitingEntry)
+  return items.map(({ value }) => value)
+}
+
+async function describePolicies($: EngineInterface, { place, caller }: Call): Promise<readonly string[]> {
   const { items } = await readEntries($, policiesFolder(place.roots), asPolicy)
-  return items.length === 0 ? [] : [statusTexts.policiesHeading, ...items.map(({ value }) => statusTexts.policy(value))]
+  const here = caller === 'person' ? place.workspace : null
+  return items.length === 0 ? [] : [statusTexts.policiesHeading, ...items.map(({ value }) => statusTexts.policy(value, here))]
 }
 
 /**
