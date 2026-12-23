@@ -110,9 +110,9 @@ async function runRule($: EngineInterface, call: Call): Promise<Outcome> {
     const done = await record($, call, { ...inChat, question, answer: words, reach, sets }, sets, isOpen)
     if ('kind' in done) return done
     const { items } = await step(ruleSteps.readQuestions, () => readForPerson($, call))
-    // Which of them the words answer is Claude's to say, since a guess could close one the person never answered.
-    const put = items.filter(({ askedAt }) => askedAt !== undefined)
-    const stillOpen = put.length === 0 ? null : ruleTexts.stillOpen(done.number, put)
+    // Which of them the words answer is Claude's to say, since a guess could close one the person never answered. One that
+    // was never put is named too: it may have stood in a reply, as while they were away.
+    const stillOpen = items.length === 0 ? null : ruleTexts.stillOpen(done.number, items)
     return ran([ruleTexts.taken(done.number, reach), ...done.said, stillOpen])
   }
 

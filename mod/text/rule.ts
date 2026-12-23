@@ -35,9 +35,9 @@ export const ruleTexts = {
   // What it did
   taken: (number: number, reach: Ruling['reach']): string =>
     `Recorded as ruling ${String(number)}, and taken ${heldFor[reach]}.`,
-  /** A question the person left open in a dialog has an entry that nobody named to Claude. */
+  /** A question left open in a dialog, or kept while the person was away, has an entry Claude may not know of. */
   stillOpen: (number: number, entries: readonly Pick<LedgerEntry, 'id' | 'text'>[]): string =>
-    `Put to the person and still open: ${entries.map(({ id, text }) => `${id} ${JSON.stringify(asOneLine(text))}`).join(', ')}. ` +
+    `Still open for the person: ${entries.map(({ id, text }) => `${id} ${JSON.stringify(asOneLine(text))}`).join(', ')}. ` +
     `Close with settle, as "ruled" by ruling ${String(number)}, each that these words answer, and leave the others open.`,
   withdrawn: (number: number, earlier: number): string =>
     `Recorded as ruling ${String(number)}. Ruling ${String(earlier)} counts no more.`,
