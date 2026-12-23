@@ -71,11 +71,6 @@ test('each hook runs through guard and has a catch that lets the action go on', 
   /** Going on as a generator does it. */
   const goesOn = ['next(e)', 'yield* next(e)']
   /**
-   * Where a `.catch` goes on with the call changed, the one form it may go on by, by the event and the matcher: past a
-   * fault of the dispatch, an agent of orchestra's runs on the model and effort its definition names.
-   */
-  const changedOnward = [["'tool.call'", "{ tool: 'Agent' }", 'next(onDefinition(e))']]
-  /**
    * Where a `.catch` may refuse past a fault, the one exception to going on: while the person's stop stands, the dispatch
    * of an agent of orchestra's and its start by a message, by the event and the matcher. It refuses by this value alone.
    */
@@ -127,13 +122,11 @@ test('each hook runs through guard and has a catch that lets the action go on', 
     const opens = statements[0]?.getText() === (isStream ? leaves.streaming : leaves.handing)
     const kept = statements.slice(isPastFault ? pastFault.opening.length : opens ? 1 : 0)
     const given = ts.isBlock(after.body) ? kept.flatMap(returns) : [after.body.getText()]
-    const onward = changedOnward.find(([one, what]) => one === event && what === matcher)?.[2]
-    const ways = onward === undefined ? goesOn : [onward]
     const mayRefuse = whileStopped.some(([one, what]) => one === event && what === matcher)
     const others = given
-      .filter((value) => !ways.includes(value) && !(mayRefuse && value === stoppedRefusal))
+      .filter((value) => !goesOn.includes(value) && !(mayRefuse && value === stoppedRefusal))
       .filter((value) => !(isPastFault && value === pastFault.answer))
-    if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by ${ways.join(' or ')}`)
+    if (others.length === given.length) faults.push(`the .catch on ${event} never goes on by ${goesOn.join(' or ')}`)
     else if (others.length > 0 && !answered.some(([one, what = '']) => one === event && matcher.includes(what))) {
       faults.push(`the .catch on ${event} may stop the action`)
     }

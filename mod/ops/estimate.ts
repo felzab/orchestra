@@ -73,7 +73,7 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const paid = async (): Promise<Paid> => {
     const week = await readUsage($)
     if (week.kind !== 'noWeeklyWindow') return { kind: 'share', points: pointsForEach(lines) }
-    return { kind: 'use', model: modelOf((await readSettings($, call)).layers, false).model }
+    return { kind: 'use', model: modelOf((await readSettings($, call)).layers).model }
   }
 
   // The dispatch has held the field to its schema.

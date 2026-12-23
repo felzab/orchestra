@@ -317,8 +317,6 @@ test('every entry stands in the window or in the list, under its heading, and th
     '**How the work is done**',
     '- How thoroughly work is checked: Claude chooses for each piece of work',
     '- Rounds of fixes before I ask you: 2',
-    '- Problems found: fixed in the same session',
-    '- Strongest model used for: nothing',
     '- Agents run on: Opus',
     '- Searches are stopped after: 120 seconds',
     '',

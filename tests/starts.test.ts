@@ -37,6 +37,7 @@ async function folderOf(files: Readonly<Record<string, string>> = {}, listed: re
       root: '/plugin',
       isPlanSession: false,
       hasJobPage: false,
+      goalAdditions: null,
       places: [],
       requirements: [],
       workFolder: shop,

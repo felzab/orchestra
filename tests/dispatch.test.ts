@@ -17,9 +17,10 @@ import { briefFile } from '../mod/core/paths.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
-import { answerAgentCall, answerSpawn, noteStep, onDefinition } from '../mod/events/dispatch.ts'
+import { answerAgentCall, answerSpawn, noteStep } from '../mod/events/dispatch.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { startSteps } from '../mod/ops/registry.ts'
+import { briefGitTexts } from '../mod/text/brief-git.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { takeoverStrings } from '../mod/text/takeover.ts'
 import { findStarted } from '../mod/io/agents.ts'
@@ -34,8 +35,10 @@ import {
   me,
   recorded,
   shownIn,
+  withGit,
   worked,
 } from './caller.ts'
+import { makeGit } from './git.ts'
 
 const root = '/plugin'
 const shop = `${data}/shop`
@@ -67,6 +70,7 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
     root,
     isPlanSession: given.isPlanSession ?? false,
     hasJobPage: true,
+    goalAdditions: null,
     places: [],
     requirements: [],
     workFolder: shop,
@@ -92,7 +96,7 @@ interface Given {
 async function folderOf({ session = {}, orders = [], hasGit = true, files = {} }: Given = {}) {
   const work = session === null ? {} : worked(me, session).files
   const bare = makeCaller({ files: { ...work, ...guide, ...jobPages, [goalAdditions]: '# Our goals\n', ...files } })
-  const engine = hasGit ? inProject(bare) : bare
+  const engine = hasGit ? inProject(bare) : withGit(bare, makeGit(bare.files))
   for (const order of orders) engine.files.set(briefFile(shop, order.name), await renderOrder(order, []))
   const values = new Map<string, unknown>()
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
@@ -125,7 +129,11 @@ const callFor = ({ name, job }: Order) => ({
   description: `${job} of S1`,
   prompt: `Your order is the file \`${briefFile(shop, name)}\`.`,
   isolation: 'worktree' as const,
+  model: 'opus' as const,
 })
+
+/** The same call for an agent that gets no tree. */
+const treeless = (call: ReturnType<typeof callFor>) => ({ ...call, isolation: undefined })
 
 /** What stands around the handler: the entries that may hold a dispatch back, and Claude Code beneath. */
 interface Beneath {
@@ -179,7 +187,8 @@ const build = orderOf('build')
 // The order found, and the refusals
 
 test("an order found by the call's name puts its prompt, model, effort and isolation in place, and goes on once", async () => {
-  const { $ } = await folderOf({ orders: [build] })
+  const { $, values } = await folderOf({ orders: [build] })
+  values.set('mode#', 'default')
   // What brief never gives is not kept, a folder of the coordinator's choosing among it; but whether it waits.
   const given = { model: 'haiku', effort: 'low', isolation: 'remote', cwd: '/elsewhere', mode: 'plan' }
   const { result, made } = await dispatch($, { ...callFor(build), ...given, run_in_background: true })
@@ -198,6 +207,79 @@ test("an order found by the call's name puts its prompt, model, effort and isola
     effort: 'high',
     isolation: 'worktree',
   })
+})
+
+test('in auto and plan mode the call goes on untouched, and one that brief would not give now is refused naming each field', async () => {
+  const review = orderOf('review-code')
+  const reading = treeless(callFor(review))
+  const free = { description: 'The till', run_in_background: true, requestMeta: {}, consent: {} }
+  const cases: readonly (readonly [fields: Record<string, unknown>, agentModel: string, refusal: string | null])[] = [
+    [{ ...callFor(build), ...free }, 'opus', null],
+    [reading, 'opus', null],
+    [{ ...callFor(build), model: 'sonnet' }, 'sonnet', null],
+    // As where the person changed agentModel after brief gave the call.
+    [callFor(build), 'sonnet', '"model" as "sonnet"'],
+    [{ ...callFor(build), model: undefined }, 'opus', '"model" as "opus"'],
+    [{ ...callFor(build), prompt: 'Build the till.' }, 'opus', `"prompt" as ${JSON.stringify(callFor(build).prompt)}`],
+    [{ ...treeless(callFor(build)), cwd: '/elsewhere' }, 'opus', '"isolation" as "worktree" and no "cwd"'],
+    [callFor(review), 'opus', 'no "isolation"'],
+  ]
+  for (const mode of ['auto', 'plan']) {
+    for (const [fields, agentModel, refusal] of cases) {
+      const files = { [personal]: JSON.stringify({ agentModel }) }
+      const folder = await folderOf({ orders: [build, review], files })
+      folder.values.set('mode#', mode)
+      const { e, calls, deny } = await dispatch(folder.$, fields)
+      if (refusal === null) {
+        expect([mode, deny, calls.length]).toEqual([mode, '', 1])
+        expect(calls[0]).toBe(e)
+      } else {
+        expect([mode, calls]).toEqual([mode, []])
+        expect(deny).toContain(`make it again with ${refusal}.`)
+        expect(deny).not.toContain('override')
+      }
+    }
+    // One that the person lets through without an order goes on as it came too.
+    const passed = await folderOf({ orders: [build] })
+    passed.values.set('mode#', mode)
+    passed.passOnce()
+    const { e, calls } = await dispatch(passed.$, { ...callFor(build), name: 'S9-BUILD', model: 'fable' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toBe(e)
+  }
+})
+
+test("a writer of the work's own documents alone gets no copy of the project, and a proof of them does", async () => {
+  const draft = orderOf('build', { paths: [`${shop}/design/till.md`] })
+  const proof = orderOf('proof', { paths: [`${shop}/design/till.md`] })
+  for (const mode of ['default', 'auto']) {
+    const folder = await folderOf({ orders: [draft, proof] })
+    folder.values.set('mode#', mode)
+    const made = [await dispatch(folder.$, treeless(callFor(draft))), await dispatch(folder.$, callFor(proof))]
+    expect([mode, ...made.map(({ made: [call] }) => call?.isolation)]).toEqual([mode, undefined, 'worktree'])
+    expect(made.map(({ deny }) => deny)).toEqual(['', ''])
+  }
+})
+
+test('where Git stopped answering since the order was written, no agent goes into the folder of the person', async () => {
+  const dubious = "fatal: detected dubious ownership in repository at '/shop'"
+  const refusing = { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: dubious }) }
+  // The made-up caller has no git until it is given one.
+  const { process: missing } = makeCaller().$
+  for (const mode of ['default', 'auto']) {
+    for (const [process, sentence] of [
+      [refusing, briefGitTexts.gitUnreadable(dubious)],
+      [missing, briefGitTexts.gitMissing],
+    ] as const) {
+      const folder = await folderOf({ orders: [build] })
+      folder.values.set('mode#', mode)
+      const $ = { ...folder.$, process } as unknown as EngineInterface
+      const { made, deny } = await dispatch($, callFor(build))
+      expect([mode, made]).toEqual([mode, []])
+      expect(deny).toContain(sentence)
+      expect(folder.files.has(recordOf)).toBe(false)
+    }
+  }
 })
 
 test('a call without an order, or of another type than its order, is refused naming brief, and starts nothing', async () => {
@@ -271,10 +353,15 @@ test('for each job the prompt holds the pages its order lists, the goal addition
 
 test("a plan session's build gets the goals, an order's own paths choose its pages, and a page not there is left out", async () => {
   const plan = orderOf('build', { isPlanSession: true })
-  const planned = await folderOf({ session: { name: 'shop-plan' }, orders: [plan] })
+  const planning = (kind: 'plan' | 'build') => {
+    const work = { ...recorded, kind, sessions: [{ ...recorded.sessions[0], name: 'shop-plan' }] }
+    return folderOf({ orders: [plan], files: { [`${shop}/work.json`]: JSON.stringify(work) } })
+  }
   const sources = async (folder: Awaited<ReturnType<typeof folderOf>>, order: Order) =>
     documentsOf((await dispatch(folder.$, callFor(order))).made[0]?.prompt).map(({ source }) => source)
-  expect((await sources(planned, plan))[0]).toBe(`${root}/guide/goals.md`)
+  expect((await sources(await planning('plan'), plan))[0]).toBe(`${root}/guide/goals.md`)
+  // Where the person has the plan built after all, its session keeps the name.
+  expect(await sources(await planning('build'), plan)).not.toContain(`${root}/guide/goals.md`)
   // An order whose paths name words as well as code, as where brief was given paths beside the item's.
   const both = orderOf('build', { paths: ['src/till.ts', 'docs/till.md'] })
   const words = await folderOf({ orders: [both] })
@@ -293,37 +380,6 @@ test("a plan session's build gets the goals, an order's own paths choose its pag
   expect((await dispatch(plain.$, callFor(build))).made[0]).not.toHaveProperty('isolation')
 })
 
-test('an order that asks for the strongest model runs on it where the entry allows the job, and is refused where it does not', async () => {
-  const plan = { ...orderOf('build', { isPlanSession: true }), isStrongest: true }
-  const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
-  const allowed = await folderOf({ session: { name: 'shop-plan' }, orders: [plan], files: allows })
-  const ran = await dispatch(allowed.$, callFor(plan))
-  expect([ran.made.length, ran.made[0]?.model, ran.made[0]?.effort]).toEqual([1, 'fable', 'high'])
-  for (const [session, files, value] of [
-    [{}, allows, 'plans-and-designs'],
-    [{ name: 'shop-plan' }, {}, 'nothing'],
-  ] as const) {
-    const folder = await folderOf({ session, orders: [plan], files })
-    const { made, deny } = await dispatch(folder.$, callFor(plan))
-    expect(made).toEqual([])
-    expect(deny).toContain(`entry strongestModelFor stands at "${value}"`)
-    expect(deny).not.toContain('override')
-  }
-})
-
-test("a call's own model counts for nothing, and the line of the ask typed into the notes asks nothing", async () => {
-  const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
-  const asking = { ...orderOf('build', { isPlanSession: true }), notes: 'Model: strongest' }
-  const folder = await folderOf({ session: { name: 'shop-plan' }, orders: [asking], files: allows })
-  const { made } = await dispatch(folder.$, { ...callFor(asking), model: 'fable' })
-  expect(made.map(({ model }) => model)).toEqual(['opus'])
-  // Where the person's agentModel is fable, the call that auto mode refused, repeated as it was rewritten, goes out.
-  const fable = { [personal]: JSON.stringify({ agentModel: 'fable' }) }
-  const repeated = await folderOf({ orders: [build], files: fable })
-  const again = await dispatch(repeated.$, { ...callFor(build), model: 'fable', effort: 'high' })
-  expect([again.deny, again.made.map(({ model }) => model)]).toEqual(['', ['fable']])
-})
-
 // What override and unchecked pass
 
 test('override and unchecked pass a call without an order and one of another type, which go on as made', async () => {
@@ -337,8 +393,9 @@ test('override and unchecked pass a call without an order and one of another typ
       if (pass === 'override') folder.passOnce()
       else folder.switchOff()
       const { made, result } = await dispatch(folder.$, { ...fields, model: 'fable', effort: 'low' })
-      // On its definition's model and effort, with nothing noted of it.
-      expect([pass, made]).toEqual([pass, [{ tool: 'Agent', tool_use_id: 'u1', ...fields }]])
+      // With nothing noted of it.
+      const same = { tool: 'Agent', tool_use_id: 'u1', ...fields, model: 'fable', effort: 'low' }
+      expect([pass, made]).toEqual([pass, [same]])
       expect(result).toEqual({ result: 'started' })
       expect(logged(folder)).toEqual([pass === 'override' ? 'overridden' : 'unchecked'])
       expect(folder.files.has(recordOf)).toBe(false)
@@ -347,7 +404,7 @@ test('override and unchecked pass a call without an order and one of another typ
   }
 })
 
-test('neither override nor unchecked passes a name that has started or the strongest model the entry refuses', async () => {
+test('neither override nor unchecked passes a name that has started', async () => {
   const refusals = {
     started: (folder: Awaited<ReturnType<typeof folderOf>>) => {
       folder.files.set(recordOf, ended)
@@ -363,10 +420,6 @@ test('neither override nor unchecked passes a name that has started or the stron
       folder.files.set(recordOf, '{')
       return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
     },
-    strongest: async (folder: Awaited<ReturnType<typeof folderOf>>) => {
-      folder.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder({ ...build, isStrongest: true }, []))
-      return callFor(build)
-    },
   }
   for (const [what, prepare] of Object.entries(refusals)) {
     for (const pass of ['override', 'unchecked'] as const) {
@@ -376,10 +429,8 @@ test('neither override nor unchecked passes a name that has started or the stron
       else folder.switchOff()
       const { made, deny } = await dispatch(folder.$, fields)
       expect([what, pass, made]).toEqual([what, pass, []])
-      if (what !== 'strongest') {
-        expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
-        expect(deny).toContain('call brief with after="S1-BUILD"')
-      }
+      expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
+      expect(deny).toContain('call brief with after="S1-BUILD"')
       expect(deny).not.toContain('override')
       expect(logged(folder)).toEqual(['refused'])
       // A refusal that stands uses the pass up.
@@ -909,7 +960,8 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
   })
   on('agent.spawn', () => ({ model: 'claude-opus-5-5', agentId: 'a7' }))
   breaking.breakOnce = breakTheLook(on, engine)
-  const { result } = await $.tool.call({ tool: 'Agent', ...callFor(build) })
+  // Nothing answers for git here, so the call is one for an agent without a tree.
+  const { result } = await $.tool.call({ tool: 'Agent', ...treeless(callFor(build)) })
   expect(result).toBe('started a7')
   expect(JSON.parse(engine.files.get(recordOf) ?? '{}')).toMatchObject({ name: 'S1-BUILD', agentId: 'a7' })
   expect(engine.files.has(`${data}/started/a7.json`)).toBe(true)
@@ -919,7 +971,7 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
   expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
 })
 
-test("where the handler throws before it goes on, the call goes on once on the definition's model, and the agent still reads its order and files its report", async ($, on) => {
+test("where the handler throws before it goes on, the call goes on once as it was made, and the agent still reads its order and files its report", async ($, on) => {
   // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
   const looks = { count: 0 }
   const look = () => {
@@ -933,10 +985,9 @@ test("where the handler throws before it goes on, the call goes on once on the d
   on('session.redact', (_$, e) => ({ value: e.text }))
   // Claude Code itself would ask about a read in the work's folder.
   on('tool.check', (_$, e) => ({ decision: e.tool === 'Read' ? ('ask' as const) : ('allow' as const) }))
-  await $.tool.call({ tool: 'Agent', ...callFor(build), model: 'fable', effort: 'low' })
-  // As it was made, but that the model and the effort are its definition's.
-  expect(reached).toEqual([expect.objectContaining(callFor(build))])
-  expect([reached[0]?.model, reached[0]?.effort]).toEqual([undefined, undefined])
+  const made = { ...callFor(build), model: 'fable', effort: 'low' } as const
+  await $.tool.call({ tool: 'Agent', ...made })
+  expect(reached).toEqual([expect.objectContaining(made)])
   const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
   const spawnOf = (name: string, toolUseId: string) =>
     $.agent.spawn({
@@ -975,15 +1026,6 @@ test("where the handler throws before it goes on, the call goes on once on the d
   expect((await spawnOf('S9-BUILD', 'u3')).agentId).toBe('a8')
   expect(engine.files.has(`${shop}/agents/S9-BUILD.json`)).toBe(false)
   expect(engine.files.has(`${data}/started/a8.json`)).toBe(false)
-})
-
-test("past a fault, an agent of orchestra's goes on without the call's model and effort, and any other as made", () => {
-  const made = { tool: 'Agent', tool_use_id: 'u1', ...callFor(build) }
-  const own = { ...made, model: 'fable', effort: 'low' } as unknown as ToolCallInput
-  expect(onDefinition(own)).toEqual(made)
-  const other = { tool: 'Agent', tool_use_id: 'u2', subagent_type: 'general-purpose', prompt: 'Look.', model: 'haiku' }
-  const given = other as unknown as ToolCallInput
-  expect(onDefinition(given)).toBe(given)
 })
 
 // A fault at each request of an agent's loop

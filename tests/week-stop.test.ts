@@ -178,7 +178,7 @@ const orderOf = (name: string, job: 'build' | 'read-plan', of: PlannedItem) =>
   renderOrder(
     {
       ...{ name, job, item: of, session: recorded.sessions[0] as Session, base: null, root: '/plugin' },
-      ...{ isPlanSession: false, hasJobPage: false, places: [], requirements: [], workFolder: shop },
+      ...{ isPlanSession: false, hasJobPage: false, goalAdditions: null, places: [], requirements: [], workFolder: shop },
       ...{ treeSetup: { value: null, source: 'default' }, earlier: null, checklists: [], notes: null },
     },
     [],

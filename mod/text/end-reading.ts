@@ -21,8 +21,6 @@ export const readingTexts = {
   goesOut:
     'The session stays open until one reviewer has read what it leaves for the next one. Make the call below, judge the ' +
     `report with \`judge\`, and close each of its findings with \`settle\` once it is dealt with. ${thenAgain}`,
-  notJudged: (name: string): string =>
-    `The session stays open, since the report of ${name} on what it leaves for the next one is not accepted yet: call \`judge\` on it. ${thenAgain}`,
   sentBack: (name: string): string =>
     `The session stays open, since the report of ${name} on what it leaves for the next one was sent back: tell ${name} by ` +
     `\`SendMessage\` what its next report has to mend, and judge that report with \`judge\`. ${thenAgain}`,

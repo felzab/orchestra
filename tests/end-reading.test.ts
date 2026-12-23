@@ -7,7 +7,6 @@ import type { EndFacts, EndPart, EndStep } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { readingParts } from '../mod/ops/end-reading.ts'
 import { end } from '../mod/ops/end.ts'
-import { readingTexts } from '../mod/text/end-reading.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { callOf, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -80,7 +79,7 @@ const amendment = (id: string, at: string, ...ids: readonly string[]): string =>
 }
 
 test('one reader gets the note and each unread changed line, and the session stays open until its findings are closed', async () => {
-  const one = readable()
+  const one = readable({ [`${data}/my-settings.json`]: JSON.stringify({ agentModel: 'sonnet' }) })
   const told = await one.end()
   expect(told.exitCode).toBe(1)
   expect(one.orders()).toHaveLength(1)
@@ -89,7 +88,8 @@ test('one reader gets the note and each unread changed line, and the session sta
   for (const path of [`${shop}/notes/shop-1.md`, `${shop}/specs/shop-2.md`]) expect(order).toContain(path)
   expect(order.match(/REQ-\d+/g)).toEqual(['REQ-3', 'REQ-4'])
   expect(told.text).toContain('"name": "shop-1-READ-PLAN"')
-  // Its agent never began, as where a stop held it back.
+  expect(told.text).toContain('"model": "sonnet"')
+  // Its agent never began, as where a stop held it back: the call is given again whole.
   expect(await one.end()).toEqual(told)
 
   // It ended without a report, so it read nothing for the next one either.
@@ -104,18 +104,14 @@ test('one reader gets the note and each unread changed line, and the session sta
   // Sent back, it owes a round more, and where that one ends without a report a new reader goes out.
   const second = 'shop-1-READ-PLAN-2'
   one.files.set(`${shop}/agents/${second}.json`, reader(second, 1))
-  expect(await one.end()).toEqual({ exitCode: 1, text: readingTexts.notJudged(second) })
   judge(second, 1, 'sent-back')
   expect(await one.end()).toEqual({ exitCode: 1, text: expect.stringContaining('`SendMessage`') })
   one.files.set(`${shop}/agents/${second}.json`, reader(second, 1, 2))
   expect((await one.end()).text).toContain('"name": "shop-1-READ-PLAN-3"')
   expect(one.orders().map((text) => text.match(/REQ-\d+/g)?.length)).toEqual([2, 2, 2])
 
-  // What was accepted is the report of the round before.
   const name = 'shop-1-READ-PLAN-3'
-  judge(name, 1, 'accepted')
   one.files.set(`${shop}/agents/${name}.json`, reader(name, 2, 2))
-  expect(await one.end()).toEqual({ exitCode: 1, text: readingTexts.notJudged(name) })
   judge(name, 2, 'accepted')
   const ledger = `${shop}/ledger/0001.jsonl`
   one.append(ledger, `${JSON.stringify({ ...finding, event: 'open', from: `${name} 1 F1` })}\n`)

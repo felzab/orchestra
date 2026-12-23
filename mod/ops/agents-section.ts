@@ -50,7 +50,7 @@ async function describeAgents(
   const successors = new Map(
     orders.items.flatMap(({ name, succeeds }) => (succeeds === null ? [] : [[succeeds, name]])),
   )
-  const named = modelOf(layers, false).effort
+  const named = modelOf(layers).effort
   const isStopped = (findOpenSession(work)?.stoppedAt ?? null) !== null
   const running: string[] = []
   const ended: string[] = []

@@ -7,8 +7,7 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `faultReports`, `reviewFixRounds` and `fixFindings`: they are kept and shown. The
-others act.
+Nothing acts yet on `faultReports` and `reviewFixRounds`: they are kept and shown. The others act.
 
 ## The settings
 
@@ -32,8 +31,6 @@ others act.
 | --- | --- | --- | --- | --- |
 | `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. The others name the level | `auto`, `quick`, `normal`, `thorough` | `auto` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
-| `fixFindings` | What a session does with what its reviews find. `in-session`: it fixes it in the same session and asks you first only where the fix is too large or a feature of its own. `ask`: it fixes what is important and asks you about the rest. `important-only`: it fixes what is important and leaves the rest on the list | `in-session`, `ask`, `important-only` | `in-session` | `person` |
-| `strongestModelFor` | Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part | `nothing`, `plans-and-designs`, `plans-designs-and-riskiest-review` | `nothing` | `person` |
 | `agentModel` | The model orchestra's agents run on, at high effort. Choose another than `opus` where your account may not use it. Which release `opus` means in the whole of Claude Code is set by the variable `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus`, `sonnet`, `haiku`, `fable` | `opus` | `person` |
 | `searchTimeLimitSeconds` | The time limit of a shell command that only searches files and names no limit of its own | a whole number from 10 to 600 | `120` | `person` |
 

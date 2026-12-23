@@ -12,7 +12,7 @@ import type { FaultPlace } from './core/fault.ts'
 import { holdPrompt } from './events/away.ts'
 import { answerCheck } from './events/check.ts'
 import { answerCommand, isAnswered, operationTyped } from './events/command.ts'
-import { answerAgentCall, answerSpawn, noteStep, onDefinition } from './events/dispatch.ts'
+import { answerAgentCall, answerSpawn, noteStep } from './events/dispatch.ts'
 import { answerFileCall } from './events/edits.ts'
 import { answerReport } from './events/end.ts'
 import { isolatePastFault } from './events/isolate-fault.ts'
@@ -237,8 +237,7 @@ export const register: Register = (on) => {
     const type = (e as { readonly subagent_type?: unknown }).subagent_type
     const stopped = await refusalWhileStopped($, type, next, stopTexts.unheldDispatch)
     if (stopped !== null) return { deny: stopped }
-    // An agent of orchestra's then runs on the model and effort its definition names, whatever the call held.
-    return next(onDefinition(e))
+    return next(e)
   })
 
   on('agent.spawn', async ($, e, next) =>

@@ -30,9 +30,13 @@ export const dispatchRefusals = {
     `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the Agent call that brief gave, as it stands.`,
   started: (name: string): string =>
     `The agent "${name}" has started already: send it more work with SendMessage, or call brief with after="${name}" for a successor that takes its work up.`,
-  /** `value` as JSON, in quotes where it is a text. */
-  strongest: (value: string, job: string): string =>
-    `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: call brief again without "strongest", and make the Agent call it gives as it stands.`,
+  /** For the modes `auto` and `plan`: each field that differs, with the value `brief` gives, `undefined` for none. */
+  changed: (name: string, fields: readonly (readonly [field: string, value: unknown])[]): string => {
+    const right = fields.map(([field, value]) =>
+      value === undefined ? `no "${field}"` : `"${field}" as ${JSON.stringify(value)}`,
+    )
+    return `In this permission mode the call goes on just as it is made, so it has to be the one brief gives for "${name}" now: make it again with ${right.join(' and ')}.`
+  },
 }
 
 /** What a hold waits for: the person, the week, or, for any other trigger, a landing. */
