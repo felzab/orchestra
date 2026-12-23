@@ -53,6 +53,7 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
 
   await setOffered($, true)
   const name = e.command.slice('orchestra:'.length)
+  if (name === 'start') await $.state.set({ plugin: 'orchestra', key: 'startOrigin' }, e.origin.kind)
   if ((name === 'start' || name === 'setup') && (await countsAsTyped($, e.origin.kind, name))) {
     await noteStart($, name)
   }

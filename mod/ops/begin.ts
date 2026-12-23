@@ -1,6 +1,6 @@
 // Finds what waits in the folder and goes on with it. Nothing read before the folder was taken is used after it.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
+import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
 import type { Call, Gathered, JsonObject, Operation, Outcome, Unreadable } from '../core/types.ts'
@@ -96,8 +96,8 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   if (shut !== undefined) return endUnreadable(shut)
 
   const standing = await look($, call)
-  // The folder that was taken uses the typed start up, so a later call of the same conversation says nothing of it.
-  const isUntyped = call.caller === 'coordinator' && !call.isTyped && standing.kind === 'stranger'
+  const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
+  const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
   const found: Findings = { ...both, ended, isUntyped }
 
   /** The answer where no work is gone on with. */

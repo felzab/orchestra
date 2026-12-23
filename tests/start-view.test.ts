@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { PlannedItem, PlannedSession, Session, Work } from '../mod/core/records.ts'
 import { composeView, type ViewPart } from '../mod/core/start-view.ts'
 import type { JsonObject } from '../mod/core/types.ts'
+import { answerCommand } from '../mod/events/command.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
@@ -264,17 +265,29 @@ test('begin names accept-edits mode in default mode, and in no other', async () 
   }
 })
 
-test('begin says that nobody can answer where a script typed the start, and not in a conversation that holds the work', async () => {
+test('begin says that nobody can answer where a script typed the start, and never to a person who is there', async () => {
   const files = { [`${shop}/work.json`]: recordOf({ sessions: [session({ ...inOther, end: at })] }) }
   const mine = { ...files, [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }) }
-  const cases: [string, Readonly<Record<string, string>>, JsonObject, boolean, boolean][] = [
-    ['by a script', files, {}, false, true],
-    ['by a script, with a request', files, { new: true }, false, true],
-    ['by the person', files, {}, true, false],
-    ['once more, after the folder was taken', mine, {}, false, false],
+  type Kind = 'composer' | 'sdk'
+  const cases: [string, Readonly<Record<string, string>>, JsonObject, readonly [string, Kind][], boolean][] = [
+    ['by a script', files, {}, [['start', 'sdk']], true],
+    ['by a script, with a request', files, { new: true }, [['start', 'sdk']], true],
+    ['by a script, in a conversation that holds the work', mine, {}, [['start', 'sdk']], true],
+    ['by the person', files, {}, [['start', 'composer']], false],
+    ['by the person, after a script', files, {}, [['start', 'sdk'], ['start', 'composer']], false],
+    ['by nobody, as where the person wrote after a page of another name', files, {}, [['setup', 'composer']], false],
+    ['by nobody, after a page a script typed', files, {}, [['setup', 'sdk']], false],
   ]
-  for (const [name, given, input, isTyped, isSaid] of cases) {
-    const { text } = await begin(engineOf(given), input, isTyped)
-    expect([name, text.includes(startViewTexts.nobodyThere)]).toEqual([name, isSaid])
+  for (const [name, given, input, pages, isSaid] of cases) {
+    const folder = engineOf(given)
+    for (const [page, kind] of pages) {
+      const presentation = { isFullscreen: false, columns: 80 }
+      await answerCommand(folder.$, { command: `orchestra:${page}`, args: '', origin: { kind }, presentation }, run)
+    }
+    // The first call takes the folder where a work goes on, which uses a typed start up.
+    for (const time of ['first', 'once more']) {
+      const { text } = await begin(folder, input, false)
+      expect([name, time, text.includes(startViewTexts.nobodyThere)]).toEqual([name, time, isSaid])
+    }
   }
 })
