@@ -229,7 +229,22 @@ test('the last line names a newer release once on this computer, and else says t
 test('a conversation shows one whole report, also of two faults at once, and a later one shows what was held back', async () => {
   const desk = sit()
   const errors = ['one:1', 'two:2', 'three:3'].map((frame) => () => thrownIn([frame]))
-  await Promise.all(errors.slice(0, 2).map((error) => meet(desk, error)))
+  // Both read that no report was shown before either can write that it shows one.
+  let asked = 0
+  let release = (): void => undefined
+  const haveBothAsked = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const get = async (ref: { readonly key: string }): Promise<unknown> => {
+    const answer = await desk.$.state.get(ref as never)
+    if (ref.key !== 'reportShown') return answer
+    asked += 1
+    if (asked === 2) release()
+    await haveBothAsked
+    return answer
+  }
+  const slow = { ...desk, $: { ...desk.$, state: { ...desk.$.state, get } } as unknown as EngineInterface }
+  await Promise.all(errors.slice(0, 2).map((error) => meet(slow, error)))
   for (const error of errors) await meet(desk, error)
   const isLink = (line: string): boolean => line.startsWith('https://')
   const sentences = (lines: readonly string[]) => lines.filter((line) => line.includes('type /orchestra:issue (fault '))
