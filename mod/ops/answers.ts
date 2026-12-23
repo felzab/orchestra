@@ -92,11 +92,13 @@ async function record($: EngineInterface, scope: Scope, block: Block): Promise<T
   }
   const numberOf = ({ add, by }: Decided): number | null =>
     add === null ? by : (recorded.numbers[added.indexOf(add)] ?? null)
-  const lines = decided.map(({ item, said, note }) =>
-    answersTexts.item(item.number, item.question, said, note, masked.has(item.number)),
-  )
+  const lines = decided.map((one) => {
+    const { number, question } = one.item
+    return answersTexts.item({ number, question, ruling: numberOf(one) }, one.said, one.note, masked.has(number))
+  })
   const told = [
     lines.join('\n'),
+    decided.some((one) => numberOf(one) !== null) ? answersTexts.reach : null,
     masked.size > 0 ? secretStrings.notKept : null,
     fault ?? recorded.fault,
   ]

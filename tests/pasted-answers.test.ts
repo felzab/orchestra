@@ -109,7 +109,8 @@ test("the person's block is recorded however it comes, and one text without Clau
   expect(first.stored).toHaveLength(18)
   expect(first.stored[4]).toMatchObject({ item: 5, answer: wording, marked: true })
   expect(first.text).toStartWith(`${answersTexts.opening('k3f2', 2)}\n\n1. `)
-  expect(first.text).toEndWith(`\n${answersTexts.item(18, 'Question 18?', answersTexts.answered('fits', false), null, false)}\n\n${answersTexts.ending}`)
+  const last = answersTexts.item({ number: 18, question: 'Question 18?', ruling: 18 }, answersTexts.answered('fits', false), null, false)
+  expect(first.text).toEndWith(`\n${last}\n\n${answersTexts.reach}\n\n${answersTexts.ending}`)
 
   const quick = 'and please be quick'
   const turnId = '00000000-0000-4000-8000-000000000045'

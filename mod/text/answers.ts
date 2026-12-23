@@ -15,8 +15,14 @@ export const answersTexts = {
   noBlock: '"block" holds no answers from a page: their first line reads "orchestra answers <page> round <round>"',
 
   // One line for each item, in the page's order. `said` is one of the clauses below.
-  item: (number: number, question: string, said: string, note: string | null, isMasked: boolean): string =>
-    `${String(number)}. ${quoted(question)}: ${said}.` +
+  // The ruling's number stands before the clause: behind one that ends with an earlier answer it would seem to be of that.
+  item: (
+    { number, question, ruling }: { readonly number: number; readonly question: string; readonly ruling: number | null },
+    said: string,
+    note: string | null,
+    isMasked: boolean,
+  ): string =>
+    `${String(number)}. ${quoted(question)}${ruling === null ? '' : ` (ruling ${String(ruling)})`}: ${said}.` +
     sentence(note === null ? '' : `Note: ${quoted(note)}.`) +
     sentence(isMasked ? 'Part of this looked like a secret and was not kept.' : ''),
   answered: (answer: string, isMarked: boolean): string => `${quoted(answer)}, ${isMarked ? 'marked' : 'as recommended'}`,
@@ -32,6 +38,10 @@ export const answersTexts = {
   /** Behind a new answer that takes the place of an earlier one. */
   builtAfter: (later: number): string =>
     `; round ${String(later)} was built after that page, so look whether something there rests on the earlier answer`,
+
+  /** Behind the items, where one has a ruling. */
+  reach:
+    "Each holds for its question alone. Where one holds for longer, call rule with its ruling's number and the reach.",
 
   // Why nothing was recorded
   noPage: (page: string): string =>

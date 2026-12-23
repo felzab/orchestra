@@ -73,16 +73,18 @@ const linesOf = (text: string): readonly string[] => text.split('\n').filter((li
 
 const brief = ({ item, answer, marked, note, replaces }: Ruling) => [item, answer, marked, note, replaces]
 
-test('a page of 18 items with two marks gives 18 rulings and a line for each in its order', async () => {
+test('a page of 18 items with two marks gives 18 rulings and a line for each in its order, with its ruling', async () => {
   const kinds = Array.from({ length: 18 }, (_, index) => (index % 2 === 0 ? choose : approve))
   const desk = deskOf([asks(...kinds)])
+  // So that no ruling has the number of its item.
+  await desk.call('rule', { words: 'Make it calm.', reach: 'work' })
   const wording = 'Grüße, “quoted” & <plain>'
   const { text, exitCode } = await desk.send(1, '1 B', '2 as recommended', '3 as recommended', `4 text: ${wording}`, '5 to 18 as recommended')
   expect(exitCode).toBe(0)
-  const { at: when, ...first } = desk.stored()[0] ?? { at: '' }
+  const { at: when, ...first } = desk.stored()[1] ?? { at: '' }
   expect(when).not.toBe('')
   expect(first).toEqual({
-    number: 1,
+    number: 2,
     session: 'shop-1',
     question: 'Question 1?',
     options: ['Round', 'Square'],
@@ -100,15 +102,17 @@ test('a page of 18 items with two marks gives 18 rulings and a line for each in 
     marked: true,
   })
   const answers = kinds.map((_, index) => ({ 0: 'Square', 3: wording })[index] ?? (index % 2 === 0 ? 'Round' : 'fits'))
-  expect(desk.stored().map(brief)).toEqual(
+  expect(desk.stored().slice(1).map(brief)).toEqual(
     answers.map((answer, index) => [index + 1, answer, index === 0 || index === 3, null, null]),
   )
   expect(linesOf(text)).toEqual(
     answers.map((answer, index) => {
       const said = answersTexts.answered(answer, index === 0 || index === 3)
-      return answersTexts.item(index + 1, `Question ${String(index + 1)}?`, said, null, false)
+      const item = { number: index + 1, question: `Question ${String(index + 1)}?`, ruling: index + 2 }
+      return answersTexts.item(item, said, null, false)
     }),
   )
+  expect(text).toEndWith(`\n\n${answersTexts.reach}`)
   expect(desk.states()).toEqual(['answered'])
 })
 
@@ -155,7 +159,9 @@ test('a block with one line that does not fit is refused whole, and each such li
   expect(desk.stored().map(brief)).toEqual([[1, 'Square', true, null, null]])
   expect((await desk.open()).map((one) => one.text)).toEqual(['Question 2?', 'Question 3?', 'Question 4?'])
   expect(linesOf(text).slice(1)).toEqual(
-    [2, 3, 4].map((number) => answersTexts.item(number, `Question ${String(number)}?`, answersTexts.missing, null, false)),
+    [2, 3, 4].map((number) =>
+      answersTexts.item({ number, question: `Question ${String(number)}?`, ruling: null }, answersTexts.missing, null, false),
+    ),
   )
 })
 
@@ -233,7 +239,10 @@ test('an answered question is closed by its ruling, and one with a note alone st
   for (const count of [2, 2]) {
     const { text, exitCode } = await desk.send(1, ...lines)
     expect([exitCode, desk.stored().length]).toEqual([0, count])
-    expect(linesOf(text)[2]).toBe(answersTexts.item(3, 'Question 3?', answersTexts.open, 'does this\nadd work?', false))
+    // Behind the number of each item stands that of its ruling, also where the block comes again.
+    expect(text).toContain('1. "Question 1?" (ruling 1): "Square", marked.\n2. "Question 2?" (ruling 2): ')
+    const third = { number: 3, question: 'Question 3?', ruling: null }
+    expect(linesOf(text)[2]).toBe(answersTexts.item(third, answersTexts.open, 'does this\nadd work?', false))
     expect(await desk.open()).toMatchObject([
       { id: 'L-3', text: 'L-3?', options: ['Round', 'Square'], recommended: 'Round', note: 'does this\nadd work?' },
       { id: 'L-4', text: 'Question 4?', note: 'why?' },
