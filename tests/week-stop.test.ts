@@ -642,10 +642,10 @@ test('the handback says how much of the week is used where a next session is pla
   const isUsed = "of this week's Claude allowance is used, and your stop is 95 %."
   const unless = 'unless you say "run to the limit" there.'
   const cases = [
-    [96, next, `96 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents wait until then, ${unless}`],
-    [95, next, `95 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents wait until then, ${unless}`],
+    [96, next, `96 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents cannot start before then, ${unless}`],
+    [95, next, `95 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents cannot start before then, ${unless}`],
     // At the limit itself no word lets them start.
-    [100, next, `100 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents wait until then.`],
+    [100, next, `100 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents cannot start before then.`],
     [94, next, null],
     ['none', next, null],
     [96, null, null],
