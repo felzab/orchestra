@@ -212,7 +212,7 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
     added.push(id)
     return id
   }
-  const changed: { id: string; field: string }[] = []
+  const changed: string[] = []
   for (const [index, one] of given.entries()) {
     const place = `requirements[${String(index)}]`
     const nameOf = (part: string): string => `"${place}.${part}"`
@@ -223,20 +223,14 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
     }
     draft.faults.push(...unknownIn([id], nameOf('id'), standing), ...unknownIn(needs, nameOf('needs'), standing))
     draft.requirements = draft.requirements.map((each) => (each.id === id ? { ...each, needs } : each))
-    changed.push({ id, field: nameOf('needs') })
-  }
-  // Behind all of them, since a later entry may open the circle that an earlier one closes.
-  const needs = new Map(draft.requirements.map((each) => [each.id, each.needs ?? []]))
-  for (const { id, field } of changed) {
-    const circle = findCircle(needs, id)
-    if (circle !== null) draft.faults.push(planTexts.circle(field, circle))
+    changed.push(id)
   }
   const lineIds = facts.lines.map((line) =>
     take(line, planTexts.line(line.number), (part) => planTexts.inLine(part, line.number)),
   )
   if (added.length > 0) draft.said.push(planTexts.requirementsAdded(added))
   if (matched.length > 0) draft.said.push(planTexts.matched(matched))
-  if (changed.length > 0) draft.said.push(planTexts.needsSet(changed.map(({ id }) => id)))
+  if (changed.length > 0) draft.said.push(planTexts.needsSet(changed))
   return lineIds
 }
 
