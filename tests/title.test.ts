@@ -137,6 +137,14 @@ test('a title is set only once it is recorded, and a later prompt writes nothing
   expect(steps).toEqual([])
 })
 
+test('that prompts reach this event is noted for `away`, in a chat without a work too', async () => {
+  const { $, state } = openWindow()
+  await titleOf($, { agent_id: 'a1' }, run)
+  expect(state.get('hearsClassic')).toBeUndefined()
+  await titleOf($, {}, run)
+  expect(state.get('hearsClassic')).toBe(true)
+})
+
 test("the folder's file bears the title in force without its secrets, and another conversation is told it", async () => {
   const window = openWindow()
   const { $, files } = window

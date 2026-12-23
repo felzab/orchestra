@@ -1,0 +1,25 @@
+{
+  "event": "classic.PermissionRequest",
+  "system": "windows",
+  "claudeCode": "2.1.354",
+  "e": {
+    "session_id": "00000000-0000-4000-8000-000000000032",
+    "transcript_path": "C:\\example\\.claude\\projects\\C--example-work\\00000000-0000-4000-8000-000000000032.jsonl",
+    "cwd": "C:\\example\\work",
+    "prompt_id": "00000000-0000-4000-8000-000000000033",
+    "permission_mode": "auto",
+    "effort": {
+      "level": "medium"
+    },
+    "model": "claude-haiku-5-5",
+    "context_window": {
+      "context_window_size": 1000000
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "python -c \"open('ruled.txt','w').close()\"",
+      "description": "Runs"
+    }
+  }
+}

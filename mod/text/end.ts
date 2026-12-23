@@ -3,11 +3,8 @@
 const unchanged = 'Nothing was changed.'
 
 export const endTexts = {
-  // Why the session goes on
+  // Why nothing ends
   noSession: `No session of a work is open in this conversation, so there is none to end. ${unchanged}`,
-  /** Behind it stands what became of the plan. */
-  endedAlready: (session: string): string => `The session ${session} has ended already.`,
-  plan: (isChanged: boolean): string => (isChanged ? 'The plan did not say so yet, and now does.' : unchanged),
   running: (session: string, agents: readonly string[]): string =>
     `The session ${session} goes on, since these agents still run: ${agents.join(', ')}. ${unchanged} End the session again once each of them is done.`,
   /** `told` is the sentence on a file that says whether an agent runs. */
@@ -15,23 +12,50 @@ export const endTexts = {
     `${told} So its agent counts as running, and the session ${session} goes on. ${unchanged}`,
   /** `told` is the sentence on why `work.json` was not written. */
   notEnded: (session: string, told: string): string =>
-    `${told} So the session ${session} has not ended. What was already removed stays removed.`,
+    `${told} So the session ${session} has not ended. What was already removed stays removed. End the session again: it goes on from there.`,
 
   // What became of it
   ended: (session: string): string => `The session ${session} has ended.`,
-  /** `why` says what stays, a tree or a part of it, and why. */
-  stays: (agent: string, why: string): string => `Something of ${agent} stays on this computer. ${why}`,
+  workEnded: (work: string): string => `The work ${work} has ended.`,
+  /** Behind one of the two, for a person who is away. */
+  readReply: "Claude's last message says what came of it and what is yours to do.",
+  /**
+   * `why` says what stays, a tree or a part of it, and why. It may end with Git's own words, so the way on stands before
+   * it. `agent` is `null` where only the log knows of the tree.
+   */
+  stays: (agent: string | null, why: string): string =>
+    `A copy of the project that ${agent === null ? 'an agent' : `the agent ${agent}`} worked in is still on this computer, ` +
+    `whole or in part. If you need nothing from it, tell Claude to remove it. ${why}`,
+  /** Of an agent that was stopped for this end. `tree` is the path of its copy of the project. */
+  stopped: (agent: string, tree: string): string =>
+    `${agent} was stopped before it was done. Its copy of the project stays at ${tree}. If you do not need it, ` +
+    'tell Claude to remove it.',
   /** In front of what became of the files of a runner whose order names no path. */
   changedNothing: (agent: string): string =>
     `${agent} was to change nothing in the project, so the files it left are no part of the work.`,
   /** `told` is the sentence on why `plan.json` was not written. */
-  notInPlan: (told: string): string => `${told} So the plan does not say yet that the session has ended.`,
+  notInPlan: (told: string): string =>
+    `${told} The session has ended all the same; only the plan does not say so yet. To put that right, type ` +
+    '`/orchestra:do end`.',
+  /** Behind the sentences on what did not reach the project's list. */
+  listNotWhole: (session: string): string =>
+    `So the session ${session} has not ended yet, since no later start would show what is missing in the list. End the ` +
+    'session again: it goes on from there.',
+  /** The same where the work had ended before. */
+  listStillNotWhole: 'Type `/orchestra:do end` once more: it adds what is missing in the list.',
 }
 
-/** The names of the steps, as the stored report of a fault gives them. */
+/** The names of the steps, as the log and the stored report of a fault give them. */
 export const endSteps = {
+  maskWords: "take secrets out of the person's words",
+  note: "write a step of the end into the work's log",
+  endsWork: "end the work on the person's word",
+  clear: "remove the agents' trees that hold nothing",
   giveUp: "keep what an agent left and remove the agent's tree",
+  record: 'record the end',
   sweep: "delete the old working files and the session's merged Git branch",
+  tell: 'tell the person who is away',
+  handback: 'put the handback together',
 }
 
 /** Why a runner's work is given up, as the log then holds it. */

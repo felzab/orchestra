@@ -290,7 +290,7 @@ test('a planned session does not begin in the conversation that holds a whole on
   }
 })
 
-test('begin names accept-edits mode in default mode, and in no other', async () => {
+test('begin names accept-edits and auto mode in default mode, and in no other', async () => {
   for (const mode of ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'auto', 'plan', undefined]) {
     const folder = engineOf({})
     folder.state.set('mode', mode)
