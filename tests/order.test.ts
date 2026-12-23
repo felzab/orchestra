@@ -129,6 +129,10 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   const [first = requirement(100)] = ownLines
   const driven = await render('build', { requirements: [{ ...first, kind: 'driven' }] })
   expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
+  // One that was left out or is not built stays on its item, and nobody is sent out for it.
+  const [, second = first, third = first] = ownLines
+  const requirements = [{ ...first, dropped: { ruling: 1 } }, { ...second, notBuilt: 'AM-1' }, third]
+  expect(readFacts(await render('build', { requirements }), 'S1-BUILD')?.requirements).toEqual([third.id])
 })
 
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {
