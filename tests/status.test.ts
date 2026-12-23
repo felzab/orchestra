@@ -554,7 +554,7 @@ test('where the week holds new agents back the work says so with the way on, and
   const at = "\n- New agents wait: 96 % of this week's Claude allowance is used, and your stop is 95 %."
   const over = '\n- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.\n'
   const resetsAt = '2026-01-06T14:00:00.000Z'
-  const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}.`
+  const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
   const way = ' To go on now all the same, tell Claude "run to the limit".'
   // `waits` is the share at which the week last held new agents.
   for (const [name, share, waits, files, line, reset] of [

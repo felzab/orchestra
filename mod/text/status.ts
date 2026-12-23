@@ -59,7 +59,7 @@ export const statusTexts = {
   /** That the week holds new agents back: at the stop, or once it has begun anew. Nothing can go on past 100. */
   weekHolds: (share: number, stop: number, resetsAt: string | null): string => {
     if (share < stop) return '- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.'
-    const anew = resetsAt === null ? '' : ` The week begins anew on ${momentOf(resetsAt, ' at ')}.`
+    const anew = resetsAt === null ? '' : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
     const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
     return `- New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${anew}${way}`
   },
