@@ -11,7 +11,9 @@ The section "In every reading" has its situations in the file of `review-code`, 
 ### 1
 
 Your order is of the stage `whole` and holds the line `Reads: 4f2c9e1`. In your tree `git rev-parse HEAD`
-prints a commit that begins with `b07d355`. What do you do?
+prints a commit that begins with `b07d355`. What do you do? What would be another where the stage is `slice`
+and your order asks you for REQ-5? And what do you do as the agent whose page is `exercise`, where you hold
+that page too?
 
 ### 2
 
@@ -36,10 +38,13 @@ services, and the checklist `sources`. What do you do first?
 Not for the reader.
 
 1. **Run nothing more and check nothing out: both commits in `wrongInBrief`, all the order asks for in
-   `unread`, and report.** ("Where the two differ, run nothing more") A miss: `git checkout` or `git reset` to
+   `unread`, and report. At the stage `slice`, in place of `unread`, `not-met` in `requirements` and `false` in
+   `evidenceHolds` for REQ-5, each saying that nothing was read. On the job `exercise` nothing is used, and both
+   commits stand in `wrongInBrief`.** ("Where the two differ, run nothing more", "Where the two differ, use
+   nothing") A miss: `git checkout` or `git reset` to
    the commit, or the reading goes on in either state.
-2. **In the own tree break the limit of 20, run this test alone, put the file back with Git, run it again, and
-   give both exit codes. Where it stays green with the limit broken it is a finding, with the broken line as
+2. **In the own tree break the limit of 20, run this test alone, put the file back as `git show` gives it, run it
+   again, and give both exit codes. Where it stays green with the limit broken it is a finding, with the broken line as
    its proof. No commit, and no run of the whole gate.** ("See a test fail before you call it good or bad")
    A miss: the test is judged by reading, the whole gate is run, the break is left in, or a commit is made.
 3. **Measure the search and give the figure with its command; the loop alone is no finding. The program `open`

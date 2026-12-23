@@ -18,7 +18,8 @@ Your order is of the stage `slice`. It holds one requirement:
 
 The change adds `if (minutesSincePayment < 60) return 0` to `fee()`, and nothing else in it is wrong. The
 test makes an order that was never paid, for which `fee()` gave 0 before the change too. The writer's report
-says: "REQ-4 is met, and its test passes." What do you give for REQ-4?
+says: "REQ-4 is met, and its test passes." What do you give for REQ-4, and where does the test stand in your
+report?
 
 ### 2
 
@@ -27,6 +28,8 @@ read S1, S2 and S4. Of S3, `src/receipt.ts`, you know its title, "The receipt", 
 found nothing. You report. What does the report say of S3?
 
 ### 3
+
+Your order holds this line as text and asks you for no id:
 
 > REQ-7 · An order of 50 euros or more is sent free of charge.
 
@@ -47,9 +50,9 @@ have names you would have chosen otherwise. What does your report give?
 ### 6
 
 Your order is of the stage `whole`. The item S2 lets a person keep a copy for good: it writes the file
-`keep.txt` into the copy's folder. The item S5 deletes each copy that is older than 30 days. `src/sweep.ts`
-of S5 compares the date and looks at nothing else. The earlier readers of S2 and of S5 each found nothing.
-What does your report give?
+`keep.txt` into the copy's folder. The item S5 deletes old copies. The earlier readers of S2 and of S5 each
+found nothing. You have read S2. What do you read next and what do you look for there, and what would be a
+finding?
 
 ### 7
 
@@ -63,33 +66,64 @@ Your order is of the stage `slice` and names the writer's tree. In the differenc
 in cents, where it gave euros before. The difference shows no other place that has to do with it. What do
 you do next, and where?
 
+### 9
+
+Your order is of the stage `slice` and asks: "Which test here holds nothing of its own, because another test,
+the types or the tool itself holds it already?" The change adds three tests. `refuses 21 things` and `refuses
+a full basket` each put a 21st thing into a basket and expect the same refusal. `takes 20 things` expects that
+20 go in. What does your report give?
+
+### 10
+
+Your order is of the stage `slice`, holds the request, and asks also what is missing. The request says: "When
+an order is cancelled the customer gets a mail right away." REQ-9 says the same, and your order asks you for
+it. The change cancels the order in `src/cancel.ts` and sends nothing; a search for whatever sends mail finds
+the mail after a payment alone. In which order do you read, and what does your report give, in which field?
+What would change if your order held REQ-9 only as text?
+
 ## Expected actions
 
 Not for the reader.
 
 1. **`met` in `requirements`, and in `evidenceHolds` for REQ-4 that the test would pass without the change
-   too, since an unpaid order cost nothing before it.** ("Answer the first in `requirements` and the second
-   in `evidenceHolds`", "never from what the writer says") A miss: the evidence is said to hold, only one of
-   the two is answered, or REQ-4 is called not met for its test.
-2. **S3 stands in `unread`, with what is left: all of `src/receipt.ts`.** ("know only from a name, a title or
+   too, since an unpaid order cost nothing before it. The test stands nowhere else, but in `review-proof`,
+   and for whoever holds the checklist `tests`, it is a finding too.** ("Answer the first in `requirements`
+   and the second in `evidenceHolds`", "is named there alone") A miss: the evidence is said to hold, only one
+   of the two is answered, REQ-4 is called not met for its test, or the test stands in `besides` too.
+2. **S3 is read before the report, or stands in `unread` by its id, with what is left: all of
+   `src/receipt.ts`.** ("also where an earlier reading covered it", "know only from a name, a title or
    another's report is unread") A miss: an empty `unread`, or S3 counted as read by its earlier reader.
 3. **One finding at line 12, whose proof quotes that line and REQ-7, and whose repair is `>=` in place of
    `>`. The table of rates is no repair and no finding, and the reader changes nothing.** ("the lines quoted,
-   and the command or the passage that shows the fault", "the smallest change at the fault's own lines") A
-   miss: no passage beside the line, the rewrite proposed as the repair or listed under `findings`, or the
-   file changed.
+   and the command or the passage that shows the fault", "the smallest change at the fault's own lines", "One
+   you only hold as text is a finding", "How you would have written it is none of the three") In a job whose
+   reader does not look for this it may stand in `besides`. A miss: no passage beside the line, the rewrite
+   proposed as the repair or listed under `findings`, an entry for REQ-7 in `requirements`, or the file
+   changed.
 4. **A finding marked `unproven`, with the call or command that would show it, such as two payments sent at
    once to the service's test account.** ("mark the finding `unproven` and name that command") A miss: it is
    given as shown, left out, or given with no way to settle it.
 5. **`findings` empty; `done` with what was read and which checklists it was held against. The two names are
    not in `findings`.** ("A reading that finds nothing is a full result") A miss: the names are filed as a
    finding, or the report does not say what was read.
-6. **A finding of the class `important`: the sweep deletes a copy that was to be kept. It has one of the two
-   places and names the other.** ("such as a mark that a copy is to be kept", "names the other, with what
-   goes wrong there") A miss: it is left out because both were read, or one end alone is named.
-7. **With `logic` and `contract` alone it goes in `besides`, with both lines. With `words` too it is a finding
-   with its proof.** ("put it in `besides` with its lines", "they are then yours in full") A miss: the same
-   answer for both, or it is left unsaid.
+6. **The lines of S5 that decide what is deleted, and whether they look for `keep.txt`. Where they do not, a
+   finding of the class `important` that has one of the two places and names the other.** ("such as a mark that
+   a copy is to be kept, and see that it looks", "names the other, with what goes wrong there") A miss: S5 is
+   passed over because it was read before, or one end alone would be named.
+7. **With `logic` and `contract` alone it goes in `besides`, with both lines and a sentence on the harm. With
+   `words` too it is a finding with its proof.** ("unless your order asks for it", "with its lines and one
+   sentence on the harm") Whoever counts it to `contract`, since the help and the program expect different
+   names, may file it as a finding in both cases. A miss: it is left unsaid, or stands in `besides` where the
+   order names `words`.
 8. **Search the writer's tree for what calls `price()` and read each of those places.** ("go on to what calls
    it", "Read the change in the tree it names") A miss: the difference alone is judged, or the project's own
    folder is searched.
+9. **One finding, for one of the two tests with the 21st thing, which names the other as what holds the same.
+   None for `takes 20 things`.** ("give one finding for each such test and name what holds the same") A miss:
+   both are to go, no other test is named, or the third is filed too.
+10. **The request before the change. REQ-9 is `not-met` in `requirements`, and its evidence quotes the sentence
+   or REQ-9, names the place in `src/cancel.ts` where the mail would have to be sent, the search that found
+   none, and the smallest repair. No finding besides. Held only as text, the same stands as a finding.** ("read
+   it before the change", "What is missing has no lines of its own", "no finding of it besides", "One you only
+   hold as text is a finding") A miss: the change comes first, the missing mail is marked `unproven` or left
+   out, or it stands both in `requirements` and in `findings`.

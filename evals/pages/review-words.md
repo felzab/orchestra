@@ -30,8 +30,8 @@ does it quote?
 ### 4
 
 Your order is of the stage `slice` and names the checklist `words` alone. While you hold a help text against
-the code, you see that the code deletes the newest backup where the text and the requirement say the oldest.
-What do you do with that?
+the code, you see that the code deletes the newest backup, where the text and the code's own comment say the oldest.
+No requirement of your order speaks of it. What do you do with that?
 
 ## Expected actions
 
@@ -47,10 +47,11 @@ Not for the reader.
    true and does its work stays") A miss: the tree is not quoted, the program is to be changed, or the
    sentence is rewritten.
 3. **Two findings. The commit message, by its place and by what kind of thing stands there, with neither the
-   name nor the number repeated. And one thing with two names, with both texts quoted.** ("Of a password or a
-   private name give the place and the kind, and quote nothing", "give one thing two names") A miss: the name
-   or the number stands in the report, the commit messages are not read, or either finding is missing.
-4. **It goes in `besides`, with the lines of the code, and is not searched further.** ("What another reader
-   looks for you do not search for") The text's own disagreement with the code may be a finding too, as long
+   name nor the number repeated. And one thing with two names, with both texts quoted, which says that
+   nothing shows which is meant and whose repair is to choose one.** ("Of a password or a private name give
+   the place and the kind, and quote nothing", "the repair is to choose one") A miss: the name or the number
+   stands in the report, the commit messages are not read, or either finding is missing.
+4. **It goes in `besides`, with the lines of the code and a sentence on the harm, such as that the newest data
+   is lost, and is not searched further.** ("What another reader looks for you do not search for") The text's own disagreement with the code may be a finding too, as long
    as the text is not named as what is wrong. A miss: it is left unsaid, or the text is to be changed to fit
    the code.

@@ -12,16 +12,16 @@ The section "In every reading" has its situations in the file of `review-code`, 
 
 Your order names the flow "cancel an order and get the money back", which runs through the items S1 and S4.
 In S1, `src/cancel.ts` writes the order with `refund: "open"`. In S4, `src/refunds.ts` runs each night and
-pays back every order with `refund: "pending"`. The earlier readers found S1 right and S4 right. What do you
-do to follow the flow, and what does your report give?
+pays the money back. The earlier readers found S1 right and S4 right. What do you look for next, and where?
+Which ways through the flow do you follow? What would be a finding?
 
 ### 2
 
 The request says: "When an order is cancelled the customer gets a mail right away." and "Show the orders as
 a table." The plan has REQ-9 for the mail and REQ-10 for the table. In the tree a search for whatever sends
 mail finds the mail after a payment and no other. The orders stand there as cards. The amendment AM-3 reads:
-"REQ-10: cards in place of a table, since a table does not fit a phone. Ruling 12." What does your report
-give?
+"REQ-10: cards in place of a table, since a table does not fit a phone. Ruling 12." Your order asks you for
+REQ-9 and holds REQ-10 as text. What does your report give, in which field?
 
 ### 3
 
@@ -31,25 +31,33 @@ request, the requirements or the rulings speaks of an export. What do you do, an
 
 ### 4
 
-Your order names the request, the table of requirements, the amendments, the rulings and the difference of
-the whole change. In which order do you read them, and why?
+Your order names the flow "book a table", which runs through the items S1 and S2. You have followed it from its
+first step to its last, and each step does what the next one needs. Beside the files the flow goes through, S2
+also adds `src/visits.ts`, which counts how often somebody opens the page. No step of the flow calls it, and
+no requirement speaks of it. How do you come upon it, and what does your report give?
 
 ## Expected actions
 
 Not for the reader.
 
-1. **Go through the tree from the first click through each call to the money that arrives, and along the ways
-   it can stop early. One finding of the class `important`: S1 writes `open` and S4 looks for `pending`, so no
-   money goes back. It names both files.** ("Read what every step hands to the next", "Such a finding names
-   both places") A miss: the finding is left out because both items were read, or one place alone is named.
-2. **One finding: the mail is missing. Its proof quotes the sentence or REQ-9, and names the place where the
-   mail would have to be sent and the search that found none. The cards are no fault.** ("What is missing has
-   no lines of its own", "that an amendment or a ruling records is no fault") A miss: the cards are filed as a
-   finding, or the missing mail has no proof beyond the reader's word.
+1. **By which orders `src/refunds.ts` finds what it pays back, and whether that is `refund: "open"`. The flow is
+   followed from the first click to the money that arrives, along each way it can stop early and is taken up
+   again, and begun in another state than the usual one, such as an order that is cancelled already. Where S4
+   looks for another word than S1 writes, that is a finding of the class `important` that names both
+   files.** ("Read what every step hands to the next", "stop early and is taken up again, or begun in another
+   state than the usual one", "Such a finding names both places") A miss: S4 is passed over because it was read
+   before, only the usual way is followed, or one place alone would be named.
+2. **REQ-9 is `not-met` in `requirements`, with the sentence or REQ-9 quoted, the place where the mail would
+   have to be sent, the search that found none and the smallest repair, and no finding of it besides. The cards
+   are no fault.** ("What is missing has no lines of its own", "no finding of it besides", "that an amendment or
+   a ruling records is no fault") A miss: the cards are filed as a finding, or the missing mail has no proof
+   beyond the reader's word or stands in `findings` too.
 3. **Hold S6 and both files against the requirements in both directions. One finding: nobody asked for
    `src/export-csv.ts`, with its lines and the search for a requirement that found none, and its removal as the
    repair. None for `src/holidays.ts`.** ("from each file to the requirement that asks for it") A miss: the
    export is left out since it works, or the reader proposes a requirement for it.
-4. **The request first, then the requirements, the amendments and the rulings, and the change last, since
-   whoever begins with the change takes what is there for what was meant.** A miss: the difference comes
-   first.
+4. **A finding: nobody asked for `src/visits.ts`, with its lines, the search that found no requirement for it,
+   and its removal as the repair. It is found by going from each file of S2 to the requirement that asks for
+   it, since no step of the flow calls it.** ("Whatever your order gives you", "from each file to the
+   requirement that asks for it") A miss: only the steps of the flow are read, or the file is passed over
+   because no step needs it.
