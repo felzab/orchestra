@@ -67,13 +67,13 @@ function shop(files: Readonly<Record<string, string>> = {}) {
     [...engine.files]
       .filter(([path]) => path.startsWith(`${asked}/`) && !path.endsWith('/aaaa.json'))
       .map(([, text]) => JSON.parse(text) as AskedFile)
+  const readQuestions = async () => (await readForPerson($, await makeScope($, run))).items
+  const open = async () => (await readQuestions()).map(({ id }) => id)
   /** The open questions that count as put to the person. */
-  const put = async () => {
-    const { items } = await readForPerson($, await makeScope($, run))
-    return items.flatMap(({ id, askedAt }) => (askedAt === undefined ? [] : [id]))
-  }
+  const put = async () =>
+    (await readQuestions()).flatMap(({ id, askedAt }) => (askedAt === undefined ? [] : [id]))
   const built = () => [...engine.files.keys()].filter((path) => path.startsWith(`${pages}/`)).sort()
-  return { ...engine, $, ask, kept, put, built }
+  return { ...engine, $, ask, kept, open, put, built }
 }
 
 /** A page with an item for each of these entries. */
@@ -160,8 +160,6 @@ test('a session has one page, whose rounds follow each other under one link, and
   // A new process, as after a reload. L-3 was answered in the chat meanwhile.
   const second = shop(Object.fromEntries(first.files))
   await closeByRuling(second.$, await makeScope(second.$, run), [{ id: 'L-3', ruling: 1 }])
-  const linesOf = (id: string) => (second.files.get(ledger) ?? '').split('\n').filter((line) => line.includes(`"${id}"`))
-  const closed = linesOf('L-3')
   const { exitCode, text } = await second.ask(pageOf('L-4', 'L-1'))
   expect([exitCode, text.includes('https://claude.ai/two')]).toEqual([0, true])
   const [now] = second.kept()
@@ -170,7 +168,7 @@ test('a session has one page, whose rounds follow each other under one link, and
   expect(now?.rounds[1]?.items.map(({ number, entry }) => [number, entry])).toEqual([[1, 'L-4'], [2, 'L-1']])
   expect(second.built()).toEqual([`${pages}/${page}-1.html`, `${pages}/${page}-2.html`])
   expect(await second.put()).toEqual(['L-1', 'L-4'])
-  expect(linesOf('L-3')).toEqual(closed)
+  expect(await second.open()).toEqual(['L-1', 'L-2', 'L-4'])
 
   // A round that was answered stays so, and what it left open stays put.
   const path = `${asked}/${page}.json`
@@ -189,20 +187,20 @@ test('a session has one page, whose rounds follow each other under one link, and
   expect(second.files.get(`${asked}/aaaa.json`)).toBe(JSON.stringify(earlier))
 })
 
-test('a call cut off between its writes leaves no question that counts as put, and the same call again mends it', async () => {
+test('after a call that was cut off between its writes, the same call again puts right which questions were put', async () => {
   for (const [cut, after, rounds] of [
     ['page', [[1, 'waiting']], 2],
     ['asked', [[1, 'waiting']], 2],
     ['ledger', [[1, 'replaced'], [2, 'waiting']], 3],
   ] as const) {
     const folder = shop()
-    await folder.ask(pageOf('L-1'))
+    await folder.ask(pageOf('L-1', 'L-3'))
     const [{ page } = { page: '' }] = folder.kept()
     const path = { page: `${pages}/${page}-2.html`, asked: `${asked}/${page}.json`, ledger }[cut]
     folder.holdFile(path, 'EPERM', Infinity)
     const { exitCode, text } = await folder.ask(pageOf('L-1', 'L-2'))
     expect([cut, exitCode, text.includes(path)]).toEqual([cut, 1, true])
-    expect([cut, folder.kept().map(statesOf), await folder.put()]).toEqual([cut, [after], ['L-1']])
+    expect([cut, folder.kept().map(statesOf), await folder.put()]).toEqual([cut, [after], ['L-1', 'L-3']])
     expect([cut, folder.built().length]).toEqual([cut, cut === 'page' ? 1 : 2])
 
     folder.holdFile(path, 'EPERM', 0)

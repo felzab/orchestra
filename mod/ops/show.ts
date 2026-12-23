@@ -118,7 +118,7 @@ async function build(
 ): Promise<Outcome> {
   const found = await step(showSteps.readAsked, () => findPage($, live))
   if (found.kind === 'unreadable') return endUnreadable(found.file)
-  const { page, round, link, waiting } = found
+  const { page, round, link, unanswered } = found
   /** The items with their numbers, and the digest of each picture in this field of its exhibit. */
   const numbered = (field: 'file' | 'sha256'): readonly JsonObject[] => {
     const list = items.map((item, index) => ({ ...item, number: index + 1 }))
@@ -146,13 +146,13 @@ async function build(
   const unwritten = endUnwritten(await step(showSteps.write, () => writePage($, call, folder, name, text)))
   if (unwritten !== null) return unwritten
   // The record comes before the times: a kill between them has a question of this page named once too often, where the
-  // other order would have one count as put that no page asks.
+  // other order would have one count as put that no page asks. The next round takes the times off that were left.
   const unkept = endUnwritten(
     await step(showSteps.keepRound, () => addRound($, call, live, found, numbered('sha256'))),
   )
   if (unkept !== null) return unkept
   const named = items.flatMap(({ entry }) => (entry === undefined ? [] : [entry]))
-  const left = waiting.filter((entry) => !named.includes(entry))
+  const left = unanswered.filter((entry) => !named.includes(entry))
   const unmarked = endUnwritten(await step(showSteps.markAsked, () => markAsked($, call, named, left)))
   if (unmarked !== null) return unmarked
   const path = `${folder}/${name}`

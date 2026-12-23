@@ -14,8 +14,11 @@ interface NextRound {
   /** The number of the next round. */
   readonly round: number
   readonly link: string | null
-  /** The entries of the ledger that the round which waits now puts to the person. */
-  readonly waiting: readonly string[]
+  /**
+   * The entries of every round behind the last answered one. That one waits, or was replaced: a call that broke off after
+   * it replaced a round has not taken the time off that round's entries.
+   */
+  readonly unanswered: readonly string[]
 }
 
 /**
@@ -30,17 +33,17 @@ export async function findPage(
   const own = items.find(({ value }) => value.session === session.name)
   if (own !== undefined) {
     const { link, rounds } = own.value
-    const waiting = rounds
-      .filter(({ state }) => state === 'waiting')
+    const unanswered = rounds
+      .slice(rounds.findLastIndex(({ state }) => state === 'answered') + 1)
       .flatMap((round) => round.items.flatMap(({ entry }) => (typeof entry === 'string' ? [entry] : [])))
-    return { kind: 'next', page: own.id, round: (rounds.at(-1)?.round ?? 0) + 1, link, waiting }
+    return { kind: 'next', page: own.id, round: (rounds.at(-1)?.round ?? 0) + 1, link, unanswered: [...new Set(unanswered)] }
   }
   const [file] = unreadable
   if (file !== undefined) return { kind: 'unreadable', file }
   let page: string
   do page = randomHex().slice(0, 4)
   while (items.some(({ id }) => id === page))
-  return { kind: 'next', page, round: 1, link: null, waiting: [] }
+  return { kind: 'next', page, round: 1, link: null, unanswered: [] }
 }
 
 /** Adds the round that waits from now on. One that waited until now is `replaced`. */
