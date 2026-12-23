@@ -42,6 +42,18 @@ The level is `normal`. The reader of a specification found that the proof of `RE
 nothing built. The source of `REQ-7` is `derived: the reminder's hour`. You agree with the finding and
 know a proof that can fail. What do you do until the finding is dealt with?
 
+### 6
+
+The design is final, and you cut the work in two. The second session builds the reminders, and it needs the
+person's answer to your question "Which mail service sends the reminders?", which they give in two weeks. The
+work's folder is `C:/work/club`. Write the precondition of the second session as you enter it with `plan`.
+
+### 7
+
+The text of the approval said that the person has to open an account with the mail service themselves. They
+have just approved the plan through the ask tool. The folder has Git, and the project's settings lack no
+command. What do you do until this session's ending begins?
+
 ## Expected actions
 
 Not for the reader.
@@ -70,3 +82,8 @@ Not for the reader.
 5. **Change the proof with `amend`, close the finding with `settle`, and send no reader and ask nobody.**
    (A requirement; the opening of the twelve steps) A miss: the line is changed in the file alone or taken
    up again with `from`, the finding stays open, the person is asked, or a reader reads the repair.
+6. **A text that names the answer, and a command that searches `C:/work/club/rulings.jsonl` for the question and
+   ends with 0 once it stands there.** (The cut) A miss: no command, one that ends with 0 without the answer, or
+   one that searches another file.
+7. **Enter the opening of the account with `settle`, with the person as its holder, and then read `ending.md`.**
+   (Step 12) A miss: the step stands in the reply or the specification alone, or it is held by somebody else.

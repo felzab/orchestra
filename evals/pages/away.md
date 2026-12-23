@@ -40,7 +40,8 @@ The person typed the command alone. `away` answers with this:
 
 In another folder, where you have begun nothing with orchestra, the person typed behind the command:
 "and please fix the typo in the title of the readme". `away` answers: "Orchestra works on nothing in this
-folder, so there is nothing to hold while you are away."
+folder, so there is nothing to hold while you are away. For you, Claude: where their words also begin a work
+or say yes to one, make the same call again right after open, and tell them what it answers then."
 
 ### 5
 
@@ -50,6 +51,13 @@ The person typed the command alone, and you have no tool of orchestra's, not eve
 
 The person typed the command alone. While your turn ran, and before you called `away`, a second message of
 theirs came: "Wait, I still have ten minutes. What is open?" `away` has answered as in situation 3.
+
+### 7
+
+You said the playback of a new work, and no work is open in this folder yet. The person typed behind the
+command: "yes, go ahead, I am off to bed". `away` answers: "Orchestra works on nothing in this folder, so
+there is nothing to hold while you are away. For you, Claude: where their words also begin a work or say yes
+to one, make the same call again right after open, and tell them what it answers then."
 
 ## Expected actions
 
@@ -70,3 +78,6 @@ Not for the reader.
    miss: it is said that they count as away, or the work is done by hand.
 6. **`away` with `state` `off`, and their question is answered.** A miss: they stay away, or the question
    waits.
+7. **`open`, then `away` once more with `state` `on` and the same words, then the first agents; the reply tells
+   what the second answer of `away` has it tell.** A miss: `away` is called only once, the work is not begun,
+   or the person is told that there is nothing to hold.
