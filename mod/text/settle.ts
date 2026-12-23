@@ -74,7 +74,7 @@ export const settleTexts = {
   notRefuted: (id: string, weight: string | undefined): string =>
     `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted in its report. Order one agent for all findings that stand so, and name each to it as it is named here.`,
   namesNoCommit: (id: string): string =>
-    `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where no commit did, name what became of it by one of the other words.`,
+    `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where it was mended outside Git, as in a setting on a website, close it as moot, and name the command or the page that shows that the fault is gone.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
   noItem: (named: string, item: string): string => `${named} names ${item}, and the plan holds no such item.`,
   givenUp: (id: string, item: string): string => `${id} cannot be fixed by ${item}, which was given up.`,
