@@ -111,8 +111,9 @@ export const folderTexts = {
   halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
     `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
     (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
-    'Look with `git diff`, and into each new file, at what was done, and finish it by guide/own-change.md before anything ' +
-    'goes out for that item.',
+    'The person can have changed them since as well. Where a change there does not plainly belong to an item of the plan, ' +
+    'ask them whose it is before you commit it. Look with `git diff`, and into each new file, at what was done, and finish ' +
+    'it by guide/own-change.md before anything goes out for that item.',
 
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +

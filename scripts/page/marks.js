@@ -98,8 +98,9 @@ async function lookAtPictures(check, data) {
   const exhibits = shown.filter((exhibit) => exhibit.file)
   const seen = []
   for (const [at, img] of every('.exhibit img').entries()) {
-    const picture = Object.assign(new Image(), { src: data.pictures[exhibits[at].file] })
-    await picture.decode()
+    const picture = new Image()
+    // The test's virtual time waits for a load, one that fails too, but runs on during `decode()`: the page then ends too early.
+    await new Promise((resolve) => Object.assign(picture, { onload: resolve, onerror: resolve, src: data.pictures[exhibits[at].file] }))
     const size = picture.naturalWidth / (exhibits[at].scale ?? 1)
     img.scrollIntoView({ block: 'center', inline: 'center' })
     const { left, top, width, height } = img.getBoundingClientRect()

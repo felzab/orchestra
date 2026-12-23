@@ -335,7 +335,11 @@ test('the work of the session before is asked about where it is not merged, and 
       null,
     ],
     ['no remote, and merged', { remotes: [], after: merged }, null],
-    ['no remote, and not merged', { remotes: [], after: branch }, 'by git switch main and then git merge shop-1'],
+    [
+      'no remote, and not merged',
+      { remotes: [], after: branch },
+      'git switch --no-overwrite-ignore --detach shop-1, then git switch --no-overwrite-ignore main, then git merge shop-1.',
+    ],
     [
       'no remote, and not merged into the one other branch, with the folder still on it',
       {
