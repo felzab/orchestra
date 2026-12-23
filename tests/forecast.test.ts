@@ -49,6 +49,7 @@ interface Given {
   readonly plan?: Partial<Plan>
   readonly way?: Session['way']
   readonly end?: string | null
+  readonly stoppedAt?: string | null
   readonly helpers?: readonly Helper[]
   readonly lines?: readonly LogLine[]
   /** The week as Claude Code gives it, or `none` for an account without a weekly window. */
@@ -56,14 +57,15 @@ interface Given {
 }
 
 /** A folder in whose second session this conversation works. */
-function shop({ kind = 'build', plan = {}, way = 'normal', end = null, helpers = [], lines = [], percent }: Given) {
+function shop(given: Given) {
+  const { kind = 'build', plan = {}, way = 'normal', end = null, stoppedAt = null, helpers = [], lines = [], percent } = given
   const [first] = recorded.sessions
   const work = {
     ...recorded,
     kind,
     sessions: [
       { ...first, end: at(-600) },
-      { ...first, number: 2, name: 'shop-2', way, end },
+      { ...first, number: 2, name: 'shop-2', way, end, stoppedAt },
     ],
   }
   const engine = makeCaller({
@@ -85,7 +87,8 @@ function shop({ kind = 'build', plan = {}, way = 'normal', end = null, helpers =
         typeof week.percent === 'number' ? [{ kind: 'seven_day', percentUsed: week.percent, resetsAt }] : [],
       ...(week.percent === undefined ? {} : { promptCache: {} }),
     })
-  const $ = { ...engine.$, session: { ...engine.$.session, usage } } as unknown as EngineInterface
+  const own = { agent: { list: () => Promise.resolve([]) }, session: { ...engine.$.session, usage } }
+  const $ = { ...engine.$, ...own } as unknown as EngineInterface
   return {
     ...engine,
     $,
@@ -163,6 +166,14 @@ test('the end is the one the plan gives by hand, and without a measured figure f
       { way: 'quick', percent: 'none' },
       [ends(28), estimateTexts.toCome(build, { kind: 'use', model: 'opus' })],
     ],
+    ...[{ percent: 96 }, { stoppedAt: at(-5) }].map(
+      (hold) =>
+        [
+          `held by ${JSON.stringify(hold)}`,
+          { ...hold, way: 'quick' },
+          [estimateTexts.held(28), estimateTexts.toCome(build, unknownShare)],
+        ] as const,
+    ),
     [
       'a job nobody has measured',
       { lines: unread.map((one) => one.line) },
@@ -189,11 +200,12 @@ test('the end is the one the plan gives by hand, and without a measured figure f
     ],
     ['no item', { plan: {} }, [estimateTexts.noItem]],
     ['all done', over, [estimateTexts.nothingLeft]],
-    // Every item landed and was read, and what was found is being repaired.
+    // Every item landed and was read, and what was found is being repaired. The week lets that end.
     [
       'a repair at work',
       {
         ...over,
+        percent: 96,
         helpers: [...reported, repair, measuredRepair.helper],
         lines: [...planted.lines, measuredRepair.line],
       },

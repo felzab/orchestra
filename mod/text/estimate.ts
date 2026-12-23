@@ -65,6 +65,10 @@ export const estimateTexts = {
     `The last agent of this session is done at about ${at.slice(11, 16)} on ${at.slice(0, 10)}, ` +
     `${minutes === 0 ? 'any moment now' : `in ${span(minutes)}`}, ` +
     'by the measured minutes of each job. Repairs and the time between two agents are not in it.',
+  /** In place of `ends`, where the week or the person's stop holds the agents still to come. */
+  held: (minutes: number): string =>
+    'There is no end to tell now: no new agent starts until the week lets it, or until the person goes on. ' +
+    `Without that wait the agents still needed take ${span(minutes)}.`,
   nothingLeft: 'Every agent this session needs has reported.',
   lastOnes: 'No further agent starts after those at work now.',
   toCome: (jobs: readonly Job[], paid: Paid): string => {
