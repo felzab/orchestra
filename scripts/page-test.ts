@@ -76,10 +76,11 @@ function show(folder: string, items: readonly PageItem[]): string {
 /** The items whose answers are the block of tests/blocks.ts. */
 function planAnswers(): readonly PageItem[] {
   // The browser gives the line end of Windows back as another one, which is no change of the person's.
-  return blockCases.map(({ kind, recommended }, at) => ({
+  return blockCases.map(({ kind, recommended, mark }, at) => ({
     kind,
     question: 'Is this right?',
-    ...(recommended === undefined ? {} : { recommended, reason: 'It is short.' }),
+    // Of those left as they stand a list recommends its second answer, which a folded card shows alone.
+    ...(recommended === undefined ? {} : { recommended: kind === 'choose' && mark === undefined ? 'B' : recommended, reason: 'It is short.' }),
     heading: at < 10 ? 'The shop' : 'The letters',
     ...(kind === 'choose'
       ? { options: ['One', 'Two', 'Three'].map((name) => ({ name, line: 'A line.' })) }
@@ -184,6 +185,7 @@ function addParts(page: string, { parts, state }: Opening): string {
   }
   const width = innerWidth
   addEventListener('error', ({ message }) => misses.push({ name: 'no script of the page fails', seen: message, wanted: '' }))
+  addEventListener('unhandledrejection', ({ reason }) => misses.push({ name: 'no script of the page fails', seen: String(reason), wanted: '' }))
   try {
     for (const part of [${parts.join(', ')}]) await part(check, JSON.parse(document.getElementById('data').textContent))
   } catch (error) {
@@ -348,12 +350,27 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     const [box, strip] = [field, ${last}.querySelector('.strip')].map((element) => element.getBoundingClientRect())
     // A browser leaves the field's lower padding out of view.
     const isEndSeen = field.scrollTop + field.clientHeight >= field.scrollHeight - 16
-    return [field.matches('textarea'), Math.round(strip.top), box.top >= strip.bottom, box.bottom <= 844 - 381, isEndSeen, document.querySelector('.bar').checkVisibility()]
+    return [field.matches('textarea'), Math.round(strip.top), box.top >= strip.bottom, box.bottom <= 844 - 381, isEndSeen]
   })()`
-  check('a note opened after an answer stands below its strip and above the keyboard, with its last line, and the bar is away', await evaluate(stands), [true, 0, true, true, true, false])
+  check('a note opened after an answer stands below its strip and above the keyboard, with its last line', await evaluate(stands), [true, 0, true, true, true])
   await evaluate('document.activeElement.blur()')
   await wait(400)
-  check('after it the bar is back', await evaluate("document.querySelector('.bar').checkVisibility()"), true)
+  // Whether a field is written in, and the distances from the last card to the bar and from the bar to the lower edge.
+  const barStands = async () => {
+    const [isWriting, below, toEdge] = (await evaluate(`(() => {
+      const bar = document.querySelector('.bar').getBoundingClientRect()
+      return [document.activeElement.matches('textarea'), bar.top - ${last}.getBoundingClientRect().bottom, Math.round(innerHeight - bar.bottom)]
+    })()`)) as readonly [boolean, number, number]
+    return { isWriting, isBelow: below >= 0 && below < 40, isAtEdge: toEdge === 0 }
+  }
+  const add = `${cards}[0].querySelector('.add')`
+  await evaluate(`${add}.scrollIntoView({ block: 'center' })`)
+  await wait(100)
+  await touch(add)
+  check('while a note is written the bar waits right below the last card', await barStands(), { isWriting: true, isBelow: true, isAtEdge: false })
+  await evaluate('document.activeElement.blur()')
+  await wait(400)
+  check('after it the bar is back at the lower edge', await barStands(), { isWriting: false, isBelow: false, isAtEdge: true })
 
   // As a tablet does where it is turned: wide the list stands beside the questions, and narrow in the overview.
   const row = (at: string) => `document.querySelectorAll('.rows button')[${at}]`

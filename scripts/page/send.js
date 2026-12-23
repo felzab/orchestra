@@ -42,7 +42,7 @@ const writeNote = (number, text) => write(noteOf(cards[number - 1]), text)
 
 /** Marks an item. Where the block holds no new wording, one was written on the way and taken back. */
 function markItem(number, { pick, text, note }) {
-  const field = cards[number - 1].querySelector('.wording')
+  const field = wordingOf(cards[number - 1])
   if (field && pick) {
     pickAnswer(number, 'change')
     const draft = field.value
@@ -83,8 +83,9 @@ async function lookAtOverview(check, data) {
   check('below each heading, which says how many are open', every('.part', box).map((part) => [...part.childNodes].map((part) => part.textContent)), headings.map((heading) => [heading, word('openCount', openIn(heading))]))
   check('and marks the one that is read, with the focus on the sheet and not on a row', [rows.map((row) => row.ariaCurrent).indexOf('true'), document.activeElement.matches('.sheet')], [0, true])
   check('each row is large enough and shows its focus', rows.flatMap(visit), [])
-  rows[7].click()
-  check('a tap on one closes it and leads there', [box.open, Math.round(boxOf(cards[7]).top), cards[7].contains(document.activeElement)], [false, 0, true])
+  // Its card is folded and shows its second answer alone, which is recommended.
+  rows[2].click()
+  check('a tap on one closes it and leads to the answer that is shown there', [box.open, Math.round(boxOf(cards[2]).top), document.activeElement === radioOf(3, 'B')], [false, 0, true])
 }
 
 async function copies(check, data) {
@@ -208,9 +209,10 @@ async function sends(check, data) {
   pickAnswer(1, 'B')
   send = async () => {}
 
-  // "No answer" comes first, while the button is still called "Send".
+  answer = () => never
+  await comeBack()
+  check('back in view, the button sends as before until another answer is there', await use(), sending)
   for (const [name, other] of [
-    ['no answer', () => never],
     ['"writers_only"', async () => 'writers_only'],
     ['"no_session"', async () => 'no_session'],
     ['"off"', async () => 'off'],
@@ -246,7 +248,10 @@ async function sends(check, data) {
   readWords(check, data)
 }
 
-/** What a browser fills in where it goes back to the page: without an event, before `pageshow`. */
+/**
+ * What the page does with what a browser fills in where it goes back to it: without an event, before `pageshow`. The part
+ * fills it in itself, so that a browser does so is not shown here.
+ */
 async function filledIn(check, data) {
   const clipboard = plantClipboard()
   const other = data.items.find((item) => item.options && item.recommended)
@@ -255,7 +260,7 @@ async function filledIn(check, data) {
   first.querySelector('[value=none]').checked = true
   noteOf(first).value = 'Filled in'
   second.querySelector('[value=change]').checked = true
-  second.querySelector('.wording').value = 'Filled in too'
+  wordingOf(second).value = 'Filled in too'
   dispatchEvent(new PageTransitionEvent('pageshow'))
   await tap()
   const lines = clipboard.copied.pop()?.split('\n') ?? []

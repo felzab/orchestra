@@ -21,12 +21,13 @@ const draftOf = (item) => (item.options ? undefined : item.exhibits?.find((exhib
 
 const changeWord = (text) => text.replace(/\w+/, 'Changed'.repeat(17))
 
-const noteOf = (card) => card.querySelector('textarea:not(.wording)')
+const noteOf = (card) => card.querySelector('textarea[name^=note-]')
+const wordingOf = (card) => card.querySelector('textarea[name^=text-]')
 
 /** What is chosen on each item, and what its note and its field for the wording hold where they are to be seen. */
 function seeMarks() {
   const see = (element) => (element?.checkVisibility() ? element.value : null)
-  return cards.map((card) => [card.querySelector(':checked')?.value ?? null, see(noteOf(card)), see(card.querySelector('.wording'))])
+  return cards.map((card) => [card.querySelector(':checked')?.value ?? null, see(noteOf(card)), see(wordingOf(card))])
 }
 
 function expectMarks(data, plan) {
@@ -79,7 +80,7 @@ async function marks(check, data) {
       if (note && control === noteOf(card)) write(control, note)
     }
     if (!text) continue
-    const field = card.querySelector('.wording')
+    const field = wordingOf(card)
     faults.push(...visit(field))
     write(field, changeWord(field.value))
   }
@@ -88,7 +89,7 @@ async function marks(check, data) {
   check('each question tells that it is answered', cards.filter((card) => stateOf(card) !== 'answered').length, 0)
   const { next, button } = foot()
   check('with all answered the button to the next open one is gone, and the other is green', [next.checkVisibility(), isGreen(button)], [false, true])
-  const notes = every('textarea:not(.wording)', document.querySelector('main')).filter((note) => note.checkVisibility())
+  const notes = every('textarea[name^=note-]').filter((note) => note.checkVisibility())
   const asked = data.items.flatMap((item) => {
     const { pick, note } = plan[item.number]
     const word = { none: 'askOther', change: draftOf(item) ? 'note' : 'askChange' }[pick] ?? (note ? 'note' : null)
@@ -160,6 +161,9 @@ function kept(check, data) {
   check('opened again, the page has the same picks, notes and wordings', seeMarks(), expectMarks(data, plan))
   const other = data.items.find((item) => item.options && item.recommended)
   check('the pictures open at the person\'s choice', every('.tabs [aria-current]').map((tab) => tab.value), [plan[other.number].pick])
+
+  write(noteOf(cards[0]), '')
+  check('a note that is emptied to be written anew keeps its field', noteOf(cards[0]).checkVisibility(), true)
 
   const key = `orchestra ${data.page} ${data.round}`
   const [first, second] = data.items.map((item) => item.number)

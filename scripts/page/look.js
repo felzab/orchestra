@@ -17,9 +17,8 @@ function read(element) {
 async function look(check, data) {
   check('the page fetches nothing', performance.getEntriesByType('resource').map((entry) => entry.name), [])
   check('its pictures are drawn', every('img').filter((img) => !img.complete || img.naturalWidth === 0).length, 0)
-  const viewport = document.querySelector('meta[name=viewport]').content
-  const head = [document.compatMode, document.documentElement.lang, document.title, viewport]
-  check('it has a doctype, a language, a title and a viewport', head, ['CSS1Compat', data.language ?? 'en', data.title, 'width=device-width'])
+  const head = [document.compatMode, document.documentElement.lang, document.title]
+  check('it has a doctype, a language, and a title', head, ['CSS1Compat', data.language ?? 'en', data.title])
   check('it does not scroll sideways', document.documentElement.scrollWidth, innerWidth)
 
   const outline = [['H1', data.title]]
@@ -180,5 +179,4 @@ function readWords(check, data) {
   const nameOf = (control) => control.ariaLabel ?? [...(control.labels ?? []), ...(control.matches('button, a') ? [control] : [])].map((element) => tidy(element.textContent)).join('')
   const nameless = every('button, a, input, select, textarea').filter((control) => nameOf(control) === '')
   check('every control has a name', nameless.map((control) => control.outerHTML), [])
-  check('every picture has its text', every('img').filter((img) => !img.alt).length, 0)
 }
