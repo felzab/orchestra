@@ -43,6 +43,13 @@ async function done(made: Reviewed): Promise<void> {
   await made.read(['W1'], tip(made), whole)
 }
 
+/** An item was built, read by a reader of its own and landed. */
+async function add(made: Reviewed, item: string, reader: string): Promise<void> {
+  await made.read([reader], await made.build(`${item}-BUILD`, { item }), { item })
+  expect(await made.call('land', { agent: `${item}-BUILD` })).toMatchObject({ exitCode: 0 })
+}
+const wholeUnread = stays(texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' }))
+
 test('a session ends once each of the four conditions holds, and names the one that does not', async () => {
   await expectEnds([
     ['all is done', { files: settings('pnpm test') }, async (made) => { await done(made); ranOn(made, tip(made), 0) }, () => null],
@@ -53,7 +60,21 @@ test('a session ends once each of the four conditions holds, and names the one t
         await made.read(['R1'], await made.build('S1-BUILD'))
         expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
       },
-      () => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' })),
+      () => wholeUnread,
+    ],
+    ['an item landed after the whole was read', {}, async (made) => { await done(made); await add(made, 'S2', 'R2') }, () => wholeUnread],
+    [
+      'a repair of an item, and one made as an item of its own, landed after it',
+      {},
+      async (made) => {
+        await done(made)
+        for (const [id, item] of [['L-1', 'S1'], ['L-2', 'S2']] as const) {
+          await made.find(id, 'W1', { stage: 'whole', item })
+          await made.readAgain('W1', await made.build(`${item}-FIX`, { job: 'fix', item, findings: [id] }), [id])
+          expect(await made.call('land', { agent: `${item}-FIX` })).toMatchObject({ exitCode: 0 })
+        }
+      },
+      () => null,
     ],
     [
       'an important finding is open',
@@ -179,12 +200,23 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       async (made) => { await made.build('S1-LOOK', { type: 'orchestra:reviewer', job: 'research' }); await made.read(['W1'], tip(made), whole) },
       () => null,
     ],
+    [
+      'a research with a result that came after it was read',
+      { kind: 'research', files },
+      async (made) => {
+        await made.build('S1-LOOK', { type: 'orchestra:reviewer', job: 'research' })
+        await made.read(['W1'], tip(made), whole)
+        await made.build('S2-LOOK', { type: 'orchestra:reviewer', job: 'research', item: 'S2' })
+      },
+      () => wholeUnread,
+    ],
     ['a review with no part read', { kind: 'review', files, plan: { items: [] } }, () => Promise.resolve(), () => stays(texts.noPart)],
     [
       'a review of two parts that nobody read together',
       { kind: 'review', files, plan: { items: [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The drawer', { stage: 'slice' })] } },
-      async (made) => { await made.read(['R1'], tip(made)); await made.read(['R2'], tip(made), { item: 'S2' }) },
-      () => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' })),
+      // The whole was read before the second part was cut.
+      async (made) => { await made.read(['R1'], tip(made)); await made.read(['W1'], tip(made), whole); await made.read(['R2'], tip(made), { item: 'S2' }) },
+      () => wholeUnread,
     ],
     [
       'a review whose part was read, with two important findings',

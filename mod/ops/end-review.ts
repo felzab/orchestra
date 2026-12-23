@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findGap, findStage, type Gap, isLetStand, type Ordered } from '../core/covered.ts'
 import { asOneLine } from '../core/order.ts'
-import { isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
+import { comesFromLedger, isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import { isOfKind, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import type { EndFacts, EndPart, Scope } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
@@ -176,7 +176,7 @@ async function findUnreadStages(
   // A part of a review is there once it was cut, and what is in no commit once a report on it was accepted.
   const isDone = (item: PlannedItem): boolean => {
     if (work.kind === 'review') return isStage(item)
-    return isInCommit ? landed.includes(item.id) : hasResult(stand, item)
+    return isInCommit ? landed.includes(item.id) : firstResult(stand, item) !== null
   }
   const asked: ReadersAsked = {
     ...{ stage: 'whole', way: session.way, kind: work.kind, items: parts.filter(isDone), item: null, changed: [], outside: [] },
@@ -186,7 +186,11 @@ async function findUnreadStages(
   // One that is about a single item of the plan is no reading of the session.
   const isOverAll = ({ stage }: Ordered): boolean =>
     session.stages?.includes(stage) === true && !plan.items?.some((one) => one.id === stage.item && !isStage(one))
-  const at = (kind: Stage) => ({ readings, ordered: ordered.filter((one) => one.stage.stage === kind && isOverAll(one)) })
+  const overAll: Ordered[] = []
+  for (const one of ordered) {
+    if (isOverAll(one) && (await holdsAll($, scope, stand, { stage: one.stage, items: asked.items, isInCommit }))) overAll.push(one)
+  }
+  const at = (kind: Stage) => ({ readings, ordered: overAll.filter((one) => one.stage.stage === kind) })
 
   const gaps: Gap[] = []
   const whole = findStage('whole', planReaders(asked).map(({ job }) => job), at('whole'))
@@ -205,14 +209,51 @@ async function findUnreadStages(
   return { gaps: gaps.map((gap) => ({ gap, by: '' })), outside: work.kind === 'review' ? [] : outside }
 }
 
-/** Whether an agent of the session has an accepted report on the item. */
-const hasResult = ({ helpers, session, log }: Stand, { id }: PlannedItem): boolean =>
-  helpers.some(
-    ({ name, item, session: own }) =>
-      item === id &&
-      own === session.name &&
-      log.filter((line) => isOfKind(line, 'judged')).findLast(({ agent }) => agent === name)?.verdict === 'accepted',
+/**
+ * Whether each of these items was there when the stage was ordered: its first landing, its cut or its first result. What
+ * came to an item later is a repair, as an item made for one is, and whoever found the fault reads that.
+ */
+async function holdsAll(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+  { stage, items, isInCommit }: { readonly stage: SessionStage; readonly items: readonly PlannedItem[]; readonly isInCommit: boolean },
+): Promise<boolean> {
+  const { work, session, helpers } = stand
+  const built = items.filter((item) => !isMadeForRepair(stand, item))
+  if (work.kind === 'review') {
+    const { stages = [] } = session
+    return built.every(({ id }) => stages.findIndex((one) => one.stage === 'slice' && one.item === id) < stages.indexOf(stage))
+  }
+  if (!isInCommit) {
+    const sent = helpers.filter(({ name }) => stage.readers.includes(name)).map(({ dispatchedAt = '' }) => Date.parse(dispatchedAt))
+    return built.every((item) => Date.parse(firstResult(stand, item) ?? '') <= Math.min(...sent))
+  }
+  for (const { id } of built) {
+    const first = landedHere(stand).find(({ item }) => item === id)
+    const isHeld = first === undefined || (stage.commit !== null && (await isIn($, scope.place.workspace, first.commit, stage.commit, 'no')))
+    if (!isHeld) return false
+  }
+  return true
+}
+
+/** Whether only repairs were ever ordered on the item, or all it is to meet comes from findings. */
+function isMadeForRepair({ helpers, plan }: Stand, { id, requirements }: PlannedItem): boolean {
+  const writers = helpers.filter(({ item, type }) => item === id && type === 'orchestra:writer')
+  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
+  return (
+    (writers.length > 0 && writers.every(({ job }) => job === 'fix')) ||
+    (requirements.length > 0 && requirements.every((one) => comesFromLedger(known.get(one))))
   )
+}
+
+/** When a report on the item by an agent of the session was accepted first, `null` where none stands accepted. */
+function firstResult({ helpers, session, log }: Stand, { id }: PlannedItem): string | null {
+  const names = helpers.filter((one) => one.item === id && one.session === session.name).map(({ name }) => name)
+  const judged = log.filter((line) => isOfKind(line, 'judged')).filter(({ agent }) => names.includes(agent))
+  const isStanding = names.some((name) => judged.findLast(({ agent }) => agent === name)?.verdict === 'accepted')
+  return isStanding ? (judged.find(({ verdict }) => verdict === 'accepted')?.at ?? null) : null
+}
 
 /**
  * The files that no item's landing changed and nobody read, as those of a commit nobody recorded: since the last reading of
