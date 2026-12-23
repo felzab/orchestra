@@ -95,8 +95,8 @@ export const hasReportOfRound = (folder: string, { name, report, rounds = 1 }: H
   report === reportPage(folder, name, rounds)
 
 /**
- * A dispatch or a message that waits, with what it waits for. One held for the stop waits for nobody once the stop is
- * lifted, until the coordinator makes it again. Each other entry is the section `waiting`'s.
+ * A dispatch or a message that waits, with what it waits for. Once the stop is lifted, one held for it waits for the week
+ * or for nobody, until the coordinator makes it again. Each other entry is the section `waiting`'s.
  */
 function describeEntry(entry: LedgerEntry, isStopped: boolean): readonly string[] {
   const { id, kind } = entry

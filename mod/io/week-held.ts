@@ -90,13 +90,14 @@ async function readRest(
 }
 
 /**
- * The agents that wait for the week, each once however many entries it has, and the one somebody asks for now where none
- * of the entries is its own. So whoever asks reckons with the same number, and nothing is named as free that would be
- * held again. `''` stands for one without a name, of which each entry is another.
+ * The agents that wait for the week or, since the person's stop, to be sent out again, each once however many entries it
+ * has, and the one somebody asks for now where none of the entries is its own. So whoever asks reckons with the same
+ * number, and nothing is named as free that would be held again. `''` stands for one without a name, of which each entry is another.
  */
 function startsOf(entries: readonly LedgerEntry[], asked: string | undefined): readonly string[] {
   const held = entries
-    .filter(({ kind, trigger }) => trigger === 'reset' && (kind === 'dispatch' || kind === 'message'))
+    .filter(({ trigger }) => trigger === 'reset' || trigger === 'go-on')
+    .filter(({ kind }) => kind === 'dispatch' || kind === 'message')
     .map(({ agent = '' }) => agent)
   const starts = held.filter((agent, index) => agent === '' || held.indexOf(agent) === index)
   return asked === undefined || starts.includes(asked) ? starts : [...starts, asked]

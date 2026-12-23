@@ -306,6 +306,7 @@ test('a start that was held counts for everybody who asks, so none is named that
   const cases: readonly (readonly [string, number, readonly JsonObject[], readonly string[], boolean])[] = [
     ['a message to one whose report is in', 99, [message], ['S1-BUILD', 'S3-BUILD'], true],
     ['the same, where it fits', 98, [message], ['S1-BUILD', 'S3-BUILD'], false],
+    ["the same since the person's stop", 99, [{ ...message, trigger: 'go-on' }], ['S1-BUILD', 'S3-BUILD'], true],
     ['the one the plan counts', 99, [waits('L-1', 'S3-BUILD', 'reset')], ['S3-BUILD'], false],
     ['two for one place', 99, [waits('L-1', 'S3-BUILD', 'reset'), waits('L-2', 'S3-BUILD-2', 'reset')], [...named], true],
     ['a dispatch and a message to one agent', 98, [message, waits('L-2', 'S1-BUILD', 'reset')], ['S1-BUILD'], false],
