@@ -201,9 +201,11 @@ figcaption { margin-bottom: 0.5rem; }
 @media (width <= 22.5rem) { .bar { padding-inline: 1rem; } }
 
 /* A page in a frame is not told that a keyboard hides its lower half. So while a field is written in, it stands below its
-   strip at the top edge, for which the last one needs room below it, and the bar waits at the page's end. */
+   strip at the top edge, for which the last one needs room below it, and the bar waits at the page's end. In a wide window
+   the bar stands beside the questions, and the room is theirs alone, or the list would leave with them. */
 .writing .bar { position: static; }
-.writing body { padding-bottom: 100vh; }
+@media (width < 64rem) { .writing body { padding-bottom: 100vh; } }
+@media (width >= 64rem) { .writing main { padding-bottom: 100vh; } }
 @media (pointer: coarse) { textarea { max-height: 30vh; } }
 
 dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; color: inherit; overscroll-behavior: contain; }
@@ -232,7 +234,7 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
 /* Under a mouse what can be clicked takes a little of its own ink. */
 @media (hover: hover) {
   /* Of an option in view on a phone's width its name and its button are clicked, and not the text between them. */
-  :is(button, .answer:not(.current)):hover, label:hover ~ .act { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
+  button:hover, .answer:not(.current):hover, label:hover ~ .act { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
   :is(.add, .zoom, .full button):hover { background-image: none; }
   .add:hover, .answer:not(.current):hover :is(.letter, .name, .meaning, .line, .reason, .group, figcaption) { color: var(--ink); }
   .zoom:hover { outline: 2px solid var(--quiet); }
@@ -481,6 +483,13 @@ function showAnswer(question, { value, name, meaning, line, ...option }, reason)
   }
   question.radios.push(radio)
   const label = make('label', {}, radio, isOption ? make('span', { className: 'letter' }, value) : null, make('span', { className: 'name' }, name))
+  // Chrome focuses the button of a tapped label and scrolls to it, and here the button can lie far above the tap. So the tap
+  // chooses and leaves the focus, as it does in Safari.
+  label.onclick = (event) => {
+    if (event.target === radio) return
+    event.preventDefault()
+    radio.click()
+  }
   const className = { [recommended]: 'answer recommended', none: 'answer none' }[value] ?? 'answer'
   return make('div', { className }, label, sign('tick'), isTold ? says : null)
 }
@@ -695,6 +704,8 @@ let reached = null
 function goTo(question) {
   const { card, radios } = question
   tell('')
+  // The room for a field goes first, since the page would move once more when it goes.
+  document.documentElement.classList.remove('writing')
   card.scrollIntoView()
   const radio = radios.find((radio) => radio.checkVisibility({ visibilityProperty: true }))
   radio.focus({ preventScroll: true })

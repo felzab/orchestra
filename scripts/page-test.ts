@@ -330,11 +330,21 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   const chosen = (card: string) => evaluate(`${card}.querySelector(':checked')?.value ?? null`)
   check('looking chooses nothing', await chosen(`${cards}[0]`), null)
 
+  // The option's name, where its button lies, has left the window above, and "Choose" stands at half its height.
+  const act = `[...${cards}[0].querySelectorAll('.act')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
+  await evaluate(`scrollBy(0, ${act}.closest('.answer').getBoundingClientRect().top + 80)`)
+  await wait(100)
+  const placed = await evaluate('scrollY')
+  await touch(act)
+  check('a tap on "Choose" chooses, and the page stays where it is', [await chosen(`${cards}[0]`), (await evaluate('scrollY')) === placed], ['B', true])
+  await evaluate(`${cards}[0].querySelector(':checked').click()`)
+
   const last = `${cards}[${cards}.length - 1]`
   const first = `${last}.querySelector('.answer')`
   await evaluate(`${last}.scrollIntoView({ block: 'end' })`)
   const answers: unknown[] = []
   for (const act of [() => touch(first), () => touch(first), pressSpace, pressSpace]) {
+    if (act === pressSpace) await evaluate(`${first}.querySelector('input').focus({ preventScroll: true })`)
     await act()
     answers.push(await chosen(last))
   }
@@ -378,6 +388,34 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await evaluate(`${cards}[2].scrollIntoView()`)
   await wait(400)
   check('on a wide screen the list marks the question that is read', await evaluate(`[${row('2')}.checkVisibility(), ${row('2')}.ariaCurrent]`), [true, 'true'])
+
+  // Written in a wide window, the last note gets its room below as well, and the list beside it stays where it is.
+  await turn(1180, 820)
+  await evaluate('scrollTo(0, document.body.scrollHeight)')
+  await touch(`${last}.querySelector('textarea[name^="note-"]')`)
+  const besides = `(() => {
+    const [side, field] = ['.side', ':focus'].map((element) => document.querySelector(element).getBoundingClientRect())
+    return [document.activeElement.matches('textarea'), Math.round(side.top), field.top < 100]
+  })()`
+  check('on a wide touch screen a note is written near the top, and the list stays beside it', await evaluate(besides), [true, 0, true])
+  await evaluate('document.activeElement.blur()')
+  await wait(400)
+
+  // Where a computer has a mouse. A picture is judged by its colours, so nothing may lie on it.
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false })
+  const washes: unknown[] = []
+  for (const element of ['.add', '.zoom:not([hidden])']) {
+    const one = `[...document.querySelectorAll('.item ${element}')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
+    await evaluate(`${one}.scrollIntoView({ block: 'center' })`)
+    const [x = 0, y = 0] = (await evaluate(`(() => { const { left, top, width, height } = ${one}.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()`)) as number[]
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    await wait(100)
+    washes.push(await evaluate(`[${one}.matches(':hover'), getComputedStyle(${one}).backgroundImage]`))
+  }
+  check('under a mouse neither a picture nor "Add a note" is shaded', washes, [[true, 'none'], [true, 'none']])
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+
   await turn(390, 844)
   const told = `[...${cards}[0].querySelectorAll('.panel > .answer')].filter((answer) => answer.checkVisibility({ visibilityProperty: true })).map((answer) => answer.querySelector('input').value)`
   check('narrow again, the list is away and the recommended option is told', await evaluate(`[${row('2')}.checkVisibility(), ...${told}]`), [false, 'B'])
