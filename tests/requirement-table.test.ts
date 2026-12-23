@@ -192,7 +192,7 @@ test('a wish for a later session holds the end up until `plan` has entered it th
   const held = await call('end')
   expect([held.exitCode, held.text]).toEqual([
     1,
-    expect.stringMatching(/in a later session \(shop-3\) gets its requirement there at once, by `plan` .* the field "session" of the requirement, with their ruling on that in its source,/),
+    expect.stringMatching(/in a later session \(shop-3\) gets its requirement there at once, by `plan` .* the field "session" of the requirement, with their ruling on that in its source, and holds nothing up here\./),
   ])
   const wish = { statement: 'It prints.', source: 'sentence 2', proof: 'A page comes out', kind: 'test', session: 'shop-3' }
   // The request asked for it now, so their word alone puts it off.
