@@ -245,14 +245,24 @@ function showExhibit(exhibit, item) {
 /** Offers the full size of each picture that is shown clearly smaller. */
 function offerFullSize() {
   for (const img of document.querySelectorAll('.exhibit img')) {
-    img.nextElementSibling.hidden = img.getBoundingClientRect().width >= 0.95 * img.naturalWidth
+    img.nextElementSibling.hidden = img.getBoundingClientRect().width >= 0.7 * img.naturalWidth
+  }
+}
+
+/** Beside each letter, says which of how many options it is where the row is swiped, since the others are out of view. */
+function showPlaces() {
+  for (const row of document.querySelectorAll('.options')) {
+    for (const place of row.querySelectorAll('.place')) place.hidden = row.scrollWidth <= row.clientWidth
   }
 }
 
 /** The picture at its true size. The browser puts the focus on the button and, once it closes, back to where it was. */
 function showFull(img) {
+  const picture = img.cloneNode()
+  // What a question is about seldom stands at the left edge. Before it is loaded, a copy need not have its width.
+  picture.onload = () => (full.scrollLeft = (full.scrollWidth - full.clientWidth) / 2)
   full.ariaLabel = img.alt
-  full.replaceChildren(make('div', {}, img.cloneNode(), make('button', { onclick: () => full.close() }, words.close)))
+  full.replaceChildren(make('div', {}, picture, make('button', { onclick: () => full.close() }, words.close)))
   full.showModal()
 }
 
@@ -279,7 +289,9 @@ function showAnswer(item, value, name, option) {
   const input = make('input', { type: 'radio', name: nameOf(item, 'item'), value, defaultChecked: isChosen })
   // A `change` event would not come where the person chooses what is chosen already.
   input.onclick = () => save(item, { pick: value })
-  const letter = option ? make('span', { className: 'letter' }, value) : null
+  // A screen reader counts radio buttons itself, so the place stands there for the eye alone.
+  const place = () => make('span', { className: 'place', hidden: true, ariaHidden: 'true' }, ` · ${item.options.indexOf(option) + 1}/${item.options.length}`)
+  const letter = option ? make('span', { className: 'letter' }, value, place()) : null
   const line = option ? make('p', { className: 'line', id: `${id}-line` }, option.line) : null
   const reason = isRecommended ? make('p', { className: 'reason', id: `${id}-reason` }, item.reason) : null
   const told = [line, reason].filter((part) => part !== null).map((part) => part.id)
@@ -353,8 +365,9 @@ const count = (word, test) => words[word].replace('{n}', data.items.filter(test)
 
 /** Counts anew after each change. What the button did before then no longer holds. */
 function tellCount() {
-  const counts = [count('marked', (item) => !isUnmarked(item)), count('recommendedCount', isUnmarked)]
-  bar.count.textContent = data.items.some(isOpen) ? '' : counts.join(', ')
+  const standing = count('recommendedCount', (item) => isUnmarked(item) && !isOpen(item))
+  const marked = count('marked', (item) => !isUnmarked(item))
+  bar.count.textContent = data.items.some(isOpen) ? standing : `${marked}, ${standing}`
   nameButton()
   tell('')
 }
@@ -461,6 +474,8 @@ addEventListener('pageshow', () => {
 })
 addEventListener('load', offerFullSize)
 addEventListener('resize', offerFullSize)
+showPlaces()
+addEventListener('resize', showPlaces)
 </script>
 </body>
 </html>

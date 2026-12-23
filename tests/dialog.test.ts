@@ -397,6 +397,7 @@ test('answers given before a work is open are its first rulings, and none stands
       isTold,
       false,
     ])
+    expect(text).not.toContain('Which till?')
     expect(rulingsIn(folder, 'till').map(({ number, session, answer }) => [number, session, answer])).toEqual([
       [1, 'till-1', 'The "große" & old one'],
       [2, 'till-1', secretStrings.removed],

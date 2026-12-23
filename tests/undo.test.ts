@@ -490,7 +490,7 @@ test('with another branch than the open session has checked out nothing is taken
 const ended = { end: '2026-01-03T03:04:05+00:00' }
 const yes = 'Take it back'
 
-/** The folder after the last session's end, with an older work beside it, and the base checked out. */
+/** The folder after the last session's end, its branch merged and deleted, with an older work beside it, on the base. */
 function between(answers: readonly string[], isWorkOver: boolean) {
   const made = shop(ended, answers)
   const { files, land, git } = made
@@ -506,9 +506,11 @@ function between(answers: readonly string[], isWorkOver: boolean) {
     files.set(`${data}/shop/work.json`, record.replace('"end":null', `"end":{"at":"${ended.end}","how":"done"}`))
     files.delete(held)
   }
+  land('S2-BUILD', { 'b.txt': 'tax\n' }, { item: 'S2' })
   const landing = land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
   git('switch', 'main')
   git('merge', '--no-ff', '--no-edit', 'shop-1')
+  git('branch', '-D', 'shop-1')
   return { ...made, landing }
 }
 

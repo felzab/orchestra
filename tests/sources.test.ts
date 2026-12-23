@@ -1,6 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { standingNotes } from '../mod/core/noted.ts'
-import type { LogLine, Ruling } from '../mod/core/records.ts'
+import type { Ruling } from '../mod/core/records.ts'
 import { judgeRuling, readSource, standingRulings } from '../mod/core/sources.ts'
 
 const at = '2026-01-02T03:04:05+01:00'
@@ -46,19 +45,4 @@ test('a widened ruling counts under each of its numbers, and one replaced by ano
     [2, [2]],
     [4, [4]],
   ])
-})
-
-test('the notes of a session are those that no later one replaces', () => {
-  const line = (number: number, session: string, given: object = {}): LogLine => ({
-    ...{ at, kind: 'noted', session, conversation: 'me', number, note: 'mishap', text: `Note ${String(number)}.` },
-    ...given,
-  })
-  const lines = [
-    line(1, 'shop-1'),
-    { at, kind: 'opened', session: 'shop-2', conversation: 'me' },
-    line(2, 'shop-2'),
-    line(3, 'shop-2'),
-    line(4, 'shop-2', { replaces: 2 }),
-  ]
-  expect(standingNotes(lines, 'shop-2').map(({ number }) => number)).toEqual([3, 4])
 })

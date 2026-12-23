@@ -21,16 +21,16 @@ export async function answerRelease(
   run: GoingOn<VcsReleaseInput, VcsReleaseResult>,
 ): Promise<VcsReleaseResult> {
   const { agentId } = e
-  // The state is asked before any file, so that a plain chat costs none.
-  const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
-  if (agentId === undefined || heldWork === null) return run.goOn(e)
+  if (agentId === undefined) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
   const started = await findStarted($, agentId)
   if (started.kind === 'missing') return run.goOn(e)
   // An entry that cannot be read is there all the same, so its agent is orchestra's.
   const isCutShort = started.kind === 'unreadable' || (await wasCutShort($, scope, started.value))
-  return isCutShort || (await findLiveSession($, scope)) !== null ? { kept: releaseTexts.kept } : run.goOn(e)
+  // A session nobody can read about may be live.
+  const isKept = isCutShort || (await findLiveSession($, scope).catch(() => true)) !== null
+  return isKept ? { kept: releaseTexts.kept } : run.goOn(e)
 }
 
 /** Whether the agent was stopped or its record names no end. One whose record cannot be read may have been. */
