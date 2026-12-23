@@ -64,11 +64,11 @@ export function sectionsOf({ signature, versions, where, what }: FaultReport): I
   const read = (value: unknown): string | null => (typeof value === 'string' ? value : null)
   const name = read(what.class) ?? ''
   const message = read(what.message)
-  const frames = Array.isArray(what.frames) ? what.frames.map(String) : []
-  // The helper that wraps each step of an operation (`step` in mod/io/work.ts) is the first frame of every failed call in
-  // one, and says nothing of which it was.
-  const frame = frames[0]?.startsWith('step:') === false ? frames[0] : null
-  const place = frame ?? /^\$(?:\.\w+)+/.exec(message ?? '')?.[0] ?? null
+  // GitHub reads a field as Markdown, in which angle brackets make a tag that does not show.
+  const frames = Array.isArray(what.frames) ? what.frames.map((one) => String(one).replace('<anonymous>', 'anonymous')) : []
+  // An error that names a failed call has no frame of its own. Those beside it are of the helper that wraps each step, and
+  // say nothing of what broke.
+  const place = /^\$(?:\.\w+)+/.exec(message ?? '')?.[0] ?? frames[0] ?? null
   const operation = read(where.operation)
   const places = Object.entries(texts.places).flatMap(([field, label]) => {
     const value = read(where[field])

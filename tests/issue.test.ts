@@ -4,6 +4,7 @@ import type { FaultPlace } from '../mod/core/fault.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { guard } from '../mod/io/fault.ts'
+import { askPart } from '../mod/events/turn.ts'
 import { step } from '../mod/io/work.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -101,7 +102,7 @@ const issue = ({ $ }: Desk, input: JsonObject, caller: 'coordinator' | 'person' 
 // A fault
 
 test('the first fault of its sort shows the whole report with its link, and with never the sentence alone', async () => {
-  const error = () => thrownIn(['readShare:88', 'weekLine:41'])
+  const error = () => thrownIn(['readShare:88', '<anonymous>:41'])
   for (const faultReports of [undefined, 'show-first']) {
     const desk = sit(faultReports === undefined ? {} : { faultReports })
     const lines = await meet(desk, error)
@@ -109,12 +110,12 @@ test('the first fault of its sort shows the whole report with its link, and with
     expect(lines).toEqual([
       'Orchestra had a fault of its own and left one step out; your work goes on.',
       'You can report it, so that it gets repaired. This link opens the report below on GitHub, already filled in. It is published only if you send it there, under your GitHub name.',
-      `https://github.com/felzab/orchestra/issues/new?template=report.yml&title=fault%3A+TypeError+at+readShare%3A88&kind=fault&versions=orchestra+1.0.1%2C+Claude+Code+2.1.356%2C+windows+10.0.26100&where=event+turn.complete%2C+permission+mode+acceptEdits&what=TypeError%3A+undefined+is+not+an+object%2C+at+readShare%3A88%2C+weekLine%3A41&expected=The+handler+ends+without+an+error.&signature=${signature}&filed-by=a+person%2C+through+orchestra`,
+      `https://github.com/felzab/orchestra/issues/new?template=report.yml&title=fault%3A+TypeError+at+readShare%3A88&kind=fault&versions=orchestra+1.0.1%2C+Claude+Code+2.1.356%2C+windows+10.0.26100&where=event+turn.complete%2C+permission+mode+acceptEdits&what=TypeError%3A+undefined+is+not+an+object%2C+at+readShare%3A88%2C+anonymous%3A41&expected=The+handler+ends+without+an+error.&signature=${signature}&filed-by=a+person%2C+through+orchestra`,
       'Title: fault: TypeError at readShare:88',
       'Kind: fault',
       'Versions: orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100',
       'Where: event turn.complete, permission mode acceptEdits',
-      'What happened or what is asked: TypeError: undefined is not an object, at readShare:88, weekLine:41',
+      'What happened or what is asked: TypeError: undefined is not an object, at readShare:88, anonymous:41',
       'Expected: The handler ends without an error.',
       `Signature: ${signature}`,
       'Filed by: a person, through orchestra',
@@ -126,7 +127,7 @@ test('the first fault of its sort shows the whole report with its link, and with
       kind: 'fault',
       versions: 'orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100',
       where: 'event turn.complete, permission mode acceptEdits',
-      what: 'TypeError: undefined is not an object, at readShare:88, weekLine:41',
+      what: 'TypeError: undefined is not an object, at readShare:88, anonymous:41',
       expected: 'The handler ends without an error.',
       signature,
       'filed-by': 'a person, through orchestra',
@@ -166,7 +167,7 @@ test('ten throws show one report and leave the count 10, and it holds no path an
   for (const value of [...planted, 'anna']) expect([value, all.includes(value)]).toEqual([value, false])
 })
 
-test('a failed call is named in the title by the operation and the call, and not by the helper around each step', async () => {
+test('a failed call is named in the title by the operation and the call, and not by the helper around each step or part', async () => {
   const desk = sit()
   const failed = (): Error =>
     Object.assign(new Error('orchestra: $.fs.write(C:/a) failed: ENOSPC'), { name: 'HooksError', stack: '' })
@@ -184,9 +185,15 @@ test('a failed call is named in the title by the operation and the call, and not
   }
   // The helper's frame is what is passed over, so it has to be there.
   expect(desk.issues().some(({ report }) => JSON.stringify(report.what.frames).startsWith('["step:'))).toBe(true)
+  // A part of a handler is wrapped by another helper, which records the fault itself.
+  beginAnew(desk)
+  const before = shownIn(desk).length
+  await askPart(desk.$, { event: 'turn.start', signal: run.signal }, 'say what is due', () => Promise.reject(failed()))
+  titles.push(shownIn(desk).slice(before).find((line) => line.startsWith('Title: ')) ?? '')
   expect(titles).toEqual([
     'Title: fault: HooksError in open at $.fs.write',
     'Title: fault: HooksError in plan at $.fs.write',
+    'Title: fault: HooksError at $.fs.write',
     'Title: fault: HooksError at $.fs.write',
   ])
 })
