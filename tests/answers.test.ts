@@ -232,6 +232,16 @@ test('a block of an older round is taken but for what a later round asks anew, a
   const again = deskOf([asks({ ...choose, entry: 'L-1' }), asks({ ...choose, question: 'In other words?', entry: 'L-1' })], ['L-1'])
   await again.send(1, '1 B')
   expect([again.stored(), (await again.open()).length]).toEqual([[], 1])
+
+  // The answer closed the entry, so the next page asks the question under another one or none, and may show a note below it.
+  const changes = deskOf([asks({ ...approve, entry: 'L-1' })], ['L-1'])
+  await changes.send(1, '1 change')
+  const page = JSON.parse(changes.files.get(asked) ?? '') as { rounds: readonly JsonObject[] }
+  const next = { round: 2, at, state: 'waiting', items: asks({ ...approve, question: 'Question 1?\nYou said: shorter.' }) }
+  changes.files.set(asked, JSON.stringify({ ...page, rounds: [...page.rounds, next] }))
+  const late = await changes.send(1, '1 fits')
+  expect(changes.stored().map(brief)).toEqual([[1, 'change', true, null, null]])
+  expect(late.text).toContain(answersTexts.anew(1, 2, 'fits'))
 })
 
 test('an answered question is closed by its ruling, and one with a note alone stays open and holds the note', async () => {

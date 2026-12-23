@@ -44,9 +44,12 @@ interface Known {
   readonly ended: ReturnType<typeof endedEntries>
 }
 
-/** Whether another round's item is the same question: by its entry, and where it has none word for word. */
+/**
+ * Whether another round's item is the same question: by its entry, or by its words, since an answer closes the entry and a
+ * page takes no closed one.
+ */
 const isAnew = (item: AskedItem, other: AskedItem): boolean =>
-  item.entry === undefined ? other.question === item.question : other.entry === item.entry
+  (item.entry !== undefined && other.entry === item.entry) || isSameQuestion(item.question, other.question)
 
 const recommendedOf = (item: AskedItem): string | null =>
   item.recommended === undefined ? null : wordsFor(item, item.recommended)
