@@ -1,0 +1,88 @@
+// Every text orchestra gives for its own tracker: one title, seven sections, and the link that opens the tracker's form
+// with both filled in. Orchestra sends none of them; the person does, on GitHub.
+import { issueTexts as texts, repository } from '../text/issue.ts'
+import type { FaultReport } from './fault.ts'
+
+export type IssueKind = 'fault' | 'report' | 'question' | 'wish'
+
+export interface IssueSections {
+  /** What stands behind the kind in the title. */
+  readonly line: string
+  readonly versions: FaultReport['versions']
+  readonly where: string
+  readonly what: string
+  readonly expected: string
+  /** That of a fault. */
+  readonly signature?: string
+}
+
+export interface IssueText {
+  readonly title: string
+  readonly body: string
+  readonly link: string
+}
+
+/**
+ * A terminal draws the first 2,000 characters of a line of `$.ui.log`, and Claude Code writes the plugin's name in front.
+ */
+export const longestLink = 1900
+
+/**
+ * The one text of its kind. Words of a person's are masked before they come here. The link fills in the fields of a form
+ * by their ids:
+ * https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue, "Creating an issue from
+ * a URL query"
+ */
+export function issueText(kind: IssueKind, { line, versions, where, what, expected, signature }: IssueSections): IssueText {
+  const title = `${kind}: ${line}`
+  const fields: Readonly<Record<keyof typeof texts.headings, string>> = {
+    kind,
+    versions: texts.versions(versions.plugin, versions.claudeCode, versions.system),
+    where,
+    what,
+    expected,
+    signature: signature ?? texts.noSignature,
+    'filed-by': texts.filedBy,
+  }
+  // The tracker has no form of its own for a fault.
+  const template = `${kind === 'fault' ? 'report' : kind}.yml`
+  const query = new URLSearchParams({ template, title, ...fields }).toString()
+  const names = Object.keys(texts.headings) as (keyof typeof texts.headings)[]
+  return {
+    title,
+    body: names.map((name) => `${texts.headings[name]}: ${fields[name]}`).join('\n'),
+    link: `https://github.com/${repository}/issues/new?${query}`,
+  }
+}
+
+/** The text as the person is shown it, each entry a line. `last` is the one on an update. */
+export const linesOf = ({ title, body, link }: IssueText, opening: readonly string[], last: string): readonly string[] =>
+  [...opening, link, texts.title(title), ...body.split(/\r?\n/), last].filter((line) => line !== '')
+
+/** What a recorded fault says, out of its own fields and nothing else. */
+export function sectionsOf({ signature, versions, where, what }: FaultReport): IssueSections {
+  const read = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+  const name = read(what.class) ?? ''
+  const message = read(what.message)
+  const frames = Array.isArray(what.frames) ? what.frames.map(String) : []
+  // The helper that wraps each step of an operation (`step` in mod/io/work.ts) is the first frame of every failed call in
+  // one, and says nothing of which it was.
+  const frame = frames[0]?.startsWith('step:') === false ? frames[0] : null
+  const place = frame ?? /^\$(?:\.\w+)+/.exec(message ?? '')?.[0] ?? null
+  const operation = read(where.operation)
+  const places = Object.entries(texts.places).flatMap(([field, label]) => {
+    const value = read(where[field])
+    // "another tool" and "another agent" say already what they are.
+    return value === null ? [] : [value.startsWith('another ') ? value : `${label} ${value}`]
+  })
+  return {
+    line: [name, ...(operation === null ? [] : ['in', operation]), ...(place === null ? [] : ['at', place])].join(' '),
+    versions,
+    where: places.join(', '),
+    what:
+      [name, ...(message === null ? [] : [message])].join(': ') +
+      (frames.length === 0 ? '' : `, at ${frames.join(', ')}`),
+    expected: texts.noError,
+    signature,
+  }
+}

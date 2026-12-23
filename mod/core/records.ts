@@ -83,6 +83,8 @@ export interface Issue {
   readonly firstSeen: string
   readonly lastSeen: string
   readonly report: FaultReport
+  /** The newer release of orchestra that was named with this fault, so that no other fault names it again. */
+  readonly newer?: string
 }
 
 // In the folder of a work
@@ -900,18 +902,22 @@ const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
 const started = object<Started>({ work: text, name: text, type: text, session: text, conversation: text })
 
-const issue = object<Issue>({
-  signature: text,
-  count: ordinal,
-  firstSeen: time,
-  lastSeen: time,
-  report: object<FaultReport>({
+const issue = object<Issue>(
+  {
     signature: text,
-    versions: object<FaultReport['versions']>({ plugin: text, claudeCode: text, system: text }),
-    where: { type: 'object', properties: { step: takesNull(text) } },
-    what: { type: 'object' },
-  }),
-})
+    count: ordinal,
+    firstSeen: time,
+    lastSeen: time,
+    report: object<FaultReport>({
+      signature: text,
+      versions: object<FaultReport['versions']>({ plugin: text, claudeCode: text, system: text }),
+      where: { type: 'object', properties: { step: takesNull(text) } },
+      what: { type: 'object' },
+    }),
+    newer: text,
+  },
+  ['newer'],
+)
 
 const work = object<Work>(
   {

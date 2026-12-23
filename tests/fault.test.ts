@@ -37,10 +37,16 @@ function thrownAt(place: 'here' | 'there', message = 'x'): Error {
   }
 }
 
-/** The made-up `$` with what a fault asks for beside the files and the state, and the lines it showed. */
+/**
+ * The made-up `$` with what a fault asks for beside the files and the state, and the lines it showed. The person wants to be
+ * told of a fault alone: tests/issue.test.ts holds the report they are shown otherwise.
+ */
 function makeFaultEngine(files: Readonly<Record<string, string>> = {}) {
-  const manifest = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
-  const engine = makeEngine({ env: { HOME: '/home/ada' }, files: { ...manifest, ...files } })
+  const own = {
+    '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}',
+    [`${data}/my-settings.json`]: '{"faultReports":"never"}',
+  }
+  const engine = makeEngine({ env: { HOME: '/home/ada' }, files: { ...own, ...files } })
   const shown: string[] = []
   const started: string[] = []
   engine.state.set('mode', 'plan')
@@ -197,7 +203,7 @@ test('a failed call has the place of the step it broke, or else its own name', a
   expect(await signature(refusal('$.fs.list(/a) failed: ENOENT'))).not.toBe(await signature(read))
 })
 
-test('two steps of one operation that fail alike leave two files, each names its step, and one process ran', async () => {
+test('two steps of one operation that fail alike leave two files, each names its step, and the system is asked for its name once', async () => {
   const { $, issues, started } = makeFaultEngine()
   const steps = ['write the request', 'write the record of the work']
   for (const step of steps) {
@@ -206,7 +212,7 @@ test('two steps of one operation that fail alike leave two files, each names its
   }
   const reports = issues().map(([, text]) => (JSON.parse(text) as Issue).report)
   expect(reports.map(({ where }) => [where.operation, where.step])).toEqual(steps.map((step) => ['open', step]))
-  expect(started.length).toBeLessThan(2)
+  expect(started.filter((program) => program === 'uname').length).toBeLessThan(2)
 })
 
 // What is no fault
@@ -331,7 +337,7 @@ test('a fault that Claude Code tells nothing of is recorded all the same', async
     agentId: 'a1',
     operation: 'open',
   })
-  expect(told).toEqual({ text: faultTexts.recorded('open', issue().signature), isFirst: true })
+  expect(told).toMatchObject({ text: faultTexts.recorded('open', issue().signature), isFirst: true })
   expect(issue().report.versions).toMatchObject({ plugin: '1.0.0', claudeCode: 'unknown' })
   // Without its release where no fault before this one has read that.
   expect(issue().report.versions.system).toMatch(/^linux/)

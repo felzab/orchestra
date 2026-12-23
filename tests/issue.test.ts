@@ -1,0 +1,296 @@
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { FaultPlace } from '../mod/core/fault.ts'
+import type { Issue } from '../mod/core/records.ts'
+import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { guard } from '../mod/io/fault.ts'
+import { step } from '../mod/io/work.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { faultTexts } from '../mod/text/faults.ts'
+import { issueTexts } from '../mod/text/issue.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
+import { callOf, makeCaller, run, shownIn } from './caller.ts'
+
+const data = 'C:/data/orchestra'
+
+interface Has {
+  readonly faultReports?: string
+  readonly version?: string
+  readonly surfaces?: readonly string[]
+  /** The tags of the releases as `gh` prints them, or `null` where there is no `gh`. */
+  readonly tags?: readonly string[] | null
+}
+
+/** A computer with Windows, in whose folder orchestra may meet its first fault. */
+function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = null }: Has = {}) {
+  const engine = makeCaller({
+    platform: 'windows',
+    env: { USERPROFILE: 'C:/Users/anna', XDG_DATA_HOME: 'C:/data', XDG_CACHE_HOME: 'C:/cache' },
+    files: {
+      '/plugin/.claude-plugin/plugin.json': JSON.stringify({ version }),
+      ...(faultReports === undefined ? {} : { [`${data}/my-settings.json`]: JSON.stringify({ faultReports }) }),
+    },
+  })
+  engine.state.set('mode', 'acceptEdits')
+  /** The calls of `gh`. */
+  const calls: string[] = []
+  const start = (argv: readonly string[]) => {
+    if (argv[0] === 'cmd.exe') return Promise.resolve({ exitCode: 0, stdout: '[Version 10.0.26100]\r\n', stderr: '' })
+    if (argv[0] === 'gh') calls.push(argv.join(' '))
+    if (argv[0] !== 'gh' || tags === null) return Promise.reject(new Error('failed to start: ENOENT'))
+    const stdout = tags.map((tag) => `refs/tags/orchestra--v${tag}\n`).join('')
+    return Promise.resolve({ exitCode: 0, stdout, stderr: '' })
+  }
+  const $ = {
+    ...engine.$,
+    plugin: { name: 'orchestra', root: '/plugin' },
+    process: { run: start },
+    session: {
+      ...engine.$.session,
+      surfaces: () => Promise.resolve(surfaces),
+      version: () => Promise.resolve({ version: '2.1.356' }),
+    },
+    agent: { list: () => Promise.resolve([{ id: 'a1', type: "anna's clerk" }]) },
+  } as unknown as EngineInterface
+  const issues = () =>
+    [...engine.files].filter(([path]) => path.includes('/issues/')).map(([, text]) => JSON.parse(text) as Issue)
+  return { ...engine, $, calls, issues }
+}
+type Desk = ReturnType<typeof sit>
+
+const place: FaultPlace = { event: 'turn.complete', operation: null, tool: null, agentId: null }
+
+/** An error with these frames of orchestra's own, as Claude Code writes them. */
+function thrownIn(frames: readonly string[], message = "undefined is not an object (evaluating 'a.b')"): Error {
+  const error = new TypeError(message)
+  const lines = frames.map((frame) => frame.replace(/^(.*):(\d+)$/, '    at $1 ([source:4]:$2:9)'))
+  error.stack = [`TypeError: ${message}`, ...lines].join('\n')
+  return error
+}
+
+/** Has a handler throw, and gives what the person was shown for it. */
+async function meet(desk: Desk, error: () => unknown, at: Partial<FaultPlace> = {}): Promise<readonly string[]> {
+  const before = shownIn(desk).length
+  const thrown = guard(desk.$, { ...place, ...at }, run.signal, () => Promise.reject(error() as Error))
+  await expect(thrown).rejects.toBeDefined()
+  return shownIn(desk).slice(before)
+}
+
+const linkIn = (lines: readonly string[]): string => lines.find((line) => line.startsWith('https://')) ?? ''
+/** The fields a link fills in, decoded. */
+function decoded(link: string): Readonly<Record<string, string>> {
+  const fields: Record<string, string> = {}
+  new URL(link).searchParams.forEach((value, name) => {
+    fields[name] = value
+  })
+  return fields
+}
+
+const issue = ({ $ }: Desk, input: JsonObject, caller: 'coordinator' | 'person' = 'coordinator'): Promise<Answer> =>
+  answerCall($, makeRegistry($), callOf('issue', caller, input), run)
+
+// A fault
+
+test('the first fault of its sort shows the whole report with its link, and with never the sentence alone', async () => {
+  const error = () => thrownIn(['readShare:88', 'weekLine:41'])
+  for (const faultReports of [undefined, 'show-first']) {
+    const desk = sit(faultReports === undefined ? {} : { faultReports })
+    const lines = await meet(desk, error)
+    const signature = desk.issues()[0]?.signature ?? ''
+    expect(lines).toEqual([
+      'Orchestra had a fault of its own and left one step out; your work goes on.',
+      'You can report it, so that it gets repaired. This link opens the report below on GitHub, already filled in. It is published only if you send it there, under your GitHub name.',
+      `https://github.com/felzab/orchestra/issues/new?template=report.yml&title=fault%3A+TypeError+at+readShare%3A88&kind=fault&versions=orchestra+1.0.1%2C+Claude+Code+2.1.356%2C+windows+10.0.26100&where=event+turn.complete%2C+permission+mode+acceptEdits&what=TypeError%3A+undefined+is+not+an+object%2C+at+readShare%3A88%2C+weekLine%3A41&expected=The+handler+ends+without+an+error.&signature=${signature}&filed-by=a+person%2C+through+orchestra`,
+      'Title: fault: TypeError at readShare:88',
+      'Kind: fault',
+      'Versions: orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100',
+      'Where: event turn.complete, permission mode acceptEdits',
+      'What happened or what is asked: TypeError: undefined is not an object, at readShare:88, weekLine:41',
+      'Expected: The handler ends without an error.',
+      `Signature: ${signature}`,
+      'Filed by: a person, through orchestra',
+      'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra".',
+    ])
+    expect(decoded(linkIn(lines))).toEqual({
+      template: 'report.yml',
+      title: 'fault: TypeError at readShare:88',
+      kind: 'fault',
+      versions: 'orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100',
+      where: 'event turn.complete, permission mode acceptEdits',
+      what: 'TypeError: undefined is not an object, at readShare:88, weekLine:41',
+      expected: 'The handler ends without an error.',
+      signature,
+      'filed-by': 'a person, through orchestra',
+    })
+    // The answer to the coordinator later is the same text, above which another sentence stands.
+    const { text, exitCode } = await issue(desk, { kind: 'fault', signature })
+    expect([exitCode, text.endsWith(lines.slice(2).join('\n'))]).toEqual([0, true])
+    // An answer keeps its own sentence and never holds the report, so the report is shown beside it.
+    const [first] = await meet(desk, error, { event: 'command.run', isAnswered: true })
+    expect(first).toBe('Orchestra had a fault of its own and could not answer this command.')
+  }
+
+  const quiet = sit({ faultReports: 'never', tags: ['1.0.2'] })
+  const told = await meet(quiet, error)
+  const signature = quiet.issues()[0]?.signature ?? ''
+  expect([told, quiet.calls]).toEqual([[faultTexts.recorded(null, signature)], []])
+  const asked = (await issue(quiet, { kind: 'fault', signature })).text
+  expect(asked).toContain(`Signature: ${signature}\n`)
+})
+
+test('ten throws show one report and leave the count 10, and it holds no path and no name of anybody', async () => {
+  const desk = sit()
+  const planted = ['C:/Users/anna/secret-bakery', "anna's clerk", 'annas-ledger']
+  const at = { tool: 'mcp__annas-ledger__pay', agentId: 'a1' }
+  const shown: string[] = []
+  for (let round = 0; round < 10; round += 1) {
+    // A conversation begun anew has been told of nothing.
+    if (round === 5) desk.state.delete('toldFaults')
+    shown.push(...(await meet(desk, () => thrownIn(['readShare:88'], planted.join(' ')), at)))
+  }
+  const [{ count, signature } = { count: 0, signature: '' }] = desk.issues()
+  expect(count).toBe(10)
+  expect(shown.filter((line) => line.startsWith('https://'))).toHaveLength(1)
+  expect(shown.at(-1)).toBe(faultTexts.recorded(null, signature))
+  expect(shown).toContain('Where: event turn.complete, another tool, another agent, permission mode acceptEdits')
+  const all = [...shown, JSON.stringify(decoded(linkIn(shown)))].join('\n')
+  for (const value of [...planted, 'anna']) expect([value, all.includes(value)]).toEqual([value, false])
+})
+
+test('a failed call is named in the title by the operation and the call, and not by the helper around each step', async () => {
+  const desk = sit()
+  const failed = (): Error =>
+    Object.assign(new Error('orchestra: $.fs.write(C:/a) failed: ENOSPC'), { name: 'HooksError', stack: '' })
+  const inStep = (name: string): Promise<unknown> =>
+    step(name, () => Promise.reject(failed())).catch((error: unknown) => error)
+  const titles: string[] = []
+  for (const [operation, error] of [
+    ['open', await inStep('write the request')],
+    ['plan', await inStep('write the plan')],
+    [null, failed()],
+  ] as const) {
+    const lines = await meet(desk, () => error, { operation })
+    titles.push(lines.find((line) => line.startsWith('Title: ')) ?? '')
+  }
+  // The helper's frame is what is passed over, so it has to be there.
+  expect(desk.issues().some(({ report }) => JSON.stringify(report.what.frames).startsWith('["step:'))).toBe(true)
+  expect(titles).toEqual([
+    'Title: fault: HooksError in open at $.fs.write',
+    'Title: fault: HooksError in plan at $.fs.write',
+    'Title: fault: HooksError at $.fs.write',
+  ])
+})
+
+test('the last line names a newer release once on this computer, and else says to look for one', async () => {
+  const [inTerminal, inApp] = [
+    'Before you send it, look for an update of orchestra, which may hold the repair: run `claude plugin update orchestra@orchestra`.',
+    'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra".',
+  ]
+  const cases: readonly (readonly [Has, readonly string[]])[] = [
+    [{ surfaces: ['terminal'], tags: null }, [inTerminal, inTerminal]],
+    [{ surfaces: ['desktop'], tags: ['0.5.3', '1.0.1'] }, [inApp, inApp]],
+    [
+      { surfaces: ['desktop'], tags: ['1.0.0', '1.0.2', '1.0.1'] },
+      [
+        'Before you send it: orchestra 1.0.2 is out, and you have 1.0.1. The new one may hold the repair, so say to Claude "Update orchestra".',
+        inApp,
+      ],
+    ],
+    [
+      { surfaces: ['terminal'], tags: ['1.10.0', '1.9.0'], version: '1.9.0' },
+      [
+        "Before you send it: orchestra 1.10.0 is out, and you have 1.9.0. The new one may hold the repair, so run `claude plugin update orchestra@orchestra`. If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update.",
+        inTerminal,
+      ],
+    ],
+  ]
+  for (const [has, last] of cases) {
+    const desk = sit(has)
+    const told: unknown[] = []
+    for (const frame of ['one:1', 'two:2']) told.push((await meet(desk, () => thrownIn([frame]))).at(-1))
+    expect([has, told]).toEqual([has, last])
+    // It only reads, once for each report.
+    const read =
+      'gh api --hostname github.com repos/felzab/orchestra/git/matching-refs/tags/orchestra--v --jq .[].ref'
+    expect(desk.calls).toEqual([read, read])
+  }
+})
+
+// What the person asks for
+
+const asked = {
+  line: 'can two people share one work?',
+  where: '/orchestra:start, 50 % & more',
+  what: 'We both open the folder.\n\nWhat happens then?',
+  expected: 'To know it beforehand.',
+}
+
+test('a report, a question and a wish each give the seven sections and a link of the same words, and send nothing', async () => {
+  for (const kind of ['report', 'question', 'wish']) {
+    const desk = sit({ tags: ['1.0.2'] })
+    const { text, exitCode } = await issue(desk, { kind, ...asked })
+    const versions = 'orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100'
+    expect([kind, exitCode, text.split('\n').slice(0, 3)]).toEqual([
+      kind,
+      0,
+      [issueTexts.isShown, '', issueTexts.opens(kind as 'wish')],
+    ])
+    const lines = [
+      `Title: ${kind}: ${asked.line}`,
+      `Kind: ${kind}`,
+      `Versions: ${versions}`,
+      `Where: ${asked.where}`,
+      'What happened or what is asked: We both open the folder.',
+      'What happens then?',
+      `Expected: ${asked.expected}`,
+      'Signature: none',
+      'Filed by: a person, through orchestra',
+      issueTexts.look(true),
+    ]
+    expect(text.split('\n').slice(4)).toEqual(lines)
+    expect(shownIn(desk)).toEqual(text.split('\n').slice(2))
+    const { line, ...words } = asked
+    expect(decoded(linkIn(shownIn(desk)))).toEqual({
+      template: `${kind}.yml`,
+      title: `${kind}: ${line}`,
+      kind,
+      versions,
+      ...words,
+      signature: 'none',
+      'filed-by': 'a person, through orchestra',
+    })
+    expect(desk.calls).toEqual([])
+  }
+})
+
+test('a key stands in neither the text nor the link, a problem of security gets the private address alone, and no wrong call gives a text', async () => {
+  // Made up and put together as the test runs, so that no scanner takes this file for a leak.
+  const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const all = { line: key, where: key, what: `It said ${key}.`, expected: key }
+  const desk = sit()
+  const { text } = await issue(desk, { kind: 'report', ...all })
+  const said = [text, JSON.stringify(decoded(linkIn(shownIn(desk))))].join('\n')
+  expect([said.includes(key), said.includes(`It said ${secretStrings.removed}.`)]).toEqual([false, true])
+  expect(text).toContain(secretStrings.notKept)
+
+  const safe = await issue(desk, { kind: 'security' })
+  expect(safe.exitCode).toBe(0)
+  expect(safe.text).toContain('https://github.com/felzab/orchestra/security/advisories/new')
+  expect(safe.text).not.toContain('/issues/')
+
+  const signature = '7c1e90ab42d6'
+  const wrong: readonly (readonly [JsonObject, number])[] = [
+    [{ kind: 'idea', ...asked }, 2],
+    [{ kind: 'wish', ...asked, signature }, 2],
+    [{ kind: 'wish', line: asked.line }, 2],
+    [{ kind: 'security', what: 'It is open.' }, 2],
+    [{ kind: 'fault', signature: '../my-settings' }, 2],
+    [{ kind: 'fault', signature }, 1],
+    [{ kind: 'wish', ...asked, what: 'word '.repeat(400) }, 1],
+  ]
+  for (const [input, exitCode] of wrong) {
+    const answer = await issue(sit(), input)
+    expect([input, answer.exitCode, answer.text.includes('/issues/new')]).toEqual([input, exitCode, false])
+  }
+})
