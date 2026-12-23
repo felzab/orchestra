@@ -53,10 +53,10 @@ else.
 
 To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's own
 worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
-`git merge <branch>`. Where one refuses, stop and tell them what Git said. Where the second refuses,
-`git switch -` takes the folder back to its branch. Where the merge stops at a conflict, take it back with
-`git merge --abort`, go back with `git switch --no-overwrite-ignore <the branch you came from>`, and tell
-them which files met. A merge alone silently overwrites a file that Git ignores, such as a `.env` with their
+`git merge <branch>`. Where one refuses, run no other but
+`git switch --no-overwrite-ignore <the branch you came from>`, which takes the folder back, and tell them
+what Git said. Where the merge stops at a conflict, run `git merge --abort` before that, and tell them which
+files met. A merge alone silently overwrites a file that Git ignores, such as a `.env` with their
 own values; the first switch refuses there.
 
 If the handback did not reach them, they get it again by typing `/orchestra:do end`.
