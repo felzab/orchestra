@@ -1,16 +1,24 @@
 // The parts of the answer of `begin`.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { workFolder } from '../core/paths.ts'
-import { asHelper } from '../core/records.ts'
-import type { Scope, Section, Unreadable } from '../core/types.ts'
-import { recordFile, runs } from '../io/agents.ts'
+import { agentsFolder, briefFile, ledgerFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
+import { readFacts } from '../core/order.ts'
+import { readyItems } from '../core/ready.ts'
+import { asHelper, asPlan, asWork, type Helper, type LedgerEntry, type Work } from '../core/records.ts'
+import { composeView, type ViewPart } from '../core/start-view.ts'
+import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
+import { runs } from '../io/agents.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
-import { readJson } from '../io/store.ts'
+import { readOpen } from '../io/ledger.ts'
+import { reach, readEntries, readJson, readText } from '../io/store.ts'
+import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { describeWork, type WorkState } from '../io/work.ts'
 import type { Masked } from '../io/words.ts'
+import { commandStrings } from '../text/commands.ts'
+import { startViewTexts } from '../text/start-view.ts'
 import { workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
+import { tellFault } from './sections.ts'
 import { baseParts } from './start-base.ts'
 import { leftParts } from './start-left.ts'
 import { needParts } from './start-needs.ts'
@@ -21,8 +29,12 @@ import { weekParts } from './start-week.ts'
 export interface View {
   /** The works that wait in this folder, or the one that is gone on with. */
   readonly states: readonly WorkState[]
+  /** The works of this folder that have ended. */
+  readonly ended: readonly Work[]
   /** Whether one is gone on with. The answer opens with the sentences on it, so its line would say the same again. */
   readonly goesOn: boolean
+  /** Whether a model called and nobody had typed the command, as where a script did. */
+  readonly isUntyped: boolean
   readonly byHand: ByHand | null
   /** Every file that concerns this folder and cannot be read. */
   readonly unreadable: readonly Unreadable[]
@@ -37,12 +49,20 @@ export interface ByHand extends Omit<Masked, 'text'> {
 
 /** The parts of the answer, in their order. */
 export function parts($: EngineInterface, view: View): readonly Section[] {
+  const { states, goesOn, isUntyped } = view
+  const works: readonly Section[] = goesOn
+    ? states.map((state) => ({ name: 'start view', lines: (call) => viewOf($, call, state) }))
+    : [
+        { name: 'works', lines: (scope) => Promise.resolve(listWorks(scope, view)) },
+        { name: 'agents', lines: (scope) => listAgents($, scope, states) },
+      ]
   return [
-    { name: 'works', lines: (scope) => Promise.resolve(listWorks(scope, view)) },
-    { name: 'helpers', lines: (scope) => listHelpers($, scope, view) },
+    { name: 'way of the start', lines: () => Promise.resolve(isUntyped ? [startViewTexts.nobodyThere] : []) },
+    ...works,
     { name: 'by hand', lines: () => Promise.resolve(listByHand(view)) },
     folderSection($),
     { name: 'unreadable files', lines: () => Promise.resolve(listUnreadable(view)) },
+    { name: 'permission mode', lines: () => nameMode($) },
   ]
 }
 
@@ -57,45 +77,177 @@ export function startParts($: EngineInterface, view: View): readonly Section[] {
   ]
 }
 
-function listWorks(scope: Scope, { states, goesOn }: View): readonly string[] {
-  const list = (state: WorkState): readonly string[] => {
-    const { next } = state
-    const described = goesOn ? [] : [describeWork(state, scope)]
-    if (next === null) return described
-    const conditions = next.preconditions.map(workTexts.precondition)
-    return [
-      ...described,
-      // The sentence on a work that is gone on with between two sessions has named the next one.
-      ...(goesOn && findOpenSession(state.work) === null ? [] : [workTexts.next(next.name)]),
-      ...(conditions.length === 0 ? [] : [workTexts.preconditions, ...conditions]),
-    ]
+function listWorks(scope: Scope, { states }: View): readonly string[] {
+  return states.flatMap((state) => [
+    describeWork(state, scope),
+    ...(state.next === null ? [] : [workTexts.next(state.next.name)]),
+  ])
+}
+
+/** In default mode alone each edit of an agent asks the person. */
+async function nameMode($: EngineInterface): Promise<readonly string[]> {
+  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  return mode === 'default' ? [startViewTexts.defaultMode] : []
+}
+
+// The start view
+
+/** The view of the work that is gone on with: of the session that stopped, or of the one that comes next. */
+async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise<readonly string[]> {
+  const folder = workFolder(call.place.roots, state.work.name)
+  const [record, { items: entries }] = await Promise.all([
+    readJson($, workFile(folder), asWork),
+    readOpen($, call, state.work.name),
+  ])
+  // The stop may have been lifted since the state was read.
+  const open = findOpenSession(record.kind === 'found' ? record.value : state.work)
+  // The paths that agents hold wait for nobody.
+  const waiting = entries.filter(({ kind }) => kind !== 'claim')
+  const others = waiting.filter(({ holder }) => holder !== 'person')
+  const list = (heading: string, items: readonly LedgerEntry[]): ViewPart => ({
+    lines: items.length === 0 ? [] : [heading, ...items.map(startViewTexts.entry)],
+    count: startViewTexts.entryCount(heading, items.length, ledgerFolder(folder)),
+  })
+  const persons: ViewPart = { lines: list(startViewTexts.persons, waiting.filter((one) => !others.includes(one))).lines }
+  const lastLine: ViewPart = { lines: state.lastLine === null ? [] : [startViewTexts.lastLine(state.lastLine.at)] }
+
+  if (open !== null) {
+    return composeView([
+      { lines: open.stoppedAt === null ? [] : [startViewTexts.stopStands] },
+      { lines: [startViewTexts.began(open.start)] },
+      lastLine,
+      { lines: await listAgents($, call, [state]) },
+      persons,
+      list(
+        startViewTexts.questions,
+        others.filter(({ kind }) => kind === 'question'),
+      ),
+      ...(await planParts($, call, state, entries)),
+      { lines: state.next === null ? [] : [workTexts.next(state.next.name)] },
+    ])
   }
-  return states.flatMap(list)
+
+  const { next, work } = state
+  const last = work.sessions.at(-1)
+  const note = last === undefined ? null : noteFile(folder, last.name)
+  const hasNote = note === null ? null : await reach($, note, $.fs.exists(note))
+  return composeView([
+    ...(next === null
+      ? []
+      : [
+          {
+            lines: [
+              startViewTexts.planned(next.name, next.specification === null ? null : `${folder}/${next.specification}`),
+              ...(next.preconditions.length === 0 ? [] : [workTexts.preconditions]),
+              ...next.preconditions.map(workTexts.precondition),
+            ],
+          },
+        ]),
+    lastLine,
+    persons,
+    list(startViewTexts.inherited, others),
+    { lines: note !== null && hasNote?.kind === 'found' && hasNote.value ? [startViewTexts.note(note)] : [] },
+  ])
+}
+
+/** What has landed of a session that stopped, what has not, and what goes out next. A damaged plan is named elsewhere. */
+async function planParts(
+  $: EngineInterface,
+  call: Call,
+  state: WorkState,
+  entries: readonly LedgerEntry[],
+): Promise<readonly ViewPart[]> {
+  const { work, helpers } = state
+  const folder = workFolder(call.place.roots, work.name)
+  const path = planFile(folder)
+  const read = await readJson($, path, asPlan)
+  if (read.kind === 'unreadable') return []
+  const plan = read.kind === 'found' ? read.value : null
+  const items = plan?.items?.filter(({ dropped }) => dropped === undefined) ?? []
+  if (plan === null || items.length === 0) return [{ lines: [startViewTexts.noItem] }]
+  const landed = items.filter((item) => item.landed !== undefined)
+  const left = items.filter((item) => item.landed === undefined)
+
+  const nextOf = async (agents: readonly Helper[]): Promise<string> => {
+    if (left.length === 0) return startViewTexts.allLanded
+    const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
+    // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
+    const silent = await findSilent($, call, state)
+    const given = [...silent.map(({ item }) => item), ...(await findHeldItems($, folder, entries))]
+    const ready = readyItems(plan, agents, claimed).find(({ id }) => !given.includes(id))
+    return ready === undefined ? startViewTexts.noneReady : startViewTexts.ready(ready)
+  }
+  const askGit = async (): Promise<readonly string[]> => {
+    try {
+      const { items: agents } = await unlandedAgents($, call, work.name)
+      const session = work.sessions.at(-1)?.name
+      const reported = agents.filter((agent) => agent.session === session && !helpers.includes(agent.name))
+      return [...(reported.length === 0 ? [] : [startViewTexts.reported(reported)]), await nextOf(agents)]
+    } catch (error) {
+      // Git could not say whose work is left. The rest of the view stands.
+      if (call.signal.aborted) throw error
+      return [commandStrings.sectionLeftOut('next item', await tellFault($, call, error, call, 'begin'))]
+    }
+  }
+  return [
+    // Where not both lists fit, what is still to be done stands whole.
+    left.length === 0
+      ? { lines: [] }
+      : { lines: [startViewTexts.left(left)], count: startViewTexts.leftCount(left.length, path) },
+    { lines: [startViewTexts.landed(landed)], count: startViewTexts.landedCount(landed.length, path) },
+    { lines: await askGit() },
+  ]
+}
+
+/** The items of the orders that wait to go out, as after the person's stop. Their agents have no record yet. */
+async function findHeldItems(
+  $: EngineInterface,
+  folder: string,
+  entries: readonly LedgerEntry[],
+): Promise<readonly (string | null)[]> {
+  const names = entries.flatMap(({ kind, agent }) => (kind === 'dispatch' && agent !== undefined ? [agent] : []))
+  return Promise.all(
+    names.map(async (name) => {
+      const order = await readText($, briefFile(folder, name))
+      return order.kind === 'found' ? (readFacts(order.value, name)?.item ?? null) : null
+    }),
+  )
+}
+
+/** The agents of the work's last session that have not reported and whose work no other one has taken up. */
+async function findSilent($: EngineInterface, scope: Scope, { work, helpers }: WorkState): Promise<readonly Helper[]> {
+  if (helpers.length === 0) return []
+  const { items } = await readEntries($, agentsFolder(workFolder(scope.place.roots, work.name)), asHelper)
+  const records = items.map(({ value }) => value)
+  return records.filter(({ name }) => helpers.includes(name) && !records.some(({ succeeds }) => succeeds === name))
 }
 
 /**
  * The agents that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
- * tasks are not to be given out again. A record that cannot be read counts as not at work. Of a work that another
- * conversation works on, whose agents this process does not list, none is said to run or not.
+ * tasks are not to be given out again. Of a work that another conversation works on, whose agents this process does not
+ * list, none is said to run or not.
  */
-async function listHelpers($: EngineInterface, scope: Scope, { states }: View): Promise<readonly string[]> {
+async function listAgents(
+  $: EngineInterface,
+  scope: Scope,
+  states: readonly WorkState[],
+): Promise<readonly string[]> {
   const held = await readHeld($, scope)
   const lines: string[] = []
-  for (const { work, helpers } of states) {
-    if (helpers.length === 0) continue
+  for (const state of states) {
+    const { work } = state
+    const silent = await findSilent($, scope, state)
+    if (silent.length === 0) continue
     if (held.kind === 'found' && held.value.work === work.name && !isHolder(scope, held.value)) {
-      lines.push(workTexts.helpersElsewhere(work.name, helpers))
+      lines.push(workTexts.helpersElsewhere(work.name, silent.map(({ name }) => name)))
       continue
     }
-    const folder = workFolder(scope.place.roots, work.name)
-    const atWork: string[] = []
-    for (const name of helpers) {
-      const record = await readJson($, recordFile(folder, name), asHelper)
-      if (record.kind === 'found' && (await runs($, record.value))) atWork.push(name)
-    }
-    const left = helpers.filter((name) => !atWork.includes(name))
+    const atWork: Helper[] = []
+    const left: Helper[] = []
+    for (const agent of silent) (await runs($, agent) ? atWork : left).push(agent)
     if (atWork.length > 0) lines.push(workTexts.helpersAtWork(work.name, atWork))
-    if (left.length > 0) lines.push(workTexts.helpers(work.name, left))
+    // What the agents of an ended session left is asked about by `leftParts`.
+    if (left.length > 0 && findOpenSession(work) !== null) lines.push(workTexts.helpers(work.name, left))
   }
   return lines
 }

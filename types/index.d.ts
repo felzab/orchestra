@@ -24,6 +24,8 @@ export interface KeptAnswer {
   recommended: string | null
   answer: string
   note: string | null
+  /** When it was given. `open` writes it only into a session that began no earlier, and so into none that was open then. */
+  at: string
 }
 
 declare module 'claude-code' {
@@ -34,6 +36,8 @@ declare module 'claude-code' {
       /** The work this conversation holds or held, `null` for none. */
       heldWork: string | null
       typedStart: TypedStart | null
+      /** The kind of the origin with which `/orchestra:start` last ran in this conversation: the person's or a script's. */
+      startOrigin: string
       folderYes: FolderYes | null
       /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
       passOnce: string | null
@@ -65,14 +69,15 @@ declare module 'claude-code' {
       /**
        * The person's answer in this conversation to a command of the project's file, under the SHA-256 in hex of the folder's
        * path, a line break and the command: `true` for a no, and `false` for a yes that could not be stored, which allows
-       * the command here. A yes that is stored stands in `policies/` alone, and counts before a no.
+       * the command here. A yes that is stored stands in `policies/` alone, and counts before a no. `null` where a yes was
+       * taken back, so that the command is shown again.
        */
-      refusedCommands: StateFamily<boolean>
+      refusedCommands: StateFamily<boolean | null>
       /** What the person answered while a typed start counted and no work was open yet. A new start empties it. */
       keptAnswers: KeptAnswer[]
       /**
-       * Whether the set-up's questions were given out: true until `config` with `done`, or the next turn. Their answers
-       * are no rulings.
+       * Whether the set-up's questions were given out: true until the first dialog after that was drawn, `config` with
+       * `done`, or the next turn. Their answers are no rulings.
        */
       setUpOpen: boolean
       /** What the text at a turn's end has named, each thing with its state then. */

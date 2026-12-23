@@ -3,7 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
-import { broken, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { dueTexts } from '../mod/text/due.ts'
+import { broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -82,4 +83,44 @@ test("a turn's end looks at the work of a live session alone, and begins no turn
     await noteTurnEnd($, e, run)
     expect([what, reads > 0, submitted]).toEqual([what, looks, []])
   }
+})
+
+test('what is due is submitted after an answer alone, waits for no answer of its own, and is named again where it was dropped', async () => {
+  const { $: whole, state, files } = makeCaller(worked(me))
+  state.set('heldWork', 'shop')
+  const asked = { id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Which?' }
+  files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify({ ...asked, holder: 'coordinator', agent: 'S1-BUILD' })}\n`)
+  const submitted: string[] = []
+  const answers: ((answer: { text: string; drop?: string }) => void)[] = []
+  const submit = ({ text }: { text: string }) => {
+    submitted.push(text)
+    return new Promise((resolve) => answers.push(resolve))
+  }
+  const $ = {
+    ...whole,
+    agent: { list: () => Promise.resolve([]) },
+    prompt: { submit },
+    // The context is small, so nothing is compacted.
+    session: {
+      ...whole.session,
+      turns: () => Promise.resolve(1),
+      usage: () => Promise.resolve({ context: {} }),
+    },
+  } as unknown as EngineInterface
+  const end = (reason: 'answer' | 'aborted' | 'error'): Promise<void> =>
+    noteTurnEnd($, { answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: 'one', reason }, run)
+  const text = `${dueTexts.opening} ${dueTexts.question('L-1', 'S1-BUILD')}`
+
+  await end('aborted')
+  await end('error')
+  expect(submitted).toEqual([])
+  // Each end returns though Claude Code has not answered yet.
+  await end('answer')
+  await end('answer')
+  expect(submitted).toEqual([text])
+  answers[0]?.({ text, drop: 'the person stopped the turn' })
+  for (let turns = 0; turns < 100; turns += 1) await Promise.resolve()
+  await end('answer')
+  expect(submitted).toEqual([text, text])
+  expect(faultsIn({ files })).toEqual([])
 })

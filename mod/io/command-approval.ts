@@ -182,7 +182,24 @@ async function storedIn($: EngineInterface, place: Scope['place']): Promise<Read
 /** Under what the conversation keeps the answer to a command: with the folder, since `/cd` can lead to another project. */
 const answerKey = (workspace: string, command: string): Promise<string> => digestOf(`${workspace}\n${command}`)
 
-async function noteAnswer($: EngineInterface, { place }: Scope, command: string, isRefused: boolean): Promise<void> {
+/**
+ * Takes back a yes that this conversation keeps, since it could not be stored, so that the command is shown again. It
+ * answers whether there was one. A stored yes goes with its file.
+ */
+export async function forgetYes($: EngineInterface, scope: Scope, command: string): Promise<boolean> {
+  const id = await answerKey(scope.place.workspace, command)
+  const { value: isRefused } = await $.state.get({ plugin: 'orchestra', key: 'refusedCommands', id })
+  if (isRefused !== false) return false
+  await noteAnswer($, scope, command, null)
+  return true
+}
+
+async function noteAnswer(
+  $: EngineInterface,
+  { place }: Scope,
+  command: string,
+  isRefused: boolean | null,
+): Promise<void> {
   const id = await answerKey(place.workspace, command)
   await $.state.set({ plugin: 'orchestra', key: 'refusedCommands', id }, isRefused)
 }

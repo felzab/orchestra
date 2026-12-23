@@ -1,8 +1,9 @@
-// The operation `discard`: what of an agent's work is kept on which branch, and when its tree goes.
+// The operation `discard`: what of an agent's work is kept on which branch, when its tree goes, and that one is kept.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, Work } from '../mod/core/records.ts'
-import type { Answer } from '../mod/core/types.ts'
+import type { Answer, JsonObject } from '../mod/core/types.ts'
+import { timeAt } from '../mod/core/time.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { discardTexts } from '../mod/text/discard.ts'
@@ -16,6 +17,7 @@ const apart = `${branch}-detached`
 const log = `${data}/shop/log/0001.jsonl`
 const ledger = `${data}/shop/ledger/0001.jsonl`
 const record = `${data}/shop/agents/${name}.json`
+const oldRecord = `${data}/old/agents/${name}.json`
 const setUp = '/home/ada/.cache/orchestra/shop/shop-1/scratch/agent-a7/set-up.json'
 const reason = 'Another way was taken.'
 
@@ -71,8 +73,8 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     },
   }
   const engine = { ...$, process, agent: { list: () => Promise.resolve(listed) } } as unknown as EngineInterface
-  const discarded = (): readonly Line[] =>
-    (files.get(log) ?? '')
+  const discarded = (path = log): readonly Line[] =>
+    (files.get(path) ?? '')
       .split('\n')
       .filter((line) => line.includes('"discarded"'))
       .map((line) => JSON.parse(line) as Line)
@@ -86,8 +88,20 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     after,
     killed,
     discarded,
-    call: (agent = name): Promise<Answer> =>
-      answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, reason }), run),
+    call: (agent = name, input: JsonObject = { reason }): Promise<Answer> =>
+      answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, ...input }), run),
+    /** Gives the agent to another work of this folder that has ended, unless `change` says otherwise. */
+    moveToOld: (change: Partial<Work> = {}): void => {
+      const [session] = recorded.sessions
+      const { createdAt } = recorded
+      const sessions = [{ ...session, name: 'old-1', end: createdAt }]
+      const old = { ...recorded, name: 'old', end: { at: createdAt, how: 'done' }, sessions, ...change }
+      files.set(`${data}/old/work.json`, JSON.stringify(old))
+      for (const [path, text] of Object.entries(agentFiles('a7', name, { state: 'reported', session: 'old-1' }))) {
+        files.delete(path)
+        files.set(path.replace(`${data}/shop/`, `${data}/old/`), text.replace('"work":"shop"', '"work":"old"'))
+      }
+    },
     /** The branches the last line names, each with the paths its last commit changed. */
     kept: () =>
       (discarded().at(-1)?.branches ?? []).map(({ branch: one, tip }) => {
@@ -164,16 +178,19 @@ test('what an agent left is kept on its branch, which the log names with its las
   }
 })
 
-test("the agent's claims end with its work", async () => {
-  const made = shop()
-  made.commit('a.ts')
+test("the agent's claims end with its work, and once the person keeps its tree", async () => {
   const claim = { id: 'L-1', at: recorded.createdAt, event: 'open', kind: 'claim', text: 'a.ts', holder: name }
-  made.files.set(ledger, `${JSON.stringify(claim)}\n`)
-  await made.call()
-  expect(JSON.parse(made.files.get(ledger)?.trim().split('\n').at(-1) ?? '')).toMatchObject({
-    id: 'L-1',
-    event: 'close',
-  })
+  for (const [how, input] of [
+    ['discarded', { reason }],
+    ['kept', { keep: true }],
+  ] as const) {
+    const made = shop()
+    made.commit('a.ts')
+    made.files.set(ledger, `${JSON.stringify(claim)}\n`)
+    await made.call(name, input)
+    const last = JSON.parse(made.files.get(ledger)?.trim().split('\n').at(-1) ?? '') as object
+    expect(last).toMatchObject({ id: 'L-1', event: 'close', how })
+  }
 })
 
 test('what the set-up left stands in no commit, though the agent staged it, but for a file the agent changed since', async () => {
@@ -401,4 +418,65 @@ test('git changes nothing in a folder that is no tree of the agent, which is nam
   const { text } = await empty.call()
   expect(text).toContain(discardTexts.treeStays(name, ''))
   expect(text).not.toContain(discardTexts.noneKept(name))
+})
+
+test('a tree the person keeps stays as it is, and the time stands in the record of its agent', async () => {
+  const cases: readonly (readonly [string, JsonObject, (made: Shop) => unknown])[] = [
+    [record, { keep: true }, () => undefined],
+    [oldRecord, { keep: true, work: 'old' }, ({ moveToOld }) => { moveToOld(); }],
+  ]
+  const keptAt = timeAt(Date.parse(recorded.createdAt))
+  for (const [path, input, prepare] of cases) {
+    const made = shop()
+    const tip = made.commit('a.ts')
+    made.write('b.ts')
+    prepare(made)
+    const before = JSON.parse(made.files.get(path) ?? '') as object
+    expect(await made.call(name, input)).toEqual({ text: discardTexts.stays(name), exitCode: 0 })
+    expect(JSON.parse(made.files.get(path) ?? '')).toEqual({ ...before, keptAt })
+    expect([made.treeStands(), made.git.commitOf(branch), made.discarded()]).toEqual([true, tip, []])
+    expect(made.does(tree, 'status', '--porcelain')).toBe('?? b.ts')
+  }
+
+  // What it does next would else never be asked about.
+  const atWork = shop()
+  atWork.listed.push({ id: 'a7', status: 'running' })
+  expect(await atWork.call(name, { keep: true })).toEqual({ text: discardTexts.runs(name), exitCode: 1 })
+  expect(atWork.files.get(record)).not.toContain('keptAt')
+
+  const misfits: readonly JsonObject[] = [{}, { keep: false }, { keep: true, reason }]
+  for (const input of misfits) {
+    const made = shop()
+    expect((await made.call(name, input)).text).toContain(discardTexts.reasonOrKeep)
+    expect(made.treeStands()).toBe(true)
+  }
+})
+
+test('the work of an agent of an ended work is given up in the log of that work', async () => {
+  const made = shop()
+  const tip = made.commit('a.ts')
+  made.moveToOld()
+  const { text, exitCode } = await made.call(name, { reason, work: 'old' })
+  expect([exitCode, made.treeStands(), made.git.commitOf(branch)]).toEqual([0, false, tip])
+  expect(text).toContain(discardTexts.kept([{ branch, tip }], true))
+  expect(made.discarded()).toEqual([])
+  expect(made.discarded(`${data}/old/log/0001.jsonl`)).toMatchObject([
+    { agent: name, session: 'old-1', conversation: me, branches: [{ branch, tip }], reason },
+  ])
+
+  const cases: readonly (readonly [string, Partial<Work>])[] = [
+    ['old', { end: null }],
+    ['old', { workspace: '/till' }],
+    ['none', {}],
+    ['shop/../old', {}],
+  ]
+  for (const [work, change] of cases) {
+    const other = shop()
+    other.commit('a.ts')
+    other.moveToOld(change)
+    // The made-up disk follows no "..", so the record lies there by that very name.
+    other.files.set(`${data}/shop/../old/work.json`, other.files.get(`${data}/old/work.json`) ?? '')
+    expect(await other.call(name, { reason, work })).toEqual({ text: discardTexts.notEnded(work), exitCode: 1 })
+    expect(other.treeStands()).toBe(true)
+  }
 })
