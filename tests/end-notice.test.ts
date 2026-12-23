@@ -47,7 +47,7 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
   const helpers = [
     agent('OLD-1', {}),
     agent('OLD-2', { dispatchedAt: at(-800) }),
-    agent('S1-BUILD', { session: 'shop-1', item: 'S1', state: 'running', report: null, agentId, rounds: 1, dispatchedAt: at(-50) }),
+    agent('S1-BUILD', { session: 'shop-1', item: 'S1', state: 'running', report: null, agentId, isSentBack: true, rounds: 1, dispatchedAt: at(-50) }),
     agent('S2-BUILD', { session: 'shop-1', item: 'S2', ...(late === null ? {} : { state: 'running', report: null }), dispatchedAt: at(-(late ?? 90)) }),
   ]
   const lines = [
@@ -73,12 +73,12 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
     Promise.resolve({ rateLimits: percent === undefined ? [] : [{ kind: 'seven_day', percentUsed: percent, resetsAt }] })
   const own = { agent: { list: () => Promise.resolve([]) }, session: { ...engine.$.session, usage } }
   const $ = { ...engine.$, ...own } as unknown as EngineInterface
-  const e = { agentId, subagentType: 'orchestra:writer', status: 'failed', text: '', provider: { plugin: 'orchestra@inline', tier: 'user' } } as const satisfies AgentReportInput
+  const e = { agentId, subagentType: 'orchestra:writer', text: 'Done.', provider: { plugin: 'orchestra@inline', tier: 'user' } } as const
   const run = {
     ...{ signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
     goOn: ({ text }: AgentReportInput) => Promise.resolve({ text, review: 'off' as const }),
   }
-  return { ...engine, end: async () => (await answerReport($, e, run)).text ?? '' }
+  return { ...engine, end: async (status: AgentReportInput['status'] = 'failed') => (await answerReport($, { ...e, status }, run)).text ?? '' }
 }
 
 test("an agent's end names the session's end where it has moved by a quarter, and what the week does not hold", async () => {
@@ -107,7 +107,9 @@ test('the last end says that all have reported, and one that leaves agents out n
   expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }
-  expect(await shop(last).end()).toContain(`${opening}${estimateTexts.nothingLeft}`)
+  expect(await shop(last).end('completed')).toContain(`${opening}${estimateTexts.nothingLeft}`)
+  // One that failed has not reported.
+  expect(await shop(last).end()).not.toContain(opening)
 })
 
 test('an end says nothing of it while the stop stands, and goes on where the records cannot be read', async () => {

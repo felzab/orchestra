@@ -146,9 +146,10 @@ const toAsk = ({ tooMuch }: Outlook): readonly string[] =>
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
  * yet or where it has moved, once that the work does not fit into the week, and that all have reported. `null` where none
- * of these is so. What a call of `estimate` notes in the log is noted here too.
+ * of these is so. `hasReported` is whether the agent did, and did not fail or was stopped. What a call of `estimate`
+ * notes in the log is noted here too.
  */
-export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<string | null> {
+export async function estimateAtEnd($: EngineInterface, scope: Scope, hasReported: boolean): Promise<string | null> {
   const own = await readOwn($, scope)
   if (own === null) return null
   const { records, outlook } = own
@@ -156,7 +157,7 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   const isTold = likely !== null && !isHeld && (move !== 'same' || (tooMuch !== null && !tooMuch.wasTold))
   // Where the line is left out, the end last told stays the one a later move is measured by.
   await noteTold($, scope, records, isTold ? outlook : { ...outlook, likely: null })
-  if (forecast.isDone && !isHeld) return estimateTexts.nameEnd(estimateTexts.nothingLeft)
+  if (forecast.isDone && !isHeld) return hasReported ? estimateTexts.nameEnd(estimateTexts.nothingLeft) : null
   if (!isTold) return null
   await keepSaid($, outlook)
   const told = [...tell(outlook, likely, true, pointsForEach(records.lines)), ...estimateTexts.leftOut(forecast.unmeasured)].join(' ')
