@@ -13,9 +13,6 @@ const shown = (value: JsonValue): string => {
 }
 const sourced = ({ value, source }: Setting): string => `${shown(value)} (${source})`
 
-/** Where each setting is described. */
-export const configPage = 'https://github.com/felzab/orchestra/blob/main/docs/configuration.md'
-
 export const configFileTexts = {
   // The list
   heading: 'Each setting with the value in force and, in brackets, where that value comes from:',
