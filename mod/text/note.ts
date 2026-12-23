@@ -24,8 +24,7 @@ export const noteTexts = {
 
   // What it answers
   noted: (number: number, replaces: number | undefined): string =>
-    `Entry ${String(number)} is noted${replaces === undefined ? '' : ` in the place of entry ${String(replaces)}`}. ` +
-    `To change it, call note with the whole new entry and "replaces": ${String(number)}.`,
+    `Entry ${String(number)} is noted${replaces === undefined ? '' : ` in the place of entry ${String(replaces)}`}.`,
   noSession: 'No session of a work is open in this conversation, so nothing was noted.',
   /** `standing` holds the numbers that may be named. */
   notStanding: (replaces: number, standing: readonly number[]): string =>
