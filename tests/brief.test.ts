@@ -161,6 +161,11 @@ test('a job, an item or a session that is not there is refused, and no order is 
   // By the form of the call.
   expect((await callBrief(folder, { item: 'S1', job: 'review' })).exitCode).toBe(2)
   expect((await callBrief(folder, { item: 'S9', job: 'build' })).exitCode).toBe(1)
+  const files = { [`${shop}/plan.json`]: planOf([{ ...till, dropped: 'The shelf does it.' }]) }
+  const struck = folderOf({ files })
+  const refused = await callBrief(struck, { item: 'S1', job: 'build' })
+  expect([refused.exitCode, briefed(struck)]).toEqual([1, []])
+  expect(refused.text).toContain('"The shelf does it."')
   const ended = { ...session, end: recorded.createdAt }
   const over = folderOf({ files: worked(me, ended).files })
   expect((await callBrief(over, { item: 'S1', job: 'build' })).exitCode).toBe(1)

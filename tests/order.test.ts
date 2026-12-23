@@ -125,6 +125,10 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   const text = await render('build')
   for (const line of lines) expect(text).toContain(`\n- ${line}\n`)
   expect(text).not.toContain('REQ-200')
+  // What sort of proof is owed stands before it, as in a specification's own line.
+  const [first = requirement(100)] = ownLines
+  const driven = await render('build', { requirements: [{ ...first, kind: 'driven' }] })
+  expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
 })
 
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {

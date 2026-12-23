@@ -24,6 +24,7 @@ function answerBeneath(on: On): void {
   on('agent.offer', () => ({ isOffered: true }))
   on('command.run', () => ({ text: 'the page' }))
   on('prompt.submit', (_$, e) => ({ text: e.text }))
+  on('classic.UserPromptSubmit', () => ({}))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
@@ -173,6 +174,7 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
   })
   expect(await offers($)).toEqual([false, false])
   await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
+  await $.classic.UserPromptSubmit({ prompt: 'hello', session_title: 'mine' })
   await $.turn.start({ text: 'hello', turnId: 't1' })
   state.length = 0
   for (let turn = 1; turn <= 2; turn += 1) await $.session.measure(measured(['context', 'rateLimits', 'cost']))

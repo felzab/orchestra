@@ -51,7 +51,7 @@ test('the writer inherits every tool but Agent', () => {
 // The two lists below hold no `ToolSearch`: a list without it carries the schema of each tool it names, which saves the
 // agent one request before its first call of `report`.
 
-test('the runner has its twelve tools, and no Agent and no connected tool', () => {
+test('the runner has its thirteen tools, and no Agent and no connected tool', () => {
   // Without a list it would inherit both, and the person's connected tools.
   const tools = readHeader(readDefinition('runner')).get('tools')?.split(', ')
   assert.deepEqual(tools, [
@@ -67,6 +67,7 @@ test('the runner has its twelve tools, and no Agent and no connected tool', () =
     'WebSearch',
     'SendMessage',
     'mcp__orchestra__report',
+    'mcp__orchestra__render',
   ])
 })
 

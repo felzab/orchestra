@@ -1,19 +1,136 @@
+// Builds the page a person decides on. It refuses questions that need none, and names all that is wrong with the pictures
+// and the entries in one answer, before anything is written.
 import type { EngineInterface } from 'claude-code'
-import type { Operation } from '../core/types.ts'
+import { exhibitsOf, findPageMisfit, needsPage, pageInputOf, type PageItem, pageSchema } from '../core/page-input.ts'
+import { sessionCacheFolder } from '../core/paths.ts'
+import type { Call, JsonObject, Operation, Outcome, Passable } from '../core/types.ts'
+import { findLiveSession, type Live } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
+import { buildPage, findPagesFolder, type Picture, readPicture, writePage } from '../io/page-file.ts'
+import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { notBuilt } from '../text/not-built.ts'
+import { fixedWords } from '../text/page-input.ts'
+import { showSteps, showTexts } from '../text/show.ts'
+import { noteByHand } from '../text/work.ts'
+import { publishWay } from './show-publish.ts'
 
-export function show(_$: EngineInterface): Operation {
+export function show($: EngineInterface): Operation {
   return {
     name: 'show',
     summary: 'Puts decisions to the person on a page',
-    input: {
-      type: 'object',
-      properties: {},
-      additionalProperties: false,
-    },
+    input: pageSchema,
+    findMisfit: findPageMisfit,
     callers: ['coordinator'],
     changes: 'the work',
-    handler: () => Promise.resolve({ kind: 'failed', text: notBuilt }),
-    byHand: ['Ask the person in the conversation, with every option and what speaks for it.'],
+    handler: (call) => runShow($, call),
+    byHand: [
+      'Ask the person the questions in the dialog, at most four at a time: each with all its options, the recommended one first, and what speaks for it.',
+      'Name in each question the whole path of every picture that belongs to it, so that the person can open it.',
+      'See that rulings.jsonl in the work\'s folder holds each answer, and record one that is missing with the operation "rule", in the person\'s words.',
+      noteByHand,
+    ],
   }
+}
+
+async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passable> {
+  const input = pageInputOf(call.input)
+  const live = await step(showSteps.findSession, () => findLiveSession($, call))
+  if (live === null) return { kind: 'failed', text: showTexts.noSession }
+  // A page's link is kept with what the page asked, which nothing stores yet.
+  if (input.page !== undefined) return { kind: 'failed', text: notBuilt }
+  const { items } = input
+
+  const { faults: ofPictures, pictures } = await step(showSteps.readPictures, () => readPictures($, items))
+  const ofEntries = await step(showSteps.readEntries, () => judgeEntries($, call, items))
+  if ('kind' in ofEntries) return ofEntries
+  const faults = [...ofPictures, ...ofEntries]
+  if (faults.length > 0) return { kind: 'failed', text: showTexts.faulty(faults) }
+
+  const goOn = (): Promise<Outcome> => build($, call, live, items, pictures)
+  if (needsPage(items)) return goOn()
+  const refusal = { reason: showTexts.noPageNeeded, instead: null, isPassable: true } as const
+  return { kind: 'refused', refusal, others: [], work: live.work, goOn }
+}
+
+/** The pictures of the items by their paths, each file read once, and what is wrong with them. */
+async function readPictures(
+  $: EngineInterface,
+  items: readonly PageItem[],
+): Promise<{ readonly faults: readonly string[]; readonly pictures: ReadonlyMap<string, Picture> }> {
+  const placed = items
+    .flatMap(exhibitsOf)
+    .flatMap(({ place, exhibit: { file } }) => (file === undefined ? [] : [{ place, file }]))
+  const pictures = new Map<string, Picture>()
+  const whys = new Map<string, string>()
+  for (const path of new Set(placed.map(({ file }) => file))) {
+    const read = await readPicture($, path)
+    if (read.kind === 'picture') pictures.set(path, read)
+    else whys.set(path, read.why)
+  }
+  const faults = placed.flatMap(({ place, file }) => {
+    const why = whys.get(file)
+    return why === undefined ? [] : [showTexts.picture(place, why)]
+  })
+  return { faults, pictures }
+}
+
+/** What is wrong with the entries the items name, or the outcome that ends the call where the ledger cannot be read. */
+async function judgeEntries(
+  $: EngineInterface,
+  call: Call,
+  items: readonly PageItem[],
+): Promise<readonly string[] | Outcome> {
+  const named = items.map(({ entry }) => entry)
+  if (named.every((entry) => entry === undefined)) return []
+  const { items: entries, unreadable } = await readOpen($, call)
+  const [shut] = unreadable
+  if (shut !== undefined) return endUnreadable(shut)
+  const open = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person').map(({ id }) => id)
+  return named.flatMap((entry, at) => {
+    if (entry === undefined) return []
+    const place = `items[${String(at)}]`
+    if (!open.includes(entry)) return [showTexts.notOpen(place, entry)]
+    return named.indexOf(entry) < at ? [showTexts.namedTwice(place, entry)] : []
+  })
+}
+
+async function build(
+  $: EngineInterface,
+  call: Call,
+  live: Live,
+  items: readonly PageItem[],
+  pictures: ReadonlyMap<string, Picture>,
+): Promise<Outcome> {
+  const page = drawId()
+  const round = 1
+  /** The same with each picture named by its digest, so that no path of this computer stands in a published page. */
+  const digested = JSON.parse(JSON.stringify(items), (key, value: unknown) =>
+    key === 'file' ? pictures.get(value as string)?.digest : value,
+  ) as readonly JsonObject[]
+  const text = await step(showSteps.build, () =>
+    buildPage($, {
+      language: 'en',
+      ...call.input,
+      page,
+      round,
+      words: { ...fixedWords, ...(call.input.words as JsonObject | undefined) },
+      items: digested.map((item, index) => ({ ...item, number: index + 1 })),
+      pictures: Object.fromEntries([...pictures.values()].map(({ digest, address }) => [digest, address])),
+    }),
+  )
+  const name = `${page}-${String(round)}.html`
+  const folder = await step(showSteps.write, () =>
+    findPagesFolder($, sessionCacheFolder(call.place.roots, live.work, live.session.name)),
+  )
+  const unwritten = endUnwritten(await step(showSteps.write, () => writePage($, call, folder, name, text)))
+  if (unwritten !== null) return unwritten
+  const path = `${folder}/${name}`
+  const { what, told } = await step(showSteps.publish, () => publishWay($, call, { path, link: null }))
+  return ran([showTexts.built(page, round, path), showTexts.toDo(what), ...told])
+}
+
+/** Four lower-case letters and digits at random. */
+function drawId(): string {
+  const signs = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  return [...crypto.getRandomValues(new Uint8Array(4))].map((byte) => signs.charAt(byte % signs.length)).join('')
 }
