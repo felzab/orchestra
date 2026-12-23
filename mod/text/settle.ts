@@ -24,15 +24,25 @@ export const settleFields = {
   fix: 'Findings that are fixed in this session, each with the item that fixes it.',
   ask: 'Findings that are put to the person. Each becomes a question to them under its own id.',
   leave: 'Findings, actions, steps and upstream faults that stay open, each with who holds it from now on.',
+  stays: 'Where the person said that it may stay as it is, with person as its holder: the number of that ruling.',
   close: 'Entries that are done with. Where one is refused none is closed.',
   how: 'One of: fixed, not a defect, moot, ruled.',
-  evidence: "What shows it: the commit, the place, the ruling's number or, for a suggestion turned down, the reason in words.",
+  evidence:
+    'What shows it. For fixed the commit that fixed it; for moot the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent, or for a finding of class optional the reason in words.',
   entry: 'the id of an entry such as L-7',
   left: 'the id of an entry such as L-7, or shop-L-7 for one that the ended work shop left',
   carry: 'Requirements this session ends without, each with who holds it from now on.',
   requirement: 'an id such as REQ-7',
   carriedTo: 'A planned session that has not begun, person, or a report or party outside.',
   ruling: "The number of the person's ruling that allows it, needed where the requirement comes from their words. It is later than those words.",
+}
+
+/** What the evidence of a finding that ends in this way has to name. */
+const lacking = ({ how, class: weight }: { readonly how: string; readonly class?: string | undefined }): string => {
+  if (how === 'fixed') return 'the commit that fixed it'
+  if (how === 'ruled') return "the number of the person's ruling"
+  if (how === 'moot') return 'the command that shows that its place is gone'
+  return weight === 'optional' ? 'the reason in words' : 'the verdict that refuted it'
 }
 
 export const settleTexts = {
@@ -58,7 +68,12 @@ export const settleTexts = {
   wrongWord: (id: string, how: string, words: readonly string[]): string =>
     `${id} cannot be closed as ${quoted(how)}, only as one of these: ${listed(words)}. An entry that is not done with stays open and needs nothing.`,
   onlyMoot: (id: string): string => `${id} is held back for an agent, so it closes as moot and is then not sent.`,
-  noEvidence: (id: string): string => `${id} was given no evidence.`,
+  /** `finding` is `null` for an entry of another kind. */
+  noEvidence: (id: string, finding: { readonly how: string; readonly class?: string | undefined } | null): string =>
+    `${id} was given no evidence${finding === null ? '' : `: name ${lacking(finding)}`}.`,
+  notRefuted: (id: string, weight: string | undefined): string =>
+    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted in its report. Order one agent for all findings that stand so.`,
+  namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
   noItem: (named: string, item: string): string => `${named} names ${item}, and the plan holds no such item.`,
   givenUp: (id: string, item: string): string => `${id} cannot be fixed by ${item}, which was given up.`,
   noAgent: (trigger: string): string => `${quoted(trigger)} names no agent that has an order in this work.`,
@@ -86,8 +101,8 @@ export const settleTexts = {
     "closes by itself at that item's next landing whose work begins after now. That landing closes all of them, so give a " +
     'finding that gets a commit of its own only right before that commit.',
   asked: (ids: readonly string[]): string => `Now a question to the person: ${listed(ids)}.`,
-  left: (entries: readonly { readonly id: string; readonly holder: string }[]): string =>
-    `Left open: ${listed(entries.map(({ id, holder }) => `${id} with ${quoted(holder)}`))}.`,
+  left: (entries: readonly { readonly id: string; readonly holder: string; readonly ruling?: number }[]): string =>
+    `Left open: ${listed(entries.map(({ id, holder, ruling }) => `${id} with ${quoted(holder)}${ruling === undefined ? '' : ` by ruling ${String(ruling)}`}`))}.`,
   closed: (entries: readonly { readonly id: string; readonly how: string }[]): string =>
     `Closed: ${listed(entries.map(({ id, how }) => `${id} as ${how}`))}.`,
   carried: (
@@ -109,8 +124,10 @@ export const settleSteps = {
 export const settleByHand: readonly string[] = [
   `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
   'For each entry of the ledger, write its id with what becomes of it: the item of the plan that fixes it; or that the ' +
-    'person is asked, with the question, its options and the recommended one; or who holds it from now on; or that it is ' +
-    'closed, as fixed, not a defect, moot or ruled, with the evidence. Close no claim of an agent on a file.',
+    'person is asked, with the question, its options and the recommended one; or who holds it from now on, with the ' +
+    'number of the ruling where the person said that it may stay; or that it is closed, as fixed, not a defect, moot or ' +
+    'ruled, with the evidence. Close no claim of an agent on a file, and close a finding that is not optional as not a ' +
+    'defect only where the report of an agent on the job check-finding calls it refuted.',
   'For each new entry, write its kind, its text and who holds it. Add for an action what it waits for, and for a ' +
     'finding its class, its harm and how likely it is.',
   "For each requirement this session ends without, write its id and who holds it. Where its source is the person's " +

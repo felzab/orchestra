@@ -5,13 +5,13 @@
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
 import { isSessionName } from '../core/names.ts'
-import { briefFile, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asRuling, asWork, type LedgerEntry, type Plan, stages, type Work } from '../core/records.ts'
+import { briefFile, planFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { asPlan, asReport, asRuling, asWork, type LedgerEntry, type Plan, stages, type Work } from '../core/records.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { enter, type NewEntry, readOpen } from '../io/ledger.ts'
-import { changeJson, readJson, readLines } from '../io/store.ts'
+import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { closeLeft, readLeft } from '../io/waiting.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
@@ -37,7 +37,7 @@ interface Given {
     readonly options: readonly string[]
     readonly recommended: string
   }[]
-  readonly leave?: readonly { readonly id: string; readonly holder: string }[]
+  readonly leave?: readonly { readonly id: string; readonly holder: string; readonly ruling?: number }[]
   readonly close?: readonly Close[]
   readonly carry?: readonly { readonly requirement: string; readonly holder: string; readonly ruling?: number }[]
 }
@@ -112,7 +112,15 @@ const input: InputSchema = {
       options,
       recommended: text(settleFields.recommended),
     }),
-    leave: listOf(settleFields.leave, { id: entryId, holder: text(settleFields.holder) }),
+    leave: listOf(
+      settleFields.leave,
+      {
+        id: entryId,
+        holder: text(settleFields.holder),
+        ruling: { type: 'integer', minimum: 1, description: settleFields.stays },
+      },
+      ['ruling'],
+    ),
     close: listOf(
       settleFields.close,
       {
@@ -187,12 +195,48 @@ async function runSettle($: EngineInterface, call: Call): Promise<Outcome> {
   return { ...outcome, text: ran([outcome.text, masked, fault]).text }
 }
 
-/** Why each of these closes is refused for what it says itself. */
-function judgeCloses(closes: readonly Close[]): readonly string[] {
-  return closes.flatMap(({ id, how, evidence = '' }) => [
-    ...(ends.includes(how) ? [] : [settleTexts.wrongWord(id, how, ends)]),
-    ...(evidence.trim() === '' ? [settleTexts.noEvidence(id)] : []),
-  ])
+/** What the closes of a call are judged against. */
+interface Closing {
+  /** Each entry the call closes that is open, by the name the call gives it. */
+  readonly entries: ReadonlyMap<string, Pick<LedgerEntry, 'kind' | 'class'>>
+  /** The names of those that an agent on the job `check-finding` called refuted. */
+  readonly refuted: readonly string[]
+  /** Whether a ruling of this number counts. `null` for what an ended work left, since the ruling may stand in any work. */
+  readonly stands: ((ruling: number) => boolean) | null
+}
+
+/** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
+function judgeCloses(closes: readonly Close[], { entries, refuted, stands }: Closing): readonly string[] {
+  return closes.flatMap(({ id, how, evidence = '' }) => {
+    if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
+    const entry = entries.get(id)
+    const finding = entry?.kind === 'finding' ? entry : null
+    if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
+    if (finding === null) return []
+    if (how === 'not a defect' && finding.class !== 'optional' && !refuted.includes(id))
+      return [settleTexts.notRefuted(id, finding.class)]
+    if (how !== 'ruled' || stands === null) return []
+    // As every reader of a close finds the ruling that ended it.
+    const [, number] = /\bruling ([1-9]\d*)\b/i.exec(evidence) ?? []
+    if (number === undefined) return [settleTexts.namesNoRuling(id)]
+    return stands(Number(number)) ? [] : [settleTexts.noRuling(id, Number(number))]
+  })
+}
+
+/**
+ * The ids of a work's entries whose newest verdict in a report is `refuted`, and the reports that cannot be read. They
+ * are read only where one of the closes needs such a verdict.
+ */
+async function findRefuted($: EngineInterface, folder: string, closes: readonly Close[]) {
+  if (!closes.some(({ how }) => how === 'not a defect')) return { ids: [], unreadable: [] }
+  const { items, unreadable } = await readEntries($, reportsFolder(folder), asReport)
+  const newest = new Map(
+    items
+      .flatMap(({ value }) => ('unstructured' in value ? [] : [value]))
+      .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+      .flatMap(({ verdicts = [] }) => verdicts.map(({ entry, verdict }) => [entry, verdict] as const)),
+  )
+  return { ids: [...newest].flatMap(([id, verdict]) => (verdict === 'refuted' ? [id] : [])), unreadable }
 }
 
 const twiceIn = (ids: readonly string[]): readonly string[] =>
@@ -201,9 +245,22 @@ const twiceIn = (ids: readonly string[]): readonly string[] =>
 // What an ended work left
 
 async function settleLeft($: EngineInterface, call: Call, closes: readonly Close[]): Promise<Outcome> {
-  const refusals = [...twiceIn(closes.map(({ id }) => id)), ...judgeCloses(closes)]
+  const refusals = [...twiceIn(closes.map(({ id }) => id))]
   const found = await Promise.all(closes.map(async (one) => ({ ...one, left: await readLeft($, call, one.id) })))
-  for (const { id, left } of found) {
+  for (const { left, ...one } of found) {
+    const { id } = one
+    const entry = left.kind === 'found' ? left.value : null
+    const checked =
+      entry === null
+        ? { ids: [], unreadable: [] }
+        : await findRefuted($, workFolder(call.place.roots, entry.work), [one])
+    const closing = {
+      entries: new Map(entry === null ? [] : [[id, entry]]),
+      refuted: entry !== null && checked.ids.includes(entry.id) ? [id] : [],
+      stands: null,
+    }
+    const why = judgeCloses([one], closing)
+    refusals.push(...why, ...(why.length === 0 ? [] : checked.unreadable.map(nameFile)))
     if (left.kind === 'missing') refusals.push(settleTexts.notLeft(id))
     if (left.kind === 'unreadable') refusals.push(nameFile(left.file))
   }
@@ -233,6 +290,8 @@ interface Standing {
   readonly rulings: ReturnType<typeof standingRulings>
   /** The triggers of the call that name an agent without an order. */
   readonly strangers: readonly string[]
+  /** The entries an agent on the job `check-finding` called refuted. */
+  readonly refuted: readonly string[]
 }
 
 async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<Outcome> {
@@ -244,10 +303,11 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
   if (work.kind === 'missing') return refuse(workTexts.noWork(held.held.work))
   if (work.value.end !== null) return refuse(settleTexts.workEnded(work.value.name))
 
-  const [ledger, plan, rulings] = await Promise.all([
+  const [ledger, plan, rulings, refuted] = await Promise.all([
     readOpen($, call),
     readJson($, planFile(folder), asPlan),
     readLines($, rulingsFile(folder), asRuling),
+    findRefuted($, folder, given.close ?? []),
   ])
   const strangers: string[] = []
   for (const { trigger = '' } of given.open ?? []) {
@@ -260,11 +320,12 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     plan: plan.kind === 'found' ? plan.value : null,
     rulings: standingRulings(rulings.items),
     strangers,
+    refuted: refuted.ids,
   }
   const refusals = judge(given, standing)
   if (refusals.length > 0) {
     // What a call names may stand in a line or a file that cannot be read.
-    const shut: Unreadable[] = [...ledger.unreadable, ...rulings.unreadable]
+    const shut: Unreadable[] = [...ledger.unreadable, ...rulings.unreadable, ...refuted.unreadable]
     if (plan.kind === 'unreadable') shut.push(plan.file)
     return refuse([...refusals, ...shut.map(nameFile)].join(' '))
   }
@@ -275,16 +336,21 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
 function judge(given: Given, standing: Standing): readonly string[] {
   const { open = [], fix = [], ask = [], leave = [], close = [], carry = [] } = given
   const items = new Map((standing.plan?.items ?? []).map((item) => [item.id, item]))
+  const stands = (ruling: number): boolean => standing.rulings.some(({ numbers }) => numbers.includes(ruling))
+  const entries = new Map(standing.entries.map((entry) => [entry.id, entry]))
   const refusals = [
     ...twiceIn([...fix, ...ask, ...leave, ...close].map(({ id }) => id)),
     ...twiceIn(carry.map(({ requirement }) => requirement)),
-    ...judgeCloses(close),
+    ...judgeCloses(close, { entries, refuted: standing.refuted, stands }),
+    ...leave.flatMap(({ id, ruling }) =>
+      ruling === undefined || stands(ruling) ? [] : [settleTexts.noRuling(id, ruling)],
+    ),
     ...standing.strangers.map(settleTexts.noAgent),
   ]
   for (const [field, named] of Object.entries({ fix, ask, leave, close })) {
     const allowed = takes[field as keyof typeof takes]
     for (const { id } of named) {
-      const kind = standing.entries.find((entry) => entry.id === id)?.kind
+      const kind = entries.get(id)?.kind
       if (kind === undefined) refusals.push(settleTexts.notOpen(id))
       else if (!allowed.includes(kind)) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
       else if (heldBack.includes(kind) && close.some((one) => one.id === id && one.how !== 'moot'))
@@ -368,7 +434,7 @@ async function write(
         id,
         fields: { ...question, kind: 'question', holder: 'person', item: null },
       })),
-      ...leave.map(({ id, holder }) => ({ id, fields: { holder, item: null } })),
+      ...leave.map(({ id, ...held }) => ({ id, fields: { ...held, item: null } })),
       ...moved,
     ],
     close: [...close.map(({ id, how, evidence = '' }) => ({ id, how, evidence })), ...over],
