@@ -51,14 +51,15 @@ export function away($: EngineInterface): Operation {
 
 async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const { state, words = '' } = call.input as Given
-  const none: Outcome = state === 'on' ? { kind: 'failed', text: awayTexts.noWork } : ran([awayTexts.notAway])
+  // No turn of Claude's follows what the person typed, and nothing stands between its answer and them.
+  const isTyped = call.caller === 'person'
+  const noWork = ran([awayTexts.noWork, isTyped ? null : awayTexts.onceOpen]).text
+  const none: Outcome = state === 'on' ? { kind: 'failed', text: noWork } : ran([awayTexts.notAway])
   const standing = await look($, call)
   if (standing.kind !== 'holds') return none
   const folder = workFolder(call.place.roots, standing.held.work)
   const record = await step(awaySteps.readWork, () => readJson($, workFile(folder), asWork))
   if (record.kind === 'unreadable') return endUnreadable(record.file)
-  // No turn of Claude's follows what the person typed, and nothing stands between its answer and them.
-  const isTyped = call.caller === 'person'
   if (state === 'off') {
     const back = await step(awaySteps.endAway, () => endAway($, call, isTyped))
     return ran(back === null ? [awayTexts.notAway] : [isTyped ? null : awayTexts.tell, back])
@@ -83,7 +84,8 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const unlogged = endUnwritten(await logLine($, call, 'away', { isOn: true }))
   const session = findOpenSession(record.value)
   const runs = session !== null && session.stoppedAt === null
-  const goesOn = (await isWeekHeld($, call)) ? awayTexts.goesOnHeld : awayTexts.goesOn
+  const plainly = session?.branch === null ? awayTexts.goesOnKept : awayTexts.goesOn
+  const goesOn = (await isWeekHeld($, call)) ? awayTexts.goesOnHeld : plainly
   const stands = session === null ? awayTexts.goesOnBetween : awayTexts.goesOnStopped
   return ran([
     isTyped ? null : awayTexts.tell,

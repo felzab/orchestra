@@ -218,7 +218,8 @@ export const setUpTexts = {
   say: 'Say this in your reply, the list with it:',
   ifFound:
     'Where you found a command in this conversation that checks this project or prepares a fresh copy of it, put this ' +
-    'into the list, before its last line, and otherwise leave it out:',
+    'into the list, before its last line, with the command you found in place of its "none" and "once you say yes" ' +
+    'behind it, and otherwise leave it out:',
   nobodyTyped: 'Nobody typed the set-up here, so ask nothing and change nothing. These values are in force:',
   notSaved:
     'The answers were not saved, since the person did not type the set-up in this turn. Where they gave you these values ' +

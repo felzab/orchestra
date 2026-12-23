@@ -107,7 +107,7 @@ test("only the person's words make them away, and no secret of theirs is kept", 
 })
 
 test('the reply says what goes on and what is held, and more where it is the first or the mode asks', async () => {
-  const folder = shopWith({ away: null })
+  const folder = shopWith({ away: null, session: { branch: 'shop-1' } })
   const plain = [awayTexts.tell, awayTexts.goesOn, awayTexts.held, awayTexts.endsBy]
   const words = { state: 'on', words: 'Good night' }
   const reply = async (one = folder) => (await one.call(words)).text.split('\n\n')
@@ -128,6 +128,8 @@ test('the reply says what goes on and what is held, and more where it is the fir
   // Where Claude Code brings no permission prompt here, such a prompt waits.
   folder.state.delete('hearsClassic')
   expect(await reply()).toContain(awayTexts.heldQuestions)
+  // A session that plans or researches has no Git branch.
+  expect(await reply(shopWith({ away: null }))).toContain(awayTexts.goesOnKept)
   // "Stop everything, good night": nothing goes on then.
   const stopped = await reply(shopWith({ away: null, session: { stoppedAt: at } }))
   expect(stopped).toContain(awayTexts.goesOnStopped)
@@ -161,7 +163,12 @@ test('being away is ended by hand, is not begun where nothing runs, and goes on 
   none.files.delete(held)
   const over = shopWith({ away: null, session: { end: at }, work: { end: { at, how: 'done' } as unknown as Work['end'] } })
   for (const one of [none, over]) {
-    expect(await one.call({ state: 'on', words: 'Bye' })).toEqual({ exitCode: 1, text: awayTexts.noWork })
+    // "Yes, go ahead, good night": the work they leave is opened only behind this call.
+    expect(await one.call({ state: 'on', words: 'Bye' })).toEqual({
+      exitCode: 1,
+      text: `${awayTexts.noWork}\n\n${awayTexts.onceOpen}`,
+    })
+    expect(await one.call({ state: 'on', words: 'Bye' }, 'person')).toEqual({ exitCode: 1, text: awayTexts.noWork })
     expect(await one.call({ state: 'off' })).toEqual({ exitCode: 0, text: awayTexts.notAway })
   }
 
