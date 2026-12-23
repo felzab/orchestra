@@ -532,7 +532,8 @@ test('a typed start lifts the stop where begin takes the folder, from another co
 test('what waited for a free place or for the week is named as the stop is lifted only where the week lets it start', async () => {
   for (const [percentUsed, named] of [
     [12, ['L-1', 'L-2', 'L-3', 'L-4']],
-    [96, ['L-1', 'L-3']],
+    // Made again now, a start would be held once more and stand in the ledger twice.
+    [96, ['L-3']],
   ] as const) {
     const folder = stoppedIn(me)
     const reset = { id: 'L-4', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator' }
@@ -542,6 +543,7 @@ test('what waited for a free place or for the week is named as the stop is lifte
     const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface
     const { text } = await stopWith({ $ }, { goOn: true })
     expect([percentUsed, [...text.matchAll(/^- (L-\d):/gm)].map(([, id]) => id)]).toEqual([percentUsed, named])
+    expect([percentUsed, text.includes(stopTexts.lifted)]).toEqual([percentUsed, percentUsed < 95])
   }
 })
 

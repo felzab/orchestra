@@ -245,11 +245,12 @@ async function lift(
   if (!change.wasSet) return null
   const logged = endUnwritten(await logLine($, scope, 'stopLifted', {}))
   const { items } = await step(stopSteps.ledger, () => readOpen($, scope))
-  // What waited for a free place or for the week was named at no end while the stop stood, and while the week holds new
-  // agents neither may go out.
+  // What waited for a free place or for the week was named at no end while the stop stood. While the week holds new agents
+  // no start is named: made again now, it would be held once more and stand in the ledger twice. The end of a turn names
+  // it once the week is free.
   const isHeld = await step(stopSteps.week, () => isWeekHeld($, scope))
   const come = isHeld ? ['go-on'] : ['go-on', 'slot', 'reset']
-  const waiting = items.filter(({ trigger = '' }) => come.includes(trigger))
+  const waiting = items.filter(({ kind, trigger = '' }) => come.includes(trigger) && (!isHeld || kind === 'action'))
   // Named now, a dispatch that no start closes waits for nothing more. An action stays open until it is settled.
   const closes: (Written | null)[] = []
   for (const { id } of waiting.filter((entry) => entry.kind === 'dispatch' && !isClosedByStart(entry))) {
@@ -257,7 +258,7 @@ async function lift(
   }
   const unclosed = closes.map(endUnwritten).find((one) => one !== null)
   const answer = ran([
-    stopTexts.lifted,
+    isHeld ? stopTexts.liftedWhileHeld : stopTexts.lifted,
     waiting.length === 0 ? null : stopTexts.waited(waiting),
     logged?.text ?? null,
     unclosed?.text ?? null,
