@@ -95,7 +95,10 @@ export interface ReadersAsked {
   readonly items: readonly PlannedItem[]
   /** The one item that is read or used alone. */
   readonly item: PlannedItem | null
-  /** The paths the span changes, or none where they are not known, as before the work is done. */
+  /**
+   * The paths the span changes, or of a result in no commit its files, or none where they are not known, as before the work
+   * is done.
+   */
   readonly changed: readonly string[]
   /**
    * Those of them no reader of an item saw: what a commit outside every item's landing changed, or in a review what no part
@@ -228,11 +231,12 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
   // The readers of the one part saw all of it but what stands outside.
   const isRead = isInCommit && isOnePart
   if (outside.length === 0 && (items.length === 0 || isRead)) return []
-  const isText = areTexts(pathsOf(asked, items))
+  const read = isRead ? outside : pathsOf(asked, items)
+  // A result in no commit that names no file is an answer in words.
+  const isText = areTexts(read) || (!isInCommit && read.length === 0)
   // A reader of an item has looked at its logic, and nobody at that of these files.
   const lists = [...(outside.some(isCode) ? ['logic'] : []), 'contract', 'data', 'security']
   const disclosure = hasRemote && outside.length > 0 ? (['disclosure'] as const) : []
-  const code = { checklists: lists, files: outside }
   if (way !== 'thorough' || isRead) {
     const intent = ['intent', 'unmentioned'] as const
     if (!isInCommit) {
@@ -244,9 +248,12 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
       ...disclosure,
       ...(hasRemote ? (['messages'] as const) : []),
     ]
-    return isText
-      ? [orderOver(items, 'review-words', ['words'], { files: outside, questions, carries })]
-      : [orderOver(items, 'review-code', ['code'], { ...code, questions, carries })]
+    const given = { files: outside, questions, carries }
+    if (isText) return [orderOver(items, 'review-words', ['words'], given)]
+    // No other reader sees a text among these files.
+    return outside.some(isReaderText)
+      ? [orderOver(items, 'review-code', ['code', 'words'], { ...given, checklists: [...lists, 'words'] })]
+      : [orderOver(items, 'review-code', ['code'], { ...given, checklists: lists })]
   }
 
   const { followed, rest } = divide(asked)
@@ -266,7 +273,7 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
         ...{ questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
       })
     }),
-    ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { ...code, carries: disclosure })]),
+    ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { checklists: lists, files: outside, carries: disclosure })]),
     orderOver(items, 'review-words', ['words'], { carries: isInCommit ? ['words', 'messages'] : ['words'] }),
     orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] }),
   ]

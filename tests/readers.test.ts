@@ -125,6 +125,16 @@ test('each stage at each level gives the orders written down beforehand', () => 
         }),
       ],
     ],
+    [
+      'normal, a text outside three of code',
+      { ...normal, ...whole, items: three, outside: ['README.md'] },
+      [
+        {
+          ...{ ...fit, ...ofThree, perspectives: ['code', 'words'], checklists: ['contract', 'data', 'security', 'words'] },
+          ...{ files: ['README.md'], questions: ['ways', 'intent', 'unmentioned'], carries: ['projectRules', 'intent'] },
+        },
+      ],
+    ],
     // The plan names a folder, or not every path that changed.
     [
       'a folder of texts',
@@ -209,6 +219,16 @@ test('each stage at each level gives the orders written down beforehand', () => 
       ],
     ],
     [
+      'a text beside the only part, which is code',
+      { ...whole, ...single, ...outside, items: [item(1)], outside: ['README.md'] },
+      [
+        order({
+          ...{ job: 'review-words', perspectives: ['words'], items: ids(1), files: ['README.md'], holds: requirements(1) },
+          ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
+        }),
+      ],
+    ],
+    [
       'texts alone',
       { ...whole, items: texts },
       [{ ...intent, ...ofTexts, asks: requirements(1, 2), holds: [] }, ...allOf(ofTexts).filter(({ job }) => job !== 'review-code')],
@@ -274,6 +294,15 @@ test('each stage at each level gives the orders written down beforehand', () => 
         ...allOf({ items: ids(1, 2), flows: ['A'], holds: requirements(1, 2) }).map((one) =>
           one.job === 'review-words' ? { ...one, carries: ['words'] as const } : one,
         ),
+      ],
+    ],
+    [
+      'thorough, an answer that names no file',
+      { ...whole, ...noCommit, items: [item(1, { paths: [] })] },
+      [
+        { ...intent, items: ids(1), asks: requirements(1) },
+        order({ job: 'review-words', perspectives: ['words'], items: ids(1), holds: requirements(1), carries: ['words'] }),
+        order({ job: 'review-proof', perspectives: ['proof'], items: ids(1), holds: requirements(1), carries: ['proof'] }),
       ],
     ],
   ]

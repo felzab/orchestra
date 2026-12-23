@@ -70,7 +70,8 @@ export async function renderOrder(
   if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
-  const pages = guidePages(root, { job, paths, isPlanSession: order.isPlanSession, stage: reading?.stage })
+  const { isPlanSession, checklists } = order
+  const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
@@ -93,7 +94,7 @@ export async function renderOrder(
     ),
     section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
     section(briefTexts.readPaths, listOf((reading?.paths ?? []).map((path) => quoted(oneLine(path))))),
-    section(briefTexts.checklists, listOf(order.checklists.map((path) => quoted(oneLine(path))))),
+    section(briefTexts.checklists, listOf(checklists.map((path) => quoted(oneLine(path))))),
     ...(await added),
     section(briefTexts.always, always.join('\n\n')),
     // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so

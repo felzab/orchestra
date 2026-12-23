@@ -16,21 +16,25 @@ export interface PagesFor {
   readonly isPlanSession: boolean
   /** The stage of the review an order is for. Missing in one that `review` did not write. */
   readonly stage?: Stage
+  /** The paths of the checklists the order names. */
+  readonly checklists?: readonly string[]
 }
 
 /**
  * The absolute paths of the guide pages an agent gets, in the order the prompt gives them. `root` is the plugin's
  * folder, as `$.plugin.root` gives it. `dependency-fault.md` stands in no list: the notes of such a repair name it.
  */
-export function guidePages(root: string, { job, paths, isPlanSession, stage }: PagesFor): string[] {
+export function guidePages(root: string, { job, paths, isPlanSession, stage, checklists = [] }: PagesFor): string[] {
   const builds = job === 'build' || job === 'fix'
   const forReaders = paths.filter(isReaderText)
   // An item with no path gets both pages, as one with both kinds does.
   const isCode = builds && (paths.length === 0 || forReaders.length < paths.length)
   const isWords = builds && (paths.length === 0 || forReaders.length > 0)
-  // The one reader of an item of both kinds judges its text too, which nobody has to do again over the whole.
+  // The one reader of an item of both kinds judges its text too. Over the whole nobody has to do that again, but for a text
+  // outside every item, for which the order then names the list on words.
   const holdsBoth = forReaders.length > 0 && forReaders.length < paths.length
-  const readsBoth = job === 'review-code' && holdsBoth && stage !== 'whole'
+  const isTextRead = stage !== 'whole' || checklists.some((path) => path.endsWith('/words.md'))
+  const readsBoth = job === 'review-code' && holdsBoth && isTextRead
   const pages: [string, boolean][] = [
     ['goals', job === 'review-intent' || job === 'read-plan' || (builds && isPlanSession)],
     ['method', true],
