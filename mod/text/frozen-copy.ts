@@ -54,7 +54,12 @@ export const frozenTexts = {
     `The copy of the project in which ${name} worked is gone, so its fix cannot be read there. Where the fix is merged, name its Git commit in place of the agent.`,
   nothingNew: (name: string): string =>
     `The Git branch of ${name} holds nothing that is new to the reader and not merged yet. Where the fix is merged, name its Git commit in place of the agent.`,
-  noFindings: (stage: string): string => `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask.`,
+  /** Of a commit of the coordinator's. */
+  readBefore: (commit: string): string =>
+    `It has read the Git commit ${commit} already, with all that belongs to this fix. There is nothing new to read.`,
+  noFindings: (stage: string): string =>
+    `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask. A commit of your own has ` +
+    'to be recorded with "land" first, for the item the finding was given to.',
   /** Before the copy of the project moves on under readers. */
   stillRead: (name: string, readers: readonly string[]): string =>
     `The copy of the project of the stage ${name} cannot move on to the fix, since these have not reported yet: ${listed(readers)}. ` +
