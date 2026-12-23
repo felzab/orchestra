@@ -511,7 +511,7 @@ test('a start names the stop from 10 points below it on, and says where no limit
   ] as const
   for (const [week, line] of cases) {
     const { $ } = folderOf({ week, settings: { usageStopPercent: 90 } })
-    const view = { states: [], ended: [], goesOn: true, byHand: null, unreadable: [] }
+    const view = { states: [], ended: [], goesOn: true, isUntyped: false, byHand: null, unreadable: [] }
     const part = startParts($, view).find(({ name }) => name === 'the week')
     const lines = await part?.lines((await makeScope($, run)) as Call)
     expect([week, lines]).toEqual([week, line === null ? [] : [line]])
