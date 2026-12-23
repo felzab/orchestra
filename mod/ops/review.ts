@@ -36,16 +36,13 @@ const input: InputSchema = {
 export function review($: EngineInterface, lists: OrderLists): Operation {
   return {
     name: 'review',
-    summary: 'Has the work read by agents that wrote none of it, a stage at a time',
+    summary: texts.summary,
     input,
     findMisfit,
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runReview($, call, lists),
-    byHand: [
-      'Send out a reader that wrote none of the work, with the commit to read and the lines it has to meet.',
-      noteByHand,
-    ],
+    byHand: [...texts.byHand, noteByHand],
   }
 }
 
