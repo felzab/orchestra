@@ -227,16 +227,15 @@ async function describeYours($: EngineInterface, facts: EndFacts): Promise<strin
     works.every((one) =>
       one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
     )
-  if (isFirst) lines.push(await updatesWay($))
+  if (isFirst) lines.push(handbackTexts.updates[await findWay($)])
   return part(headings.yours, lines.length === 0 ? [handbackTexts.nothingYours] : lines)
 }
 
-/** How automatic updates are turned on, by what this session is drawn on. */
-async function updatesWay($: EngineInterface): Promise<string> {
+/** Where the person can change a setting of Claude Code's, by what this session is drawn on. */
+export async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 'either'> {
   const surfaces = await $.session.surfaces()
-  const { app, terminal, either } = handbackTexts.updates
-  if (surfaces.includes('desktop')) return app
-  return surfaces.includes('terminal') ? terminal : either
+  if (surfaces.includes('desktop')) return 'app'
+  return surfaces.includes('terminal') ? 'terminal' : 'either'
 }
 
 async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string> {
