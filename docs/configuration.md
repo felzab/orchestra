@@ -160,6 +160,20 @@ A project tells orchestra's agents what holds in it, such as its goals and its c
 `.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
 whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
 
+## What Claude reads without asking you
+
+Claude Code asks you before Claude reads a file outside your project. For a `Read`, `Grep` or `Glob` of the conversation
+in what is orchestra's own, orchestra answers that question with yes, in every conversation:
+
+- the folder of the plugin, with its pages and its code;
+- `my-settings.json`;
+- what orchestra keeps for this project: the folder of each of its works, an ended one's too, with the pictures and the
+  files its agents made.
+
+What it keeps for another project, and every other file, is asked about as before. A permission rule of yours, such as
+`Read(~/.local/share/orchestra/**)` under `deny` or `ask`, comes before this. Orchestra writes nothing into your settings
+for it.
+
 ## Your permission rules in an agent's copy
 
 A `Read` or `Edit` rule of yours that denies a file, or asks about it, holds in an agent's own copy of the project too. A
