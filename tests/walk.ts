@@ -132,6 +132,8 @@ async function play(walk: Walk, told: string[]) {
   })
   const { files, git, scope } = made
   const running: { id: string; status: string; type: string }[] = []
+  /** The files that a landing which was taken back had changed. */
+  const undone = new Set<string>()
   const copy = (from: string, to: string): Promise<void> => Promise.resolve(void files.set(to, files.get(from) ?? ''))
   const $: EngineInterface = Object.assign(made.$, { agent: { list: () => Promise.resolve(running) }, fs: { ...made.$.fs, copy } })
 
@@ -166,9 +168,10 @@ async function play(walk: Walk, told: string[]) {
 
   const edits: Edit[] = []
   const branches: Branch[] = []
-  /** Which findings an agent's work or a commit of the coordinator's mends, by the stage each was found at. */
+  /** Which findings an agent's work or a commit of the coordinator's mends. */
   const mends = new Map<string, readonly string[]>()
-  const foundAt = new Map<string, { readonly stage: string; readonly edit: Edit }>()
+  /** The line that each finding is about. */
+  const foundAt = new Map<string, Edit>()
   const isIn = (commit: string, other: string): boolean => made.made.run('/shop', ['merge-base', '--is-ancestor', commit, other]).exitCode === 0
 
   /** Waits, and has git and the program agree on the time. */
@@ -194,6 +197,7 @@ async function play(walk: Walk, told: string[]) {
       const own = edits.filter((one) => one.path === path)
       if (at === '/shop') return !branches.some((one) => one.edits.some((other) => other.path === path))
       const tip = git(at, 'rev-parse', 'HEAD')
+      if (undone.has(path)) return false
       const isAlone = branches.every((one) => one.tree === at || !one.edits.some((other) => other.path === path))
       return isAlone && own.every(({ commit }) => commit === null || isIn(commit, tip) || !isIn(commit, tipOfSession))
     }
@@ -247,7 +251,7 @@ async function play(walk: Walk, told: string[]) {
       if (before.includes(entry.id) || entry.class === undefined) continue
       const line = /^(?:.*: )?(e\d+) is wrong/.exec(entry.text)?.[1]
       const wrong = edits.find((one) => one.line === line)
-      if (wrong !== undefined) foundAt.set(entry.id, { stage: entry.stage ?? 'slice', edit: wrong })
+      if (wrong !== undefined) foundAt.set(entry.id, wrong)
     }
   }
   const ledgerIds = (): string[] =>
@@ -414,19 +418,19 @@ async function play(walk: Walk, told: string[]) {
     say(`${id} is planned${source === undefined ? '' : `, ${source}`}`)
     return id
   }
-  /** Who found a fault, by the ledger. */
-  const finderOf = (id: string): string | undefined =>
+  /** What the ledger says of a finding as it was opened. */
+  const openedAs = (id: string): Partial<LedgerEntry> | undefined =>
     (files.get(`${shop}/ledger/0001.jsonl`) ?? '')
       .split('\n')
-      .flatMap((line) => (line === '' ? [] : [JSON.parse(line) as { readonly id: string; readonly from?: string }]))
-      .find((one) => one.id === id && one.from !== undefined)
-      ?.from?.split(' ')[0]
+      .flatMap((line) => (line === '' ? [] : [JSON.parse(line) as Partial<LedgerEntry> & { readonly event: string }]))
+      .find((one) => one.id === id && one.event === 'open')
+  const finderOf = (id: string): string | undefined => openedAs(id)?.from?.split(' ')[0]
+  const stageOf = (id: string): string => openedAs(id)?.stage ?? 'slice'
   const openFindings = async (): Promise<readonly LedgerEntry[]> =>
     (await made.entries()).filter((one) => one.class === 'important' && !(one.holder === 'person' && one.ruling !== undefined))
   /** Has a finding mended: by its writer where that has not landed, else by an agent of its own or the coordinator. */
   const mend = async (entry: LedgerEntry): Promise<void> => {
-    const at = foundAt.get(entry.id)
-    const wrong = at?.edit
+    const wrong = foundAt.get(entry.id)
     let item = entry.item ?? wrong?.item ?? null
     if (item !== null && plan().items?.find(({ id }) => id === item)?.stage !== undefined) item = null
     item ??= addItem([wrong?.path ?? 'src/else.ts'], `derived: ${entry.id}`)
@@ -466,7 +470,7 @@ async function play(walk: Walk, told: string[]) {
   const stand = (): string =>
     JSON.stringify([
       ...['work.json', 'plan.json', 'ledger/0001.jsonl'].map((path) => files.get(`${shop}/${path}`)),
-      ...[...names('briefs'), ...names('reports'), ...names('agents').map((name) => `${name} ${recordOf(name)?.state ?? ''}`)],
+      ...[...names('briefs'), ...names('reports'), ...names('agents').map((name) => `${name} ${recordOf(name)?.state ?? ''} ${String(recordOf(name)?.rounds)}`)],
       ...[made.made.commitOf(session().branch ?? ''), (files.get(`${shop}/log/0001.jsonl`) ?? '').split('"judged"').length],
     ])
 
@@ -562,7 +566,7 @@ async function play(walk: Walk, told: string[]) {
     // The whole and the use of it come last, as an answer lists them, and each finds what stands by then.
     await each(/(S\d+) was changed after it was read\. Call `review` with "fix" as (\S+) and .*? finds nothing new, call `review` with the stage `slice`(?: and (?:the item S\d+|"span" as (\{.*?\})))?\./g, async ([item = '', by = '', span]) => {
       const found = [...mends].filter(([who]) => who === by || (edits.some((one) => one.item === item && one.commit === who))).flatMap(([, ids]) => ids)
-      const stage = found.map((id) => foundAt.get(id)?.stage).findLast((one) => one !== undefined) ?? 'slice'
+      const stage = found.length === 0 ? 'slice' : stageOf(found.at(-1) ?? '')
       const answer = await named('review', { stage, fix: by }, isNothingNew)
       if (answer.exitCode !== 0) await named('review', { stage: 'slice', ...spanOf('slice', item, span) })
     })
@@ -570,7 +574,7 @@ async function play(walk: Walk, told: string[]) {
       named('review', { stage, ...spanOf(stage, what.startsWith('S') ? what : null, span) }),
     )
     await each(/(S\d+) was changed after it was read, and it is in no Git commit\./g, async ([item = '']) => {
-      const fixes = [...foundAt].filter(([, one]) => one.edit.item === item).map(([id]) => id)
+      const fixes = [...foundAt].filter(([, one]) => one.item === item).map(([id]) => id)
       const finder = fixes.map((id) => finderOf(id)).findLast((one) => one !== undefined)
       if (finder === undefined) return named('review', { stage: 'whole' })
       return answers(finder, { entries: fixes.filter((id) => finderOf(id) === finder) }, edits.filter((one) => one.item === item), true)
@@ -582,7 +586,7 @@ async function play(walk: Walk, told: string[]) {
         if (entry === undefined) continue
         await mend(entry)
         const [by] = [...mends].findLast(([, all]) => all.includes(id)) ?? []
-        if (by !== undefined && branchOf(by) !== undefined) await named('review', { stage: foundAt.get(id)?.stage ?? 'slice', fix: by }, isNothingNew)
+        if (by !== undefined && branchOf(by) !== undefined) await named('review', { stage: stageOf(id), fix: by }, isNothingNew)
       }
     })
     await each(/repairs? (?:is|are) not merged with Git yet: (.*?)\. Call `land`/g, async ([all = '']) => {
@@ -651,7 +655,7 @@ async function play(walk: Walk, told: string[]) {
   }
 
   return {
-    ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, chance, pick, say, call, review, edit, pass, git, files },
+    ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, undone, stageOf, chance, pick, say, call, review, edit, pass, git, files },
     ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, mend, openFindings },
     ...{ drop, message, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
     draw: (seed: number): void => void (next = drawer(seed)),
@@ -710,7 +714,7 @@ const steps: Steps = {
     await own.mend(entry)
     if (own.chance(0.3)) return
     const [by = ''] = [...own.mends].findLast(([, ids]) => ids.includes(entry.id)) ?? []
-    await own.sendAll(await own.review( { stage: own.foundAt.get(entry.id)?.stage ?? 'slice', fix: by }), false)
+    await own.sendAll(await own.review( { stage: own.stageOf(entry.id), fix: by }), false)
   },
   land: async (own) => {
     const branch = own.pick(own.branches)
@@ -756,7 +760,8 @@ const steps: Steps = {
     // It takes far lines of one file for a conflict too, so what an open branch builds on stays as well.
     const isBuiltOn = (paths: readonly string[] = []): boolean => own.branches.some(({ edits }) => edits.some(({ path }) => paths.includes(path)))
     const landing = own.pick(landings.filter(({ kind, session, paths }) => kind === 'landed' && session === own.session().name && !isBuiltOn(paths)))
-    if (landing?.commit !== undefined) await own.call('undo', { landing: landing.commit })
+    if (landing?.commit === undefined || (await own.call('undo', { landing: landing.commit })).exitCode !== 0) return
+    for (const path of landing.paths ?? []) own.undone.add(path)
   },
   close: async (own) => {
     const stage = own.pick(own.stages().filter(({ endedAt }) => endedAt === undefined))
@@ -808,7 +813,7 @@ const steps: Steps = {
   mendReview: async (own) => {
     const found = own.pick([...own.foundAt])
     if (found === undefined) return
-    const [id, { edit }] = found
+    const [id, edit] = found
     const item = own.addItem([edit.path])
     own.mends.set(await own.change(item, `the coordinator repairs ${id}`, own.chance(0.5)), [id])
     await own.call('settle', { fix: [{ id, item }] })
@@ -889,12 +894,11 @@ export async function shorten(failed: Failed): Promise<Failed> {
 export const describe = ({ walk, fault, told }: Failed): string =>
   [`walk ${String(walk.seed)}, ${walk.work}, ${walk.way}, ${String(walk.items)} items: ${fault.rule}: ${fault.message}`, ...told].join('\n  ')
 
-/** Plays the walks of these seeds, one behind the other, and gives each that fails, shortened. */
-export async function playAll(from: number, count: number): Promise<readonly Failed[]> {
-  const found: Failed[] = []
-  for (let seed = from; seed < from + count; seed += 1) {
+/** Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`. */
+export async function firstFailure(seeds: readonly number[]): Promise<string | null> {
+  for (const seed of seeds) {
     const failed = await playWalk(drawWalk(seed))
-    if (failed !== null) found.push(await shorten(failed))
+    if (failed !== null) return describe(await shorten(failed))
   }
-  return found
+  return null
 }
