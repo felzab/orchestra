@@ -49,7 +49,7 @@ async function askClaude($: EngineInterface): Promise<Said> {
 }
 
 /** The Claude Code that runs, whose account counts, and where it does not name itself the one on the path. */
-async function findClaude($: EngineInterface): Promise<string> {
+export async function findClaude($: EngineInterface): Promise<string> {
   return (await $.env.get('CLAUDE_CODE_EXECPATH')) ?? 'claude'
 }
 

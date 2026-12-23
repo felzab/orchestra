@@ -61,7 +61,7 @@ const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
 const lines: Readonly<Record<EntryName, (value: JsonValue) => string>> = {
   usageStopPercent: (value) => `Weekly stop: ${plain(value)} % of the week's allowance`,
   continueAfterReset: said({
-    true: 'Work held at the weekly stop: goes on by itself after the weekly reset',
+    true: 'Work held at the weekly stop: goes on by itself after the weekly reset, where that is at most 24 hours away',
     false: 'Work held at the weekly stop: waits for you after the weekly reset',
   }),
   faultReports: said({

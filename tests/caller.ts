@@ -276,6 +276,8 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
   on('session.start', () => ({ cwd: '/shop' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  // No figure of the week yet, as before the first reply.
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] } }))
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('command.run', () => ({ text: 'the page' }))
