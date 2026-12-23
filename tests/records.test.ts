@@ -76,7 +76,7 @@ const written: Required<WrittenThing> = {
   at,
   takenBack: at,
 }
-/** What an entry of the ledger can hold beside what it always has, but for `askedAt`. */
+/** What an entry of the ledger can hold beside what it always has, but for `askedAt` and `item`. */
 const besideEntry = {
   trigger: 'reported:CART',
   agent: 'CART',
@@ -89,7 +89,6 @@ const besideEntry = {
   proof: 'grep -n tax src/cart.ts',
   stage: 'build',
   requirement: 'REQ-4',
-  item: 'S1',
   from: 'S1-BUILD 1 F3',
 } as const
 const waiting: Required<WaitingEntry> = {
@@ -100,6 +99,7 @@ const waiting: Required<WaitingEntry> = {
   holder: 'person',
   ...besideEntry,
   askedAt: at,
+  item: 'S1',
   work: 'shop',
   movedAt: at,
 }
@@ -223,6 +223,7 @@ const helper: Required<Helper> = {
   created: ['/shop/.claude/worktrees/agent-a1'],
   succeeds: 'S4-BUILD',
   isSentBack: false,
+  isCompacted: false,
   stepsBegan: at,
   landCommits: ['0123abc'],
   keptAt: at,
@@ -263,8 +264,8 @@ const unstructured: Required<UnstructuredReport> = {
   at,
   unstructured: 'I am done.',
 }
-/** Without `askedAt`, whose `null` stands in a change, as tests/ledger.test.ts shows. */
-const changed: Omit<Required<LedgerChange>, 'askedAt'> = {
+/** Without the two fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
+const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item'> = {
   id: 'L-1',
   at,
   event: 'change',
@@ -273,7 +274,7 @@ const changed: Omit<Required<LedgerChange>, 'askedAt'> = {
   holder: 'coordinator',
   ...besideEntry,
 }
-const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at }
+const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, item: 'S1' }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
 /** What `logLine` is given for each kind whose fields the program reads again. */
@@ -402,7 +403,7 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
-    optional: [...Object.keys(besideEntry), 'askedAt'],
+    optional: [...Object.keys(besideEntry), 'askedAt', 'item'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
@@ -471,7 +472,7 @@ const cases: readonly Case[] = [
     form: asLeftBySetUp,
     value: left,
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt'] },
+  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'item'] },
   {
     file: ledger,
     form: asLedgerLine,
