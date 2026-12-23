@@ -102,9 +102,9 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
     write('plan.json', { ...old, requirements })
   }
   /** A reader of this item by itself has reported. */
-  const isRead = (item: string): void => {
+  const isRead = (item: string, commit = made.commitOf('HEAD')): void => {
     const name = `${item}-REVIEW-CODE`
-    const stage = { stage: 'slice', number: Number(item.slice(1)), item, commit: null, base: null, tree: null, readers: [name], endedAt: at }
+    const stage = { stage: 'slice', number: Number(item.slice(1)), item, commit, base: commit, tree: null, readers: [name], endedAt: at }
     write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, stages: [...(one.stages ?? []), stage] })) })
     agent(`r${item.slice(1)}`, name, { job: 'review-code', item, tree: null, branch: null })
   }
@@ -336,8 +336,10 @@ test('an item is read alone only where work on it waits for a reader', async () 
     [
       "an agent's work was read before it landed",
       (shop) => {
-        shop.land('S1', { 'src/1.ts': '' })
-        shop.isRead('S1')
+        shop.isRead('S1', shop.builds('S1', { 'src/1.ts': '' }, built))
+        shop.git('/shop', 'merge', '--no-ff', '--no-edit', 'worktree-agent-w1')
+        const commit = shop.made.commitOf('HEAD')
+        shop.note('landed', { agent: 'S1-BUILD', commit, item: 'S1', paths: ['src/1.ts'], steps: [] })
       },
       texts.nothingOf('S1'),
     ],
@@ -685,6 +687,17 @@ test('at each level a stage has the readers it calls for, and says why where it 
         return slice
       },
       readerTexts.riskiest('"src/1.ts:1"'),
+    ],
+    [
+      'one that was read, and landed again unread before the level was raised',
+      { way: 'normal', items: two },
+      (shop) => {
+        landAll(shop, 1)
+        shop.isRead('S1')
+        shop.land('S1', { 'src/1.ts': 'two\n' })
+        return slice
+      },
+      ['review-code'],
     ],
     ['two items, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
     [

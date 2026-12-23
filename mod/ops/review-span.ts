@@ -150,12 +150,33 @@ const landedHere = ({ log, live }: Stand): readonly (Landed & { readonly item: s
  * Who has read this item by itself and reported: those whom a stage of the work names, and whoever took one's reading up. A
  * reader whom no stage names counts for nobody, neither here nor at the end of the session.
  */
-export function readersOf({ work, helpers }: Pick<Stand, 'work' | 'helpers'>, id: string): readonly Helper[] {
+export function readersOf(
+  { work, helpers }: Pick<Stand, 'work' | 'helpers'>,
+  id: string,
+): readonly (Helper & { readonly line: readonly string[] })[] {
   const names = work.sessions
     .flatMap(({ stages = [] }) => stages)
     .flatMap(({ stage, item, readers }) => (stage === 'slice' && item === id ? readers : []))
   const all = helpers.map(({ name, succeeds = null }) => ({ name, succeeds }))
-  return helpers.filter(({ name, report }) => report !== null && lineOf(all, name).some((one) => names.includes(one)))
+  return helpers
+    .map((one) => ({ ...one, line: lineOf(all, one.name) }))
+    .filter(({ report, line }) => report !== null && line.some((one) => names.includes(one)))
+}
+
+/** Whether somebody read what this landing brought: at a commit that holds it, or on its writer's branch as it landed. */
+async function isLandingRead(
+  $: EngineInterface,
+  { place: { workspace } }: Call,
+  stand: Stand,
+  { commit, item }: Landed,
+): Promise<boolean> {
+  const reported = readersOf(stand, item ?? '')
+  const tip = await commitAt($, workspace, `${commit}^2`)
+  for (const { stage, item: of, commit: read, readers } of stand.work.sessions.flatMap(({ stages = [] }) => stages)) {
+    if (stage !== 'slice' || of !== item || read === null || !reported.some(({ line }) => line.some((one) => readers.includes(one)))) continue
+    if (read === tip || (await isIn($, workspace, commit, read, 'no'))) return true
+  }
+  return false
 }
 
 /** The report of an agent's last round, or `null` where it has none. */
@@ -204,8 +225,12 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   }
 
   // A writer's work was read before it landed, so of what has landed only the coordinator's own is read alone, but where
-  // nobody has read the item, as at a level that sends out no reader and was raised since.
-  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || one.agent === null || readersOf(stand, id).length === 0))
+  // nobody has read what landed, as at a level that sends out no reader and was raised since.
+  const landings: Landed[] = []
+  for (const one of landedHere(stand)) {
+    if (one.item !== id) continue
+    if (stage === 'exercise' || one.agent === null || !(await isLandingRead($, call, stand, one))) landings.push(one)
+  }
   const commits = await newestFirst($, workspace, landings.map(({ commit }) => commit))
   const oldest = commits.at(-1)
   if (oldest === undefined) return texts.nothingOf(id)
