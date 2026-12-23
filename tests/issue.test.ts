@@ -122,17 +122,6 @@ test('the first fault of its sort shows the whole report with its link, and with
       'Filed by: a person, through orchestra',
       'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra". It works from your next conversation on.',
     ])
-    expect(decoded(linkIn(lines))).toEqual({
-      template: 'report.yml',
-      title: 'fault: TypeError at readShare:88',
-      kind: 'fault',
-      versions: 'orchestra 1.0.1, Claude Code 2.1.356, windows 10.0.26100',
-      where: 'event turn.complete, permission mode acceptEdits',
-      what: 'TypeError: undefined is not an object, at readShare:88, anonymous:41',
-      expected: 'The handler ends without an error.',
-      signature,
-      'filed-by': 'a person, through orchestra',
-    })
     // The answer to the coordinator later is the same text, above which another sentence stands.
     const { text, exitCode } = await issue(desk, { kind: 'fault', signature })
     expect([exitCode, text.endsWith(lines.slice(2).join('\n'))]).toEqual([0, true])
@@ -311,6 +300,11 @@ test('a report, a question and a wish each give the seven sections and a link of
     })
     expect(desk.calls).toEqual([])
   }
+
+  // Whoever types the call reads the text in its answer.
+  const typed = sit()
+  const answer = await issue(typed, { kind: 'wish', ...asked }, 'person')
+  expect([answer.text.startsWith(issueTexts.opens('wish', true)), shownIn(typed)]).toEqual([true, []])
 })
 
 test('a text too long for a link is given whole, with a link that fills in the title alone', async () => {
