@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { matchQuestion } from '../mod/core/questions.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { openEntry, readOpen } from '../mod/io/ledger.ts'
@@ -7,7 +8,6 @@ import {
   closeByRuling,
   holdForPerson,
   leaveUnanswered,
-  matchQuestion,
   type PersonQuestion,
   readForPerson,
 } from '../mod/io/questions.ts'
