@@ -609,7 +609,8 @@ Nothing yet writes `briefed`, `dispatched` and `heldBack`:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
-- `configured`: a setting was changed.
+- `configured`: a setting was changed, or the level at which the session's work is checked. Then `way` is the level from
+  there on, and `wayReason` the reason.
 - `overridden`: a refusal was passed once, with the reason.
 - `unchecked`: you switched the refusals off or on again, or a call went on past one while they were off.
 - `refused`: a call was refused.
