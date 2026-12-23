@@ -73,24 +73,25 @@ function lookAtItem(check, words, item, card) {
   const wanted = answers.map((answer) => pack([options?.includes(answer) && answer.value, answer.name, answer.meaning, answer.line, ...textsOf(answer), ...(isBoxed && item.recommended === answer.value ? reason : [])]))
   check(`${about}each answer shows all it has`, every('.answer', card).map((answer) => tell([answer])), wanted)
   check(`${about}why one is recommended stands there once`, every('.reason', card).map(read).map((text) => pack([text])), item.recommended ? [pack(reason)] : [])
-  const described = card.querySelector(`input[value="${item.recommended}"]`)?.getAttribute('aria-describedby').split(' ')
-  check(`${about}and the recommended answer is described by it`, described?.some((id) => read(document.getElementById(id)).endsWith(tidy(item.reason))), item.recommended ? true : undefined)
+  const ids = card.querySelector(`input[value="${item.recommended}"]`)?.getAttribute('aria-describedby').split(' ')
+  check(`${about}and the recommended answer is described by it`, ids?.some((id) => read(document.getElementById(id)).endsWith(tidy(item.reason))), item.recommended ? true : undefined)
 
   const pictures = [...(options ?? []), item].flatMap(picturesOf)
-  const judged = every('.about, .shown, .board .pictures', card)
-  check(`${about}what it rests on is shown whole`, tell(judged), pack([item.line, ...pictures.map(({ caption }) => caption), ...textsOf(item)]))
+  const judged = every('.shown, .board .pictures', card)
+  check(`${about}what is judged is shown whole`, tell(judged), pack([...pictures.map(({ caption }) => caption), ...textsOf(item)]))
   check(`${about}with its pictures`, every('img', card).map((img) => img.alt), pictures.map(({ text }) => text))
   lookAtLines(check, about, item, card)
-  if (!item.line) return
-  const links = inLines(item.line).filter((text) => /^https:\S+$/.test(text))
+  const described = [['background', item.line], ['problem', item.problem], ['example', item.example]].filter(([, text]) => text)
+  if (described.length === 0) return
+  const isInParts = item.problem !== undefined || item.example !== undefined
+  const lines = every('.about :is(p, a)', card)
+  check(`${about}its description stands in its parts, each with its label`, lines.map(read), described.flatMap(([word, text]) => [...(isInParts ? [words[word]] : []), ...inLines(text)]).map(tidy))
+  check(`${about}all of it unfolded and below each other`, areBelow(lines.map(boxOf)), true)
+  const links = described.flatMap(([, text]) => inLines(text)).filter((text) => /^https:\S+$/.test(text))
   check(`${about}an address on a line of its own is a link, and no other`, every('.about a', card).map((a) => [a.href, a.target]), links.map((text) => [text, '_blank']))
-  if (item.line.length <= 200) return
-  const block = card.querySelector('.about')
-  const linesOf = (element) => Math.round(boxOf(element).height / parseFloat(getComputedStyle(element).lineHeight))
-  check(`${about}a long line is folded behind one line`, linesOf(block), 1)
-  block.querySelector('summary').click()
-  check(`${about}and opens with a tap`, linesOf(block) > 1, true)
 }
+
+const areBelow = (boxes) => boxes.every(({ top, height }, at) => height > 0 && (at === 0 || top >= boxes[at - 1].bottom))
 
 /** A text with a meaning: each line right above what it means, a heading over those that follow, and no empty line. */
 function lookAtLines(check, about, item, card) {
@@ -101,8 +102,7 @@ function lookAtLines(check, about, item, card) {
   const rows = every('.text .group, .text .box > *', card)
   const lines = rows.map((row) => (row.matches('.group') ? [row] : [...row.children]))
   check(`${about}each line stands with what it means`, lines.map((line) => line.map(read)), wanted)
-  const tops = lines.flat().map((line) => boxOf(line))
-  check(`${about}and below the one before`, tops.every(({ top, height }, at) => height > 0 && (at === 0 || top >= tops[at - 1].bottom)), true)
+  check(`${about}and below the one before`, areBelow(lines.flat().map(boxOf)), true)
 }
 
 /** The options with pictures: one at a time with letters above on a phone, beside each other on a wide screen. */

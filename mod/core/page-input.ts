@@ -28,7 +28,10 @@ export interface PageItem {
     readonly meaning?: string
     readonly exhibits?: readonly Exhibit[]
   }[]
+  /** With `problem` and `example`, its background: the parts of its description, in this order. */
   readonly line?: string
+  readonly problem?: string
+  readonly example?: string
   readonly exhibits?: readonly Exhibit[]
 }
 
@@ -95,7 +98,7 @@ export const pageSchema: InputSchema = {
       type: 'array',
       minItems: 1,
       description:
-        'The questions in their order. Each has kind and question, and where wanted short, heading, line, entry, and recommended with reason. ' +
+        'The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. ' +
         'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning and its own exhibits. ' +
         'One of the kind approve needs line, exhibits or both. ' +
         'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning).',
@@ -136,7 +139,7 @@ export const pageSchema: InputSchema = {
                 line: {
                   ...oneLine,
                   description:
-                    'What differs from the other options, on one line. Give it only where it says something that neither the name nor the picture shows.',
+                    'One paragraph of up to three sentences: what the option is, what it gives and what it costs. Give it only where it says something that neither the name nor the picture shows.',
                 },
                 meaning: {
                   ...oneLine,
@@ -152,7 +155,17 @@ export const pageSchema: InputSchema = {
           line: {
             ...text,
             description:
-              'Stands below the question: for choose its background, with an example, and for approve what is to be judged, in words. An https address on a line of its own becomes a link.',
+              'Stands below the question: what is so today and what one has to know, and for approve what is to be judged. One sentence for an easy question, up to about four for a hard one. A new line begins a paragraph, and an https address on a line of its own becomes a link.',
+          },
+          problem: {
+            ...text,
+            description:
+              'For a hard question: why it has to be decided, and what goes wrong otherwise, in one to about four sentences. A new line begins a paragraph.',
+          },
+          example: {
+            ...text,
+            description:
+              'For a hard question: one worked case, who does what and what happens then, in one to about four sentences. A new line begins a paragraph.',
           },
           exhibits,
         },

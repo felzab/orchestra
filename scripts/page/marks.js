@@ -72,7 +72,7 @@ async function marks(check, data) {
       tab.click()
       await moment()
     }
-    for (const control of every('button, input, textarea, a, summary', card)) {
+    for (const control of every('button, input, textarea, a', card)) {
       if (!control.checkVisibility({ visibilityProperty: true })) continue
       faults.push(...visit(control))
       if ((control.type === 'radio' && control.value === pick) || (note && control.matches('.add'))) control.click()
@@ -98,8 +98,8 @@ async function marks(check, data) {
   check('the open fields do not make it scroll sideways', document.documentElement.scrollWidth, innerWidth)
   readWords(check, data)
 
-  const strange = every('a:not(.about a), summary:not(.about summary), select, [tabindex], [contenteditable], [role]:not([role=status], [role=group], [role=img])').map((element) => element.outerHTML)
-  check('every control is a button, a radio button, a field, a folded line or a link in one, in the order of the page', strange, [])
+  const strange = every('a:not(.about a), summary, select, [tabindex]:not([tabindex="-1"]), [contenteditable], [role]:not([role=status], [role=group], [role=img])').map((element) => element.outerHTML)
+  check('every control is a button, a radio button, a field or a link in a description, in the order of the page', strange, [])
   const moves = (style) => style.animationName !== 'none' || style.transitionDuration !== '0s' || style.scrollBehavior !== 'auto'
   check('nothing moves by itself', every('*').filter((element) => moves(getComputedStyle(element))).length, 0)
 }

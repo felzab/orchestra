@@ -49,7 +49,7 @@ h1, .question { font-size: 1.125rem; line-height: 1.5rem; }
 .heading { margin: 1.5rem 0 0.75rem; padding-inline: var(--side); }
 .heading:first-child { margin-top: 0; }
 .rest, .head, .about, .group, .meaning, .line, .reason, .told, .count, .part, figcaption, button, .act, .halves .answer, .ask > .none { font-size: 0.875rem; line-height: 1.25rem; }
-.rest, .head .short, .about, .group, .meaning, .line, .reason, .count, .add, .others, figcaption { color: var(--quiet); }
+.rest, .head .short, .state, .about, .group, .meaning, .line, .reason, .count, .add, .others, figcaption { color: var(--quiet); }
 .number, .place { font-variant-numeric: tabular-nums; }
 :focus-visible, .answer:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--tint); color: var(--ink); }
@@ -99,13 +99,11 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .ask > * + *, .shown > * + *, .box + .group { margin-top: 1.25rem; }
 .ask > :is(.about, .none, .others, .add) { margin-top: 0.5rem; }
 .about a { display: block; padding: 0.75rem 0; color: var(--accent); }
-/* A long one is folded behind its first line. */
-summary { position: relative; padding-right: 1.5rem; list-style: none; cursor: pointer; }
-summary::-webkit-details-marker { display: none; }
-summary::after { content: ""; position: absolute; inset: -0.75rem 0; }
-summary > .down { position: absolute; top: 0.4375rem; right: 0.1875rem; }
-details[open] > summary > .down { rotate: 180deg; }
-details:not([open]) > summary > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A description in parts is read and not glanced at, each part below its label. */
+.about.parts { margin-top: 1.25rem; color: var(--ink); font-size: 1rem; line-height: 1.5rem; }
+.parts > * + * { margin-top: 1.25rem; }
+.parts .group { margin-bottom: 0.125rem; }
+.parts .group + * ~ * { margin-top: 0.5rem; }
 
 /* The pictures of all options in one row, one for each width of the card. The browser's own scrolling takes a swipe to
    the next one. The letters above lead to an option. */
@@ -214,7 +212,7 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
 /* The overview slides over the page by the browser's own scrolling: above the sheet lies an empty screen, and a swipe down
    comes to rest there. */
 .overview { overflow: hidden auto; background: none; scroll-snap-type: y mandatory; scrollbar-width: none; }
-.overview:focus { outline: 0; }
+.sheet:focus { outline: 0; }
 .overview::backdrop { background: rgb(0 0 0 / 0.5); }
 .away { height: 100%; scroll-snap-align: start; }
 .sheet, .list { display: flex; flex-direction: column; min-height: 0; }
@@ -438,17 +436,15 @@ function showFull(img) {
   full.showModal()
 }
 
-/** Below the question, what it rests on. A line that is nothing but an address becomes a link, which bears it in full. */
-function showAbout({ line, number }) {
-  if (line === undefined) return null
-  const id = `about-${number}`
-  const isAddress = (part) => /^https:\/\/\S+$/.test(part)
-  // A link is a block of its own, so a line end beside it would show as an empty line.
-  const showLines = (parts) =>
-    parts.map((part, at) => (isAddress(part) ? make('a', { href: part, target: '_blank' }, part) : at === parts.length - 1 || isAddress(parts[at + 1]) ? part : `${part}\n`))
-  const parts = line.split(/\r?\n/)
-  if (line.length <= 200 || isAddress(parts[0])) return make('div', { className: 'about', id }, ...showLines(parts))
-  return make('details', { className: 'about', id }, make('summary', {}, make('span', {}, parts[0]), sign('down')), ...showLines(parts.slice(1)))
+/** What stands below the question. With a problem or an example it is a description in parts, each with its label. */
+function showAbout({ line, problem, example, number }) {
+  // A line that is nothing but an address becomes a link, which bears it in full.
+  const showLine = (text) => (/^https:\/\/\S+$/.test(text) ? make('a', { href: text, target: '_blank' }, text) : make('p', {}, text))
+  const showLines = (text) => text.split(/\r?\n/).filter((part) => part !== '').map(showLine)
+  if (problem === undefined && example === undefined) return line === undefined ? null : make('div', { className: 'about', id: `about-${number}` }, ...showLines(line))
+  const parts = Object.entries({ background: line, problem, example }).filter(([, text]) => text !== undefined)
+  const showPart = ([name, text]) => make('div', {}, make('p', { className: 'group' }, words[name]), ...showLines(text))
+  return make('div', { className: 'about parts' }, ...parts.map(showPart))
 }
 
 /** Why an answer is recommended. `answer` names it where the reason stands apart from it. */
@@ -567,8 +563,9 @@ function showQuestion(item, stored) {
   const ask = make('div', { className: 'ask' }, heading, about, ...showDecision(question), question.add, question.wording, question.note)
   const body = make('div', { className: 'body', role: 'group' }, ask)
   body.setAttribute('aria-labelledby', heading.id)
-  if (about) body.setAttribute('aria-describedby', about.id)
-  question.card.append(make('div', { className: 'strip', ariaHidden: 'true' }, head), body)
+  // A screen reader says a short one with the group. A long one is read where it stands.
+  if (about?.id) body.setAttribute('aria-describedby', about.id)
+  question.card.append(make('div', { className: 'strip' }, head), body)
 
   const { pick, note = '', text } = stored[item.number] ?? {}
   for (const radio of question.radios) radio.checked = radio.value === pick
@@ -794,9 +791,9 @@ document.documentElement.lang = data.language ?? 'en'
 document.title = data.title
 const main = document.querySelector('main')
 const full = make('dialog', { className: 'full' })
-const sheet = make('div', { className: 'sheet' })
-// It takes the focus itself, so that none of its rows is outlined when it opens.
-const overview = make('dialog', { className: 'overview', ariaLabel: words.overview, autofocus: true }, make('div', { className: 'away', onclick: () => overview.close() }), sheet)
+// It takes the focus where the overview opens, so that none of its rows is outlined.
+const sheet = make('div', { className: 'sheet', tabIndex: -1, autofocus: true })
+const overview = make('dialog', { className: 'overview', ariaLabel: words.overview }, make('div', { className: 'away', onclick: () => overview.close() }), sheet)
 overview.addEventListener('scroll', () => overview.scrollTop < 1 && overview.close(), { passive: true })
 const bar = {
   told: make('p', { className: 'told', role: 'status' }),
