@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isFromPerson } from '../core/holder.ts'
 import { capturesFolder, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
-import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
+import type { Call, JsonObject, Operation, Outcome, Section } from '../core/types.ts'
 import { judgeFile } from '../events/file-rules.ts'
 import { findStarted, ownTypeOf } from '../io/agents.ts'
 import { ruleFor } from '../io/deny-rules.ts'
@@ -53,6 +53,36 @@ export function render($: EngineInterface): Operation {
   }
 }
 
+/** How long `begin` waits for the look, in milliseconds. It takes a few of them. */
+const longestLook = 3000
+
+/**
+ * Which browser `render` will take, for the start of new work, so that nobody looks for one by hand and the playback names
+ * what is missing. The start does not hang on it: where the look breaks or takes long, nothing is said.
+ */
+export function browserSection($: EngineInterface): Section {
+  const look = async (): Promise<readonly string[]> => {
+    const found = await findBrowser($)
+    if (found.kind === 'missing') return [renderTexts.noneHere(found.names)]
+    return [renderTexts.willUse(found.browser.name, found.browser.path)]
+  }
+  return {
+    name: 'browser',
+    lines: () =>
+      new Promise((resolve) => {
+        const timer = $.clock.after(longestLook, () => {
+          resolve([])
+        })
+        void look()
+          .catch(() => [])
+          .then((lines) => {
+            timer.cancel()
+            resolve(lines)
+          })
+      }),
+  }
+}
+
 interface Given {
   readonly view: string
   readonly widths: readonly number[]
@@ -82,7 +112,7 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
   return {
     kind: pictures.every(({ kind }) => kind === 'taken') ? 'ran' : 'failed',
     text: [
-      renderTexts.browser(browser.name),
+      renderTexts.browser(browser.name, browser.path),
       ...pictures.map((picture) => tell(picture, browser)),
       ...pictures.flatMap(({ profile, stayed }) => (stayed === null ? [] : [renderTexts.stayed(profile, stayed)])),
     ].join('\n'),

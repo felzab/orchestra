@@ -10,6 +10,7 @@ import { folderTexts } from '../mod/text/folder.ts'
 import { nameTexts } from '../mod/text/names.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { planTexts } from '../mod/text/plan.ts'
+import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
@@ -657,8 +658,37 @@ const looked = [folderTexts.found, folderTexts.git('missing'), folderTexts.insta
 test('with no work in the folder begin says so and changes nothing', async () => {
   const till = JSON.stringify(work([], { name: 'till', workspace: '/till' }))
   const folder = folderOf({ [`${data}/till/work.json`]: till, '/till/a.txt': '' })
-  expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${looked}`, exitCode: 0 })
+  const none = renderTexts.noneHere(['Chrome', 'Chromium', 'Edge'])
+  expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${none}\n\n${looked}`, exitCode: 0 })
   expect(folder.steps).toEqual([])
+})
+
+test('for new work begin names the browser there is, or none, and nothing where the look breaks or takes long', async () => {
+  const chrome = '/usr/bin/google-chrome'
+  const names = renderTexts.willUse('Chrome', chrome)
+  const env = { HOME: '/home/ada', PATH: '/usr/bin' }
+  for (const [what, input, files, says] of [
+    ['a request', { new: true }, { [chrome]: '' }, names],
+    ['no request', {}, { [chrome]: '' }, names],
+    ['no browser', { new: true }, {}, 'no browser with which `render`'],
+    ['a work that goes on', {}, { ...stopped(6), [chrome]: '' }, null],
+    ['a look that breaks', { new: true }, { [chrome]: '' }, null],
+    ['a look that takes long', { new: true }, { [chrome]: '' }, null],
+  ] as const) {
+    const folder = folderOf(files, { env })
+    const { $ } = folder
+    const exists = async (path: string): Promise<boolean> => {
+      if (what === 'a look that takes long' && path === chrome) await $.clock.sleep(10_000)
+      return $.fs.exists(path)
+    }
+    const get = (name: string) =>
+      what === 'a look that breaks' && name === 'PATH' ? Promise.reject(new Error('it broke')) : $.env.get(name)
+    const altered = { ...$, env: { ...$.env, get }, fs: { ...$.fs, exists } }
+    const { text, exitCode } = await call({ $: altered }, 'begin', input)
+    expect([what, exitCode]).toEqual([what, 0])
+    expect([what, text.includes(says ?? '`render`')]).toEqual([what, says !== null])
+    expect([what, text.includes('left out') || text.includes('it broke')]).toEqual([what, false])
+  }
 })
 
 test('the one work that was stopped is gone on with, and the answer says where it was left', async () => {
