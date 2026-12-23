@@ -1,7 +1,15 @@
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, heldFile, ledgerFolder, policiesFolder, workFile, workFolder } from '../core/paths.ts'
+import {
+  agentsFolder,
+  heldFile,
+  ledgerFolder,
+  policiesFolder,
+  sessionCacheFolder,
+  workFile,
+  workFolder,
+} from '../core/paths.ts'
 import {
   asHelper,
   asLedgerLine,
@@ -14,9 +22,11 @@ import {
 } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
+import { findWaiting, stillOpen } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
+import { findPagesFolder } from '../io/page-file.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { waitingPlace } from '../io/waiting.ts'
 import { readStand } from '../io/week-held.ts'
@@ -50,7 +60,7 @@ export function status($: EngineInterface): Operation {
 }
 
 /**
- * What `status` prints, in this order. The person who typed it reads first what goes on and what waits for them, and no id,
+ * What `status` prints, in this order. The person who typed it reads first what waits for them and what goes on, and no id,
  * commit or folder, and no version, but where one has a fault to tell. A later session adds its section in a file of its own and its line here. */
 function sections($: EngineInterface, call: Call): readonly Section[] {
   // Each is read once for all the sections, since the one opens the record of every work there is and the other asks git.
@@ -107,9 +117,8 @@ async function describeHere(
       ? statusTexts.weekHolds(week.share, week.stop, week.resetsAt)
       : null
   const isPlain = scope.caller === 'person'
-  const now = isThisOne ? statusTexts.atWork(await findJobs($, scope, name)) : statusTexts.atWorkThere(name, title)
   return [
-    ...(isPlain ? [[now, holds, await countForPerson($, scope, name)].filter((one) => one !== null).join(' '), ''] : []),
+    ...(isPlain ? [...(await openPlainly($, scope, work.value, { title, isThisOne, holds })), ''] : []),
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
@@ -119,23 +128,76 @@ async function describeHere(
   ]
 }
 
-/** The job of each agent of the work that runs, `null` where its record names none. */
-async function findJobs($: EngineInterface, { place }: Scope, work: string): Promise<readonly (string | null)[]> {
-  const { items } = await readEntries($, agentsFolder(workFolder(place.roots, work)), asHelper)
-  const jobs = await Promise.all(items.map(async ({ value }) => ((await runs($, value)) ? [value.job ?? null] : [])))
-  return jobs.flat()
+/** What the person who typed the command reads first, with what waits for them before all else. */
+async function openPlainly(
+  $: EngineInterface,
+  scope: Call,
+  work: Work,
+  { title, isThisOne, holds }: { readonly title: string | null; readonly isThisOne: boolean; readonly holds: string | null },
+): Promise<readonly string[]> {
+  const [waits, agents] = await Promise.all([
+    findForPerson($, scope, work),
+    isThisOne ? findJobs($, scope, work.name) : null,
+  ])
+  const { page, questions, steps } = waits
+  const said = [
+    statusTexts.waitsForYou({ questions, steps, isWhole: waits.isWhole, isBesidePage: page !== null }),
+    agents === null ? statusTexts.atWorkThere(work.name, title) : statusTexts.atWork(agents.jobs, agents.isWhole),
+    waits.isWhole && agents?.isWhole !== false ? null : statusTexts.notAllRead,
+    holds,
+  ]
+  return [...(page === null ? [] : [page]), said.filter((one) => one !== null).join(' ')]
 }
 
-/** How much of what this work and those that have ended left open is the person's: questions, and the rest. */
-async function countForPerson($: EngineInterface, { place }: Scope, work: string): Promise<string> {
-  const [ledger, left] = await Promise.all([
-    readLines($, ledgerFolder(workFolder(place.roots, work)), asLedgerLine),
-    // The section on what waits says where that is not known.
-    readLeft($, place).catch(() => []),
+/** The job of each agent of the work that runs, `null` where its record names none, and whether every record was read. */
+async function findJobs($: EngineInterface, { place }: Scope, work: string) {
+  const { items, unreadable } = await readEntries($, agentsFolder(workFolder(place.roots, work)), asHelper)
+  const jobs = await Promise.all(items.map(async ({ value }) => ((await runs($, value)) ? [value.job ?? null] : [])))
+  return { jobs: jobs.flat(), isWhole: unreadable.length === 0 }
+}
+
+/**
+ * What of this work and of those that have ended waits for the person: the page, as its own line, and how many questions
+ * and how much else beside it. `isWhole` is whether all of it could be read; a section below names what could not.
+ */
+async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
+  const folder = workFolder(place.roots, work.name)
+  // The page of a session that has ended waits on, as `begin` has it.
+  const session = findOpenSession(work) ?? work.sessions.at(-1)
+  const [ledger, left, asked] = await Promise.all([
+    readLines($, ledgerFolder(folder), asLedgerLine),
+    readLeft($, place).catch(() => null),
+    session === undefined ? null : findWaiting($, folder, session.name),
   ])
-  const own = [...openEntries(ledger.items), ...left].filter(({ holder }) => holder === 'person')
+  const open = openEntries(ledger.items)
+  const page = asked?.page ?? null
+  const onPage = page === null ? [] : stillOpen(page, { items: open, unreadable: ledger.unreadable })
+  const own = [...open.filter(({ id }) => !onPage.some(({ entry }) => entry === id)), ...(left?.items ?? [])].filter(
+    ({ holder }) => holder === 'person',
+  )
   const questions = own.filter(({ kind }) => kind === 'question').length
-  return statusTexts.waitsForYou(questions, own.length - questions)
+  const unread = [ledger, left, asked].flatMap((one) => one?.unreadable ?? [])
+  return {
+    page:
+      page === null || session === undefined || onPage.length === 0
+        ? null
+        : statusTexts.pageWaits(onPage.length, page.link ?? (await findPageFile($, place, work.name, session.name, page))),
+    questions,
+    steps: own.length - questions,
+    isWhole: left !== null && unread.length === 0,
+  }
+}
+
+/** The file of a page without an address, or `null` where another conversation built it in a folder of its own. */
+async function findPageFile(
+  $: EngineInterface,
+  { roots }: Scope['place'],
+  work: string,
+  session: string,
+  { page, round }: { readonly page: string; readonly round: number },
+): Promise<string | null> {
+  const path = `${await findPagesFolder($, sessionCacheFolder(roots, work, session))}/${page}-${String(round)}.html`
+  return (await $.fs.exists(path)) ? path : null
 }
 
 /** The health block, without the versions and the folders for the person, who reads of one only where a line names its fault. */
@@ -185,7 +247,7 @@ async function describeWaiting(
 /** What ended works left for this project, or why that is not known. The rest of its section needs no git. */
 export async function listLeft($: EngineInterface, { place }: Scope, isPlain = false): Promise<readonly string[]> {
   try {
-    return (await readLeft($, place)).map(isPlain ? statusTexts.plainLeftEntry : statusTexts.leftEntry)
+    return (await readLeft($, place)).items.map(isPlain ? statusTexts.plainLeftEntry : statusTexts.leftEntry)
   } catch (error) {
     const cause = error instanceof StepFailed ? error.cause : error
     const words = cause instanceof Error ? cause.message : String(cause)
@@ -193,9 +255,9 @@ export async function listLeft($: EngineInterface, { place }: Scope, isPlain = f
   }
 }
 
-async function readLeft($: EngineInterface, place: Scope['place']): Promise<readonly WaitingEntry[]> {
-  const { items } = await readEntries($, await waitingPlace($, place), asWaitingEntry)
-  return items.map(({ value }) => value)
+async function readLeft($: EngineInterface, place: Scope['place']): Promise<Gathered<WaitingEntry>> {
+  const { items, unreadable } = await readEntries($, await waitingPlace($, place), asWaitingEntry)
+  return { items: items.map(({ value }) => value), unreadable }
 }
 
 async function describePolicies($: EngineInterface, { place, caller }: Call): Promise<readonly string[]> {
