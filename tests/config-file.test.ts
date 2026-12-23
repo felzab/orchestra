@@ -10,6 +10,7 @@ import { readTier } from '../mod/io/plan-tier.ts'
 import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
+import { configProjectTexts } from '../mod/text/config-project.ts'
 import { holderStrings } from '../mod/text/holder.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
@@ -394,6 +395,17 @@ test('one refused value or unknown name changes nothing of the whole call and is
   expect((await refusal({ colour: null })).startsWith('there is no field "set.colour"; the fields are ')).toBe(true)
   expect(desk.engine.files.get(mine)).toBe('{"usageStopPercent": 20}')
   expect(desk.engine.steps).toEqual([])
+})
+
+test("a command with a key in it reaches neither the project's file nor the log, and nothing else of the call is saved", async () => {
+  // Put together as the test runs, so that no scanner takes this file for a leak.
+  const command = `NPM_TOKEN=${['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')} npm ci`
+  const step = { command, paths: ['**'] }
+  for (const set of [{ gate: command }, { 'tree.setup': command }, { 'land.steps': [step] }] as readonly JsonObject[]) {
+    const desk = sit(standing())
+    expect(await desk.run({ publishPages: 'ask', ...set })).toEqual({ kind: 'failed', text: configProjectTexts.holdsKey })
+    expect(desk.engine.steps).toEqual([])
+  }
 })
 
 test('a change that changes nothing makes no file', async () => {

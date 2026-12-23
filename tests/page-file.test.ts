@@ -65,7 +65,7 @@ function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Sett
 }
 
 test('a page holds each text as it was given, each picture once and no path', async () => {
-  const words = [`<img src=x onerror="alert(1)"> </script><!-- $& $1 $\` ü "'`, 'Before </script>'] as const
+  const words = [`<img src=x onerror="alert(1)"> </script><!-- $& $1 $\` ü \uFFFD "'`, 'Before </script>'] as const
   const [question, caption] = words
   const shown = { file: '/shop/a.png', text: 'The header.', caption }
   const folder = computer()
@@ -79,7 +79,8 @@ test('a page holds each text as it was given, each picture once and no path', as
   const page = folder.files.get(path) ?? ''
   expect([page.startsWith(head), page.endsWith(foot)]).toEqual([true, true])
   const json = page.slice(head.length, -foot.length)
-  expect([json.includes('<'), json.includes('/shop/')]).toEqual([false, false])
+  // Claude Code publishes no file that holds the sign U+FFFD (https://code.claude.com/docs/en/artifacts).
+  expect(['<', '/shop/', '\uFFFD'].filter((sign) => json.includes(sign))).toEqual([])
   expect(json.split(btoa(`${png}a`))).toHaveLength(2)
 
   const data = JSON.parse(json) as { readonly page: string; readonly pictures: JsonObject } & JsonObject
