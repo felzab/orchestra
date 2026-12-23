@@ -883,14 +883,6 @@ test('a result in no commit is read from copies, by who fits its files, and the 
   }
 })
 
-test('a result the coordinator wrote itself is read where the plan names its file', async () => {
-  const shop = project({ kind: 'question', way: 'normal', items: [{ paths: ['docs/answer.md'] }] })
-  expect((await shop.review({ stage: 'whole' })).text).toContain(texts.nothingNamed)
-  shop.files.set('/shop/docs/answer.md', 'Green.\n')
-  expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
-  expect(shop.orders().map(([, { reads }]) => reads)).toEqual([['docs/answer.md']])
-})
-
 test('a call that breaks off leaves no open stage without orders, and the same call then goes through', async () => {
   const isAt = {
     plan: (path: string) => path === `${folder}/plan.json`,

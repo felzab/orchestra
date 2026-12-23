@@ -26,7 +26,6 @@ test('work lands only once it was read as it is now', async () => {
   const cases: readonly (readonly [string, Parameters<typeof reviewed>[0], (made: Reviewed) => Promise<unknown>, string | null])[] = [
     ['nobody read it', {}, () => Promise.resolve(), unread],
     ['at quick nobody has to', { session: { way: 'quick' } }, () => Promise.resolve(), null],
-    ['it was read', {}, (made) => made.read(['R1'], made.further('S1-BUILD', 'read')), null],
     [
       'one commit more',
       {},

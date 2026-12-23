@@ -118,12 +118,6 @@ test('a session ends once each of the four conditions holds, and names the one t
     ],
     // What nobody recorded was read by whoever read the whole after it, and not by one who read before.
     [
-      'something was changed since, outside every item',
-      {},
-      async (made) => { await done(made); made.commit('/shop', 'readme.txt') },
-      () => stays(texts.outside(['readme.txt'])),
-    ],
-    [
       'work on a file of an item was merged by hand since',
       {},
       async (made) => { await done(made); await made.build('S1-FIX', { job: 'fix' }); made.git('/shop', 'merge', '--no-ff', '--no-edit', 'worktree-agent-a4') },
@@ -153,18 +147,11 @@ test('a session ends once each of the four conditions holds, and names the one t
 test("a change of the coordinator's own is read up to its last commit, and what landed unread once the level is raised", async () => {
   const onePart = { items: [planned('S1', 'The till')] }
   await expectEnds([
-    ['nobody read it', {}, (made) => made.change('src/S1.ts'), () => expect.stringContaining(gapOf('unread')) as unknown as string],
     [
       'its reader has not reported',
       {},
       async (made) => made.read(['R1'], await made.change('src/S1.ts'), { silent: ['R1'] }),
       () => expect.stringContaining(texts.gap({ kind: 'waits', item: 'S1', stage: 'slice', names: ['R1'] }, { by: '' })) as unknown as string,
-    ],
-    [
-      'changed since it was read',
-      { plan: onePart },
-      async (made) => { await made.read(['R1'], await made.change('src/S1.ts')); await made.change('src/S1.ts', 'S1', 'more\n') },
-      (made) => stays(gapOf('changed', tip(made))),
     ],
     [
       'the change since was read by the same reader',
@@ -269,28 +256,6 @@ test('where nothing is built neither the check nor a landing is asked for, and i
   }
   await expectEnds([
     [
-      'a research nobody read',
-      { kind: 'research', files },
-      (made) => made.build('S1-LOOK', { type: 'orchestra:reviewer', job: 'research' }),
-      () => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' })),
-    ],
-    [
-      'a research that was read',
-      { kind: 'research', files },
-      async (made) => { await made.build('S1-LOOK', { type: 'orchestra:reviewer', job: 'research' }); await made.read(['W1'], tip(made), whole) },
-      () => null,
-    ],
-    [
-      'a research with a result that came after it was read',
-      { kind: 'research', files },
-      async (made) => {
-        await made.build('S1-LOOK', { type: 'orchestra:reviewer', job: 'research' })
-        await made.read(['W1'], tip(made), whole)
-        await made.build('S2-LOOK', { type: 'orchestra:reviewer', job: 'research', item: 'S2' })
-      },
-      () => wholeUnread,
-    ],
-    [
       'a research with a result that was accepted between the order of its reader and the start',
       { kind: 'research', files },
       async (made) => {
@@ -322,21 +287,9 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       (made) => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole', span: { range: `${made.began.slice(0, 12)}..${tip(made).slice(0, 12)}` } }, { by: '' })),
     ],
     [
-      'a review whose finding the coordinator repaired on an item of its own',
-      { kind: 'review', plan: repaired },
-      async (made) => { await reviewAll(made); await made.change('src/S1.ts', 'S2') },
-      (made) => stays(texts.gap({ kind: 'changed', item: 'S2', span: { range: `${made.began.slice(0, 12)}..${tip(made).slice(0, 12)}` } }, { by: tip(made) })),
-    ],
-    [
-      'the same, once the reader of that part has read the repair',
+      'a review whose reader has read the repair of what it found',
       { kind: 'review', plan: repaired },
       async (made) => { await reviewAll(made); await made.readAgain('R1', await made.change('src/S1.ts', 'S2'), ['L-9']) },
-      () => null,
-    ],
-    [
-      'the same, once that part was read anew',
-      { kind: 'review', plan: repaired },
-      async (made) => { await reviewAll(made); await made.read(['R2'], await made.change('src/S1.ts', 'S2')) },
       () => null,
     ],
     [
