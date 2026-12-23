@@ -218,7 +218,7 @@ test('while the person is away no page takes the place of theirs, and the same c
   const $ = { ...folder.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   const scope = await makeScope($, run)
   const live = await findLiveSession($, scope)
-  expect(live && (await dueLine($, scope, live))).toContain(dueTexts.unasked(2))
+  expect(live && (await dueLine($, scope, live)).line).toContain(dueTexts.unasked(2))
   expect((await folder.ask(page)).exitCode).toBe(0)
   expect(await folder.put()).toEqual(['L-1', 'L-2'])
 })

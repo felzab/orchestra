@@ -31,17 +31,21 @@ import {
   type Work,
 } from '../core/records.ts'
 import { type TableRow, tableOf } from '../core/requirement-table.ts'
-import { savingsDue } from '../core/savings.ts'
+import { savingsDue, savingsReaders, unanswered } from '../core/savings.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import { findWaste } from '../core/waste.ts'
 import { readOrders } from '../io/agents.ts'
 import { look, readHeld } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, nameFile, step } from '../io/work.ts'
 import { gapLines } from '../text/plan-gaps.ts'
 import { planShowByHand, planShowStep, planShowTexts } from '../text/plan-show.ts'
+import { savingsTexts } from '../text/savings.ts'
 import { tableTexts } from '../text/requirement-table.ts'
 import { statusTexts } from '../text/status.ts'
+import { giveReading } from './brief-savings.ts'
 import { readSentences } from './plan.ts'
 
 export function planShow($: EngineInterface): Operation {
@@ -69,11 +73,11 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   const { folder, work, plan } = found.value
   const judged = await judgePlan($, folder, work, plan)
   const gaps = await step(planShowStep, () => nameGaps($, folder, judged))
-  const saving = await lookForSavings($, call, folder, work, plan)
+  const savings = await lookForSavings($, call, folder, work, plan)
   const parts = [
     describePlan(plan, judged.rows, 'all'),
     gaps.length === 0 ? [planShowTexts.noGaps] : [planShowTexts.gapsHeading, ...gaps.map((line) => `- ${line}`)],
-    saving === null ? [] : [saving],
+    ...savings.map((one) => [one]),
   ]
   const text = parts
     .filter((lines) => lines.length > 0)
@@ -83,8 +87,10 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /**
- * Whether the plan is due to be read for savings, as the sentence that says so, or `null`. What the look found is noted in
- * the log. Where the log or a record cannot be read nothing is said, since what was noted already is then not known.
+ * Each sign that the session takes more than it needs, a sentence each, and where the plan is due to be read for savings the
+ * call that sends its reader out, and what a reader proposed that nobody answered.
+ * What the look found is noted in the log. Where the log, the ledger, a record or an order cannot be read, that file alone is named,
+ * since what was noted or read already is then not known.
  */
 async function lookForSavings(
   $: EngineInterface,
@@ -92,25 +98,36 @@ async function lookForSavings(
   folder: string,
   work: Work,
   plan: Plan,
-): Promise<string | null> {
+): Promise<readonly string[]> {
   const session = findOpenSession(work)
   // Another conversation can neither send the reader out nor note that it was asked for.
-  if (session === null || (await look($, call)).kind !== 'holds') return null
-  const [agents, orders, log] = await Promise.all([
+  if (session === null || (await look($, call)).kind !== 'holds') return []
+  const [agents, orders, log, ledger] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readOrders($, folder),
     readLines($, logFolder(folder), asLogLine),
+    readOpen($, call, work.name),
   ])
-  if ([agents, orders, log].some(({ unreadable }) => unreadable.length > 0)) return null
+  // The gaps name the ledger already. A single line that is broken stays so, and costs itself alone.
+  const shut = [agents, orders, log].flatMap(({ unreadable }) => unreadable)
+  const named = shut.map(nameFile)
+  if ([...shut, ...ledger.unreadable].some(({ line }) => line === null)) return named
   const helpers = agents.items.map(({ value }) => value)
   const read = orders.items.flatMap(({ name, text }) => {
     const facts = readFacts(text, name)
     return facts === null ? [] : [{ ...facts, name }]
   })
-  const found = savingsDue({ work, session, plan, helpers, orders: read, log: log.items })
-  if (found === null) return null
-  if (!found.isNoted) await logLine($, call, 'savings', { why: found.why, agents: found.agents }, work.name)
-  return found.sentence
+  const facts = { work, session, plan, helpers, orders: read, log: log.items }
+  const signs = findWaste(facts)
+  for (const { sign, job, parts } of signs) await logLine($, call, 'waste', { sign, job, parts }, work.name)
+  const proposed = unanswered(ledger.items, savingsReaders({ session, helpers, orders: read })).map(({ id }) => id)
+  const said = [...named, ...signs.flatMap(({ sentence }) => sentence ?? [])]
+  if (proposed.length > 0) said.push(savingsTexts.unanswered(proposed))
+  const due = savingsDue(facts)
+  if (due !== null && !due.isNoted) await logLine($, call, 'savings', { why: due.why, agents: due.agents }, work.name)
+  // Nothing starts while the person's stop stands, and the reading is still due after it.
+  if (due === null || due.sentence === null || session.stoppedAt !== null) return said
+  return [...said, await giveReading($, call, { folder, work, session }, orders.items, helpers)]
 }
 
 /** What `status` prints of the plan. A file that cannot be read is named by the health block. */

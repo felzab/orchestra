@@ -32,7 +32,7 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   if (!call.isTyped) return ran([texts.nobodyTyped, ...listOf(await readSettings($, call), [], null)])
   const week = await readUsage($)
   if (week.kind === 'notReadYet') return ran([texts.onceMore])
-  const asked = await findAsked($, call, week)
+  const asked = await findAsked($, week)
   const settings = await readAnew($, call)
   const unmade = endUnwritten(await changeSettings($, call, 'person', {}, { isAnswered: true }))
   if (unmade !== null) return unmade
@@ -98,7 +98,7 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
     Object.keys(answers).length === 0 ? null : endUnwritten(await logLine($, call, 'configured', { set: answers }))
 
   const week = await readUsage($)
-  const asked = await findAsked($, call, week)
+  const asked = await findAsked($, week)
   // Of the answers to an earlier dialog too, since the reply comes once.
   const outranked = asked.flatMap((name) => {
     const [own, { value, source }] = [after.byFile.person[name], after.inForce[name]]
@@ -135,27 +135,17 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /** The questions that apply, in their order. */
-async function findAsked($: EngineInterface, call: Call, week: Week): Promise<readonly AskedName[]> {
-  const [hasGh, tools] = await Promise.all([findGh($, call), $.tool.list()])
+async function findAsked($: EngineInterface, week: Week): Promise<readonly AskedName[]> {
+  const tools = await $.tool.list()
   const applies: Readonly<Record<AskedName, boolean>> = {
     usageStopPercent: week.kind === 'read',
     continueAfterReset: week.kind === 'read',
     thoroughness: true,
     agentModel: true,
-    faultReports: hasGh,
+    faultReports: true,
     publishPages: tools.some(({ name }) => name === publishTool),
   }
   return askable.filter((name) => applies[name])
-}
-
-/** Whether GitHub's program is there, without which no report can go out. */
-async function findGh($: EngineInterface, { signal }: Call): Promise<boolean> {
-  try {
-    return (await $.process.run(['gh', '--version'], { timeoutMs: 5000 })).exitCode === 0
-  } catch (error) {
-    if (signal.aborted) throw error
-    return false
-  }
 }
 
 /** The settings, with the plan asked for anew where the person stored no weekly stop: the account may be another by now. */
