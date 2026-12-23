@@ -138,12 +138,16 @@ async function settleBeside(
   }
   // Nobody steps back from a finished work.
   if (isFinished) return free(goal, null)
-  const note = holderStrings.lastWorkedOn({
-    work: held.work,
-    title: held.title,
-    at: lastLine?.at ?? null,
-    helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
-  })
+  const at = lastLine?.at ?? null
+  // The window of a cleared conversation is this one, and its agents go on and report here.
+  const note = isClearedFrom(held.conversation)
+    ? holderStrings.cleared(held.work, at)
+    : holderStrings.lastWorkedOn({
+        work: held.work,
+        title: held.title,
+        at,
+        helpers: helpers.filter(hasNotReported).map((helper) => helper.name),
+      })
   return { ...free(goal, held.work), note }
 }
 
