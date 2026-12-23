@@ -1,19 +1,35 @@
 /** What `undo` asks and answers. Each text that ends a call says how things were left and what to do. */
+import { listedCommits } from './land-direct.ts'
+import { mostNamed } from './land-steps.ts'
+
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
 /** The call that takes this commit back. */
 const undoCall = (commit: string): string => `/orchestra:do undo landing=${commit}`
 
-export interface NamedCommit {
-  readonly agent: string
-  readonly commit: string
+/** A landing, or an undo of one, by its commits, the newest first: a change that Claude made itself can have several. */
+export interface Named {
+  /** The agent's name, or `null` for a change that Claude made itself. */
+  readonly agent: string | null
+  readonly commits: readonly string[]
 }
 
+const workOf = ({ agent }: Pick<Named, 'agent'>): string =>
+  agent === null ? 'the change Claude made itself' : `the work of ${agent}`
+/** The same where a sentence begins. */
+const theWorkOf = (named: Pick<Named, 'agent'>): string => `T${workOf(named).slice(1)}`
+const inARow = (commits: readonly string[]): string => commits.join(', ').replace(/, (?=\w+$)/, ' and ')
+const gitCommits = (commits: readonly string[]): string =>
+  `the Git commit${commits.length > 1 ? 's' : ''} ${inARow(commits)}`
+
 /** What the dialog names. `title` is of the plan's item, `null` where the landing has none. */
-interface Asked extends NamedCommit {
+interface Asked extends Named {
   readonly title: string | null
   readonly work: string
   readonly branch: string
+  /** Whether another landing of the item stays. */
+  readonly hasRest: boolean
+  readonly unrecorded: Parameters<typeof listedCommits>[0]
 }
 
 export const undoTexts = {
@@ -35,27 +51,27 @@ export const undoTexts = {
   unknown: (work: string): string =>
     `No landing in the work "${work}" fits what you gave: neither an agent's name nor the beginning of one single Git ` +
     'commit. Nothing was taken back. Without "landing" the last one is taken back.',
-  unfinished: ({ agent, commit }: NamedCommit): string =>
+  unfinished: ({ agent, commit }: { readonly agent: string; readonly commit: string }): string =>
     `The work of ${agent} was merged as ${commit}, but its landing was cut off before it was written down, so nothing ` +
     `was taken back. /orchestra:do land agent=${agent} finishes it; then make the same call again. If that landing ` +
     `cannot be finished, tell Claude to take back the Git commit ${commit} by hand.`,
-  already: ({ agent, commit }: NamedCommit, undo: string, isLast: boolean): string =>
-    `${isLast ? 'The last landing' : 'This one'}, ${commit}, with the work of ${agent}, is taken back already, by the ` +
+  already: (named: Named, undo: string, isLast: boolean): string =>
+    `${isLast ? 'The last landing' : 'This one'}, ${inARow(named.commits)}, with ${workOf(named)}, is taken back already, by the ` +
     `Git commit ${undo}. Nothing was taken back now. To turn that undo round, type ${undoCall(undo)}.`,
   /** The same for the commit of an undo. */
-  backAlready: ({ agent }: NamedCommit, undo: string): string =>
-    `The work of ${agent} was brought back already, by the Git commit ${undo}, which took its undo back. Nothing was ` +
+  backAlready: (named: Named, undo: string): string =>
+    `${theWorkOf(named)} was brought back already, by the Git commit ${undo}, which took its undo back. Nothing was ` +
     `changed now. To take the work back again, type ${undoCall(undo)}.`,
-  notTakenBack: ({ agent, commit }: NamedCommit): string =>
-    `The work of ${agent}, landed as ${commit}, was not taken back.`,
-  notBroughtBack: ({ agent, commit }: NamedCommit): string =>
-    `The work of ${agent} was not brought back. Its undo, the Git commit ${commit}, still stands.`,
+  notTakenBack: (named: Named): string =>
+    `${theWorkOf(named)}, landed as ${inARow(named.commits)}, was not taken back.`,
+  notBroughtBack: (named: Named): string =>
+    `${theWorkOf(named)} was not brought back. Its undo, ${gitCommits(named.commits)}, still stands.`,
   conflict: (paths: readonly string[]): string =>
     `A later change stands on the same or on neighbouring lines in these files:\n${listed(paths)}\n` +
     'Every file is as it was before.',
-  later: (landings: readonly NamedCommit[]): string =>
+  later: (landings: readonly Named[]): string =>
     'Later landings changed these files too, and can be taken back first, the newest first:\n' +
-    listed(landings.map(({ agent, commit }) => `the work of ${agent}, by ${undoCall(commit)}`)),
+    listed(landings.map((named) => `${workOf(named)}, by ${undoCall(named.commits[0] ?? '')}`)),
   /** For the person who typed the command. */
   tellClaude: 'You can tell Claude which of the changes to keep.',
   /** The same behind every other reason, whose text tells Claude what to do. */
@@ -65,13 +81,26 @@ export const undoTexts = {
   askPerson: 'Ask the person which of the changes to keep, and make that change by hand.',
 
   // The dialog, where no session is open
-  question: ({ agent, commit, title, work, branch }: Asked, isBack: boolean): string => {
-    const what = title === null ? `the work of ${agent} in "${work}"` : `"${title}"`
-    const its = title === null ? 'It was' : `It is the work of ${agent} in "${work}",`
-    const how = isBack ? `taken back by the Git commit ${commit}` : `landed as the Git commit ${commit}`
+  question: ({ title, work, branch, hasRest, unrecorded, ...named }: Asked, isBack: boolean): string => {
+    const makes = `This makes a new Git commit on the Git branch "${branch}". Your other files stay as they are.`
+    // Claude Code shows no question of more than 2,000 characters.
+    const left =
+      unrecorded.length === 0
+        ? ''
+        : `\n\nThese Git commits stand on the branch too and stay, since orchestra has no note of them:\n${listedCommits(unrecorded, 5)}`
+    if (title !== null && hasRest) {
+      const part = `${workOf(named)} ${named.agent === null ? 'to' : 'on'} "${title}"`
+      return (
+        `${isBack ? `Bring ${part} back into your project?` : `Take ${part} out of your project?`} The rest of ` +
+        `"${title}" stays. It was ${isBack ? 'taken back by' : 'landed as'} ${gitCommits(named.commits)} in "${work}". ${makes}${left}`
+      )
+    }
+    const what = title === null ? `${workOf(named)} in "${work}"` : `"${title}"`
+    const its = title === null ? 'It was' : `It is ${workOf(named)} in "${work}",`
+    const how = `${isBack ? 'taken back by' : 'landed as'} ${gitCommits(named.commits)}`
     return (
       `${isBack ? `Bring ${what} back into your project?` : `Take ${what} out of your project again?`} ${its} ${how}. ` +
-      `This makes a new Git commit on the Git branch "${branch}". Your other files stay as they are.`
+      `${makes}${left}`
     )
   },
   yes: (isBack: boolean): string => (isBack ? 'Bring it back' : 'Take it back'),
@@ -85,16 +114,21 @@ export const undoTexts = {
     'Nothing was taken back. Make the same call again to be asked anew.',
 
   // What was done
-  undone: ({ agent, commit }: NamedCommit, revert: string): string =>
-    `The work of ${agent}, landed as ${commit}, was taken back by the new Git commit ${revert}. To have it again, type ` +
+  undone: (named: Named, revert: string): string =>
+    `${theWorkOf(named)}, landed as ${inARow(named.commits)}, was taken back by the new Git commit ${revert}. To have it again, type ` +
     `${undoCall(revert)}.`,
-  back: ({ agent, commit }: NamedCommit, revert: string): string =>
-    `The work of ${agent}, landed as ${commit}, is back, by the new Git commit ${revert}. To take it back again, type ` +
+  back: (named: Named, revert: string): string =>
+    `${theWorkOf(named)}, landed as ${inARow(named.commits)}, is back, by the new Git commit ${revert}. To take it back again, type ` +
     `${undoCall(revert)}.`,
-  caughtUp: ({ agent, commit }: NamedCommit, revert: string, isBack: boolean): string =>
+  caughtUp: (named: Named, revert: string, isBack: boolean): string =>
     isBack
-      ? `The Git commit ${revert} had brought the work of ${agent} back, and that was not written down.`
-      : `The Git commit ${revert} had taken back ${commit}, with the work of ${agent}, and that was not written down.`,
+      ? `The Git commit ${revert} had brought ${workOf(named)} back, and that was not written down.`
+      : `The Git commit ${revert} had taken back ${inARow(named.commits)}, with ${workOf(named)}, and that was not written down.`,
+  /** The commits that may be a part of the change and that nobody recorded, or `null` where there are none. */
+  unrecorded: (commits: Asked['unrecorded']): string | null =>
+    commits.length === 0
+      ? null
+      : `These Git commits stand on the branch too and were not taken back, since orchestra has no note of them:\n${listedCommits(commits, mostNamed)}`,
   partBroke: (part: string, told: string): string => `The part "${part}" of the undo did not finish. ${told}`,
   notNoted: (revert: string): string =>
     `The Git commit ${revert} stands, and what is missing in the plan or the log is made good by the next ` +
@@ -110,12 +144,13 @@ export const undoSteps = {
 
 /** The work of `undo` without the program, one step an entry, before the line every recipe ends with. */
 export const undoByHand = [
-  "Find the landing: the last line of the kind landed in the work's folder log holds it as commit, with its agent and its item. A landing that byhand.md names later than that line is the last one.",
+  "Find the landing: the last line of the kind landed in the work's folder log holds it as commit, with its agent and its item. A landing that byhand.md names later than that line is the last one. Where its agent is null, it is a change you made yourself, and each other line landed with that item and no agent belongs to it.",
   'Run git log and look for a later commit that says "This reverts commit" and that name: then it is taken back already.',
-  "In the session's checkout run git worktree add --detach <a new folder outside the project>, and in that folder git revert --no-edit -m 1 <the landing>, without -m 1 where the commit has one parent, as an undo has. At a conflict ask the person which change to keep, settle it there and run git -c core.editor=true revert --continue.",
+  'In the checkout of the session run git worktree add --detach <a new folder outside the project>, and in that folder git revert --no-edit -m 1 <the landing>, without -m 1 where the commit has one parent, as an undo has. For a change of your own in several commits run git revert --no-commit <each of them, the newest first> and then git commit --no-verify, whose message holds the line "This reverts commit <its whole name>." for each. At a conflict of one commit ask the person which change to keep, settle it there and run git -c core.editor=true revert --continue. At one of several commits take that folder away, as below, take nothing back and ask the person which change to keep: there git revert --continue would commit a part alone.',
   "Note the commit git rev-parse HEAD names in that folder. In the session's checkout run git merge --ff-only --no-overwrite-ignore <that commit>, and no revert: one that fails there can throw away the person's changes.",
   'Run git worktree remove --force <that folder>.',
   'Where the revert or the merge did not go through, change nothing in plan.json and tell the person that nothing was taken back.',
   'Never run git clean.',
-  "In the work's plan.json take the field landed out of the item, where it holds that commit, and say that the item is open again.",
+  "In the work's plan.json give the item in its field landed the newest landing of its own that still stands, or take the field out where none does. Say that the item is open again then, and with it its requirements.",
+  'Open each finding again, with settle, that was closed as fixed with one of these commits as its evidence. An undo of an undo opens none.',
 ]

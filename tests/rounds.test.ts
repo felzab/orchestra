@@ -189,6 +189,9 @@ test('a message to an agent that runs opens no round, and one after its end the 
     expect(recordOf(folder)).toMatchObject({ state: 'reported', rounds: round })
   }
   expect(reportsOf(folder)).toEqual([1, 2, 3].map((round) => reportFile(shop, 'S1-BUILD', round)))
+  // By these lines `land` tells when the last round began.
+  const messaged = linesOf(folder, log).filter(({ kind }) => kind === 'messaged')
+  expect(messaged).toMatchObject([2, 3].map((round) => ({ agent: 'S1-BUILD', round })))
 })
 
 test("the program's own send-back is part of the round it ended, and opens none", async () => {

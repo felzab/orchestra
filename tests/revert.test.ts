@@ -65,9 +65,10 @@ async function shop() {
   }
   const $ = { ...engine.$, process } as unknown as EngineInterface
   const scope = await makeScope($, run)
-  const undo = (landing: string, branch = 'main') =>
-    revert($, scope, { work: 'shop', session: 'shop-1', branch }, landing)
-  return { ...engine, git, write, commit, land, dirty, state, after, undo }
+  const undoAll = (landings: readonly [string, ...string[]], branch = 'main') =>
+    revert($, scope, { work: 'shop', session: 'shop-1', branch }, landings)
+  const undo = (landing: string, branch?: string) => undoAll([landing], branch)
+  return { ...engine, git, write, commit, land, dirty, state, after, undo, undoAll }
 }
 
 test('an undo touches the files of its landing alone, and one of an undo brings them back', async () => {
@@ -162,6 +163,33 @@ test('what the person stages while the undo is made stays, at a hook that refuse
     const now = state()
     expect([now.files, now.status]).toEqual(seen)
     expect([now.checkouts, now.left]).toEqual([1, []])
+  }
+})
+
+test('several commits go in one that asks the hooks a revert asks, and at a conflict or a refusal none goes', async () => {
+  type Shop = Awaited<ReturnType<typeof shop>>
+  const cases: readonly (readonly [string, (made: Shop) => void, string])[] = [
+    [
+      'hooks a revert does not ask',
+      ({ made }) => {
+        for (const hook of ['pre-commit', 'commit-msg']) made.hooks.set(hook, 'no ticket\n')
+      },
+      'goes',
+    ],
+    ['one it asks', ({ made }) => made.hooks.set('prepare-commit-msg', 'no ticket\n'), 'stops'],
+    ['a later change on the older one', ({ commit }) => commit({ 'a.txt': 'mine\n2\nthree\n' }), 'conflict'],
+  ]
+  for (const [name, begin, kind] of cases) {
+    const made = await shop()
+    const older = made.commit({ 'a.txt': 'one\n2\n3\n' })
+    const newer = made.commit({ 'a.txt': 'one\n2\nthree\n', 'new.txt': 'new\n' })
+    begin(made)
+    made.dirty()
+    const before = made.state()
+    const undone = await made.undoAll([newer, older])
+    expect([name, undone.kind]).toEqual([name, kind])
+    if (kind === 'goes') expect(made.files.get('/shop/a.txt')).toBe('1\n2\n3\n')
+    else expect(made.state()).toEqual(before)
   }
 })
 

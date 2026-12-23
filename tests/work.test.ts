@@ -654,8 +654,8 @@ const logPath = `${shop}/log/0001.jsonl`
 const looked = [folderTexts.found, folderTexts.git('missing'), folderTexts.install.linux].join('\n')
 
 test('with no work in the folder begin says so and changes nothing', async () => {
-  const given = { [`${data}/till/work.json`]: JSON.stringify(work([], { name: 'till', workspace: '/till' })) }
-  const folder = folderOf(given)
+  const till = JSON.stringify(work([], { name: 'till', workspace: '/till' }))
+  const folder = folderOf({ [`${data}/till/work.json`]: till, '/till/a.txt': '' })
   expect(await call(folder, 'begin', {})).toEqual({ text: `${workTexts.noneWaits}\n\n${looked}`, exitCode: 0 })
   expect(folder.steps).toEqual([])
 })
@@ -798,12 +798,13 @@ test('beside the damaged record of the work that stands in the folder begin take
 
 test('with several works begin names them and takes none, until it is given a name', async () => {
   const till = work([session('till-1', 'other')], { name: 'till', kind: 'research' })
-  const gone = work([], { name: 'cafe', workspace: '/cafe' })
+  const elsewhere = work([], { name: 'cafe', workspace: '/cafe' })
   const given = {
     ...stopped(6),
     [`${data}/till/work.json`]: JSON.stringify(till),
     [`${data}/till/agents/H.json`]: '{"name":"H","session":"till-1","state":"ended","report":null}',
-    [`${data}/cafe/work.json`]: JSON.stringify(gone),
+    [`${data}/cafe/work.json`]: JSON.stringify(elsewhere),
+    '/cafe/a.txt': '',
   }
   const folder = folderOf(given)
   const { text, exitCode } = await call(folder, 'begin', {})
