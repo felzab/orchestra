@@ -401,7 +401,8 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await evaluate('document.activeElement.blur()')
   await wait(400)
 
-  // Where a computer has a mouse. A picture is judged by its colours, so nothing may lie on it.
+  // Where a computer has a mouse. A picture is judged by its colours, so nothing may lie on it. Linux without a mouse has no such
+  // rule, so there the check shows nothing.
   await send('Emulation.setTouchEmulationEnabled', { enabled: false })
   await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false })
   const washes: unknown[] = []
@@ -414,6 +415,19 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
     washes.push(await evaluate(`[${one}.matches(':hover'), getComputedStyle(${one}).backgroundImage]`))
   }
   check('under a mouse neither a picture nor "Add a note" is shaded', washes, [[true, 'none'], [true, 'none']])
+
+  // Narrower than the columns, where the name of the option in view lies free of its button.
+  await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 820, deviceScaleFactor: 1, mobile: false })
+  await wait(400)
+  const name = `[...${cards}[0].querySelectorAll('.panel .name')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
+  const before = await chosen(`${cards}[0]`)
+  await evaluate(`${name}.scrollIntoView({ block: 'center' })`)
+  const [left = 0, right = 0, y = 0] = (await evaluate(`(() => { const { left, right, top, height } = ${name}.getBoundingClientRect(); return [left, right, top + height / 2] })()`)) as number[]
+  const button = { button: 'left', buttons: 1, clickCount: 1, y }
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: left + 1, ...button })
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: right - 1, ...button })
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: right - 1, ...button, buttons: 0 })
+  check("dragging over an option's name selects it and changes no answer", [await evaluate('String(getSelection())'), await chosen(`${cards}[0]`)], ['The rooms', before])
   await send('Emulation.setTouchEmulationEnabled', { enabled: true })
 
   await turn(390, 844)
