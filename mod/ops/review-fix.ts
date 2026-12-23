@@ -26,6 +26,7 @@ import { readJson, readLines } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 import { lookAtReaders } from './review-end.ts'
+import { isStanding, type Landed, undosIn } from './undo-parts.ts'
 
 /** The fix as it was named. */
 interface Fix {
@@ -34,7 +35,7 @@ interface Fix {
   readonly item: string | null
   /** The agent that made it with its branch's place, or `null` for the coordinator's own. */
   readonly by: { readonly name: string; readonly tree: string; readonly left: string } | null
-  /** The commits it is made of: those of the agent's branch, or the coordinator's for that item, with this one the last. */
+  /** The commits it is made of: those of the agent's branch, or the coordinator's for that item that still stand, with this one the last. */
   readonly own: readonly string[]
 }
 
@@ -154,7 +155,9 @@ async function findFix($: EngineInterface, call: Call, { folder, session }: Live
     if (lost !== undefined) return nameFile(lost)
     const landed = log.items.filter((line) => isOfKind(line, 'landed'))
     const item = landed.find((line) => line.commit === commit)?.item ?? null
-    const own = landed.filter((line) => line.agent === null && item !== null && line.item === item)
+    const undos = undosIn(log.items)
+    const isPart = (line: Landed): boolean => line.agent === null && line.item === item && isStanding(undos, line.commit)
+    const own = item === null ? [] : landed.filter(isPart)
     return { commit, item, by: null, own: [...own.map((line) => line.commit).filter((one) => one !== commit), commit] }
   }
   // On Windows the file opens under the name in other letters too, so the record's own name counts from here on.

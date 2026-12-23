@@ -253,11 +253,15 @@ test('the finder is asked to read what the fix changed since it last read there,
 test("for a fix of the coordinator's the readers' tree goes on to it, once each of them has reported", async () => {
   const shop = project({ stages: [{ endedAt: recorded.createdAt }] })
   shop.git('/shop', 'worktree', 'remove', tree)
+  // One of the coordinator's was taken back again.
+  const gone = shop.commit('/shop', 'gone.txt', 'gone\n')
+  const revert = shop.commit('/shop', 'gone.txt', '')
   // Two commits of the coordinator's for one item, with somebody's landing between them.
   const first = shop.commit('/shop', 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
   const between = shop.commit('/shop', 'other.txt', 'landed\n')
   const last = shop.commit('/shop', 'till.txt', 'ONE\nTWO\nthree\nfour\nfive\n')
-  for (const commit of [first, last]) shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
+  for (const commit of [gone, first, last]) shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
+  shop.note('undone', { landing: gone, revert, item: 'S1' })
   // R1 was shown the landing between them for a finding of another item, and nothing of the first.
   const reads = (id: string, name: string, commit: string, round: number): void => {
     shop.report(name, { commit }, round)
