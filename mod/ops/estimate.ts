@@ -112,7 +112,7 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   if (minutes === null) {
     // Where nothing at all was measured, no count stands beside the sentence, or it would read as one.
     const isMeasured = unit.kind === 'share' && unit.points !== null
-    return ran([estimateTexts.notMeasured(unmeasured), isMeasured ? count : null])
+    return ran([isHeld ? estimateTexts.noEndNow(isStopped) : null, estimateTexts.notMeasured(unmeasured), isMeasured ? count : null])
   }
   const whole = Math.ceil(minutes)
   if (isHeld) return ran([estimateTexts.held(whole, isStopped), count])
