@@ -6,6 +6,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
@@ -293,7 +294,7 @@ const waitingEntry = (id: string, agent: string, trigger = 'slot') =>
     at: '2026-01-02T03:04:05+00:00',
     event: 'open',
     kind: 'dispatch',
-    text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+    text: holdTexts.dispatch(agent),
     holder: 'coordinator',
     agent,
     trigger,
