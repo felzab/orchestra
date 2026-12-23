@@ -119,8 +119,8 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
 
 /**
  * The one way an end that was not sent back goes: it writes the record, and gives `text` with what follows it, which is
- * nothing where another conversation took the folder. Where no stop of the person's stands, that is that a message
- * continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
+ * nothing where another conversation took the folder. Where a session is open and no stop of the person's stands, that is
+ * that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
  * `/orchestra:switch`, what `whileStopped` gives; and last what changed outside the agents' places while they worked. The
  * last end after a switch notifies the person too. It throws nothing.
  */
@@ -157,7 +157,10 @@ async function orFault<T>(
   }
 }
 
-/** What an end adds while the person's stop stands: whether it stands, `null` where that is not known, and the lines. */
+/**
+ * What an end adds while the person's stop stands: whether it stands, and the lines. It is `null` where that is not known,
+ * and where no session is open, as behind the handback, since no agent is to go on or start then.
+ */
 interface WhileStopped {
   readonly stands: boolean | null
   readonly lines: readonly string[]
@@ -174,7 +177,8 @@ async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileSt
   const work = await readJson($, workFile(ending.folder), asWork)
   if (work.kind === 'unreadable') return { stands: null, lines: [nameFile(work.file)] }
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
-  if (session === null || session.stoppedAt === null) return { stands: false, lines: [] }
+  if (session === null) return { stands: null, lines: [] }
+  if (session.stoppedAt === null) return { stands: false, lines: [] }
   if (session.isSwitching !== true) return { stands: true, lines: [] }
   const others = await orFault($, ending, endSteps.countRunning, () => findOther($, ending))
   if (others === null) return { stands: true, lines: [endTexts.notCounted] }
