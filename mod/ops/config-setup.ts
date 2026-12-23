@@ -39,11 +39,11 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
 
   const isChosen = asked.some((name) => settings.inForce[name].source !== 'default')
   const noLimit = week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []
-  const hasRest = asked.length > inOneDialog
-  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, hasRest)
+  const rest = asked.slice(inOneDialog)
+  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, rest)
   return ran([
     ...(await putDialog($, settings, asked.slice(0, inOneDialog), week)),
-    hasRest ? texts.isFirst : null,
+    rest.length > 0 ? texts.isFirst : null,
     texts.ifClosed,
     [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
     ...listOf(settings, asked, week),
@@ -57,7 +57,8 @@ async function putDialog(
   names: readonly AskedName[],
   week: Week,
 ): Promise<readonly string[]> {
-  const used = week.kind === 'read' ? week.percent : null
+  // The question on the stop, which alone names the share, is asked only where the week was read.
+  const used = week.kind === 'read' ? week.percent : 0
   // The set-up changes what the person set, and a word for this session or work alone is none of that.
   const questions = names.map((name) => ({ name, ...texts.questions[name](byFile.person[name].value, used) }))
   const forTool = questions.map(({ header, question, options }) => ({
@@ -106,9 +107,9 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
   })
   const credits =
     answers.usageStopPercent === 100 ? await step(ruleSteps.askCredits, () => askCredits($, call)) : null
-  const { value: hasRest = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpRest' })
-  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, false)
-  const rest = hasRest ? asked.slice(inOneDialog) : []
+  const { value: kept = [] } = await $.state.get({ plugin: 'orchestra', key: 'setUpRest' })
+  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, [])
+  const rest = askable.filter((name) => kept.includes(name))
   const opening =
     rest.length === 0
       ? [texts.say]

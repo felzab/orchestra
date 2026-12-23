@@ -374,10 +374,11 @@ test('the work of the session before is asked about where it is not merged, and 
   // What Claude offers first, by what became of the work. Nobody merges what a person closed.
   const first = 'to have you put the finished part into main now and begin, which you recommend, '
   const asks = 'nothing of theirs is lost by any answer. Use the word merge only behind that explanation.'
+  const again = 'Then call begin again, and ask nothing anew that they have answered already.'
   const alone = 'Merge on the first answer alone: a typed start is no yes to it.'
   const online = 'whether a push to main publishes the project, '
   const unsure = [
-    'gh pr view shop-1 --json state too. Where it shows a pull request, call begin again and go by that. Where it neither shows one nor',
+    'gh pr view shop-1 --json state too. Where it shows a pull request, call begin again and go by that. Where begin still finds none, leave the first answer out and say what gh shows, and where that is a merged one, offer in its place to begin at main, by open without "base". Where gh neither shows one nor',
     'do not recommend the first answer, which then says that a pull request may be open or closed there',
   ]
   const back = (branch: string): string =>
@@ -411,8 +412,8 @@ test('the work of the session before is asked about where it is not merged, and 
     git('push', 'origin', '--delete', 'main')
   }
   const offers: readonly (readonly [string, Case, readonly string[], readonly string[]])[] = [
-    ['open', { pull: 'OPEN' }, [first, asks, alone, waits, online, ...onGitHub], ['git switch', 'git push', lacks]],
-    ['open, with a commit here that GitHub lacks', { pull: 'OPEN', isLacking: true }, [first, `${lacks}: the first answer names`, 'On the first push shop-1, let'], []],
+    ['open', { pull: 'OPEN' }, [first, asks, again, alone, waits, online, ...onGitHub], ['git switch', 'git push', lacks]],
+    ['open, with a commit here that GitHub lacks', { pull: 'OPEN', isLacking: true }, [first, `${lacks}: the first answer names`, 'Where git log does not know that commit, GitHub has commits that are missing here: leave the first answer out', 'On the first push shop-1, let'], []],
     ['none seen', {}, [first, asks, alone, waits, online, goesAlong, back('main'), ...onServer], ['gh pr merge', raises]],
     ['none seen, the base behind', { after: isBehind, isUntyped: true }, [raises, back('shop-1')], []],
     ['none seen, the base come apart', { after: apart }, [back('main'), ...onServer], [raises]],

@@ -1,9 +1,9 @@
 // What a session's page asked, in `asked/`: one file for each page, with all its rounds.
 import type { EngineInterface } from 'claude-code'
 import { askedFile, askedFolder } from '../core/paths.ts'
-import { asAsked } from '../core/records.ts'
+import { asAsked, type LedgerEntry } from '../core/records.ts'
 import { randomHex, timeAt } from '../core/time.ts'
-import type { JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
+import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
 import { answersTexts } from '../text/answers.ts'
 import type { Live } from './holder.ts'
 import { readOpen } from './ledger.ts'
@@ -48,25 +48,52 @@ export async function findPage(
   return { kind: 'next', page, round: 1, link: null, unanswered: [] }
 }
 
+/** The session's page that waits for the person's answers. */
+interface WaitingPage {
+  readonly page: string
+  readonly round: number
+  readonly link: string | null
+  readonly items: readonly JsonObject[]
+}
+
+/** The session's page that waits, or `null` where none does, with each file that cannot be read and may be the session's own. */
+export async function findWaiting(
+  $: EngineInterface,
+  folder: string,
+  session: string,
+): Promise<{ readonly page: WaitingPage | null; readonly unreadable: readonly Unreadable[] }> {
+  const { items, unreadable } = await readEntries($, askedFolder(folder), asAsked)
+  const own = items.find(({ value }) => value.session === session)?.value
+  if (own === undefined) return { page: null, unreadable }
+  const { page, link, rounds } = own
+  const waiting = rounds.find(({ state }) => state === 'waiting')
+  return { page: waiting === undefined ? null : { page, round: waiting.round, link, items: waiting.items }, unreadable: [] }
+}
+
 /**
- * What is said of the session's page that waits for the person's answers, or `null` where none does. A question of it that
- * was answered elsewhere since, as in the chat, waits no more, though the round itself stands as waiting until the next.
+ * The questions of a page that still wait, by the open entries of the ledger. One that was answered elsewhere since, as in
+ * the chat, waits no more, though the round itself stands as waiting until the next.
  */
+export const stillOpen = (
+  { items }: WaitingPage,
+  { items: open, unreadable }: Gathered<LedgerEntry>,
+): readonly JsonObject[] =>
+  items.filter(
+    // What could not be read may hold an entry that is open.
+    ({ entry }) => typeof entry !== 'string' || unreadable.length > 0 || open.some(({ id }) => id === entry),
+  )
+
+/** What is said of the session's page that waits for the person's answers, or `null` where none does. */
 export async function tellWaiting(
   $: EngineInterface,
   scope: Scope,
   { work, folder, session }: Pick<Live, 'work' | 'folder' | 'session'>,
 ): Promise<string | null> {
-  const { items } = await readEntries($, askedFolder(folder), asAsked)
-  const { page = '', link = null, rounds = [] } = items.find(({ value }) => value.session === session.name)?.value ?? {}
-  const own = rounds.find(({ state }) => state === 'waiting')
-  if (own === undefined) return null
-  const { items: open, unreadable } = await readOpen($, scope, work)
-  // What could not be read may hold an entry that is open.
-  const isOpen = ({ entry }: JsonObject): boolean =>
-    typeof entry !== 'string' || unreadable.length > 0 || open.some(({ id }) => id === entry)
-  const count = own.items.filter(isOpen).length
-  return count === 0 ? null : answersTexts.waits({ page, round: own.round, count, link, path: askedFile(folder, page) })
+  const { page: own } = await findWaiting($, folder, session.name)
+  if (own === null) return null
+  const { page, round, link } = own
+  const count = stillOpen(own, await readOpen($, scope, work)).length
+  return count === 0 ? null : answersTexts.waits({ page, round, count, link, path: askedFile(folder, page) })
 }
 
 /** Adds the round that waits from now on. One that waited until now is `replaced`. */

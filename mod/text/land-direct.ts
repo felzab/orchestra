@@ -33,8 +33,8 @@ export const landDirectTexts = {
 
   // Why nothing is recorded
   noItem: (item: string): string =>
-    `The plan of this work has no item "${item}". ${nothing} The operation "plan" adds one, and /orchestra:status shows ` +
-    'those there are.',
+    `The plan of this work has no item "${item}". ${nothing} The operation "plan" adds one, and ` +
+    '/orchestra:do plan-show shows those there are, each with its id.',
   noCommit: (word: string): string => `Git knows no single commit whose name begins with ${word}. ${nothing}`,
   notOnBranch: (commit: string, branch: string): string =>
     `The commit ${commit} is not on the Git branch "${branch}" of this session. ${nothing}`,

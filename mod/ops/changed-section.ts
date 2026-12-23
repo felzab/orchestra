@@ -6,6 +6,7 @@ import type { Gathered, Section } from '../core/types.ts'
 import { readHeld } from '../io/holder.ts'
 import { readLines } from '../io/store.ts'
 import { outsideChangesTexts } from '../text/outside-changes.ts'
+import { readNames } from './agents-section.ts'
 
 /**
  * Each change that was named at the end of an agent, in the last session of the work this folder holds: what an earlier
@@ -14,18 +15,24 @@ import { outsideChangesTexts } from '../text/outside-changes.ts'
 export function changedSection($: EngineInterface, works: Promise<Gathered<Work>>): Section {
   return {
     name: 'changed',
-    lines: async (scope) => {
-      const [held, { items: all }] = await Promise.all([readHeld($, scope), works])
+    lines: async (call) => {
+      const [held, { items: all }] = await Promise.all([readHeld($, call), works])
       const work = held.kind === 'found' ? all.find(({ name }) => name === held.value.work) : undefined
       const session = work?.sessions.at(-1)
       if (work === undefined || session === undefined) return []
-      const { items } = await readLines($, logFolder(workFolder(scope.place.roots, work.name)), asLogLine)
-      const lines = items.flatMap((line) =>
-        isOfKind(line, 'changedOutside') && line.session === session.name
-          ? [outsideChangesTexts.line(line.agents, line.paths)]
-          : [],
+      const folder = workFolder(call.place.roots, work.name)
+      const { items } = await readLines($, logFolder(folder), asLogLine)
+      const changes = items.flatMap((line) =>
+        isOfKind(line, 'changedOutside') && line.session === session.name ? [line] : [],
       )
-      return lines.length === 0 ? [] : [outsideChangesTexts.heading, ...lines]
+      if (changes.length === 0) return []
+      const nameOf = call.caller === 'person' ? await readNames($, folder) : null
+      const lines = changes.map(({ agents, paths }) =>
+        nameOf === null
+          ? outsideChangesTexts.line(agents, paths)
+          : outsideChangesTexts.plainLine(agents.map(nameOf), paths),
+      )
+      return [outsideChangesTexts.heading, ...lines]
     },
   }
 }

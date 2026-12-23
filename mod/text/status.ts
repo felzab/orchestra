@@ -7,6 +7,7 @@ import type { Unreadable } from '../core/types.ts'
 import { doing } from './estimate.ts'
 import { became } from './handback.ts'
 import { inConversation, moment } from './holder.ts'
+import { shortened } from './requirement-table.ts'
 import { listed } from './stop.ts'
 import { momentOf } from './week-stop.ts'
 import { statePage, workTexts } from './work.ts'
@@ -24,6 +25,14 @@ export interface Running {
   readonly effort: string | null
   /** The minutes since it was last heard from, `null` where no time is known. */
   readonly quiet: number | null
+}
+
+/** What waits for the person, as `waitsForYou` takes it. `isBesidePage` is whether a page was named before it. */
+interface Waits {
+  readonly questions: number
+  readonly steps: number
+  readonly isWhole: boolean
+  readonly isBesidePage: boolean
 }
 
 const ago = (minutes: number): string => {
@@ -51,6 +60,12 @@ const until = (trigger: string | null, isPlain: boolean): string => {
   return `, until ${quoted(trigger)}`
 }
 
+/** The words of an entry without the requirement's id that orchestra itself puts behind them. */
+const withoutId = ({ text, requirement }: LedgerEntry): string => {
+  const end = ` (${requirement ?? ''})`
+  return text.endsWith(end) ? text.slice(0, -end.length) : text
+}
+
 const leftWords = ({ kind, text, holder, work, note }: WaitingEntry): string => {
   const has =
     holder === 'coordinator' ? 'for Claude, once you say so' : holder === 'person' ? 'waits for you' : `with: ${holder}`
@@ -59,28 +74,40 @@ const leftWords = ({ kind, text, holder, work, note }: WaitingEntry): string => 
 
 export const statusTexts = {
   // What the person who typed the command reads first
-  /** `jobs` are those of the agents that run, `null` where a record names none. */
-  atWork: (jobs: readonly (string | null)[]): string => {
-    if (jobs.length === 0) return 'No agent is at work now.'
+  /** A page with questions, on a line of its own. `place` is its address or its file, `null` where neither is known. */
+  pageWaits: (count: number, place: string | null): string => {
+    const waits = `${String(count)} ${count === 1 ? 'question waits' : 'questions wait'} for you on`
+    return place === null ? `${waits} a page. If you no longer find it, ask Claude for it.` : `${waits} this page: ${place}`
+  },
+  /** `isWhole` is whether every file was read that could name more. */
+  waitsForYou: ({ questions, steps, isWhole, isBesidePage }: Waits): string | null => {
+    const parts = [
+      ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
+      ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
+    ]
+    if (parts.length > 0) {
+      const waits = `${listed(parts)} ${questions + steps === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
+      return isWhole ? waits : `At least ${waits}`
+    }
+    if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
+    return isBesidePage ? null : 'No question waits for you.'
+  },
+  /** `jobs` are those of the agents that run, `null` where a record names none. `isWhole` is as for `waitsForYou`. */
+  atWork: (jobs: readonly (string | null)[], isWhole: boolean): string => {
+    if (jobs.length === 0) return isWhole ? 'No agent is at work now.' : 'Whether an agent is at work is not known.'
     const known = jobs.filter((job) => job !== null)
     const each = [...new Set(known)].map((job) => {
       const count = known.filter((one) => one === job).length
       return `${jobs.length === 1 ? 'it' : String(count)} ${doing(job, count)}`
     })
-    const who = jobs.length === 1 ? 'One agent is' : `${String(jobs.length)} agents are`
-    return `${who} at work${known.length < jobs.length ? '' : `: ${listed(each)}`}.`
+    const who = jobs.length === 1 ? 'one agent is' : `${String(jobs.length)} agents are`
+    return `${isWhole ? who.replace(/^one/, 'One') : `At least ${who}`} at work${known.length < jobs.length ? '' : `: ${listed(each)}`}.`
   },
   /** Only the conversation that works here knows its agents. */
   atWorkThere: (work: string, title: string | null): string =>
-    `Orchestra works on "${work}" in ${inConversation(title)}, and only there it shows what runs now.`,
-  waitsForYou: (questions: number, steps: number): string => {
-    const parts = [
-      ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
-      ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
-    ]
-    if (parts.length === 0) return 'No question waits for you.'
-    return `${listed(parts)} ${questions + steps === 1 ? 'waits' : 'wait'} for you.`
-  },
+    `The work "${work}" belongs to ${inConversation(title)}. To see whether an agent is at work, type /orchestra:status there.`,
+  /** Behind a sentence that says "at least" or "not known". */
+  notAllRead: 'Something could not be read, and a line below says what.',
   anotherAgent: 'another agent',
   /** An agent by what it does and for which part of the plan, in place of its name, with a verb to follow. */
   agentFor: (job: string | null, title: string | null): string =>
@@ -111,14 +138,15 @@ export const statusTexts = {
 
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
-  entry: ({ id, kind, text, holder, item }: LedgerEntry, isPlain = false): string => {
+  entry: (entry: LedgerEntry, isPlain = false): string => {
+    const { id, kind, text, holder, item } = entry
     const has = holder === 'coordinator' ? 'Claude has it' : holder === 'person' ? 'waits for you' : `with: ${holder}`
     const fixed = item === undefined ? '' : `, ${isPlain ? 'a part of the plan' : item} fixes it`
-    return `${mark(isPlain ? null : id)}${quoted(text)} (${kind}, ${has}${fixed})`
+    return `${mark(isPlain ? null : id)}${quoted(isPlain ? withoutId(entry) : text)} (${kind}, ${has}${fixed})`
   },
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
-  plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(entry)}`,
+  plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords({ ...entry, text: withoutId(entry) })}`,
   policiesHeading: 'What you have said yes to, for later sessions too:',
   /**
    * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the
@@ -145,7 +173,18 @@ export const statusTexts = {
             : progress
     return `- ${isPlain ? '' : `${id} `}${quoted(title)}: ${state}`
   },
-  unmet: ({ statement }: PlannedRequirement, state: RequirementState): string => `- ${quoted(statement)}: ${became[state]}`,
+  /** How many requirements are in each state, those of a session still to come apart, since nobody has begun them. */
+  plainCounts: (counted: readonly (readonly [RequirementState, number])[], later: number): string =>
+    `The requirements: ${[
+      ...counted.map(([state, count]) => `${String(count)} ${became[state]}`),
+      ...(later === 0 ? [] : [`${String(later)} for a later session`]),
+    ].join('; ')}.`,
+  unmet: ({ statement }: PlannedRequirement, state: RequirementState): string => `- ${shortened(statement)}: ${became[state]}`,
+  later: ({ statement }: PlannedRequirement, session: string): string =>
+    `- ${shortened(statement)}: for the later session ${quoted(session)}, which has not begun`,
+  /** In place of a line for each, where there are many. `builds` says what the session is for, where the plan does. */
+  laterInOne: (session: string, count: number, builds: string | null): string =>
+    `- ${String(count)} for the later session ${quoted(session)}, which has not begun${builds === null ? '' : `: ${shortened(builds)}`}`,
 
   // The agents of the work at hand
   agentsHeading: 'Agents of this work:',

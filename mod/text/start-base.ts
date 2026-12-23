@@ -74,7 +74,8 @@ function answersOn(unmerged: Unmerged): string {
       `${waits}or to build on the branch that is not merged.`,
     ...(remote === null ? [] : [publishes(base)]),
     state === 'open' ? mergePull(unmerged) : mergeHere(unmerged),
-    `Then call begin again. ${remote === null ? '' : `Where they would wait, ${wait} `}${build}`,
+    `Then call begin again, and ask nothing anew that they have answered already. ` +
+      `${remote === null ? '' : `Where they would wait, ${wait} `}${build}`,
     `Merge on the first answer alone: a typed start is no yes to it. ${unanswered}, and merge nothing. The same holds while the ` +
       'person is away.',
   ].join(' ')
@@ -91,7 +92,8 @@ function mergePull({ branch, base, lacking }: Unmerged): string {
       ? ['', '']
       : [
           `GitHub lacks commits of the branch here: the first answer names those that git log ${lacking}..${branch} shows, and ` +
-            'says that you push them first. ',
+            'says that you push them first. Where git log does not know that commit, GitHub has commits that are missing ' +
+            'here: leave the first answer out and say so. ',
           `push ${branch}, let the checks it had start anew, `,
         ]
   return (
@@ -114,9 +116,11 @@ function mergeHere({ branch, base, remote, standing, isBaseBehind, isBaseThere }
     remote === null
       ? ['', '']
       : [
-          `Run gh pr view ${branch} --json state too. Where it shows a pull request, call begin again and go by that. Where it ` +
-            'neither shows one nor says that there is none, do not recommend the first answer, which then says that a pull ' +
-            `request may be open or closed there. The first answer says too that ${base} then goes to the server (${remote}), ` +
+          `Run gh pr view ${branch} --json state too. Where it shows a pull request, call begin again and go by that. Where ` +
+            'begin still finds none, leave the first answer out and say what gh shows, and where that is a merged one, offer ' +
+            `in its place to begin at ${base}, by open without "base". Where gh neither shows one nor says that there is none, ` +
+            'do not recommend the first answer, which then says that a pull request may be open or ' +
+            `closed there. The first answer says too that ${base} then goes to the server (${remote}), ` +
             (isBaseThere
               ? `and names each commit that git log ${remote}/${base}..${base} shows before you ask, since it goes along. `
               : 'with all that it holds, since Git knows no such branch there yet. '),

@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { asWork } from '../mod/core/records.ts'
+import type { Caller } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { logLine } from '../mod/io/log.ts'
 import { nameChanges, noteListing, runBetweenLooks } from '../mod/io/outside-changes.ts'
@@ -373,24 +374,36 @@ test('two ends at the same moment name one change once', async () => {
 
 test('status names each change of the last session, past a damaged line, and nothing without one', async () => {
   const one = await shopOf()
-  const section = async () => {
+  const item = { id: 'S1', title: 'The receipt', paths: [], requirements: [], premises: [] }
+  one.files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [item] }))
+  const reads = { job: 'review-code', item: undefined }
+  for (const [path, text] of Object.entries(agentFiles('a2', 'S2-READ', reads))) one.files.set(path, text)
+  const section = async (caller: Caller) => {
     const works = readEntries(one.$, `${data}/none`, asWork).then((none) => ({ ...none, items: [recorded] }))
-    const call = { ...one.scope, ...callOf('status', 'person'), isTyped: true, notes: [] }
+    const call = { ...one.scope, ...callOf('status', caller), isTyped: caller === 'person', notes: [] }
     return changedSection(one.$, works).lines(call)
   }
-  expect(await section()).toEqual([])
+  expect(await section('person')).toEqual([])
   const line = { at: recorded.createdAt, kind: 'changedOutside', session: 'shop-1', conversation: me }
   const lines = [
     { ...line, session: 'shop-0', agents: ['S0-BUILD'], paths: ['/shop/old.txt'] },
-    { ...line, agents: ['S1-BUILD', 'S2-BUILD'], paths: ['/shop/a.txt', plan] },
+    { ...line, agents: ['S1-BUILD', 'S2-READ'], paths: ['/shop/a.txt', plan] },
     { ...line, agents: 'damaged' },
-    { ...line, agents: ['S2-BUILD'], paths: ['/shop/b.txt'] },
+    { ...line, agents: ['S2-READ'], paths: ['/shop/b.txt'] },
   ]
   one.files.set(log, lines.map((each) => `${JSON.stringify(each)}\n`).join(''))
-  expect(await section()).toEqual([
-    'Files that are changed, new or gone, and not by orchestra. It cannot tell who did it, and it may have been you:',
-    `- changed while S1-BUILD, S2-BUILD worked: \`/shop/a.txt\`, \`${plan}\``,
-    '- changed while S2-BUILD worked: `/shop/b.txt`',
+  const heading =
+    'Files that are changed, new or gone, and not by orchestra. It cannot tell who did it, and it may have been you:'
+  expect(await section('coordinator')).toEqual([
+    heading,
+    `- changed while S1-BUILD, S2-READ worked: \`/shop/a.txt\`, \`${plan}\``,
+    '- changed while S2-READ worked: `/shop/b.txt`',
+  ])
+  // The person reads what each agent does, and no name.
+  expect(await section('person')).toEqual([
+    heading,
+    `- changed while an agent that builds, for "The receipt", and an agent that reads the code worked: \`/shop/a.txt\`, \`${plan}\``,
+    '- changed while an agent that reads the code worked: `/shop/b.txt`',
   ])
 })
 

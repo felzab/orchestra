@@ -9,8 +9,9 @@ export const endPlanTexts = {
     (later.length === 0
       ? ''
       : `\nA new wish that the person wants in a later session (${later.join(', ')}) gets its requirement there at once, by ` +
-        '`plan` with that name in the field "session" of the requirement, and holds nothing up here. A requirement that ' +
-        'stands here already goes there by `settle`, and where it comes from their words, by a later ruling of theirs.'),
+        '`plan` with that name in the field "session" of the requirement, with their ruling on that in its source, and ' +
+        'holds nothing up here. A requirement that stands here already goes there by `settle`, and where it comes from ' +
+        'their words, by a later ruling of theirs.'),
   /** `rows` are lines of the requirement table. */
   owed: (session: string, rows: readonly string[]): string =>
     `The session ${session} goes on, since these requirements are not shown to hold:\n${rows.join('\n')}\n` +

@@ -68,6 +68,9 @@ interface ItemOfAgent {
 const named = ({ title, isLeftOut }: ItemOfAgent): string =>
   `"${withoutStop(title)}"${isLeftOut ? ', which was left out of the plan' : ''}`
 
+const alsoLanded = ({ isLeftOut }: ItemOfAgent): string =>
+  `${isLeftOut ? ' and' : ','} whose finished work is already on the session's Git branch`
+
 const counted = (counts: readonly (readonly [string, number])[]): string =>
   counts.map(([words, count]) => `${String(count)} ${words}`).join(', ')
 
@@ -203,7 +206,8 @@ export const handbackTexts = {
     return `- ${what} is not merged (agent ${asOneLine(agent)}, ${where}).`
   },
   /** Any other copy that stays, mostly one in which Git names nothing. `told` is what `end` says of it, with the agent. */
-  copy: (item: ItemOfAgent | null, told: string): string => `- ${item === null ? '' : `For ${named(item)}: `}${told}`,
+  copy: (item: ItemOfAgent | null, told: string): string =>
+    `- ${item === null ? '' : `For ${named(item)}${item.hasLanded ? alsoLanded(item) : ''}: `}${told}`,
   unknownWork: "- Git could not say whether an agent's work is still unmerged.",
   /** What the next start does with a tree or a branch that stays, or that the person said to keep it. */
   stays: (isKept: boolean): string =>

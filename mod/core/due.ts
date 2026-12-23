@@ -310,11 +310,16 @@ function findReady(
   const idle = idleItems(plan, { work, helpers, log })
   const begun = [session, ...work.sessions].map(({ name }) => name)
   const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
-  /** Evidence without a landing is taken only where nothing has to land, so such a one is shown to hold. */
+  /**
+   * Evidence without a landing is taken only where nothing has to land, so such a one is shown to hold, as `proofOf` in
+   * `mod/core/requirement-table.ts` has it: by the kind the plan names alone. That the person took back what they said of
+   * a look is not known here.
+   */
   const isOwed = (id: string): boolean => {
     const one = known.get(id)
     if (one === undefined) return true
-    const isShown = one.evidence?.some(({ landing }) => landing === null) === true
+    const isShown =
+      one.evidence?.some(({ landing, kind }) => landing === null && (one.kind === undefined || kind === one.kind)) === true
     return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
   }
   const isOwn = ({ requirements }: PlannedItem): boolean => requirements.length === 0 || requirements.some(isOwed)

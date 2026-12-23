@@ -23,4 +23,7 @@ export const outsideChangesTexts = {
   heading:
     'Files that are changed, new or gone, and not by orchestra. It cannot tell who did it, and it may have been you:',
   line: (agents: readonly string[], paths: readonly string[]): string => `- ${whileWorked(agents)}: ${listed(paths)}`,
+  /** For the person who typed the command: `agents` say what each does, and one of them can end with a comma. */
+  plainLine: (agents: readonly string[], paths: readonly string[]): string =>
+    `- changed while ${agents.map(asOneLine).join(' and ')} worked: ${listed(paths)}`,
 }

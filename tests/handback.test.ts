@@ -231,11 +231,12 @@ test('each thing of the session stands once under its heading, and last how the 
       ['a8', 'S2-BUILD', { item: 'S2', keptAt: at }],
       ['a9', 'S4-BUILD', { item: 'S4' }],
       ['a6', 'S3-BUILD', { item: 'S3', state: 'stopped' }],
+      ['a5', 'S1-USE', { item: 'S1', state: 'stopped' }],
     ] satisfies [string, string, Partial<Helper>][]) {
       const tree = `/shop/.claude/worktrees/agent-${agentId}`
       one.made.run('/shop', ['worktree', 'add', '-b', `worktree-agent-${agentId}`, tree])
-      // In the copy of the one that was stopped Git names nothing.
-      if (agentId !== 'a6') one.files.set(`${tree}/own.ts`, 'new\n')
+      // In the copies of the two that were stopped Git names nothing.
+      if (agentId !== 'a6' && agentId !== 'a5') one.files.set(`${tree}/own.ts`, 'new\n')
       const written = agentFiles(agentId, name, { state: 'reported', ...more })
       for (const [path, text] of Object.entries(written)) one.files.set(path, text)
     }
@@ -272,7 +273,7 @@ test('each thing of the session stands once under its heading, and last how the 
     '- Blue or red?\n- The work is on the Git branch `shop-1`. ' +
       'If it is not in `main` yet, tell Claude to merge it before the session `shop-2` begins.',
   )
-  const [found, bank, colours, exported, mine, kept, struck, unused, ...others] = under(headings.left).split('\n')
+  const [found, bank, colours, exported, mine, kept, struck, tried, unused, ...others] = under(headings.left).split('\n')
   expect(found).toBe('- The total rounds down. Claude has this.')
   expect(bank).toBe('- The bank opens the account. The bank has this.')
   expect(colours).toBe('- The colours are to be picked. This is for the session `shop-2`.')
@@ -288,6 +289,7 @@ test('each thing of the session stands once under its heading, and last how the 
       'It stays, as you said. Once you no longer need it, tell Claude to remove it.',
   )
   expect(struck).toStartWith('- Work on "The rack", which was left out of the plan, is not merged (agent S4-BUILD, ')
+  expect(tried).toBe(`- For "The till", whose finished work is already on the session's Git branch: ${endTexts.stopped('S1-USE', '/shop/.claude/worktrees/agent-a5')}`)
   expect(unused).toBe(`- For "The shelf": ${endTexts.stopped('S3-BUILD', '/shop/.claude/worktrees/agent-a6')}`)
   // The one that comes next stands under how it goes on.
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
