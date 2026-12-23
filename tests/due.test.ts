@@ -149,10 +149,14 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     }))
     return { format: 1, sessions: [], requirements, items: [item('S1', { requirements: requirements.map(({ id }) => id) })] }
   }
+  const own: Partial<PlannedRequirement> = { carried: { holder: 'person', ruling: 1 } }
+  const shown = (landing: string | null): PlannedRequirement['evidence'] => [
+    { at, kind: 'command', what: 'npm test', result: '0', commit: null, landing },
+  ]
   const left: readonly Partial<PlannedRequirement>[] = [
     { dropped: { ruling: 1 } },
     { notBuilt: 'AM-1' },
-    { carried: { holder: 'person', ruling: 1 } },
+    own,
     { carried: { holder: 'shop-2', ruling: null } },
   ]
   const review = { kind: 'review' as const, sessions: [session] }
@@ -195,6 +199,11 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['one of them of no session', { plan: holding({ session: 'shop-2' }, {}) }, true],
     // An undo or an amendment opened it again, and no other session comes back to it.
     ['one of a session that has ended', { work: afterAnother, plan: holding({ session: 'shop-0' }) }, true],
+    // Nothing lands for an item without paths, so what was shown there names no landing.
+    ['one of a session that has ended, shown to hold', { work: afterAnother, plan: holding({ session: 'shop-0', evidence: shown(null) }) }, false],
+    ['one whose landing was undone', { work: afterAnother, plan: holding({ session: 'shop-0', evidence: shown('0a1b2c3') }) }, true],
+    ["the person's own steps, and the rest shown to hold", { plan: holding(own, own, { evidence: shown(null) }) }, false],
+    ["the person's own step, and a part for an agent", { plan: holding(own, {}) }, true],
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],
@@ -202,6 +211,14 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
   for (const [what, facts, isReady] of states) {
     expect([what, nameIn(facts).line]).toEqual([what, said(isReady ? [dueTexts.ready(['S1'])] : [])])
   }
+})
+
+test('the reason why an item waits goes to note, and not to the person', () => {
+  expect(nameIn({ plan: planOf(item('S1')) }).line).toBe(
+    'Due now: S1 can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or give ' +
+      "the reason why it waits to `note`, as most-important, and not to the person. Where a page waits for the person's " +
+      'answers, give its link or its file again in that reply.',
+  )
 })
 
 test('a judged report is named until its next step has begun', () => {
