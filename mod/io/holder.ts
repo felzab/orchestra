@@ -325,6 +325,8 @@ export interface Live {
   readonly work: string
   /** Its folder. */
   readonly folder: string
+  /** While it reads `plan` the open session is the plan session. */
+  readonly kind: Work['kind']
   readonly session: Session
 }
 
@@ -341,5 +343,5 @@ export async function findLiveSession($: EngineInterface, scope: Scope): Promise
   if (read.kind === 'unreadable') throw new StepFailed(dispatchSteps.work, new Error(read.file.cause))
   if (read.kind !== 'found' || read.value.end !== null) return null
   const session = findOpenSession(read.value)
-  return session === null ? null : { work: standing.held.work, folder, session }
+  return session === null ? null : { work: standing.held.work, folder, kind: read.value.kind, session }
 }

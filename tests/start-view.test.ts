@@ -79,6 +79,14 @@ const viewIn = (text: string): string => {
   return parts[parts.findIndex((part) => part.startsWith('This conversation goes on with')) + 1] ?? ''
 }
 
+test('a plan session that is taken up names the page with its steps, and one that builds does not', async () => {
+  for (const kind of ['plan', 'build'] as const) {
+    const work = recordOf({ kind, sessions: [session({ name: 'shop-plan' })] })
+    const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
+    expect([kind, text.includes(startViewTexts.plans('/plugin/guide/planning.md'))]).toEqual([kind, kind === 'plan'])
+  }
+})
+
 test('the view leaves out nothing of the person, and counts what else would pass 2,000 bytes', () => {
   const always = (length: number, letter = 'x'): ViewPart => ({ lines: [letter.repeat(length)] })
   const list = (length: number, letter = 'y'): ViewPart => ({ lines: [letter.repeat(length)], count: `${letter}: many` })

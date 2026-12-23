@@ -30,6 +30,9 @@ export const startViewTexts = {
     `Next session: "${session}"${specification === null ? '' : `, with its specification in ${onOneLine(specification)}`}.`,
   began: (start: string): string => `The session began ${moment(start)}.`,
   lastLine: (at: string): string => `The last line of the work's log was written ${moment(at)}.`,
+  /** In the plan session of a work that still plans. `page` is the guide's, by its whole path. */
+  plans: (page: string): string =>
+    `This session plans: read ${page} and go on at its first step whose result does not stand yet.`,
   note: (path: string): string => `The last session left a note: ${path}`,
 
   // The plan of a session that stopped

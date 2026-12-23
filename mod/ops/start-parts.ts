@@ -116,6 +116,8 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
   if (open !== null) {
     return composeView([
       { lines: open.stoppedAt === null ? [] : [startViewTexts.stopStands] },
+      // The open session of such a work is its plan session: whichever builds makes it another kind.
+      { lines: state.work.kind === 'plan' ? [startViewTexts.plans(`${$.plugin.root}/guide/planning.md`)] : [] },
       { lines: [startViewTexts.began(open.start)] },
       lastLine,
       { lines: await listAgents($, call, [state]) },
