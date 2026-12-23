@@ -178,7 +178,7 @@ test('what is no commit of a change made here is refused with what it is, and ne
     [{ item: 'S1', commit: undo }, 'is an undo', 1],
     [{ item: 'S1', commit: undone }, 'taken back again', 1],
     [{ item: 'S1', commit: taken }, 'recorded for S2', 1],
-    [{ item: 'S9', commit: change }, 'no item "S9"', 1],
+    [{ item: 'S9', commit: change }, '/orchestra:do plan-show shows those there are, each with its id.', 1],
     [{ commit: change }, '`item` and `commit` together', 2],
     [{ item: 'S1', commit: change, agent: 'S1-BUILD' }, 'either `agent` alone', 2],
     [{}, 'either `agent` alone', 2],
