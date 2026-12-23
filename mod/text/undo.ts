@@ -29,6 +29,8 @@ interface Asked extends Named {
   readonly branch: string
   /** Whether another landing of the item stays. */
   readonly hasRest: boolean
+  /** Whether more than one commit that brought work in goes with it. */
+  readonly isSeveral: boolean
   readonly unrecorded: Parameters<typeof listedCommits>[0]
 }
 
@@ -37,7 +39,11 @@ export const undoTexts = {
   someAgent: 'an agent',
   landing:
     "The landing to take back, by its commit or its agent's name, or the commit of an undo, which gives the work " +
-    'back. Without it, the last landing.',
+    'back. Without it, the last landing. An agent\'s landing goes by itself. Of a change you made yourself every commit ' +
+    'recorded for its item in that session goes, whichever of them is named. Where only one of those commits is to go, ' +
+    "take it back yourself: run `git revert --no-edit <commit>` in the session's folder, and once that has made its " +
+    'commit, call this with the commit you took back, which then writes it down and takes nothing else back. At a ' +
+    'conflict run `git revert --abort`, make no such call, and ask the person which change to keep.',
 
   // Why nothing is taken back
   noWork: 'Orchestra has not finished any work in this folder yet, so there is nothing to take back.',
@@ -84,17 +90,22 @@ export const undoTexts = {
   askPerson: 'Ask the person which of the changes to keep, and make that change by hand.',
 
   // The dialog, where no session is open
-  question: ({ title, work, branch, hasRest, unrecorded, ...named }: Asked, isBack: boolean): string => {
+  question: ({ title, work, branch, hasRest, isSeveral, unrecorded, ...named }: Asked, isBack: boolean): string => {
     const makes = `This makes a new Git commit on the Git branch "${branch}". Your other files stay as they are.`
     // Claude Code shows no question of more than 2,000 characters.
     const left =
       unrecorded.length === 0
         ? ''
         : `\n\nThese Git commits stand on the branch too and stay, since orchestra has no note of them:\n${listedCommits(unrecorded, 5)}`
+    const whole =
+      isBack || !isSeveral
+        ? ''
+        : 'This takes out all of it, and not only the last change. For one change alone, choose ' +
+          `"${undoTexts.no}" and tell Claude which one. `
     if (title !== null && hasRest) {
       const part = `${workOf(named)} ${named.agent === null ? 'to' : 'on'} "${title}"`
       return (
-        `${isBack ? `Bring ${part} back into your project?` : `Take ${part} out of your project?`} The rest of ` +
+        `${isBack ? `Bring ${part} back into your project?` : `Take ${part} out of your project?`} ${whole}The rest of ` +
         `"${title}" stays. It was ${isBack ? 'taken back by' : 'landed as'} ${gitCommits(named.commits)} in "${work}". ${makes}${left}`
       )
     }
@@ -102,11 +113,12 @@ export const undoTexts = {
     const its = title === null ? 'It was' : `It is ${workOf(named)} in "${work}",`
     const how = `${isBack ? 'taken back by' : 'landed as'} ${gitCommits(named.commits)}`
     return (
-      `${isBack ? `Bring ${what} back into your project?` : `Take ${what} out of your project again?`} ${its} ${how}. ` +
+      `${isBack ? `Bring ${what} back into your project?` : `Take ${what} out of your project again?`} ${whole}${its} ${how}. ` +
       `${makes}${left}`
     )
   },
-  yes: (isBack: boolean): string => (isBack ? 'Bring it back' : 'Take it back'),
+  yes: (isBack: boolean, isSeveral: boolean): string =>
+    isBack ? 'Bring it back' : isSeveral ? 'Take all of it out' : 'Take it back',
   no: 'Change nothing',
   saidNo: 'Nothing was changed.',
   unanswered: (question: string): string =>

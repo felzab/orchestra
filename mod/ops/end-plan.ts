@@ -13,7 +13,10 @@ export function planParts($: EngineInterface): readonly EndPart[] {
 async function askPlan($: EngineInterface, { folder, work, session, plan }: EndFacts): Promise<string | null> {
   const judged = await judgePlan($, folder, work, plan)
   const gaps = await nameGaps($, folder, judged)
-  if (gaps.length > 0) return endPlanTexts.gaps(session.name, gaps)
+  if (gaps.length > 0) {
+    const later = (plan?.sessions ?? []).filter(({ state }) => state === 'planned').map(({ name }) => name)
+    return endPlanTexts.gaps(session.name, gaps, later)
+  }
   // An earlier session's counts too, since an undo or an amendment may have opened it again.
   const owed = owedIn(judged.rows, work)
   return owed.length === 0 ? null : endPlanTexts.owed(session.name, owed.map(tableTexts.row))

@@ -337,7 +337,7 @@ test('the work of the session before is asked about where it is not merged, and 
     [
       'no remote, and not merged',
       { remotes: [], after: branch },
-      'git switch --no-overwrite-ignore --detach shop-1, then git switch --no-overwrite-ignore main, then git merge shop-1.',
+      'git switch --no-overwrite-ignore --detach shop-1, then git switch --no-overwrite-ignore main, then git merge shop-1. Where',
     ],
     [
       'no remote, and not merged into the one other branch, with the folder still on it',
@@ -368,6 +368,30 @@ test('the work of the session before is asked about where it is not merged, and 
     // Without a server Claude merges it on the person's answer, and nobody types the start again.
     expect(text.includes('/orchestra:start after the merge')).toBe(given.remotes?.length !== 0)
     expect(shop.sessionsNow()).toHaveLength(sessions)
+  }
+
+  // What Claude offers first, by what became of the work. Nobody merges what a person closed.
+  const first = 'to have you put the finished part into main now and begin, which you recommend, '
+  const asks = 'nothing of theirs is lost by any answer. Use the word merge only behind that explanation.'
+  const alone = 'Merge on the first answer alone: a typed start is no yes to it.'
+  const onServer = [
+    'then git merge --ff-only --no-overwrite-ignore origin/main, then git merge shop-1. Where',
+    'Then run git push origin main. Where that is refused, force nothing: main holds the finished part on this computer',
+    'main then goes to the server (origin) too, and names each commit that git log origin/main..main shows',
+  ]
+  const onGitHub = ['gh pr checks shop-1: where a check has failed, leave the first answer out', 'run gh pr merge shop-1 with']
+  const waits = 'to wait until it is merged some other way, or to build on'
+  const offers: readonly (readonly [string, Case, readonly string[], readonly string[]])[] = [
+    ['open', { pull: 'OPEN' }, [first, asks, alone, waits, ...onGitHub], ['git switch', 'git push']],
+    ['none seen', {}, [first, asks, alone, waits, ...onServer], ['gh pr']],
+    ['no server', { remotes: [] }, [`${first}or to build on`, asks, alone], ['gh pr', 'git push', 'to wait', 'origin']],
+    ['closed', { pull: 'CLOSED' }, ['Give two answers: to wait until the pull request is opened again'], [first, 'git merge', 'gh pr']],
+  ]
+  for (const [name, given, says, never] of offers) {
+    const shop = makeShop({ ...given, after: branch, before: cutAt('0a1b2c3', { end: recorded.createdAt }) })
+    const { text } = await shop.begin()
+    for (const words of says) expect([name, text]).toEqual([name, expect.stringContaining(words)])
+    for (const words of never) expect([name, words, text.includes(words)]).toEqual([name, words, false])
   }
 
   // A commit made after the merge is in no pull request, and waiting for that merge would lead nowhere.

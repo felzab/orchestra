@@ -77,6 +77,11 @@ export function plan($: EngineInterface): Operation {
     id: requirementId,
     ...parts,
     needs: listOf(requirementId, 'The ids of the requirements of the plan it needs.'),
+    session: {
+      ...line,
+      description:
+        'For a new one that the person wants in a later session: the name of that session, planned and not begun. Without it a new one belongs to the open session.',
+    },
   })
   const item = objectOf({
     id: { ...itemId, description: 'An item of the plan, of which the fields given here change. A new one has none.' },
@@ -163,7 +168,7 @@ export function plan($: EngineInterface): Operation {
 /** The first field that is missing where others are given, or that may not stand beside them, as a misfit, or `null`. */
 function findPartial({ requirements = [], items = [] }: Given): string | null {
   for (const [index, one] of requirements.entries()) {
-    const isNeedsAlone = one.needs !== undefined && words.every((word) => one[word] === undefined)
+    const isNeedsAlone = one.needs !== undefined && [...words, 'session' as const].every((word) => one[word] === undefined)
     if (one.id !== undefined && !isNeedsAlone) return planTexts.needsAlone(`requirements[${String(index)}].id`)
   }
   for (const [index, one] of items.entries()) {
