@@ -663,7 +663,7 @@ test('with no work in the folder begin says so and changes nothing', async () =>
   expect(folder.steps).toEqual([])
 })
 
-test('for new work begin names the browser there is, or none, and nothing where the look breaks or takes long', async () => {
+test('for new work and a new session begin names the browser there is, or none, and nothing where the look breaks or takes long', async () => {
   const chrome = '/usr/bin/google-chrome'
   const names = renderTexts.willUse('Chrome', chrome)
   const env = { HOME: '/home/ada', PATH: '/usr/bin' }
@@ -671,7 +671,8 @@ test('for new work begin names the browser there is, or none, and nothing where 
     ['a request', { new: true }, { [chrome]: '' }, names],
     ['no request', {}, { [chrome]: '' }, names],
     ['no browser', { new: true }, {}, 'no browser with which `render`'],
-    ['a work that goes on', {}, { ...stopped(6), [chrome]: '' }, null],
+    ['a session that goes on', {}, { ...stopped(6), [chrome]: '' }, null],
+    ['a work whose next session begins', {}, { ...betweenSessions(), [chrome]: '' }, names],
     ['a look that breaks', { new: true }, { [chrome]: '' }, null],
     ['a look that takes long', { new: true }, { [chrome]: '' }, null],
   ] as const) {

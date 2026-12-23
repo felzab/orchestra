@@ -191,7 +191,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
     ...(isReady ? [texts.landing(name, helper.item ?? null)] : []),
   ]
-  if (given !== null) return ran([tell(given, named, { head, tail, page, isReview })])
+  if (given !== null) return ran([tell(given, named, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
 
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const order = await step(judgeSteps.readReport, () => readText($, briefFile(folder, name)))
@@ -372,6 +372,8 @@ interface Around {
   /** The sentences behind the lists, each of which always stands. */
   readonly tail: readonly string[]
   readonly page: string
+  /** The ledger's folder, whose entries bear the numbers. */
+  readonly ledger: string
   readonly isReview: boolean
 }
 
@@ -383,7 +385,7 @@ interface Around {
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, page, isReview }: Around,
+  { head, tail, page, ledger, isReview }: Around,
 ): string {
   const unmet = unmetIn(report).map(({ id, verdict }, index) => ({ id, verdict, entry: named[index]?.id ?? '' }))
   const behind = named.slice(unmet.length)
@@ -417,7 +419,7 @@ function tell(
             ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
             ...list(texts.fixOrTurnDown, ofClass('optional')),
           ]),
-      ...(count(due) === 0 ? [] : [texts.leftOut(left, page)]),
+      ...(count(due) === 0 ? [] : [texts.leftOut(left, { page, ledger })]),
       ...(settled.length === 0 ? [] : [texts.settled(settled)]),
       ...(besides.length === 0 ? [] : [texts.besides(besides)]),
       ...tail,

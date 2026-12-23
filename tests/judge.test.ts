@@ -204,7 +204,7 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   const [minor, optional] = [left('minor', idsFrom(6, 32)), left('optional', idsFrom(1, 5))]
   expect(minor[1].length).toBeLessThan(32)
   const page = reportPage(shop, name, 1)
-  expect(text).toContain(judgeTexts.leftOut([minor, optional], page))
+  expect(text).toContain(judgeTexts.leftOut([minor, optional], { page, ledger: `${shop}/ledger` }))
   expect(text).toContain(judgeTexts.landing(name, 'S1'))
 
   // The ids not met alone pass the limit, so no finding stands with its words.
@@ -222,7 +222,7 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   expect(crowded).toContain(judgeTexts.untried(1, page))
   // Those of the ids not met come first.
   const all = [['important', idsFrom(108, 3)], ['minor', idsFrom(76, 32)], ['optional', idsFrom(71, 5)]] as const
-  expect(crowded).toContain(judgeTexts.leftOut(all, page))
+  expect(crowded).toContain(judgeTexts.leftOut(all, { page, ledger: `${shop}/ledger` }))
 })
 
 test('an id not met stands in the words of the plan, in one entry also once they were amended, and a review orders no repair', async () => {

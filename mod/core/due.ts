@@ -291,7 +291,7 @@ function landingOf(item: string, { agent, round }: NonNullable<ReturnType<typeof
 /**
  * The items an agent can be sent out for, but those in `others`, whose report is still to be judged or was sent back. None
  * while new agents are held: by the person's stop, by the week, or where a dispatch waits for a free place. One whose every
- * requirement belongs to another session is that session's to build. Without the log nobody knows whose report is accepted,
+ * requirement belongs to a session still to come is that session's to build. What an ended one left open is this one's. Without the log nobody knows whose report is accepted,
  * and without the work's record what is left, so then none is named either.
  */
 function findReady(
@@ -307,9 +307,10 @@ function findReady(
   const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message')
   const held = orders.filter(({ name }) => starts.some(({ agent }) => agent === name)).map(({ item }) => item)
   const idle = idleItems(plan, { work, helpers, log })
+  const begun = new Set([session, ...work.sessions].map(({ name }) => name))
   const owners = new Map((plan.requirements ?? []).map(({ id, session: owner = session.name }) => [id, owner]))
   const isOwn = ({ requirements }: PlannedItem): boolean =>
-    requirements.length === 0 || requirements.some((id) => (owners.get(id) ?? session.name) === session.name)
+    requirements.length === 0 || requirements.some((id) => begun.has(owners.get(id) ?? session.name))
   return readyItems(plan, unlanded, claimed)
     .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
     .map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id }))

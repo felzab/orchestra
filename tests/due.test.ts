@@ -156,6 +156,7 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     { carried: { holder: 'shop-2', ruling: null } },
   ]
   const review = { kind: 'review' as const, sessions: [session] }
+  const afterAnother = { kind: 'build' as const, sessions: [{ ...session, name: 'shop-0' }, session] }
   const reader = helper('S1-REVIEW-CODE', { type: 'orchestra:reviewer' })
   const states: readonly (readonly [string, Partial<DueFacts>, boolean])[] = [
     ['no paths, and no order', { plan: bare }, true],
@@ -192,6 +193,8 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['each of its requirements of another session', { plan: holding({ session: 'shop-2' }, { session: 'shop-3' }) }, false],
     ['one of them of this session', { plan: holding({ session: 'shop-2' }, { session: 'shop-1' }) }, true],
     ['one of them of no session', { plan: holding({ session: 'shop-2' }, {}) }, true],
+    // An undo or an amendment opened it again, and no other session comes back to it.
+    ['one of a session that has ended', { work: afterAnother, plan: holding({ session: 'shop-0' }) }, true],
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],

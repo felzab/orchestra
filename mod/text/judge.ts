@@ -51,9 +51,15 @@ export const judgeTexts = {
   result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
   fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
   /** `left` holds each class with those of it that are left out, by the number `settle` takes. */
-  leftOut: (left: readonly (readonly [weight: string, ids: readonly string[]])[], page: string): string => {
+  leftOut: (
+    left: readonly (readonly [weight: string, ids: readonly string[]])[],
+    places: { readonly page: string; readonly ledger: string },
+  ): string => {
     const classes = left.filter(([, ids]) => ids.length > 0).map(([weight, ids]) => `${idsOf(ids)} (${weight})`)
-    return `Findings not named here, those of each class in the order of the report: ${classes.join(', ')}. They stand at ${page}.`
+    return (
+      `Findings not named here, those of each class in the order of the report: ${classes.join(', ')}. ` +
+      `They stand at ${places.page}, and by these numbers in ${places.ledger}.`
+    )
   },
   settled: (ids: readonly string[]): string => `Findings that were settled before: ${idsOf(ids)}.`,
   besides: (ids: readonly string[]): string => `Met beside its task and entered in the ledger: ${idsOf(ids)}.`,

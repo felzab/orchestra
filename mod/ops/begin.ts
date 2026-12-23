@@ -292,7 +292,11 @@ async function goOn(
         : workTexts.goesOnInSession(name, open.name, open.way),
       workTexts.request(requestFile(folder)),
     ].join('\n'),
-    await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)]),
+    await printSections($, call, 'begin', [
+      ...parts($, view),
+      ...startParts($, view),
+      ...(open === null ? [browserSection($)] : []),
+    ]),
     others.length === 0 ? null : workTexts.waitToo(name, others),
     byHand.fault,
     lifted?.text ?? null,
