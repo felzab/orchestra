@@ -637,14 +637,19 @@ test('after the reset the session goes on by itself where the person lets it and
 
 // The handback and the start
 
-test('the handback says how the week stands where a next session is planned and new agents would wait', async () => {
+test('the handback says how much of the week is used where a next session is planned whose agents would wait', async () => {
   const next: PlannedSession = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] }
+  const isUsed = "of this week's Claude allowance is used, and your stop is 95 %."
+  const unless = 'unless you say "run to the limit" there.'
   const cases = [
-    [96, next, `The week stands at 96 %, above your stop of 95 %, so new agents would wait until ${said(23, ' ')}.`],
-    [95, next, `The week stands at 95 %, which is your stop of 95 %, so new agents would wait until ${said(23, ' ')}.`],
+    [96, next, `96 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents wait until then, ${unless}`],
+    [95, next, `95 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents wait until then, ${unless}`],
+    // At the limit itself no word lets them start.
+    [100, next, `100 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents wait until then.`],
     [94, next, null],
     ['none', next, null],
     [96, null, null],
+    [100, null, null],
   ] as const
   for (const [week, planned, sentence] of cases) {
     const { $, asked } = folderOf({ week })

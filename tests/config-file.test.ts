@@ -380,8 +380,9 @@ test('a call for the set-up or a yes to commands is taken for its own touch, and
   // Their definitions list no setting, so the operation itself holds them to the names and values there are.
   const refused: readonly (readonly [JsonObject, string])[] = [
     [
-      { setup: 'done', answers: { publishPages: 'yes', thoroughness: 'quick' } },
-      'there is no field "answers.thoroughness"; the fields are usageStopPercent, faultReports and publishPages; ' +
+      { setup: 'done', answers: { publishPages: 'yes', reviewFixRounds: 3 } },
+      'there is no field "answers.reviewFixRounds"; the fields are usageStopPercent, continueAfterReset, thoroughness, ' +
+        'agentModel, faultReports and publishPages; ' +
         '"answers.publishPages" takes always, ask or never',
     ],
     [{ project: { base: 'main' } }, 'there is no field "project.base"; the fields are gate, land.steps and tree.setup'],

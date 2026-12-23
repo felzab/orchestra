@@ -37,5 +37,6 @@ export async function answerRelease(
 async function wasCutShort($: EngineInterface, scope: Scope, { work, name }: Started): Promise<boolean> {
   const record = await readJson($, recordFile(workFolder(scope.place.roots, work), name), asHelper)
   if (record.kind !== 'found') return record.kind === 'unreadable'
-  return record.value.state === 'stopped' || isUnderWay(record.value)
+  const { state, report } = record.value
+  return state === 'stopped' || (state === 'failed' && report === null) || isUnderWay(record.value)
 }
