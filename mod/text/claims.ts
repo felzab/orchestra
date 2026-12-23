@@ -8,6 +8,7 @@ export const claimTexts = {
   /** Why a claim was closed, as its line in the ledger keeps it. */
   landed: (name: string): string => `The work of ${name} is merged in Git.`,
   discarded: (name: string): string => `The work of ${name} was discarded.`,
+  kept: (name: string): string => `You said to keep what ${name} left as it is, so it waits for no merge.`,
   ended: (name: string): string => `${name} ended, and its own folder and its branch in Git hold no change.`,
   /** For a claim that outlived its agent, met by the next writer. */
   left: (name: string): string => `${name} does not run, and no work of it waits to be merged in Git.`,

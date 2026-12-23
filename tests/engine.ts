@@ -207,6 +207,8 @@ export function makeEngine(given: Given = {}): Engine {
       id: () => answer(() => given.conversation ?? 'this-conversation'),
       cwd: () => answer(() => given.cwd ?? '/shop'),
       root: () => answer(() => given.root ?? '/shop'),
+      // No figure of the week yet, as before the first reply.
+      usage: () => answer(() => ({ startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] })),
       // Claude Code's own look for secrets, which finds none.
       redact: (text: string) => answer(() => text),
     },

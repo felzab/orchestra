@@ -295,11 +295,15 @@ function faultsIn(
   }
   if (!proof) faults.push(planTexts.lacks(nameOf('proof')))
   else if (!kind) faults.push(planTexts.lacksKind(nameOf('kind')))
-  else if ((kind === 'reading' || kind === 'look') && !/\bno command\b/iu.test(proof)) {
+  else if (lacksReason(kind, proof)) {
     faults.push(planTexts.noReason(nameOf('proof'), kind))
   }
   return faults
 }
+
+/** Whether a proof that no command gives leaves out why none can. */
+export const lacksReason = (kind: ProofKind, proof: string): boolean =>
+  (kind === 'reading' || kind === 'look') && !/\bno command\b/iu.test(proof)
 
 /** A sentence on each of these numbers that its file does not hold. */
 const unknownNumbers = (
