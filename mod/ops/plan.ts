@@ -14,7 +14,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { lineBreaks } from '../core/order.ts'
 import { planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
-import { asPlan, asRuling, asWork, proofKinds } from '../core/records.ts'
+import { asPlan, asRuling, asWork, proofKinds, stages } from '../core/records.ts'
 import { giveId, readRequirementLine } from '../core/requirement-lines.ts'
 import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
@@ -24,7 +24,7 @@ import { changeJson, changeText, readJson, readLines, readText } from '../io/sto
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
-import { planSteps, planTexts } from '../text/plan.ts'
+import { planFields, planSteps, planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
@@ -100,6 +100,10 @@ export function plan($: EngineInterface): Operation {
     ),
     after: listOf(itemId, 'The ids of all items that have to land before it begins.'),
     dropped: { ...line, description: 'Why the item is given up. One that has landed is not.' },
+    tier: { enum: ['high'], description: planFields.tier },
+    face: { type: 'boolean', description: planFields.face },
+    flows: listOf({ ...line, pattern: `^\\S[^${lineBreaks}]*$` }, planFields.flows),
+    stage: { enum: stages, description: planFields.stage },
   })
   const session = objectOf({
     name: { ...line, description: 'A session of the plan, of which the fields given here change. A new one has none.' },
@@ -175,6 +179,10 @@ function findPartial({ requirements = [], items = [] }: Given): string | null {
     const field = `items[${String(index)}]`
     const missing = (['title', 'paths', 'requirements', 'premises'] as const).find((name) => one[name] === undefined)
     if (one.id === undefined && missing !== undefined) return planTexts.partOfItem(`${field}.${missing}`)
+    if (one.stage !== undefined && one.stage !== 'final') return planTexts.stageOfReview(`${field}.stage`, one.stage)
+    const { flows = [] } = one
+    const again = flows.findIndex((flow, place) => flows.indexOf(flow) !== place)
+    if (again !== -1) return planTexts.flowTwice(`${field}.flows[${String(again)}]`)
     for (const [place, requirement] of (one.requirements ?? []).entries()) {
       const lacking = words.find((word) => requirement[word] === undefined)
       const isNew = requirement.id === undefined || words.some((word) => requirement[word] !== undefined)
