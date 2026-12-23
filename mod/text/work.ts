@@ -124,6 +124,10 @@ export const workTexts = {
   helpers: (work: string, agents: readonly Sent[]): string =>
     `These agents of "${work}" have not reported: ${sentOut(agents)}. ` +
     "Take up each one's work that is still needed by brief with after=<its name>, which carries its branch and its questions.",
+  /** For the model: the reader that `end` sends out before the session ends. Its item is the session. */
+  endCutOff: (session: string, reader: string): string =>
+    `The session "${session}" was about to end, and ${JSON.stringify(reader)} read for that and has not reported. Call ` +
+    '`end`, which sends its reader out again.',
   /** For the model: agents of a work that another conversation works on, whose list this process does not have. */
   helpersElsewhere: (work: string, names: readonly string[]): string =>
     `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +

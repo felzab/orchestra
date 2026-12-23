@@ -200,6 +200,8 @@ test('of a session that stopped the view says what landed, what is left, who lef
     ['b9', 'S9-BUILD-2', { ...silent, ...filed, item: 'S9', succeeds: 'S9-BUILD' }],
     // Of the session before, kept as the person wished.
     ['a0', 'S0-BUILD', { state: 'stopped', session: 'shop-1', item: 'S0' }],
+    // The reader `end` had sent out, whose item is no item of the plan.
+    ['a1', 'shop-2-READ-PLAN', { ...silent, item: 'shop-2', type: 'orchestra:reviewer', job: 'read-plan' }],
   ]
   for (const [id, name, change] of agents) {
     if (change.tree !== null) {
@@ -215,6 +217,7 @@ test('of a session that stopped the view says what landed, what is left, who lef
     startViewTexts.began(at),
     startViewTexts.lastLine(at),
     left,
+    workTexts.endCutOff('shop-2', 'shop-2-READ-PLAN'),
     startViewTexts.persons,
     '- L-2 (step): "Pay the invoice"',
     startViewTexts.questions,

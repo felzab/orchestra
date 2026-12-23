@@ -265,7 +265,11 @@ async function listAgents(
     for (const agent of silent) (await runs($, agent) ? atWork : left).push(agent)
     if (atWork.length > 0) lines.push(workTexts.helpersAtWork(work.name, atWork))
     // What the agents of an ended session left is asked about by `leftParts`.
-    if (left.length > 0 && findOpenSession(work) !== null) lines.push(workTexts.helpers(work.name, left))
+    const open = findOpenSession(work)
+    if (open === null) continue
+    const [readers, others] = [left.filter(({ item }) => item === open.name), left.filter(({ item }) => item !== open.name)]
+    if (others.length > 0) lines.push(workTexts.helpers(work.name, others))
+    lines.push(...readers.map(({ name }) => workTexts.endCutOff(open.name, name)))
   }
   return lines
 }
