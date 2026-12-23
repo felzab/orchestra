@@ -93,7 +93,7 @@ export async function freeze(
     if (unmade !== null || base === null) return unmade
     const change = `${folder}/change.diff`
     const undone = (await $.fs.exists(change)) ? null : await writeDiff($, call, change, { base, commit, paths })
-    return undone ?? (stage.tree === null ? null : writeMessages($, call, `${folder}/messages.txt`, { base, commit }))
+    return undone ?? writeMessages($, call, `${folder}/messages.txt`, { base, commit })
   }
   const text = await inTurn(folder, make)
   return text === null ? { folder, tree: stage.tree === null ? null : tree } : { kind: 'stops', text }
