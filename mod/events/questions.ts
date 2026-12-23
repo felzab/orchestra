@@ -74,7 +74,7 @@ async function takeDialog(
   const dialog = readDialog(e, result)
   if (dialog === null) return []
   if (isSetUp) {
-    // Its questions fit one dialog, so the next one of the same turn is the work's.
+    // `config` sets it again for a second dialog, so any other dialog of the same turn is the work's.
     if (dialog.wasDrawn) await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, false)
     return []
   }
