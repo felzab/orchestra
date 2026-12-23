@@ -27,7 +27,7 @@ const ownLimit = 300_000
 /** From the end of the turn to the compaction, which Claude Code refuses while a hook of that turn still runs. */
 const pause = 1_000
 
-/** Whether an attempt was made since the context was last below both figures. */
+/** Whether an attempt failed or left the context as large, and it was not below both figures since. */
 let hasTried = false
 /** How often the pages were named, by which an attempt sees whether its compaction had them named. */
 let timesTold = 0
@@ -54,8 +54,9 @@ async function compact($: EngineInterface, scope: Scope, live: Live, turns: numb
     hasTried = true
     const before = timesTold
     await $.command.run({ command: 'compact' })
+    hasTried = await isFull($, live)
     // Claude Code's built-in guard passes over the hook on `session.compact` on a company's login: docs/platform.md, D2.
-    if (timesTold === before && !(await isFull($, live))) await tellPages($, scope, live)
+    if (timesTold === before && !hasTried) await tellPages($, scope, live)
   })
 }
 

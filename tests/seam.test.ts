@@ -158,6 +158,18 @@ test('after an attempt that left the context as large none follows until it has 
   }
 })
 
+test('after a compaction that worked, the next turn that ends as large is compacted too', async () => {
+  const { $, said, endAt, pass } = await sessionWith(own)
+  said.compact = () => {
+    said.tokens = 3_000
+    return Promise.resolve({})
+  }
+  expect(await endAt(301_000)).toBe(1)
+  said.tokens = 301_000
+  await noteTurnEnd($, ended, run)
+  expect(await pass()).toBe(2)
+})
+
 test('after a compaction at a seam the pages are named once, also where Claude Code passes the hook over', async () => {
   const rows: readonly (readonly [string, number, boolean, number, SessionCompactResult | null])[] = [
     // What came of it, how many texts, whether the hook is heard, the tokens left, and what the compaction gave.
