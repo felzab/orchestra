@@ -30,10 +30,11 @@ Where your order holds the checklist `visual`, judge the look by it from picture
 For that alone read the project's design system, or where there is none the pages beside the one you use,
 and only once every use is made. Where it holds `accessibility`, answer the items it gives the exercise,
 and for them go through the plain request once more without a mouse. What you have no means to see or to
-press here goes in `notVerified`, with what would show it, and counts as no run.
+press here goes in `notVerified`, with what would show it.
 
 Your report gives each place where you guessed, retried or read the source to go on; each message,
 refusal or output that misled you, or said nothing where you needed it; and each result that differs
 from what the documentation promised. Give each with the command and its output. Under `done` name for each
-flow its two runs with their commands, and the one without a mouse, also where every step ended well. Why a
+flow and each such item its two runs with their commands, and the one without a mouse, also where every step
+ended well; of a run that ended at a step you cannot press, the part before it and where it stopped. Why a
 step fails is not yours to find: say what you did and what you met.
