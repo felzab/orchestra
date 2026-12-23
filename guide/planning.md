@@ -74,7 +74,8 @@ each with `settle` once its repair stands in place.
     - Where the folder has no Git, call `begin` again, which sets nothing up, and put in its sentence on
       Git, or its way on where Git does not suit the folder or is missing. Say nothing of Git before.
     - Name each command for testing and for preparing a fresh copy that the project's settings lack or
-      that has no yes. After the yes hand them to `config`, in the field `project`.
+      that has no yes. After the yes hand them to `config`, in the field `project`, with their yes in
+      `words`.
 
     Where they choose otherwise, go back to the step it changes, with a new item for each document, and
     ask again. After the yes read `ending.md`.
@@ -99,7 +100,8 @@ is the person's words, ask them first. A sentence or ruling that asks for nothin
 Work is one session unless a cut buys something:
 
 - **The later part waits on something outside:** the person's decision, a merge, a release, a deploy, or
-  a measurement that decides how it is built.
+  a measurement that decides how it is built. Its specification holds what does not depend on the answer,
+  and names the answer as a precondition.
 - **Later parts build on this one,** and the cut has it read and used as a whole before they do.
 - **A part can be reviewed, merged and taken back by itself,** and the person wants it so.
 
