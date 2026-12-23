@@ -753,12 +753,12 @@ interface WeekFull {
 
 /**
  * A sign of waste that was named, so that it is named once: a `job` that takes twice what it took in the session before, or a
- * plan that has `grown`, with the agents that were planned then.
+ * plan that has `grown`, with the parts it had then. `firstLook` names none: it is what a later growth is counted from.
  */
 interface WasteNamed {
-  readonly sign: 'dear' | 'grown'
+  readonly sign: 'dear' | 'grown' | 'firstLook'
   readonly job: string | null
-  readonly agents: number
+  readonly parts: number
 }
 
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
@@ -1175,9 +1175,9 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     agents: { type: 'integer', minimum: 0 },
   }),
   waste: object<WasteNamed>({
-    sign: { enum: ['dear', 'grown'] },
+    sign: { enum: ['dear', 'grown', 'firstLook'] },
     job: textOrNull,
-    agents: { type: 'integer', minimum: 0 },
+    parts: { type: 'integer', minimum: 0 },
   }),
   treeMade: object<TreeMade>({
     agentId: text,

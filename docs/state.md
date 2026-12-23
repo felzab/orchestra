@@ -690,8 +690,8 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   it has grown since, and `typed` where you typed the command. `agents` is how many agents were planned then. With
   `firstWriter` none became due: it holds how many were planned when the first of them went out to write.
 - `waste`: orchestra named a sign that the work takes more than it needs. `sign` is `dear` where the agents of one
-  `job` take twice what they took in the session before, and `grown` where the plan has grown. `agents` is how many
-  agents were planned then.
+  `job` take twice what they took in the session before, and `grown` where the plan has grown. `parts` is how many
+  items of the plan stood then. With `firstLook` none was named: it holds how many stood when orchestra first looked.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
 is a reminder that stops the common mistake at the moment it is made; it is no security boundary.

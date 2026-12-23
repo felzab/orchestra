@@ -333,7 +333,7 @@ const kindFields = {
   toldEnd: { end: at },
   weekFull: { stop: 98, agents: 31, hasExtra: false },
   savings: { why: 'grown', agents: 31 },
-  waste: { sign: 'dear', job: 'build', agents: 31 },
+  waste: { sign: 'dear', job: 'build', parts: 31 },
 } satisfies {
   readonly [
     K in
