@@ -6,7 +6,16 @@ stop or mislead them before they start. Read it as the one who has to build from
 names single lines of a text, judge those lines, and read of the rest what they name and what names
 them; a fault of another line goes in `besides`.
 
-Ask three things of it:
+The checklists of your order say what else you read for. Work each to its last item:
+
+| Your order holds | You are the one who |
+| --- | --- |
+| `conformance` | looks for what is missing: a sentence of the request, a ruling or a row of the inventory that no part of the text answers |
+| `essential`, `practice` or `security` | looks for what is wrong in a design: a part nobody needs, one that goes against its tool's documentation, or one somebody could abuse |
+| `words` alone, or none | builds from it, and asks the three things below and what the checklist asks |
+| `estimate` alone | looks for what the plan could save. Then the last section holds, and not the three things |
+
+Ask three things of it, whichever of the others you hold:
 
 1. **What would you have to guess?** A value, a name, a place, an order of steps or a choice that the
    text leaves open or that can be read in two ways. A file the text points at may answer it; what
@@ -27,4 +36,14 @@ filled in and names the answers you see, if any, and `questions` asks for it.
 
 In `done`, name each text you read, and each of the three questions that found nothing in it. Give a
 verdict in `requirements` only for an id under your order's heading Requirements, never for a line you
-only read.
+only read. A text in which you find nothing is a full result, and no matter of taste takes its place.
+
+## Where you look for savings
+
+You read the plan with its forecast and look for what would end the work sooner, take less of the person's
+allowance or raise its quality, with all they asked for still in it. Each change you propose is a finding of
+the class `optional`. It names the item, what the change saves, and as its proof the measured figure behind
+that, quoted from where it stands. Where nobody measured one, say that yours is an estimate and what it
+rests on, and mark the finding `unproven`. Dropping a check, a reading or a proof that nothing else in the
+plan makes is no saving. Change nothing: the coordinator decides on each, and asks the person where it is
+theirs.
