@@ -264,7 +264,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/asked/<page>.json` | [What a page that put decisions to you asked](#workaskedpagejson), each time it was given out | Nothing yet |
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
-| `<work>/notes/<session>.md` | The one short note a session leaves for the next | Nothing yet |
+| `<work>/notes/<session>.md` | The one short note a session leaves for the next, at most 6,000 bytes | Orchestra, from what was noted, at each `/orchestra:do end` of a session behind which another is planned. A change made by hand is written over at the next such call |
 
 The files that end in `.md` are plain text. But for the forms named above nothing in them can break:
 edit them as you like.
@@ -283,6 +283,10 @@ One more file lies outside both roots: while a command of the project's own runs
 system's temporary folder, in a file named `orchestra-` and eight hex digits. It goes when the command ends. One that
 Escape or a crash left there you can delete.
 
+A page that puts decisions to you lies outside both roots too, where Claude Code names a scratchpad folder for the
+session: in `pages/` in that folder, since Claude can publish a page only from a folder of the session's own.
+Orchestra never deletes it there.
+
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
@@ -290,7 +294,7 @@ Escape or a crash left there you can delete.
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | The project's set-up command, what became of it, and the last 40 lines it printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
 | `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that Git does not ignore, so that it is not taken for the agent's work | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
 | `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Orchestra, for each page Claude has rendered | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
-| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
+| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures, where Claude Code names no scratchpad folder for the session | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/gate/` | What the project's own check and the steps of a landing printed, one file for each command that ran. The name of a step's file begins with the agent's name. More than a million characters go on in a second file, which has `.2.txt` behind the first one's name, then in `.3.txt` and so on | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/undo/<commit>/` | The copy of the project in which `undo` makes its Git commit | Orchestra | At the end of the same `/orchestra:do undo`. One that a crash left goes at the next undo of the same landing, or with the session's other working files |
 
@@ -359,7 +363,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | Field | Takes | What it holds |
 | --- | --- | --- |
 | `conversation` | text | The id of the conversation, as Claude Code gives it |
-| `title` | text or `null` | Its title at that moment |
+| `title` | text or `null` | Its title at its last prompt, the one you gave it included. Orchestra writes it at each prompt where it has changed, with `[removed: looked like a secret]` in place of a secret. `null` until the first prompt after the conversation took the folder |
 | `work` | text | The work it works on |
 
 ### `started/<agentId>.json`
@@ -421,7 +425,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].base` | text or `null` | The branch it started from |
 | `sessions[].conversations` | a list | The conversations that worked on it |
 | `sessions[].conversations[].id` | text | The id of the conversation, as Claude Code gives it |
-| `sessions[].conversations[].title` | text or `null` | The title orchestra last gave it, and `null` too once you have given the conversation another one |
+| `sessions[].conversations[].title` | text or `null` | The title orchestra last gave it. `null` too once you have given the conversation another one, or once orchestra gave it one for a later session or another work, which then holds it |
 | `sessions[].conversations[].since` | a time | When it joined the session |
 | `sessions[].start` | a time | When the session began |
 | `sessions[].end` | a time or `null` | When it ended, `null` while it goes on. `/orchestra:do end` writes it, and the next one can then be opened |
@@ -649,7 +653,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
   `sent-back`, and `reason` says why, or is `null`.
 - `noted`: something for the note a session leaves. `number` counts over the whole work, `note` is `most-important`,
   `mishap`, `rejected`, `by-hand` or `unasked`, `text` is the note itself, and `replaces` the number of an earlier one
-  that it takes the place of.
+  that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
+  the rule it leaves. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
 - `ending`: one step of a session's end was done. `step` is its name, and `words` your answer, where it asked you.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
