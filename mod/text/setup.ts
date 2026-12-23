@@ -53,7 +53,8 @@ const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   }),
 }
 
-const lines: Readonly<Record<EntryName, (value: JsonValue) => string>> = {
+/** The line of each entry in the list, or `null` where there is nothing to say of its value. */
+const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = {
   usageStopPercent: (value) => `Weekly stop: ${plain(value)} % of the week's allowance`,
   continueAfterReset: said({
     true: 'Work held at the weekly stop: goes on by itself after the weekly reset, where that is at most 24 hours away',
@@ -74,7 +75,8 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string>> = {
   agentModel: (value) => `Agents run on: ${raised(plain(value))}`,
   searchTimeLimitSeconds: (value) => `Searches are stopped after: ${plain(value)} seconds`,
   keepWorkingFilesDays: (value) => `Working files, and Git branches with discarded work, are kept for: ${plain(value)} days`,
-  base: (value) => `Sessions start from the Git branch: ${value === null ? 'none is known' : asOneLine(plain(value))}`,
+  // Without a known branch the folder may have no Git at all, and nothing has explained Git by then.
+  base: (value) => (value === null ? null : `Sessions start from the Git branch: ${asOneLine(plain(value))}`),
   gate: ofCommands("The project's own check"),
   'land.steps': ofCommands("Run before an agent's work is merged"),
   'tree.setup': ofCommands('Prepares a fresh copy of the project'),
