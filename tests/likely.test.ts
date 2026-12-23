@@ -95,17 +95,19 @@ test('the likely end and its range, with a session before and in a first one', (
 })
 
 test('the end has moved by a quarter of the minutes left, and not by a tenth', () => {
-  const told = (minutes: number, isLeast = false) => ({ session: 'now', end: at(minutes), at: at(0), parts: 6, isLeast })
+  const told = (minutes: number, isLeast = false) => ({ session: 'now', end: at(minutes), parts: 6, isLeast })
   const likely = (minutes: number) => ({ basis: 'last', minutes: { from: 0, likely: minutes, to: 0 }, agents: { from: 0, likely: 0, to: 0 } }) as const
   const least = { ...likely(0), minutes: { from: 100, likely: null, to: null } }
-  for (const [minutes, wanted] of [[110, 'same'], [133, 'same'], [134, 'later'], [80, 'earlier'], [81, 'same']] as const) {
+  for (const [minutes, wanted] of [[110, 'same'], [130, 'same'], [136, 'later'], [70, 'earlier'], [80, 'same']] as const) {
     expect([minutes, moveOf(likely(minutes), told(100), now)]).toEqual([minutes, wanted])
   }
+  // Told an hour ago to the half hour, an end is no other one because it is now told to five minutes.
+  for (const [left, before] of [[25, 20], [35, 40], [60, 59]] as const) expect([left, moveOf(likely(left), told(before), now)]).toEqual([left, 'same'])
   // Two times that are told alike are no move, however little is left.
-  expect([moveOf(likely(4), told(0), now), moveOf(likely(5), told(0), now), moveOf(likely(5), null, now)]).toEqual(['same', 'later', 'first'])
-  // A new run has forgotten the end last told and takes the first one out of the log, and another session's end is none.
+  expect([moveOf(likely(2), told(0), now), moveOf(likely(5), told(0), now), moveOf(likely(5), null, now)]).toEqual(['same', 'later', 'first'])
+  // A new run has forgotten the end last told and takes the first one out of the log as it was told, and another session's end is none.
   const lines = [line('toldEnd', 'now', -30, { end: at(50) })]
-  expect([saidIn(told(100), lines, 'now')?.end, saidIn(null, lines, 'now')?.end, saidIn(told(100), [], 'next')]).toEqual([at(100), at(50), null])
+  expect([saidIn(told(100), lines, 'now')?.end, saidIn(null, lines, 'now')?.end, saidIn(told(100), [], 'next')]).toEqual([at(100), at(60), null])
   // A least is no time of the clock, so behind it the first time is told anew, and a time goes where only it is left.
   expect([moveOf(likely(100), told(100, true), now), moveOf(least, told(100), now), moveOf(least, told(100, true), now)]).toEqual(['first', 'gone', 'same'])
 })

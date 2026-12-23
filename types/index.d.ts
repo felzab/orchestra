@@ -31,9 +31,8 @@ export interface KeptAnswer {
 /** An end of a session as somebody was told it. */
 export interface SaidEnd {
   session: string
+  /** The moment that was named, rounded as it was told. */
   end: string
-  /** When it was told, by which the words it was told in are found again. */
-  at: string
   /** How many parts the plan held then, `null` where nobody kept it. */
   parts: number | null
   /** Whether no likely time was told and this is the least it can take. */

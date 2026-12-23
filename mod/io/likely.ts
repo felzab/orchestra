@@ -15,6 +15,7 @@ import {
   type Parts,
   partsIn,
   saidIn,
+  toldEndOf,
   wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
@@ -196,8 +197,8 @@ export async function noteTold(
 /** Keeps the end an answer in this conversation told, by which the next one says that it has moved. */
 export async function keepSaid($: EngineInterface, { session, now, parts, likely, isHeld }: Outlook): Promise<void> {
   if (likely === null || isHeld) return
-  const end = timeAt(now + endIn(likely) * 60_000)
-  const said = { session: session.name, end, at: timeAt(now), parts: parts.all, isLeast: likely.minutes.likely === null }
+  const end = toldEndOf(likely, now) ?? timeAt(now + endIn(likely) * 60_000)
+  const said = { session: session.name, end, parts: parts.all, isLeast: likely.minutes.likely === null }
   await $.state.set({ plugin: 'orchestra', key: 'saidEnd' }, said)
 }
 

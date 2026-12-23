@@ -563,32 +563,33 @@ test('status names the likely end in one sentence, as it was told last where it 
   const old = (name: string, from: number): Files => ({
     [`${data}/cart/agents/${name}.json`]: JSON.stringify({ name, session: 'cart-0', state: 'reported', report: 'a.md', job: 'build', dispatchedAt: at(from) }),
   })
-  // The session before took 200 minutes where it had counted 100, and a build takes 60 of them, so 120 are left.
+  // The session before took 180 minutes where it had counted 60, and a build takes 60, so 180 are left.
   const files = (more: Files = {}, change: Partial<Work['sessions'][0]> = {}): Files => ({
     [`${data}/cart/work.json`]: work('cart', session('cart-0', { end: longAgo }), session('cart-1', change)),
     ...{ ...old('A', -900), ...old('B', -840), ...old('C', -780) },
     [`${data}/cart/log/0001.jsonl`]: [
       line('usage', -999, { when: 'start', percent: 10, agents: 0, resetsAt: '2026-02-04T14:00:00.000Z' }),
-      line('counted', -950, { minutes: 90, agents: 3, parts: 9 }),
+      line('counted', -950, { minutes: 60, agents: 3, parts: 9 }),
       ...['A', 'B', 'C'].map((agent, index) => line('reported', -840 + 60 * index, { agent, round: 1 })),
       line('usage', -700, { when: 'end', percent: 40, agents: 3, resetsAt: '2026-02-04T14:00:00.000Z' }),
     ].join(''),
     ...more,
   })
-  const said = (minutes: number) => ({ session: 'cart-1', end: at(minutes), at: at(-60), parts: 1, isLeast: false })
+  const halfHour = (minutes: number): string => timeAt(Math.round((now + minutes * 60_000) / 1_800_000) * 1_800_000)
   /** The half hour nearest to so many minutes from now, with its day. */
   const clock = (minutes: number): string => {
-    const half = timeAt(Math.round((now + minutes * 60_000) / 1_800_000) * 1_800_000)
+    const half = halfHour(minutes)
     return `${half.slice(0, 10) === at(0).slice(0, 10) ? 'today' : 'tomorrow'} around ${half.slice(11, 16)}`
   }
+  const said = (minutes: number) => ({ session: 'cart-1', end: halfHour(minutes), parts: 1, isLeast: false })
   const done = (minutes: number): string => `This will probably be done ${clock(minutes)}.`
   const other = { [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }
   for (const [what, given, told, percent, wanted] of [
-    ['reckoned anew', files(), null, 12, done(120)],
-    ['it has hardly moved', files(), said(95), 12, done(95)],
-    ['it has moved', files(), said(30), 12, `Later than I said (${clock(30).replace('today ', '')}), since the plan has grown: ${done(120)}`],
-    ['the week will not hold it', files(), null, 75, done(120).replace('This will', 'Without the pause at your weekly stop this would')],
-    ['in another conversation', files(other), null, 12, done(120)],
+    ['reckoned anew', files(), null, 12, done(180)],
+    ['it has hardly moved', files(), said(155), 12, done(155)],
+    ['it has moved', files(), said(30), 12, `Later than I said (${clock(30).replace('today ', '')}), since the plan has grown: ${done(180)}`],
+    ['the week will not hold it', files(), null, 75, done(180).replace('This will', 'Without the pause at your weekly stop this would')],
+    ['in another conversation', files(other), null, 12, done(180)],
     ['held', files({}, { stoppedAt: today }), null, 12, null],
     ['no part planned', files({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), null, 12, null],
     ['no session open', files({}, { end: today }), null, 12, null],

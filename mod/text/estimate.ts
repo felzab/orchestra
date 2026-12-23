@@ -1,7 +1,7 @@
 // What the coordinator or the person reads of a forecast.
 import type { Job } from '../core/jobs.ts'
 import type { SaidEnd } from '../../types/index.d.ts'
-import type { Likely, Move, Parts, Reach, WeekNeed } from '../core/likely.ts'
+import { type Likely, type Move, type Parts, type Reach, toldAt, type WeekNeed } from '../core/likely.ts'
 import { timeAt } from '../core/time.ts'
 import { listed } from './stop.ts'
 import { momentOf } from './week-stop.ts'
@@ -65,12 +65,7 @@ const orBetween = (from: number, to: number): string => {
 const shareWithin = (from: number, likely: number, to: number, more = ''): string =>
   `about ${percent(likely)} %${more}${percent(from) === percent(to) ? '' : `, perhaps ${percent(from)} to ${percent(to)} %`}`
 
-/** A moment on this computer's clock as it is told so many minutes before it: to five of them, or to the half hour. */
-const toldAt = (end: number, minutes: number): string => {
-  const step = (minutes < 57.5 ? 5 : 30) * 60_000
-  return timeAt(Math.round(end / step) * step)
-}
-/** Such a moment with its day, as `today around 18:00`. `now` is in milliseconds. */
+/** A moment on this computer's clock with its day, as `today around 18:00`. `now` is in milliseconds. */
 const dayOf = (at: string, now: number): string => {
   const day = at.slice(0, 10)
   const near = ['yesterday', 'today', 'tomorrow'].find((_name, index) => timeAt(now + (index - 1) * 86_400_000).slice(0, 10) === day)
@@ -79,18 +74,15 @@ const dayOf = (at: string, now: number): string => {
   return `on ${Math.abs(Date.parse(at) - now) < 6 * 86_400_000 ? momentOf(at, ' around ') : `${day}${time}`}`
 }
 
-/**
- * That it is done so many minutes from now, without a full stop. `told` is how many minutes before it the time is or was
- * told, by which it is rounded.
- */
-const doneIn = (basis: Likely['basis'], minutes: number, told: number, now: number, isPaused: boolean): string => {
+/** That it is done so many minutes from now, without a full stop. `end` is that moment as it is told. */
+const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: number, isPaused: boolean): string => {
   const opening =
     basis === 'parts'
       ? `As a rough guess${isPaused ? ' and without the pause at your weekly stop' : ''}, this is done`
       : `${isPaused ? 'Without the pause at your weekly stop this would' : 'This will'} probably be done`
   if (minutes < 1) return `${opening} any moment now; it has already taken longer than usual`
   // So close to it a time of the clock would be past before it is read.
-  return `${opening} ${minutes < 5 ? `in about ${span(minutes)}` : dayOf(toldAt(now + minutes * 60_000, told), now)}`
+  return `${opening} ${minutes < 5 ? `in about ${span(minutes)}` : dayOf(end, now)}`
 }
 
 /** What has to be on top of every figure. */
@@ -153,16 +145,16 @@ export const estimateTexts = {
     }
     const range = likely < 1 ? '' : `${likely < 5 ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
     const source = basis === 'parts' ? 'the measured times of the agents so far' : 'your last session'
-    return `${doneIn(basis, likely, likely, now, isPaused)}${range}.${share} Based on ${source}. ${onTop}`
+    return `${doneIn(basis, likely, toldAt(now + likely * 60_000, likely), now, isPaused)}${range}.${share} Based on ${source}. ${onTop}`
   },
   /** The first sentence of `ends` alone, for `status`. An end that was told before is named as it was told then. */
-  end: (basis: Likely['basis'], minutes: number, told: number, now: number, isPaused: boolean): string =>
-    `${doneIn(basis, minutes, told, now, isPaused)}.`,
+  end: (basis: Likely['basis'], minutes: number, end: string, now: number, isPaused: boolean): string =>
+    `${doneIn(basis, minutes, end, now, isPaused)}.`,
   noEndYet: 'When this is done is not known yet.',
   /** In front of `ends`, how it differs from the end last told, or nothing where it does not. */
-  moved: (move: Move, { end, at }: SaidEnd, now: number, hasGrown: boolean): string => {
+  moved: (move: Move, { end }: SaidEnd, now: number, hasGrown: boolean): string => {
     if (move === 'same' || move === 'first') return ''
-    const before = dayOf(toldAt(Date.parse(end), (Date.parse(end) - Date.parse(at)) / 60_000), now).replace(/^today /, '')
+    const before = dayOf(end, now).replace(/^today /, '')
     const why = hasGrown ? ', since the plan has grown' : ''
     if (move === 'gone') return `The time I said (${before}) no longer holds${why}: `
     return move === 'later' ? `Later than I said (${before})${why}: ` : `Earlier than I said (${before}): `

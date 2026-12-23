@@ -6,6 +6,7 @@ import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
 import { isStage } from './readers.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session } from './records.ts'
+import { timeAt } from './time.ts'
 
 /** How often an earlier session took what it had first counted, in minutes and in agents. */
 export interface Factors {
@@ -201,24 +202,37 @@ export function likelyOf({ forecast, parts, factors, session, helpers, lines, no
 /** The end an answer names, or the least where it names no likely one, in minutes from now. */
 export const endIn = ({ minutes }: Likely): number => minutes.likely ?? minutes.from
 
+/** A moment as it is told so many minutes before it: to five of them, or from about an hour on to the half hour. */
+export const toldAt = (moment: number, minutes: number): string => {
+  const step = (minutes < 57.5 ? 5 : 30) * 60_000
+  return timeAt(Math.round(moment / step) * step)
+}
+
+/** The end an answer tells, `null` where it names the least alone, which is told as no moment. */
+export const toldEndOf = (likely: Likely, now: number): string | null =>
+  likely.minutes.likely === null ? null : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
+
 /** The end last told in this session: as this conversation keeps it, or else the first one, which the log holds. */
 export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string): SaidEnd | null {
   if (kept?.session === session) return kept
   const told = firstOf(lines, session, 'toldEnd')
-  return told === null ? null : { session, end: told.end, at: told.at, parts: null, isLeast: false }
+  if (told === null) return null
+  const end = Date.parse(told.end)
+  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: null, isLeast: false }
 }
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
 
-/** It has moved where it lies elsewhere by a quarter of the minutes left. */
+/** It has moved where it lies elsewhere by a quarter of the minutes left, both ends taken as they are told. */
 export function moveOf(likely: Likely, said: SaidEnd | null, now: number): Move {
   // Behind a least alone the first time is no other time than one told before.
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
-  const moved = minutes - (Date.parse(said.end) - now) / 60_000
-  // The times are told to five minutes, so a smaller move shows nowhere.
+  const end = toldEndOf(likely, now)
+  const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
+  // The nearest times that differ as they are told lie five minutes apart.
   if (Math.abs(moved) < Math.max(5, minutes / 4)) return 'same'
   return moved > 0 ? 'later' : 'earlier'
 }

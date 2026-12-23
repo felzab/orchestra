@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { pointsForEach, standingSessions } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
-import type { Likely } from '../core/likely.ts'
+import { type Likely, toldAt } from '../core/likely.ts'
 import { modelOf } from '../core/model.ts'
 import type { LogLine } from '../core/records.ts'
 import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
@@ -135,11 +135,8 @@ export async function endInOneLine($: EngineInterface, scope: Scope): Promise<st
   const { likely, forecast, said, move, now, tooMuch } = outlook
   if (forecast.isDone) return estimateTexts.nothingLeft
   if (likely === null || likely.minutes.likely === null) return `${movedBy(outlook)}${estimateTexts.noEndYet}`
-  const isAsTold = move === 'same' && said !== null
-  const end = isAsTold ? Date.parse(said.end) : now + likely.minutes.likely * 60_000
-  const minutes = (end - now) / 60_000
-  const told = isAsTold ? (end - Date.parse(said.at)) / 60_000 : minutes
-  return `${movedBy(outlook)}${estimateTexts.end(likely.basis, minutes, told, now, tooMuch !== null)}`
+  const end = move === 'same' && said !== null ? said.end : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
+  return `${movedBy(outlook)}${estimateTexts.end(likely.basis, likely.minutes.likely, end, now, tooMuch !== null)}`
 }
 
 /** What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already. */

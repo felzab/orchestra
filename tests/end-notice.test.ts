@@ -68,7 +68,7 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
       [`${data}/shop/log/0001.jsonl`]: `${lines.map((one) => JSON.stringify(one)).join('\n')}\n${log}`,
     },
   })
-  if (said !== undefined) engine.state.set('saidEnd', { session: 'shop-1', end: at(said), at: at(-300), parts: 3, isLeast: false })
+  if (said !== undefined) engine.state.set('saidEnd', { session: 'shop-1', end: at(said), parts: 3, isLeast: false })
   const usage = () =>
     Promise.resolve({ rateLimits: percent === undefined ? [] : [{ kind: 'seven_day', percentUsed: percent, resetsAt }] })
   const own = { agent: { list: () => Promise.resolve([]) }, session: { ...engine.$.session, usage } }
@@ -89,7 +89,7 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     const before = said === undefined ? '' : 'Later than I said (around 14:30), since the plan has grown: '
     expect([said, text.includes(`${opening}${before}This will probably be done today around 15:30`)]).toEqual([said, wanted])
     expect([said, text.includes(opening)]).toEqual([said, wanted])
-    expect([said, one.state.get('saidEnd')]).toMatchObject([said, { end: at(wanted ? 200 : said) }])
+    expect([said, one.state.get('saidEnd')]).toMatchObject([said, { end: at(wanted ? 210 : said) }])
     // The count is noted either way, and the end only where it is told.
     expect([said, logged(one).filter((kind) => kind === 'counted').length]).toEqual([said, 2])
     expect([said, logged(one).includes('toldEnd')]).toEqual([said, wanted])

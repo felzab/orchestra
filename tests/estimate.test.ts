@@ -371,8 +371,8 @@ test('that the work does not fit is told once, and again once the stop or the ex
 
 test('an end that moved says from which one, by the clock of the day it was told for, and that the plan has grown', async () => {
   const told = (move: 'later' | 'earlier' | 'gone', end: number, hasGrown = false): string =>
-    estimateTexts.moved(move, { session: 'shop-2', end: at(end), at: at(-60), parts: 3, isLeast: false }, now, hasGrown)
-  expect([told('later', 65), told('later', 65, true), told('earlier', 26 * 60), told('later', -13 * 60), told('gone', 65, true)]).toEqual([
+    estimateTexts.moved(move, { session: 'shop-2', end: at(end), parts: 3, isLeast: false }, now, hasGrown)
+  expect([told('later', 60), told('later', 60, true), told('earlier', 26 * 60), told('later', -13 * 60), told('gone', 60, true)]).toEqual([
     'Later than I said (around 13:00): ',
     'Later than I said (around 13:00), since the plan has grown: ',
     'Earlier than I said (tomorrow around 14:00): ',
