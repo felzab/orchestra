@@ -471,6 +471,7 @@ test('a dispatch and a message that wait are named with what they wait for, in t
     held('L-3', 'message', 'S1-BUILD', 'go-on'),
     held('L-4', 'dispatch', 'S5-FIX', 'landed:S4-BUILD'),
     held('L-5', 'dispatch', 'S6-BUILD', 'go-on'),
+    held('L-6', 'dispatch', 'S7-BUILD', 'reset'),
   ].join('')
   const files = { ...agent('S1-BUILD', { state: 'reported' }), [path]: ledger }
   const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
@@ -482,6 +483,7 @@ test('a dispatch and a message that wait are named with what they wait for, in t
     '- L-3: A message to S1-BUILD waits, until you go on',
     "- L-4: S5-FIX waits to start, until S4-BUILD's work is merged",
     '- L-5: S6-BUILD waits to start, until you go on',
+    '- L-6: S7-BUILD waits to start, held at your weekly stop',
   ])
   expect(text).not.toContain('Held ')
   expect(text).toContain('delete the folder')
@@ -490,6 +492,7 @@ test('a dispatch and a message that wait are named with what they wait for, in t
     '- L-3: A message to S1-BUILD waits to be sent again, since your stop was lifted',
     "- L-4: S5-FIX waits to start, until S4-BUILD's work is merged",
     '- L-5: S6-BUILD waits to be started again, since your stop was lifted',
+    '- L-6: S7-BUILD waits to start, held at your weekly stop',
   ])
 })
 
@@ -542,6 +545,29 @@ test('a stop that stands is said with how to go on, also where no agent is left'
     '\n- Nothing new starts until you go on: type /orchestra:start.\n',
   )
   expect(await printStatus(makeAgents({}, []))).not.toContain('Nothing new starts')
+})
+
+test('where the week holds new agents back the work says so with the way on, and in no other state', async () => {
+  const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
+  const settings = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95}' }
+  const at = "\n- New agents wait: 96 % of this week's Claude allowance is used, and your stop is 95 %."
+  const over = '\n- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.\n'
+  // `waits` is the share at which the week last held new agents.
+  for (const [name, share, waits, files, line] of [
+    ['at the stop', 96, null, {}, `${at} To go on now all the same, tell Claude "run to the limit".\n`],
+    ['at the limit, where nothing can go on', 100, null, {}, `${at.replace('96', '100')}\n`],
+    ['after the reset', 3, 96, {}, over],
+    ['below the stop', 94, null, {}, null],
+    ["while the person's stop stands", 96, null, stopped, null],
+  ] as const) {
+    const engine = makeAgents({ ...settings, ...files }, [])
+    const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: share }] })
+    engine.state.set('waitsForPerson', waits)
+    const $ = { ...engine.$, session: { ...engine.$.session, usage } } as unknown as EngineInterface
+    const text = await printStatus({ ...engine, $ })
+    if (line !== null) expect([name, text]).toEqual([name, expect.stringContaining(line)])
+    expect([name, /New agents wait|begun anew/.test(text)]).toEqual([name, line !== null])
+  }
 })
 
 // The health block: each line stands where its cause does, and nowhere else

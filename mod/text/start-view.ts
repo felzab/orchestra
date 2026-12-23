@@ -59,10 +59,16 @@ export const startViewTexts = {
   unjudged: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
     `These agents have reported, and nobody has judged their reports yet: ${byAgent(agents)}. Judge each before ` +
     'anything goes out for its item.',
+  /** Those whose start waits for the week or for a free place. */
+  held: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
+    `Held back until new agents may start: ${byAgent(agents)}. Orchestra names each once it may go out.`,
   ready: (item: Item): string => `Next item that is ready: ${named(item)}.`,
   noneReady:
     'No item is ready: each that is left waits for another one, or an agent works on it or its paths, or nothing of it is ' +
     'left to send an agent out for.',
+  nextUnknown:
+    'Which item is ready is not known, since Git, or a file of the work, could not say what each agent left. Send out ' +
+    'no agent for an item before that is known.',
 
   // The open entries
   persons: 'The person has these to do or to answer:',

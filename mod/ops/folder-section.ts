@@ -33,7 +33,7 @@ export function folderSection($: EngineInterface, work?: Work): Section {
       const isCut = cutAt !== null
       const figure = size === null ? null : folderTexts.size(size, isCut)
 
-      const lines = [folderTexts.found, folderTexts.git(git)]
+      const lines = [folderTexts.git(git)]
       if (isTooLarge) lines.push(folderTexts.tooLarge(folderTexts.size(size, isCut)))
       else if (git === 'no' && !isBarred) {
         lines.push(needsCommit ? folderTexts.firstCommit : hasRepository ? folderTexts.begun : folderTexts.setUp(figure))
@@ -63,7 +63,9 @@ export function folderSection($: EngineInterface, work?: Work): Section {
         if (call.signal.aborted) throw error
         told.add(await tellFault($, call, error, call, 'begin'))
       }
-      return [...lines, ...told]
+      // With Git and nothing beside it there is nothing to say or to do.
+      const isPlain = git === 'yes' && lines.length + told.size === 1
+      return [...(isPlain ? [] : [folderTexts.found]), ...lines, ...told]
     },
   }
 }

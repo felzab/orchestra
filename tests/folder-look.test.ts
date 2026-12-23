@@ -66,6 +66,8 @@ test('with git begin says in a sentence what is not committed, each file by its 
     process: { run: start },
   } as unknown as EngineInterface
   expect(await look($)).toEqual({ ...plain, git: 'yes' })
+  // Where nothing was found, nothing is said of what to do about it.
+  expect(await linesIn($)).toEqual([folderTexts.git('yes')])
 
   await $.fs.write('/shop/new.txt', 'the same text\n')
   await $.fs.remove('/shop/old.txt')
@@ -74,8 +76,8 @@ test('with git begin says in a sentence what is not committed, each file by its 
   await $.fs.write('/shop/Für Ada.txt', '')
   const paths = ['a.txt', 'new.txt', 'Für Ada.txt']
   expect((await look($)).notes).toEqual([{ kind: 'uncommitted', paths }])
-  const [, git, said] = await linesIn($)
-  expect(git).toBe(folderTexts.git('yes'))
+  const [found, git, said] = await linesIn($)
+  expect([found, git]).toEqual([folderTexts.found, folderTexts.git('yes')])
   expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "Für Ada.txt". The playback says')
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })

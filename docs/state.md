@@ -252,7 +252,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` and an item's `landed` in it, and Claude's `plan` call adds items, each with its requirements. Its `prove` call adds what shows that a requirement holds |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | Orchestra, at Claude's calls `plan`, `amend`, `settle` and `prove`, and as sessions begin and end and work lands |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Orchestra, at each answer you give Claude in a dialog, when your answers from a page come, and where Claude records what you said in the chat. Something in it that looks like a secret is taken out first |
@@ -443,7 +443,6 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].mayUseCredits` | true, false or `null` | Whether you said yes to usage credits for this session, so that a stop of 100 holds nothing |
 | `away` | an object or `null` | That you are away. `null` while you are not |
 | `away.since` | a time | Since when |
-| `away.words` | text or `null` | The words by which you said so, `null` where you typed `/orchestra:away` alone |
 | `away.told` | a list of texts or `null` | Which notifications you had since: `waits` where everything waits for you, `week` at the week's stop, `ended` at the session's end |
 
 A work in its first session:
@@ -515,7 +514,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].dropped` | an object or `null` | That it was given up |
 | `requirements[].dropped.ruling` | a whole number, 1 or more | The number of your answer that says so |
 | `requirements[].notBuilt` | text of the form AM-7, or `null` | The change in `amendments.jsonl` that says it is not built |
-| `requirements[].evidence` | a list or `null` | What `prove` was given to show that it holds. Nothing is taken off this list |
+| `requirements[].evidence` | a list or `null` | What `prove` was given to show that it holds. An amendment that gives a new `statement` or `proof` empties it, and nothing else takes anything off it |
 | `requirements[].evidence[].at` | a time | When |
 | `requirements[].evidence[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look` | What sort of proof it was |
 | `requirements[].evidence[].what` | text | The command, or the place that was read |
@@ -606,7 +605,7 @@ Each precondition has a `command`, a `requirement` or both.
 
 Each kind has more fields of its own. Leave them as they are. Where the list names the fields of a kind,
 orchestra reads them again, and a line of that kind that lacks one counts as damaged. These are the kinds.
-Nothing yet writes `briefed`, `dispatched`, `heldBack` and the five behind `ownEdit`:
+Nothing yet writes `briefed`, `dispatched` and `heldBack`:
 
 - `opened`: a session began.
 - `wentOn`: another conversation went on with it.
@@ -662,7 +661,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack` and the five behind `ownE
   `mishap`, `rejected`, `by-hand` or `unasked`, `text` is the note itself, and `replaces` the number of an earlier one
   that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
   the rule it leaves. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
-- `ending`: one step of a session's end was done. `step` is its name, and `words` your answer, where it asked you.
+- `ending`: you answered a question that the end of a session asked, or said that the whole work ends. `step` names
+  which of them, and `words` holds what you said.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
 is a reminder that stops the common mistake at the moment it is made; it is no security boundary.
@@ -686,7 +686,7 @@ the highest number.
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, `dispatch` and `message` for an agent's start or a message held back, or `claim` for a file an agent writes |
 | `text` | text or `null` | On `open` it is needed: what is to be done. With `claim`: the path of the file, from the top of the repository |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. With `claim`: the agent that holds the file |
-| `trigger` | text or `null` | What the entry waits for. This version writes `slot`, for room among the agents that run at once, and `go-on`, for you to lift a stop. A later one writes others, such as `landed:S7` for the landing of an item of the plan. With an agent's name behind `landed:` the start of an agent waits for that one's work |
+| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `landed:S7`, for the landing of an item of the plan; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |

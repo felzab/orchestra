@@ -2,11 +2,13 @@
 import { laterNeeds } from './plan-change.ts'
 import { isFinding } from './questions.ts'
 import type { LedgerLine, PlannedRequirement, Ruling } from './records.ts'
-import { type TableFacts, tableOf } from './requirement-table.ts'
+import type { TableFacts, TableRow } from './requirement-table.ts'
 import { readSource, standingRulings } from './sources.ts'
 import { endedEntries } from './standing-answers.ts'
 
 export interface GapFacts extends TableFacts {
+  /** The requirement table of these facts. */
+  readonly rows: readonly TableRow[]
   /** The number of each sentence of the request. */
   readonly sentences: readonly number[]
   /** Every line of the ledger. */
@@ -42,7 +44,7 @@ function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): 
 }
 
 export function findGaps(facts: GapFacts): PlanGaps {
-  const { plan, work, sentences, ledger, rulings, amendments } = facts
+  const { plan, work, rows, sentences, ledger, rulings, amendments } = facts
   const { requirements = [], context = [] } = plan
   const items = (plan.items ?? []).filter(({ dropped }) => dropped === undefined)
   const standing = standingRulings(rulings)
@@ -62,10 +64,8 @@ export function findGaps(facts: GapFacts): PlanGaps {
   ])
   const isCited = (number: number): boolean => citedRulings.has(number) || context.includes(`ruling ${String(number)}`)
 
-  const left = tableOf(facts).filter(
-    ({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried',
-  )
-  const idsOf = (rows: typeof left): readonly string[] => rows.map(({ requirement }) => requirement.id)
+  const left = rows.filter(({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried')
+  const idsOf = (some: typeof left): readonly string[] => some.map(({ requirement }) => requirement.id)
   const ofFindings = onFindings(ledger, rulings)
   const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
