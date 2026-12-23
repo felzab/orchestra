@@ -103,7 +103,7 @@ function project({ session, work, plan, files = {}, answers = [] }: Given = {}) 
       (engine.files.get(`${shop}/log/0001.jsonl`) ?? '')
         .split('\n')
         .filter((line) => line.includes('"kind":"ending"'))
-        .map((line) => JSON.parse(line) as { readonly step: string; readonly words?: string }),
+        .map((line) => JSON.parse(line) as { readonly step: string; readonly words: string }),
     end: (
       input: JsonObject = {},
       parts: readonly EndPart[] = endParts($),

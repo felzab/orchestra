@@ -646,9 +646,10 @@ type Noted = JsonObject & {
   readonly replaces?: number
 }
 
+/** What the person said at an end, and the step that asked for it. */
 interface EndStepDone {
   readonly step: string
-  readonly words?: string
+  readonly words: string
 }
 
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
@@ -1011,7 +1012,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     },
     ['replaces'],
   ),
-  ending: object<EndStepDone>({ step: text, words: text }, ['words']),
+  ending: object<EndStepDone>({ step: text, words: text }),
   treeMade: object<TreeMade>({
     agentId: text,
     path: text,
