@@ -191,14 +191,13 @@ export function likelyOf({ forecast, parts, factors, session, helpers, lines, no
     return { from: factors === null ? count : likely / 2, likely, to: 1.5 * likely }
   }
   // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks. Where the
-  // plan was cut below what was counted then, the repairs of what was given up do not come either.
+  // plan was cut since, the repairs of what was given up do not come either.
   const told = firstOf(lines, session, 'toldEnd')
   const counted = firstOf(lines, session, 'counted')
-  const isCut = counted !== null && parts.all < counted.parts
-  const isFloored = told !== null && called.length > 0 && !isHeld && !isCut
+  const isFloored = told !== null && called.length > 0 && !isHeld && parts.all >= (told.parts ?? 0)
   const own = helpers.filter((one) => one.session === session)
   const agentsLeft =
-    counted === null || called.length === 0 || isCut
+    counted === null || called.length === 0 || parts.all < counted.parts
       ? 0
       : counted.agents * heldFor(parts.all, factor.agents) - sentSince(own, Date.parse(counted.at))
   return {
@@ -227,7 +226,7 @@ export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session:
   const told = firstOf(lines, session, 'toldEnd')
   if (told === null) return null
   const end = Date.parse(told.end)
-  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: null, isLeast: false }
+  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false }
 }
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */

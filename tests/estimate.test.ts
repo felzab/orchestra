@@ -577,7 +577,7 @@ const moveIn = (text: string): string => /(?:Later|Earlier) than I said \(.*?\)|
 
 /** What is untrue in the answers of one state. */
 async function untruths(state: ReturnType<typeof drawState>): Promise<readonly string[]> {
-  const { given, said, counted, known, toCome, working, hasFailed, isLater, isHeld, resetIn } = state
+  const { given, said, told, counted, known, toCome, working, hasFailed, isLater, isHeld, resetIn, all } = state
   const engine = shop(given)
   if (said !== null) engine.state.set('saidEnd', said)
   const status = async (): Promise<string> => {
@@ -610,6 +610,8 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
     ['a move to where it was', clock !== null && move !== '' && (move.startsWith('Later') ? clock <= (momentIn(move) ?? 0) : clock >= (momentIn(move) ?? 0))],
     ['two times that do not agree', clock !== null && spans !== null && Math.abs(spans.about - clock) > (spans.about < 57.5 ? 5 : spans.about < 600 ? 30 : 45)],
     ['a time outside its range', (spans?.range ?? null) !== null && spans !== null && (spans.about < (spans.range?.[0] ?? 0) || spans.about > (spans.range?.[1] ?? 0))],
+    ['before the end first told', clock !== null && told !== null && said === null && told.parts <= all && toCome.length > 0 && clock < told.minutes - 15],
+    ['the old end of a plan that was cut', clock !== null && told !== null && said === null && told.parts > all && toCome.length > 0 && clock > 1.25 * (all > 3 ? 5 : 3) * counted + 45],
     ['nobody left though one is', /have reported|are left\./.test(`${before}${text}`) && (toCome.length > 0 || working.length > 0)],
     ['all have reported though one failed', hasFailed && /have reported/.test(`${before}${text}`)],
   ]

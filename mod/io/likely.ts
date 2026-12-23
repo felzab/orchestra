@@ -198,7 +198,7 @@ export async function noteTold(
   if (likely === null || isHeld) return
   const end = timeAt(now + endIn(likely) * 60_000)
   if (likely.minutes.likely !== null && firstOf(lines, session.name, 'toldEnd') === null) {
-    await logLine($, scope, 'toldEnd', { end }, work.name)
+    await logLine($, scope, 'toldEnd', { end, parts: parts.all }, work.name)
   }
   if (tooMuch !== null && !tooMuch.wasTold) {
     const { stop, hasExtra } = tooMuch.need

@@ -74,6 +74,11 @@ test('the likely end and its range, with a session before and in a first one', (
   const parts = (all: number, open: number, isBegun = true) => ({ all, open, planned: 2 * all, isBegun })
   const factors = { minutes: 2, agents: 4 }
   const told = (end: number) => ({ lines: [line('toldEnd', 'now', -30, { end: at(end) }), line('counted', 'now', -30, { minutes: 90, agents: 3, parts: 6 })] })
+  /** Told at 440 minutes with other parts than were counted. */
+  const changed = (counted: number, then: number) => ({
+    factors: { minutes: 3, agents: 1 },
+    lines: [line('counted', 'now', -60, { minutes: 90, agents: 2, parts: counted }), line('toldEnd', 'now', -30, { end: at(440), parts: then })],
+  })
   const least = (from: number) => ({ from, likely: null, to: null })
   const cases: readonly (readonly [string, ReturnType<typeof ask>, object | null])[] = [
     ['a factor of 2', ask({ parts: parts(6, 6), factors }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
@@ -83,8 +88,10 @@ test('the likely end and its range, with a session before and in a first one', (
     ['the last one at work', ask({ parts: parts(6, 1), factors: { minutes: 5, agents: 1 }, forecast: { minutes: 5, toCome: [] }, ...told(320) }), { basis: 'last', minutes: { from: 12.5, likely: 25, to: 37.5 }, agents: { from: 0, likely: 0, to: 0 } }],
     ['under a stop', ask({ parts: parts(6, 6), factors: { minutes: 2, agents: 1 }, lines: told(200).lines.slice(0, 1), isHeld: true }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 1, likely: 2, to: 3 } }],
     ['a small work behind one that had measured nothing', ask({ parts: parts(1, 1), factors: { minutes: null, agents: null }, count: 50 }), { basis: 'parts', minutes: { from: 50, likely: 75, to: 150 }, agents: { from: 2, likely: 3, to: 6 } }],
-    // Of the parts first counted some were given up, and what was told for them holds nothing back.
-    ['a plan that was cut', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 5 }, lines: [...told(440).lines.slice(0, 1), line('counted', 'now', -60, { minutes: 240, agents: 25, parts: 12 })] }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 6, to: 6 } }],
+    // Of the parts there were as it was told some were given up, and what was told for them holds nothing back. What
+    // changed between the count and that is no reason.
+    ['a plan that was cut', ask({ parts: parts(7, 7), ...changed(6, 12) }), { basis: 'last', minutes: { from: 90, likely: 180, to: 270 }, agents: { from: 1, likely: 2, to: 3 } }],
+    ['a plan that was cut before it was told', ask({ parts: parts(8, 8), ...changed(12, 8) }), { basis: 'last', minutes: { from: 220, likely: 440, to: 660 }, agents: { from: 1, likely: 2, to: 3 } }],
     ['once that has passed', ask({ parts: parts(6, 6), factors, lines: told(-1).lines.slice(0, 1) }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['a small work behind a large one', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 1 } }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['no job measured', ask({ parts: parts(6, 6), factors, count: null }), null],
