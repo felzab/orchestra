@@ -155,6 +155,7 @@ dialog img { display: block; outline: 1px solid var(--edge); }
   .approve:has(.exhibits) > legend { float: left; }
   .approve > .exhibits { grid-area: 1 / 2 / span 3; display: flex; flex-wrap: wrap; gap: 1rem; }
   .approve .exhibit { margin: 0; }
+  .exhibit:has(.wording) { width: 100%; }
   .answers { grid-template-columns: minmax(0, 20rem); }
 }
 </style>
@@ -170,17 +171,28 @@ const { words } = data
 // What the person marked, by the item's number: `pick`, `note`, and `text` where a draft was changed. A `pick` stands
 // there for the recommended answer too, once the person chose it. Without the browser's storage it lasts until a reload.
 const key = `orchestra ${data.page} ${data.round}`
-let saved = {}
-try {
-  saved = JSON.parse(localStorage.getItem(key)) ?? {}
-} catch {}
+function readStored() {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? {}
+  } catch {
+    return {}
+  }
+}
+const saved = readStored()
 
+/** Writes this item alone over what is stored, since another tab may have stored other items meanwhile. */
 function save(item, mark) {
   saved[item.number] = { ...saved[item.number], ...mark }
   try {
-    localStorage.setItem(key, JSON.stringify(saved))
+    localStorage.setItem(key, JSON.stringify({ ...readStored(), [item.number]: saved[item.number] }))
   } catch {}
 }
+
+/**
+ * The name of a control. It holds the round, since a browser that goes back to an address fills in what stood there in a
+ * control of the same name, and a later round is published at the same address.
+ */
+const nameOf = (item, what) => `${what}-${data.round}-${item.number}`
 
 /** An element with its text and its children. A text stays a text, whatever stands in it. */
 function make(tag, properties, ...children) {
@@ -193,12 +205,15 @@ function make(tag, properties, ...children) {
 function showExhibit(exhibit, item) {
   if (exhibit.file === undefined) {
     const draft = make('p', { className: 'draft' }, exhibit.text)
-    if (item === undefined) return make('figure', { className: 'exhibit' }, make('figcaption', {}, exhibit.where), draft)
-    const field = make('textarea', { id: `${item.number}-text`, className: 'wording', rows: 8 })
+    const showWhere = (where) => (exhibit.where === undefined ? null : make('figcaption', {}, where))
+    if (item === undefined) return make('figure', { className: 'exhibit' }, showWhere(exhibit.where), draft)
+    const name = nameOf(item, 'text')
+    const field = make('textarea', { id: name, name, className: 'wording', rows: 8 })
+    if (exhibit.where === undefined) field.ariaLabel = item.question
     field.value = saved[item.number]?.text ?? exhibit.text
     field.oninput = () => save(item, { text: field.value === exhibit.text ? undefined : field.value })
-    const where = make('figcaption', {}, make('label', { htmlFor: field.id }, exhibit.where))
-    return make('figure', { className: 'exhibit' }, where, draft, field)
+    const label = make('label', { htmlFor: name }, exhibit.where)
+    return make('figure', { className: 'exhibit' }, showWhere(label), draft, field)
   }
   // The density gives the picture its true size: its pixels divided by `scale`.
   const srcset = `${data.pictures[exhibit.file]} ${exhibit.scale ?? 1}x`
@@ -225,7 +240,8 @@ function showFull(img) {
 }
 
 function showNote(item) {
-  const field = make('textarea', { id: `${item.number}-note`, value: saved[item.number]?.note ?? '' })
+  const name = nameOf(item, 'note')
+  const field = make('textarea', { id: name, name, value: saved[item.number]?.note ?? '' })
   const add = make('button', { className: 'add', hidden: field.value !== '' }, words.note)
   add.onclick = () => {
     add.hidden = true
@@ -235,7 +251,7 @@ function showNote(item) {
     add.hidden = true
     save(item, { note: field.value })
   }
-  return [add, make('div', { className: 'note' }, make('label', { htmlFor: field.id }, words.note), field)]
+  return [add, make('div', { className: 'note' }, make('label', { htmlFor: name }, words.note), field)]
 }
 
 /** One answer of an item. `option` is what the item says of it, where it is one of its options. */
@@ -243,7 +259,7 @@ function showAnswer(item, value, name, option) {
   const id = `${item.number}-${value}`
   const isRecommended = item.recommended === value
   const isChosen = value === (saved[item.number]?.pick ?? item.recommended)
-  const input = make('input', { type: 'radio', name: `item-${item.number}`, value, defaultChecked: isChosen })
+  const input = make('input', { type: 'radio', name: nameOf(item, 'item'), value, defaultChecked: isChosen })
   // A `change` event would not come where the person chooses what is chosen already.
   input.onclick = () => save(item, { pick: value })
   const letter = option ? make('span', { className: 'letter' }, value) : null

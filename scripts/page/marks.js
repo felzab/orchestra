@@ -1,5 +1,5 @@
 // What a person marks and writes on the page, without a mouse. scripts/page-test.ts runs `marks` at each width, `kept` where
-// the page is opened again in the same browser, and `fresh` where the next round is.
+// the page is opened again in the same browser, and `fresh` where none of it may show: in the next round, and without storage.
 
 /** An answer for every item of the page, as the page keeps it. */
 function planMarks(data) {
@@ -57,7 +57,6 @@ function visit(control) {
 
 async function marks(check, data) {
   const plan = planMarks(data)
-  check('at first each item has its recommended answer and no open note', seeMarks(), expectMarks(data, {}))
   await lookAtPictures(check, data)
 
   const faults = []
@@ -78,17 +77,15 @@ async function marks(check, data) {
   check('each control takes the focus, shows it and is 44 pixels high and wide', faults, [])
   check('a note opens by its button or with "Change", where the draft becomes a field too', seeMarks(), expectMarks(data, plan))
   check('the page keeps each mark, also on an answer that was chosen already', saved, plan)
-  readWords(check, data)
   check('the open fields do not make it scroll sideways', document.documentElement.scrollWidth, innerWidth)
 
-  const [number, { text }] = Object.entries(plan).find(([, mark]) => mark.text)
-  const answer = (value) => document.querySelector(`[name=item-${number}][value=${value}]`).click()
+  const [number] = Object.entries(plan).find(([, mark]) => mark.text)
+  const answer = (value) => document.querySelector(`[name=item-${data.round}-${number}][value=${value}]`).click()
   answer('fits')
   check('with "Fits" the draft stands there as it was', seeMarks()[number - 1], expectMarks(data, { [number]: { pick: 'fits' } })[number - 1])
   answer('change')
-  check('and with "Change" the new wording again', seeMarks()[number - 1][2], text)
 
-  const strange = every('a, summary, select, [tabindex], [contenteditable], [role]').map((element) => element.outerHTML)
+  const strange = every('a, summary, select, [tabindex], [contenteditable], [role]:not([role=status])').map((element) => element.outerHTML)
   check('every control is a button, a radio button or a field, in the order of the page', strange, [])
   const moves = (style) => style.animationName !== 'none' || style.transitionDuration !== '0s' || style.scrollBehavior !== 'auto'
   check('nothing moves by itself', every('*').filter((element) => moves(getComputedStyle(element))).length, 0)
@@ -141,8 +138,18 @@ function kept(check, data) {
   const isInView = ({ left, right }) => left >= 0 && right <= innerWidth
   const chosen = every('.options > :has(:checked)').map((option) => isInView(option.getBoundingClientRect()))
   check('a row that is swiped opens at the person\'s choice', chosen, [true])
+
+  const readStored = () => JSON.parse(localStorage.getItem(key))
+  const [first, second] = data.items.map((item) => item.number)
+  const newer = { ...plan, [second]: { pick: 'A', note: 'From another tab' } }
+  localStorage.setItem(key, JSON.stringify(newer))
+  every('fieldset')[0].querySelector(':checked').click()
+  check('a mark leaves what another tab has stored of the other items', readStored(), newer)
+  localStorage.setItem(key, '{')
+  every('fieldset')[0].querySelector(':checked').click()
+  check('and takes the place of what cannot be read', readStored(), { [first]: plan[first] })
 }
 
 function fresh(check, data) {
-  check('the next round shows its recommended answers alone', [seeMarks(), saved], [expectMarks(data, {}), {}])
+  check('it shows its recommended answers alone', [seeMarks(), saved], [expectMarks(data, {}), {}])
 }

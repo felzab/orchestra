@@ -24,7 +24,7 @@ const openings: readonly Opening[] = [
   ...[320, 360, 390, 768, 1440].map((width) => ({ width, parts: ['look', 'marks'] })),
   { width: 390, parts: ['kept'], state: 'opened again' },
   { width: 390, parts: ['fresh'], state: 'the next round' },
-  { width: 390, parts: ['marks'], state: 'without storage' },
+  { width: 390, parts: ['fresh', 'marks'], state: 'without storage' },
 ]
 const files = ['look', 'marks']
 
@@ -81,6 +81,7 @@ function fill(template: string): string {
       exhibits: [{ text: 'Dear neighbours,\n\nplease leave your gate open.', where: 'The letter' }],
     },
     { kind: 'approve', question: 'Does the farm close in January?', line: 'The heating is repaired then.' },
+    { kind: 'approve', question: 'And this answer to late guests?', exhibits: [{ text: 'We are closed.' }] },
   ]
   const data = {
     title: 'The new website',
