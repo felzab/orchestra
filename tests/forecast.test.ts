@@ -71,7 +71,7 @@ function shop(given: Given) {
     kind,
     sessions: [
       { ...first, end: at(-600) },
-      { ...first, number: 2, name: 'shop-2', way, end, stoppedAt },
+      { ...first, number: 2, name: 'shop-2', branch: 'shop-2', way, end, stoppedAt },
     ],
   }
   const engine = makeCaller({
@@ -143,6 +143,8 @@ const atWork = [
   agent('S2', 'build', { name: 'S2-BUILD', dispatchedAt: at(-90) }),
   // It has worked for longer than its job takes.
   agent('S5', 'build', { ...running, dispatchedAt: at(-35) }),
+  // S1 was read before it landed.
+  agent('S1', 'review-code'),
   // It ended without a report, so it measures nothing and its item is to be built anew.
   agent('S3', 'build', { state: 'stopped', report: null, dispatchedAt: at(-200) }),
 ]
@@ -298,9 +300,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
     given: Partial<Plan>,
     helpers: readonly Helper[] = [],
     way: Session['way'] = 'normal',
-    { name = 'shop-2', kind = 'build', stages = [] }: Partial<Pick<Session, 'name' | 'stages'> & Pick<Work, 'kind'>> = {},
+    { name = 'shop-2', kind = 'build', stages = [], branch = 'shop-2' }: Partial<Pick<Session, 'name' | 'stages' | 'branch'> & Pick<Work, 'kind'>> = {},
   ) =>
-    toCome({ kind, plan: { format: 1, sessions: [], ...given }, session: { name, way, stages }, helpers })?.map(
+    toCome({ kind, plan: { format: 1, sessions: [], ...given }, session: { name, way, branch, stages }, helpers })?.map(
       (one) => `${String(one.item)} ${one.job}`,
     ) ?? null
   const one = { items: [item('S1')] }
@@ -316,7 +318,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
   // The coordinator's own change is recorded before it is read.
   const landed = { items: [item('S1', { landed: '0a1b2c3' })] }
   expect(jobsOf(landed)).toEqual(['S1 review-code'])
-  expect(jobsOf(landed, [built])).toEqual([])
+  // One that was read before it landed counts as it stands once the level is raised, and one that was not is read then.
+  expect(jobsOf(landed, [built])).toEqual(['S1 review-code'])
+  expect(jobsOf(landed, [built, agent('S1', 'review-code')], 'thorough')).toEqual([])
 
   const requirement = { statement: 'It holds.', proof: 'a test' }
   const two = {
@@ -353,6 +357,13 @@ test('the agents to come are those of the level that have not gone out yet', () 
   // `review` cut one of the parts anew, and what it cut is read in place of what the plan held.
   const cut = { items: [...parts.items, item('S3', { stage: 'slice' }), item('S4', { stage: 'slice' })] }
   expect(jobsOf(cut, [agent('S3', 'review-code')], 'normal', review)).toEqual(['S4 review-code', 'null review-code'])
+  const begun = { items: cut.items.slice(0, -1) }
+  expect(jobsOf(begun, [], 'normal', review)).toEqual(['S3 review-code', 'S2 review-code', 'null review-code'])
+  // With no branch nothing is committed, so one reads the whole.
+  const pair = { items: [item('S1'), item('S2')] }
+  expect(jobsOf(pair, [], 'normal', { branch: null })).toEqual(['S1 build', 'S2 build', 'null review-proof'])
+  // The plan foretold code, and only texts changed.
+  expect(jobsOf(pair, [agent('S9', 'review-words')])).not.toContain('null review-code')
   const none = [item('S1', { dropped: 'No.' }), item('S4', { requirements: ['REQ-2'] })]
   // The person took over all that one item was to build, and its session still has the other.
   const taken = { ...requirement, id: 'REQ-3', source: 'sentence 1', session: 'shop-2', carried: { holder: 'person', ruling: 1 } }
@@ -369,7 +380,7 @@ test('at thorough each flow through several items counts a reader and a runner, 
   const jobsOf = (given: readonly PlannedItem[], helpers: readonly Helper[] = []) => {
     // A fix was used again on its own item behind them.
     const stages = [stageOf('whole', 'S8'), stageOf('exercise', 'S9'), stageOf('exercise', 'S1')]
-    const session = { name: 'shop-2', way: 'thorough', stages } as const
+    const session = { name: 'shop-2', way: 'thorough', branch: 'shop-2', stages } as const
     return toCome({ kind: 'build', plan: { format: 1, sessions: [], items: given }, session, helpers })?.map(
       (one) => `${String(one.item)} ${one.job}`,
     )
@@ -398,7 +409,7 @@ test('a plan session calls for the readers its page names, whichever item they g
   const standOf = (way: Session['way'], helpers: readonly Helper[]): Stand => ({
     kind: 'plan',
     plan: { format: 1, sessions: [], items: [...items, item('S7', { paths: [] })] },
-    session: { name: 'shop-plan', way },
+    session: { name: 'shop-plan', way, branch: null },
     helpers: helpers.map((one) => ({ ...one, session: 'shop-plan' })),
   })
   const jobsOf = (way: Session['way'], helpers: readonly Helper[]) =>

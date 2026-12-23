@@ -1,6 +1,6 @@
 // When a session will be done, which agents it still takes and what they take of the week, from measured figures alone.
 import type { Job } from './jobs.ts'
-import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReadersAsked } from './readers.ts'
+import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReaderPlan, type ReadersAsked } from './readers.ts'
 import { hasNothingLeft } from './ready.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
 
@@ -15,7 +15,7 @@ export interface CalledFor {
 export interface Stand {
   readonly kind: Work['kind']
   readonly plan: Plan | null
-  readonly session: Pick<Session, 'name' | 'way' | 'stages'>
+  readonly session: Pick<Session, 'name' | 'way' | 'branch' | 'stages'>
   readonly helpers: readonly Helper[]
 }
 
@@ -44,7 +44,7 @@ interface Places {
   readonly whole: readonly Place[]
 }
 
-/** The two jobs of which an item's reader has one, by what its paths are. */
+/** The two jobs of which one reader has one, by what changed, which the plan's paths only foretell. */
 const oneOfTwo: readonly string[] = ['review-code', 'review-words']
 
 /** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
@@ -63,7 +63,7 @@ function placesOf(stand: Stand): Places | null {
   if (plan === null) return null
   const { requirements = [] } = plan
   const { name } = session
-  const parts = partsOf(plan)
+  const parts = partsOf(plan, stand.kind)
   const known = new Map(requirements.map((one) => [one.id, one]))
   const isOfSession = (item: PlannedItem): boolean => {
     const owners = item.requirements.flatMap((id) => known.get(id)?.session ?? [])
@@ -83,13 +83,14 @@ function placesOf(stand: Stand): Places | null {
  */
 function placesOfBuilding({ kind, session, helpers }: Stand, plan: Plan, own: readonly PlannedItem[]): Places {
   const isBuilt = kind !== 'review'
-  const isCommitted = ({ paths }: PlannedItem): boolean => !isBuilt || paths.length > 0
+  const isCommitted = ({ paths }: PlannedItem): boolean =>
+    !isBuilt || (kind === 'build' && session.branch !== null && paths.length > 0)
   const committed = own.filter(isCommitted)
   const isInCommit = committed.length > 0
-  const isOnePart = own.some((item) => isOneOfOnePart(plan, item))
+  const isOnePart = own.some((item) => isOneOfOnePart(plan, item, kind))
   const asked = {
     ...{ way: session.way, kind, items: isInCommit ? committed : own, item: null, isInCommit, isOnePart },
-    ...{ changed: [], changedLines: 0, isHighByPath: false, hasRemote: false, left: [] },
+    ...{ changed: [], outside: [], changedLines: 0, isHighByPath: false, hasRemote: false, left: [] },
   } satisfies Partial<ReadersAsked>
   const taken = new Set<Helper>()
   /** Each agent fills one place, since several of one stage can have the same job. */
@@ -98,17 +99,24 @@ function placesOfBuilding({ kind, session, helpers }: Stand, plan: Plan, own: re
     if (agent !== null) taken.add(agent)
     return { item, job, agent }
   }
+  const placesFor = (item: string | null, agents: readonly Helper[], orders: readonly ReaderPlan[]): readonly Place[] => {
+    const isOneJob = new Set(orders.map(({ job }) => job).filter((job) => oneOfTwo.includes(job))).size === 1
+    return orders.map(({ job }) => placeOf(item, job, agents, isOneJob && oneOfTwo.includes(job) ? oneOfTwo : [job]))
+  }
 
   const rows = own.map((item): Row => {
     const { id, paths, landed } = item
     const agents = helpers.filter((one) => one.item === id)
-    const alone = { ...asked, item, isInCommit: isCommitted(item), isOnePart: isOneOfOnePart(plan, item) }
-    const readers = [
+    const alone = { ...asked, item, isInCommit: isCommitted(item), isOnePart: isOneOfOnePart(plan, item, kind) }
+    const readers = placesFor(id, agents, [
       ...planReaders({ ...alone, stage: 'slice' }),
       ...(isUsedAlone({ ...alone, stage: 'exercise' }) ? planReaders({ ...alone, stage: 'exercise' }) : []),
-    ].map(({ job }) => placeOf(id, job, agents, oneOfTwo.includes(job) ? oneOfTwo : [job]))
-    // A writer's work lands once it was read. The coordinator's own change is recorded first and read then.
-    const wasRead = landed !== undefined && agents.some(({ job }) => job === 'build' || job === 'fix')
+    ])
+    // A writer's work that was read before it landed counts as it stands, also once the level is raised. The coordinator's
+    // own change is recorded first and read then.
+    const isWritten = agents.some(({ job }) => job === 'build' || job === 'fix')
+    const isReported = agents.some(({ job, report }) => oneOfTwo.includes(job ?? '') && report !== null)
+    const wasRead = landed !== undefined && isWritten && isReported
     const builder = paths.length > 0 ? placeOf(id, 'build', agents) : studyOf(id, helpers)
     return {
       item,
@@ -122,10 +130,9 @@ function placesOfBuilding({ kind, session, helpers }: Stand, plan: Plan, own: re
   const ofWhole = helpers.filter((one) => one.session === session.name && !singles.has(one.item ?? ''))
   const placesAt = (stage: Stage): readonly Place[] => {
     const at = session.stages?.findLast((one) => one.stage === stage && !singles.has(one.item))?.item ?? null
-    return planReaders({ ...asked, stage }).map(({ job }) => placeOf(at, job, ofWhole))
+    return placesFor(at, ofWhole, planReaders({ ...asked, stage }))
   }
-  // The one who uses a work of one part stands beside its readers.
-  return { rows, whole: [...placesAt('whole'), ...(isOnePart && isInCommit ? [] : placesAt('exercise'))] }
+  return { rows, whole: [...placesAt('whole'), ...placesAt('exercise')] }
 }
 
 /** An item without paths goes out with the job that fits it, so whoever works on it does it. */

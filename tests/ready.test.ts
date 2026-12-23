@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Job } from '../mod/core/jobs.ts'
 import { acceptedOf, idleItems, readyItems } from '../mod/core/ready.ts'
-import type { Helper, LogLine, Plan, PlannedItem } from '../mod/core/records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, Work } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findOrdered } from '../mod/io/agents.ts'
 import { unlandedAgents } from '../mod/io/unlanded-agents.ts'
@@ -59,11 +59,10 @@ test('an item is idle once its study is accepted, but for one with a requirement
   expect(acceptedOf('S3', built)?.agent).toBe(writer)
 })
 
-test('in a review an item of the plan is idle once the parts that are read are cut', () => {
-  const plan: Plan = { format: 1, sessions: [], items: [item('S1', { requirements: ['REQ-1'] })] }
-  const cut = { ...plan, items: [...(plan.items ?? []), item('S2', { stage: 'slice' })] }
-  const sent = { work: { kind: 'review', sessions: [] }, helpers: [], log: [] } as const
-  expect([[...idleItems(plan, sent)], [...idleItems(cut, sent)]]).toEqual([[], ['S1']])
+test('in a review an item of the plan is idle once a part is cut for it, and in the work that repairs none is', () => {
+  const plan: Plan = { format: 1, sessions: [], items: [item('S1'), item('S2'), item('S3', { stage: 'slice' })] }
+  const idleIn = (kind: Work['kind']) => [...idleItems(plan, { work: { kind, sessions: [] }, helpers: [], log: [] })]
+  expect([idleIn('review'), idleIn('build')]).toEqual([['S1'], ['S3']])
 })
 
 test('an agent keeps its item until its work has landed or was given up, and one that left nothing keeps none', async () => {

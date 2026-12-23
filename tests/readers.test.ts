@@ -1,7 +1,7 @@
 // Who reads what at each level and stage of the review, each order written down whole.
 import { expect, test } from 'claude-code/testing'
-import { isOneOfOnePart, isStage, isUsedAlone, planReaders, type ReaderPlan, type ReadersAsked } from '../mod/core/readers.ts'
-import type { Plan, PlannedItem, PlannedRequirement } from '../mod/core/records.ts'
+import { isOneOfOnePart, isUsedAlone, planReaders, type ReaderPlan, type ReadersAsked } from '../mod/core/readers.ts'
+import type { Plan, PlannedItem, PlannedRequirement, Work } from '../mod/core/records.ts'
 
 /** The item `S<n>`, which holds the requirement `REQ-<n>` and one path of code. */
 const item = (number: number, given: Partial<PlannedItem> = {}): PlannedItem => ({
@@ -16,7 +16,7 @@ const order = (given: Pick<ReaderPlan, 'job' | 'perspectives'> & Partial<ReaderP
 /** What is asked, by default of one of several items in work that builds at `thorough`. */
 const askedOf = (given: Partial<ReadersAsked>): ReadersAsked => ({
   ...{ stage: 'slice', way: 'thorough', kind: 'build', items: [], item: null, changedLines: 700, left: [] },
-  ...{ isHighByPath: false, isInCommit: true, hasRemote: false, isOnePart: false },
+  ...{ outside: [], isHighByPath: false, isInCommit: true, hasRemote: false, isOnePart: false },
   changed: [...(given.items ?? []), ...(given.item ? [given.item] : [])].flatMap(({ paths }) => paths),
   ...given,
 })
@@ -33,6 +33,7 @@ const slice = order({
   ...{ questions: ['statements', 'evidence', 'spareTest', 'unmentioned'], carries: ['projectRules'] },
 })
 const ofWords = { ...slice, job: 'review-words', perspectives: ['words'], questions: ['statements', 'evidence', 'unmentioned'] } as const
+const disclosing = { ...slice, carries: ['projectRules', 'disclosure'] } as const
 const exercise = order({ job: 'exercise', perspectives: ['exercise'], carries: ['exercise'] })
 const intent = order({
   ...{ job: 'review-intent', perspectives: ['intent'], questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
@@ -44,6 +45,12 @@ const allOf = (own: Pick<ReaderPlan, 'items' | 'flows' | 'holds'>): readonly Rea
   order({ job: 'review-words', perspectives: ['words'], carries: ['words', 'messages'], ...own }),
   order({ job: 'review-proof', perspectives: ['proof'], carries: ['proof'], ...own }),
 ]
+
+/** The same with the file `setup.sh` outside every item, in a project with a remote. */
+const withOutside = (orders: readonly ReaderPlan[], checklists: readonly string[]): readonly ReaderPlan[] =>
+  orders.map((one) =>
+    one.job === 'review-code' ? { ...one, checklists, files: ['setup.sh'], carries: ['disclosure'] as const } : one,
+  )
 
 const flows = [['A', 'C'], ['A', 'C'], ['A', 'B', 'E'], ['B', 'E'], ['B', 'E'], ['D'], []]
 const seven = flows.map((own, index) => item(index + 1, { flows: own }))
@@ -60,14 +67,17 @@ const divided: readonly Partial<ReaderPlan>[] = [
 
 test('each stage at each level gives the orders written down beforehand', () => {
   const single = { isOnePart: true, hasRemote: true } as const
-  const outside = { changed: ['src/1.ts', 'setup.sh'] }
+  const outside = { outside: ['setup.sh'], hasRemote: true } as const
+  /** The Code reader's lists where a file of code stands outside every item. */
+  const withLogic = ['logic', 'contract', 'data', 'security']
+  const texts = [words, item(2, { paths: ['docs/b.md'] })]
+  const ofTexts = { items: ids(1, 2), flows: [], holds: requirements(1, 2) }
   const normal = { way: 'normal' } as const
   const whole = { stage: 'whole' } as const
   const used = { stage: 'exercise' } as const
   const noCommit = { isInCommit: false, changed: [], isOnePart: true } as const
   const cases: readonly (readonly [string, Partial<ReadersAsked>, readonly ReaderPlan[]])[] = [
     ['quick, an item', { way: 'quick', item: item(1, { tier: 'high' }), isOnePart: true }, []],
-    ['quick, the whole', { way: 'quick', ...whole, items: three }, []],
     ['a plan', { kind: 'plan', item: words }, []],
     ['the last reading', { stage: 'final', items: three }, []],
 
@@ -75,12 +85,12 @@ test('each stage at each level gives the orders written down beforehand', () => 
     ['normal, 1,001 lines at the high tier', { ...normal, item: item(1, { tier: 'high' }), changedLines: 1001 }, [slice]],
     ['normal, words, with a remote', { ...normal, item: words, hasRemote: true }, [{ ...ofWords, carries: ['projectRules', 'disclosure'] }]],
     [
-      'normal, both kinds, the only part, with a file nobody named',
-      { ...normal, ...single, item: both, changed: [...both.paths, 'setup.sh'] },
+      'normal, both kinds, the only part',
+      { ...normal, ...single, item: both },
       [
         {
           ...slice,
-          ...{ perspectives: ['code', 'words'], flows: ['Buy'], files: ['setup.sh'] },
+          ...{ perspectives: ['code', 'words'], flows: ['Buy'] },
           questions: ['statements', 'evidence', 'spareTest', 'intent', 'unmentioned'],
           carries: ['projectRules', 'intent', 'disclosure', 'messages'],
         },
@@ -89,8 +99,29 @@ test('each stage at each level gives the orders written down beforehand', () => 
     ['normal, the whole of one part', { ...normal, ...whole, ...single, items: [both] }, []],
     [
       'normal, the whole of three',
-      { ...normal, ...whole, items: three, hasRemote: true, changed: [...outside.changed, 'src/2.ts'] },
-      [{ ...fit, ...ofThree, files: ['setup.sh'], questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'messages'] }],
+      { ...normal, ...whole, items: three, hasRemote: true },
+      [{ ...fit, ...ofThree, questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'messages'] }],
+    ],
+    [
+      'normal, texts, one of them outside every item',
+      { ...normal, ...whole, items: texts, ...outside, changed: ['docs/a.md', 'docs/b.md', 'c.md'], outside: ['c.md'] },
+      [
+        order({
+          ...{ job: 'review-words', perspectives: ['words'], ...ofTexts, files: ['c.md'] },
+          ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
+        }),
+      ],
+    ],
+    // The plan names a folder, or not every path that changed.
+    [
+      'a folder of texts',
+      { ...normal, item: item(1, { paths: ['docs/'] }), changed: ['docs/a.md'] },
+      [ofWords],
+    ],
+    [
+      'a text beside the code the plan names',
+      { ...normal, item: item(1), changed: ['src/1.ts', 'README.md'] },
+      [{ ...slice, perspectives: ['code', 'words'] }],
     ],
     ['normal, what that one left', { ...normal, ...whole, items: three, left: [{ job: 'review-code', item: 'S1', what: 'S1' }] }, []],
     ['normal, the exercise', { ...normal, ...used, item: item(1, { tier: 'high' }) }, []],
@@ -109,7 +140,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     // Of 1,000 lines one reads all.
     ['thorough, 1,000 lines', { item: item(1), changedLines: 1000 }, [slice]],
     ['thorough, 1,001 lines', { item: item(1), changedLines: 1001 }, [slice, slice]],
-    ['thorough, the high tier', { item: item(1, { tier: 'high' }), hasRemote: true }, [slice, slice]],
+    ['thorough, the high tier', { item: item(1, { tier: 'high' }), hasRemote: true }, [disclosing, disclosing]],
     ['thorough, a path of the data', { item: item(1), isHighByPath: true }, [slice, slice]],
     ['a part of a review on such a path', { kind: 'review', item: item(1, { tier: 'high' }), isHighByPath: true }, [slice]],
     ['a long part of a review', { kind: 'review', item: item(1), changedLines: 1001 }, [slice, slice]],
@@ -119,7 +150,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
       [
         {
           ...slice,
-          ...{ perspectives: ['code', 'words'], flows: ['Buy'], carries: ['projectRules', 'words', 'messages'] },
+          ...{ perspectives: ['code', 'words'], flows: ['Buy'], carries: ['projectRules', 'disclosure', 'words', 'messages'] },
           checklists: ['logic', 'contract', 'data', 'security', 'words'],
         },
         {
@@ -134,22 +165,38 @@ test('each stage at each level gives the orders written down beforehand', () => 
       ],
     ],
     ['the exercise of it', { ...single, ...used, item: both }, [{ ...exercise, items: ids(1), flows: ['Buy'], holds: requirements(1) }]],
-    ['the whole of it', { ...single, ...whole, items: [both] }, []],
+    ['no other exercise of it at the end', { ...single, ...used, items: [both] }, []],
 
     ['three on one flow', { ...whole, items: onOne }, [{ ...intent, ...askThree, flows: ['A'] }, ...allOf({ ...ofThree, flows: ['A'] })]],
     [
-      'three on none, and a file nobody named',
-      { ...whole, items: three, changed: [...outside.changed, 'src/3.ts'] },
-      [{ ...intent, ...askThree, files: ['setup.sh'] }, ...allOf(ofThree)],
+      'three on none, and a file outside them',
+      { ...whole, items: three, ...outside },
+      [{ ...intent, ...askThree, files: ['setup.sh'] }, ...withOutside(allOf(ofThree), withLogic)],
     ],
     [
       'such a file beside one flow',
       { ...whole, items: onOne, ...outside },
+      [{ ...intent, ...askThree, flows: ['A'], files: ['setup.sh'] }, ...withOutside(allOf({ ...ofThree, flows: ['A'] }), withLogic)],
+    ],
+    [
+      'such a file alone',
+      { ...whole, ...outside, changed: ['setup.sh'] },
+      [{ ...intent, files: ['setup.sh'] }, ...withOutside(allOf({ items: [], flows: [], holds: [] }), withLogic)],
+    ],
+    [
+      'such a file beside the only part',
+      { ...whole, ...single, ...outside, items: [item(1)] },
       [
-        { ...intent, ...askThree, flows: ['A'] },
-        { ...intent, files: ['setup.sh'] },
-        ...allOf({ ...ofThree, flows: ['A'] }),
+        {
+          ...{ ...fit, checklists: withLogic, items: ids(1), files: ['setup.sh'], holds: requirements(1) },
+          ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
+        },
       ],
+    ],
+    [
+      'texts alone',
+      { ...whole, items: texts },
+      [{ ...intent, ...ofTexts, asks: requirements(1, 2), holds: [] }, ...allOf(ofTexts).filter(({ job }) => job !== 'review-code')],
     ],
     [
       'seven on five flows',
@@ -164,7 +211,6 @@ test('each stage at each level gives the orders written down beforehand', () => 
       { ...used, items: seven },
       divided.map(({ asks = [], holds = [], ...one }) => ({ ...exercise, ...one, holds: [...holds, ...asks] })),
     ],
-    ['the exercise of three on none', { ...used, items: three }, [{ ...exercise, ...ofThree }]],
     [
       'the exercise after a fix, of a flow within another',
       { ...used, items: seven, item: item(8, { flows: ['C'] }) },
@@ -192,6 +238,19 @@ test('each stage at each level gives the orders written down beforehand', () => 
       },
       [{ ...fit, items: ids(4), files: ['src/6.ts'], holds: requirements(4) }],
     ],
+    ...(
+      [
+        ['S4', ['words']],
+        ['messages.txt', ['words', 'messages']],
+      ] as const
+    ).map(
+      ([what, carries]) =>
+        [
+          `the Words reader left ${what}`,
+          { ...whole, items: seven, left: [{ job: 'review-words', item: 'S4', what }] },
+          [order({ job: 'review-words', perspectives: ['words'], items: ids(4), holds: requirements(4), carries })],
+        ] as const,
+    ),
     [
       'thorough, a result in no commit',
       { ...whole, ...noCommit, items: onOne.slice(0, 2) },
@@ -224,7 +283,7 @@ test('a work is one of one part whatever stages, repairs and things handed over 
   })
   const later = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] } as const
   const carriedTo = (holder: string) => row(2, { carried: { holder, ruling: 1 } })
-  const cases: readonly (readonly [string, readonly PlannedItem[], readonly PlannedRequirement[], boolean])[] = [
+  const cases: readonly (readonly [string, readonly PlannedItem[], readonly PlannedRequirement[], boolean, Work['kind']?])[] = [
     ['alone', [item(1)], [], true],
     ['beside a stage and one given up', [item(1), item(2, { stage: 'whole' }), item(3, { dropped: 'No.' })], [], true],
     ['beside another', [item(1), item(2)], [], false],
@@ -232,12 +291,12 @@ test('a work is one of one part whatever stages, repairs and things handed over 
     ['beside a repair the person asked for', [item(1), item(2)], [row(2, { source: 'sentence 1, derived: L-7' })], false],
     ['beside one the person does', [item(1), item(2)], [carriedTo('person')], true],
     ['beside one for a later session', [item(1), item(2)], [carriedTo('shop-2')], false],
-    ['the one part cut of a review', [item(1, { stage: 'slice' }), item(2)], [], true],
-    ['one of two', [item(1, { stage: 'slice' }), item(2, { stage: 'slice' })], [], false],
+    ['the one part cut of a review', [item(1, { stage: 'slice' }), item(2)], [], true, 'review'],
+    ['one of two', [item(1, { stage: 'slice' }), item(2), item(3)], [], false, 'review'],
+    ['the repair of what a review found', [item(1), item(2, { stage: 'slice' })], [], true],
   ]
-  for (const [name, items, rows, isOne] of cases) {
+  for (const [name, items, rows, isOne, kind = 'build'] of cases) {
     const plan: Plan = { format: 1, sessions: [later], items, requirements: [row(1), ...rows] }
-    expect([name, isOneOfOnePart(plan, item(1))]).toEqual([name, isOne])
+    expect([name, isOneOfOnePart(plan, item(1), kind)]).toEqual([name, isOne])
   }
-  expect([isStage({}), isStage({ stage: 'whole' })]).toEqual([false, true])
 })
