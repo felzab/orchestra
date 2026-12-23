@@ -114,9 +114,9 @@ export const statusTexts = {
   messageWaits: (id: string, name: string | null, trigger: string | null): string =>
     `- ${id}: A message to ${name ?? 'an agent without a name'} waits${until(trigger)}`,
   startsAgain: (id: string, name: string | null): string =>
-    `- ${id}: ${name ?? 'An agent without a name'} waits to be started again, since your stop was lifted`,
+    `- ${id}: ${name ?? 'An agent without a name'} was held by your stop, which is lifted now, and starts once new agents may`,
   sentAgain: (id: string, name: string | null): string =>
-    `- ${id}: A message to ${name ?? 'an agent without a name'} waits to be sent again, since your stop was lifted`,
+    `- ${id}: A message to ${name ?? 'an agent without a name'} was held by your stop, which is lifted now, and is sent once new agents may start`,
   stoppedAgent: (name: string, job: string | null, successor: string | null): string =>
     `- ${name}${inBrackets(job)} was stopped before it reported` +
     (successor === null ? '' : `; ${successor} takes its work up`),
