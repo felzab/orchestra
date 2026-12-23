@@ -297,8 +297,9 @@ function isOfSession({ plan, live }: Stand, { requirements }: PlannedItem): bool
   return owners.length === 0 || owners.includes(live.session.name)
 }
 
-/** A path as a report can name one: in backticks or as a word, with an ending. */
-const named = /`([^`\n]+\.\w+)`|(?<![\w`/\\.:-])((?:[A-Za-z]:)?[\w.~/\\-]*[/\\][\w./\\-]*\.\w+)/gu
+/** A path as a report can name one, in the letters of any language: in backticks, where a line may follow, or as a word. */
+const named =
+  /`([^`\n]+?\.[\p{L}\p{M}\p{N}_]+)(?::\d+(?:-\d+)?)?`|(?<![\p{L}\p{M}\p{N}_`/\\.:-])((?:[A-Za-z]:)?[\p{L}\p{M}\p{N}_.~/\\-]*[/\\][\p{L}\p{M}\p{N}_./\\-]*\.[\p{L}\p{M}\p{N}_]+)/gu
 
 /**
  * The result of a work that is in no commit: for each item the last accepted report of who worked on it, whose own page is a
@@ -332,7 +333,7 @@ async function ofResults(
       if (report.kind === 'missing' || 'unstructured' in report.value) continue
       const { summary, done } = report.value
       for (const text of [summary, ...done.map(({ what }) => what)]) {
-        for (const [, quoted, plain] of text.matchAll(named)) words.add(quoted ?? plain ?? '')
+        for (const [, quoted, plain = ''] of text.matchAll(named)) if (!(quoted ?? plain).includes('://')) words.add(quoted ?? plain)
       }
     }
   }

@@ -788,19 +788,20 @@ test('a result in no commit is read from copies, by who fits its files, and the 
     ['texts', 'thorough', 'docs/tea.md', ['review-intent', 'review-words', 'review-proof']],
     ['code', 'thorough', 'src/tea.ts', ['review-intent', 'review-code', 'review-words', 'review-proof']],
   ] as const) {
-    const shop = project({ kind: 'research', way, items: [{ paths: [] }], files: { [`/shop/${file}`]: 'Tea.\n' } })
+    const draft = 'Entwürfe/plan.md'
+    const shop = project({ kind: 'research', way, items: [{ paths: [] }], files: { [`/shop/${file}`]: 'Tea.\n', [`/shop/${draft}`]: 'Tee.\n' } })
     const early = await shop.review({ stage: 'whole' })
     expect([name, early.exitCode, early.text.includes(texts.nothingJudged)]).toEqual([name, 1, true])
-    shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: `See ${file} and \`docs/gone.md\`.` })
+    shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: `See ${file}, \`Entwürfe/plan.md:3\`, \`https://example.com/tea.html\` and \`docs/gone.md\`.` })
     const page = `${folder}/reports/S1-RESEARCH.1.md`
     shop.files.set(page, 'The report.\n')
     shop.note('judged', { agent: 'S1-RESEARCH', round: 1, verdict: 'accepted', reason: null })
     expect([name, (await shop.review({ stage: 'whole' })).exitCode]).toEqual([name, 0])
     expect([name, shop.orders().map(([, { job }]) => job)]).toEqual([name, jobs])
     const [last, order] = shop.orders().at(-1) ?? ['', null]
-    expect([name, order?.checklists.includes('sources'), order?.commit, order?.reads]).toEqual([name, true, null, [page, file]])
+    expect([name, order?.checklists.includes('sources'), order?.commit, [...(order?.reads ?? [])].sort()]).toEqual([name, true, null, [page, draft, file].sort()])
     for (const part of [readerTexts.copies(tree), 'no file bears the name: docs/gone.md']) expect(shop.textOf(last)).toContain(part)
-    expect([...shop.files.keys()].filter((path) => path.startsWith(tree))).toEqual([`${tree}${page}`, `${tree}/${file}`])
+    expect([...shop.files.keys()].filter((path) => path.startsWith(tree)).sort()).toEqual([`${tree}${page}`, `${tree}/${draft}`, `${tree}/${file}`].sort())
   }
 })
 
