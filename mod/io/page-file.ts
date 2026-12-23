@@ -102,7 +102,7 @@ export async function writePage(
       parts.map((part) => part.name),
     )
     const path = `${folder}/${name}`
-    // Nothing stands under the new name, so what refuses it is a program that holds the joined file, such as a virus scanner.
+    // What refuses the new name is a program that holds a file, such as a virus scanner.
     return await $.fs.rename(`${folder}/${whole}`, path).then(
       () => ({ kind: 'written' }) as const,
       () => ({ kind: 'held', path }) as const,

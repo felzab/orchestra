@@ -449,6 +449,11 @@ export interface EndFacts {
   readonly endsWork: string | null
   /** Whether the end stands recorded already and this call gives the handback again. */
   readonly isAgain: boolean
+  /**
+   * What the clearing of the agents' trees left, one sentence each, with the agent's name, `null` where only the log knows
+   * of the tree. Only a section is given it.
+   */
+  readonly stays?: readonly { readonly agent: string | null; readonly text: string }[]
 }
 
 /**

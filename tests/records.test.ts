@@ -292,6 +292,7 @@ const kindFields = {
   gateRan: {
     commit: '4d5e6f7',
     commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
+    notRun: ['pnpm e2e'],
   },
   ownEdit: { path: '/shop/src/cart.ts' },
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
@@ -324,7 +325,7 @@ const emptyInKind = [
   'agent of heldPrompt',
   'reason of judged',
 ]
-const missingInKind = ['replaces of noted', 'words of ending']
+const missingInKind = ['notRun of gateRan', 'replaces of noted', 'words of ending']
 const ruling: Required<Ruling> = {
   number: 3,
   at,

@@ -94,9 +94,20 @@ and `*` for a folder whose name holds such a character.
 
 ### How the project's commands run
 
-Before the first of these commands runs, orchestra shows you all of them and asks for your yes. The yes counts for this
-folder and for a command as it stands, so one that was changed is shown to you again. To take it back, delete its file in
-[`policies/`](state.md#beside-the-works). A no counts for the conversation.
+None of these commands runs before you have said yes to it. There are two ways:
+
+- **With your yes to the work.** Where the project's file leaves out `gate` or `tree.setup`, Claude names the command it
+  found for each in its first reply, or in the approval of a plan, and beside them each command the file holds that you
+  have not said yes to yet. Your yes covers all of them, and you can strike one out. Claude then saves them in
+  `.claude/orchestra/config.json` and commits that file alone on the session's Git branch. Where Git ignores the file it is
+  written and not committed.
+- **In a dialog.** Before a command runs that has no yes, orchestra shows it to you, together with every other one in the
+  file that has none.
+
+The yes counts for this folder and for a command as it stands, so one that was changed is shown to you again. The
+conversation shows you each yes that Claude notes for you. To take one back, delete its file in
+[`policies/`](state.md#beside-the-works), or tell Claude. A no in the dialog counts for the conversation. A script cannot say
+yes for you.
 
 Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in Claude Code's sandbox where that is on.
 

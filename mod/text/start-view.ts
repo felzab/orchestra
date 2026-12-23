@@ -1,0 +1,56 @@
+// What `begin` says of the work it goes on with, and of how it was started. The coordinator reads it.
+import { onOneLine } from '../core/order.ts'
+import type { Helper, LedgerEntry, PlannedItem } from '../core/records.ts'
+import { moment } from './holder.ts'
+
+type Item = Pick<PlannedItem, 'id' | 'title'>
+
+const named = ({ id, title }: Item): string => `${id} ${onOneLine(title)}`
+const listed = (items: readonly Item[]): string => items.map(named).join(', ')
+const counted = (count: number, path: string): string => `${String(count)}, named in ${path}`
+
+export const startViewTexts = {
+  // How it was started
+  nobodyThere:
+    'Nobody typed /orchestra:start here: a script did, so nobody can answer. Open no dialog, whatever else stands below, ' +
+    'and name in the reply what you would have asked. Say the playback. Go on after it only where the words of the ' +
+    'request themselves say yes beforehand; otherwise open no session and send out no agent. The last line of the reply ' +
+    'is /orchestra:start and nothing else.',
+  defaultMode:
+    'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
+    'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +
+    'and auto mode both.',
+
+  // The session
+  stopStands:
+    'Nothing new starts until the person goes on, since their stop stands. They go on by typing /orchestra:start, or by ' +
+    'telling you so: then call `stop` with `goOn`.',
+  planned: (session: string, specification: string | null): string =>
+    `Next session: "${session}"${specification === null ? '' : `, with its specification in ${onOneLine(specification)}`}.`,
+  began: (start: string): string => `The session began ${moment(start)}.`,
+  lastLine: (at: string): string => `The last line of the work's log was written ${moment(at)}.`,
+  note: (path: string): string => `The last session left a note: ${path}`,
+
+  // The plan of a session that stopped
+  noItem: 'The plan holds no item yet.',
+  landed: (items: readonly Item[]): string =>
+    items.length === 0 ? 'Nothing has landed yet.' : `Landed: ${listed(items)}.`,
+  landedCount: (count: number, path: string): string => `Landed: ${counted(count, path)}.`,
+  left: (items: readonly Item[]): string => `Not landed: ${listed(items)}.`,
+  leftCount: (count: number, path: string): string => `Not landed: ${counted(count, path)}.`,
+  allLanded: 'Every item has landed or was given up, so none is ready to go out.',
+  /** Those that have not reported stand in a sentence of their own. */
+  reported: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
+    'These agents have reported, and their work has not landed: ' +
+    `${agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')}.`,
+  ready: (item: Item): string => `Next item that is ready to go out: ${named(item)}.`,
+  noneReady: 'No item is ready to go out: each that is left waits for another one, or an agent works on it or its paths.',
+
+  // The open entries
+  persons: 'The person has these to do or to answer:',
+  questions: 'Other open questions:',
+  inherited: 'Left open by earlier sessions:',
+  entry: ({ id, kind, text, holder }: LedgerEntry): string =>
+    `- ${id} (${kind}${holder === 'person' ? '' : `, with: ${holder}`}): ${onOneLine(text)}`,
+  entryCount: (heading: string, count: number, folder: string): string => `${heading} ${counted(count, folder)}.`,
+}
