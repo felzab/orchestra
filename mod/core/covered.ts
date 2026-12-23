@@ -1,0 +1,207 @@
+// Whether a piece of work was read, what is open on it, and how often it was mended.
+//
+// The landing, the end, the line at a turn's end and the handback all ask here, so that none of them lets pass what another
+// one names. How many readers a piece of work needs says `planReaders` alone.
+import {
+  type Helper,
+  isOfKind,
+  type LedgerEntry,
+  type LogLine,
+  type Session,
+  type SessionStage,
+  type Stage,
+} from './records.ts'
+
+/** An accepted report on something that was read. */
+export interface Reading {
+  readonly stage: SessionStage
+  /** The reader the stage was ordered for, also where the report is from an agent that took its work up. */
+  readonly reader: string
+  readonly name: string
+  readonly round: number
+  /** Whether it answers for a fix, and not for all the stage was ordered for. */
+  readonly isReread: boolean
+  /** The items it is about: the stage's own, or those whose findings the fix was to mend. */
+  readonly items: readonly string[]
+  readonly commit: string | null
+}
+
+/** A stage with who reads at it. */
+export interface Ordered {
+  readonly stage: SessionStage
+  readonly readers: readonly {
+    readonly reader: string
+    readonly job: string
+    /** The agent that holds its work now: itself, or the last one that took it up. */
+    readonly last: string
+  }[]
+}
+
+export interface Readings {
+  readonly readings: readonly Reading[]
+  /** In the order in which they were ordered. */
+  readonly ordered: readonly Ordered[]
+}
+
+/** What is asked of one item. */
+export interface ItemAsked {
+  readonly item: string
+  /** Git's id of all that the commit holds which is to be read, `null` where any reading of the item counts. */
+  readonly tip: string | null
+  /** The same of each commit somebody read, by that commit. One that git does not know any more is missing. */
+  readonly trees: ReadonlyMap<string, string>
+  /** Whether it mends what landed before, or what belongs to no item, so that whoever found the fault reads it alone. */
+  readonly isRepair: boolean
+  /** How many read it, each on its own. */
+  readonly needed: number
+  /** Whether somebody also has to use it by itself. */
+  readonly isUsed: boolean
+}
+
+/** What is still missing of the reading of an item, or of a stage over all of the session where `item` is `null`. */
+export type Gap =
+  /** Fewer were ordered than the level asks for, or nobody. */
+  | { readonly kind: 'unread'; readonly item: string | null; readonly stage: Stage }
+  /** They were ordered, and of these no report was accepted. */
+  | { readonly kind: 'waits'; readonly item: string | null; readonly stage: Stage; readonly names: readonly string[] }
+  /** It was changed since it was read. */
+  | { readonly kind: 'changed'; readonly item: string }
+
+/** The commit to be read of these, the newest first: `land` merges and runs the project's steps there, and nobody reads that. */
+export const tipOf = (commits: readonly string[], landCommits: readonly string[]): string | undefined =>
+  commits.find((id) => !landCommits.includes(id))
+
+/** The first thing that is missing before this item counts as read, or `null`. */
+export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap | null {
+  const { item, tip, trees, isRepair, needed, isUsed } = asked
+  if (needed === 0) return null
+  const isOfTip = ({ commit }: Reading): boolean => trees.get(commit ?? '') === tip
+  const isReadAgain = readings.some(
+    (one) => one.isReread && (tip === null ? one.items.includes(item) : isOfTip(one)),
+  )
+  if (isRepair && isReadAgain) return null
+
+  const slices = ordered.filter(({ stage }) => stage.stage === 'slice' && stage.item === item)
+  const isRead = (one: Ordered): boolean => one.readers.length - lacking(one, readings).length >= needed
+  const read = slices.filter(isRead)
+  const newest = slices.at(-1)
+  if (read.length === 0 && !(tip === null && isReadAgain)) {
+    // Whoever found the fault reads the repair, so nobody new is ordered for it but where a reading of it has begun.
+    const isBegun =
+      newest !== undefined &&
+      (lacking(newest, readings).length > 0 || readings.some((one) => one.stage === newest.stage && isOfTip(one)))
+    if (isRepair && !isBegun) return { kind: 'changed', item }
+    return gapOf(newest, needed, readings, { item, stage: 'slice' })
+  }
+  if (isUsed) {
+    const uses = ordered.filter(({ stage }) => stage.stage === 'exercise' && stage.item === item)
+    if (!uses.some((one) => lacking(one, readings).length === 0)) return gapOf(uses.at(-1), 1, readings, { item, stage: 'exercise' })
+  }
+  if (tip === null || isReadAgain) return null
+  if (readings.some((one) => !one.isReread && read.some(({ stage }) => stage === one.stage) && isOfTip(one))) return null
+  return newest !== undefined && !read.includes(newest)
+    ? gapOf(newest, needed, readings, { item, stage: 'slice' })
+    : { kind: 'changed', item }
+}
+
+/** The readers of a stage of whom no report on all of it was accepted. */
+const lacking = ({ stage, readers }: Ordered, readings: readonly Reading[]): Ordered['readers'] =>
+  readers.filter(({ reader }) => !readings.some((one) => one.stage === stage && one.reader === reader && !one.isReread))
+
+function gapOf(
+  newest: Ordered | undefined,
+  needed: number,
+  readings: readonly Reading[],
+  of: { readonly item: string | null; readonly stage: Stage },
+): Gap {
+  if (newest === undefined || newest.readers.length < needed) return { kind: 'unread', ...of }
+  return { kind: 'waits', ...of, names: lacking(newest, readings).map(({ last }) => last) }
+}
+
+/**
+ * The newest of these stages that was read whole, or what is missing of one. `needs` are the jobs that the level orders: one
+ * that ran at a lower level had no Intent reader, and runs again.
+ */
+export function findStage(
+  stage: Stage,
+  needs: readonly string[],
+  { readings, ordered }: Readings,
+): { readonly read: SessionStage } | { readonly gap: Gap } {
+  const intent = 'review-intent'
+  const fit = ordered.filter(({ readers }) => !needs.includes(intent) || readers.some(({ job }) => job === intent))
+  const read = fit.findLast((one) => lacking(one, readings).length === 0)
+  return read === undefined ? { gap: gapOf(fit.at(-1), 1, readings, { item: null, stage }) } : { read: read.stage }
+}
+
+/** Whether the report of a round was accepted. A judgement takes in the rounds before it, and the last one on a round counts. */
+export function isAccepted(name: string, round: number, log: readonly LogLine[]): boolean {
+  const own = log.filter((line) => isOfKind(line, 'judged')).filter((line) => line.agent === name && line.round >= round)
+  const first = Math.min(...own.map((line) => line.round))
+  return own.findLast((line) => line.round === first)?.verdict === 'accepted'
+}
+
+/** When this round of the agent began: a message that started it again has a line in the log, and its record knows the first. */
+export const begunAt = (log: readonly LogLine[], { name, dispatchedAt = '' }: Helper, round: number): number =>
+  Date.parse(log.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === round)?.at ?? dispatchedAt)
+
+/** Whether the person let the finding stand. One that only waits for their answer is as open as before. */
+export const isLetStand = ({ holder, ruling }: LedgerEntry): boolean => holder === 'person' && ruling !== undefined
+
+/** What is known of the findings. */
+export interface FindingFacts extends Pick<Readings, 'readings'> {
+  /** The open entries of the ledger. */
+  readonly entries: readonly LedgerEntry[]
+  readonly helpers: readonly Helper[]
+}
+
+/**
+ * The open findings on an item that the person did not let stand, one they are asked about among them: those given to it,
+ * and those given to none so far that an agent of the item reported, or whoever read a fix of it.
+ */
+export function findingsOn(item: string, { entries, helpers, readings }: FindingFacts): readonly LedgerEntry[] {
+  const isFrom = (from: string): boolean => {
+    const [name = '', round = ''] = from.split(' ')
+    return (
+      helpers.some((one) => one.name === name && one.item === item) ||
+      readings.some((one) => one.name === name && one.round === Number(round) && one.items.includes(item))
+    )
+  }
+  return entries.filter(
+    (entry) =>
+      (entry.kind === 'finding' || entry.class !== undefined) &&
+      !isLetStand(entry) &&
+      (entry.item === undefined ? isFrom(entry.from ?? '') : entry.item === item),
+  )
+}
+
+/** The landing that is asked about. */
+export interface Landing {
+  readonly item: string
+  /** When the last round of the work began. */
+  readonly begun: number
+  /** The ids of the findings that another fix of the item mends. */
+  readonly elsewhere: readonly string[]
+  readonly way: Session['way']
+}
+
+/**
+ * The important findings that keep the work of an item from landing. One of another cause, which another fix mends, is none
+ * of them, and neither is one no reader answers for that this landing closes, since it was given to the item before the work
+ * began.
+ */
+export function findHolding(
+  { item, begun, elsewhere, way }: Landing,
+  facts: FindingFacts & { readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }> },
+): readonly LedgerEntry[] {
+  return findingsOn(item, facts).filter((entry) => {
+    if (entry.class !== 'important') return false
+    if (entry.item !== item) return true
+    if (elsewhere.includes(entry.id)) return false
+    const isReaders = entry.stage !== undefined && way !== 'quick'
+    return isReaders || !(Date.parse(facts.given.get(entry.id)?.at ?? '') < begun)
+  })
+}
+
+/** How many rounds of fixes an item has had: each is one fix and its reading, whoever and however many read it. */
+export const countRounds = (item: string, { readings }: Pick<Readings, 'readings'>): number =>
+  new Set(readings.filter((one) => one.isReread && one.items.includes(item)).map(({ commit }) => commit)).size

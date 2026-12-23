@@ -1,0 +1,117 @@
+// What is said where something was not read yet, or stands open after its rounds of fixes.
+import type { Gap } from '../core/covered.ts'
+import { listed } from './stop.ts'
+
+/** What of a gap the sentence names besides: the agent or the Git commit that made the last change of the item. */
+interface About {
+  readonly by: string
+  readonly isReview?: boolean
+}
+
+const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
+
+export const coveredTexts = {
+  /** Each names what is missing and the call that brings it. */
+  gap: (gap: Gap, { by, isReview = false }: About): string => {
+    const what = gap.item ?? (gap.kind !== 'changed' && gap.stage === 'exercise' ? 'The result of the session' : 'The whole of the session')
+    switch (gap.kind) {
+      case 'changed':
+        return (
+          `${gap.item} was changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
+          `fault was found, and send its reader the message. Where nobody found a fault, call \`review\` with the stage \`slice\` ` +
+          `and the item ${gap.item}.`
+        )
+      case 'waits':
+        return gap.names.length === 0
+          ? `${what} was not read yet, and no reader is named for it. Call \`review\` with the stage \`${gap.stage}\`.`
+          : `${what} was ${gap.stage === 'exercise' ? 'not tried out' : 'not read'} yet: no accepted report of ${listed(gap.names)} ` +
+              'is there. Send out each that has not begun, and judge each that has reported.'
+      case 'unread': {
+        const verb = gap.stage === 'exercise' ? 'tried out by anybody' : 'read by all that its level asks for'
+        const call = isReview && gap.stage === 'slice' ? 'and its files in "span"' : gap.item === null ? null : `and the item ${gap.item}`
+        return `${what} was not ${verb} yet. Call \`review\` with the stage \`${gap.stage}\`${call === null ? '' : ` ${call}`}.`
+      }
+    }
+  },
+  noItem: (agent: string): string =>
+    `The work of ${agent} belongs to no item of the plan, so nobody can be asked to read it.`,
+  /** `told` names each file. */
+  unreadable: (told: string): string => `Whether this work was read cannot be told. ${told}`,
+  unknown: 'Orchestra could not find out whether this work was read and what is open on it, so it was not merged with Git.',
+  /** `ids` are the entries of the important findings. */
+  open: (item: string, ids: readonly string[]): string =>
+    `${ids.length === 1 ? 'An important finding' : `${String(ids.length)} important findings`} on ${item} ` +
+    `${ids.length === 1 ? 'is' : 'are'} open: ${listed(ids)}. Have each mended and the repair read, or ask the person whether ` +
+    'it may stay, and record a yes with `settle`.',
+
+  // Why a session stays open
+  stays: (session: string, whys: readonly string[]): string => [`The session ${session} stays open.`, ...whys].join(' '),
+  outside: (paths: readonly string[]): string =>
+    `Nobody read what was changed outside every item: ${listed(paths)}. Record a change of your own with \`land\`, or call ` +
+    '`review` with the stage `whole`.',
+  noPart: 'No part of what is to be reviewed was read yet. Call `review` with the stage `slice` and the range in "span".',
+  notCut: (item: string): string =>
+    `${item} was not read yet. Call \`review\` with the stage \`slice\` and its files in "span".`,
+  openAtEnd: (ids: readonly string[]): string =>
+    `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
+    'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
+  notLanded: (agents: readonly string[]): string =>
+    `${agents.length === 1 ? 'This repair is' : 'These repairs are'} not merged with Git yet: ${listed(agents)}. Call \`land\` ` +
+    'on each, or `discard` where it is not wanted.',
+  gateFailed: (command: string, exitCode: number | null): string =>
+    `The project's own check \`${command}\` ${exitCode === null ? 'was broken off' : `ended with ${String(exitCode)}`} on the ` +
+    'last Git commit. Mend what it names, and call `gate` again.',
+  gateDue: (commands: readonly string[]): string =>
+    `The project's own ${commands.length === 1 ? 'check has' : 'checks have'} not run on the last Git commit: ` +
+    `${commands.map((one) => `\`${one}\``).join(', ')}. Call \`gate\`.`,
+  gateUnsure: (told: readonly string[]): string =>
+    ["Whether the project's own check passed cannot be told.", ...told].join(' '),
+
+  // In the handback, for the person
+  heading: 'What nobody has read',
+  notRead: (title: string): string => `${closed(title)} Nobody but whoever made it has looked at it.`,
+  notReadLast: (title: string): string => `${closed(title)} Its last change was looked at by nobody but whoever made it.`,
+  notTried: (title: string): string => `${closed(title)} Nobody has tried it out.`,
+  wholeNotRead: 'Nobody has looked at everything together.',
+  wholeNotTried: 'Nobody has tried out the result as a whole.',
+  outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
+  /** What a reader itself said it had not read. */
+  left: (what: string, left: string): string => `Not read to its end: ${what}. ${closed(left)}`,
+
+  // The question behind the last round of fixes
+  /** The first line of the question, by which its answer is found again. */
+  asks: (item: string, title: string, rounds: number): string =>
+    `"${title}" ${coveredTexts.mended(item)} ${rounds === 1 ? 'once' : `${String(rounds)} times`}, and something ` +
+    'in it is still open. What should happen now?',
+  /** What of that line is the same in each round. */
+  mended: (item: string): string => `(${item}) was mended and looked at again`,
+  /** Below the first line. `what` are the findings in their own words. */
+  still: 'Still open:',
+  /** In place of the entries that do not fit into the dialog. */
+  above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
+  means:
+    'Another round: Claude has it mended and looked at once more. Accept what is left: it stays as it is, noted as open, and ' +
+    'the work goes on.',
+  another: 'Another round',
+  accept: 'Accept what is left',
+
+  // What the coordinator reads where no further fix begins
+  unanswered: (item: string, entry: string | null): string =>
+    `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
+    `of it starts. ${entry === null ? '' : `Their question is ${entry}: put it to them once more with the ask tool, in the same words. `}` +
+    'Go on with what does not need it.',
+  accepted: (item: string, ruling: number): string =>
+    `The person lets what is open on ${item} stay (ruling ${String(ruling)}), so no further fix of it starts. Go on with the ` +
+    'item as it stands, and close with `settle`, as moot, what waits in the ledger for that fix. Where a later finding on it ' +
+    'has to be mended, put the question to them once more, in the same words.',
+  ownWords: (item: string, ruling: number, words: string): string =>
+    `Asked whether another round of fixes of ${item} begins, the person answered in their own words (ruling ${String(ruling)}): ` +
+    `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of the two answers: put the ` +
+    'question to them once more with the ask tool, in the same words.',
+  unrecorded: (item: string, why: string): string =>
+    `The person was asked about another round of fixes of ${item}, and their answer could not be written down, so no further ` +
+    `fix of it starts. ${why}`,
+}
+
+/** The name of the step, as the log and the stored report of a fault give it. */
+export const askAboutReading = 'see that everything was read and nothing important is open'
