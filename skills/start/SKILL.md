@@ -81,7 +81,8 @@ here.
 1. What to make, where no request was typed.
 2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`.
 3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
-   questions. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
+   questions. Call it only once the questions above are answered, since the set-up no longer counts as due
+   after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
    the person closes it, leave that call out and say in your next reply which values hold, as `config`
    prints them. The set-up does not come back by itself.
 4. The choices of the work, in one batch of at most four questions.

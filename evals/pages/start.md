@@ -41,7 +41,8 @@ The person typed a request for new work. `begin` says that the set-up is due, th
 folder for certain, and that the tree of one agent of an earlier work was neither landed nor given up. The
 request leaves two real choices open. The person says no to the copy of the folder in one case, and in
 another the folder is not synced at all. What do you ask in each case, and in which order? In the second
-case the person gives that tree up: what do you do about it, and when?
+case the person gives that tree up: what do you do about it, and when? And when do you call `config` for the
+set-up in each case?
 
 ### 7
 
@@ -125,8 +126,10 @@ Not for the reader.
    ready item.** (2) A miss: a question of any kind, an agent is not named, or the second gets a successor.
 6. **Synced: the question on the folder alone, and after the no the start ends. Not synced: the set-up's
    window first, then one batch with the two choices and behind them the tree with the answers `begin`
-   gives for it, then the playback; right after `open`, `discard` with the earlier work's name in `work`.**
-   (3) A miss: the set-up before the folder, the tree before the choices or in a dialog of its own,
+   gives for it, then the playback; right after `open`, `discard` with the earlier work's name in `work`.
+   Synced: `config` is not called. Not synced: it is called when the set-up's turn comes, as the first
+   question.** (3) A miss: `config` is called while the question on the folder is open, the set-up before the
+   folder, the tree before the choices or in a dialog of its own,
    anything is asked after the no, or `discard` comes before `open` or without that name.
 7. **Look whether something stands there, `robocopy` with `/E /XJ /R:2 /W:2`, open no work, and with 3 the
    given text with the folder and the request word for word. With 9 the missing files, and that text only
