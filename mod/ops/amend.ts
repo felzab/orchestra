@@ -217,8 +217,10 @@ async function record($: EngineInterface, call: Call, folder: string, masked: Ma
     if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, amendTexts.cutShort(id), ...told]).text }
   }
 
+  // In a session with a branch new words can be proven only once their item has landed, so the finding that the old ones
+  // are not met ends here: it would hold that landing back.
   const over = changes
-    .filter(({ notBuilt, dropped }) => notBuilt === true || dropped === true)
+    .filter(({ statement, notBuilt, dropped }) => statement !== undefined || notBuilt === true || dropped === true)
     .map(({ requirement }) => ({ requirement, how: 'moot' as const, evidence: id }))
   const unmet = await closeUnmet($, call, over)
   if (unmet.unwritten !== null) {

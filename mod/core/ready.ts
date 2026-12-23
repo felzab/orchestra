@@ -61,10 +61,15 @@ export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
  */
 export function hasNothingLeft({ requirements: ids }: PlannedItem, { requirements = [] }: Plan, begun: readonly string[]): boolean {
   const held = requirements.filter(({ id }) => ids.includes(id))
-  const isElsewhere = ({ dropped, notBuilt, carried }: PlannedRequirement): boolean =>
-    dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))
-  return held.length > 0 && held.every(isElsewhere)
+  return held.length > 0 && held.every((one) => isElsewhere(one, begun))
 }
+
+/** Whether nobody has to build this requirement here any more. `begun` is as `hasNothingLeft` takes it. */
+export const isElsewhere = (
+  { dropped, notBuilt, carried }: PlannedRequirement,
+  begun: readonly string[],
+): boolean =>
+  dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))
 
 /**
  * The writer of this item whose report is accepted, with that report's round. `null` where the last one judged was sent

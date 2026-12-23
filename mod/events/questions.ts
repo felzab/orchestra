@@ -1,7 +1,7 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { matchQuestion } from '../core/questions.ts'
+import { isFinding, matchQuestion } from '../core/questions.ts'
 import { asRuling, asWork } from '../core/records.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
@@ -216,7 +216,7 @@ async function updateQuestions(
     const entry = matchQuestion(items, (await maskWords($, scope, question)).text)
     if (entry === null) continue
     closes.push({ id: entry.id, ruling })
-    if (entry.class !== undefined) findings.push(dialogTexts.finding(entry.id, ruling))
+    if (isFinding(entry)) findings.push(dialogTexts.finding(entry.id, ruling))
   }
   if (closes.length > 0 && (await closeByRuling($, scope, closes))?.kind !== 'written') told.push(missed)
   told.push(...findings)
