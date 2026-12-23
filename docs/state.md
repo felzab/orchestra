@@ -693,7 +693,7 @@ the highest number.
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
-| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. With `claim` it is one of four other words. `landed` and `discarded` say what became of the agent's work, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
+| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. With `claim` it is one of five other words. `landed` and `discarded` say what became of the agent's work, `kept` that you said to leave it as it is, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
 An entry that was opened and closed:
