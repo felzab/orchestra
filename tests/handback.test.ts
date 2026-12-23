@@ -288,7 +288,7 @@ test('each thing of the session stands once under its heading, and last how the 
       'It stays, as you said. Once you no longer need it, tell Claude to remove it.',
   )
   expect(struck).toStartWith('- Work on "The rack", which was left out of the plan, is not merged (agent S4-BUILD, ')
-  expect(unused).toBe(`- Work on "The shelf": ${endTexts.stopped('S3-BUILD', '/shop/.claude/worktrees/agent-a6')}`)
+  expect(unused).toBe(`- For "The shelf": ${endTexts.stopped('S3-BUILD', '/shop/.claude/worktrees/agent-a6')}`)
   // The one that comes next stands under how it goes on.
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(
