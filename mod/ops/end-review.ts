@@ -382,7 +382,8 @@ async function linesOf($: EngineInterface, { call, folder, plan }: EndFacts): Pr
   return [
     ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
     ...(outside.length === 0 ? [] : [texts.outsideNotRead(outside)]),
-    ...stand.left.map(({ what, left }) => texts.left(what, left)),
+    // A reader names an item it left by its id.
+    ...stand.left.map(({ what, left }) => texts.notToItsEnd(plan?.items?.find(({ id }) => id === what)?.title ?? what, left)),
   ]
 }
 

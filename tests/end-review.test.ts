@@ -313,8 +313,8 @@ test('the handback names what nobody read, in words without an id', async () => 
   const left = await reviewed()
   await done(left)
   expect(await describeUnread(left.$, factsOf(left))).toBeNull()
-  await left.read(['W2'], tip(left), { ...whole, report: { unread: [{ what: 'The help page', left: 'Its second half' }] } })
+  await left.read(['W2'], tip(left), { ...whole, report: { unread: [{ what: 'The help page', left: 'Its second half' }, { what: 'S1', left: 'Its errors' }] } })
   expect(await describeUnread(left.$, factsOf(left))).toBe(
-    [`## ${texts.heading}`, '', `- ${texts.left('The help page', 'Its second half')}`].join('\n'),
+    [`## ${texts.heading}`, '', `- ${texts.notToItsEnd('The help page', 'Its second half')}`, `- ${texts.notToItsEnd('The till', 'Its errors')}`].join('\n'),
   )
 })

@@ -81,8 +81,8 @@ export const coveredTexts = {
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
   outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
-  /** What a reader itself said it had not read. */
-  left: (what: string, left: string): string => `Not read to its end: ${what}. ${closed(left)}`,
+  /** What a reader itself said it had not read. `what` is the title of an item, or the reader's own words. */
+  notToItsEnd: (what: string, left: string): string => `${what} was not read to its end. What is missing: ${closed(left)}`,
 
   // The question behind the last round of fixes
   /** The first line of the question, by which its answer is found again. */
@@ -93,6 +93,9 @@ export const coveredTexts = {
   mended: (item: string): string => `(${item}) was mended and looked at again`,
   /** Below the first line. `what` are the findings in their own words. */
   still: 'Still open:',
+  /** What a finding does to somebody stands first, since its own words name a place in a file. */
+  left: (finding: string, harm: string | null, isImportant: boolean): string =>
+    `- ${isImportant ? 'Important: ' : ''}${harm === null ? finding : `${closed(harm)} (${finding})`}`,
   /** In place of the entries that do not fit into the dialog. */
   above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
   /** Below what is open, since the dialog has no place for what an answer means. */

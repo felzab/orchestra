@@ -194,11 +194,23 @@ test('the last round of fixes ends where the settings say, and the person is ask
     ['two by the ruling', 2, ruled, 0],
     ['three by the ruling', 3, ruled, 1],
   ] as const) {
-    const made = await mended(rounds, [texts.accept], files)
+    const made = await mended(rounds, ['Ask my sister'], files)
     // The call of an agent and its start ask one behind the other.
     const held = [await holds(made), await holds(made), await refuses(made)]
     expect([name, made.asked.length, held.filter((one) => one !== null).length]).toEqual([name, asked, asked * 3])
   }
+
+  // The harm says what a finding means, the important ones stand first, and what an agent met beside its task is not asked.
+  const many = await mended(1)
+  many.give('L-1', { class: 'minor' })
+  await many.find('L-2', 'R1', { harm: 'A customer pays the fee twice' })
+  await many.find('L-3', 'S1-BUILD', { class: undefined, item: undefined, stage: undefined })
+  await mendOnce(many, 'round 2')
+  await holds(many)
+  expect(many.asked[0]?.split('\n').slice(2, -1)).toEqual([
+    '- Important: A customer pays the fee twice. (The sum is off (L-2))',
+    '- The sum is off (L-1)',
+  ])
 
   // With nothing left open, or for whoever only reads, nobody is asked.
   const closed = await mended(2)
@@ -207,7 +219,7 @@ test('the last round of fixes ends where the settings say, and the person is ask
 })
 
 test('each answer of the person is followed, whichever way the next fix would begin and however often it is asked', async () => {
-  const question = [texts.asks('S1', 'The till', 2), texts.still, '- The sum is off (L-1)', texts.means].join('\n')
+  const question = [texts.asks('S1', 'The till', 2), texts.still, '- Important: The sum is off (L-1)', texts.means].join('\n')
   const once = await mended(2, [texts.another, texts.accept])
   expect([await refuses(once), await holds(once), once.asked]).toEqual([null, null, [question]])
   await mendOnce(once, 'another')
@@ -215,6 +227,8 @@ test('each answer of the person is followed, whichever way the next fix would be
   expect(await holds(once)).toEqual({ trigger: 'rounds', sentence: texts.accepted('S1', 2) })
   expect(once.asked).toHaveLength(2)
   expect(await once.entries()).toMatchObject([{ id: 'L-1', holder: 'person', ruling: 2 }])
+  // With nothing left open the writer can be sent a message again, as to settle a conflict.
+  expect(await holds(once)).toBeNull()
   await expectLanding(once, 'accepted', 'S1-BUILD', null)
 
   const own = await mended(2, ['Ask my sister'])
@@ -236,5 +250,5 @@ test('each answer of the person is followed, whichever way the next fix would be
   away.append('ledger/0001.jsonl', { id: 'L-2', at: line.at, event: 'close', how: 'answered', evidence: 'ruling 1' })
   await expectLanding(away, 'found since', 'S1-BUILD', texts.open('S1', ['L-5']))
   expect(await holds(away)).toMatchObject({ trigger: 'rounds' })
-  expect(away.asked.slice(1)).toEqual([[texts.asks('S1', 'The till', 2), texts.still, '- The sum is off (L-5)', texts.means].join('\n')])
+  expect(away.asked.slice(1)).toEqual([[texts.asks('S1', 'The till', 2), texts.still, '- Important: The sum is off (L-5)', texts.means].join('\n')])
 })

@@ -68,6 +68,8 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string):
       if (item === undefined || rounds === 0) return null
       const { inForce } = await readSettings($, scope)
       if (rounds < Number(inForce.reviewFixRounds.value)) return null
+      // Also behind an answer, since the writer has to be free to settle a conflict of the landing.
+      if (findingsOn(id, stand).length === 0) return null
       const answer = answerTo(texts.asks(id, item.title, rounds), await readRulings($, folder))
       const isAccepted = answer !== null && isOption(answer.answer, texts.accept)
       if (answer !== null && !isAccepted) return wordOn(id, answer)
@@ -116,7 +118,11 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   const head = texts.asks(id, title, rounds)
   const waiting = matchQuestion(stand.entries, head)
   if (waiting !== null) return texts.unanswered(id, waiting.id)
-  const lines = open.map(({ text }) => `- ${asOneLine(text)}`)
+  // A long list is cut at its end.
+  const sorted = [...open].sort((one, other) => Number(other.class === 'important') - Number(one.class === 'important'))
+  const lines = sorted.map(({ text, harm, class: weight }) =>
+    texts.left(asOneLine(text), harm === undefined ? null : asOneLine(harm), weight === 'important'),
+  )
   const whole = [head, texts.still, ...lines, texts.means].join('\n')
   const short = (shown: number): string =>
     [head, texts.still, ...lines.slice(0, shown), texts.above(lines.length - shown), texts.means].join('\n')
