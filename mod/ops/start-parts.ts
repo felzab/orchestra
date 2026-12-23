@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { workFolder } from '../core/paths.ts'
-import { asHelper } from '../core/records.ts'
+import { asHelper, type Work } from '../core/records.ts'
 import type { Scope, Section, Unreadable } from '../core/types.ts'
 import { recordFile, runs } from '../io/agents.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
@@ -21,6 +21,8 @@ import { weekParts } from './start-week.ts'
 export interface View {
   /** The works that wait in this folder, or the one that is gone on with. */
   readonly states: readonly WorkState[]
+  /** The works of this folder that have ended. */
+  readonly ended: readonly Work[]
   /** Whether one is gone on with. The answer opens with the sentences on it, so its line would say the same again. */
   readonly goesOn: boolean
   readonly byHand: ByHand | null

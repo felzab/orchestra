@@ -5,7 +5,7 @@ import type { Job } from '../mod/core/jobs.ts'
 import type { Helper, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { makeRegistry } from '../mod/ops/registry.ts'
+import { end } from '../mod/ops/end.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { endReason, endTexts } from '../mod/text/end.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
@@ -39,6 +39,9 @@ const started = `${data}/started/a7.json`
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
 const setUp = `${cache}/scratch/agent-a7/set-up.json`
 const ended = endTexts.ended('shop-1')
+
+/** `end` without what other files have it ask and print, each of which has a test of its own. */
+const alone = ($: EngineInterface) => ({ operations: [end($, [], [])], holds: [] })
 
 /** A session in which this conversation works, entered already, so that a call writes nothing before its handler does. */
 const session = (change: Partial<Work['sessions'][0]> = {}) =>
@@ -121,7 +124,7 @@ function shop(change: Partial<Work['sessions'][0]> = {}) {
         .filter((line) => line.includes('"discarded"'))
         .map((line) => JSON.parse(line) as JsonObject),
     endOf: () => (JSON.parse(files.get(work) ?? '') as Work).sessions.at(-1)?.end,
-    call: (): Promise<Answer> => answerCall(engine, makeRegistry(engine), callOf('end', 'coordinator', {}), { ...run }),
+    call: (): Promise<Answer> => answerCall(engine, alone(engine), callOf('end', 'coordinator', {}), { ...run }),
   }
 }
 type Shop = ReturnType<typeof shop>
@@ -442,7 +445,7 @@ test('a session that nobody planned leaves the plan as it is, and without Git it
     const { $, files } = makeCaller(session())
     if (text !== undefined) files.set(plan, text)
     const engine = { ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
-    const answer = await answerCall(engine, makeRegistry(engine), callOf('end', 'coordinator', {}), run)
+    const answer = await answerCall(engine, alone(engine), callOf('end', 'coordinator', {}), run)
     expect([answer, files.get(plan)]).toEqual([{ text: ended, exitCode: 0 }, text])
   }
 })
@@ -526,7 +529,7 @@ test('where no session is open `end` says so and changes nothing', async () => {
   ] as const) {
     const { $, files } = makeCaller(given)
     const before = [...files]
-    expect(await answerCall($, makeRegistry($), callOf('end', 'coordinator', {}), run)).toEqual({ text, exitCode: 1 })
+    expect(await answerCall($, alone($), callOf('end', 'coordinator', {}), run)).toEqual({ text, exitCode: 1 })
     expect([...files]).toEqual(before)
   }
 })

@@ -12,9 +12,17 @@ import type { Call, JsonObject, Operation, Outcome, Written } from '../core/type
 import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
-import { configFileTexts, configPage } from '../text/config-file.ts'
+import { configTexts } from '../text/config.ts'
+import { configFileTexts } from '../text/config-file.ts'
 import { faultTexts } from '../text/faults.ts'
 import { storeTexts } from '../text/store.ts'
+import { noteByHand } from '../text/work.ts'
+import { saveProject } from './config-project.ts'
+import { answerSetUp } from './config-setup.ts'
+
+/** The schemas of these entries, as fields of an object. */
+const schemasOf = (names: readonly EntryName[]) =>
+  Object.fromEntries(names.map((name) => [name, configSchema.properties[name]] as const))
 
 /** What `set` takes, so that a wrong name or value is refused before anybody's folder is taken. */
 const settable = Object.fromEntries(
@@ -30,30 +38,49 @@ export function config($: EngineInterface): Operation {
       properties: {
         set: {
           type: 'object',
-          description: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for.`,
+          description: configTexts.set,
           properties: settable,
+          additionalProperties: false,
+        },
+        setup: { type: 'string', enum: ['questions', 'done'], description: configTexts.setup },
+        answers: {
+          type: 'object',
+          description: configTexts.answers,
+          properties: schemasOf(['usageStopPercent', 'faultReports', 'publishPages']),
+          additionalProperties: false,
+        },
+        project: {
+          type: 'object',
+          description: configTexts.project,
+          properties: schemasOf(['gate', 'land.steps', 'tree.setup']),
           additionalProperties: false,
         },
       },
       additionalProperties: false,
     },
+    // What is passed over in silence would read as saved.
+    findMisfit: ({ set, setup, answers, project }) => {
+      if ([set, setup, project].filter((field) => field !== undefined).length > 1) return configTexts.oneAlone
+      return answers !== undefined && setup !== 'done' ? configTexts.answersAlone : null
+    },
     callers: ['coordinator'],
-    changes: ({ set }) => {
+    changes: ({ set, setup, project }) => {
+      if (project !== undefined) return 'the work'
+      if (setup !== undefined) return "the person's values"
       const names = typeof set === 'object' && set !== null ? Object.keys(set) : []
       return names.length === 0 ? 'nothing' : touchOf(names)
     },
     handler: (call) => runConfig($, call),
-    byHand: [
-      "Change one of the person's values in my-settings.json with the Edit tool; docs/configuration.md lists them.",
-      "Change one of the project's values in .claude/orchestra/config.json.",
-    ],
+    byHand: [...configTexts.byHand, noteByHand],
   }
 }
 
 async function runConfig($: EngineInterface, call: Call): Promise<Outcome> {
+  if (call.input.project !== undefined) return saveProject($, call)
+  if (call.input.setup !== undefined) return answerSetUp($, call)
   const set = (call.input.set ?? {}) as JsonObject
   const names = Object.keys(set).filter(isEntry)
-  const before = await readSettings($, call)
+  const before = await readSettings($, call, null, set.usageStopPercent !== undefined)
   return names.length === 0 ? { kind: 'ran', text: listOf(before) } : change($, call, set, names, before)
 }
 
@@ -88,8 +115,7 @@ async function change(
   /** The line on an entry of a file once it holds the given value, or gives its default back. */
   const told = (file: SettingsFile, name: EntryName): { readonly line: string; readonly isNew: boolean } => {
     const [old, unset, value = null] = [before.byFile[file][name], before.defaults[name], set[name]]
-    const isSet = value !== null && !(file === 'person' && isSame(value, unset.value))
-    const now: Setting = isSet ? { value, source: file } : unset
+    const now: Setting = value === null ? unset : { value, source: file }
     const path = settingsPath(call, file)
     return before.refused.some((passed) => passed.path === path && passed.key === name)
       ? { line: configFileTexts.mended(name, now), isNew: true }
@@ -102,7 +128,7 @@ async function change(
   const unsaved: string[] = []
   for (const { file, mine } of inUse) {
     const values = Object.fromEntries(mine.map((name) => [name, set[name] ?? null]))
-    const written = await changeSettings($, call, file, values)
+    const written = await changeSettings($, call, file, values, { isAnswered: false })
     if (written.kind !== 'written') {
       unsaved.push(reasonOf(written))
       continue
