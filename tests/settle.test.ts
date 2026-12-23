@@ -221,7 +221,7 @@ test('a call with one thing wrong in it does nothing, and names what is wrong', 
     // Taken back since.
     [1, 'ruling 3', { carry: [{ requirement: 'REQ-2', holder: 'shop-2', ruling: 3 }] }],
     // The words that ask for it allow no leaving out, also under the number they got when they were widened.
-    [1, 'ruling 1', { carry: [{ requirement: 'REQ-3', holder: 'shop-2', ruling: 1 }] }],
+    [1, 'goes there from the start, by `plan`', { carry: [{ requirement: 'REQ-3', holder: 'shop-2', ruling: 1 }] }],
     [1, 'ruling 5', { carry: [{ requirement: 'REQ-3', holder: 'shop-2', ruling: 5 }] }],
     [1, 'REQ-5', { carry: [{ requirement: 'REQ-5', holder: 'person' }] }],
     [1, 'REQ-6', { carry: [{ requirement: 'REQ-6', holder: 'person' }] }],

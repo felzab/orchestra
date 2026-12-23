@@ -31,6 +31,8 @@ interface GivenRequirement {
 /** A new requirement, or by its id a standing one with what it needs. */
 interface AddedRequirement extends Partial<GivenRequirement> {
   readonly needs?: readonly string[]
+  /** The session to come that a new one belongs to, in place of the open one. */
+  readonly session?: string
 }
 
 /** A new item, whole, or by its id a standing one with what changes. */
@@ -200,12 +202,15 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
   // What the call itself adds has no id its caller could know.
   const standing = new Set(draft.requirements.map(({ id }) => id))
   const added: string[] = []
+  const later: { id: string; session: string }[] = []
   const matched: { id: string; place: string }[] = []
   const take = (one: AddedRequirement | NewLine, place: string, nameOf: (part: string) => string): string => {
     const { id, isNew } = addOne(draft, one, nameOf, facts)
     draft.faults.push(...unknownIn(one.needs ?? [], nameOf('needs'), standing))
-    if (isNew) added.push(id)
-    else matched.push({ id, place })
+    if (isNew) {
+      added.push(id)
+      if ('session' in one && one.session !== undefined) later.push({ id, session: one.session })
+    } else matched.push({ id, place })
     return id
   }
   const changed: string[] = []
@@ -225,6 +230,7 @@ function addRequirements(draft: Draft, given: readonly AddedRequirement[], facts
     take(line, planTexts.line(line.number), (part) => planTexts.inLine(part, line.number)),
   )
   tellAdded(draft, added, matched)
+  if (later.length > 0) draft.said.push(planTexts.addedLater(later))
   if (changed.length > 0) draft.said.push(planTexts.needsSet(changed))
   return lineIds
 }
@@ -246,13 +252,23 @@ function addOne(
   draft.faults.push(...faultsIn(one, nameOf, facts))
   // A call that was cut short behind the plan left its requirements here, and the same call finds them by their words.
   const same = draft.requirements.find((each) => words.every((word) => (each[word] ?? null) === (one[word] ?? null)))
+  const session = 'session' in one ? one.session : undefined
+  if (session !== undefined) {
+    const ahead = draft.sessions.filter(({ name, state }) => state === 'planned' && !hasBegun(facts.work, name))
+    const names = ahead.map(({ name }) => name)
+    if (!names.includes(session)) draft.faults.push(planTexts.notAhead(nameOf('session'), session, names))
+    else if (same !== undefined && same.session !== session) {
+      draft.faults.push(planTexts.standsElsewhere(nameOf('session'), session, same.id, same.session ?? null))
+    }
+  }
   if (same !== undefined) return { id: same.id, isNew: false }
   // An id that stands in the file alone is taken too.
   const id = `REQ-${String(highest([...draft.requirements, ...facts.met]) + 1)}`
   const { statement = '', source, proof, kind, needs = [] } = one
   // A requirement with a fault is never written, so what it lacks may stand as empty.
   const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
-  draft.requirements = [...draft.requirements, owned(whole, facts.work, needs)]
+  const own = owned(whole, facts.work, needs)
+  draft.requirements = [...draft.requirements, session === undefined ? own : { ...own, session }]
   return { id, isNew: true }
 }
 
@@ -309,6 +325,8 @@ function owned(one: PlannedRequirement, work: Work, needs: readonly string[] = [
   const session = open === null || isPlanning(work, open.name) ? {} : { session: open.name }
   return { ...one, ...(needs.length === 0 ? {} : { needs }), ...session }
 }
+
+const hasBegun = (work: Work, session: string): boolean => work.sessions.some(({ name }) => name === session)
 
 /** What is wrong with a new requirement. `nameOf` names a part of it as the caller finds it. */
 function faultsIn(
@@ -459,8 +477,7 @@ function changeSessions(draft: Draft, sessions: readonly GivenSession[], work: W
     const isTheOpen = named !== undefined && named === open?.name
     const standing = draft.sessions.find(({ name }) => name === named)
     if (named !== undefined && !isTheOpen) {
-      const hasBegun = work.sessions.some(({ name }) => name === named)
-      if (hasBegun || (standing !== undefined && standing.state !== 'planned')) {
+      if (hasBegun(work, named) || (standing !== undefined && standing.state !== 'planned')) {
         draft.faults.push(planTexts.sessionOver(nameOf('name'), named))
         continue
       }
