@@ -87,7 +87,7 @@ export const pageSchema: InputSchema = {
       type: 'object',
       properties: Object.fromEntries(Object.keys(fixedWords).map((key) => [key, text])),
       additionalProperties: false,
-      description: `The page's own fixed words in another language, each under its key; {n} stands for a number. In English: ${JSON.stringify(fixedWords)}.`,
+      description: `The page's own fixed words in another language, each under its key; {n} stands for a number, or in choose and chosen for an option's letter. In English: ${JSON.stringify(fixedWords)}.`,
     },
     items: {
       type: 'array',
