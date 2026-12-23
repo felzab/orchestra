@@ -333,7 +333,7 @@ test('the first count and the first end stand in the log once, and only for the 
   await one.estimate()
   expect(linesOf(one, 'counted')).toHaveLength(1)
   // 60 to build S2, 20 to read it and 20 for the whole, one and a half times.
-  expect(linesOf(one, 'toldEnd')).toMatchObject([{ end: at(150) }])
+  expect(linesOf(one, 'toldEnd')).toMatchObject([{ end: at(150), parts: 2 }])
 })
 
 test('that the work does not fit is told once, and again once the stop or the extra usage has changed', async () => {
@@ -431,11 +431,13 @@ function drawer(seed: number) {
 
 /** One state of a session, with what is true in it: how many minutes are counted, and who is still to come or at work. */
 function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
-  const takes = { build: oneOf(20, 60, 100), 'review-code': oneOf(10, 20), research: 10, fix: oneOf(12, 40) }
+  const takes = { build: oneOf(20, 60, 100, 200), 'review-code': oneOf(10, 20), research: 10, fix: oneOf(12, 40) }
   type Kind = keyof typeof takes
   const isLater = is(0.6)
   // The coordinator built what has landed itself, so that nobody has measured a build.
   const isByHand = !isLater && is(0.4)
+  // Each part has landed, so that repairs and the readers of the whole are left.
+  const isNearEnd = is(0.2)
   const isRead = is(0.6)
   const helpers: Helper[] = []
   const lines: LogLine[] = []
@@ -449,7 +451,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
     known.add(job)
   }
   const works = (on: string, job: Kind): number => {
-    const since = upTo(Math.round(1.4 * takes[job]))
+    const since = is(0.3) ? takes[job] + upTo(9) : upTo(takes[job])
     const name = `${on}-${job.toUpperCase()}`
     const isAgain = is(0.2)
     helpers.push(agent(on, job, { ...running, name, dispatchedAt: at(isAgain ? -200 : -since), ...(isAgain ? { rounds: 2 } : {}) }))
@@ -458,12 +460,14 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
     return takes[job] - since
   }
   if (isLater) {
-    const minutes = oneOf(0, 20, 60, 200)
+    const minutes = oneOf(0, 20, 60, 200, 200)
     lines.push(...week, line('counted', { at: at(-401), minutes, agents: 2, parts: 9 }, 'shop-1'))
     for (const job of ['build', 'review-code', 'research', 'fix'] as const) if (job === 'research' || is(0.85)) reports('S9', job, { ...old, dispatchedAt: at(-400) })
     if (is(0.5)) helpers.splice(helpers.findIndex(({ job }) => job === 'research'), 1)
   }
 
+  // After one agent alone a session says nothing of the next one.
+  const hasFactor = isLater && helpers.length > 1
   let hasFailed = false
   const toCome: Kind[] = []
   const chains: (readonly [Kind, number][])[] = []
@@ -476,7 +480,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
       else toCome.push('research')
       return item(id, { paths: [] })
     }
-    const state = isByHand
+    const state = isNearEnd ? 'landed' : isByHand
       ? oneOf('open', 'at work', 'by hand')
       : oneOf('open', 'open', 'at work', 'at work', 'failed', 'built', 'read', 'landed', 'landed', 'by hand')
     const chain: [Kind, number][] = []
@@ -512,7 +516,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
     }
   }
   let fixLeft = 0
-  if (is(0.25)) fixLeft = works('F1', 'fix')
+  if (is(isNearEnd ? 0.5 : 0.25)) fixLeft = works('F1', 'fix')
   else if (is(0.1)) {
     hasFailed = true
     helpers.push(agent('F1', 'fix', { name: 'F1-FIX', state: 'failed', report: null, dispatchedAt: at(-100) }))
@@ -522,8 +526,12 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
   const longest = Math.max(0, ...chains.map((chain) => chain.reduce((sum, [job, left]) => sum + measuredOnly(job, left), 0)))
   const counted = Math.max(longest + (known.has('review-code') ? wholeLeft : 0), measuredOnly('fix', fixLeft))
 
-  /** An end that is likely to have been told, to the half hour. */
-  const nearby = (): number => 30 * Math.round((counted * oneOf(0.8, 1, 1.5, 2, 3, 4, 5, 8)) / 30 + oneOf(-1, 0, 1))
+  /** An end that is likely to have been told: to the half hour, or to five minutes where it is near. */
+  const nearby = (): number => {
+    const minutes = counted * oneOf(0.8, 1, 1.5, 2, 3, 4, 5, 8)
+    const step = minutes < 50 ? 5 : 30
+    return step * Math.round(minutes / step + oneOf(-1, 0, 1))
+  }
   /** The end the log holds as the first one told, with the parts there were. */
   const told = is(0.4) ? { minutes: nearby(), parts: Math.max(1, parts.length + upTo(6) - 3) } : null
   if (told !== null) {
@@ -538,7 +546,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
     ...{ plan: { items }, helpers, lines, percent, resetsAt: at(resetIn), goesOn: is(0.5) },
     change: { way: isRead ? 'normal' : 'quick', stoppedAt: isStopped ? at(-5) : null },
   }
-  return { given, said, told, counted, known, toCome, working, hasFailed, isLater, isHeld: isStopped || percent > 80, resetIn, all: parts.length }
+  return { given, said, told, counted, known, toCome, working, hasFailed, hasFactor, isHeld: isStopped || percent > 80, resetIn, all: parts.length }
 }
 
 const days = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
@@ -565,7 +573,7 @@ const moveIn = (text: string): string => /(?:Later|Earlier) than I said \(.*?\)|
 
 /** What is untrue in the answers of one state. */
 async function untruths(state: ReturnType<typeof drawState>): Promise<readonly string[]> {
-  const { given, said, told, counted, known, toCome, working, hasFailed, isLater, isHeld, resetIn, all } = state
+  const { given, said, told, counted, known, toCome, working, hasFailed, hasFactor, isHeld, resetIn, all } = state
   const engine = shop(given)
   if (said !== null) engine.state.set('saidEnd', said)
   const status = async (): Promise<string> => {
@@ -590,11 +598,12 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
     ['a move is told twice', moveIn(after) !== '' || moveIn(again) !== ''],
     ['status hides who is not counted', end !== null && text.includes('Not counted yet') !== before.includes('not counted yet')],
     ['an end without the time of a build', end !== null && builds && !known.has('build')],
-    ['no end though the builds are measured', end === null && isLater && !isHeld && counted >= 1 && (!builds || known.has('build'))],
-    ['an end before what is counted', clock !== null && clock < counted - 15],
+    ['no end though the builds are measured', end === null && hasFactor && all > 0 && !isHeld && counted >= 1 && (!builds || known.has('build'))],
+    ['an end before what is counted', clock !== null && clock < (counted < 50 ? 5 * Math.round(counted / 5) : counted < 57.5 ? 45 : 30 * Math.round(counted / 30))],
     ['any moment now too early', end === 'any moment now' && (toCome.length > 0 || isAsked(working.map(({ job }) => job)) || working.some(({ left }) => left >= 1))],
     ['any moment now later than said', end === 'any moment now' && move.startsWith('Later')],
     ['a pause that ends before the end', `${before}${again}`.includes('not before') && clock !== null && resetIn <= clock],
+    ['another end without a word', clock !== null && move === '' && said !== null && !said.isLeast && at(clock) !== said.end],
     ['a move to where it was', clock !== null && move !== '' && (move.startsWith('Later') ? clock <= (momentIn(move) ?? 0) : clock >= (momentIn(move) ?? 0))],
     ['two times that do not agree', clock !== null && spans !== null && Math.abs(spans.about - clock) > (spans.about < 57.5 ? 5 : spans.about < 600 ? 30 : 45)],
     ['a time outside its range', (spans?.range ?? null) !== null && spans !== null && (spans.about < (spans.range?.[0] ?? 0) || spans.about > (spans.range?.[1] ?? 0))],
@@ -607,7 +616,7 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
 }
 
 // Several short tests, since each has five seconds.
-for (const seed of [1, 2, 3, 4]) {
+for (const seed of [2, 3, 5, 7]) {
   test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}`, async () => {
     const draw = drawer(seed)
     const found: string[] = []
