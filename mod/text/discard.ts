@@ -17,6 +17,9 @@ export const discardTexts = {
   unread: (told: string): string => `${told} So the agent counts as running. ${unchanged}`,
   nothing: (name: string): string =>
     `No copy of the project and no Git branch is known for ${name}, or both are gone. ${unchanged}`,
+  /** The same where the person says to keep it. */
+  nothingKept: (name: string): string =>
+    `Nothing is left of ${name} that could be kept: its copy of the project and its Git branch are gone, or it never had them.`,
   runs: (name: string): string =>
     `${name} still runs, and its copy of the project stays as it is. ${unchanged} Make the same call once it has ended.`,
 

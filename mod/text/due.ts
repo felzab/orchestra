@@ -1,14 +1,17 @@
 // The line the program submits at the end of a turn where something is due. The coordinator reads it as a prompt, and the
-// person sees it in the conversation, so it says first who wrote it.
+// person sees it in the conversation, so `opening` says first who wrote it.
 import { listed } from './stop.ts'
 
 /** What follows on the same line begins a sentence of its own. */
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
+/** In front of each prompt the program submits, once. */
+export const opening = 'Orchestra wrote this for Claude, not the person, who need do nothing.'
+
 export const dueTexts = {
-  opening: 'Orchestra wrote this for Claude, not the person, who need do nothing. Due now:',
+  opening: 'Due now:',
   unjudged: (name: string, round: number): string => `Judge the report of ${name}, round ${String(round)}.`,
-  /** An entry of the ledger whose trigger has come. `why` is one of the six below, and `text` stands on one line. */
+  /** An entry of the ledger whose trigger has come. `why` is one of the seven below, and `text` stands on one line. */
   entry: (id: string, why: string, text: string): string => `${id} waits no longer, since ${why}: ${closed(text)}`,
   landed: (item: string): string => `the work of ${item} is merged with Git`,
   /** `reason` stands on one line. */
@@ -16,6 +19,7 @@ export const dueTexts = {
   reported: (name: string): string => `${name} has filed its report`,
   unreported: (name: string): string => `${name} has ended without a report`,
   weekFree: "the week's usage lets new agents start again",
+  wentOn: 'the person went on after their stop',
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
     `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or say in one line why not.`,

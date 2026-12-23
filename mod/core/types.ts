@@ -471,9 +471,3 @@ interface EndQuestion {
   /** A text keeps the session open. */
   readonly settle: (words: string) => Promise<string | null>
 }
-
-/** Run behind the recorded end. It may run again and then does nothing twice. */
-export interface EndStep {
-  readonly name: string
-  readonly run: (facts: EndFacts) => Promise<string | null>
-}

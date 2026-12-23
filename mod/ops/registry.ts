@@ -35,7 +35,7 @@ import { brief, pathRefusal, successorRefusal } from './brief.ts'
 import { config } from './config.ts'
 import { discard } from './discard.ts'
 import { doctor } from './doctor.ts'
-import { endParts, stepsBehindEnd } from './end-parts.ts'
+import { endParts } from './end-parts.ts'
 import { end } from './end.ts'
 import { estimate } from './estimate.ts'
 import { gate } from './gate.ts'
@@ -91,7 +91,7 @@ function operations($: EngineInterface): readonly Operation[] {
     gate($),
     discard($),
     undo($, undoParts($)),
-    end($, endParts($), stepsBehindEnd($)),
+    end($, endParts($)),
     remove($),
     render($),
   ]

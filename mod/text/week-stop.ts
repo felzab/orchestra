@@ -1,7 +1,7 @@
 // What is said of the person's stop for the week as a turn ends: the message on the stop, and what goes on after the reset.
 import type { LedgerEntry } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import { dueTexts } from './due.ts'
+import { dueTexts, opening } from './due.ts'
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -18,8 +18,6 @@ export interface After {
   readonly isNear: boolean
   readonly continueAfterReset: boolean
 }
-
-const opening = 'Orchestra wrote this for Claude, not the person, who need do nothing.'
 
 const used = (share: number): string => `${String(share)} % of this week's Claude allowance is used`
 
@@ -63,7 +61,7 @@ export const weekStopTexts = {
     return `${nothing}: this week's Claude allowance is used up.${anew}`
   },
   /** For the coordinator, around a message it passes on. */
-  passOn: (message: string): string => `${opening} Tell the person, in these words: "${message}"`,
+  passOn: (message: string): string => `Tell the person, in these words: "${message}"`,
   /** After the reset, where the session goes on by itself. `entries` waited for it, and `items` can begin. */
   begun: (entries: readonly Pick<LedgerEntry, 'id' | 'text'>[], items: readonly string[]): string =>
     [

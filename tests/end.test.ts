@@ -6,6 +6,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { reportFile, reportPage } from '../mod/core/paths.ts'
 import { answerReport } from '../mod/events/end.ts'
 import { noteEnd } from '../mod/io/holder.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
@@ -293,7 +294,7 @@ const waitingEntry = (id: string, agent: string, trigger = 'slot') =>
     at: '2026-01-02T03:04:05+00:00',
     event: 'open',
     kind: 'dispatch',
-    text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+    text: holdTexts.dispatch(agent),
     holder: 'coordinator',
     agent,
     trigger,
@@ -469,6 +470,8 @@ const damaged = { [`${data}/started/b9.json`]: '{' }
 /** The states of the folder, by the files that make each. */
 const folders = {
   free: {},
+  // As behind the handback, where the work goes on with nobody and nothing that waited is to start.
+  ended: { ...worked(me, { end: '2026-01-02T03:10:00+00:00' }).files, [ledger]: `${waitingEntry('L-1', 'S2-BUILD')}\n` },
   plain: stoppedFiles(false),
   switch: { ...stoppedFiles(true), ...damaged },
   unreadable: { [`${shop}/work.json`]: '{' },
@@ -510,6 +513,8 @@ function expected(way: keyof typeof ways, state: keyof typeof folders): AgentRep
   switch (state) {
     case 'free':
       return way === 'first' ? { consumed: ownText(way, false) } : { text: ownText(way, false) }
+    case 'ended':
+      return way === 'first' ? { consumed: ownText(way, null) } : { text: ownText(way, null) }
     case 'plain':
       return { text: ownText(way, true) }
     case 'switch':
