@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { AgentTree } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { removeTree } from '../mod/io/remove-tree.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { treeSetupTexts } from '../mod/text/tree-setup.ts'
 import { agentFiles, cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -204,6 +205,20 @@ test('a tree without work of its own goes, and its branch where the session has 
         one.commit()
         one.inTree('switch', '-c', 'other')
         one.inTree('switch', '--detach', 'HEAD')
+      },
+      false,
+    ],
+    [
+      'on the commit its order told it to read, which no branch holds',
+      'unused',
+      (one) => {
+        one.inMain('switch', '--detach', 'HEAD')
+        one.inMain('commit', '--allow-empty', '-m', 'read')
+        const read = one.git.run(main, ['rev-parse', 'HEAD']).stdout.trim()
+        one.inMain('switch', 'shop-1')
+        one.inTree('switch', '--detach', read)
+        const order = [briefTexts.agent('S1-BUILD'), briefTexts.job('review-intent'), briefTexts.reads(read)]
+        one.files.set(`${data}/shop/briefs/S1-BUILD.md`, `${order.join('\n')}\n`)
       },
       false,
     ],

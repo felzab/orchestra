@@ -2,7 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { takeInGroups } from '../core/groups.ts'
-import { workFile, workFolder } from '../core/paths.ts'
+import { readFacts } from '../core/order.ts'
+import { briefFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asWork } from '../core/records.ts'
 import type { AgentTree, Scope } from '../core/types.ts'
 import { treeReasons, treeTexts } from '../text/remove-tree.ts'
@@ -12,7 +13,7 @@ import { git, type GitResult, isIn } from './git.ts'
 import { look } from './holder.ts'
 import { checkedOut } from './merged-branch.ts'
 import { mainCheckoutOf } from './own-places.ts'
-import { reach, readJson } from './store.ts'
+import { reach, readJson, readText } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp, readChanges } from './tree-setup.ts'
 import { listTrees } from './unlanded.ts'
@@ -97,7 +98,7 @@ async function takeAway(
   // First, since it says so where there is no git or no repository here, of which `listTrees` gives an empty list.
   const { tip, isLanded } = stand ?? (await standOf($, scope, tree))
   const { path, main, entry } = await findTree($, workspace, tree)
-  if (entry !== undefined) await judgeEntry($, workspace, entry, { tree, reason })
+  if (entry !== undefined) await judgeEntry($, scope, entry, { tree, reason })
   const isThere = await $.fs.exists(path)
   if (tip !== null && !isLanded && reason !== 'discarded') {
     if (entry === undefined && !isThere) return [treeTexts.branchNotLanded(tree.branch)]
@@ -214,22 +215,33 @@ export async function lockTree($: EngineInterface, workspace: string, tree: Agen
 
 /**
  * Refuses a tree whose commit git would drop without a word, one that stands on a branch nobody would look at, and one that
- * somebody locked, but for the lock a killed agent left and, where the work is given up, that of a tree that was kept.
+ * somebody locked, but for the lock a killed agent left and, where the work is given up, that of a tree that was kept. A
+ * commit that the agent's order told it to read is no work of its own.
  */
 async function judgeEntry(
   $: EngineInterface,
-  workspace: string,
+  scope: Scope,
   { head, branch, lock }: Listed,
   { tree, reason }: { readonly tree: AgentTree; readonly reason: Reason },
 ): Promise<void> {
   const isPassed = lock === null || isLeftBehind(lock, tree) || (lock === keptLock && reason === 'discarded')
   if (!isPassed) throw new Stays(treeReasons.locked(lock))
   if (branch === null) {
-    const holding = await ask($, workspace, ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads'])
-    if (holding === '') throw new Stays(treeReasons.onNoBranch(head))
+    const holders = ['for-each-ref', '--format=%(refname)', '--contains', head, 'refs/heads']
+    const isHeld = (await ask($, scope.place.workspace, holders)) !== ''
+    if (!isHeld && (await commitToRead($, scope, tree.agentId)) !== head) throw new Stays(treeReasons.onNoBranch(head))
   } else if (branch !== tree.branch && reason !== 'discarded') {
     throw new Stays(treeReasons.otherBranch(branch))
   }
+}
+
+/** The commit that the order of the agent of this id tells it to read, or `null`. */
+async function commitToRead($: EngineInterface, scope: Scope, agentId: string): Promise<string | null> {
+  const started = await findStarted($, agentId)
+  if (started.kind !== 'found') return null
+  const { work, name } = started.value
+  const order = await readText($, briefFile(workFolder(scope.place.roots, work), name))
+  return order.kind === 'found' ? (readFacts(order.value, name)?.commit ?? null) : null
 }
 
 /**
