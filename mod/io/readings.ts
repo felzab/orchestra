@@ -167,7 +167,10 @@ export async function isSameReading(
 ): Promise<boolean> {
   if (later.stage !== stage) return false
   if (stage === 'slice') {
-    if (later.item !== item || kind === 'review' || commit === null || later.commit === null) return later.item === item
+    const isOfItem = later.item === item
+    if (isOfItem && (kind === 'review' || commit === null || later.commit === null)) return true
+    // A part of a review that was cut anew takes in what others held.
+    if ((!isOfItem && kind !== 'review') || commit === null || later.commit === null) return false
     if (!(await isIn($, workspace, commit, later.commit, 'no'))) return false
     if (later.base !== null && (await isIn($, workspace, commit, later.base, 'no'))) return false
     const given = readsOf(later, orders)

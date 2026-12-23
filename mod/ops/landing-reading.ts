@@ -349,7 +349,7 @@ export function isPassed(log: readonly LogLine[], commit: string, opening: strin
 }
 
 /** Whether only repairs were ever ordered on the item, or all it is to meet comes from findings. */
-export function isMadeForRepair({ helpers, plan }: Pick<Stand, 'helpers' | 'plan'>, { id, requirements }: PlannedItem): boolean {
+function isMadeForRepair({ helpers, plan }: Pick<Stand, 'helpers' | 'plan'>, { id, requirements }: PlannedItem): boolean {
   const writers = helpers.filter(({ item, type }) => item === id && type === 'orchestra:writer')
   const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
   return (

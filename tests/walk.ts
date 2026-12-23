@@ -19,7 +19,7 @@ import { planned, reviewed, shop } from './reviewed.ts'
 
 /** The headers of the checklists as the plugin ships them. */
 const code = '["**", "!**/*.md"]'
-export const headers: Readonly<Record<string, readonly [string, string]>> = {
+const headers: Readonly<Record<string, readonly [string, string]>> = {
   logic: [code, 'code'],
   contract: [code, 'code'],
   data: ['always', 'code'],
@@ -35,7 +35,7 @@ export const headers: Readonly<Record<string, readonly [string, string]>> = {
   cost: ['declared', 'proof'],
   visual: ['face', 'exercise'],
 }
-export const checklistFiles = (): Readonly<Record<string, string>> =>
+const checklistFiles = (): Readonly<Record<string, string>> =>
   Object.fromEntries(
     Object.entries(headers).map(([name, [applies, perspective]]) => [
       `/plugin/checklists/${name}.md`,
@@ -70,7 +70,7 @@ interface Step {
   /** What the step draws its own choices from, so that it stays the same where others are left out. */
   readonly draw: number
 }
-export interface Walk {
+interface Walk {
   readonly seed: number
   readonly work: keyof typeof kinds
   readonly way: 'quick' | 'normal' | 'thorough'
@@ -78,7 +78,7 @@ export interface Walk {
   readonly steps: readonly Step[]
 }
 
-export function drawWalk(seed: number): Walk {
+function drawWalk(seed: number): Walk {
   const next = drawer(seed)
   const one = <T>(all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
   const work = one(['build', 'build', 'build', 'review', 'question'] as const)
@@ -89,7 +89,7 @@ export function drawWalk(seed: number): Walk {
 type Rule = 'refused' | 'circle' | 'endless' | 'unread' | 'broken'
 
 /** What a walk fails by. */
-export class Fault extends Error {
+class Fault extends Error {
   readonly rule: Rule
   constructor(rule: Rule, text: string) {
     super(text)
@@ -855,7 +855,7 @@ interface Failed {
 }
 
 /** Plays a walk to its end, and gives what it fails by, or `null`. */
-export async function playWalk(walk: Walk): Promise<Failed | null> {
+async function playWalk(walk: Walk): Promise<Failed | null> {
   const told: string[] = []
   try {
     const own = await play(walk, told)
@@ -882,7 +882,7 @@ export async function playWalk(walk: Walk): Promise<Failed | null> {
 }
 
 /** The same failure with the fewest steps that still show it. */
-export async function shorten(failed: Failed): Promise<Failed> {
+async function shorten(failed: Failed): Promise<Failed> {
   let best = failed
   for (let at = best.walk.steps.length - 1; at >= 0; at -= 1) {
     const less = await playWalk({ ...best.walk, steps: best.walk.steps.filter((_, index) => index !== at) })
@@ -891,10 +891,14 @@ export async function shorten(failed: Failed): Promise<Failed> {
   return best
 }
 
-export const describe = ({ walk, fault, told }: Failed): string =>
+const describe = ({ walk, fault, told }: Failed): string =>
   [`walk ${String(walk.seed)}, ${walk.work}, ${walk.way}, ${String(walk.items)} items: ${fault.rule}: ${fault.message}`, ...told].join('\n  ')
 
-/** Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`. */
+/**
+ * Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`.
+ * It runs outside the tests too, where a thousand take twenty seconds:
+ * `node -e "import('./tests/walk.ts').then((walk) => walk.firstFailure(Array.from({ length: 1000 }, (_, at) => at + 1))).then(console.log)"`
+ */
 export async function firstFailure(seeds: readonly number[]): Promise<string | null> {
   for (const seed of seeds) {
     const failed = await playWalk(drawWalk(seed))

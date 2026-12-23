@@ -65,7 +65,7 @@ export interface ItemAsked {
 }
 
 /** What a call of `review` names in a review: a range of commits, and the paths of a part where it is not all of it. */
-export interface Span {
+interface Span {
   readonly range: string
   readonly paths?: readonly string[]
 }
