@@ -108,6 +108,7 @@ test('new words stand in the plan and in the one line of the specification, and 
   expect(text).toBe(
     [
       amendTexts.recorded('AM-1', ['REQ-1']),
+      'The proof of REQ-1 stays as it was: "it did 1". If it does not show the new words, amend it too.',
       amendTexts.lines([own]),
       amendTexts.needed([{ id: 'REQ-4', needs: ['REQ-1'] }]),
       amendTexts.cited([{ path: next, ids: ['REQ-1'] }]),
@@ -176,9 +177,15 @@ test('the last amendment of a requirement decides, and new words take back that 
   expect(folder.files.get(own)).toBe(files[own])
   expect(entriesIn(folder)[1]?.specificationLines).toEqual([marked])
   // The finding that the old words are not met ends with them, and another proof alone leaves it.
-  const changes: readonly JsonObject[] = [{ proof: 'pnpm test', kind: 'test' }, { statement: 'It does 12 twice.' }]
-  for (const change of changes) {
-    expect((await callAmend(folder, [{ requirement: 'REQ-12', ...change }])).exitCode).toBe(0)
+  const proof = { proof: 'pnpm test', kind: 'test' }
+  const changes: readonly (readonly [JsonObject, boolean])[] = [
+    [proof, false],
+    [{ statement: 'It does 12 twice.' }, true],
+    [{ statement: 'It does 12.', ...proof }, false],
+  ]
+  for (const [change, isProofOld] of changes) {
+    const { text, exitCode } = await callAmend(folder, [{ requirement: 'REQ-12', ...change }])
+    expect([change, exitCode, text.includes('stays as it was')]).toEqual([change, 0, isProofOld])
   }
   const closes = (folder.files.get(ledger) ?? '').trim().split('\n').slice(3)
   expect(closes.map((one) => JSON.parse(one) as object)).toMatchObject([
@@ -218,7 +225,7 @@ test('a specification that is missing, or whose line is missing or says somethin
   const small = { ...plan, sessions: [], requirements: [row(1)] }
   const folder = folderOf({ [planPath]: JSON.stringify(small), [own]: null, [next]: null })
   const { text } = await callAmend(folder, [{ requirement: 'REQ-1', statement: 'It does it twice.' }])
-  expect(text).toBe(amendTexts.recorded('AM-1', ['REQ-1']))
+  expect(text).toBe([amendTexts.recorded('AM-1', ['REQ-1']), amendTexts.proofStays('REQ-1', 'it did 1')].join('\n\n'))
 })
 
 test('a call that may not be made, or changes nothing, is refused by name and changes no file', async () => {

@@ -36,6 +36,9 @@ export const amendTexts = {
   ruled: (ruling: number, question: string | null, answer: string): string =>
     `It rests on ruling ${String(ruling)}: ${question === null ? '' : `${quoted(question)} `}${quoted(answer)}. If ` +
     'these words do not allow it, ask the person now.',
+  /** Of a requirement that was given new words and no new proof. */
+  proofStays: (id: string, proof: string): string =>
+    `The proof of ${id} stays as it was: ${quoted(proof)}. If it does not show the new words, amend it too.`,
   lines: (paths: readonly string[]): string =>
     `The specification was changed in place, and the amendment keeps the old words: ${listed(paths)}.`,
   /** `line` is the whole line as the plan has it now. */

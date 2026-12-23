@@ -1,6 +1,5 @@
 // What becomes of the agents' trees as a session ends: which go, which are given up, and which stay and are named.
 import type { EngineInterface } from 'claude-code'
-import { isUnderWay } from '../core/forecast.ts'
 import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { briefFile, logFolder } from '../core/paths.ts'
@@ -11,6 +10,7 @@ import { findGivenUp } from '../io/keep-work.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { readLines, readText } from '../io/store.ts'
 import { isKeptSince } from '../io/sweep.ts'
+import { listTrees } from '../io/unlanded.ts'
 import { step } from '../io/work.ts'
 import { listBranches } from '../io/workspace.ts'
 import { endReason, endSteps, endTexts } from '../text/end.ts'
@@ -57,8 +57,8 @@ interface ClearedTrees {
  * Removes each tree that holds nothing, gives up what a runner left that was to change nothing, and says what stays. An
  * agent whose record names no tree, as after a kill during its set-up, has it by the log. What the person said to keep
  * stays as it is, also with nothing in it, since Git names no file that it ignores, and so does the tree of an agent that
- * was stopped, or whose record names no end, as one written only after this call. What an agent left that ended with an
- * error is not given up either.
+ * was stopped, that ended with an error before it had reported, or whose record names no end, as one written only after
+ * this call. What an agent left that ended with an error is not given up either.
  */
 export async function clearTrees(
   $: EngineInterface,
@@ -97,9 +97,10 @@ export async function clearTrees(
       stays.push({ agent: agent.name, text: endTexts.kept(agent.name, tree.branch, path) })
       continue
     }
-    const isCutShort = agent !== null && (agent.state === 'stopped' || isUnderWay(agent))
-    // A removal that had begun, as behind a landing, took its `.git`, and is gone on with.
-    if (isCutShort && givenUp === null && (await $.fs.exists(`${tree.path}/.git`))) {
+    const hasEndedItself = agent !== null && (agent.state === 'reported' || agent.state === 'ended')
+    const isCutShort = agent !== null && !hasEndedItself && (agent.state !== 'failed' || agent.report === null)
+    // A removal that had begun, as behind a landing, took its `.git` or the entry in Git's list, and is gone on with.
+    if (isCutShort && givenUp === null && (await isWhole($, call.place.workspace, tree))) {
       stays.push({ agent: agent.name, text: endTexts.stopped(agent.name, tree.path) })
       continue
     }
@@ -109,7 +110,6 @@ export async function clearTrees(
     call.signal.throwIfAborted()
     if (removed.kind === 'removed') continue
     // A removal that had begun, now or in an earlier call, found nothing in the tree, so there is nothing to give up.
-    const hasEndedItself = agent !== null && (agent.state === 'reported' || agent.state === 'ended')
     const mayGiveUp = hasEndedItself && !removed.isBegun
     if (!mayGiveUp || !(await changesNothing($, open.folder, agent.name))) {
       stays.push({ agent: agent?.name ?? null, text: endTexts.stays(agent?.name ?? null, removed.why) })
@@ -126,6 +126,13 @@ export async function clearTrees(
     )
   }
   return { said, stays }
+}
+
+/** Whether the copy has its `.git` and Git lists it. Where Git does not say, it counts as listed. */
+async function isWhole($: EngineInterface, workspace: string, { agentId, path }: AgentTree): Promise<boolean> {
+  if (!(await $.fs.exists(`${path}/.git`))) return false
+  const listed = await listTrees($, workspace).catch(() => null)
+  return listed === null || listed.some((one) => one.path.endsWith(`/.claude/worktrees/agent-${agentId}`))
 }
 
 /** Whether the agent's work counts as given up by now, so that a tree that still stands is all that is left of it. */

@@ -141,8 +141,10 @@ test('each thing of the session stands once under its heading, and last how the 
         requirement('REQ-5', 'It counts stock.', { session: 'shop-2' }),
         // The step in which the insurer took it over is closed.
         requirement('REQ-6', 'It insures.', { carried: { holder: 'the insurer', ruling: 3 } }),
+        requirement('REQ-7', 'It hums.', { notBuilt: 'AM-2', session: 'shop-2' }),
+        requirement('REQ-8', 'It folds.', { notBuilt: 'AM-2', session: 'shop-2' }),
       ],
-      items: [item('S1', 'The till', ['REQ-1'], 'b2'), item('S2', 'The drawer', []), item('S3', 'The shelf', [])],
+      items: [item('S1', 'The till', ['REQ-1', 'REQ-7'], 'b2'), item('S2', 'The drawer.', ['REQ-2', 'REQ-8']), item('S3', 'The shelf', [])],
     },
     log: [
       landing('S1', 'b1', 'src/a.ts'),
@@ -219,7 +221,7 @@ test('each thing of the session stands once under its heading, and last how the 
     const one = project(state)
     for (const [agentId, name, more] of [
       ['a7', 'S1-BUILD', {}],
-      ['a8', 'S2-BUILD', { keptAt: at }],
+      ['a8', 'S2-BUILD', { item: 'S2', keptAt: at }],
     ] satisfies [string, string, Partial<Helper>][]) {
       const tree = `/shop/.claude/worktrees/agent-${agentId}`
       one.made.run('/shop', ['worktree', 'add', '-b', `worktree-agent-${agentId}`, tree])
@@ -251,7 +253,7 @@ test('each thing of the session stands once under its heading, and last how the 
       'All of it is on the Git branch `shop-1`.\n',
     ].join('\n'),
   )
-  expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n')
+  expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n- It adds up.\n\n')
   expect(under(headings.checked)).toEndWith(
     'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish, `pnpm audit` did not run, since you have not said yes to it. ' +
       '7 changes came after that and were not checked by them.',
@@ -265,8 +267,16 @@ test('each thing of the session stands once under its heading, and last how the 
   expect(bank).toBe('- The bank opens the account. The bank has this.')
   expect(colours).toBe('- The colours are to be picked. This is for the session `shop-2`.')
   expect(exported).toBe('- It exports. This is for the session `shop-2`.')
-  expect(mine).toMatch(/^- The agent S1-BUILD, .*agent-a7\).*`\/orchestra:start` in this folder asks/)
-  expect(kept).toMatch(/^- The agent S2-BUILD, .*agent-a8\)\. It stays, as you said\.$/)
+  const inCopy = (id: string): string => `changes in no Git commit yet, /shop/.claude/worktrees/agent-${id}`
+  // One of the two things it was to meet is still wanted.
+  expect(mine).toBe(
+    `- Work on "The till" is not merged (agent S1-BUILD, ${inCopy('a7')}). ` +
+      'It stays, and the next `/orchestra:start` in this folder asks what is to become of it.',
+  )
+  expect(kept).toBe(
+    `- Work on "The drawer", which was left out of the plan, is not merged (agent S2-BUILD, ${inCopy('a8')}). ` +
+      'It stays, as you said. Once you no longer need it, tell Claude to remove it.',
+  )
   // The one that comes next stands under how it goes on.
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(
@@ -274,9 +284,14 @@ test('each thing of the session stands once under its heading, and last how the 
   )
   expect(under(headings.unasked)).toBe('- The readme was mended.')
   expect(under(headings.byHand)).toBe('- The branch was merged by hand.')
-  expect(under(headings.next)).toStartWith(
+  expect(under(headings.next)).toBe(
     'Next is `shop-2`. What it builds: the back office. ' +
-      'Open a new conversation in this folder and type `/orchestra:start`.\n\nFrom your phone: ',
+      'Open a new conversation in this folder and type `/orchestra:start`.\n\n' +
+      'To go on from your phone, first prepare this computer: keep it awake, leave the desktop app open, and in the ' +
+      "app's settings, under **Code** or **Claude Code**, set **Use Remote Control from your phone and other devices** " +
+      'to **Continue and start new sessions**. If `shop` is not in the **Folders** list of the settings, add it. ' +
+      'Then, on the phone, open **Code** in the Claude app, tap this computer under **Devices**, choose `shop` and type ' +
+      '`/orchestra:start`.',
   )
 })
 
@@ -297,6 +312,13 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(reads.get(headings.done)).toStartWith('- The comparison: `src/planned.ts`\n')
   expect(text).not.toContain('No second reader')
   expect([...reads.values()].join('\n')).not.toMatch(/branch|own checks/)
+
+  const first = ['- It does 1.', '- It does 2.', '- It does 3.', '- It does 4.', '- It does 5.']
+  for (const [held, more] of [[5, []], [7, ['- and 2 more']]] as const) {
+    const requirements = Array.from({ length: held }, (_, at) => requirement(`REQ-${String(at + 1)}`, `It does ${String(at + 1)}`, shown(null)))
+    const many = partsOf((await project({ files, plan: { requirements }, session: { branch: null, base: null } }).end()).text)
+    expect(many.get(headings.checked)).toBe([`Shown to hold: ${String(held)} by a test.`, ...first, ...more].join('\n'))
+  }
 
   // The sweep deletes the session's branch once it is merged, and the next session's plan need not say what it builds.
   const merged = project({
@@ -515,12 +537,14 @@ test('where the person ends the work, each requirement nobody closed is named in
   one.files.set(`${tree}/own.ts`, 'new\n')
   one.made.run(tree, ['add', '-A'])
   one.made.run(tree, ['commit', '-m', "The agent's own"])
-  for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD', { state: 'reported' }))) one.files.set(path, text)
+  for (const [path, text] of Object.entries(agentFiles('a7', 'S1-BUILD', { state: 'reported', item: null }))) one.files.set(path, text)
   const parts = partsOf(await one.stop())
   expect(parts.get(headings.outcome)).toContain(handbackTexts.workStopped('shop'))
   expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.\n- It rounds up.`)
   expect(parts.get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
   expect(parts.get(headings.left)).toContain(handbackTexts.branch('worktree-agent-a7', true))
+  const commit = one.made.commitOf('worktree-agent-a7')?.slice(0, 7) ?? ''
+  expect(parts.get(headings.left)).toContain(`- The agent S1-BUILD left work that is not merged (Git commit ${commit}, ${tree}). `)
   expect(parts.get(headings.left)).not.toContain('shop-2')
   expect(parts.has(headings.next)).toBe(false)
 })
