@@ -251,6 +251,11 @@ export async function landingOf($: EngineInterface, change: Partial<Landing> = {
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
 
+/** Claude Code's answers but for those to some events, which a test gives itself, since an event takes one answer alone. */
+export const without = (on: On, events: RegExp): On =>
+  ((event: string, ...rest: unknown[]) =>
+    events.test(event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
+
 /** Answers the mod as Claude Code would, from the files in memory. On Windows `/shop` arrives as `C:\\shop`. */
 export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string): void {
   const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
