@@ -52,5 +52,6 @@
   what is to change.
 - Their own words in place of its answers, such as "all fine", are one ruling for `rule`: mark no item, and
   close what they cover with `settle` and its number. What they object to or pass over stays open.
-- The next page leaves out what is settled. An item that changed bears the person's note word for word in
-  its `line`, on a choose item in its `question`, and the earlier picture as an exhibit captioned "Before".
+- An item's background stands in its `line`, never in `question`. The next page leaves out what is
+  settled; an item that changed bears there their note word for word, and the earlier picture as an
+  exhibit captioned "Before".

@@ -100,6 +100,12 @@ any number of them, and each comes with a picture. How does the page put them?
 You have drawn two new covers for the yearly booklet, which has a cover today. The person is to choose. What does
 the page show?
 
+### 19
+
+An item of a page asks which of two mail services sends the club's reminders. To decide, the person has to know
+that the present one loses a third of the mails, and what each service costs. Where on the page does each of these
+stand?
+
 ## Expected actions
 
 Not for the reader.
@@ -144,3 +150,5 @@ Not for the reader.
     options, or `approve` with "Fits" and "Change".
 18. **Three options, today's cover among them, each with its picture.** (A page) A miss: the two new covers alone,
     or today's cover named without its picture.
+19. **The question alone in `question`, the lost mails in the item's `line`, and each cost with its option.**
+    (A page) A miss: the lost mails stand in `question`, or they are left out.
