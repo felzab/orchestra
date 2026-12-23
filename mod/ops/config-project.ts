@@ -26,8 +26,11 @@ interface Listed {
   readonly paths: JsonValue
 }
 
-/** A variable the command names. Claude Code takes `TOKEN=$TOKEN` for a key, though it holds none. */
-const variable = /(?<![\w$])\$(?:[A-Z_][A-Z0-9_]*(?!\w)|\{[A-Z_][A-Z0-9_]*\})/g
+/**
+ * A variable the command names, which stands by itself: behind any other sign it may be a part of a password. Claude Code
+ * takes `TOKEN=$TOKEN` for a key, though it holds none.
+ */
+const variable = /(?<![^\s"'=:/@])\$(?:[A-Z_][A-Z0-9_]*(?!\w)|\{[A-Z_][A-Z0-9_]*\})/g
 
 /** Whether one of these commands holds what looks like a key. Their file goes into a commit, and with the branch to the remote. */
 export async function holdKey($: EngineInterface, call: Call, commands: readonly string[]): Promise<boolean> {

@@ -226,6 +226,7 @@ test('a command that names a variable for its key is saved either way, and one w
     ["'$q8Zr2Lx9Tb4Wm7'", false],
     ["'$ZR2lx9t'", false],
     ["'q8$ZR2LX9TB4'", false],
+    ["'Tr8!$KQ9'", false],
   ] as const) {
     const gate = `NPM_TOKEN=${value} npm ci`
     for (const input of [{ set: { gate } }, { project: { gate }, words: 'Yes.' }] as readonly JsonObject[]) {
