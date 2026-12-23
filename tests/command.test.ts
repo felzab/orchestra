@@ -137,7 +137,7 @@ test('a command the person types and the program answers ends being away first, 
     const answer = await answerCommand($, { ...typed(command, args), origin: { kind } }, run)
     return { answer, asked, isAway: isAway(), faults: faultsIn(engine).length }
   }
-  const back = awayTexts.back({ questions: 1, asksLater: true, prompts: [], morePrompts: 0, landed: [] })
+  const back = awayTexts.back({ questions: 1, asksLater: true, prompts: [], morePrompts: 0, landed: [], isCut: false })
   const status = await type('orchestra:status', '', 'composer')
   expect([status.isAway, status.answer?.text.startsWith(`${back}\n\n`)]).toEqual([false, true])
   const removed = await type('orchestra:remove', '', 'composer')

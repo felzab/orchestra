@@ -10,6 +10,9 @@ const short = (text: string): string => {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
 
+const toAuto = 'Switch to auto mode before you go if the work should go on.'
+const asksForAll = `In this mode agents can change no file and run almost no command until you are back. ${toAuto}`
+
 /** A permission prompt that was refused, with how often it came. */
 export interface RefusedPrompt {
   readonly tool: string
@@ -32,12 +35,22 @@ export const awayTexts = {
 
   // The reply to a call with `on`, written for the person but for the two sentences to Claude
   tell: 'Tell the person this in your reply:',
-  goesOn: 'You count as away now. The approved plan goes on: agents keep working, and what they finish is merged.',
+  goesOn:
+    "You count as away now. The approved plan goes on: agents keep working, and what they finish goes into this session's Git branch.",
+  goesOnBetween: 'You count as away now. No session is open, so nothing runs until you are back.',
+  goesOnHeld: 'You count as away now. Your weekly stop holds new work back; what runs now is finished.',
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
+  /** Where Claude Code brings no permission prompt to orchestra, as on a Team or Enterprise sign-in. */
+  heldQuestions:
+    "Every question to you is kept until you are back. A permission prompt still waits for you here, because your organisation's settings keep orchestra from answering it; auto mode leaves the fewest.",
   held: 'Two things are held until you are back: every question to you is kept, and every permission prompt is refused and listed for you.',
-  endsBy: 'Any message of yours ends this, but one that says you stay away or wishes a good night.',
-  noChanges:
-    'In this mode agents cannot change files until you are back. Switch to accept-edits or auto mode before you go if they should.',
+  endsBy: 'Your next message ends this, unless it says that you stay away or good night.',
+  /** By the permission mode, for each in which Claude Code asks about what an agent does all the time. */
+  modes: {
+    default: asksForAll,
+    plan: asksForAll,
+    acceptEdits: `In this mode agents can change files, but a command you have not allowed, such as the project's tests, is refused until you are back. ${toAuto}`,
+  } as Readonly<Partial<Record<string, string>>>,
   phone:
     'To hear on your phone when nothing goes on without you, connect Remote Control and switch on "Push when Claude decides" in Claude Code\'s /config.',
   stillHere:
@@ -72,22 +85,31 @@ export const awayTexts = {
     readonly prompts: readonly RefusedPrompt[]
     readonly morePrompts: number
     readonly landed: readonly string[]
+    /** Whether a file that may hold more of it could not be read. */
+    readonly isCut: boolean
   }): string => {
-    const { questions, asksLater, prompts, morePrompts, landed } = found
+    const { questions, asksLater, prompts, morePrompts, landed, isCut } = found
     return [
-      'You count as back.',
+      asksLater
+        ? 'You count as back, so questions and permission prompts wait for you again. If you are still away, type /orchestra:away.'
+        : 'You count as back.',
       ...(questions === 0
         ? []
         : [
             `${counted(questions, 'question waits', 'questions wait')} for you${asksLater ? '; Claude asks once you write to it' : ''}.`,
           ]),
-      ...(prompts.length === 0 ? [] : [`Permission prompts refused meanwhile: ${refused(prompts, morePrompts)}.`]),
-      ...(landed.length === 0 ? [] : [`Finished and merged meanwhile: ${landed.join(', ')}.`]),
+      ...(prompts.length === 0 ? [] : [
+            `These needed your permission and were not run: ${refused(prompts, morePrompts)}. Tell Claude which of them may run.`,
+          ]),
+      ...(landed.length === 0 ? [] : [`Finished meanwhile, now in the session's Git branch: ${landed.join(', ')}.`]),
+      ...(isCut ? ['Part of what waited could not be read; /orchestra:status names the file.'] : []),
     ].join(' ')
   },
   /** The same in front of the person's message, for the model. */
   forClaude: (back: string): string =>
-    `The person was away until this message. Open your reply by telling them this, or, where the message shows that they stay away, that they still count as away and the rest of it: ${back}`,
+    'The person was away until this message, and counts as back now. Where the message shows that they stay away, call ' +
+    '`away` with `state` at `on` and their words before anything else, and tell them that they still count as away and ' +
+    `the rest of this. Otherwise open your reply by telling them this: ${back}`,
 }
 
 /** The steps, as a fault names the one that broke. */

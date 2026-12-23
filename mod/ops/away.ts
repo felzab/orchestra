@@ -9,6 +9,7 @@ import { endAway } from '../events/away.ts'
 import { look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import { changeJson, readJson, readLines } from '../io/store.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { awaySteps, awayTexts } from '../text/away.ts'
@@ -56,12 +57,18 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const folder = workFolder(call.place.roots, standing.held.work)
   const record = await step(awaySteps.readWork, () => readJson($, workFile(folder), asWork))
   if (record.kind === 'unreadable') return endUnreadable(record.file)
-  if (state === 'off') return ran([(await step(awaySteps.endAway, () => endAway($, call))) ?? awayTexts.notAway])
+  // No turn of Claude's follows what the person typed, and nothing stands between its answer and them.
+  const isTyped = call.caller === 'person'
+  if (state === 'off') {
+    const back = await step(awaySteps.endAway, () => endAway($, call, isTyped))
+    return ran(back === null ? [awayTexts.notAway] : [isTyped ? null : awayTexts.tell, back])
+  }
   if (record.kind === 'missing' || record.value.end !== null) return none
 
   const said = await step(awaySteps.maskWords, () => maskWords($, call, words.trim()))
   const kept = said.text === typedAlone ? null : said.text
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  const { value: hearsPrompts = false } = await $.state.get({ plugin: 'orchestra', key: 'hearsClassic' })
   const { items } = await readLines($, logFolder(folder), asLogLine)
   const isFirst = !items.some((line) => isOfKind(line, 'away') && line.isOn)
   const now = timeAt(await $.clock.now())
@@ -74,17 +81,20 @@ async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
   const unwritten = endUnwritten(written)
   if (unwritten !== null) return unwritten
   const unlogged = endUnwritten(await logLine($, call, 'away', { isOn: true }))
-  const isStopped = (findOpenSession(record.value)?.stoppedAt ?? null) !== null
+  const session = findOpenSession(record.value)
+  const runs = session !== null && session.stoppedAt === null
+  const goesOn = (await isWeekHeld($, call)) ? awayTexts.goesOnHeld : awayTexts.goesOn
+  const stands = session === null ? awayTexts.goesOnBetween : awayTexts.goesOnStopped
   return ran([
-    awayTexts.tell,
-    isStopped ? awayTexts.goesOnStopped : awayTexts.goesOn,
-    awayTexts.held,
+    isTyped ? null : awayTexts.tell,
+    runs ? goesOn : stands,
+    hearsPrompts ? awayTexts.held : awayTexts.heldQuestions,
     awayTexts.endsBy,
-    mode === 'default' || mode === 'plan' ? awayTexts.noChanges : null,
-    isFirst ? awayTexts.phone : null,
+    runs ? (awayTexts.modes[mode ?? ''] ?? null) : null,
+    isFirst && session !== null ? awayTexts.phone : null,
     said.isMasked ? secretStrings.notKept : null,
     said.fault,
     unlogged?.text ?? null,
-    awayTexts.stillHere,
+    isTyped ? null : awayTexts.stillHere,
   ])
 }
