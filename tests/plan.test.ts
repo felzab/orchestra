@@ -8,6 +8,7 @@ import { plan } from '../mod/ops/plan.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { planSteps, planTexts } from '../mod/text/plan.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -222,7 +223,11 @@ test('opening a planned session keeps the requirements, the items and a field th
   })
   const { $ } = inProject(folder)
   const input = { work: 'shop', session: 'shop-2' }
-  expect((await answerCall($, makeRegistry($), callOf('open', 'person', input), run)).exitCode).toBe(0)
+  const open = ($: EngineInterface) => answerCall($, makeRegistry($), callOf('open', 'person', input), run)
+  // The conversation that ended the session before has the tools still, and would carry all of it along.
+  expect(await open($)).toEqual({ exitCode: 1, text: expect.stringContaining(workTexts.beginsElsewhere('shop-2')) })
+  expect(readPlan(folder)).toEqual(plan)
+  expect((await open({ ...$, session: { ...$.session, id: () => Promise.resolve('new-conversation') } })).exitCode).toBe(0)
   const { format, sessions, ...rest } = readPlan(folder)
   expect([format, sessions.map(({ state }) => state)]).toEqual([1, ['ended', 'running']])
   expect(rest).toEqual(kept)

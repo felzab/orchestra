@@ -11,7 +11,6 @@ import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core
 import { asHelper, asLogLine, asPlan, asWork, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, EndFacts, EndPart, EndStep, Operation, Outcome } from '../core/types.ts'
-import { setOffered } from '../events/offer.ts'
 import { findRunning } from '../io/agents.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { look, readHeld, takeFolder } from '../io/holder.ts'
@@ -195,7 +194,6 @@ async function runEnd(
     if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
     await note(endSteps.record)
   }
-  await setOffered($, false)
 
   const isStopped = words !== null || work.end?.how === 'stopped'
   const why = await endInPlan($, call, open, work, isStopped)

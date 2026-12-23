@@ -211,7 +211,7 @@ test('the steps go in one order, and a call cut off behind any of them is taken 
     const third = await one.end({}, one.parts, { steps })
     expect([cut, third, one.work()]).toEqual([cut, { ...second, exitCode: 0 }, settled])
     expect(third.text).toContain(handbackTexts.workDone('shop'))
-    expect(one.state.get('offered')).toBe(false)
+    expect(one.state.get('offered')).toBe(true)
   }
 })
 
@@ -477,7 +477,7 @@ test('a typed end gives the handback of a finished work in another conversation,
     const { exitCode, text } = await one.end({}, undefined, { caller, engine: there })
     expect([name, exitCode]).toEqual([name, code])
     expect([name, text.includes(handbackTexts.workDone('shop')), text === endTexts.noSession]).toEqual([name, code === 0, code === 1])
-    expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, false])
+    expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, code === 0])
     // What the conversation can do then is what the first one could: nothing in a work that has ended.
     const noted = callOf('note', 'coordinator', { kind: 'unasked', text: 'A line' })
     expect((await answerCall(there, { operations: [note(there)], holds: [] }, noted, { ...run })).exitCode).toBe(1)
