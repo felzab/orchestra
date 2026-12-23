@@ -1,7 +1,6 @@
 // A made-up work with git whose agents built, read and mended something, for the tests of what a landing and an end ask of
 // a reading. Each step is written as orchestra writes it: the order, the agent's record, its report and the judgement.
 import type { EngineInterface } from 'claude-code'
-import { expect } from 'claude-code/testing'
 import type { Helper, LedgerEntry, Plan, PlannedItem, Session, SessionStage, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
@@ -36,8 +35,8 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
   )
   const { files, made } = engine
   const git = (at: string, ...args: readonly string[]): string => {
-    const { exitCode, stdout } = made.run(at, args)
-    expect([args, exitCode]).toEqual([args, 0])
+    const { exitCode, stdout, stderr } = made.run(at, args)
+    if (exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${stderr}`)
     return stdout.trim()
   }
   const commit = (at: string, path: string, text = `${path}\n`): string => {
@@ -101,7 +100,7 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
 
   return {
     ...engine,
-    ...{ $, scope, git, commit, append, raise: change, log, call, began },
+    ...{ $, scope, git, commit, append, raise: change, log, call, began, write, now, pass },
     /** A writer builds or mends an item on a branch of its own, and its report is accepted. It gives the last commit. */
     build: async (
       name: string,
@@ -171,7 +170,8 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
     change: async (path: string, item = 'S1', text = `${path}\n`): Promise<string> => {
       await pass()
       const own = commit('/shop', path, text)
-      expect(await call('land', { commit: own, item })).toMatchObject({ exitCode: 0 })
+      const { exitCode, text: said } = await call('land', { commit: own, item })
+      if (exitCode !== 0) throw new Error(said)
       return own
     },
     entries: async (): Promise<readonly LedgerEntry[]> => (await readOpen($, scope)).items,
