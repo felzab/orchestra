@@ -11,11 +11,13 @@ import { needsStep, startNeedsTexts } from '../text/start-needs.ts'
 import { readAmendments } from './plan-show.ts'
 import type { View } from './start-parts.ts'
 
-export function needParts($: EngineInterface, view: View): readonly Section[] {
+export function needParts($: EngineInterface, { states, goesOn }: View): readonly Section[] {
+  // Of works that only wait here none is about to begin a session.
+  if (!goesOn) return []
   return [
     {
       name: needsStep,
-      lines: async (scope) => (await Promise.all(view.states.map((state) => listNeeds($, scope, state)))).flat(),
+      lines: async (scope) => (await Promise.all(states.map((state) => listNeeds($, scope, state)))).flat(),
     },
   ]
 }

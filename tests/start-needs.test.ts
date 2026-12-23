@@ -22,10 +22,11 @@ test('a requirement that has to hold first is named with its state, and as a fai
     ],
   }
   const engine = makeCaller({ files: { ...worked('other').files, [`${data}/shop/plan.json`]: JSON.stringify(plan) } })
-  const linesAt = async (end: string | null): Promise<readonly string[]> => {
+  const linesAt = async (end: string | null, goesOn = true): Promise<readonly string[]> => {
     const work = { ...recorded, sessions: recorded.sessions.map((session) => ({ ...session, end })) }
     const state = { work, lastLine: null, next, helpers: [], unreadable: [] }
-    const parts = needParts(engine.$, { states: [state], ended: [], goesOn: true, byHand: null, unreadable: [] })
+    const view = { states: [state], ended: [], goesOn, isUntyped: false, byHand: null, unreadable: [] }
+    const parts = needParts(engine.$, view)
     const scope = { ...(await makeScope(engine.$, run)), ...callOf('begin', 'coordinator') }
     return (await Promise.all(parts.map((part) => part.lines({ ...scope, isTyped: false, notes: [] })))).flat()
   }
@@ -34,6 +35,6 @@ test('a requirement that has to hold first is named with its state, and as a fai
     '- REQ-2: dropped, so this check failed (REQ-2 holds.)',
     '- REQ-9: not in the plan, so this check failed (REQ-9 holds.)',
   ])
-  // The next session does not begin while one is open.
-  expect(await linesAt(null)).toEqual([])
+  // The next session does not begin while one is open, and none of a work that only waits here.
+  expect([await linesAt(null), await linesAt(recorded.createdAt, false)]).toEqual([[], []])
 })
