@@ -66,7 +66,7 @@ const entries = {
     enum: ['show-first', 'never'],
     default: 'show-first',
     description:
-      "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one and it goes out only on your yes, and with `never` it stays on this computer.",
+      "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one, and it becomes public on GitHub, under your name, only if you send it; with `never` you are told of the fault alone, and the report stays on this computer.",
     'x-owner': 'person',
     'x-group': 'sharing',
   },
@@ -84,7 +84,7 @@ const entries = {
     enum: ['auto', 'quick', 'normal', 'thorough'],
     default: 'auto',
     description:
-      'How thoroughly work is checked where you say nothing else: with `auto` Claude chooses for each work, and the others name the level.',
+      'How thoroughly work is checked where you say nothing else: with `auto` Claude chooses for each piece of work, and the others name the level.',
     'x-owner': 'person',
     'x-group': 'work',
   },

@@ -7,8 +7,8 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `usageStopPercent`, `continueAfterReset`, `faultReports`, `publishPages`, `thoroughness`,
-`reviewFixRounds` and `fixFindings`: they are kept and shown. The others act.
+Nothing acts yet on `usageStopPercent`, `continueAfterReset`, `faultReports`, `thoroughness`, `reviewFixRounds`
+and `fixFindings`: they are kept and shown. The others act.
 
 ## The settings
 
@@ -16,21 +16,21 @@ Nothing acts yet on `usageStopPercent`, `continueAfterReset`, `faultReports`, `p
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit. Where you chose no figure, `claude auth status` says which plan you have | a whole number from 1 to 100 | `80`, and 95 on the plan Ultra | `person` |
+| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. 100 runs to the limit. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
 | `continueAfterReset` | Whether work that was held at the weekly stop goes on by itself after the weekly reset. `false`: it waits for you | `true`, `false` | `false` | `person` |
 
 ### What leaves this computer
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it goes out only on your yes. `never`: it stays on this computer | `show-first`, `never` | `show-first` | `person` |
-| `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `ask`: you are asked each time. `never`: the page stays a file | `always`, `ask`, `never` | `never` | `person` |
+| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes public on GitHub, under your name, only if you send it. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
+| `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `always`: it is published. `ask`: you are asked about each page first. `never`: the page stays a file on this computer, and you are not asked | `always`, `ask`, `never` | `never` | `person` |
 
 ### How the work is done
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each work. The others name the level | `auto`, `quick`, `normal`, `thorough` | `auto` | `person` |
+| `thoroughness` | How thoroughly work is checked where you say nothing else. `auto`: Claude chooses for each piece of work. The others name the level | `auto`, `quick`, `normal`, `thorough` | `auto` | `person` |
 | `reviewFixRounds` | How many rounds of fixes a reviewed part gets before orchestra stops and asks you | a whole number from 1 to 10 | `2` | `both` |
 | `fixFindings` | What a session does with what its reviews find. `in-session`: it fixes it in the same session and asks you first only where the fix is too large or a feature of its own. `ask`: it fixes what is important and asks you about the rest. `important-only`: it fixes what is important and leaves the rest on the list | `in-session`, `ask`, `important-only` | `in-session` | `person` |
 | `strongestModelFor` | Which jobs may run on the strongest model, which can bill paid credits: none, the writing of plans and designs, or besides that the review of the riskiest part | `nothing`, `plans-and-designs`, `plans-designs-and-riskiest-review` | `nothing` | `person` |
@@ -61,10 +61,8 @@ Say it in a conversation in which orchestra works ("keep working files for 30 da
 ```
 
 The reply gives the old value and the new one, and the new one counts from the next time it is read.
-`null` in place of a value gives the default back. A value that is the default is not written down, so that a
-later version can better it, but for `usageStopPercent`: a figure you name stays, whatever plan you have
-then. `/orchestra:do config` alone prints every entry
-with the value in force and where it came from.
+A value you name stays until you change it; `null` gives the default back. `/orchestra:do config` alone
+prints every entry with the value in force and where it came from.
 
 The values stand in `my-settings.json`, which you can also edit by hand. It lies in the folder
 `orchestra` under `~/.local/share` on Windows and Linux and under `~/Library/Application Support` on

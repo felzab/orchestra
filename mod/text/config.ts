@@ -14,8 +14,8 @@ export const configTexts = {
 
   byHand: [
     `Read what is set in my-settings.json, in orchestra's data folder, and in the project's .claude/orchestra/config.json. ${configPage} says where the first lies, which value counts, and lists every setting with its default.`,
-    "Change one of the person's values in my-settings.json with the Edit tool, once they have said so. Keep a weekly stop they named also where it is the default.",
-    "For the set-up, ask the person how the weekly stop, fault reports and pages are to be, and write their answers into that file. Where there are none, make it with an empty object in it.",
+    "Change one of the person's values in my-settings.json with the Edit tool, once they have said so. Keep a value they named also where it is the default.",
+    "For the set-up, ask the person how the weekly stop, fault reports and pages are to be, and write their answers into that file beside what stands there. Only where the file is missing and they answered nothing, make it with an empty object in it.",
     "Change one of the project's values in .claude/orchestra/config.json. Commit that file alone, once the person has said yes to its commands, and not where Git ignores it.",
   ],
 }
