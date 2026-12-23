@@ -650,7 +650,7 @@ const freezing: readonly Step[] = [
     ['made', 'side'],
   ].flatMap((commits, index) => [
     ...(index === 0 ? [] : [call(shop, 'switch', '-c', 'made'), call(shop, ...mergeSide), call(shop, 'switch', 'main')]),
-    call(shop, 'show', '--format=commit %H', '--diff-merges=first-parent', kept, ...commits),
+    call(shop, 'log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', kept, ...commits),
   ]),
   // Two of one name, which git tells apart in its own folder.
   call(shop, 'worktree', 'add', '--detach', 'one/tree', 'side'),

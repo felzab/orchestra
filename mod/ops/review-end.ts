@@ -106,9 +106,8 @@ export async function lookAtReaders(
   }
   const chains = stage.readers.map(chainOf)
   const all = new Set(chains.flat())
-  const files = [briefsFolder(folder), agentsFolder(folder), reports, ...[...all].map((name) => recordFile(folder, name))]
-  const shut = [...orders.unreadable, ...records.unreadable, ...running.unreadable]
-  if (filed.kind === 'unreadable') shut.push(filed.file)
+  const files = [briefsFolder(folder), agentsFolder(folder), ...[...all].map((name) => recordFile(folder, name))]
+  const shut = [...orders.unreadable, ...records.unreadable].filter(({ path }) => files.includes(path))
   const helpers = records.items.map(({ value }) => value).filter(({ name }) => all.has(name))
   const atWork = running.agents.map(({ name }) => name)
   const hasBegun = (name: string): boolean => helpers.some((one) => one.name === name)
@@ -124,7 +123,8 @@ export async function lookAtReaders(
       filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
       log: log.items,
     }).map(({ name }) => name),
-    unreadable: shut.filter(({ path }) => files.includes(path)),
+    // Whoever runs behind a file that cannot be read may be one of them.
+    unreadable: [...shut, ...running.unreadable, ...(filed.kind === 'unreadable' ? [filed.file] : [])],
   }
 }
 

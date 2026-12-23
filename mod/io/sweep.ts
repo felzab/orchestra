@@ -94,8 +94,8 @@ interface Cleared {
 
 /**
  * Deletes the session's folder under the cache root, and notes the date once it is gone. What the set-up left in a tree
- * that git still lists stays, since a landing needs that list, and so does what readers read as long as git lists a tree
- * there.
+ * that git still lists stays, since a landing needs that list, and so does the folder of a stage of the review as long as
+ * its tree stands there and git lists it.
  */
 async function clearSession($: EngineInterface, call: Call, work: Work, session: string): Promise<Cleared> {
   const { roots } = call.place
@@ -139,11 +139,13 @@ async function chooseDoomed(
   }
   const names = [...(await below('scratch')), ...(await below('review'))]
   if (unread.length > 0) return { doomed: [], isWhole: false, unread }
-  const own = folder.split('/').slice(-2).join('/')
   /** How the path of the tree ends that one of them belongs to. */
   const treeOf = (name: string): string =>
-    name.startsWith('review/') ? `/${own}/${name}/tree` : name.slice('scratch'.length)
-  const ofTrees = names.filter((name) => /^(?:scratch\/agent-|review\/)/.test(name))
+    name.startsWith('review/') ? `/${name}/tree` : name.slice('scratch'.length)
+  const ofTrees: string[] = []
+  for (const name of names) {
+    if (name.startsWith('scratch/agent-') || (await $.fs.exists(`${folder}/${name}/tree/.git`))) ofTrees.push(name)
+  }
   // Where git cannot say which trees stand, or the project's folder is out of reach, each counts as standing.
   const readTrees = async () => ((await $.fs.exists(workspace)) ? listTrees($, workspace) : null)
   const trees = ofTrees.length === 0 ? [] : await readTrees().catch(() => null)

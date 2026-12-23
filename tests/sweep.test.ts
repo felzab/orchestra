@@ -242,12 +242,10 @@ test('nothing goes while the settings cannot be read, and what belongs to a tree
   const folder = `${cache}/shop/shop-1`
   const list = `${folder}/scratch/agent-a1/set-up.json`
   const other = `${folder}/scratch/agent-a2/set-up.json`
-  // Of two stages one still has its tree, and another session has one of the closed one's name.
+  // Of two stages one still has its tree.
   const change = `${folder}/review/whole-1/change.diff`
   const closed = `${folder}/review/whole-2/change.diff`
-  for (const path of ['shop-1/review/whole-1', 'shop-2/review/whole-2']) {
-    shop.git('worktree', 'add', '--detach', `${cache}/shop/${path}/tree`)
-  }
+  shop.git('worktree', 'add', '--detach', `${folder}/review/whole-1/tree`)
   for (const path of [list, other, change, closed, ...Object.keys(filesOf('shop', 'shop-1'))]) shop.files.set(path, '{}')
   const below = (): string[] =>
     [...shop.files.keys()].filter((path) => path.startsWith(folder) && !path.includes('/tree/'))
@@ -257,10 +255,10 @@ test('nothing goes while the settings cannot be read, and what belongs to a tree
   }
   shop.files.delete(settings)
 
-  // Git may list the tree, so the list stays while git cannot be asked.
+  // Git may list the trees, so what belongs to them stays while git cannot be asked. A closed stage has none.
   const process = { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) }
   await sweepIn({ ...shop.$, process } as unknown as EngineInterface)
-  const both = [[list, other, change, closed].sort(), [undefined]]
+  const both = [[list, other, change].sort(), [undefined]]
   expect([below().sort(), sweptAtIn(shop.files)]).toEqual(both)
   // So it does while the project's drive is away, or where its folder cannot be listed for a moment.
   const { fs } = shop.$

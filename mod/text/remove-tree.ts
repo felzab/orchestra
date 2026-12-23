@@ -59,6 +59,7 @@ export const stageTreeTexts = {
     "deletes it with the session's other working files." +
     (words === null ? '' : ` Git said:\n${workTexts.quote(words.trim())}`),
   notListed: (path: string): string =>
-    `The folder ${path} is no copy of the project that Git knows, so orchestra left it as it is. It goes with the ` +
-    "session's other working files.",
+    `Git does not know the folder ${path} as a copy of the project, so orchestra has not deleted it. It lies among the ` +
+    "session's working files, which orchestra deletes some days after the session's end. Move out before then what you " +
+    'want to keep.',
 }

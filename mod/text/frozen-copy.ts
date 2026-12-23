@@ -13,7 +13,8 @@ export const frozenTexts = {
   notMade: (tree: string, words: string): string =>
     `Git could not make the copy of the project for the readers at ${tree}. ${said(words)}`,
   notMoved: (tree: string, words: string): string =>
-    `Git could not bring the copy of the project at ${tree} to the commit with the fix. ${said(words)}`,
+    `Git could not bring the copy of the project at ${tree} to the commit with the fix. Close the stage, and then ` +
+    `make the same call again, which makes the copy anew. ${said(words)}`,
   notWritten: (file: string, words: string): string => `Git could not write what was changed into ${file}. ${said(words)}`,
   noResult: 'The work is in no Git commit, and no judged report names a file that holds its result, so there is nothing to read.',
   lostResults: (paths: readonly string[]): string =>
@@ -28,7 +29,7 @@ export const frozenTexts = {
   /** `tree` is the copy of the project that went, or `null` where the stage had none of its own. */
   closed: (name: string, tree: string | null): string =>
     `${frozenTexts.closedName(name)} ` +
-    (tree === null ? 'It had no copy of the project of its own.' : `The copy of the project at ${tree} is removed.`),
+    (tree === null ? 'There was no copy of the project to remove.' : `The copy of the project at ${tree} is removed.`),
   staysOpen: (name: string, whys: readonly string[]): string =>
     `The stage ${name} stays open, and nothing of it was removed. ${whys.join(' ')}`,
   notReported: (names: readonly string[]): string =>
@@ -38,11 +39,11 @@ export const frozenTexts = {
   notRead: (stage: string, left: readonly { readonly of: string; readonly what: string }[]): string =>
     `Left unread and given to nobody: ${left.map(({ of, what }) => `${what} (${of})`).join('; ')}. Call "review" with the ` +
     `stage "${stage}" once more, which orders one more reader for just that.`,
-  /** The words of the bar at the end of a session. */
+  /** The words of the bar at the end of a session, which stand before the person too. */
   sessionStaysOpen: (session: string, names: readonly string[]): string =>
-    `The session ${session} stays open, since ${names.length === 1 ? 'a stage' : 'some stages'} of its review ` +
-    `${names.length === 1 ? 'is' : 'are'} open: ${listed(names)}. Close each with "review", its "stage" and "end" as ` +
-    'true, and then call "end" again.',
+    `The session ${session} was not ended, since a part of its review is still open: ${listed(names)}. Tell Claude to ` +
+    'close what is open of the review, which also removes the copy of the project that was read for it, and then to end ' +
+    'the session.',
 
   // The reading of a fix
   noStage: (stage: string): string => `This session has given nothing to readers at the stage "${stage}", so nobody can read a fix there.`,
@@ -54,7 +55,12 @@ export const frozenTexts = {
     `The copy of the project in which ${name} worked is gone, so its fix cannot be read there. Where the fix is merged, name its Git commit in place of the agent.`,
   nothingNew: (name: string): string =>
     `The Git branch of ${name} holds nothing that is new to the reader and not merged yet. Where the fix is merged, name its Git commit in place of the agent.`,
-  noFindings: (stage: string): string => `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask.`,
+  /** Of a commit of the coordinator's. */
+  readBefore: (commit: string): string =>
+    `It has read the Git commit ${commit} already, with all that belongs to this fix. There is nothing new to read.`,
+  noFindings: (stage: string): string =>
+    `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask. A commit of your own has ` +
+    'to be recorded with "land" first, for the item the finding was given to.',
   /** Before the copy of the project moves on under readers. */
   stillRead: (name: string, readers: readonly string[]): string =>
     `The copy of the project of the stage ${name} cannot move on to the fix, since these have not reported yet: ${listed(readers)}. ` +
@@ -62,7 +68,8 @@ export const frozenTexts = {
   finderReads: (readers: readonly string[]): string =>
     `Not reported yet: ${listed(readers)}. A reader takes one fix at a time, so nothing was prepared. Make the same call once ` +
     'the report is there.',
-  send: (reader: string, message: string): string => `Send ${reader} this message as it stands:\n\n${message}`,
+  send: (reader: string, message: string): string =>
+    `Send ${reader} this message as it stands, and prepare no other fix for it before it has reported:\n\n${message}`,
   openAgain: (name: string): string =>
     `The stage ${name} is open again, since its copy of the project was needed once more. Close it when the reading is judged.`,
 }

@@ -527,16 +527,22 @@ test("the tree of a stage goes with all in it, but not what a link leads to, and
   }
   const one = await stageOf()
   expect([await one.go(), one.below(), one.isListed()]).toEqual([{ kind: 'removed' }, [], false])
-  expect(one.steps).toEqual([`remove ${stageTree}/node_modules/link`])
-  expect(one.calls.find(({ line }) => line.includes('worktree remove'))?.removed).toBe(1)
+  // One that the project tracks goes first as well, since a junction may stand in its place.
+  expect(one.steps).toEqual(['kept-link', 'node_modules/link'].map((name) => `remove ${stageTree}/${name}`))
+  expect(one.calls.find(({ line }) => line.includes('worktree remove'))?.removed).toBe(2)
   expect(one.files.get('C:/mine/keep.txt')).toBe('mine\n')
   expect(await one.go()).toEqual({ kind: 'removed' })
+  // Git refuses what a removal that was cut short has left.
+  const cut = await stageOf()
+  cut.files.delete(`${stageTree}/.git`)
+  expect([await cut.go(), cut.below(), cut.isListed()]).toEqual([{ kind: 'removed' }, [], false])
+  expect(cut.files.get('C:/mine/keep.txt')).toBe('mine\n')
 
   for (const [says, isOffList, arrange] of [
     ['my notes', false, (other) => { other.inMain('worktree', 'lock', '--reason', 'my notes', stageTree); }],
     // Whose folder that is by now, nobody can tell.
     [
-      'is no copy of the project that Git knows',
+      'Git does not know the folder',
       true,
       (other) => {
         other.inMain('worktree', 'remove', '--force', stageTree)
