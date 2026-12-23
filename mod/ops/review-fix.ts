@@ -1,12 +1,14 @@
 // Prepares the reading of a fix by the reader who found the fault: what the fix changed as one file, the tree to read it in,
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
-import { ledgerFolder, logFolder, reportFile } from '../core/paths.ts'
+import { isReaderText } from '../core/pages.ts'
+import { ledgerFolder, logFolder, reportFile, workFile } from '../core/paths.ts'
 import {
   asHelper,
   asLedgerLine,
   asLogLine,
   asReport,
+  asWork,
   isOfKind,
   type LedgerEntry,
   openEntries,
@@ -15,7 +17,8 @@ import {
 import { fixMessage } from '../core/review-message.ts'
 import type { Call, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
-import { treeAt } from '../io/changed-count.ts'
+import { changedPaths, treeAt } from '../io/changed-count.ts'
+import { appliesRule, checklistsOf } from '../io/checklists.ts'
 import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
@@ -122,7 +125,9 @@ export async function readFix($: EngineInterface, call: Call): Promise<Outcome> 
     const why = await step(stageSteps.write, () => writeDiff($, call, diff, span.change))
     if (why !== null) return failed(ran([...said, why]).text)
     const tree = fix.by?.tree ?? `${folder}/tree`
-    said.push(texts.send(name, fixMessage({ commit: fix.commit, tree, diff, entries })))
+    const code = await step(stageSteps.findFix, () => codeIn($, call, live, span.change))
+    if (typeof code === 'string') return failed(ran([...said, code]).text)
+    said.push(texts.send(name, fixMessage({ commit: fix.commit, tree, diff, entries }, code)))
   }
   return { ...ran(said), kind: finders.every(({ span }) => span === null) ? 'failed' : 'ran' }
 }
@@ -236,6 +241,24 @@ async function spanFor(
     if (base !== by.left) commits = await commitsIn($, workspace, one, commit)
   }
   return { change: { base, commit }, commits }
+}
+
+/**
+ * The checklists for the code that the fix changed, as whoever reads new code holds them, or `null` where it changed texts
+ * for readers alone, or why they cannot be told.
+ */
+async function codeIn($: EngineInterface, call: Call, { folder }: Live, change: Shown['change']) {
+  const { workspace } = call.place
+  const spans = 'commits' in change ? change.commits.map((one) => [`${one}^`, one] as const) : [[change.base, change.commit] as const]
+  const paths = (await Promise.all(spans.map(([from, to]) => changedPaths($, workspace, from, to)))).flat()
+  if (paths.every(isReaderText)) return null
+  const work = await readJson($, workFile(folder), asWork)
+  if (work.kind !== 'found') return work.kind === 'unreadable' ? nameFile(work.file) : texts.noSession
+  const item = { id: '', title: '', paths, requirements: [], premises: [] }
+  const facts = { item, job: 'review-code', work: work.value, checklists: ['logic', 'data'] }
+  const { items, unreadable } = await checklistsOf([appliesRule($)], facts)
+  const [shut] = unreadable
+  return shut === undefined ? { checklists: items } : nameFile(shut)
 }
 
 /** Counts one more reading of a fix, whose number it gives. A tree the reading needs opens a closed stage again. */

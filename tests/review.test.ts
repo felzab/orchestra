@@ -486,3 +486,20 @@ test('a call that breaks off leaves no open stage without orders, and the same c
     }
   }
 })
+
+test('who found a fault in code reads its fix as new code is read, and a fix of texts alone asks for nothing more', async () => {
+  for (const [path, isCode] of [['src/1.ts', true], ['docs/1.md', false]] as const) {
+    const shop = project({ way: 'normal', items: [{ paths: [path] }, {}] })
+    shop.builds('S1', { [path]: 'one\n' }, built)
+    await shop.review({ stage: 'slice', item: 'S1' })
+    const [reader = ''] = shop.stages()[0]?.readers ?? []
+    shop.send(reader)
+    const finding = { id: 'L-1', event: 'open', at: recorded.createdAt, kind: 'finding', text: 'It is wrong.', holder: 'coordinator' }
+    shop.files.set(`${folder}/ledger/0001.jsonl`, `${JSON.stringify({ ...finding, item: 'S1', from: `${reader} 1 F1` })}\n`)
+    shop.commit('/shop/.claude/worktrees/agent-w1', { [path]: 'two\n' })
+    const { exitCode, text } = await shop.review({ stage: 'slice', item: 'S1', fix: 'S1-BUILD' })
+    const lists = ['logic', 'data'].map((name) => `/plugin/checklists/${name}.md`)
+    const has = [...lists, questionTexts.shown, questionTexts.misuse].map((part) => text.includes(part))
+    expect([path, exitCode, has]).toEqual([path, 0, [isCode, isCode, isCode, isCode]])
+  }
+})
