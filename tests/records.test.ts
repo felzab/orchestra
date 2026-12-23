@@ -246,6 +246,7 @@ const helper: Required<Helper> = {
   stepsBegan: at,
   landCommits: ['0123abc'],
   keptAt: at,
+  use: 0.42,
 }
 const left: Required<LeftBySetUp> = {
   files: [{ path: 'generated.ts', isNew: true, size: 12, mtimeMs: 1767323045000.5 }],
@@ -326,10 +327,13 @@ const kindFields = {
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
   away: { isOn: true },
   judged: { agent: 'CART', round: 1, verdict: 'sent-back', reason: 'The total is wrong.' },
-  noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', replaces: 1 },
+  noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', job: 'build', replaces: 1 },
   ending: { step: 'note', words: 'Go on.' },
+  counted: { minutes: 90, agents: 31, parts: 7 },
   toldEnd: { end: at },
+  weekFull: { stop: 98, agents: 31, hasExtra: false },
   savings: { why: 'grown', agents: 31 },
+  waste: { sign: 'dear', job: 'build', agents: 31 },
 } satisfies {
   readonly [
     K in
@@ -344,8 +348,11 @@ const kindFields = {
       | 'judged'
       | 'noted'
       | 'ending'
+      | 'counted'
       | 'toldEnd'
+      | 'weekFull'
       | 'savings'
+      | 'waste'
   ]: LogFields<K>
 }
 /** The fields of these lines that read as `null` where a file leaves them empty, and those that read as missing. */
@@ -356,8 +363,9 @@ const emptyInKind = [
   'commands.0.exitCode of gateRan',
   'agent of heldPrompt',
   'reason of judged',
+  'job of waste',
 ]
-const missingInKind = ['notRun of gateRan', 'replaces of noted']
+const missingInKind = ['notRun of gateRan', 'job of noted', 'replaces of noted']
 const ruling: Required<Ruling> = {
   number: 3,
   at,

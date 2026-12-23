@@ -676,14 +676,22 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `noted`: something for the note a session leaves. `number` counts over the whole work, `note` is `most-important`,
   `mishap`, `rejected`, `by-hand`, `unasked` or `savings`, `text` is the note itself, and `replaces` the number of an earlier one
   that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
-  the rule it leaves. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
+  the rule it leaves, and may hold `job`, the kind of work it came with. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
   A `savings` is a change that a reading of the plan for savings proposed, and holds `fate`: what became of it.
 - `ending`: you answered a question that the end of a session asked, or said that the whole work ends. `step` names
   which of them, and `words` holds what you said.
+- `counted`: the first time the session's work was reckoned. `minutes` is the time its agents were expected to take,
+  `agents` how many were still needed, and `parts` how many items of the plan were open. The next session uses it to
+  tell a better end.
 - `toldEnd`: Claude was first told when the session's work would be done. `end` is that time.
+- `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop, `agents`
+  how many agents were planned then, and `hasExtra` whether extra usage was on.
 - `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where
   it has grown since, and `typed` where you typed the command. `agents` is how many agents were planned then. With
   `firstWriter` none became due: it holds how many were planned when the first of them went out to write.
+- `waste`: orchestra named a sign that the work takes more than it needs. `sign` is `dear` where the agents of one
+  `job` take twice what they took in the session before, and `grown` where the plan has grown. `agents` is how many
+  agents were planned then.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
 is a reminder that stops the common mistake at the moment it is made; it is no security boundary.
@@ -761,6 +769,7 @@ field can be missing, and a missing field means `null`.
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
+| `use` | a number or `null` | How much of your allowance it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
 
 ### `<work>/reports/<NAME>.<round>.json`
 

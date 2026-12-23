@@ -319,6 +319,8 @@ export interface Helper {
   readonly landCommits?: readonly string[]
   /** When the person said to keep its tree. */
   readonly keptAt?: string
+  /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
+  readonly use?: number
 }
 
 /** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
@@ -597,8 +599,11 @@ export const logKinds = [
   'judged',
   'noted',
   'ending',
+  'counted',
   'toldEnd',
+  'weekFull',
   'savings',
+  'waste',
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
@@ -698,6 +703,8 @@ type Noted = JsonObject & {
   readonly number: number
   readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked' | 'savings'
   readonly text: string
+  /** The job a mishap came with, whose later orders of the session then hold its rule. */
+  readonly job?: string
   /** The number of the earlier entry it takes the place of. */
   readonly replaces?: number
 }
@@ -706,6 +713,17 @@ type Noted = JsonObject & {
 interface EndStepDone {
   readonly step: string
   readonly words: string
+}
+
+/**
+ * What `estimate` first counted once the plan held work of the session, whether or not it told an end. What the session then
+ * really took, divided by it, corrects the next session's count.
+ */
+interface Counted {
+  readonly minutes: number
+  /** The agents the level called for, and the items that were still open. */
+  readonly agents: number
+  readonly parts: number
 }
 
 /** The end the coordinator was first told once the plan held work of the session, by which a session's end is measured. */
@@ -722,6 +740,26 @@ interface SavingsNoted {
   readonly agents: number
 }
 
+/**
+ * That the coordinator was told that the work will not fit into the week, with what held then: the person's stop, the agents
+ * that were planned, and whether extra usage was on. It is told again only where one of them has changed.
+ */
+interface WeekFull {
+  readonly stop: number
+  readonly agents: number
+  readonly hasExtra: boolean
+}
+
+/**
+ * A sign of waste that was named, so that it is named once: a `job` that takes twice what it took in the session before, or a
+ * plan that has `grown`, with the agents that were planned then.
+ */
+interface WasteNamed {
+  readonly sign: 'dear' | 'grown'
+  readonly job: string | null
+  readonly agents: number
+}
+
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
 interface KindFields {
   readonly heldPrompt: HeldPrompt
@@ -729,8 +767,11 @@ interface KindFields {
   readonly judged: Judged
   readonly noted: Noted
   readonly ending: EndStepDone
+  readonly counted: Counted
   readonly toldEnd: ToldEnd
+  readonly weekFull: WeekFull
   readonly savings: SavingsNoted
+  readonly waste: WasteNamed
   readonly treeMade: TreeMade
   readonly landed: Landed
   readonly undone: TakenBack
@@ -1039,6 +1080,7 @@ const helper = object<Helper>(
     stepsBegan: time,
     landCommits: listOf(text),
     keptAt: time,
+    use: { type: 'number', minimum: 0 },
   },
   [
     'agentId',
@@ -1059,6 +1101,7 @@ const helper = object<Helper>(
     'stepsBegan',
     'landCommits',
     'keptAt',
+    'use',
   ],
 )
 
@@ -1103,14 +1146,30 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
       number: ordinal,
       note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked', 'savings'] },
       text,
+      job: text,
       replaces: ordinal,
     },
-    ['replaces'],
+    ['job', 'replaces'],
   ),
   ending: object<EndStepDone>({ step: text, words: text }),
+  counted: object<Counted>({
+    minutes: { type: 'integer', minimum: 0 },
+    agents: { type: 'integer', minimum: 0 },
+    parts: { type: 'integer', minimum: 0 },
+  }),
   toldEnd: object<ToldEnd>({ end: time }),
+  weekFull: object<WeekFull>({
+    stop: { type: 'integer', minimum: 0 },
+    agents: { type: 'integer', minimum: 0 },
+    hasExtra: { type: 'boolean' },
+  }),
   savings: object<SavingsNoted>({
     why: { enum: ['plan', 'grown', 'typed', 'firstWriter'] },
+    agents: { type: 'integer', minimum: 0 },
+  }),
+  waste: object<WasteNamed>({
+    sign: { enum: ['dear', 'grown'] },
+    job: textOrNull,
     agents: { type: 'integer', minimum: 0 },
   }),
   treeMade: object<TreeMade>({
