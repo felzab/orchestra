@@ -102,9 +102,8 @@ test('a page holds each text as it was given, each picture once and no path', as
 })
 
 test('a page of more than 4 MiB stands whole or not at all, and leaves no part', async () => {
-  const large = `${png}${'0123456789'.repeat(400_000)}`
   // Three bytes each, and 4 MiB is no multiple of three: of the two cuts through this text at least one lies within a sign.
-  const title = '€'.repeat(3_000_000)
+  const long = '€'.repeat(3_000_000)
   const item: JsonObject = {
     kind: 'approve',
     question: 'Does it fit?',
@@ -117,9 +116,13 @@ test('a page of more than 4 MiB stands whole or not at all, and leaves no part',
     ['linux', 'join', /Ask the person the questions in the dialog[^]*byhand\.md/],
     ['windows', 'held', /could not change \S+-1\.html: another program holds it/],
   ] as const) {
+    const isWhole = fault === undefined
+    // One cut is enough where the page never stands.
+    const title = isWhole ? long : long.slice(0, 1_500_000)
+    // A picture of more than 3 MiB is read in two pieces: once is enough for that too.
+    const large = `${png}${'0123456789'.repeat(platform === 'linux' && isWhole ? 320_000 : 10)}`
     const folder = computer({ platform, fault, files: { '/shop/large.png': large } })
     const { exitCode, text } = await folder.askWith(title, item)
-    const isWhole = fault === undefined
     expect(text).toMatch(told)
     expect([platform, exitCode, folder.pages().length]).toEqual([platform, isWhole ? 0 : 1, isWhole ? 1 : 0])
     // A file that another program holds is no fault of orchestra's.

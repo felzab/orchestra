@@ -7,7 +7,7 @@ export const fixedWords: Readonly<Record<string, string>> = {
   copy: 'Copy answers',
   marked: '{n} marked',
   recommendedCount: '{n} as recommended',
-  needsAnswer: '{n} still needs your answer',
+  needsAnswer: 'Still to answer: {n}',
   recommended: 'Recommended',
   fits: 'Fits',
   change: 'Change',
@@ -16,8 +16,8 @@ export const fixedWords: Readonly<Record<string, string>> = {
   fullSize: 'shown at {n} %, tap for full size',
   close: 'Close',
   sent: 'Sent',
-  copied: 'Copied. Paste it into the conversation.',
-  copyByHand: 'Copying was refused. Select this text and copy it.',
+  copied: 'Not sent yet. Your answers are copied: paste them into the conversation.',
+  copyByHand: 'Not sent yet. Copy the text below and paste it into the conversation.',
   tooLong: 'Too long to send, so it was copied. Paste it into the conversation.',
 }
 

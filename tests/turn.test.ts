@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
@@ -47,6 +48,24 @@ test("the person's own prompt alone lets new work go out again, also where no wo
     const changed = await takePrompt($, { text: 'go on', wait: false, origin }, run)
     expect([origin.kind, state.get('waitsForPerson'), changed]).toEqual([origin.kind, waits, null])
   }
+})
+
+test('one message answers a page and ends being away, and what it answered counts as waiting no more', async () => {
+  const { $, state, files } = makeCaller(worked(me))
+  state.set('heldWork', 'shop')
+  const at = '2026-01-02T03:04:05+00:00'
+  const work = `${data}/shop/work.json`
+  files.set(work, JSON.stringify({ ...(JSON.parse(files.get(work) ?? '') as object), away: { since: at, words: 'Good night.' } }))
+  const asked = ['L-1', 'L-2'].map((id) => ({ id, at, event: 'open', kind: 'question', text: `${id}?`, holder: 'person' }))
+  files.set(`${data}/shop/ledger/0001.jsonl`, asked.map((line) => `${JSON.stringify(line)}\n`).join(''))
+  const items = [{ number: 1, kind: 'approve', question: 'L-1?', line: 'The mail.', entry: 'L-1' }]
+  const page = { format: 1, page: 'k3f2', session: 'shop-1', link: null, rounds: [{ round: 1, at, state: 'waiting', items }] }
+  files.set(`${data}/shop/asked/k3f2.json`, JSON.stringify(page))
+  const e = { text: 'orchestra answers k3f2 round 1\n1 fits', wait: false, origin: { kind: 'composer' } } as const
+  const changed = await takePrompt($, e, run)
+  const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, landed: [], isCut: false }
+  expect(changed?.context).toEqual([awayTexts.forClaude(awayTexts.back(back))])
+  expect(changed?.text).toContain('1. "L-1?": "fits", marked.')
 })
 
 test("where the look at the folder breaks, the person's prompt still lets new work go out, and it is one fault", async () => {
