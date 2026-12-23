@@ -1,7 +1,8 @@
-// How a stage of the review is closed, and what its session says while one is open.
+// How a stage of the review is closed, what its session says while one is open, and how the reading of a fix is prepared.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, LedgerLine, SessionStage, Work } from '../mod/core/records.ts'
+import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
@@ -188,4 +189,109 @@ test('a session does not end while a stage is open, and names it', async () => {
   expect(open).toEqual({ text: texts.sessionStaysOpen('shop-1', ['whole-1']), exitCode: 1 })
   await shop.review(closing)
   expect((await shop.end()).exitCode).toBe(0)
+})
+
+// The reading of a fix
+
+const finding = (id: string, from: string, change: object = {}) =>
+  ({ id, event: 'open', kind: 'finding', text: 'It adds up wrong.', holder: 'coordinator', from: `${from} 1 F1`, ...change }) as Partial<LedgerLine>
+const ofFix = [finding('L-1', 'R1', { item: 'S1' }), finding('L-2', 'R2', { item: 'S2' }), finding('L-3', 'S1-BUILD', { item: 'S1' })]
+const landing = 'one\ntwo\nthree\nfour\nLANDED\n'
+const reading = { stage: 'whole', fix: 'S1-FIX' } as const
+
+test('the finder is asked to read what the fix changed since it last read there, and nothing of a landing beside it', async () => {
+  const shop = project({ ledger: ofFix })
+  // One landed before the branch of the fix was cut, and one after it.
+  shop.commit('/shop', 'other.txt', 'landed\n')
+  shop.git(writersTree, 'merge', '--ff-only', 'shop-1')
+  shop.commit('/shop', 'till.txt', landing)
+  const first = shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+  const answer = await shop.review(reading)
+  const diff = (number: number): string => `${folderOf('whole-1')}/fix-${String(number)}.diff`
+  expect(answer.text).toStartWith('Send R1 this message as it stands:')
+  expect([answer.exitCode, fixReadingOf(answer.text)]).toEqual([0, { commit: first, tree: writersTree, diff: diff(1), entries: ['L-1'] }])
+  expect(shop.files.get(diff(1))).toBe('diff --git a/till.txt b/till.txt\n-one\n+ONE\n')
+
+  // It has read that one. The session's branch comes in, and then a second fix.
+  shop.report('R1', { commit: first }, 2)
+  shop.agent('r1', 'R1', { rounds: 2 })
+  expect(await shop.review(reading)).toEqual({ text: `R1: ${texts.nothingNew('S1-FIX')}`, exitCode: 1 })
+  shop.git(writersTree, 'merge', '--no-ff', '--no-edit', 'shop-1')
+  expect((await shop.review(reading)).exitCode).toBe(1)
+  const second = shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nTHREE\nfour\nLANDED\n')
+  const again = await shop.review(reading)
+  expect(fixReadingOf(again.text)).toMatchObject({ commit: second, diff: diff(2) })
+  expect(shop.files.get(diff(2))).toBe('diff --git a/till.txt b/till.txt\n-three\n+THREE\n')
+  expect([shop.stages()[0]?.fixes, shop.made.run(tree, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([2, shop.read])
+})
+
+test("for a fix of the coordinator's the readers' tree goes on to it, once each of them has reported", async () => {
+  const shop = project({ stages: [{ endedAt: recorded.createdAt }] })
+  shop.git('/shop', 'worktree', 'remove', tree)
+  // Two commits of the coordinator's for one item, with somebody's landing between them.
+  const first = shop.commit('/shop', 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+  shop.commit('/shop', 'other.txt', 'landed\n')
+  const last = shop.commit('/shop', 'till.txt', 'ONE\nTWO\nthree\nfour\nfive\n')
+  for (const commit of [first, last]) shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
+  // Its own landing has closed the finding, and nobody was asked about the other yet.
+  const lines = [
+    finding('L-1', 'R1', { item: 'S1' }),
+    finding('L-2', 'R2'),
+    { id: 'L-1', event: 'close', how: 'fixed', evidence: last } as Partial<LedgerLine>,
+  ]
+  shop.files.set(`${shopFolder}/ledger/0001.jsonl`, lines.map((one) => `${JSON.stringify({ at: recorded.createdAt, ...one })}\n`).join(''))
+
+  shop.running.push({ id: 'r2', status: 'running', type: 'orchestra:reviewer' })
+  expect(await shop.review({ ...reading, fix: last })).toEqual({ text: texts.stillRead('whole-1', ['R2']), exitCode: 1 })
+  expect(shop.hasTree()).toBe(false)
+  shop.running.length = 0
+
+  const answer = await shop.review({ ...reading, fix: last })
+  expect([answer.exitCode, shop.stages()[0]?.endedAt, shop.stages()[0]?.fixes]).toEqual([0, undefined, 2])
+  for (const part of [texts.openAgain('whole-1'), 'Send R1', 'Findings: L-1', 'Send R2', 'Findings: L-2']) expect(answer.text).toContain(part)
+  const change = (commit: string, line: string): string => `commit ${commit}\ndiff --git a/till.txt b/till.txt\n-${line}\n+${line.toUpperCase()}\n`
+  expect(shop.files.get(`${folderOf('whole-1')}/fix-1.diff`)).toBe(change(first, 'one') + change(last, 'two'))
+  expect(shop.files.get(`${tree}/till.txt`)).toBe('ONE\nTWO\nthree\nfour\nfive\n')
+
+  // What a reader changed there by mistake does not keep the next fix out.
+  shop.files.set(`${tree}/till.txt`, 'mine\n')
+  const third = shop.commit('/shop', 'till.txt', 'ONE\nTWO\nTHREE\nfour\nfive\n')
+  await shop.review({ ...reading, fix: third })
+  expect(shop.files.get(`${tree}/till.txt`)).toBe('ONE\nTWO\nTHREE\nfour\nfive\n')
+})
+
+test('a fix that nobody can read now is named with the reason, and nothing is prepared', async () => {
+  const fixed = (shop: Project) => shop.commit(writersTree, 'till.txt', 'ONE\n')
+  for (const [name, input, given, arrange, says] of [
+    // Of two fixes sent within one round the reader would answer one.
+    [
+      'the finder still reads',
+      reading,
+      {},
+      (shop) => {
+        fixed(shop)
+        shop.running.push({ id: 'r1', status: 'running', type: 'orchestra:reviewer' })
+      },
+      texts.finderReads(['R1']),
+    ],
+    [
+      'the writer still works',
+      reading,
+      {},
+      (shop) => shop.running.push({ id: 'w1', status: 'running', type: 'orchestra:writer' }),
+      texts.runs('S1-FIX'),
+    ],
+    ['the fix has nothing in it', reading, {}, () => undefined, `R1: ${texts.nothingNew('S1-FIX')}`],
+    ['its tree went', reading, {}, (shop) => { shop.git('/shop', 'worktree', 'remove', writersTree); }, texts.treeGone('S1-FIX')],
+    ['nobody found it', reading, { ledger: ofFix.slice(1) }, fixed, texts.noFindings('whole')],
+    ['neither an agent nor a commit', { ...reading, fix: 'S7-FIX' }, {}, () => undefined, texts.noFix('S7-FIX')],
+    ['nothing was read at that stage', { ...reading, stage: 'final' }, {}, () => undefined, texts.noStage('final')],
+    ['what was read is in no commit', reading, { stages: [{ commit: null, base: null, tree: 'copy' }] }, fixed, texts.noCommit],
+  ] as readonly (readonly [string, JsonObject, Given, (shop: Project) => unknown, string])[]) {
+    const shop = project({ ledger: ofFix, ...given })
+    await arrange(shop)
+    const before = [...shop.files.keys()]
+    expect([name, await shop.review(input)]).toEqual([name, { text: says, exitCode: 1 }])
+    expect([name, [...shop.files.keys()]]).toEqual([name, before])
+  }
 })
