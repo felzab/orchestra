@@ -29,7 +29,7 @@ const large: Size = { point: 967_000 }
 async function sessionWith(size: Size, files: Readonly<Record<string, string>> = {}, running: string | null = null) {
   const engine = makeCaller({ files: { ...worked(me).files, ...files } })
   engine.state.set('heldWork', 'shop')
-  const said = { tokens: 0, turns: 1, compactions: 0, rows: 0, compact: () => Promise.resolve({}) }
+  const said = { tokens: 0, turns: 1, compactions: 0, rows: 0, text: '', compact: () => Promise.resolve({}) }
   const breakdown = () => ({
     totalTokens: said.tokens,
     ...(size.point === undefined ? {} : { autoCompactThreshold: size.point }),
@@ -47,7 +47,10 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
       ...engine.$.session,
       usage: () => Promise.resolve({ context: { breakdown: breakdown() } }),
       turns: () => Promise.resolve(said.turns),
-      append: () => Promise.resolve((said.rows += 1)),
+      append: (row: object) => {
+        said.text = JSON.stringify(row)
+        return Promise.resolve((said.rows += 1))
+      },
     },
     command: {
       run: ({ command }: { readonly command: string }) => {
@@ -173,6 +176,16 @@ test('after a compaction at a seam the pages are named once, also where Claude C
       return {}
     }
     expect([what, await one.endAt(301_000), one.said.rows]).toEqual([what, 1, texts])
+  }
+})
+
+test('while a work plans, the page on planning is among those to read again', async () => {
+  for (const kind of ['plan', 'build']) {
+    const work = { ...recorded, kind, sessions: [{ ...recorded.sessions[0], name: 'shop-plan' }] }
+    const one = await sessionWith(own, { [`${shop}/work.json`]: JSON.stringify(work) })
+    one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
+    expect([kind, await one.endAt(301_000), one.said.rows]).toEqual([kind, 1, 1])
+    expect([kind, one.said.text.includes('/plugin/guide/planning.md')]).toEqual([kind, kind === 'plan'])
   }
 })
 

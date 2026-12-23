@@ -7,7 +7,9 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { awayTexts } from '../mod/text/away.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { folderTexts } from '../mod/text/folder.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
@@ -50,7 +52,7 @@ const planOf = (sessions: readonly PlannedSession[], items: readonly Partial<Pla
   })
 
 /** The ledger's lines, each an open entry with the next number. */
-const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string }[]): string =>
+const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 const logOf = (conversation: string): string =>
   `${JSON.stringify({ at, kind: 'opened', session: 'shop-1', conversation })}\n`
@@ -77,6 +79,14 @@ const viewIn = (text: string): string => {
   return parts[parts.findIndex((part) => part.startsWith('This conversation goes on with')) + 1] ?? ''
 }
 
+test('a plan session that is taken up names the page with its steps, and one that builds does not', async () => {
+  for (const kind of ['plan', 'build'] as const) {
+    const work = recordOf({ kind, sessions: [session({ name: 'shop-plan' })] })
+    const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
+    expect([kind, text.includes(startViewTexts.plans('/plugin/guide/planning.md'))]).toEqual([kind, kind === 'plan'])
+  }
+})
+
 test('the view leaves out nothing of the person, and counts what else would pass 2,000 bytes', () => {
   const always = (length: number, letter = 'x'): ViewPart => ({ lines: [letter.repeat(length)] })
   const list = (length: number, letter = 'y'): ViewPart => ({ lines: [letter.repeat(length)], count: `${letter}: many` })
@@ -96,7 +106,7 @@ test('before a planned session the view names what it needs, what waits and what
   const step = { kind: 'step', text: 'Pay the invoice', holder: 'person' }
   const asked = { kind: 'question', text: 'Which colour?', holder: 'person' }
   const findings = (count: number) =>
-    Array.from({ length: count }, (_one, index) => ({ kind: 'finding', text: `Fault ${String(index)} of the till`, holder: 'coordinator' }))
+    Array.from({ length: count }, (_one, index) => ({ kind: 'finding', text: `Fault ${String(index)} of the till`, holder: 'coordinator', item: 'S3' }))
   const work = recordOf({ sessions: [session({ ...inOther, end: at })] })
   const view = async (count: number) => {
     const claim = { kind: 'claim', text: 'src/till.ts', holder: 'S1-BUILD' }
@@ -124,7 +134,7 @@ test('before a planned session the view names what it needs, what waits and what
     '- L-2 (step): "Pay the invoice"',
     '- L-4 (question): "Which colour?"',
     startViewTexts.inherited,
-    '- L-3 (finding, with: coordinator): "Fault 0 of the till"',
+    '- L-3 (finding, Claude has it, S3 fixes it): "Fault 0 of the till"',
     note,
   ])
   const full = await view(40)
@@ -137,8 +147,16 @@ test('before a planned session the view names what it needs, what waits and what
     note,
   ])
 
-  const bare = engineOf({ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: planOf([planned()]) })
-  expect(viewIn((await begin(bare)).text)).toBe(startViewTexts.planned('shop-2', null))
+  // The plan's sentence stands in where no specification says what the session builds.
+  const builds = 'The back office of the shop.'
+  for (const [plan, said] of [
+    [planned(), 'Next session: "shop-2".'],
+    [planned({ builds }), `Next session: "shop-2". It builds, in the plan's words: "${builds}".`],
+    [planned({ builds, specification: 'a.md' }), startViewTexts.planned('shop-2', `${shop}/a.md`)],
+  ] as const) {
+    const bare = engineOf({ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: planOf([plan]) })
+    expect(viewIn((await begin(bare)).text)).toBe(said)
+  }
 })
 
 test('of a session that stopped the view says what landed, what is left, who left work, what waits and what is next', async () => {
@@ -190,6 +208,8 @@ test('of a session that stopped the view says what landed, what is left, who lef
     ['b9', 'S9-BUILD-2', { ...silent, ...filed, item: 'S9', succeeds: 'S9-BUILD' }],
     // Of the session before, kept as the person wished.
     ['a0', 'S0-BUILD', { state: 'stopped', session: 'shop-1', item: 'S0' }],
+    // The reader `end` had sent out, whose item is no item of the plan.
+    ['a1', 'shop-2-READ-PLAN', { ...silent, item: 'shop-2', type: 'orchestra:reviewer', job: 'read-plan' }],
   ]
   for (const [id, name, change] of agents) {
     if (change.tree !== null) {
@@ -205,18 +225,58 @@ test('of a session that stopped the view says what landed, what is left, who lef
     startViewTexts.began(at),
     startViewTexts.lastLine(at),
     left,
+    workTexts.endCutOff('shop-2', 'shop-2-READ-PLAN'),
     startViewTexts.persons,
     '- L-2 (step): "Pay the invoice"',
     startViewTexts.questions,
-    '- L-3 (question, with: coordinator): "Which till?"',
+    '- L-3 (question, Claude has it): "Which till?"',
     'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
     'Landed: S1 "the S1".',
     'These agents have reported, and their work has not landed: S2-BUILD (S2).',
-    'Next item that is ready to go out: S9 "the S9".',
+    'Next item that is ready: S9 "the S9".',
   ])
 
   files.set(`${shop}/ledger/0002.jsonl`, ledgerOf([{ kind: 'step', text: 'x'.repeat(2500), holder: 'person' }]).replace('L-1', 'L-9'))
   expect((await begin(project)).text, 'however long the lines of the person are').toContain(left)
+})
+
+test('what Claude left half made is named as its own, and what the person changed as theirs', async () => {
+  const project = inProject(engineOf({ '/shop/till.ts': 'one\n', '/shop/sign.ts': 'one\n', '/shop/a.ts': 'one\n' }))
+  const { made, files } = project
+  const git = (...args: readonly string[]): string => made.run('/shop', args).stdout.trim()
+  const commit = (path: string, text: string): string => {
+    files.set(path, text)
+    git('add', '-A')
+    git('commit', '-m', `Change ${path}`)
+    return git('rev-parse', 'HEAD')
+  }
+  git('switch', '-c', 'shop-1')
+  const open = session(cutAt(git('rev-parse', 'HEAD'), { carried: ['sign.ts'] }))
+  files.set(`${shop}/work.json`, recordOf({ sessions: [open] }))
+  files.set(`${shop}/plan.json`, planOf([], [{ id: 'S1' }]))
+  const landed = commit('/shop/a.ts', 'two\n')
+  const line = (kind: string, fields: object, of = 'shop-1'): string =>
+    `${JSON.stringify({ at, kind, session: of, conversation: me, ...fields })}\n`
+  const edit = (name: string, of?: string): string => line('ownEdit', { path: `/shop/${name}` }, of)
+  files.set(
+    `${shop}/log/0001.jsonl`,
+    [
+      edit('a.ts'),
+      line('landed', { agent: null, commit: landed, item: 'S1', paths: ['a.ts'], steps: [] }),
+      ...['till.ts', 'sign.ts', 'new/one.ts'].map((name) => edit(name)),
+      edit('old.ts', 'shop-0'),
+    ].join(''),
+  )
+  const unrecorded = commit('/shop/b.ts', 'two\n')
+  // The person changed `a.ts` once Claude's change of it had landed, and `old.ts` is an earlier session's.
+  for (const name of ['till.ts', 'sign.ts', 'new/one.ts', 'a.ts', 'old.ts']) files.set(`/shop/${name}`, 'three\n')
+  const { text } = await begin(project)
+  expect(text).toContain(folderTexts.halfMade(['sign.ts', 'till.ts', 'new/'], ['sign.ts']))
+  expect(text).toContain('no Git commit yet: "a.ts", "old.ts". The playback says')
+  expect(text).toContain(startViewTexts.unrecorded([{ id: unrecorded, subject: 'Change /shop/b.ts' }]))
+
+  files.set(`${shop}/log/0002.jsonl`, line('landed', { agent: null, commit: unrecorded, item: 'S1', paths: ['b.ts'], steps: [] }))
+  expect((await begin(project)).text).not.toContain('the log holds none of them')
 })
 
 test('a session that stopped with nothing to send out says why', async () => {
@@ -230,6 +290,22 @@ test('a session that stopped with nothing to send out says why', async () => {
     const files = { [`${shop}/work.json`]: recordOf({ sessions: [session()] }) }
     const { text } = await begin(engineOf(plan === null ? files : { ...files, [`${shop}/plan.json`]: plan }))
     expect(viewIn(text).split('\n').at(-1)).toBe(last)
+  }
+})
+
+test('no agent is to go out again for a document whose report was accepted', async () => {
+  const design = 'shop/design/inventory.md'
+  const item = { state: 'reported', report: 'reports/S1-BUILD.1.json', tree: null, branch: null, created: [] } as const
+  const files = {
+    [`${shop}/work.json`]: recordOf({ kind: 'plan', sessions: [session({ name: 'shop-plan' })] }),
+    [`${shop}/plan.json`]: planOf([], [{ id: 'S1', paths: [design] }, { id: 'S2', paths: ['shop/design/data.md'] }]),
+    ...agentFiles('a1', 'S1-BUILD', { ...item, session: 'shop-plan' }),
+  }
+  const judged = { at, kind: 'judged', session: 'shop-plan', conversation: 'other', agent: 'S1-BUILD', round: 1, reason: null }
+  for (const [verdict, next] of [['sent-back', 'S1'], ['accepted', 'S2']] as const) {
+    const log = { [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ ...judged, verdict })}\n` }
+    const { text } = await begin(engineOf({ ...files, ...log }))
+    expect([verdict, viewIn(text)]).toEqual([verdict, expect.stringContaining(startViewTexts.ready({ id: next, title: `the ${next}` }))])
   }
 })
 
@@ -286,7 +362,10 @@ test('a planned session does not begin in the conversation that holds a whole on
     expect([name, text === says, exitCode]).toEqual([name, isElsewhere, isElsewhere ? 1 : 0])
     // Said before the person chooses the next session, so that they know what it takes.
     expect([name, text.includes('the next one needs a new conversation')]).toEqual([name, name === 'none is planned'])
-    if (isElsewhere) expect(folder.steps).toEqual([])
+    if (!isElsewhere) continue
+    expect(folder.steps).toEqual([])
+    // Nothing in this conversation takes the folder back from the one that begins the session.
+    expect(folder.state.get('typedStart')).toBeNull()
   }
 })
 
@@ -296,6 +375,12 @@ test('begin names accept-edits and auto mode in default mode, and in no other', 
     folder.state.set('mode', mode)
     expect((await begin(folder)).text.includes(startViewTexts.defaultMode), String(mode)).toBe(mode === 'default')
   }
+})
+
+test("the line on the person's return is Claude's to pass on where Claude called", async () => {
+  const work = recordOf({ away: { since: at, words: 'good night' }, sessions: [session(inOther)] })
+  const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
+  expect(text).toStartWith(`${awayTexts.tell}\n\nYou count as back.`)
 })
 
 test('begin says that nobody can answer where a script typed the start, and never to a person who is there', async () => {
