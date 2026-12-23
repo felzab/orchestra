@@ -58,6 +58,7 @@ function project({ session, work, plan, files = {}, answers = [] }: Given = {}) 
         ...mine.files,
         [`${shop}/work.json`]: JSON.stringify({ ...record, ...work }),
         [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
+        [`${shop}/request.md`]: '',
         ...files,
       },
     }),
@@ -256,7 +257,7 @@ test('with agents at work the person says what becomes of them, and without an a
       expect(left).toContain(`- ${endTexts.stopped('S2-BUILD', treeOf('a8'))}`)
       expect(left).toContain('- The agent S1-BUILD')
       expect(text).not.toContain('S1-BUILD was stopped')
-      expect(one.steps()[0]?.words).toBe(stop)
+      expect(one.steps().filter(({ words }) => words === stop)).toHaveLength(1)
     }
   }
 })

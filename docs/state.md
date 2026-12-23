@@ -252,7 +252,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | File | What it is for | Who writes it |
 | --- | --- | --- |
 | `<work>/work.json` | [The work itself](#workworkjson): its folder, its sessions and their conversations | Orchestra, from the first session on |
-| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` and an item's `landed` in it, and Claude's `plan` call adds items, each with its requirements |
+| `<work>/plan.json` | [The plan](#workplanjson): the sessions the work is cut into, and the items agents are sent out for | You. Orchestra sets a session's `state` and an item's `landed` in it, and Claude's `plan` call adds items, each with its requirements. Its `prove` call adds what shows that a requirement holds |
 | `<work>/request.md` | What you asked for, in your words: each sentence on a line of its own behind its number and a full stop. What you add later stands below under a heading with its date and goes on counting. Keep the numbers, since other files name them | Orchestra |
 | `<work>/byhand.md` | What was done by hand while a part of orchestra was broken, one thing on each line: `- <time> · <operation> · <what was done> · <evidence>` | You or Claude. Each `/orchestra:do begin` shows the lines and leaves them there. Claude enters each one by its own operation and then takes it out of the file |
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Orchestra, at each answer you give Claude in a dialog, and where Claude records what you said in the chat. Something in it that looks like a secret is taken out first |
@@ -515,12 +515,12 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].dropped` | an object or `null` | That it was given up |
 | `requirements[].dropped.ruling` | a whole number, 1 or more | The number of your answer that says so |
 | `requirements[].notBuilt` | text of the form AM-7, or `null` | The change in `amendments.jsonl` that says it is not built |
-| `requirements[].evidence` | a list or `null` | What showed that it holds |
+| `requirements[].evidence` | a list or `null` | What `prove` was given to show that it holds. Nothing is taken off this list |
 | `requirements[].evidence[].at` | a time | When |
 | `requirements[].evidence[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look` | What sort of proof it was |
 | `requirements[].evidence[].what` | text | The command, or the place that was read |
 | `requirements[].evidence[].result` | text | The exit code, or what was read there |
-| `requirements[].evidence[].commit` | text or `null` | The commit it was shown on |
+| `requirements[].evidence[].commit` | text or `null` | The commit it was shown on, where one was asked for |
 | `requirements[].evidence[].landing` | text or `null` | What `landed` of its item held then. The evidence counts only while it holds the same |
 | `items` | a list or `null` | The pieces of work an agent is sent out for |
 | `items[].id` | text of the form S7 | Its id. Never give one a second time |
