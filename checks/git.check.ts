@@ -445,6 +445,9 @@ const locking: readonly Step[] = [
 
 const writing = ['diff', '--binary', '--no-ext-diff', '--no-textconv'] as const
 
+/** The status of one path alone. */
+const one = (path: string): Step => read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--', path)
+
 /** How paths are read. */
 const naming: readonly Step[] = [
   ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt', 'same.txt'].map((file) =>
@@ -464,8 +467,10 @@ const naming: readonly Step[] = [
   write(shop, 'one.txt', 'one\n'),
   write(shop, 'staged.txt', 'staged\n'),
   call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  ...['one.txt', 'nowhere.txt'].map(one),
   call(shop, 'add', '--', 'one.txt', 'staged.txt'),
   write(shop, 'one.txt', 'newer\n'),
+  one('one.txt'),
   refuse('pre-commit', 'not clean'),
   call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
   refuse('pre-commit', null),

@@ -934,10 +934,18 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (name === '' || isTracked || !isIgnored(at, isFolder ? `${name}/` : name)) return ended(1)
       return ok(args.includes('-q') ? '' : `${path}\n`)
     },
-    status: (at, args) => {
+    // Behind "--" it lists what lies below the paths alone.
+    status: (at, words, stdin, folder, isLiteral) => {
+      const { before: args, paths } = pathsOf(words, stdin)
+      if (paths !== null && !args.includes('--no-renames')) {
+        throw new Error('The made-up git does not know a status of paths but by "--no-renames".')
+      }
+      const names = paths?.map((path) => nameOf(at, folder, path, isLiteral))
+      const isListed = ([, path]: readonly [string, string]): boolean =>
+        names === undefined || names.some((name) => isBelow(path, name))
       allow('status', args, ['--porcelain', '-z', '-uall', '-unormal', '--no-renames', '--ignored=matching'], 0)
       if (!args.includes('--porcelain')) throw new Error('The made-up git gives its status by "--porcelain" alone.')
-      const changes = statusOf(at, args.includes('-uall'))
+      const changes = statusOf(at, args.includes('-uall')).filter(isListed)
       const staged = (letter: string, tree: Tree): Tree =>
         new Map(
           changes.flatMap(([code, path]) =>
@@ -946,7 +954,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         )
       const moved = renamesOf('status', args, staged('D', treeOf(headOf(at))), staged('A', at.index))
       const old = new Set(moved.values())
-      const ignored = args.includes('--ignored=matching') ? ignoredOf(at) : []
+      const ignored = args.includes('--ignored=matching') ? ignoredOf(at).filter(isListed) : []
       const entries = [...changes, ...ignored]
         .filter(([code, path]) => !(code.startsWith('D') && old.has(path)))
         .map(([code, path]) => {
