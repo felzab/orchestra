@@ -30,8 +30,9 @@ const weekOf = ({ resetsAt }: WeekStand): string => `week ${resetsAt ?? ''} `
 
 /**
  * Run after every turn of the main conversation. It gives the text on the stop, or `null`, and always `null` where the
- * turn did not end with an answer, since nothing is said then. What it notes in `toldDue` counts as told only once the
- * text went in: `noteTurnEnd` takes the note back otherwise.
+ * turn did not end with an answer, since nothing is said then: at the limit itself, where every turn fails, a person who
+ * is away is notified and no more. What it notes in `toldDue` counts as told only once the text went in: `noteTurnEnd`
+ * takes the note back otherwise.
  *
  * At or above the stop each of three texts comes once for each reset of the week and each stop, since a person who raised
  * theirs has to hear of the new one: that the session goes on, the message on the stop once no agent runs, and that
@@ -58,10 +59,12 @@ export async function weekLine(
   // What an earlier week was told says nothing of this one.
   const told = before.filter((key) => !isReached || !key.startsWith('week ') || key.startsWith(ofWeek))
   if (told.length < before.length) await $.state.set(toldDue, told)
-  if (!isAnswered) return null
+  const isAtLimit = stand.isHeld && stand.share >= 100
+  if (!isAnswered && !isAtLimit) return null
   const found = await findMessage($, scope, live, { stand, isNear: wait !== null, told })
   if (found === null) return null
-  if (stand.isHeld) await tellWhileAway($, scope, 'week', found.message)
+  if (stand.isHeld) await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand))
+  if (!isAnswered) return null
   await $.state.set(toldDue, [...found.told])
   return weekStopTexts.passOn(found.message)
 }

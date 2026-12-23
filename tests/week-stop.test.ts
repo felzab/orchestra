@@ -511,13 +511,37 @@ test('a person who is away is told once that the week holds the work back', asyn
   // At the second end nothing is left to say, and the week is why nothing runs.
   for (const time of [1, 2]) {
     await noteTurnEnd(folder.$, ended, run)
-    expect([time, folder.submitted.length, folder.pushed]).toEqual([time, 1, [expect.stringContaining(stopped)]])
+    expect([time, folder.submitted.length, folder.pushed]).toEqual([
+      time,
+      1,
+      // The whole message would be cut off on a phone before what they can do.
+      ['Nothing new starts in "shop": your weekly stop of 95 % is reached. Open the conversation to say how it goes on.'],
+    ])
   }
   // That the session goes on is no reason to call anybody.
   const goes = { week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) }
   const on = folderOf({ ...goes, work: { away } })
   expect([await on.holdsBack(), await on.turn(), on.pushed]).toEqual([false, expect.any(String), []])
   expect(await folderOf().holdsBack()).toBe(false)
+})
+
+test('at the limit itself, where the turns fail, a person who is away hears of it, and the message waits for an answer', async () => {
+  const given = { items: [item('S1')], work: { away: { since: timeAt(now) } } }
+  const folder = folderOf({ ...given, week: 100, settings: { usageStopPercent: 100 } })
+  const failed = { ...ended, reason: 'error' } as const
+  for (const time of [1, 2]) {
+    await noteTurnEnd(folder.$, failed, run)
+    expect([time, folder.submitted, folder.pushed]).toEqual([
+      time,
+      [],
+      [`Nothing new starts in "shop": this week's Claude allowance is used up. The week begins anew on ${said(23)}.`],
+    ])
+  }
+  expect(await folder.turn()).toContain('orchestra stops at 100 %')
+  // Below it the next turn that is answered says so, and what runs may still go on.
+  const below = folderOf({ ...given, week: 99 })
+  await noteTurnEnd(below.$, failed, run)
+  expect(below.pushed).toEqual([])
 })
 
 test('whoever leaves while the week holds the work back reads what it waits for, and of auto mode only where it goes on', async () => {

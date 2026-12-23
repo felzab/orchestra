@@ -51,6 +51,17 @@ export const weekStopTexts = {
     `${used(share)}, and your stop is ${String(stop)} %. The rest should bring the week to ${String(Math.ceil(end))} % at the most, so I finish it.`,
   /** Below the stop, once the week has begun anew, for a person who had no message on the stop. */
   waits: 'The week has begun anew, and what is left waits for you: write a message and I go on.',
+  /** On the phone of a person who is away, where a longer one is cut off before what they can do. */
+  phone: (
+    work: string,
+    { share, stop, resetsAt }: { readonly share: number; readonly stop: number; readonly resetsAt: string | null },
+  ): string => {
+    if (share < stop) return weekStopTexts.waits
+    const nothing = `Nothing new starts in "${work}"`
+    if (share < 100) return `${nothing}: your weekly stop of ${String(stop)} % is reached. Open the conversation to say how it goes on.`
+    const anew = resetsAt === null ? '' : ` The week begins anew on ${momentOf(resetsAt, ' at ')}.`
+    return `${nothing}: this week's Claude allowance is used up.${anew}`
+  },
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `${opening} Tell the person, in these words: "${message}"`,
   /** After the reset, where the session goes on by itself. `entries` waited for it, and `items` can begin. */
