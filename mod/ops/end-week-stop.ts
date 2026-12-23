@@ -17,7 +17,7 @@ export function weekStopParts($: EngineInterface): readonly EndPart[] {
         if (week.kind !== 'read') return null
         // The end stands recorded by now, so what the person ruled for the session that ended counts no more.
         const stop = Number((await readSettings($, call)).inForce.usageStopPercent.value)
-        return week.percent < stop ? null : endWeekStopTexts.waits(week.percent, stop, week.resetsAt)
+        return week.percent < stop ? null : endWeekStopTexts.waits(next.name, week.percent, stop, week.resetsAt)
       },
     },
   ]
