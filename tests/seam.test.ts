@@ -1,5 +1,6 @@
 import type { AgentInfo, EngineInterface, SessionCompactInput, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import { keyOf } from '../mod/core/paths.ts'
 import type { Helper } from '../mod/core/records.ts'
 import { compactAtSeam } from '../mod/events/seam.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -28,7 +29,7 @@ const large: Size = { point: 967_000 }
 async function sessionWith(size: Size, files: Readonly<Record<string, string>> = {}, running: string | null = null) {
   const engine = makeCaller({ files: { ...worked(me).files, ...files } })
   engine.state.set('heldWork', 'shop')
-  const said = { tokens: 0, turns: 1, compactions: 0, compact: () => Promise.resolve({}) }
+  const said = { tokens: 0, turns: 1, compactions: 0, rows: 0, compact: () => Promise.resolve({}) }
   const breakdown = () => ({
     totalTokens: said.tokens,
     ...(size.point === undefined ? {} : { autoCompactThreshold: size.point }),
@@ -36,6 +37,7 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
   const variable = size.isOwn === true ? '500000' : undefined
   const $ = {
     ...engine.$,
+    plugin: { root: '/plugin' },
     agent: { list: () => Promise.resolve(running === null ? [] : [{ id: running, status: 'running' } as AgentInfo]) },
     env: {
       get: (name: string) =>
@@ -45,6 +47,7 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
       ...engine.$.session,
       usage: () => Promise.resolve({ context: { breakdown: breakdown() } }),
       turns: () => Promise.resolve(said.turns),
+      append: () => Promise.resolve((said.rows += 1)),
     },
     command: {
       run: ({ command }: { readonly command: string }) => {
@@ -59,7 +62,8 @@ async function sessionWith(size: Size, files: Readonly<Record<string, string>> =
   /** Moves the clock over the timer, and lets all it set off come to its end. */
   const pass = async (): Promise<number> => {
     await $.clock.sleep(5_000)
-    for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve()
+    // Each key is worked out beside the script, as that of a scope is, so all that waits for one goes on meanwhile.
+    for (let turn = 0; turn < 50; turn += 1) await keyOf('/shop')
     return said.compactions
   }
   /** Ends a turn at so many tokens, behind one that left the context small, and gives how often it was compacted. */
@@ -101,6 +105,7 @@ test('the conversation is compacted at a seam past one of the two figures, and n
     ['with compaction switched off', 0, 990_000, { isOwn: true }],
     ['a report nobody judged', 0, 301_000, own, reported(1, 1, null)],
     ['only an earlier round judged', 0, 301_000, own, reported(2, 2, 1)],
+    ['an earlier round nobody judged, behind one without a report', 0, 301_000, own, reported(2, 1, null)],
     ['a judged report', 1, 301_000, own, reported(1, 1, 1)],
     ['a report of an earlier session', 1, 301_000, own, reported(1, 1, null, 'shop-0')],
     ["an agent's question", 0, 301_000, own, asked('coordinator')],

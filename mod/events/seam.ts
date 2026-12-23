@@ -1,14 +1,15 @@
 // The compaction of the main conversation at a seam, the end of a turn that left nothing to say, and what the coordinator
 // reads after any compaction.
 import type { EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
+import { findUnjudged } from '../core/due.ts'
 import { StepFailed } from '../core/fault.ts'
-import { agentsFolder, ledgerFolder, logFolder, reportFile, rulingsFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
+import { agentsFolder, ledgerFolder, logFolder, reportsFolder, rulingsFile, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { findRunning, findStarted, recordFile } from '../io/agents.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { changeJson, readEntries, readLines } from '../io/store.ts'
+import { changeJson, reach, readEntries, readLines } from '../io/store.ts'
 import { isOwnWindow } from '../io/window.ts'
 import type { Run } from '../ops/do.ts'
 import { endSteps } from '../text/report.ts'
@@ -52,21 +53,20 @@ async function compact($: EngineInterface, scope: Scope, live: Live, turns: numb
 }
 
 async function isDue($: EngineInterface, scope: Scope, live: Live): Promise<boolean> {
-  const { agents } = await findRunning($, live.work, live.folder)
-  const running = agents.map(({ name }) => name)
-  if (!(await isFull($, running.length))) {
+  if (!(await isFull($, live))) {
     hasTried = false
     return false
   }
-  return !hasTried && !(await waitsForCoordinator($, scope, live, running))
+  return !hasTried && !(await waitsForCoordinator($, scope, live))
 }
 
 /** Whether the context has passed one of the two figures. Where the person switched compaction off, there is none. */
-async function isFull($: EngineInterface, reports: number): Promise<boolean> {
+async function isFull($: EngineInterface, { work, folder }: Live): Promise<boolean> {
   const { breakdown } = (await $.session.usage({ breakdown: 'summary' })).context
   if (breakdown?.autoCompactThreshold === undefined) return false
   const { totalTokens, autoCompactThreshold } = breakdown
-  if (totalTokens + reports * perReport > autoCompactThreshold) return true
+  const { agents } = await findRunning($, work, folder)
+  if (totalTokens + agents.length * perReport > autoCompactThreshold) return true
   return totalTokens > ownLimit && (await isOwnWindow($))
 }
 
@@ -75,21 +75,24 @@ async function waitsForCoordinator(
   $: EngineInterface,
   scope: Scope,
   { work, folder, session }: Live,
-  running: readonly string[],
 ): Promise<boolean> {
   const { items: entries } = await readOpen($, scope, work)
   if (entries.some(({ kind, holder }) => kind === 'question' && holder === 'coordinator')) return true
-  const [agents, log] = await Promise.all([
+  const reports = reportsFolder(folder)
+  const [helpers, { agents }, filed, log] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
+    findRunning($, work, folder),
+    reach($, reports, $.fs.list(reports)),
     readLines($, logFolder(folder), asLogLine),
   ])
-  for (const { value } of agents.items) {
-    const { name, rounds = 1 } = value
-    if (value.session !== session.name || running.includes(name)) continue
-    if (log.items.some((line) => isOfKind(line, 'judged') && line.agent === name && line.round === rounds)) continue
-    if (await $.fs.exists(reportFile(folder, name, rounds))) return true
-  }
-  return false
+  const unjudged = findUnjudged({
+    session,
+    helpers: helpers.items.map(({ value }) => value),
+    running: agents.map(({ name }) => name),
+    filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
+    log: log.items,
+  })
+  return unjudged.length > 0
 }
 
 /**
@@ -104,20 +107,24 @@ export async function answerCompact(
 ): Promise<SessionCompactResult> {
   const compacted = await run.goOn(e)
   if (e.trigger === 'precompute' || compacted.skip !== undefined) return compacted
-  if (e.agentId === undefined) await tellPages($, run)
+  if (e.agentId === undefined) await tellCoordinator($, run)
   else await markCompacted($, e.agentId, run)
   return compacted
 }
 
-async function tellPages($: EngineInterface, run: Run): Promise<void> {
+async function tellCoordinator($: EngineInterface, run: Run): Promise<void> {
   // The state is asked before any file, so that a plain chat costs none.
   if ((await workToLose($)) === null) return
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
-  if (live === null) return
+  if (live !== null) await tellPages($, live.folder)
+}
+
+/** Names the pages in a row of the conversation. `folder` is the work's. */
+async function tellPages($: EngineInterface, folder: string): Promise<void> {
   const pages = ['coordinator', 'goals', 'method', 'traps'].map((page) => `${$.plugin.root}/guide/${page}.md`)
-  const text = seamTexts.readAgain(pages, rulingsFile(live.folder), ledgerFolder(live.folder))
+  const text = seamTexts.readAgain(pages, rulingsFile(folder), ledgerFolder(folder))
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
 }
 
