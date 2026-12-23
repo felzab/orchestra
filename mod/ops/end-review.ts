@@ -1,12 +1,277 @@
 // What has to be read before a session ends, and what nobody read.
 import type { EngineInterface } from 'claude-code'
-import type { EndFacts, EndPart } from '../core/types.ts'
+import { findGap, findStage, type Gap, isLetStand, type Ordered } from '../core/covered.ts'
+import { asOneLine } from '../core/order.ts'
+import { isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
+import { isOfKind, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
+import type { EndFacts, EndPart, Scope } from '../core/types.ts'
+import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { settingsPath } from '../io/config.ts'
+import { spanOf } from '../io/frozen-copy.ts'
+import { commitAt, isIn } from '../io/git.ts'
+import { FileShut, neededFor, readStand, type Stand } from '../io/readings.ts'
+import { unlandedWork } from '../io/unlanded.ts'
+import { nameFile } from '../io/work.ts'
+import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
+import { letStand } from './fix-rounds.ts'
+import { gateStand } from './gate-stand.ts'
+import { readMade } from './land-direct.ts'
+import { isStanding, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
 
-export function reviewParts(_$: EngineInterface): readonly EndPart[] {
-  return []
+export function reviewParts($: EngineInterface): readonly EndPart[] {
+  return [{ kind: 'bar', name: askAboutReading, ask: (facts) => askReview($, facts) }]
+}
+
+/** Behind a recorded end nobody can read or mend any more, so then it keeps nothing open. */
+async function askReview($: EngineInterface, { call, folder, session }: EndFacts): Promise<string | null> {
+  if (session.end !== null) return null
+  try {
+    const stand = await letStand($, call, await readStand($, folder))
+    const whys = [...(await whysOfReading($, call, stand)), ...(await whysOfFindings($, call, stand))]
+    // A repair makes a commit of its own, so the project's check is asked for once all else is done.
+    if (whys.length === 0) whys.push(...(await whysOfGate($, call, stand)))
+    return whys.length === 0 ? null : texts.stays(session.name, whys)
+  } catch (error) {
+    if (error instanceof FileShut) return texts.stays(session.name, [nameFile(error.file)])
+    throw error
+  }
+}
+
+async function whysOfReading($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
+  const isReview = stand.work.kind === 'review'
+  const { gaps, outside } = await findUnread($, scope, stand)
+  return [
+    ...gaps.map(({ gap, by }) => (gap === null ? texts.noPart : texts.gap(gap, { by, isReview }))),
+    ...(outside.length === 0 ? [] : [texts.outside(outside)]),
+  ]
+}
+
+/** In a review the findings are the result. */
+async function whysOfFindings($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
+  if (stand.work.kind === 'review') return []
+  const open = stand.entries.filter((entry) => entry.class === 'important' && !isLetStand(entry)).map(({ id }) => id)
+  const fixers = stand.helpers.filter(({ job }) => job === 'fix').map(({ name }) => name)
+  const unlanded = fixers.length === 0 ? [] : await unlandedWork($, scope, stand.work.name)
+  const left = unlanded.filter(({ agent, commit }) => commit !== null && fixers.includes(agent)).map(({ agent }) => agent)
+  return [
+    ...(open.length === 0 ? [] : [texts.openAtEnd(open)]),
+    ...(left.length === 0 ? [] : [texts.notLanded(left)]),
+  ]
+}
+
+async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, session }: Stand): Promise<readonly string[]> {
+  if (work.kind !== 'build' || session.branch === null) return []
+  const commit = await commitAt($, scope.place.workspace, `refs/heads/${session.branch}`)
+  const stand = commit === null ? null : await gateStand($, scope, { folder, kind: work.kind, commit })
+  switch (stand?.kind) {
+    case 'failed':
+      return [texts.gateFailed(stand.command, stand.exitCode)]
+    case 'due':
+      return [texts.gateDue(stand.commands)]
+    case 'unsure':
+      return [texts.gateUnsure(stand.told)]
+    default:
+      return []
+  }
+}
+
+/** What is missing, with who made the last change of it. `gap` is `null` where no part of a review was read. */
+interface Missing {
+  readonly gap: Gap | null
+  readonly by: string
+}
+
+/** What of the session its level asks to be read and nobody read, and the files that belong to no item. */
+async function findUnread(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+): Promise<{ readonly gaps: readonly Missing[]; readonly outside: readonly string[] }> {
+  const { work, session } = stand
+  if (session.way === 'quick' || work.kind === 'plan') return { gaps: [], outside: [] }
+  const items = work.kind === 'review' ? await findUnreadParts($, scope, stand) : await findUnreadItems($, scope, stand)
+  const stages = await findUnreadStages($, scope, stand)
+  return { gaps: [...items, ...stages.gaps], outside: stages.outside }
+}
+
+/** The landings of this session that stand, each of an item. */
+const landedHere = ({ log, session }: Stand) => {
+  const undos = undosIn(log)
+  return landingsIn(log).filter((one) => one.item !== null && one.session === session.name && isStanding(undos, one.commit))
+}
+
+/**
+ * The items of the session that landed and lack a reading. What an agent wrote was asked for before it landed, so any
+ * reading of it counts here, and it has none where it landed at `quick`. A change of the coordinator's own has to have been
+ * read up to its last commit.
+ */
+export async function findUnreadItems(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+  isOwnAlone = false,
+): Promise<readonly Missing[]> {
+  const { workspace } = scope.place
+  const landings = landedHere(stand)
+  const missing: Missing[] = []
+  for (const item of stand.plan.items ?? []) {
+    const own = landings.filter((one) => one.item === item.id && one.agent === null)
+    const written = landings.filter((one) => one.item === item.id && one.agent !== null)
+    if (own.length + (isOwnAlone ? 0 : written.length) === 0) continue
+    const commits = await newestFirst($, workspace, own.map(({ commit }) => commit))
+    const [tip = null] = commits
+    const needs = await neededFor($, scope, stand, item, async () => ({
+      paths: [...new Set([...own, ...written].flatMap(({ paths }) => paths))],
+      changedLines: (await Promise.all(commits.map((one) => countCommit($, workspace, one)))).reduce((sum, count) => sum + count, 0),
+    }))
+    const trees = new Map<string, string>()
+    // Whoever reads all of it reads the branch as it stands, and whoever reads a fix that commit alone.
+    for (const { commit, isReread, items } of tip === null ? [] : stand.readings) {
+      if (tip === null || commit === null || !(items.includes(item.id) || commit === tip)) continue
+      if (isReread ? commit === tip : await isIn($, workspace, tip, commit, 'no')) trees.set(commit, tip)
+    }
+    const asked = { item: item.id, tip, trees, isRepair: tip !== null && written.length > 0 }
+    const gap = findGap({ ...asked, ...needs, needed: tip === null ? Math.min(needs.needed, 1) : needs.needed }, stand)
+    if (gap !== null) missing.push({ gap, by: tip ?? written.at(-1)?.agent ?? '' })
+  }
+  return missing
+}
+
+/** The parts of a review nobody read. */
+async function findUnreadParts($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly Missing[]> {
+  const parts = partsOf(stand.plan, 'review')
+  if (parts.length === 0) return [{ gap: null, by: '' }]
+  const missing: Missing[] = []
+  for (const item of parts) {
+    const span = lastStage(stand, item)
+    const needs = await neededFor($, scope, stand, item, () =>
+      span === null
+        ? Promise.resolve({ paths: item.paths, changedLines: 0 })
+        : spanOf($, scope.place.workspace, { ...span, paths: item.paths }),
+    )
+    // Whether one tried it out is asked over all of it.
+    const gap = findGap({ item: item.id, tip: null, trees: new Map(), isRepair: false, ...needs, isUsed: false }, stand)
+    if (gap !== null) missing.push({ gap, by: '' })
+  }
+  return missing
+}
+
+/** The span that the newest reading of a part of a review was ordered for. */
+function lastStage({ session }: Stand, { id }: PlannedItem): { readonly base: string; readonly commit: string } | null {
+  const stage = session.stages?.findLast((one) => one.stage === 'slice' && one.item === id)
+  return typeof stage?.base === 'string' && stage.commit !== null ? { base: stage.base, commit: stage.commit } : null
+}
+
+/** The readings over the whole session that are missing, and what changed outside every item since the last of them. */
+async function findUnreadStages(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+): Promise<{ readonly gaps: readonly Missing[]; readonly outside: readonly string[] }> {
+  const { work, session, plan, ordered, readings } = stand
+  const parts = partsOf(plan, work.kind)
+  const isInCommit =
+    work.kind === 'review' || (work.kind === 'build' && session.branch !== null && parts.some(({ paths }) => paths.length > 0))
+  const landed = landedHere(stand).map(({ item }) => item)
+  // A part of a review is there once it was cut, and what is in no commit once a report on it was accepted.
+  const isDone = (item: PlannedItem): boolean => {
+    if (work.kind === 'review') return isStage(item)
+    return isInCommit ? landed.includes(item.id) : hasResult(stand, item)
+  }
+  const asked: ReadersAsked = {
+    ...{ stage: 'whole', way: session.way, kind: work.kind, items: parts.filter(isDone), item: null, changed: [], outside: [] },
+    ...{ changedLines: 0, isHighByPath: false, isInCommit, hasRemote: work.remote !== null, left: [] },
+    isOnePart: parts.some((one) => isOneOfOnePart(plan, one, work.kind)),
+  }
+  // One that is about a single item of the plan is no reading of the session.
+  const isOverAll = ({ stage }: Ordered): boolean =>
+    session.stages?.includes(stage) === true && !plan.items?.some((one) => one.id === stage.item && !isStage(one))
+  const at = (kind: Stage) => ({ readings, ordered: ordered.filter((one) => one.stage.stage === kind && isOverAll(one)) })
+
+  const gaps: Gap[] = []
+  const whole = findStage('whole', planReaders(asked).map(({ job }) => job), at('whole'))
+  const read = 'read' in whole ? whole.read : null
+  const isWholeDue = planReaders(asked).length > 0 && 'gap' in whole
+  // Whoever reads the whole reads these files too.
+  const outside = isInCommit && !isWholeDue ? await findOutside($, scope, stand, read) : []
+  if ('gap' in whole && (isWholeDue || (work.kind === 'review' && outside.length > 0))) gaps.push(whole.gap)
+
+  // The one part of a review is tried out over all of it, since it never lands.
+  const [first] = parts
+  const item = work.kind === 'review' && asked.isOnePart ? (first ?? null) : null
+  const users = planReaders({ ...asked, stage: 'exercise', item })
+  const used = users.length === 0 ? null : findStage('exercise', [], at('exercise'))
+  if (used !== null && 'gap' in used) gaps.push(used.gap)
+  return { gaps: gaps.map((gap) => ({ gap, by: '' })), outside: work.kind === 'review' ? [] : outside }
+}
+
+/** Whether an agent of the session has an accepted report on the item. */
+const hasResult = ({ helpers, session, log }: Stand, { id }: PlannedItem): boolean =>
+  helpers.some(
+    ({ name, item, session: own }) =>
+      item === id &&
+      own === session.name &&
+      log.filter((line) => isOfKind(line, 'judged')).findLast(({ agent }) => agent === name)?.verdict === 'accepted',
+  )
+
+/**
+ * The files that no item's landing changed and nobody read, as those of a commit nobody recorded: since the last reading of
+ * the whole, or since the session began. In a review they are those of its range that no part holds.
+ */
+async function findOutside(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Stand,
+  whole: SessionStage | null,
+): Promise<readonly string[]> {
+  const { workspace } = scope.place
+  const { work, session, plan, log } = stand
+  if (work.kind === 'review') {
+    const parts = partsOf(plan, 'review')
+    const span = parts.map((one) => lastStage(stand, one)).findLast((one) => one !== null) ?? null
+    if (span === null || whole !== null) return []
+    const changed = await changedPaths($, workspace, span.base, span.commit)
+    return changed.filter((path) => !parts.some(({ paths }) => paths.includes(path)))
+  }
+  const { branch, beganAt } = session
+  const since = whole?.commit ?? beganAt
+  const tip = branch === null ? null : await commitAt($, workspace, `refs/heads/${branch}`)
+  // Once the branch was merged and went nobody can be sent to read there.
+  if (branch === null || tip === null || since === undefined) return []
+  const landings = landingsIn(log)
+  const held = landings.filter(({ item }) => item !== null).flatMap(({ paths }) => paths)
+  const { unrecorded } = await readMade($, scope, { beganAt: since, branch, landings, undos: undosIn(log) })
+  const strays = (await Promise.all(unrecorded.map(({ id }) => changedPaths($, workspace, `${id}^`, id)))).flat()
+  // The program itself writes the project's settings, on the person's word.
+  const settings = settingsPath(scope, 'project').slice(workspace.length + 1)
+  const changed = await changedPaths($, workspace, since, tip)
+  return changed.filter((path) => path !== settings && (strays.includes(path) || !held.includes(path)))
 }
 
 /** The part of the handback on what nobody read, or `null` where all was. */
-export function describeUnread(_$: EngineInterface, _facts: EndFacts): Promise<string | null> {
-  return Promise.resolve(null)
+export async function describeUnread($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const lines = await linesOf($, facts).catch((error: unknown) => {
+    if (error instanceof FileShut) return [nameFile(error.file)]
+    throw error
+  })
+  return lines.length === 0 ? null : [`## ${texts.heading}`, '', ...lines.map((line) => `- ${asOneLine(line)}`)].join('\n')
+}
+
+async function linesOf($: EngineInterface, { call, folder, plan }: EndFacts): Promise<readonly string[]> {
+  const stand = await readStand($, folder)
+  const { gaps, outside } = await findUnread($, call, stand)
+  return [
+    ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
+    ...(outside.length === 0 ? [] : [texts.outsideNotRead(outside)]),
+    ...stand.left.map(({ what, left }) => texts.left(what, left)),
+  ]
+}
+
+function sayGap(gap: Gap | null, items: readonly PlannedItem[]): string {
+  if (gap === null) return texts.wholeNotRead
+  const isUse = gap.kind !== 'changed' && gap.stage === 'exercise'
+  if (gap.item === null) return isUse ? texts.wholeNotTried : texts.wholeNotRead
+  const title = items.find(({ id }) => id === gap.item)?.title ?? gap.item
+  if (gap.kind === 'changed') return texts.notReadLast(title)
+  return isUse ? texts.notTried(title) : texts.notRead(title)
 }
