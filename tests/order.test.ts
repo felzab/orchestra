@@ -5,7 +5,7 @@ import { typeOf } from '../mod/core/jobs.ts'
 import type { Earlier, Order } from '../mod/core/order.ts'
 import { askParts, readFacts, renderOrder, succeedsIn } from '../mod/core/order.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
-import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { PlannedItem } from '../mod/core/records.ts'
 import type { ReaderPlan } from '../mod/core/readers.ts'
 import type { BriefPart, OrderFacts, ReadingFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -14,19 +14,6 @@ const root = 'C:/plugins/orchestra'
 const workFolder = 'C:/Users/ada/.local/share/orchestra/shop'
 const scratch = 'C:/Users/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD'
 const scratchpadDir = 'C:/Users/ada/AppData/Local/Temp/claude/s/1234/scratchpad'
-
-const session: Session = {
-  number: 1,
-  name: 'shop-1',
-  branch: 'shop-1',
-  base: 'main',
-  conversations: [],
-  start: '2026-12-20T10:00:00Z',
-  end: null,
-  way: 'thorough',
-  wayReason: null,
-  stoppedAt: null,
-}
 
 /** A requirement as the plan holds it, with a proof long enough that forty of them pass 12,000 bytes. */
 const requirement = (n: number) => ({
@@ -60,7 +47,6 @@ const render = (job: Job, given: Partial<Order> = {}, added: readonly string[] =
       name: 'S1-BUILD',
       job,
       item,
-      session,
       base: { branch: 'shop-1', commit: '0a1b2c3' },
       root,
       isPlanSession: false,
@@ -138,7 +124,7 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
 
 test('what a reading is of is read back from its order, with the ids it answers and none it holds as text, a note or a proof names', async () => {
   const reader: ReaderPlan = {
-    ...{ job: 'review-code', checklists: null, items: ['S1'], flows: [], files: [], questions: [], carries: [] },
+    ...{ job: 'review-code', perspectives: ['code'], checklists: null, items: ['S1'], flows: [], files: [], questions: [], carries: [] },
     ...{ asks: ['REQ-101', 'REQ-102'], holds: ['REQ-103'] },
   }
   const reading: ReadingFacts = {
@@ -154,6 +140,7 @@ test('what a reading is of is read back from its order, with the ids it answers 
   expect(await read({ reading })).toMatchObject({
     ...{ job: 'review-code', item: 'S1', stage: { stage: 'whole', number: 12 }, commit: '4d5e6f7' },
     ...{ reads: ['src/till.ts', 'docs/till.md'], requirements: ['REQ-101', 'REQ-102'], paths: ['src/cart.ts'] },
+    ...{ holds: ['REQ-103'], findings: [] },
   })
   // The line it knows by stands whole all the same.
   expect(text).toContain(`## ${briefTexts.heldLines}\n\n- REQ-103 · ${requirement(103).statement} · source: `)
@@ -168,10 +155,13 @@ test('what a reading is of is read back from its order, with the ids it answers 
 })
 
 test('the guide pages of an order go by what is read, as the dispatch chooses them', async () => {
-  const reading = { paths: ['docs/till.md'], reader: { asks: [], holds: [] } } as unknown as ReadingFacts
-  const pagesOf = (text: string) => ['code', 'writing'].filter((page) => text.includes(`/guide/${page}.md`))
-  expect(pagesOf(await render('build', { reading }))).toEqual(['writing'])
-  expect(pagesOf(await render('build', { reading: { ...reading, paths: [] } }))).toEqual(['code'])
+  const reading = { stage: 'slice', number: 1, commit: null, reader: { asks: [], holds: [] } } as const
+  const pagesOf = async (...paths: readonly string[]) => {
+    const text = await render('review-code', { reading: { ...reading, paths } })
+    return ['code', 'writing'].filter((page) => text.includes(`/guide/${page}.md`))
+  }
+  expect(await pagesOf('src/till.ts', 'docs/till.md')).toEqual(['code', 'writing'])
+  expect(await pagesOf('src/till.ts')).toEqual(['code'])
 })
 
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {

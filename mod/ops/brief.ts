@@ -13,7 +13,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { agentCallOf, type Ordered } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
-import { askParts, PartUnreadable, renderOrder, type Earlier, type Order } from '../core/order.ts'
+import { askParts, lineOf, readFacts, renderOrder, type Earlier, type Order, type OrderFacts } from '../core/order.ts'
 import {
   briefFile,
   messagesFile,
@@ -53,7 +53,7 @@ import type {
   Unreadable,
 } from '../core/types.ts'
 import { type Filed, isName, nextName, readOrders, recordFile, runs } from '../io/agents.ts'
-import { checklistsOf } from '../io/checklists.ts'
+import { checklistsOf, namesOfChecklists } from '../io/checklists.ts'
 import { readSettings, type Settings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
@@ -67,6 +67,7 @@ import { planTexts } from '../text/plan.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
+import { findDue } from './brief-findings.ts'
 import { findMisplaced, isAbsolute, line } from './plan.ts'
 import { tellFault } from './sections.ts'
 
@@ -88,8 +89,7 @@ export function brief(
         job: { enum: jobs, description: 'What the agent does.' },
         notes: {
           ...text,
-          description:
-            "A few sentences for this agent alone; for a fix, each finding by its report's absolute path and its number there.",
+          description: 'A few sentences for this agent alone.',
         },
         paths: {
           type: 'array',
@@ -102,6 +102,13 @@ export function brief(
           pattern: '^[\\w-]+$',
           description: 'The name of an agent of this work that does not run, whose work this one takes up.',
         },
+        findings: {
+          type: 'array',
+          items: { type: 'string', pattern: '^L-[1-9]\\d*$' },
+          minItems: 1,
+          description:
+            'For the job fix alone: the ids of the open findings this agent mends, such as L-7, where the item was given those of more than one cause. Left out, it is all of them.',
+        },
         checklists: {
           type: 'array',
           items: line,
@@ -113,8 +120,10 @@ export function brief(
       required: ['item', 'job'],
       additionalProperties: false,
     },
-    findMisfit: ({ job, checklists }) =>
-      checklists === undefined || job === 'read-plan' ? null : briefCallTexts.checklistsElsewhere(job as string),
+    findMisfit: ({ job, checklists, findings }) => {
+      if (findings !== undefined && job !== 'fix') return briefCallTexts.findingsElsewhere(job as string)
+      return checklists === undefined || job === 'read-plan' ? null : briefCallTexts.checklistsElsewhere(job as string)
+    },
     callers: ['coordinator'],
     changes: 'the work',
     handler: (call) => runBrief($, call, { parts, refusals, rules }),
@@ -449,20 +458,16 @@ async function findForerunners(
   | { readonly kind: 'found'; readonly value: Earlier['forerunners'] }
   | { readonly kind: 'unreadable'; readonly file: Unreadable }
 > {
-  const succeeds = (agent: string): string | null => orders.find((one) => one.name === agent)?.succeeds ?? null
   const found: { name: string; path: string; branch: string; successor: string }[] = []
-  const met = new Set([name])
   let successor = name
-  let before = succeeds(name)
-  while (before !== null && !met.has(before) && isName(before)) {
-    met.add(before)
+  for (const before of lineOf(orders, name).slice(1)) {
+    if (!isName(before)) break
     const record = await readJson($, recordFile(folder, before), asHelper)
     if (record.kind === 'unreadable') return record
     const tree = record.kind === 'found' ? await treeOf($, record.value) : null
     if (tree?.kind === 'unreadable') return tree
     if (tree?.kind === 'found') found.push({ name: before, ...tree.value, successor })
     successor = before
-    before = succeeds(before)
   }
   return { kind: 'found', value: found.reverse() }
 }
@@ -512,26 +517,36 @@ export async function writeBrief(
   const type = typeOf(job)
   const root = $.plugin.root
   const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history, isPlanSession }, paths, folder))
-  const named = reading === undefined ? fields.checklists : (reading.reader.checklists ?? undefined)
-  const found = await step(briefSteps.findChecklists, () =>
-    checklistsOf(rules, {
-      ...{ item: gathered.item, job, work, stage: reading?.stage, paths: reading?.paths, checklists: named, isFace },
-    }),
-  )
+  const before = earlier === null ? null : await readBefore(facts, earlier.name)
+  const taken = reading === undefined && before?.job === job ? readingOf(before) : undefined
+  const { perspectives, checklists: planned = fields.checklists } = reading?.reader ?? {}
+  // Whoever takes up a reading holds what the agent before had to hold.
+  const found: Awaited<ReturnType<typeof checklistsOf>> =
+    before !== null && taken !== undefined
+      ? { items: before.checklists, unreadable: [] }
+      : await step(briefSteps.findChecklists, () =>
+          checklistsOf(rules, {
+            ...{ item: gathered.item, job, work, paths: reading?.paths, perspectives, isFace },
+            checklists: planned ?? undefined,
+          }),
+        )
   // A checklist that cannot be read would be left out of the order without a word.
   const [unreadable] = found.unreadable
   if (unreadable !== undefined) return endUnreadable(unreadable)
   const checklists = found.items
   // A reader's plan names what may hold, and a call what has to.
   const absent = (fields.checklists ?? []).filter((one) => !checklists.some((path) => path.endsWith(`/${one}.md`)))
-  if (absent.length > 0) return refuse(briefCallTexts.noChecklist(absent))
+  if (absent.length > 0)
+    return refuse(briefCallTexts.noChecklist(absent, await namesOfChecklists($, work.workspace)))
+  const due = await step(briefSteps.findFindings, () => findDue($, facts, before))
+  if (due.kind === 'unreadable') return endUnreadable(due.file)
+  if (due.kind === 'notGiven') return refuse(briefCallTexts.notGiven(due.ids, item.id))
   const begun = work.sessions.map((one) => one.name)
   const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
     name: agent,
     job,
     item: gathered.item,
-    session,
     base: gathered.base,
     root,
     isPlanSession,
@@ -549,16 +564,15 @@ export async function writeBrief(
     earlier,
     checklists,
     notes,
-    reading,
+    findings: type === 'writer' ? due.findings.map(({ id }) => id) : [],
+    reading: reading ?? taken,
   })
 
-  let added: readonly string[]
-  try {
-    added = await askParts(parts, { ...facts, item: gathered.item })
-  } catch (error) {
-    if (error instanceof PartUnreadable) return endUnreadable(error.file)
-    throw error
-  }
+  const added = await askParts(parts, { ...facts, item: gathered.item, findings: due.findings })
+  const untold = [
+    job === 'fix' && due.findings.length === 0 ? briefCallTexts.noFinding(item.id) : null,
+    due.leftOut.length === 0 ? null : briefCallTexts.leftOut(due.leftOut, item.id),
+  ]
 
   for (;;) {
     const found =
@@ -577,8 +591,19 @@ export async function writeBrief(
     if (unwritten !== null) return { ...unwritten, text: ran([unwritten.text, ...told]).text }
     // Only once the order that carries them stands.
     const unclosed = await closeHandedOn($, call, held, handedOn, path)
-    return ran([giveCall({ name: found.name, job, item: item.id, path, hasTree, layers: gathered.layers }), ...told, unclosed])
+    return ran([giveCall({ name: found.name, job, item: item.id, path, hasTree, layers: gathered.layers }), ...untold, ...told, unclosed])
   }
+}
+
+/** What the order of the agent `name` says, or `null` where it does not stand. */
+async function readBefore({ orders }: RefusalFacts, name: string): Promise<OrderFacts | null> {
+  const text = (await orders()).items.find((one) => one.name === name)?.text
+  return text === undefined ? null : readFacts(text, name)
+}
+
+/** The reading an order was for, so that the report of whoever takes it up counts for the same one. */
+function readingOf({ stage, commit, reads, requirements, holds }: OrderFacts): Order['reading'] {
+  return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds } }
 }
 
 /**

@@ -5,15 +5,14 @@ import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
-import { type Plan, type PlannedItem, type Session, type Stage, stages } from './records.ts'
-import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts, Unreadable } from './types.ts'
+import { type Plan, type PlannedItem, type Stage, stages } from './records.ts'
+import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
 
 /** What an order is rendered from. */
 export interface Order {
   readonly name: string
   readonly job: Job
   readonly item: PlannedItem
-  readonly session: Session
   /** The session's branch and its commit, or `null` where the folder has no git. */
   readonly base: { readonly branch: string; readonly commit: string } | null
   /** The plugin's folder, as `$.plugin.root` gives it. */
@@ -40,17 +39,15 @@ export interface Order {
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
-  /** What a stage of the review adds. Missing in an order that `review` did not write. */
-  readonly reading?: ReadingFacts
+  /** The ids of the findings a writer mends, which its header names. Left out, there are none. */
+  readonly findings?: readonly string[]
+  /** What a stage of the review adds. Missing in the order of an agent that is no reader of one. */
+  readonly reading?: ReadingLines
 }
 
-/** What a part throws where a file it needs cannot be read, which ends the call naming that file and is no fault. */
-export class PartUnreadable extends Error {
-  readonly file: Unreadable
-  constructor(file: Unreadable) {
-    super(file.reason)
-    this.file = file
-  }
+/** What an order says of a reading, as `review` gives it or as the order of the agent before said it. */
+export type ReadingLines = Pick<ReadingFacts, 'stage' | 'number' | 'commit' | 'paths'> & {
+  readonly reader: Pick<ReadingFacts['reader'], 'asks' | 'holds'>
 }
 
 /** The lines each part adds whose condition the order meets, in the order of the parts. */
@@ -64,12 +61,13 @@ export async function renderOrder(
   order: Order,
   added: readonly string[] | Promise<readonly string[]>,
 ): Promise<string> {
-  const { name, job, item, base, root, notes, reading } = order
+  const { name, job, item, base, root, notes, reading, findings = [] } = order
   const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   if (reading !== undefined) header.push(briefTexts.stage(`${reading.stage}-${String(reading.number)}`))
   if (typeof reading?.commit === 'string') header.push(briefTexts.reads(reading.commit))
+  if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
   const pages = guidePages(root, { job, paths, isPlanSession: order.isPlanSession })
@@ -181,6 +179,23 @@ export function succeedsIn(order: string): string | null {
   return name === '' ? null : name
 }
 
+/**
+ * The agents whose work came to `name` in turn, itself first, followed back by the line `Succeeds:` of each order. It
+ * stops at a name met before and at an order that does not stand.
+ */
+export function lineOf(
+  orders: readonly { readonly name: string; readonly succeeds: string | null }[],
+  name: string,
+): readonly string[] {
+  const line = new Set<string>()
+  for (let next: string | null = name; next !== null && !line.has(next);) {
+    const current: string = next
+    line.add(current)
+    next = orders.find((one) => one.name === current)?.succeeds ?? null
+  }
+  return [...line]
+}
+
 /** What an order says of its agent, as its first block and its list of paths give it. */
 export interface OrderFacts {
   readonly job: Job
@@ -191,6 +206,10 @@ export interface OrderFacts {
   readonly paths: readonly string[]
   /** The ids of the requirements the order lists under theirs. */
   readonly requirements: readonly string[]
+  /** The ids of those it holds as text alone. */
+  readonly holds: readonly string[]
+  /** The ids of the ledger's findings the order was given to mend. */
+  readonly findings: readonly string[]
   /** The paths of its checklists. */
   readonly checklists: readonly string[]
   /** The stage of the review and the commit that is read. `null` in an order `brief` wrote. */
@@ -223,6 +242,8 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     succeeds: succeedsIn(order),
     paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
+    holds: listedIn(order, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
     checklists: listedIn(order, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },
     commit: behind(briefTexts.reads('')),
