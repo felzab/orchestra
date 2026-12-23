@@ -8,7 +8,7 @@ import type { EndFacts, EndPart, Scope } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
-import { commitAt, isIn } from '../io/git.ts'
+import { ask, commitAt, isIn } from '../io/git.ts'
 import { FileShut, neededFor, readStand, type Stand } from '../io/readings.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
@@ -281,8 +281,14 @@ async function findOutside(
   if (branch === null || tip === null || since === undefined) return []
   const landings = landingsIn(log)
   const held = landings.filter(({ item }) => item !== null).flatMap(({ paths }) => paths)
-  const { unrecorded } = await readMade($, scope, { beganAt: since, branch, landings, undos: undosIn(log) })
-  const strays = (await Promise.all(unrecorded.map(({ id }) => changedPaths($, workspace, `${id}^`, id)))).flat()
+  const undos = undosIn(log)
+  const { unrecorded } = await readMade($, scope, { beganAt: since, branch, landings, undos })
+  // A merge made by hand, which no landing's check ever saw, is among the commits nobody recorded too.
+  const listed = await ask($, workspace, ['log', '-z', '--first-parent', '--merges', '--format=%H', `${since}..${tip}`], 'throws')
+  const named = [...landings.map(({ commit }) => commit), ...undos.map(({ revert }) => revert)]
+  const merges = listed.split('\0').filter((id) => id !== '' && !named.includes(id))
+  const byHand = [...unrecorded.map(({ id }) => id), ...merges]
+  const strays = (await Promise.all(byHand.map((id) => changedPaths($, workspace, `${id}^`, id)))).flat()
   // The program itself writes the project's settings, on the person's word.
   const settings = settingsPath(scope, 'project').slice(workspace.length + 1)
   const changed = await changedPaths($, workspace, since, tip)

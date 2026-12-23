@@ -112,6 +112,12 @@ test('a session ends once each of the four conditions holds, and names the one t
       () => stays(texts.outside(['readme.txt'])),
     ],
     [
+      'work on a file of an item was merged by hand since',
+      {},
+      async (made) => { await done(made); await made.build('S1-FIX', { job: 'fix' }); made.git('/shop', 'merge', '--no-ff', '--no-edit', 'worktree-agent-a4') },
+      () => stays(texts.outside(['src/S1.ts'])),
+    ],
+    [
       'the report of a reader cannot be read',
       {},
       async (made) => { await done(made); made.files.set(`${shop}/reports/W1.1.json`, '{') },
