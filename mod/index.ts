@@ -22,6 +22,7 @@ import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { noteOwnWindow } from './events/own-window.ts'
 import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
+import { answerCompact } from './events/seam.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { layBaseRef } from './events/settings.ts'
 import { answerShellCall } from './events/shell.ts'
@@ -136,6 +137,16 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('turn.complete', e.agentId), next.error)
+    return next(e)
+  })
+
+  on('session.compact', async ($, e, next) =>
+    guard($, placeAt('session.compact', e.agentId), next.signal, (know) =>
+      answerCompact($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
+    ),
+  ).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('session.compact', e.agentId), next.error)
     return next(e)
   })
 
