@@ -72,10 +72,11 @@ function show(folder: string, items: readonly PageItem[]): string {
 /** The items whose answers are the block of tests/blocks.ts. */
 function planAnswers(): readonly PageItem[] {
   // The browser gives the line end of Windows back as another one, which is no change of the person's.
-  return blockCases.map(({ kind, recommended }) => ({
+  return blockCases.map(({ kind, recommended }, at) => ({
     kind,
     question: 'Is this right?',
     ...(recommended === undefined ? {} : { recommended, reason: 'It is short.' }),
+    heading: at < 10 ? 'The shop' : 'The letters',
     ...(kind === 'choose'
       ? { options: ['One', 'Two', 'Three'].map((name) => ({ name, line: 'A line.' })) }
       : { exhibits: [{ text: 'Your order\r\nwas sent.' }] }),
@@ -110,12 +111,13 @@ function planItems(folder: string): readonly PageItem[] {
     {
       kind: 'choose',
       question: 'Which start page?',
-      line: 'Most guests come from a search.\nA guest who looks for a price finds it on the second page today: https://example.org/prices, or\nhttps://example.org/prices?from=search&to=rooms',
+      line: 'Most guests come from a search.\nPrices stand on the second page today: https://example.org/prices, or\nhttps://example.org/prices?from=search&to=rooms\nBoth stay.',
       recommended: 'B',
       reason: 'It names the prices.',
       options: [
         { name: 'The view', line: 'A photo first.', exhibits: [picture('A photo of hills', 'Phone')] },
-        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401)] },
+        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401), picture('One room', 'Phone, further down', 403)] },
+        { name: 'Nothing', line: 'The search leads to the rooms.' },
         { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone', 402)] },
       ],
     },
@@ -123,7 +125,7 @@ function planItems(folder: string): readonly PageItem[] {
       kind: 'choose',
       question: 'How do guests ask? <img src=x onerror=x()>',
       options: [
-        { name: 'A form', line: 'By hand.' },
+        { name: 'Per Formular', meaning: 'With a form', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.' }] },
         { name: 'At once </script>', line: 'The calendar takes it.' },
         { name: 'By phone', line: 'In the hours named.' },
       ],
@@ -143,8 +145,12 @@ function planItems(folder: string): readonly PageItem[] {
       question: 'Does the letter say it right?',
       exhibits: [{ text: 'Dear neighbours </script>,\n\nplease leave your gate open.', where: 'The letter' }],
     },
-    { kind: 'approve', question: 'Does the farm close in January?', line: 'The heating is repaired then.' },
-    { kind: 'approve', question: 'And this answer to late guests?', exhibits: [{ text: 'We are closed.' }] },
+    { kind: 'approve', question: 'Does the farm close in January?', line: `The heating is repaired then. ${'It takes about two weeks. '.repeat(8)}\nGuests are told in the autumn.` },
+    {
+      kind: 'approve',
+      question: 'And this answer to late guests?',
+      exhibits: [{ text: 'In winter\r\nWir haben zu.\r\nBis zum Frühling!\r\n\r\nIn summer\r\nBitte ruft an.', meaning: '\nWe are closed.\nSee you in spring!\n\n\nPlease call.', where: 'The answer' }],
+    },
   ]
 }
 

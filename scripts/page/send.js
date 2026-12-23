@@ -49,11 +49,37 @@ function markItem(number, { pick, text, note }) {
 
 const wordsOf = ({ words }) => (key, count) => words[key].replace('{n}', count)
 
+/** The list of a long page's groups, and its recommended answers, each alone until a tap on what else there is. */
+function lookAtLongPage(check, data, open) {
+  const word = wordsOf(data)
+  const names = [...new Set(data.items.map((item) => item.heading))]
+  const openIn = (name) => (data.items[open - 1].heading === name ? word('needsAnswer', 1) : '')
+  const rows = every('nav button')
+  check('each group stands in the list with how many answers it lacks', rows.map((row) => [...row.children].map(read)), names.map((name) => [name, openIn(name)]))
+  rows.at(-1).click()
+  const heading = every('h2').at(-1)
+  check('a row leads to its group', Math.round(heading.getBoundingClientRect().top), 0)
+  heading.querySelector('button').click()
+  check('and the heading back to the list', scrollY, 0)
+
+  const isFolded = (item) => item.options !== undefined && item.recommended !== undefined
+  const shown = every('fieldset').map((group) => every('.answer, .others', group).filter((row) => row.checkVisibility()).length)
+  check('of a choice with a recommendation that answer stands alone, with one line for the others', shown, data.items.map((item) => (isFolded(item) ? 2 : item.options ? item.options.length + 1 : 2)))
+  const group = every('fieldset')[data.items.findIndex(isFolded)]
+  const others = group.querySelector('.others')
+  const answers = every('.answer', group)
+  const namesOf = (rows) => rows.map((row) => row.querySelector('label').lastChild.textContent)
+  check('that line names each of them', [...others.children].map((name) => name.textContent), namesOf(answers).slice(1))
+  others.click()
+  check('and a tap shows them and goes to the first', [answers.every((answer) => answer.checkVisibility()), others.checkVisibility(), document.activeElement === answers[1].querySelector('input')], [true, false, true])
+}
+
 async function copies(check, data) {
   const word = wordsOf(data)
   const clipboard = plantClipboard()
   const open = answered.cases.findIndex(({ recommended }) => recommended === undefined) + 1
   const last = answered.cases.length
+  lookAtLongPage(check, data, open)
 
   const missing = [word('needsAnswer', 1), `${word('marked', 0)}, ${word('recommendedCount', last - 1)}`]
   check('the button says that an answer is missing, and beside it both figures stand', [foot().button.textContent, foot().count], missing)
