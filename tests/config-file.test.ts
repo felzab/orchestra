@@ -11,7 +11,6 @@ import { config } from '../mod/ops/config.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { holderStrings } from '../mod/text/holder.ts'
-import { notBuilt } from '../mod/text/not-built.ts'
 import { type Engine, makeEngine } from './engine.ts'
 
 const data = '/home/ada/.local/share/orchestra'
@@ -360,21 +359,21 @@ test('a change of the weekly stop names 95 as the default on Ultra', async () =>
   }
 })
 
-test('what the set-up and a yes to commands bring is handed on, and a call that would lose a field is refused', async () => {
-  const { handler, changes, findMisfit: findWrong } = config(sit().$)
-  const { call } = sit()
+test('a call for the set-up or a yes to commands is taken for its own touch, and one that would lose a field is refused', () => {
+  const { changes, findMisfit: findWrong } = config(sit().$)
   for (const [input, touch] of [
     [{ setup: 'questions' }, "the person's values"],
     [{ setup: 'done', answers: { publishPages: 'ask' } }, "the person's values"],
     [{ project: { gate: 'make' } }, 'the work'],
+    [{ project: { gate: 'make' }, words: 'Yes.' }, 'the work'],
   ] as const) {
     expect([findWrong?.(input), typeof changes === 'function' && changes(input)]).toEqual([null, touch])
-    expect(await handler({ ...call, input })).toEqual({ kind: 'failed', text: notBuilt })
   }
   const wrong: readonly JsonObject[] = [
     { set: {}, setup: 'done' },
     { answers: {} },
     { setup: 'questions', answers: {} },
+    { setup: 'questions', words: 'Yes.' },
   ]
   for (const input of wrong) {
     expect(findWrong?.(input)).not.toBeNull()

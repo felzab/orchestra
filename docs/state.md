@@ -261,7 +261,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and an agent. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
 | `<work>/reports/<NAME>.<round>.json` | [What an agent reported in one round](#workreportsnameroundjson), as data | Orchestra, at the agent's `report` call. Where the agent ended its round without one, orchestra writes it at that end, with the agent's last text filed as it stands |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, each time it writes that file. A change made by hand to the data is not shown here |
-| `<work>/asked/<page>.json` | [What a page that put decisions to you asked](#workaskedpagejson), each time it was given out | Nothing yet |
+| `<work>/asked/<page>.json` | [What a page that put decisions to you asked](#workaskedpagejson), each time it was given out | Orchestra, at each `show` call that builds a page, and at the one that hands over the page's link |
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
 | `<work>/notes/<session>.md` | The one short note a session leaves for the next, at most 6,000 bytes | Orchestra, from what was noted, at each `/orchestra:do end` of a session behind which another is planned. A change made by hand is written over at the next such call |
@@ -590,7 +590,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `rounds[].round` | a whole number, 1 or more | Which time |
 | `rounds[].at` | a time | When |
 | `rounds[].state` | one of `waiting`, `answered`, `replaced` | Whether it waits for your answers, has them, or a later one took its place |
-| `rounds[].items` | a list | What the page asked, each with its number |
+| `rounds[].items` | a list | What the page asked, each with its number, and each picture by the path of its file and its SHA-256 in `sha256`. The pictures themselves are not kept here, and what looks like a secret is taken out |
 
 ### `<work>/log/<k>.jsonl`
 
@@ -635,7 +635,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
 - `discarded`: an agent's work was put aside. `agent` is the agent's name, `branches` each branch that was kept,
   with its name as `branch` and its last commit as `tip`, and `reason` says why.
 - `gateRan`: the project's own check ran. `commit` is the commit it ran on, and `commands` each command that ran,
-  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`.
+  with its `command`, its `exitCode`, or `null`, its `seconds`, and the path of its output as `output`. `notRun`
+  names each command that was due beside them and that you had not allowed to run. Where none ran there is no line.
 - `changedOutside`: files of the project's folder or of the work's own changed while agents worked, and not by
   orchestra. `paths` is each file's whole path, and `agents` the names of the agents that worked then. Where a
   submodule moved to another commit and no file in it is changed beside that, its folder is named. A file that

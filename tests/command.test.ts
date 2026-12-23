@@ -1,7 +1,8 @@
-import type { CommandRunInput, SessionMeasureInput } from 'claude-code'
+import type { CommandRunInput, EngineInterface, SessionMeasureInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
-import { makeCaller, run } from './caller.ts'
+import { awayTexts } from '../mod/text/away.ts'
+import { broken as breaks, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 /** What a script's typed command carries beside its name and words: checks/payloads/windows/command.run.page.json. */
 const typed = (command: string, args = ''): CommandRunInput => ({
@@ -111,4 +112,47 @@ test('words typed after /orchestra:stop that are no field end with saying to typ
   // A page of a call that takes fields keeps its answer.
   const status = await answerCommand($, { ...typed, command: 'orchestra:status', presentation, args: 'shop' }, run)
   expect(status?.text).not.toContain('alone')
+})
+
+test('a command the person types and the program answers ends being away first, and its answer says so', async () => {
+  const path = `${data}/shop/work.json`
+  const { files = {} } = worked(me)
+  const away = { since: recorded.createdAt, words: null }
+  const waiting = { at: recorded.createdAt, event: 'open', kind: 'question', text: 'Which day?', holder: 'person' }
+  const type = async (command: string, args: string, kind: 'composer' | 'sdk', isShut = false) => {
+    const engine = makeCaller({
+      files: {
+        ...files,
+        [path]: JSON.stringify({ ...(JSON.parse(files[path] ?? '') as object), away }),
+        [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', ...waiting })}\n`,
+      },
+    })
+    engine.state.set('heldWork', 'shop')
+    if (isShut) engine.holdFile(path, 'EPERM', 1000)
+    /** Whether the person still counted as away at each dialog. */
+    const asked: boolean[] = []
+    const isAway = (): boolean => 'away' in (JSON.parse(engine.files.get(path) ?? '{}') as object)
+    const ask = () => (asked.push(isAway()), breaks())
+    const $ = { ...engine.$, ui: { ...engine.$.ui, ask } } as unknown as EngineInterface
+    const answer = await answerCommand($, { ...typed(command, args), origin: { kind } }, run)
+    return { answer, asked, isAway: isAway(), faults: faultsIn(engine).length }
+  }
+  const back = awayTexts.back({ questions: 1, asksLater: true, prompts: [], morePrompts: 0, landed: [], isCut: false })
+  const status = await type('orchestra:status', '', 'composer')
+  expect([status.isAway, status.answer?.text.startsWith(`${back}\n\n`)]).toEqual([false, true])
+  const removed = await type('orchestra:remove', '', 'composer')
+  expect([removed.asked, removed.answer?.text.startsWith(`${back}\n\n`)]).toEqual([[false], true])
+
+  // A script is nobody's return, `away` itself is asked as it is, and a page for a model leaves it to its prompt.
+  for (const [command, args, kind] of [
+    ['orchestra:status', '', 'sdk'],
+    ['orchestra:do', 'away ?', 'composer'],
+    ['orchestra:start', '', 'composer'],
+  ] as const) {
+    const { answer, isAway } = await type(command, args, kind)
+    expect([command, isAway, answer?.text.includes('count as back') ?? false]).toEqual([command, true, false])
+  }
+
+  const shut = await type('orchestra:status', '', 'composer', true)
+  expect([shut.isAway, shut.faults, shut.answer?.exitCode, shut.answer?.text.startsWith(back)]).toEqual([true, 1, 0, false])
 })

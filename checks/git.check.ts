@@ -445,6 +445,9 @@ const locking: readonly Step[] = [
 
 const writing = ['diff', '--binary', '--no-ext-diff', '--no-textconv'] as const
 
+/** The status of one path alone. */
+const one = (path: string): Step => read(shop, 'status', '--porcelain', '-z', '-uall', '--no-renames', '--', path)
+
 /** How paths are read. */
 const naming: readonly Step[] = [
   ...['app/[id].txt', 'app/i.txt', 'app/deep/a.txt', 'b.txt', 'c.txt', '-d.txt', 'same.txt'].map((file) =>
@@ -460,6 +463,21 @@ const naming: readonly Step[] = [
     call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/kept.patch', '--', ...paths),
   ),
   call(shop, '--literal-pathspecs', ...writing, '--output=/shop/.git/nowhere/kept.patch', '--', 'b.txt'),
+  // One path alone: unknown to git, and then beside a staged one, refused by a hook, taken, and with nothing new.
+  write(shop, 'one.txt', 'one\n'),
+  write(shop, 'staged.txt', 'staged\n'),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  ...['one.txt', 'nowhere.txt'].map(one),
+  call(shop, 'add', '--', 'one.txt', 'staged.txt'),
+  write(shop, 'one.txt', 'newer\n'),
+  one('one.txt'),
+  refuse('pre-commit', 'not clean'),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  refuse('pre-commit', null),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  call(shop, 'commit', '-m', 'one', '--', 'one.txt'),
+  call(shop, 'reset'),
+  lose('staged.txt'),
   // Names taken literally, behind "--" and from standard input.
   call(shop, '--literal-pathspecs', 'checkout', '--', 'app/[id].txt'),
   write(shop, 'app/[id].txt', 'newer\n'),
