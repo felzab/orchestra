@@ -6,9 +6,8 @@ export const branchReasons = {
   notMerged: 'its pull request is not merged',
   otherCommit: 'its last commit is not the one that was merged, so it may hold work that is not merged',
   /** `gh` answers alike where there is no pull request and where it cannot ask. */
-  notInBase: (branch: string, base: string): string =>
-    `no merged pull request of it was found, or GitHub could not be asked, and ${base} does not hold all its commits. If ` +
-    `that work is not in ${base} yet, this brings it in: git switch ${base}, and then git merge ${branch}`,
+  notInBase: (base: string): string =>
+    `no merged pull request of it was found, or GitHub could not be asked, and ${base} does not hold all its commits`,
   hasChanges: 'the folder stands on it and holds changes that are in no Git commit yet',
 }
 
@@ -19,6 +18,8 @@ const here = 'this computer'
 export const branchTexts = {
   stays: (branch: string, reason: string): string =>
     `The Git branch ${branch} stays on this computer, since ${reason}.`,
+  /** Behind it at a start, for work that is not in the base. The handback of the session has a sentence of its own. */
+  toMerge: (base: string): string => `If you want that work in ${base}, tell Claude to merge it with Git.`,
   refused: (branch: string, words: string): string =>
     `The Git branch ${branch} stays on this computer, since Git did not allow it to go. It said:\n${workTexts.quote(words.trim())}`,
   here,

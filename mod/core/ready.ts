@@ -60,7 +60,7 @@ export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
  * Whether the item holds requirements and each was dropped, is not built or was carried to somebody else. `begun` are the
  * names of the sessions that have begun, since such a one owes what was carried to it.
  */
-function hasNothingLeft({ requirements: ids }: PlannedItem, { requirements = [] }: Plan, begun: readonly string[]): boolean {
+export function hasNothingLeft({ requirements: ids }: PlannedItem, { requirements = [] }: Plan, begun: readonly string[]): boolean {
   const held = requirements.filter(({ id }) => ids.includes(id))
   const isElsewhere = ({ dropped, notBuilt, carried }: PlannedRequirement): boolean =>
     dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))

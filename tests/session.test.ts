@@ -83,10 +83,10 @@ test('the work a conversation went on with last is found at the start, and its t
   await findHeldWork(engine.$, await makeScope(engine.$, run))
   expect([engine.state.get('heldWork'), engine.state.get('offered')]).toEqual(['shop', true])
 
-  // Between two sessions the work is still this conversation's, and nothing is offered.
+  // Between two sessions the work is still this conversation's, and the person answers its handback here.
   const between = makeCaller(worked(me, { end: recorded.createdAt }))
   await findHeldWork(between.$, await makeScope(between.$, run))
-  expect([between.state.get('heldWork'), between.state.get('offered')]).toEqual(['shop', undefined])
+  expect([between.state.get('heldWork'), between.state.get('offered')]).toEqual(['shop', true])
 
   const plain = makeCaller(worked('other'))
   await findHeldWork(plain.$, await makeScope(plain.$, run))

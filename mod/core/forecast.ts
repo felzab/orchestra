@@ -1,5 +1,6 @@
 // When a session will be done, which agents it still takes and what they take of the week, from measured figures alone.
 import type { Job } from './jobs.ts'
+import { hasNothingLeft } from './ready.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Work } from './records.ts'
 import { readSource } from './sources.ts'
 
@@ -67,13 +68,16 @@ function placesOf(stand: Stand): Places | null {
   // Orders about no single item go on an item of the review's own, which each session has for itself.
   const isReview = (item: PlannedItem): boolean =>
     item.requirements.some((id) => readSource(known.get(id)?.source ?? '')?.derived === 'the review')
-  const isOwn = (item: PlannedItem): boolean => {
+  const isOfSession = (item: PlannedItem): boolean => {
     const owners = item.requirements.flatMap((id) => known.get(id)?.session ?? [])
     return item.dropped === undefined && (owners.length === 0 || owners.includes(name))
   }
+  const isOwn = (item: PlannedItem): boolean =>
+    isOfSession(item) && !(stand.plan !== null && hasNothingLeft(item, stand.plan, [name]))
   const own = items.filter((item) => isOwn(item) && !isReview(item))
-  if (own.length === 0) return null
-  if (name.endsWith('-plan')) return { rows: rowsOfPlanning(stand, own), whole: [] }
+  if (own.length === 0) return items.some((item) => isOfSession(item) && !isReview(item)) ? { rows: [], whole: [] } : null
+  // The kind of a work is `plan` for as long as its one session only plans, as `isPlanning` has it.
+  if (stand.kind === 'plan') return { rows: rowsOfPlanning(stand, own), whole: [] }
 
   const singles = new Set(items.filter((item) => !isReview(item)).map(({ id }) => id))
   const ofWhole = stand.helpers.filter((one) => one.session === name && !singles.has(one.item ?? ''))
