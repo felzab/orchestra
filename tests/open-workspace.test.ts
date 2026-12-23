@@ -172,6 +172,15 @@ test('a work that only reads, and a plan outside a synced folder, is opened anyw
   }
 })
 
+test('the answer on a new work ends with the order to write the playback, and no other answer of open holds it', async () => {
+  const shop = placeOf()
+  expect((await open(shop, asked('build'))).text).toEndWith(workTexts.playbackNow)
+  expect((await open(shop, { request: ['It sells tea.'] })).text).not.toContain(workTexts.playbackNow)
+  const next = placeOf({ records: planned('/shop') })
+  const begun = await open(next, { session: 'shop-1' })
+  expect([begun.exitCode, begun.text.includes(workTexts.playbackNow)]).toEqual([0, false])
+})
+
 const at = timeAt(Date.UTC(2026, 0, 2, 3, 4, 5))
 
 /** The record of a session this conversation opened. */
@@ -249,7 +258,7 @@ test('the record holds what open made of each folder, and nothing of git for a w
   expect(opened.exitCode).toBe(0)
   expect(status()).toBe(before)
   // A file git holds already is no new secret, so its change is not among them.
-  expect(opened.text).toMatch(/Never put these [^\n]*\n- "\.env\.local"\n- "closed\.txt"\n- "my\.key"$/)
+  expect(opened.text).toMatch(/Never put these [^\n]*\n- "\.env\.local"\n- "closed\.txt"\n- "my\.key"\n/)
   expect(workIn(project)).toMatchObject({ kind: 'build', remote: 'https://example.com/a.git' })
   expect(workIn(project).sessions).toEqual([
     sessionOf('shop-1', {

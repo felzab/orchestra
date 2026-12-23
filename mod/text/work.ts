@@ -152,6 +152,10 @@ export const workTexts = {
     'make the same call again.',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** For the model: it opens a work whose request held the yes before it says how it understood it. */
+  playbackNow:
+    'Where the person has not read your playback yet, write it now, before your next call, and again in the reply that ' +
+    'ends this turn.',
   madeAlready: (work: string): string =>
     `An unfinished work named "${work}" waits in this folder already, so nothing was opened and the request was not ` +
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,
