@@ -49,7 +49,7 @@ and `fixFindings`: they are kept and shown. The others act.
 | --- | --- | --- | --- | --- |
 | `base` | The branch sessions start from. In a repository without a remote its default branch is not known, and the list of settings says none | a branch's name | the repository's default branch | `project` |
 | `gate` | The project's own check, run on the merged result | a command, or a list of commands with their paths | none | `project` |
-| `land.steps` | The commands run in an agent's copy of the project before its work is merged, each where that work changed one of its paths | a list of commands with their paths | `[]` | `project` |
+| `land.steps` | The commands run on what is about to land, each where that work changed one of its paths: in an agent's copy of the project before its work is merged, and in your own folder for a small change Claude makes itself | a list of commands with their paths | `[]` | `project` |
 | `tree.setup` | The command that makes an agent's fresh copy of the project able to run the project's tests, such as an install | a command | none | `project` |
 
 ## Changing a value of yours
@@ -105,12 +105,16 @@ Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in
   husky, let `tree.setup` run that install: otherwise no hook checks the commits an agent makes itself. A file that the
   command adds to Git's index, as `git add` does, goes into the agent's next commit and lands with its work.
 - `land.steps` run in the agent's copy at a landing, each where one of its patterns matches a changed file. What they
-  change lands with the work. Where one ends with another exit code than 0, nothing lands.
+  change lands with the work. Where one ends with another exit code than 0, nothing lands. For a small change that
+  Claude makes itself they run in your own folder, with your uncommitted changes in it, once the change is in a Git
+  commit. That commit stays where one of them fails. Claude is told which files a command changed and commits those that
+  belong to the change. A file in which you had a change of your own before is not named to it, though a command may
+  have changed that file too.
 - `gate` runs in your folder, with your uncommitted changes in it. One command alone runs at each call. Of a list, each
   runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0.
 
-`land.steps` and `gate` have no time limit. What `tree.setup` and `land.steps` install stands in the agent's copy alone.
-So an install that your check needs belongs in `gate` as well.
+`land.steps` and `gate` have no time limit. For an agent's work, what `tree.setup` and `land.steps` install
+stands in the agent's copy alone. So an install that your check needs belongs in `gate` as well.
 
 An agent's copy holds what is in Git. A file that Git ignores, such as `.env`, is copied into it only where the file
 `.worktreeinclude` in the project's top folder names it, with patterns as in a `.gitignore`. [Claude Code's
