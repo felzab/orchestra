@@ -39,7 +39,7 @@ export function discard($: EngineInterface): Operation {
     handler: (call) => runDiscard($, call),
     byHand: [
       "Read the agent's tree and branch in its file in agents/, which lies in the folder of the agent's own work, also where that work has ended. Go on only where the agent does not run.",
-      'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, and change nothing else there. Then run git worktree lock --reason "kept by orchestra" <the tree> in the main folder, since Claude Code may else delete the tree after some weeks, and go on with the last step.',
+      'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, and change nothing else there. Then run git worktree lock --reason "you told orchestra to keep it" <the tree> in the main folder, since Claude Code may else delete the tree after some weeks, and go on with the last step.',
       'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
       'On Windows delete with rm, and without a slash behind its name, each link that find "<the tree>" -type l prints and git ls-files in the tree does not, and stop where find ends with another exit code than 0. Git would commit what lies behind it, and empty that folder as it removes the tree.',
       "Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of <the agent's name>.",
