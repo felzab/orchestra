@@ -196,6 +196,14 @@ test('without a branch a command and its exit code are enough, and of an earlier
   const free = shop({ branch: null, base: null })
   expect((await free.prove(tested('REQ-3'))).exitCode).toBe(0)
   expect(free.states()[2]).toBe('proven')
+  // The session whose requirement it is has one, so its item has to land first, whoever proves it.
+  const second = shop({ branch: null, base: null })
+  const file = `${folder}/work.json`
+  const work = JSON.parse(second.files.get(file) ?? '') as Work
+  const [now] = work.sessions
+  const sessions = [{ ...now, branch: 'shop-1', end: recorded.createdAt }, { ...now, number: 2, name: 'shop-2' }]
+  second.files.set(file, JSON.stringify({ ...work, sessions }))
+  expect((await second.prove(tested('REQ-3'))).text).toContain(proveTexts.notLanded('REQ-3', 'S2'))
 
   // The landing was squashed into the base, so that no branch holds it any more.
   const { land, git, base, commit, prove, states } = shop()
