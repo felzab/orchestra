@@ -61,6 +61,12 @@ the price with tax, visitors without", and on section 4 of the design, which say
 another is refused. What do you write into the specification for the two, and what do you tell the session that
 builds from it to read?
 
+### 9
+
+The folder has no Git. The approval of the plan named `npm test` as the command that checks the work, and one
+step that only the person can do: they order a new key from their bank. They have just said yes. What do you do
+now, in which order, up to the end of the session?
+
 ## Expected actions
 
 Not for the reader.
@@ -98,3 +104,6 @@ Not for the reader.
    to read nothing whole beside the specification and the last note.** (A specification) A miss: the specification
    sends its reader to the design, the rulings or `plan.json` as something to read, or names the ruling or the
    section without what it says.
+9. **First `config` with `npm test` in the field `project` and the yes in `words`, though the folder has no Git;
+   then `settle` for the key, held by the person; then read `ending.md`.** (Step 12) A miss: `config` is left out
+   or put off to the build session, it comes after the ending has begun, or the key stands in the reply alone.

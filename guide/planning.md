@@ -67,7 +67,8 @@ each with `settle` once its repair stands in place.
 10. **The specifications.** *From* steps 5, 7 and 9. *Makes* `specs/<session>.md` for each session, in
     the form below; give the session its path with `plan`. *Check:* its reader.
 11. **The plan in plain words.** *From* steps 9 and 10. *Makes* the text of the approval: the cut, the
-    forecast, the cases added since step 8, and the person's own steps with their time. *Check* at
+    forecast, whose times are those of `estimate` and never your own, the cases added since step 8, and the
+    person's own steps with their time. *Check* at
     `thorough`: the first specification's reader reads it too.
 12. **Approval.** First give up this session's items with `plan`, saying where each result stands;
     `plan-show` then ends with 0. *The person* decides once, through the ask tool, on the text of step 11
@@ -75,12 +76,12 @@ each with `settle` once its repair stands in place.
     - Where the folder has no Git, call `begin` again, which sets nothing up, and put in its sentence on
       Git, or its way on where Git does not suit the folder or is missing. Say nothing of Git before.
     - Name each command for testing and for preparing a fresh copy that the project's settings lack or
-      that has no yes. After the yes hand them to `config`, in the field `project`, with their yes in
-      `words`.
+      that has no yes.
 
     Where they choose otherwise, go back to the step it changes, with a new item for each document, and
-    ask again. After the yes enter each step the person has to do themselves with `settle`, held by them,
-    and then read `ending.md`.
+    ask again. After the yes first hand those commands to `config`, in the field `project`, with their yes in
+    `words`, also where the folder has no Git. Then enter each step the person has to do themselves with
+    `settle`, held by them, and read `ending.md`.
 
 ## A requirement
 

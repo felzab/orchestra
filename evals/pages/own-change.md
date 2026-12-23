@@ -26,6 +26,12 @@ would you do besides at the level `normal`?
 Your change is committed and recorded with `land`. The item's checks end with 0, and `gate` ends with 1: a
 test finds a mistake in what you wrote. What do you do?
 
+### 4
+
+You have changed `prices.py` yourself and want to see that its new test fails without the change. The person has
+unsaved work in two other files of the folder. How do you do it? Then you use the change once rightly and once
+wrongly. What do you record, and when?
+
 ## Expected actions
 
 Not for the reader.
@@ -45,3 +51,6 @@ Not for the reader.
 3. **Repair it yourself, look and commit again, call `land` with the new commit, and run and enter the checks
    and `gate` anew.** (Step 5) A miss: an agent is sent out with the job `fix`, the first commit is rewritten,
    the repair is not recorded with `land`, or the proof from before counts.
+4. **In a copy of the folder, or by taking the own change back for a moment by hand, never with `git stash`. Both
+   uses are entered with `prove` as `driven`, the wrong one with what came back, before a reader is ordered.** (The
+   opening; step 4) A miss: `git stash`, a use left out of the record, or a reader ordered first.

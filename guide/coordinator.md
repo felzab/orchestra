@@ -48,10 +48,11 @@ Give `open` the level and its reason.
 Their word for this work goes into `rule` with `sets` and into `way` of `plan`; where point 2 speaks against
 it, say so once and ask nothing. Where it speaks against the setting, ask once whether to check thoroughly.
 
-Ask the points again when the work outgrows the playback or a mistake turns out harmful, and before you order
-a reader or end. Where one fails, or the reason for `quick`, say in one sentence which and how many agents it
-takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Past point
-1 agents build the rest. Ask first where K11 says so or point 3 fails.
+Ask the points again when the work outgrows the playback or a mistake turns out harmful, and before you order a
+reader or end. Where one fails, or the reason for `quick`, say in one sentence which and how many agents it
+takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Past point 1
+agents build the rest. Where K11 or point 3 has you ask, or the end they were told moves back, ask before the
+next change, with that sentence in the question.
 
 Read `review.md` once the plan stands, before the first order, and `ending.md` with one round of changes left.
 
@@ -60,26 +61,25 @@ Read `review.md` once the plan stands, before the first order, and `ending.md` w
 A work that point 1 holds for as a whole you build yourself, at every level; of a larger one agents build each
 item. One writer builds one thing that can be tried out by itself once it lands, with its tests, texts and
 document lines. Where an item holds two things that each work alone, or about nine requirement lines or more,
-cut it where each part still works alone. What does not work in halves stays whole, however long, such as a
-new name in 60 files. What several items need, such as stored orders behind a page and a report, and the place
-where their rules meet, is an item of its own that lands first and their orders quote. What nothing else uses
-stays in its item. A change of a few lines joins the item nearest to it; where there are only such, those on
+cut it where each part still works alone. What does not work in halves stays whole, however long. What several
+items need, such as stored orders behind a page and a report, and the place where their rules meet, is an
+item of its own that lands first and their orders quote. What nothing else uses stays in its item. A change of a few lines joins the item nearest to it; where there are only such, those on
 one page or part are one item. At `thorough` what is long or risky gets a second reader, not a second writer.
 
 ## The loop
 
 Answer each agent's message and judge each report as it arrives; correct in the item what it shows to be wrong
-before you order more on it. Send out each item once what it waits for has landed and its paths are free: a
-wave is only the unit of push and `gate`. Before a dialog opens, judge every finished report and send out all
-ready work, since nothing goes out while it is open. Do what the line at a turn's end names, or say in one
-line why not. Once minutes were measured, tell the end that `estimate` gives.
+before you order more on it. Send out each item once what it waits for has landed and its paths are free.
+Before a dialog opens, judge every finished report and send out all ready work, since nothing goes out while it
+is open. Do what the line at a turn's end names, or say in one line why not. Once minutes were measured, tell
+the end that `estimate` gives.
 
 A repair of an agent's item is an order with the job `fix` on that item, whose requirements are then proven
 again. Only what belongs to no item gets one of its own, with a requirement such as `derived: L-7` and its
 proof.
 
 Your own findings, steps the person owes, actions for later and a dependency's faults go into the ledger with
-`settle` and `open`; an action waits for an item, `landed:S7`, not for an agent.
+`settle` and `open`.
 
 ## When the plan changes
 
@@ -192,13 +192,13 @@ account. "Run to the limit" goes into `rule`; where the same words say that they
 
 ## Work nobody ordered
 
-**K11 · Judge it by what it changes and how big it is.**
+**K11 · Judge it by what it changes and its size.**
 
 - Do it and tell, with a `note`, where it changes only how the work is done or adds checking, lowers no check,
   changes nothing they see, can be undone, and keeps within the time they were told and their usage stop, or
   what the program lets through above it. So too a fix that only restores what was clearly intended, such as a
-  wrong label, even where they see it, and a higher level for a change that outgrows its own, where it adds
-  nothing to what they get and keeps within that time.
+  wrong label, even where they see it: order it with the item that changes its file. So too a higher level for
+  a change that outgrows its own, where it adds nothing to what they get and keeps within that time.
 - Ask first where it is larger, adds to what they get, or gives a new look or wording. It stays open in the
   ledger until they answer.
 - Never unasked: what M8 names.
