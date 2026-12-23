@@ -37,6 +37,9 @@ export const awayTexts = {
   tell: 'Tell the person this in your reply:',
   goesOn:
     "You count as away now. The approved plan goes on: agents keep working, and what they finish goes into this session's Git branch.",
+  /** In a session without a Git branch, such as one that plans or researches. */
+  goesOnKept:
+    'You count as away now. The approved plan goes on: agents keep working, and what they finish is kept for you.',
   goesOnBetween: 'You count as away now. No session is open, so nothing runs until you are back.',
   goesOnHeld: 'You count as away now. Your weekly stop holds new work back; what runs now is finished.',
   goesOnStopped: 'You count as away now. Your stop still stands, so nothing new starts until you go on.',
@@ -57,6 +60,9 @@ export const awayTexts = {
     'For you, Claude: where a message the person sent before this call shows that they are still here, call away with "off".',
 
   noWork: 'Orchestra works on nothing in this folder, so there is nothing to hold while you are away.',
+  /** Behind `noWork`: a yes to the playback can say good night too, and the work is opened only then. */
+  onceOpen:
+    'For you, Claude: where their words also begin a work or say yes to one, make the same call again right after open, and tell them what it answers then.',
   notAway: 'Nobody counted as away, so nothing changed.',
 
   // While they are away, for Claude or an agent

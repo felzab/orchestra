@@ -4,11 +4,6 @@
 const noAnswer = 'A question they close or leave unanswered is a no: close its entry with settle as "moot".'
 
 export const showPublishTexts = {
-  /** Stands before the rest, which then waits as the page does. */
-  away: (path: string): string =>
-    `The person is away: publish nothing now, ask nothing, and name the file in your reply, ${path}. Once they have ` +
-    'written again, do what follows.',
-
   ask:
     'Where you have the page tools, ask before you publish, through the ask tool, whether this page may go to their own ' +
     'Claude account, where a phone can open it too. A yes to an earlier page does not count. Say in the question that ' +

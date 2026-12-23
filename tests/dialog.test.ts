@@ -10,6 +10,7 @@ import { openEntry, readOpen } from '../mod/io/ledger.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
+import { ruleTexts } from '../mod/text/rule.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, run, worked } from './caller.ts'
 import type { Engine, Given } from './engine.ts'
@@ -233,6 +234,30 @@ test('an answer closes the open question it was given to, and a secret in it is 
   const closes = (folder.files.get(ledgerPath) ?? '').split('\n').filter((line) => line.includes('"close"'))
   expect(closes.map((line) => (JSON.parse(line) as { evidence: string }).evidence)).toEqual(['ruling 1', 'ruling 2'])
   expect([...folder.files.values()].join('\n')).not.toContain(key)
+})
+
+test('words in the chat bring the names of the questions open for the person, put to them or not, for settle to close', async () => {
+  const folder = folderOf()
+  const call = (operation: string, input: JsonObject): Promise<Answer> =>
+    answerCall(folder.$, makeRegistry(folder.$), callOf(operation, 'coordinator', input), run)
+  // One is an agent's, and one is still to be asked, as a question kept while the person was away.
+  for (const holder of ['coordinator', 'person'])
+    await openEntry(folder.$, await makeScope(folder.$, run), { kind: 'question', text: 'Is it round?', holder })
+  await ask(folder, recorded.closed)
+  await folder.$.clock.sleep(0)
+  for (let turn = 0; turn < 5000; turn += 1) await Promise.resolve()
+
+  const words = { words: 'The red one.', question: colour, reach: 'question' }
+  const { text } = await call('rule', words)
+  expect(text).toBe(
+    `${ruleTexts.taken(1, 'question')}\n\n${ruleTexts.stillOpen(1, [{ id: 'L-2', text: 'Is it round?' }, { id: 'L-3', text: colour }])}`,
+  )
+  expect((await openIn(folder)).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
+  const closed = await call('settle', {
+    close: ['L-2', 'L-3'].map((id) => ({ id, how: 'ruled', evidence: 'ruling 1' })),
+  })
+  expect(closed.exitCode).toBe(0)
+  expect((await call('rule', words)).text).toBe(ruleTexts.taken(2, 'question'))
 })
 
 test('a dialog that is none of the work leaves no ruling, no open question, no kept answer and no fault', async () => {
