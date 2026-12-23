@@ -2,20 +2,23 @@
 // something to name, and last how the next session begins.
 import type { EngineInterface } from 'claude-code'
 import { minutesBetween } from '../core/holder.ts'
+import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
-import { agentsFolder, amendmentsFile } from '../core/paths.ts'
+import { agentsFolder, amendmentsFile, reportPage } from '../core/paths.ts'
 import { asAmendment, asHelper, isOfKind, type Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, readLines } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
+import { leftName } from '../io/waiting.ts'
 import { nameFile } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { handbackSteps, handbackTexts } from '../text/handback.ts'
 import { unlandedTexts } from '../text/unlanded-section.ts'
 import { agentKinds } from './agents-section.ts'
+import { findUnread, outlives } from './end-waiting.ts'
 import { readTable } from './plan-show.ts'
 import { type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
@@ -145,7 +148,7 @@ async function describeDone($: EngineInterface, facts: EndFacts): Promise<string
         ...new Set(landings.filter(({ item }) => item === id).flatMap(({ paths }) => paths)),
       ]),
     )
-  const isPlanSession = session.name === `${work.name}-plan`
+  const isPlanSession = isPlanning(work, session.name)
   const changes = [...byItem(own, handbackTexts.change), ...byItem(takenBack, handbackTexts.takenBack)]
   if (isPlanSession) {
     for (const { name, builds, specification } of plannedIn(facts)) {
@@ -169,7 +172,16 @@ async function describeDone($: EngineInterface, facts: EndFacts): Promise<string
 }
 
 async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
-  const { session, lines } = facts
+  const { folder, work, session, lines } = facts
+  if (isPlanning(work, session.name)) {
+    const { items } = await readEntries($, agentsFolder(folder), asHelper)
+    // The one that reads the note has read no plan. Its item is the session.
+    const isRead = items.some(
+      ({ value: { session: own, item, job, report } }) =>
+        own === session.name && item !== own && job === 'read-plan' && report !== null,
+    )
+    return part(headings.checked, [handbackTexts.nothingBuilt, isRead ? handbackTexts.planRead : handbackTexts.noReader])
+  }
   const all = await judge($, facts)
   const kinds = ofSession(all, session.name).flatMap(({ requirement: { kind, evidence = [] }, state }) => {
     const shown = kind ?? evidence.at(-1)?.kind
@@ -196,7 +208,13 @@ async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
 async function describeYours($: EngineInterface, facts: EndFacts): Promise<string> {
   const { call, work, session, next } = facts
   const { items, unreadable } = await readOpen($, call, work.name)
-  const theirs = items.filter(({ holder }) => holder === 'person').map(({ text }) => line(text))
+  const theirs = items
+    .filter(({ holder }) => holder === 'person')
+    .map((entry) =>
+      next === null && outlives(entry)
+        ? handbackTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id))
+        : line(entry.text),
+    )
   const lines = [...unreadable.map(nameFile), ...theirs]
   const { own, takenBack } = changesOf(facts)
   const { branch, base } = session
@@ -222,18 +240,26 @@ async function updatesWay($: EngineInterface): Promise<string> {
 }
 
 async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string> {
-  const { call, folder, work, plan, next } = facts
-  const [ledger, unlanded, agents, now] = await Promise.all([
+  const { call, folder, work, session, plan, next } = facts
+  const [ledger, unlanded, agents, unread, now] = await Promise.all([
     readOpen($, call, work.name),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
+    findUnread($, { folder, work: work.name, session }),
     $.clock.now(),
   ])
   const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true
   const entries = ledger.items
     // An agent that waits to start, and a path an agent held, end with the session.
     .filter(({ kind, holder }) => holder !== 'person' && kind !== 'claim' && !agentKinds.includes(kind))
-    .map(({ text, holder }) => handbackTexts.held(text, holder, isSession(holder)))
+    // Once the work has ended, nobody waits for an action or for an agent's question any more.
+    .filter((entry) => next !== null || outlives(entry))
+    .map(({ id, text, holder }) => {
+      const isOutside = holder !== 'coordinator' && !isSession(holder)
+      return next === null
+        ? handbackTexts.listed(text, isOutside ? holder : null, leftName(work.name, id))
+        : handbackTexts.held(text, holder, isSession(holder))
+    })
   // What the person or somebody outside took over is left for as long as its step in the ledger is open.
   const carried = (await judge($, facts))
     .filter(({ requirement, state }) => state === 'carried' && isSession(requirement.carried?.holder))
@@ -246,21 +272,31 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
       ...(next === null && one.branch !== null ? [handbackTexts.branch(one.branch, one.commit !== null)] : []),
     ].join(' ')
   })
-  // None of them comes where the person ended the work.
-  const planned = next === null ? [] : plannedIn(facts).map(({ name, builds }) => handbackTexts.session(name, builds, null))
+  // The next one stands under how it goes on, and in a session that only plans each stands under what was done.
+  const planned =
+    next === null || isPlanning(work, session.name)
+      ? []
+      : plannedIn(facts)
+          .filter(({ name }) => name !== next.name)
+          .map(({ name, builds }) => handbackTexts.session(name, builds, null))
   const stays = (facts.stays ?? [])
     .filter(({ agent }) => unlanded?.some((one) => one.agent === agent) !== true)
     .map(({ text }) => line(text))
-  const left = [...entries, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
-  const lines = [...ledger.unreadable.map(nameFile), ...left]
-  return part(headings.left, lines.length === 0 ? [handbackTexts.nothingLeft] : lines)
+  const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
+  const left = [...entries, ...reports, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
+  const lines = [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
+  const none = next === null ? handbackTexts.nothingLeft : handbackTexts.nothingBeside
+  return part(headings.left, lines.length === 0 ? [none] : lines)
 }
 
-async function describeAmended($: EngineInterface, { folder, session }: EndFacts): Promise<string | null> {
+async function describeAmended($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {
   const { items, unreadable } = await readLines($, amendmentsFile(folder), asAmendment)
   const from = Date.parse(session.start)
   const to = session.end === null ? Infinity : Date.parse(session.end)
-  const own = items.filter(({ at }) => Date.parse(at) >= from && Date.parse(at) <= to)
+  // Those of a session that only plans repaired drafts, before the person approved the plan as it stands.
+  const own = isPlanning(work, session.name)
+    ? []
+    : items.filter(({ at }) => Date.parse(at) >= from && Date.parse(at) <= to)
   const lines = [...unreadable.map(nameFile), ...own.map(handbackTexts.amended)]
   return lines.length === 0 ? null : part(headings.amended, lines)
 }

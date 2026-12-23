@@ -187,7 +187,7 @@ async function takeMoved($: EngineInterface, call: Call, work: Work, all: Gather
 
 /** Deletes what ended sessions left, and gives the sentences on it. */
 function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
-  return follow($, call, workSteps.sweep, () => sweep($, call))
+  return follow($, call, workSteps.sweep, () => sweep($, call, true))
 }
 
 /**

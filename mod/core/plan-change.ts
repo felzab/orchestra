@@ -4,7 +4,7 @@
 // and give it up. It is pure: `mod/ops/plan.ts` reads what it needs and writes what it gives.
 import { planTexts } from '../text/plan.ts'
 import { findOpenSession } from './holder.ts'
-import { isSessionName } from './names.ts'
+import { isPlanning, isSessionName } from './names.ts'
 import type {
   Plan,
   PlannedItem,
@@ -273,11 +273,9 @@ function addWhole(draft: Draft, items: readonly GivenItem[], facts: PlanFacts): 
 /** The requirement as the open session's own, or in a session that plans as nobody's until a cut gives it one. */
 function owned(one: PlannedRequirement, work: Work, needs: readonly string[] = []): PlannedRequirement {
   const open = findOpenSession(work)
-  const session = open === null || open.name === planSession(work) ? {} : { session: open.name }
+  const session = open === null || isPlanning(work, open.name) ? {} : { session: open.name }
   return { ...one, ...(needs.length === 0 ? {} : { needs }), ...session }
 }
-
-const planSession = (work: Work): string => `${work.name}-plan`
 
 /** What is wrong with a new requirement. `nameOf` names a part of it as the caller finds it. */
 function faultsIn(
@@ -467,7 +465,7 @@ function changeSessions(draft: Draft, sessions: readonly GivenSession[], work: W
   }
   // Behind all of them, since the call may give up what stood before a new one. One session that builds is no cut.
   const building = [...work.sessions, ...draft.sessions.filter(({ state }) => state !== 'dropped')]
-  const first = Math.min(...building.filter(({ name }) => name !== planSession(work)).map(({ name }) => numberIn(name)))
+  const first = Math.min(...building.filter(({ name }) => !isPlanning(work, name)).map(({ name }) => numberIn(name)))
   for (const { name, given, nameOf } of cuts) {
     const lacking = (['buys', 'costs'] as const).filter((part) => given[part] === undefined)
     if (numberIn(name) > first) draft.faults.push(...lacking.map((part) => planTexts.lacksGain(nameOf(part))))
@@ -497,8 +495,10 @@ function addSession(
 ): string {
   const open = findOpenSession(work)
   const bare = { specification: null, preconditions: [] }
-  if (open !== null && open.name !== planSession(work) && !draft.sessions.some(({ name }) => name === open.name)) {
-    draft.sessions = [...draft.sessions, { number: numberIn(open.name), name: open.name, state: 'running', ...bare }]
+  if (open !== null && !isPlanning(work, open.name) && !draft.sessions.some(({ name }) => name === open.name)) {
+    // A plan session that builds by now has no number in its name.
+    const number = numberIn(open.name) || open.number
+    draft.sessions = [...draft.sessions, { number, name: open.name, state: 'running', ...bare }]
   }
   const number = Math.max(0, ...[...work.sessions, ...draft.sessions].map(({ name }) => numberIn(name))) + 1
   if (fields.builds === undefined) draft.faults.push(planTexts.lacksBuilds(nameOf('builds')))

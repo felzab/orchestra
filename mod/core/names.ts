@@ -1,6 +1,7 @@
 // Which names a work and its sessions may have.
 import { nameTexts } from '../text/names.ts'
 import { ownFolders } from './files.ts'
+import type { Work } from './records.ts'
 
 /** A folder in the data root, and whether it holds a work or other files, such as an old programme's. */
 export interface NamedFolder {
@@ -26,3 +27,10 @@ export function refuseTaken(name: string, [folder]: readonly NamedFolder[]): str
 /** Whether a session of this work may have the name. `work` has the form of a name. */
 export const isSessionName = (work: string, session: string): boolean =>
   new RegExp(`^${work}-(?:plan|[1-9]\\d*)$`).test(session)
+
+/**
+ * Whether this session of the work only plans. The name alone does not say it: a plan session the person has
+ * build after all keeps its name, and the kind of its work becomes `build`.
+ */
+export const isPlanning = ({ name, kind }: Pick<Work, 'name' | 'kind'>, session: string): boolean =>
+  kind === 'plan' && session === `${name}-plan`

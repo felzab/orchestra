@@ -410,7 +410,7 @@ test('answers given before a work is open are its first rulings, and none stands
 test('answers of a start that ends in a work that stood already are named for rule, and stand in no work', async () => {
   const mine = { conversations: [{ id: me, title: null, since: timeAt(now) }] }
   const planned = { format: 1, requirements: [], items: [], sessions: [plannedSession(1, 'ended'), plannedSession(2, 'planned')] }
-  const between = worked(me, { ...mine, end: timeAt(now) })
+  const between = worked(me, { conversations: [{ id: 'other', title: null, since: timeAt(now) }], end: timeAt(now) })
   const cases: readonly { readonly given: Given; readonly input: JsonObject }[] = [
     { given: worked(me, mine), input: { work: 'shop', kind: 'research', request: ['It sells tea.'] } },
     {

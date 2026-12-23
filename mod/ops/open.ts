@@ -20,7 +20,7 @@ import { logLine } from '../io/log.ts'
 import { type Change, changeJson, changeText, reach, readJson, readLines, writeJson } from '../io/store.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
-import { findAstray, findNames } from '../io/works.ts'
+import { findAstray, findNames, hasEndedHere } from '../io/works.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
@@ -485,7 +485,11 @@ async function findSession(
     return refuse(workTexts.notPlanned(names, name, planFile(folder)))
   }
   const isOver = entry.state === 'ended' || entry.state === 'dropped'
-  return isOver ? refuse(workTexts.sessionOver(session, name)) : { isOpen: false }
+  if (isOver) return refuse(workTexts.sessionOver(session, name))
+  // `end` leaves the tools here, and this conversation would carry the whole of the session before along.
+  return hasEndedHere([work.value], call.place.conversation)
+    ? refuse(workTexts.beginsElsewhere(session))
+    : { isOpen: false }
 }
 
 // Both

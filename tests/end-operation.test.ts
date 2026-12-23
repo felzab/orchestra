@@ -50,7 +50,8 @@ const alone = ($: EngineInterface) => {
 /** What it answers. `said` stands in front of the handback, and `left` is all that is left. */
 const answerOf = (said: readonly string[] = [], left: string = handbackTexts.nothingLeft): string =>
   [ended, ...said, handbackTexts.part(handbackTexts.headings.left, [left])].join('\n\n')
-const second = handbackTexts.session('shop-2', undefined, null)
+/** The same where `shop-2` is planned next. */
+const second = handbackTexts.nothingBeside
 
 /** A session in which this conversation works, entered already, so that a call writes nothing before its handler does. */
 const session = (change: Partial<Work['sessions'][0]> = {}) =>
@@ -446,7 +447,7 @@ const planned = (state: string, session = 'shop-1') => ({
 })
 const planFileOf = (...sessions: readonly object[]) => JSON.stringify({ format: 1, sessions, notes: 'mine' })
 
-test('the end is recorded in the work and in its plan, then branch and working files go, and the chat is a plain one', async () => {
+test('the end is recorded in the work and in its plan, then branch and working files go, and the chat keeps the tools', async () => {
   const one = shop({ isBranchOurs: true })
   one.files.set(plan, planFileOf(planned('running'), planned('planned', 'shop-2')))
   one.files.set(`${data}/my-settings.json`, JSON.stringify({ keepWorkingFilesDays: 0 }))
@@ -460,7 +461,8 @@ test('the end is recorded in the work and in its plan, then branch and working f
   // Both go only of a session whose end is recorded.
   expect(one.standsAt(cache)).toBe(false)
   expect([one.git.commitOf('shop-1'), one.git.checkouts()[0]?.branch]).toEqual([null, 'main'])
-  expect(one.state.get('offered')).toBe(false)
+  // The person answers the handback here.
+  expect(one.state.get('offered')).toBe(true)
 })
 
 test('a session that nobody planned leaves the plan as it is, and without Git it ends too', async () => {
