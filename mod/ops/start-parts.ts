@@ -203,6 +203,7 @@ async function planParts(
     said.push(...sentBack.map(({ item, name }) => dueTexts.sentBack(item, name)))
     if (starts.length > 0) said.push(startViewTexts.held(starts))
     if ((plan?.items ?? []).length === 0) return [...said, startViewTexts.noItem]
+    if (plan?.items?.every(({ dropped }) => dropped !== undefined) === true) return [...said, startViewTexts.allLanded]
     if (items.length === 0 || (isReview && left.length === 0)) return said
     if (left.length === 0) return [...said, startViewTexts.allLanded]
     if (facts.unlanded === null || facts.log === null) return [...said, startViewTexts.nextUnknown]

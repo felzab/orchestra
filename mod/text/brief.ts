@@ -10,6 +10,8 @@ export const briefTexts = {
   stage: (stage: string) => `Stage: ${stage}`,
   /** The commit a reader reads. */
   reads: (commit: string) => `Reads: ${commit}`,
+  /** The findings a writer mends, by their ids in the ledger. */
+  mends: (ids: string) => `Findings: ${ids}`,
 
   succession: 'The work you take up',
   /** The successor's first step, where both agents have a tree. These words are fixed by the specification. */
@@ -17,6 +19,10 @@ export const briefTexts = {
   /** Each later merge, of a forerunner's branch after a newer one's. */
   mergeThen: (branch: string) => `Then run \`git merge ${branch}\`.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
+  /** Behind what a reader left, for whoever reads the same in its place. */
+  sameReading:
+    'You make the same reading. Its order names the tree and the files to read and asks questions that this one does not ' +
+    'repeat: read it first, and answer them in your report as if they stood here.',
   earlierOrder: (path: string) => `Its order: \`${path}\``,
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,
@@ -53,6 +59,27 @@ export const briefTexts = {
   /** The lines of the plan that a reader knows by and gives no verdict on. */
   heldLines: 'Requirement lines you hold as text',
   checklists: 'Checklists',
+
+  // The findings that stand open
+  findings: 'Open findings',
+  /** For whoever mends them. */
+  confirmFirst:
+    'Before you edit anything, run the proof of each finding once as it stands, or read the quoted passage at its place. Where ' +
+    'a finding is unproven, first make such a command or passage yourself. In your report give each command and its result ' +
+    'before you name any edit. Where a proof does not show the fault, change nothing for that finding and give it under ' +
+    '`wrongInBrief`. Where you can make no proof, change nothing for it and give it under `notVerified`.',
+  /** For whoever takes up the work of the agent that found them. */
+  foundBefore:
+    'An agent before you found each of these, and they stand in the ledger already. Do not report them again as new: you will ' +
+    'be asked whether the repair closes them.',
+  /** `text` is in quotes, on one line. The proof follows as a block of its own, or `unproven`. */
+  finding: (id: string, weight: string | null, text: string, report: string | null): string =>
+    `${id}${weight === null ? '' : `, ${weight}`}: ${text}${report === null ? '' : ` (${report})`}`,
+  /** `place` is the finding's number in the report, such as F3, or `null` where the page gives it none. */
+  foundIn: (page: string, place: string | null): string => `${place === null ? '' : `${place} of `}the report \`${page}\``,
+  /** `harm` is in quotes. For a finding that no report holds. */
+  harm: (harm: string): string => `What goes wrong: ${harm}`,
+  unproven: 'It is unproven.',
 
   always: 'How you work with this order',
   report: 'End with one call of `report`, once everything this order asks is done or only an answer is missing.',
@@ -91,6 +118,42 @@ export const briefCallTexts = {
   afterRuns: (name: string): string =>
     `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +
     "with Claude Code's TaskStop, or send it more work with SendMessage.",
+  /** A clause, as each on a field that does not fit. */
+  checklistsElsewhere: (job: string): string =>
+    `"checklists" goes with the job "read-plan" alone, since the job "${job}" gets those that fit what it reads`,
+  /** `names` are those of the call that no usable file bears, and `usable` those it can take. */
+  noChecklist: (names: readonly string[], usable: readonly string[]): string =>
+    `No checklist is called ${names.map(quoted).join(' or ')}, or its first lines cannot be used, so no order was written. ` +
+    `These can be given: ${usable.length === 0 ? 'none' : usable.join(', ')}. /orchestra:do doctor says what is wrong with a file.`,
+  /** `name` was given out by the caller of the writing. */
+  nameTaken: (name: string): string =>
+    `An order for the agent ${quoted(name)} stands already and was left as it is. No second one was written, so make the ` +
+    'call again for a new name.',
+  // The findings of an order
+  /** A clause, as each on a field that does not fit. */
+  findingsElsewhere: (job: string): string => `"findings" goes with the job "fix" alone, and the job is "${job}"`,
+  notGiven: (ids: readonly string[], item: string): string =>
+    `"findings" names ${ids.join(', ')}, and no open finding of that number was given to ${item}, so no order was written. ` +
+    'Give it to the item with `settle` and its field `fix`.',
+  /** `ids` stood in the order of the agent whose work is taken up. */
+  unplaced: (ids: readonly string[], item: string): string =>
+    'These open findings stood in the order before this one, and no item has them now, so no order was written: ' +
+    `${ids.join(', ')}. Give each to ${item} with \`settle\` and its field \`fix\`, or close it, and make the call again.`,
+  nothingToMend: (item: string): string =>
+    `No open finding was given to ${item}, and ${item} holds no requirement, so there is nothing to repair and no order was ` +
+    'written. Give each finding to it with `settle` and its field `fix`, and make the call again.',
+  /** `isSuccessor` is whether the order takes up another agent's work, which only one order can. */
+  noFinding: (item: string, isSuccessor: boolean): string =>
+    `This order holds no finding, since no open one was given to ${item}. That is right only where the requirements of ${item} ` +
+    `say what is to be repaired. Otherwise ${isSuccessor ? '' : 'do not start this agent: '}give each finding to ${item} with ` +
+    `\`settle\` and its field \`fix\`, and ${isSuccessor ? 'send it to this agent in a message once it runs' : 'call `brief` again'}.`,
+  leftOut: (ids: readonly string[], item: string): string =>
+    `Open findings of ${item} that this order leaves out: ${ids.join(', ')}. Each needs an order of its own, unless an agent ` +
+    'has it already.',
+  /** `agent` was sent out for the finding `id` before. `isSuccessor` is as `noFinding` takes it. */
+  sharedFinding: (id: string, agent: string, isSuccessor: boolean): string =>
+    `${id} stands in the order of ${agent} too: where that agent still has it, ` +
+    (isSuccessor ? 'tell this one in a message to leave it alone.' : 'order this one with `findings` and without it.'),
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
   /** `check` is the name of the reason that could not be asked, and `told` the sentence on the fault. */
@@ -114,6 +177,7 @@ export const briefSteps = {
   maskTexts: 'take secrets out of the notes and the paths',
   gather: 'gather what the order is rendered from',
   findChecklists: 'find the checklists of the order',
+  findFindings: 'find the open findings of the order',
   findName: "find the agent's name",
   writeOrder: 'write the order',
 }

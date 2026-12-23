@@ -46,7 +46,7 @@ export interface Sent {
  * its work is to be landed or was put in place without a landing, each study whose report is accepted, each of which
  * nothing is left to build, and each that an agent was sent out for and of which nothing ever lands, as one without paths
  * and any in a review. An order alone is no such agent: it may never have gone out. An item that is no part of the work is
- * idle too, as in a review each one of the plan for which `review` has cut the part that is read.
+ * idle too, as each one of the plan whose files `review` has cut as a part.
  */
 export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
   const { kind, sessions } = sent.work

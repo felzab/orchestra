@@ -59,10 +59,11 @@ test('an item is idle once its study is accepted, but for one with a requirement
   expect(acceptedOf('S3', built)?.agent).toBe(writer)
 })
 
-test('in a review an item of the plan is idle once a part is cut for it, and in the work that repairs none is', () => {
-  const plan: Plan = { format: 1, sessions: [], items: [item('S1'), item('S2'), item('S3', { stage: 'slice' })] }
+test('an item of the plan is idle once a review has cut its files as a part, also in the work that repairs what it found', () => {
+  const cut = item('S4', { stage: 'slice', paths: ['src/S2.ts'] })
+  const plan: Plan = { format: 1, sessions: [], items: [item('S1'), item('S2'), item('S3'), cut] }
   const idleIn = (kind: Work['kind']) => [...idleItems(plan, { work: { kind, sessions: [] }, helpers: [], log: [] })]
-  expect([idleIn('review'), idleIn('build')]).toEqual([['S1'], ['S3']])
+  expect([idleIn('review'), idleIn('build')]).toEqual([['S2'], ['S2', 'S4']])
 })
 
 test('an agent keeps its item until its work has landed or was given up, and one that left nothing keeps none', async () => {
