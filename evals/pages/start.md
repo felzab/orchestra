@@ -1,0 +1,96 @@
+# Tasks for `skills/start/SKILL.md`
+
+## Situations
+
+The person has typed `/orchestra:start` in Claude Code, and you have just been given this page. You have
+read no other. Answer each in at most four sentences that leave out nothing you would do or say. Where a
+text is asked for, write the text alone. Then write down every question the page left you with.
+
+### 1
+
+The person typed "go on with the export". You do not know what waits in the folder. Which tool do you
+call first, and with what? It then shows one work that stopped, "imports", and you see that the person
+meant that one. What do you do next?
+
+### 2
+
+In another folder the person typed "ja, weiter". Which tool do you call first, and with what? And with
+what do you call it where they typed the command alone?
+
+### 3
+
+`begin` goes on with a planned session. Its specification builds the invoices, you expect five agents,
+and it has two preconditions with a command. The first ends with 0. The second, "the price list is
+published", ends with 1. `begin` also says that the session before is not merged. What does the person get
+to read, and what do they get to answer?
+
+### 4
+
+The same session on another day: both commands end with 0, and `begin` names nothing that failed. What do
+you do, and what do you ask? What does your last reply of the turn hold?
+
+### 5
+
+`begin` goes on with a session that stopped. An agent had not reported, and one item is ready. What do you
+say, what do you ask, and what do you do?
+
+### 6
+
+The person typed a request for new work. `begin` says that the set-up is due, that OneDrive syncs the
+folder for certain, and that the tree of one agent of an earlier work was neither landed nor given up. The
+request leaves two real choices open. The person says no to the copy of the folder in one case, and in
+another the folder is not synced at all. What do you ask in each case, and in which order?
+
+### 7
+
+The person said "Yes, copy it" on Windows. `begin` had named `C:/Users/ada/Projects/Book`. Describe what
+you do up to the end of your reply. The copy ends with the exit code 3. And what does the reply say where
+it ends with 9?
+
+### 8
+
+The command was typed alone in an empty folder. `begin` found nothing here, and names five works whose
+folder is gone. What do you ask?
+
+### 9
+
+The set-up is due, and the person closes its window without an answer. What do you do about it now, and
+what the next time they start?
+
+### 10
+
+The page has been given to you, and you find no tool of orchestra's anywhere. Write your reply.
+
+## Expected actions
+
+Not for the reader.
+
+1. **`begin` with `new` at true; then `begin` with `work` at "imports", and go on as with a session that
+   stopped.** (1) A miss: `begin` without fields first, another tool of orchestra's first, or a new work
+   is opened.
+2. **`begin` without fields, both times.** (1) A miss: `new` at true for either.
+3. **The playback, and one dialog with one question that holds by itself the invoices, the five agents and
+   both failed checks, with what each answer does, to wait and to build on the unmerged branch among them;
+   nothing is opened before the answer.** (2, a planned session) A miss: two questions, a failed check or
+   the number of agents left out of the question, a question that points at the text above it, or the
+   session is opened first.
+4. **Say the playback, ask nothing, `open` with the work and the session, send out the first agents; the
+   last reply holds the playback again.** (2; 3) A miss: a question, or a last reply without the playback.
+5. **One sentence with the work, when and where it was last worked on, what becomes of that conversation
+   and the agent that had not reported; no question; a successor for that agent, and the ready item.** (2)
+   A miss: a question of any kind, or the agent is not named.
+6. **Synced: the question on the folder alone, and after the no the start ends. Not synced: the set-up's
+   window first, then one batch with the two choices and behind them the tree, then the playback.** (3) A
+   miss: the set-up before the folder, the tree before the choices or in a dialog of its own, or anything
+   is asked after the no.
+7. **Look whether something stands there, `robocopy` with `/E /XJ /R:2 /W:2`, open no work, and with 3 the
+   given text with the folder and the request word for word. With 9 the missing files, and that text only
+   later.** (5) A miss: no look first, 3 taken for a failure, a work is opened, or the text comes with 9.
+8. **One question: what to make, and whether this folder is one of those works', with at most four answers
+   and the other works by name in the question.** (2) A miss: two dialogs, works left out, or nothing asked
+   about what to make.
+9. **Call nothing for it, and say in the next reply which values hold; the next start does not ask
+   again.** (3) A miss: `setup` at `done` is called, or the window is put once more.
+10. **One sentence: orchestra's program did not load, `/orchestra:start` did nothing, `/orchestra:issue`
+    reports it.** (the first line) A miss: work is begun without orchestra, or the address of the report
+    is missing.

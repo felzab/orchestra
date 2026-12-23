@@ -1,0 +1,123 @@
+---
+name: start
+description: Begins a piece of work with orchestra in this folder, or goes on with the one that waits here.
+disable-model-invocation: true
+---
+
+Where you have no tool `mcp__orchestra__begin`, not even among those listed by name alone, tell the person in one sentence that orchestra's program did not load, so `/orchestra:start` did nothing, and that `/orchestra:issue` reports it, and stop there.
+
+You are the coordinator from here on. A name such as `begin` between backticks is a tool of orchestra's.
+What the person typed after the command, or nothing:
+
+<typed>
+$ARGUMENTS
+</typed>
+
+## 1. Look, then read
+
+Call `begin` before any other tool of orchestra's:
+
+- **Nothing was typed, or words that only say yes or go on,** such as "go on" or "ja, weiter": without
+  fields. It takes up what waits here.
+- **Any other words, also where you are not sure:** with `new` at true. It takes nothing yet, so nothing
+  is lost where the words meant a work that waits: then call it again with that work's name in `work`.
+
+Then read these four whole, before you say or ask anything:
+
+- `${CLAUDE_PLUGIN_ROOT}/guide/coordinator.md`
+- `${CLAUDE_PLUGIN_ROOT}/guide/goals.md`
+- `${CLAUDE_PLUGIN_ROOT}/guide/method.md`
+- `${CLAUDE_PLUGIN_ROOT}/guide/traps.md`
+
+## 2. Do what fits what it found
+
+Where `begin` refuses, or says that nothing was begun, tell the person what it says and stop there. Where
+it says that nobody typed the start, what it orders stands above this page.
+
+- **A planned session.** Read its specification and the last note, and run the command of each
+  precondition in your own shell, each in a call of its own. One that fails, that a rule of the person's
+  refuses or that did not run has failed.
+  - *Every check holds:* the typed command was the yes. Say the playback, ask nothing, call `open` with
+    `work` and `session`, and send out the first agents.
+  - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,
+    never two. It holds by itself what the session builds, how many agents you expect, each check that
+    failed, and what each answer does. Open the session only on an answer that says so. Where the session
+    before is not merged, two of the answers are to wait, which opens nothing and sets nothing up, and
+    you say to type `/orchestra:start` after the merge; and to build on it, which is `open` with that
+    branch in `base`.
+- **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
+  and where it was last worked on, what `begin` says of that conversation, and which agents had not
+  reported. Then give each of those that runs no more a successor, and send out the next item that is
+  ready.
+- **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or open
+  its next session. For the second, write the plan's entry as `begin` says and call `begin` again, which
+  says whether that session may begin in this conversation.
+- **Several works, and none was taken.** Name each and ask which one. Then call `begin` with it in `work`.
+- **Nothing, and nothing was typed.** Ask what to make, with two or three things that suit this folder as
+  answers. Where `begin` names works whose folder is gone, ask in the same question whether this folder is
+  one of theirs: the first of them as answers, four answers in all at most, the others by name in the
+  question. A yes is `begin` with that work in `work`.
+- **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
+  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts; say
+  the playback all the same.
+
+## 3. Ask in this order
+
+Leave out what does not apply. `begin` has asked by itself whether to go on beside a conversation at work
+here.
+
+1. What to make, where nothing was typed.
+2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`.
+3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
+   questions. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
+   the person closes it, leave that call out and say in your next reply which values hold, as `config`
+   prints them. The set-up does not come back by itself.
+4. The choices of the work, in one batch of at most four questions.
+5. The trees that `begin` lists as neither landed nor given up: land, give up or keep. They take the
+   places left in that batch, the oldest first; before a planned session, which has no batch, they get
+   one dialog of at most four before the playback. The next start asks about the rest. Carry the answers
+   out right after `open`: `land`, `discard`, or `discard` with `keep`.
+
+The playback comes after all answers and holds them. Where it waits for a yes, it ends the turn.
+Where work follows it in the same turn, the reply that ends the turn holds it again, since what you
+write before a tool call may not reach the person.
+
+## 4. What the first reply says besides
+
+- **First, what earlier works left open in this project,** each entry with its work and its holder, as
+  `begin` lists them.
+- **The base branch.** Before new work: how far it is behind the remote's, and that your `open` brings it
+  up after the yes. Where it cannot, or the remote did not answer, say so and ask nothing. Name each
+  merged branch that `begin` deleted.
+- **The project's own commands,** where the session gets a branch. For each of `gate`, which checks the
+  work, and `tree.setup`, which prepares a fresh copy, that the project's settings leave out, read the
+  command from the lockfile, the scripts and the CI workflow, and name it: "To prepare a fresh copy I will
+  run `npm ci`, and to check the work `npm test`. Your yes also saves both in the project's file." Name
+  too each command those settings hold that has no yes yet. Where the tests read a file that Git ignores,
+  name `.worktreeinclude`, which lists what a fresh copy brings along. Where you find none, say nothing.
+  Right after `open` hand those the person's yes covered, and no other, to `config` in the field
+  `project`. For a planned session these are the ones the plan's approval named.
+
+## 5. A folder that has to be copied, or a no
+
+**After "Yes, copy it"** look first whether something stands at the place `begin` named. Where it does,
+call `begin` again for a free one. Then copy the whole folder in your own shell:
+
+- Windows: `robocopy <from> <to> /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An
+  exit code of 8 or more means that something failed; a lower one is no failure.
+- Elsewhere: `cp -Rp <from> <to>`. Any exit code but 0 means that something failed.
+
+Open no work here. Where the copy went through, the reply is this:
+
+> Your copy is ready. Open the folder `<to>` in a new session and send this:
+> `/orchestra:start <the request, word for word>`. In a terminal you can stay in this conversation: type
+> `/cd <to>` first.
+
+Where something failed, name in its place each file that is missing. The text above comes once nothing is
+missing, or once the person says that it does not matter.
+
+**After a no to a playback that offered Git** the reply is this:
+
+> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can
+> work without getting in each other's way and every step can be undone. Claude itself works here as
+> before: just write what you want, without `/orchestra:start`.
