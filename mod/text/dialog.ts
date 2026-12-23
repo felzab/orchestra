@@ -34,7 +34,7 @@ export const dialogTexts = {
     'Put each one the person left open to them again later.',
   /** Its entry is closed by the answer, so nothing else says any more that something is to be built. */
   finding: (id: string, ruling: number): string =>
-    `${id} was a finding. Where the answer is a yes, enter its requirement with \`plan\` and the source "ruling ${String(ruling)}"; otherwise name "ruling ${String(ruling)}" there in "context".`,
+    `${id} was a finding. Where the answer asks for something to be built, enter its requirement with \`plan\` and the source "ruling ${String(ruling)}"; where it changes or drops a requirement that stands, call \`amend\` with ruling ${String(ruling)}; otherwise name "ruling ${String(ruling)}" with \`plan\` in "context".`,
   /** The model alone reads what stands beside a result, so it is asked to pass the sentence on. */
   notKept: `Tell the person this of their answer in the dialog: ${secretStrings.notKept}`,
 

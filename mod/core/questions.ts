@@ -26,6 +26,12 @@ const goesOn = (text: string, longer: string): boolean =>
 
 export const isForPerson = (entry: LedgerEntry): boolean => entry.kind === kind && entry.holder === holder
 
+/**
+ * Whether the entry is a finding, or was one before it became a question. `judge` alone writes `from`, and what an agent
+ * met beside its task has no class.
+ */
+export const isFinding = (entry: LedgerEntry): boolean => entry.class !== undefined || entry.from !== undefined
+
 /** The note with these words below what it holds, where they do not stand in it already. */
 export const addNote = (old: string | undefined, words: string): string =>
   old === undefined ? words : `\n${old}\n`.includes(`\n${words}\n`) ? old : `${old}\n${words}`

@@ -240,6 +240,8 @@ test('an answer to a finding says what a yes still needs, and an answer ends the
   const folder = folderOf()
   const entry = { kind: 'question', text: 'Is it blue?', holder: 'person' }
   await openEntry(folder.$, await makeScope(folder.$, run), { ...entry, class: 'minor' })
+  // A thing an agent met beside its task has no class.
+  await openEntry(folder.$, await makeScope(folder.$, run), { ...entry, text: 'Is it round?', from: 'S1-BUILD 1 B1' })
   const page = { at: timeAt(now), session: 'shop-1', options: ['fits', 'change'], recommended: 'fits', answer: 'fits' }
   const ofPage = { ...page, reach: 'question', source: 'page', withdraws: null, sets: null, note: null, replaces: null }
   const lines = [
@@ -249,7 +251,9 @@ test('an answer to a finding says what a yes still needs, and an answer ends the
   ]
   folder.files.set(rulingsPath, lines.map((one) => `${JSON.stringify({ ...ofPage, ...one })}\n`).join(''))
   const dialog = dialogOf({ 'Is it blue?': 'No', 'Is it round?': 'No' })
-  expect(await ask(folder, dialog)).toEqual(beside(dialog, dialogTexts.recorded([4, 5]), dialogTexts.finding('L-1', 4)))
+  expect(await ask(folder, dialog)).toEqual(
+    beside(dialog, dialogTexts.recorded([4, 5]), dialogTexts.finding('L-1', 4), dialogTexts.finding('L-2', 5)),
+  )
   // The chat's words name the question themselves, or nothing is known of it.
   for (const question of ['Is it cheap?', undefined]) {
     const input = { words: 'No.', reach: 'question', ...(question === undefined ? {} : { question }) }

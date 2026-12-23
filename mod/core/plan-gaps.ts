@@ -1,5 +1,6 @@
 // What a plan leaves out: `plan-show` names it before the first agent goes out, and `end` asks for it again.
 import { laterNeeds } from './plan-change.ts'
+import { isFinding } from './questions.ts'
 import type { LedgerLine, PlannedRequirement, Ruling } from './records.ts'
 import { type TableFacts, tableOf } from './requirement-table.ts'
 import { readSource, standingRulings } from './sources.ts'
@@ -34,7 +35,7 @@ export interface PlanGaps {
  * finding's entry, so nothing else holds what a yes asks for.
  */
 function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): ReadonlySet<number> {
-  const asked = endedEntries(ledger).filter(({ entry }) => entry.kind === 'question' && entry.class !== undefined)
+  const asked = endedEntries(ledger).filter(({ entry }) => entry.kind === 'question' && isFinding(entry))
   const numbers = new Set(asked.flatMap(({ by }) => by ?? []))
   for (const { number, replaces } of rulings) if (replaces !== null && numbers.has(replaces)) numbers.add(number)
   return numbers
