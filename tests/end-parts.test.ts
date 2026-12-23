@@ -1,0 +1,348 @@
+// What `end` asks, in which order it goes, how it is taken up again, and how a work ends.
+import type { AgentStatus, EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { Helper, Plan, Session, Work } from '../mod/core/records.ts'
+import type { Answer, Caller, EndPart, EndStep, JsonObject } from '../mod/core/types.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { endParts, stepsBehindEnd } from '../mod/ops/end-parts.ts'
+import { end } from '../mod/ops/end.ts'
+import { endPartTexts } from '../mod/text/end-parts.ts'
+import { endWaitingStep } from '../mod/text/end-waiting.ts'
+import { endSteps, endTexts } from '../mod/text/end.ts'
+import { handbackTexts } from '../mod/text/handback.ts'
+import { secretStrings } from '../mod/text/secrets.ts'
+import { stopTexts } from '../mod/text/stop.ts'
+import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+
+const shop = `${data}/shop`
+const at = recorded.createdAt
+const treeOf = (agentId: string): string => `/shop/.claude/worktrees/agent-${agentId}`
+const jsonLines = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
+
+const planned = (name: string, state: Plan['sessions'][0]['state'] = 'planned'): Plan['sessions'][0] => ({
+  number: 2,
+  name,
+  state,
+  specification: null,
+  preconditions: [],
+})
+const requirement = {
+  id: 'REQ-1',
+  statement: 'It counts stock.',
+  source: 'sentence 1',
+  proof: 'A test',
+  session: 'shop-1',
+}
+
+interface Given {
+  readonly session?: Partial<Session>
+  readonly work?: Partial<Work>
+  readonly plan?: Partial<Plan>
+  readonly files?: Readonly<Record<string, string>>
+  readonly answers?: readonly string[]
+}
+
+/** A project in whose session `shop-1` this conversation works. `end` has every part and step of the program's own. */
+function project({ session, work, plan, files = {}, answers = [] }: Given = {}) {
+  const mine = worked(me, {
+    ...cutAt('0a1b2c3', { isBranchOurs: false }),
+    conversations: [{ id: me, title: null, since: at }],
+    ...session,
+  })
+  const record = JSON.parse(mine.files?.[`${shop}/work.json`] ?? '') as Work
+  const engine = inProject(
+    makeCaller({
+      answers,
+      files: {
+        ...mine.files,
+        [`${shop}/work.json`]: JSON.stringify({ ...record, ...work }),
+        [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
+        ...files,
+      },
+    }),
+  )
+  engine.made.run('/shop', ['switch', '-c', 'shop-1'])
+  const listed: { id: string; status: AgentStatus; type: string }[] = []
+  const called: JsonObject[] = []
+  /** What becomes of a call of `TaskStop`. */
+  const stops: { answer: (id: string) => { readonly deny?: string } } = {
+    answer: (id) => {
+      for (const one of listed) if (one.id === id) one.status = 'killed'
+      return {}
+    },
+  }
+  const $ = {
+    ...engine.$,
+    agent: { list: () => Promise.resolve(listed) },
+    session: { ...engine.$.session, surfaces: () => Promise.resolve([]) },
+    tool: {
+      ...engine.$.tool,
+      call: (call: JsonObject & { readonly task_id?: string }) => {
+        called.push(call)
+        return Promise.resolve(call.tool === 'TaskStop' ? stops.answer(call.task_id ?? '') : {})
+      },
+    },
+  } as unknown as EngineInterface
+  const read = (name: string): unknown => JSON.parse(engine.files.get(`${shop}/${name}`) ?? '')
+  return {
+    ...engine,
+    $,
+    listed,
+    called,
+    stops,
+    /** An agent that is at work and has a tree of its own. */
+    addAgent: (agentId: string, name: string, change: Partial<Helper> = {}) => {
+      engine.made.run('/shop', ['worktree', 'add', '-b', `worktree-agent-${agentId}`, treeOf(agentId)])
+      for (const [path, text] of Object.entries(agentFiles(agentId, name, change))) engine.files.set(path, text)
+    },
+    work: () => read('work.json') as Work,
+    states: () => (read('plan.json') as Plan).sessions.map(({ state }) => state),
+    /** The steps the log holds, each with the person's words where it has some. */
+    steps: () =>
+      (engine.files.get(`${shop}/log/0001.jsonl`) ?? '')
+        .split('\n')
+        .filter((line) => line.includes('"kind":"ending"'))
+        .map((line) => JSON.parse(line) as { readonly step: string; readonly words?: string }),
+    end: (
+      input: JsonObject = {},
+      parts: readonly EndPart[] = endParts($),
+      { caller = 'coordinator', engine: own = $, steps = stepsBehindEnd($) }: {
+        readonly caller?: Caller
+        readonly engine?: EngineInterface
+        readonly steps?: readonly EndStep[]
+      } = {},
+    ): Promise<Answer> =>
+      answerCall(own, { operations: [end(own, parts, steps)], holds: [] }, callOf('end', caller, input), { ...run }),
+  }
+}
+
+test('a part of each sort is asked at its place, and with none of them the end goes without', async () => {
+  const bar: EndPart = { kind: 'bar', name: 'planted bar', ask: () => Promise.resolve('The bar holds.') }
+  const section: EndPart = { kind: 'section', name: 'planted section', text: () => Promise.resolve('The section.') }
+  const settled: string[] = []
+  const question: EndPart = {
+    kind: 'question',
+    name: 'planted question',
+    ask: () =>
+      Promise.resolve({
+        question: 'Blue or red?',
+        options: ['Blue', 'Red'],
+        settle: (words) => {
+          settled.push(words)
+          return Promise.resolve(words === 'Red' ? 'Red keeps it open.' : null)
+        },
+      }),
+  }
+  const answers = ['Blue']
+  const cases: readonly (readonly [readonly EndPart[], readonly string[], number, string, readonly string[]])[] = [
+    [[], [], 0, endTexts.ended('shop-1'), []],
+    [[bar, question, section], [], 1, 'The bar holds.', []],
+    [[section], [], 0, `${endTexts.ended('shop-1')}\n\nThe section.`, []],
+    [[question], answers, 0, endTexts.ended('shop-1'), ['Blue or red?']],
+    [[question, section], ['Red'], 1, 'Red keeps it open.', ['Blue or red?']],
+  ]
+  for (const [parts, given, exitCode, text, asked] of cases) {
+    const one = project({ answers: given })
+    expect(await one.end({}, parts)).toEqual({ exitCode, text })
+    expect(one.asked).toEqual([...asked])
+    expect(typeof one.work().sessions[0]?.end).toBe(exitCode === 0 ? 'string' : 'object')
+    if (given === answers) expect(one.steps()[0]).toMatchObject({ step: 'planted question', words: 'Blue' })
+  }
+  expect(settled).toEqual(['Blue', 'Red'])
+})
+
+test('the steps go in one order, and a call cut off behind any of them is taken up by the next', async () => {
+  const entry = { id: 'L-1', at, event: 'open', kind: 'step', text: 'Call the bank', holder: 'person' }
+  const bars = ['first', 'second'].map((name): EndPart => ({ kind: 'bar', name, ask: () => Promise.resolve(null) }))
+  const steps: readonly EndStep[] = [{ name: 'last', run: () => Promise.resolve(null) }]
+  const open = () => {
+    const one = project({
+      plan: { sessions: [planned('shop-1', 'running')] },
+      files: { [`${shop}/ledger/0001.jsonl`]: jsonLines([entry]) },
+    })
+    one.addAgent('a7', 'S1-BUILD', { state: 'reported' })
+    return { ...one, parts: [...bars, ...endParts(one.$).filter(({ kind }) => kind === 'section')] }
+  }
+  const order = [
+    'first',
+    'second',
+    endSteps.clear,
+    endWaitingStep,
+    endSteps.record,
+    endSteps.sweep,
+    endSteps.handback,
+    'last',
+  ]
+  const named = (one: ReturnType<typeof open>): readonly string[] => one.steps().map(({ step }) => step)
+  const left = (one: ReturnType<typeof open>): number => [...one.files.keys()].filter((path) => /\/waiting\//.test(path)).length
+
+  for (const cut of order.keys()) {
+    const one = open()
+    // From the moment the log holds so many steps nothing is written and no program runs, as after a kill.
+    const alive = <T>(work: () => Promise<T>): Promise<T> =>
+      one.steps().length > cut ? Promise.reject(new Error('killed')) : work()
+    const { fs, process } = one.$
+    const cutOff = {
+      ...one.$,
+      fs: {
+        ...fs,
+        write: (...given: Parameters<typeof fs.write>) => alive(() => fs.write(...given)),
+        rename: (...given: Parameters<typeof fs.rename>) => alive(() => fs.rename(...given)),
+      },
+      process: { run: (...given: Parameters<typeof process.run>) => alive(() => process.run(...given)) },
+    } as unknown as EngineInterface
+    await one.end({}, one.parts, { engine: cutOff, steps })
+    expect([cut, named(one)]).toEqual([cut, order.slice(0, cut + 1)])
+    const isEnded = cut >= order.indexOf(endSteps.record)
+    const { end: stood } = one.work()
+    // The work, its session and the reason go into the file in one write, and what is still open stands in the list before it.
+    expect([cut, stood?.how, one.work().sessions[0]?.end]).toEqual(isEnded ? [cut, 'done', stood?.at] : [cut, undefined, null])
+    if (isEnded) expect([cut, left(one)]).toEqual([cut, 1])
+
+    const second = await one.end({}, one.parts, { steps })
+    expect([cut, second.exitCode, one.states(), left(one)]).toEqual([cut, 0, ['ended'], 1])
+    if (isEnded) expect([cut, one.work().end]).toEqual([cut, stood])
+    expect([cut, one.made.commitOf('worktree-agent-a7')]).toEqual([cut, null])
+
+    // The handback the person never saw is given again, and once more it is the same.
+    const settled = one.work()
+    const third = await one.end({}, one.parts, { steps })
+    expect([cut, third, one.work()]).toEqual([cut, { ...second, exitCode: 0 }, settled])
+    expect(third.text).toContain(handbackTexts.workDone('shop'))
+    expect(one.state.get('offered')).toBe(false)
+  }
+})
+
+test('with agents at work the person says what becomes of them, and without an answer none is stopped', async () => {
+  const { wait, stop, stay } = endPartTexts
+  const names = ['S1-BUILD', 'S2-BUILD']
+  const running = endTexts.running('shop-1', names)
+  const cases: readonly (readonly [string, readonly string[], string | null])[] = [
+    ['nobody', [], running],
+    ['wait', [wait], running],
+    ['stay', [stay], endPartTexts.stays],
+    ['own words', ['Only the second'], `${running}\n\n${endPartTexts.answered('Only the second')}`],
+    ['stop', [stop], null],
+    ['one goes on', [stop], endPartTexts.notAllStopped('shop-1')],
+  ]
+  for (const [name, answers, says] of cases) {
+    const one = project({ answers })
+    for (const [index, agent] of names.entries()) {
+      const agentId = `a${String(index + 7)}`
+      one.addAgent(agentId, agent)
+      one.listed.push({ id: agentId, status: 'running', type: 'orchestra:writer' })
+    }
+    // The first has changed something, the second nothing.
+    one.files.set(`${treeOf('a7')}/own.ts`, 'new\n')
+    const { answer } = one.stops
+    if (name === 'one goes on') one.stops.answer = (id) => (id === 'a8' ? { deny: 'It is busy.' } : answer(id))
+    const { exitCode, text } = await one.end()
+    expect([name, one.asked]).toEqual([name, [endPartTexts.question('shop-1', null, names)]])
+    const stopped = one.called.filter(({ tool }) => tool === 'TaskStop').map((one) => one.task_id)
+    expect([name, stopped]).toEqual([name, answers[0] === stop ? ['a7', 'a8'] : []])
+    const [session] = one.work().sessions
+    expect([name, session?.stoppedAt, typeof session?.end]).toEqual([name, null, says === null ? 'string' : 'object'])
+    for (const agentId of ['a7', 'a8']) {
+      expect([name, agentId, one.made.commitOf(`worktree-agent-${agentId}`) !== null]).toEqual([name, agentId, true])
+    }
+    if (says !== null) {
+      const refused = name === 'one goes on' ? `${stopTexts.unstopped('S2-BUILD', 'It is busy.')}\n\n` : ''
+      expect([name, exitCode, text]).toEqual([name, 1, refused + says])
+    } else {
+      expect(exitCode).toBe(0)
+      // Each once, under what is left: the one with a change as unlanded work, the other as a copy that stays.
+      const [, left = ''] = text.split(`## ${handbackTexts.headings.left}`)
+      expect(left).toContain(`- ${endTexts.stopped('S2-BUILD', treeOf('a8'))}`)
+      expect(left).toContain('- The agent S1-BUILD')
+      expect(text).not.toContain('S1-BUILD was stopped')
+      expect(one.steps()[0]?.words).toBe(stop)
+    }
+  }
+})
+
+test('a work ends with its last session or on the word of the person, who then need not have all of it done', async () => {
+  const ended = { end: '2026-01-01T09:00:00+00:00' }
+  const open: Partial<Plan> = {
+    sessions: [planned('shop-1', 'running'), planned('shop-2'), planned('shop-3', 'dropped')],
+    requirements: [requirement],
+  }
+  const words = 'Leave it there.'
+  const done = { exitCode: 0, how: 'done', states: ['ended', 'dropped'] }
+  const stopped = { exitCode: 0, how: 'stopped', states: ['ended', 'dropped', 'dropped'] }
+  const cases: readonly (readonly [string, Given, JsonObject, object])[] = [
+    ['its last session', { plan: { sessions: [planned('shop-1', 'running'), planned('shop-2', 'dropped')] } }, {}, done],
+    ['the last planned one fell away since', { session: ended, plan: { sessions: [planned('shop-1', 'ended'), planned('shop-2', 'dropped')] } }, {}, done],
+    ['another comes', { plan: { sessions: [planned('shop-1', 'running'), planned('shop-2')] } }, {}, { exitCode: 0, how: undefined, states: ['ended', 'planned'] }],
+    ['on their word', { plan: open }, { endsWork: words }, stopped],
+    ['on their word between two sessions', { session: ended, plan: open }, { endsWork: words }, stopped],
+    ['on their word, once it has ended', { session: ended, work: { end: { at, how: 'done' } }, plan: { sessions: [planned('shop-1', 'ended')] } }, { endsWork: words }, { ...done, states: ['ended'] }],
+  ]
+  for (const [name, given, input, expected] of cases) {
+    const one = project(given)
+    const asked: string[] = []
+    const bar: EndPart = {
+      kind: 'bar',
+      name: 'bar',
+      ask: () => {
+        asked.push('bar')
+        return Promise.resolve(null)
+      },
+    }
+    const { exitCode, text } = await one.end(input, [bar, ...endParts(one.$).filter(({ kind }) => kind === 'section')])
+    expect([name, { exitCode, how: one.work().end?.how, states: one.states() }]).toEqual([name, expected])
+    const isStopped = expected === stopped
+    expect([name, asked.length]).toEqual([name, isStopped || name.endsWith('has ended') ? 0 : 1])
+    expect([name, text.includes(`## ${handbackTexts.headings.next}`)]).toEqual([name, name === 'another comes'])
+    expect([name, text.includes('It counts stock.')]).toEqual([name, isStopped])
+    expect([name, text.includes(handbackTexts.workStopped('shop'))]).toEqual([name, isStopped])
+    if (given.session === ended) expect([name, one.work().sessions[0]?.end]).toEqual([name, ended.end])
+    expect([name, one.steps()[0]]).toMatchObject([name, isStopped ? { step: endSteps.endsWork, words } : {}])
+    expect([name, one.asked, faultsIn(one)]).toEqual([name, [], []])
+  }
+
+  // A call that ends without an end leaves the plan as it was, and a key in the words is kept nowhere.
+  const key = `sk-ant-api03-${'a1B2'.repeat(20)}`
+  const kept = project({ plan: open })
+  kept.addAgent('a7', 'S1-BUILD')
+  kept.listed.push({ id: 'a7', status: 'running', type: 'orchestra:writer' })
+  const { exitCode, text } = await kept.end({ endsWork: `Stop, the key is ${key}.` })
+  expect([exitCode, kept.states(), kept.work().end]).toEqual([1, ['running', 'planned', 'dropped'], null])
+  expect(kept.asked).toEqual([endPartTexts.question('shop-1', 'shop', ['S1-BUILD'])])
+  expect(text).toContain(secretStrings.notKept)
+  expect(kept.steps()[0]?.words).toBe(`Stop, the key is ${secretStrings.removed}.`)
+  expect([...kept.files.values()].filter((file) => file.includes(key))).toEqual([])
+})
+
+test('a log that cannot be read keeps a session open only where its note is still to be read by the next', async () => {
+  const log = `${shop}/log/0001.jsonl`
+  for (const [sessions, input, code] of [
+    [[planned('shop-2')], {}, 1],
+    [[planned('shop-2')], { endsWork: 'Leave it.' }, 0],
+    [[], {}, 0],
+  ] as const) {
+    const one = project({ plan: { sessions: [...sessions] }, files: { [log]: '{"kind":\n' } })
+    const { exitCode, text } = await one.end(input, [])
+    expect([exitCode, typeof one.work().sessions[0]?.end]).toEqual([code, code === 0 ? 'string' : 'object'])
+    expect(text).toContain(`${log}, line 1, cannot be read`)
+  }
+})
+
+test('a person who is away is told of the end once, and one who types it gets the same answer and exit code', async () => {
+  const away = { since: at, words: null }
+  const one = project({ work: { away } })
+  const message = `${endTexts.ended('shop-1')} ${endTexts.readReply}`
+  for (const time of ['first', 'second']) {
+    await one.end()
+    expect([time, one.called]).toEqual([time, [{ tool: 'PushNotification', message, status: 'proactive' }]])
+  }
+
+  const answers: Answer[] = []
+  for (const caller of ['coordinator', 'person'] as const) {
+    const typed = project()
+    answers.push(await typed.end({}, undefined, { caller }))
+    expect([typed.called, typed.asked]).toEqual([[], []])
+  }
+  expect(answers[1]).toEqual(answers[0])
+  const barred: EndPart = { kind: 'bar', name: 'bar', ask: () => Promise.resolve('REQ-1 is open.') }
+  expect(await project().end({}, [barred], { caller: 'person' })).toEqual({ exitCode: 1, text: 'REQ-1 is open.' })
+})

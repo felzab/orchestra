@@ -451,6 +451,8 @@ export interface EndFacts {
   readonly endsWork: string | null
   /** Whether the end stands recorded already and this call gives the handback again. */
   readonly isAgain: boolean
+  /** What the clearing of the agents' trees left and `unlandedWork` does not name, one sentence each. Only a section is given it. */
+  readonly stays?: readonly string[]
 }
 
 /**
