@@ -112,8 +112,9 @@ export const workTexts = {
     '/orchestra:start.',
   next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,
   preconditions:
-    '  Before it begins each of these has to hold. Run each command through the shell tool: it holds where the command ' +
-    'ends with exit code 0. What was found of each requirement stands below.',
+    '  Before it begins each of these has to hold. Run each command through the Bash tool with ` || exit 1` behind it, ' +
+    'since the tool does not show the exit code 1 of `test`, `grep` or `diff`: it holds where the command ran and no exit ' +
+    'code is shown. What was found of each requirement stands below.',
   /** The plan's words stand quoted, so that a line break in them cannot word a line of orchestra's own. */
   precondition: ({ text, command, requirement }: Precondition): string =>
     [
@@ -124,6 +125,10 @@ export const workTexts = {
   helpers: (work: string, agents: readonly Sent[]): string =>
     `These agents of "${work}" have not reported: ${sentOut(agents)}. ` +
     "Take up each one's work that is still needed by brief with after=<its name>, which carries its branch and its questions.",
+  /** For the model: the reader that `end` sends out before the session ends. Its item is the session. */
+  endCutOff: (session: string, reader: string): string =>
+    `The session "${session}" was about to end, and ${JSON.stringify(reader)} read for that and has not reported. Call ` +
+    '`end`, which sends its reader out again.',
   /** For the model: agents of a work that another conversation works on, whose list this process does not have. */
   helpersElsewhere: (work: string, names: readonly string[]): string =>
     `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +

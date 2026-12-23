@@ -267,7 +267,8 @@ test('a no and no answer change no file, and say where the work goes on', async 
 test('no question to the conversation that was cleared, which any other end forgets', async () => {
   const { $, asked } = beside()
   noteEnd('old', 'clear')
-  expect((await settleFolder($, callIn($), goOn)).kind).toBe('free')
+  const settled = await settleFolder($, callIn($), goOn)
+  expect(settled).toEqual({ kind: 'free', work: 'shop', note: holderStrings.cleared('shop', timeAt(minutesAgo(1))) })
   expect(asked).toEqual([])
   const third = beside({ files: { [heldPath]: text({ conversation: 'third', title: null, work: 'shop' }) } })
   expect((await settleFolder(third.$, callIn(third.$), goOn)).kind).toBe('no')

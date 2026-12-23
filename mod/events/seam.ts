@@ -53,7 +53,7 @@ async function compact($: EngineInterface, scope: Scope, live: Live, turns: numb
     const before = timesTold
     await $.command.run({ command: 'compact' })
     // Claude Code's built-in guard passes over the hook on `session.compact` on a company's login: docs/platform.md, D2.
-    if (timesTold === before && !(await isFull($, live))) await tellPages($, live.folder)
+    if (timesTold === before && !(await isFull($, live))) await tellPages($, live)
   })
 }
 
@@ -123,12 +123,13 @@ async function tellCoordinator($: EngineInterface, run: Run): Promise<void> {
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
-  if (live !== null) await tellPages($, live.folder)
+  if (live !== null) await tellPages($, live)
 }
 
-/** Names the pages in a row of the conversation. `folder` is the work's. */
-async function tellPages($: EngineInterface, folder: string): Promise<void> {
-  const pages = ['coordinator', 'goals', 'method', 'traps'].map((page) => `${$.plugin.root}/guide/${page}.md`)
+/** Names the pages in a row of the conversation, the one on planning too while the work plans. */
+async function tellPages($: EngineInterface, { folder, kind }: Live): Promise<void> {
+  const names = ['coordinator', 'goals', 'method', 'traps', ...(kind === 'plan' ? ['planning'] : [])]
+  const pages = names.map((page) => `${$.plugin.root}/guide/${page}.md`)
   const text = seamTexts.readAgain(pages, rulingsFile(folder), ledgerFolder(folder))
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
   timesTold += 1

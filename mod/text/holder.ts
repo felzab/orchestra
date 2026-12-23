@@ -7,6 +7,8 @@ export const inConversation = (title: string | null): string =>
 
 export const moment = (at: string): string => `on ${at.slice(0, 10)} at ${at.slice(11, 16)}`
 
+const when = (at: string | null): string => (at === null ? 'at a time that cannot be read' : moment(at))
+
 const ago = (minutes: number): string => {
   if (minutes === 0) return 'less than a minute ago'
   return minutes === 1 ? '1 minute ago' : `${String(minutes)} minutes ago`
@@ -42,16 +44,15 @@ export const holderStrings = {
   ownFolder: "For a different piece of work, the Worktree switch in Claude Code's app gives it a folder of its own.",
   yourWords: (words: string): string => `You answered: "${words}". Type /orchestra:start to be asked again.`,
 
-  lastWorkedOn: ({ work, title, at, helpers }: LastWork): string => {
-    const when = at === null ? 'at a time that cannot be read' : moment(at)
-    return (
-      `'${work}' was last worked on in ${inConversation(title)} ${when}. ${thenStops}` +
-      (helpers.length === 0
-        ? ''
-        : ' Its agents may work on for a while longer, so close it before their work is merged with Git or given up. ' +
-          `These agents had not reported: ${helpers.join(', ')}.`)
-    )
-  },
+  lastWorkedOn: ({ work, title, at, helpers }: LastWork): string =>
+    `'${work}' was last worked on in ${inConversation(title)} ${when(at)}. ${thenStops}` +
+    (helpers.length === 0
+      ? ''
+      : ' Its agents may work on for a while longer, so close it before their work is merged with Git or given up. ' +
+        `These agents had not reported: ${helpers.join(', ')}.`),
+  /** After a `/clear`, for new work too: nothing is left to close, and the agents are named elsewhere. */
+  cleared: (work: string, at: string | null): string =>
+    `'${work}' was last worked on ${when(at)}, in the conversation you cleared here.`,
 
   declined: (title: string | null): string =>
     `The work in this folder was last worked on in ${inConversation(title)}. ` +
