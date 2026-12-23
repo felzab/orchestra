@@ -172,7 +172,7 @@ test('a line of minified code reaches the answer by its first 300 characters alo
   expect([...made.files.values()]).toContain(prints)
 })
 
-test('a command nobody allowed is named and stands in no line, and the person is asked once', async () => {
+test('a command nobody allowed is named, in the line only beside one that ran, and the person is asked once', async () => {
   const lines = [landed('c1', 'till/a.ts', 'books/b.ts')]
   const made = shop({ gate: twoProjects, lines, answers: [] })
   const { text, exitCode } = await made.call()
@@ -186,7 +186,7 @@ test('a command nobody allowed is named and stands in no line, and the person is
   half.files.set(log, `${lines.join('\n')}\n`)
   const answer = await half.call()
   expect([answer.exitCode, half.commands()]).toEqual([1, [till, till]])
-  expect(half.line()).toMatchObject({ commands: [{ command: till, exitCode: 0 }] })
+  expect(half.line()).toMatchObject({ commands: [{ command: till, exitCode: 0 }], notRun: [books] })
 
   // A no from before opens no dialog, so the person is still asked about the command behind it.
   const refused = shop({ gate: till, lines, answers: ['Do not run it', 'Run it'] })

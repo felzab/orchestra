@@ -17,8 +17,9 @@ export const startViewTexts = {
     'request themselves say yes beforehand; otherwise open no session and send out no agent. The last line of the reply ' +
     'is /orchestra:start and nothing else.',
   defaultMode:
-    'This conversation is in default mode, where Claude Code asks the person about each edit of an agent. Say in half a ' +
-    'sentence of your reply that accept-edits mode spares them that.',
+    'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
+    'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +
+    'and auto mode both.',
 
   // The session
   stopStands:

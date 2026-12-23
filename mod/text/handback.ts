@@ -1,6 +1,6 @@
 // The handback: the reply that closes a session, read by the person. Claude gives it whole, in the person's language.
 import { asOneLine } from '../core/order.ts'
-import type { Amendment, Plan } from '../core/records.ts'
+import type { Amendment, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
@@ -98,9 +98,13 @@ export const handbackTexts = {
     `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
   unshown: 'Not shown to hold:',
-  gate: (commit: string, commands: readonly { readonly command: string; readonly exitCode: number | null }[]): string =>
-    `The project's own checks last ran at the Git commit ${commit.slice(0, 7)}: ` +
-    `${commands.map(({ command, exitCode }) => `\`${asOneLine(command)}\` ${ended(exitCode)}`).join(', ')}.`,
+  gate: ({ commit, commands, notRun = [] }: LogFields<'gateRan'>): string => {
+    const said = [
+      ...commands.map(({ command, exitCode }) => [command, ended(exitCode)] as const),
+      ...notRun.map((command) => [command, 'did not run, since you have not said yes to it'] as const),
+    ].map(([command, how]) => `\`${asOneLine(command)}\` ${how}`)
+    return `The project's own checks last ran at the Git commit ${commit.slice(0, 7)}: ${said.join(', ')}.`
+  },
   /** Behind it, where something landed or was taken back later. */
   sinceGate: (changes: number): string =>
     changes === 1
