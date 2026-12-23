@@ -31,10 +31,6 @@ function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Sett
   const limit = 4 * 1024 * 1024
   const fs = {
     ...engine.$.fs,
-    read: async (path: string, options?: { readonly offset: number; readonly length: number }) => {
-      const text = await engine.$.fs.read(path)
-      return options === undefined ? text : { base64: btoa(text.slice(options.offset, options.offset + options.length)) }
-    },
     write: (path: string, text: string) =>
       new TextEncoder().encode(text).length > limit
         ? Promise.reject(new Error(`$.fs.write(${path}) failed: over 4 MiB`))

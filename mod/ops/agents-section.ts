@@ -1,12 +1,13 @@
 // The section `Agents` of `status`: which agents of the work at hand run, which wait and why, and which were stopped or
 // failed and were not taken up. It goes by events alone, as the records and `$.state` hold them, and writes nothing.
 import type { EngineInterface } from 'claude-code'
+import { isUnderWay } from '../core/forecast.ts'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { modelOf } from '../core/model.ts'
 import { agentsFolder, ledgerFolder, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { Gathered, Scope, Section } from '../core/types.ts'
-import { isUnderWay, readOrders, runs } from '../io/agents.ts'
+import { readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readLines } from '../io/store.ts'

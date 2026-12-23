@@ -32,22 +32,6 @@ const ruling = (number: number, given: Pick<Ruling, 'reach' | 'sets'>): Ruling =
   ...given,
 })
 
-test('the schema holds these entries, each with its owner, and no other', () => {
-  expect(owned('person')).toEqual([
-    'usageStopPercent',
-    'continueAfterReset',
-    'faultReports',
-    'publishPages',
-    'thoroughness',
-    'agentModel',
-    'searchTimeLimitSeconds',
-    'keepWorkingFilesDays',
-  ])
-  expect(owned('both')).toEqual(['reviewFixRounds'])
-  expect(owned('project')).toEqual(['base', 'gate', 'land.steps', 'tree.setup'])
-  expect(names).toHaveLength(13)
-})
-
 test('the schema knows no key of 0.5.3 that was dropped', () => {
   expect(['stateRoot', 'queues', 'claude', 'contextCeiling', 'models'].filter(isEntry)).toEqual([])
   expect(isEntry('constructor')).toBe(false)

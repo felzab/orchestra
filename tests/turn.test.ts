@@ -1,11 +1,11 @@
-import type { EngineInterface, PromptOrigin, TurnCompleteInput } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import type { EngineInterface, PromptOrigin, PromptSubmitInput, TurnCompleteInput } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
-import { broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { answerFrom, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -50,10 +50,10 @@ test("the person's own prompt alone lets new work go out again, also where no wo
   }
 })
 
-test('one message answers a page and ends being away, and what it answered counts as waiting no more', async () => {
-  const { $, state, files } = makeCaller(worked(me))
-  state.set('heldWork', 'shop')
+test('one message answers a page and ends being away, and what it answered counts as waiting no more', async ($, on) => {
   const at = '2026-01-02T03:04:05+00:00'
+  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
+  const { files } = engine
   const work = `${data}/shop/work.json`
   files.set(work, JSON.stringify({ ...(JSON.parse(files.get(work) ?? '') as object), away: { since: at } }))
   const asked = ['L-1', 'L-2'].map((id) => ({ id, at, event: 'open', kind: 'question', text: `${id}?`, holder: 'person' }))
@@ -62,10 +62,20 @@ test('one message answers a page and ends being away, and what it answered count
   const page = { format: 1, page: 'k3f2', session: 'shop-1', link: null, rounds: [{ round: 1, at, state: 'waiting', items }] }
   files.set(`${data}/shop/asked/k3f2.json`, JSON.stringify(page))
   const e = { text: 'orchestra answers k3f2 round 1\n1 fits', wait: false, origin: { kind: 'composer' } } as const
-  const changed = await takePrompt($, e, run)
+  // Through the mod, since what Claude reads is what arrives beneath it.
+  answerFrom(engine, on, me, ['prompt.submit'])
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now: Date.parse(at) })
+  on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
+  on('session.redact', (_$, given) => ({ value: given.text }))
+  const arrived: PromptSubmitInput[] = []
+  on('prompt.submit', (_$, given) => (arrived.push(given), { text: given.text }))
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  await $.prompt.submit(e)
   const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, landed: [], isCut: false }
-  expect(changed?.context).toEqual([awayTexts.forClaude(awayTexts.back(back))])
-  expect(changed?.text).toContain('1. "L-1?" (ruling 1): "fits", marked.')
+  expect(arrived[0]?.context).toEqual([awayTexts.forClaude(awayTexts.back(back))])
+  expect(arrived[0]?.text).toContain('1. "L-1?" (ruling 1): "fits", marked.')
 })
 
 test("where the look at the folder breaks, the person's prompt still lets new work go out, and it is one fault", async () => {

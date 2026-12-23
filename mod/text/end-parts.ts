@@ -7,7 +7,8 @@ export const endPartTexts = {
   question: (session: string, work: string | null, agents: readonly string[]): string =>
     `${work === null ? `The session ${session}` : `The work ${work}`} is to end, and ` +
     `${agents.length === 1 ? 'this agent still runs' : 'these agents still run'}: ${listed(agents)}. ` +
-    'What should Claude do? If you stop an agent, what it wrote so far stays in its own copy of the project and is not merged.',
+    'What should Claude do? If you stop an agent that has not filed its report yet, what it wrote so far stays in its own ' +
+    'copy of the project and is not merged.',
   // Each says what follows it, for one agent and for several.
   wait: 'Wait for what still runs; Claude then ends it by itself',
   stop: 'Stop what still runs and end it now',

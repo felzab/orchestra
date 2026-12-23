@@ -147,7 +147,12 @@ export function makeEngine(given: Given = {}): Engine {
   const answer = <T>(work: () => T): Promise<T> => Promise.resolve().then(work)
   const engine = {
     fs: {
-      read: (path: string) => answer(() => take(path)),
+      /** As bytes too, where each sign of a file stands for one. */
+      read: (path: string, options: { readonly as?: 'bytes'; readonly offset?: number; readonly length?: number } = {}) =>
+        answer(() => {
+          const { as, offset = 0, length = Infinity } = options
+          return as === 'bytes' ? { base64: btoa(take(path).slice(offset, offset + length)) } : take(path)
+        }),
       write: (path: string, text: string) =>
         answer(() => {
           meetHold(path, `open '${path}'`)

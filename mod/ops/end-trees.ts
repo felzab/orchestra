@@ -1,11 +1,12 @@
 // What becomes of the agents' trees as a session ends: which go, which are given up, and which stay and are named.
 import type { EngineInterface } from 'claude-code'
+import { isUnderWay } from '../core/forecast.ts'
 import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { briefFile, logFolder } from '../core/paths.ts'
 import { asLogLine, type Helper, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Call, EndFacts } from '../core/types.ts'
-import { hasEnded, isUnderWay } from '../io/agents.ts'
+import { hasEnded } from '../io/agents.ts'
 import { findGivenUp } from '../io/keep-work.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { readLines, readText } from '../io/store.ts'
@@ -97,7 +98,8 @@ export async function clearTrees(
       continue
     }
     const isCutShort = agent !== null && (agent.state === 'stopped' || isUnderWay(agent))
-    if (isCutShort && givenUp === null && (await $.fs.exists(tree.path))) {
+    // A removal that had begun, as behind a landing, took its `.git`, and is gone on with.
+    if (isCutShort && givenUp === null && (await $.fs.exists(`${tree.path}/.git`))) {
       stays.push({ agent: agent.name, text: endTexts.stopped(agent.name, tree.path) })
       continue
     }

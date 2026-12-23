@@ -135,7 +135,7 @@ function planItems(folder: string): readonly PageItem[] {
       line: 'Eight entries became three.',
       recommended: 'fits',
       reason: 'Five were never opened.',
-      exhibits: [{ file: draw(folder, 1440, 400), text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After <img src=x onerror=x()>')],
+      exhibits: [{ file: draw(folder, 1440, 1400), text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After <img src=x onerror=x()>')],
     },
     {
       kind: 'approve',

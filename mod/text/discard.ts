@@ -1,4 +1,5 @@
 // What `discard` answers, and `end` where it gives a runner's work up.
+import { workTexts } from './work.ts'
 
 const unchanged = 'Nothing was given up.'
 
@@ -42,6 +43,10 @@ export const discardTexts = {
     `The copy of the project that ${name} worked in is removed. It held nothing that is not on the session's Git branch too.`,
   stays: (name: string): string =>
     `What ${name} left stays as it is, in its copy of the project or on its Git branch, and no start asks about it again.`,
+  /** Behind it. `why` is what Git said, or a sentence of the program's own. */
+  notLocked: (why: string): string =>
+    'But that copy could not be locked in Git, so Claude Code may delete it by itself after some weeks, with the files in ' +
+    `it that Git ignores. This is why:\n${workTexts.quote(why.trim())}`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

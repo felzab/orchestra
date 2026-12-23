@@ -12,7 +12,7 @@ import { commandStrings } from '../mod/text/commands.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { reportSteps, reportTexts } from '../mod/text/report.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { workTexts } from '../mod/text/work.ts'
+import { takeoverStrings } from '../mod/text/takeover.ts'
 import { callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
 
@@ -53,9 +53,8 @@ function folderOf(type = 'orchestra:writer'): Engine {
       [record]: JSON.stringify(helper),
     },
   })
-  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
   const agent = { list: () => Promise.resolve([{ id: agentId, status: 'running' }]) }
-  return { ...engine, $: { ...engine.$, session, agent } as unknown as EngineInterface }
+  return { ...engine, $: { ...engine.$, agent } as unknown as EngineInterface }
 }
 
 /** A writer's call with something in every field. */
@@ -229,6 +228,7 @@ test('after a clear, a report stands in its work, and where a third conversation
   expect(await callReport(kept, given)).toEqual({ text: reportTexts.stored(2, page2), exitCode: 0 })
   expect(reportsIn(kept)).toEqual([data2, page2])
   const taken = cleared('third')
-  expect(await callReport(taken, given)).toEqual({ text: workTexts.stopped, exitCode: 1 })
+  const { text, exitCode } = await callReport(taken, given)
+  expect([text, exitCode]).toEqual([expect.stringContaining(takeoverStrings.noEdit), 1])
   expect(reportsIn(taken)).toEqual([])
 })

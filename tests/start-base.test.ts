@@ -30,7 +30,7 @@ interface Case {
 /** The work `shop` between two sessions, in the project `/shop` on `main`, whose first commit the remotes have. */
 function makeShop(given: Case) {
   const { after, before = {}, folder = '/shop', remotes = ['origin'], pull, isUpdated, fetchFails, ...how } = given
-  const engine = inProject(makeCaller({ files: { '/shop/b.txt': 'one\n' } }))
+  const engine = inProject(makeCaller({ root: folder, files: { '/shop/b.txt': 'one\n' } }))
   const { files, made } = engine
   const git: Git = (...args) => {
     const { exitCode, stdout, stderr } = made.run('/shop', args)
@@ -52,7 +52,6 @@ function makeShop(given: Case) {
   const fetches: { readonly words: string; readonly init: ProcessRunInit | undefined }[] = []
   const $ = {
     ...engine.$,
-    session: { ...engine.$.session, root: () => Promise.resolve(folder) },
     process: {
       run: (argv: string[], init?: ProcessRunInit) => {
         if (argv[0] === 'gh' && pull !== undefined) {

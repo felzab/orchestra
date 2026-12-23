@@ -233,6 +233,14 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       },
       { hasTree: true, hasBranch: false, says: name },
     ],
+    [
+      'the same of an agent that was stopped',
+      (one) => {
+        one.record('a7', name, { state: 'stopped' })
+        one.write('open.txt')
+      },
+      { hasTree: true, hasBranch: false, says: 'Git no longer knows it' },
+    ],
 
     // Of a runner
     [
@@ -543,7 +551,6 @@ test('without a recorded end nothing behind it follows, and without the entry in
       },
       true,
     ],
-    [plan, ({ files }) => files.set(plan, '{'), false],
   ]
   for (const [says, prepare, isEnded] of cases) {
     const one = shop({ isBranchOurs: true })

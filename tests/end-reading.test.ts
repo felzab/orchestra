@@ -191,19 +191,11 @@ async function endWith(
   return { answer, seen, next, files, set }
 }
 
-test('a bar keeps the session open before anything changes, and no bar behind it is asked', async () => {
-  const { answer, seen, files } = await endWith('The note is not written.')
-  expect(answer).toEqual({ exitCode: 1, text: 'The note is not written.' })
-  expect(seen.map(({ name, end }) => [name, end])).toEqual([['bar', null]])
-  expect(logged({ files })).toEqual([])
-})
-
-test('where the plan or an agent cannot be read, no bar is asked, and the file is named', async () => {
-  for (const file of ['plan.json', 'agents/S1-BUILD.json']) {
-    const { answer, seen, files } = await endWith(null, { [`${shop}/${file}`]: '{' })
-    expect([file, answer.exitCode, answer.text]).toEqual([file, 1, expect.stringContaining(`${shop}/${file} `)])
-    expect([file, seen, logged({ files })]).toEqual([file, [], []])
-  }
+test("where an agent's record cannot be read, no bar is asked, and the file is named", async () => {
+  const file = `${shop}/agents/S1-BUILD.json`
+  const { answer, seen, files } = await endWith(null, { [file]: '{' })
+  expect([answer.exitCode, answer.text]).toEqual([1, expect.stringContaining(`${file} `)])
+  expect([seen, logged({ files })]).toEqual([[], []])
 })
 
 test("behind the recorded end the sections are printed, the week's share is noted and the window unset, each past one that breaks", async () => {

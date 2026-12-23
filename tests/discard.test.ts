@@ -61,12 +61,15 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
   const after = { commit: () => undefined as unknown }
   /** The files git deletes before it is killed within its removal of the tree. Without one the removal ends. */
   const killed: string[] = []
+  /** The words of git's command that it refuses. */
+  const refusing = new Set<string>()
   const process = {
     run: async (argv: readonly string[], init: ProcessRunInit) => {
       if (argv.includes('remove') && killed.length > 0) {
         for (const path of killed.splice(0)) files.delete(`${tree}/${path}`)
         throw new Error('$.process.run(git) was aborted')
       }
+      if (argv.some((word) => refusing.has(word))) return { exitCode: 128, stdout: '', stderr: 'fatal: planted' }
       const answer = await $.process.run([...argv], init)
       if (argv.includes('commit')) after.commit()
       return answer
@@ -87,6 +90,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     listed,
     after,
     killed,
+    refusing,
     discarded,
     call: (agent = name, input: JsonObject = { reason }): Promise<Answer> =>
       answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, ...input }), run),
@@ -306,12 +310,14 @@ test('an agent that runs, or of which that cannot be read, keeps its work', asyn
   }
 })
 
-test('a name no agent has, an agent without a tree and a session that has ended are told so', async () => {
+test('a name no agent has, an agent without a tree and a conversation that holds no work are told so', async () => {
+  const free = shop()
+  free.files.delete(held)
   const cases = [
     [shop(), 'S9-BUILD', discardTexts.noAgent],
     [shop(), `../agents/${name}`, discardTexts.noAgent],
     [shop({}, { tree: null, branch: null }), name, discardTexts.nothing(name)],
-    [shop({ end: recorded.createdAt }), name, discardTexts.noSession],
+    [free, name, discardTexts.noSession],
   ] as const
   for (const [made, agent, text] of cases) {
     // The made-up disk follows no "..", so the record lies there by that very name.
@@ -464,6 +470,41 @@ test('a tree the person keeps stays as it is, and the time stands in the record 
     expect((await made.call(name, input)).text).toContain(discardTexts.reasonOrKeep)
     expect(made.treeStands()).toBe(true)
   }
+})
+
+test("a kept copy is locked against Claude Code's own clean-up, beside a lock of the person's, and goes once it is given up", async () => {
+  const kept = 'kept by orchestra'
+  const cases: readonly (readonly [string | null, string])[] = [
+    [null, kept],
+    [kept, kept],
+    ['my notes', 'my notes'],
+    ['claude agent agent-a7 (pid 19520)', kept],
+  ]
+  for (const [before, after] of cases) {
+    const made = shop()
+    if (before !== null) made.does('/shop', 'worktree', 'lock', '--reason', before, tree)
+    expect([before, await made.call(name, { keep: true })]).toEqual([before, { text: discardTexts.stays(name), exitCode: 0 }])
+    const [, lock] = /^locked (.*)$/m.exec(made.does('/shop', 'worktree', 'list', '--porcelain')) ?? []
+    expect([before, lock]).toEqual([before, after])
+    expect([before, (await made.call()).exitCode, made.treeStands()]).toEqual([before, ...(after === kept ? [0, false] : [1, true])])
+  }
+
+  const refused = shop()
+  refused.refusing.add('lock')
+  const { text, exitCode } = await refused.call(name, { keep: true })
+  expect([text, exitCode]).toEqual([`${discardTexts.stays(name)}\n\n${discardTexts.notLocked('fatal: planted')}`, 0])
+  expect(refused.files.get(record)).toContain('keptAt')
+})
+
+test('once the session has ended its conversation can still give up what an agent left, or keep it', async () => {
+  const made = shop({ end: recorded.createdAt })
+  made.write('a.ts')
+  expect(await made.call(name, { keep: true })).toEqual({ text: discardTexts.stays(name), exitCode: 0 })
+  expect(made.treeStands()).toBe(true)
+  const { text, exitCode } = await made.call()
+  expect([exitCode, made.treeStands(), made.kept()]).toEqual([0, false, [[branch, unfinished, ['a.ts']]]])
+  expect(text).toContain(discardTexts.kept([{ branch, tip: made.git.commitOf(branch) ?? '' }], true))
+  expect(made.discarded()).toMatchObject([{ agent: name, session: 'shop-1', conversation: me, reason }])
 })
 
 test('the work of an agent of an ended work is given up in the log of that work', async () => {

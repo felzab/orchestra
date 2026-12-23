@@ -3,9 +3,11 @@
 // event on as it came, starts an agent twice, or records a fault; it stays green with the hooks left out, since nothing
 // then stands between. That of a failure beneath goes red where the mod records it or runs what failed a second time.
 // `settings.read` stands in none, since the test kit raises it nowhere: its function has a test in tests/settings.test.ts.
-import type { AgentInfo, EngineInterface, On } from 'claude-code'
+import type { AgentInfo, EngineInterface } from 'claude-code'
 import { type Engine, expect, mock, test } from 'claude-code/testing'
-import { answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import { awayTexts } from '../mod/text/away.ts'
+import { releaseTexts } from '../mod/text/release.ts'
+import { agentFiles, answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -19,11 +21,6 @@ const spawned = {
   background: true,
   fork: false,
 } as const
-
-/** Claude Code's answers but for those to some events, which a test gives itself, since an event takes one answer alone. */
-const without = (on: On, events: RegExp): On =>
-  ((event: string, ...rest: unknown[]) =>
-    events.test(event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
 
 const question = {
   tool: 'AskUserQuestion' as const,
@@ -87,7 +84,7 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
 test("what breaks beneath a hook that goes on is Claude Code's own: it is run once and is no fault", async ($, on) => {
   const engine = makeCaller()
   // Claude Code's own start and end of a session and its own command are this test's, below.
-  answerFrom(engine, without(on, /^(session\.(start|end)|command\.run)$/), me)
+  answerFrom(engine, on, me, ['session.start', 'session.end', 'command.run'])
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
   on('agent.list', () => ({ value: [] }))
@@ -150,20 +147,45 @@ test("what breaks beneath a hook that goes on is Claude Code's own: it is run on
 /** The tree of the agent `a1`, outside which its changes are refused. */
 const ownTree = '/shop/.claude/worktrees/agent-a1'
 
-test('a tree of an agent is made and released once beneath the mod as Claude Code answers, and is no fault', async ($, on) => {
-  const engine = makeCaller()
+test("in a live session an agent's tree is made once and noted, its unused one is kept, and any other is released once", async ($, on) => {
+  const { files } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
+  const engine = makeCaller({ files: { ...files, ...agentFiles('a7', 'S1-BUILD') } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
   const made = { path: '/trees/one', vcs: 'git', branch: 'worktree-agent-a1' }
   const reached: string[] = []
   on('vcs.isolate', () => (reached.push('isolate'), made))
   on('vcs.release', () => (reached.push('release'), { isReleased: true as const }))
-  const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'fresh' } as const
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  const isolated = { name: 'agent-a1', from: '/shop', for: 'agent', agentId: 'a1', base: 'head' } as const
   expect(await $.vcs.isolate(isolated)).toEqual(made)
+  expect(logged(engine)).toEqual(['treeMade'])
   const released = { ...made, name: 'agent-a1', agentId: 'a1', isDiscard: false, reason: 'the subagent ended' }
+  expect(await $.vcs.release({ ...released, agentId: 'a7' })).toEqual({ kept: releaseTexts.kept })
   expect(await $.vcs.release(released)).toEqual({ isReleased: true })
   expect([reached, faultsIn(engine)]).toEqual([['isolate', 'release'], []])
+})
+
+test('a prompt for permission is refused with its reason while the person is away, and does not open', async ($, on) => {
+  const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
+  const work = `${data}/shop/work.json`
+  const away = { ...(JSON.parse(files[work] ?? '') as object), away: { since: recorded.createdAt } }
+  const engine = makeCaller({ files: { ...files, [work]: JSON.stringify(away) } })
+  answerFrom(engine, on, me)
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
+  on('session.redact', (_$, e) => ({ value: e.text }))
+  let opened = 0
+  on('classic.PermissionRequest', () => ((opened += 1), {}))
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  const answer = await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'make' } })
+  expect(answer).toEqual({ decision: { behavior: 'deny', message: awayTexts.noPrompt(true) } })
+  expect([opened, faultsIn(engine)]).toEqual([0, []])
 })
 
 test('each call of a tool goes through the mod once as Claude Code answers, and is no fault', async ($, on) => {
@@ -235,7 +257,7 @@ test("the ask tool and a turn's end go on once past a handler that breaks, and e
   let isBroken = false
   // A folder that is none breaks each handler's first look, which is its own.
   on('session.root', () => ({ value: isBroken ? (null as unknown as string) : '/shop' }))
-  answerFrom(engine, without(on, /^session\.root$/), me)
+  answerFrom(engine, on, me, ['session.root'])
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
   on('agent.list', () => ({ value: [] }))
