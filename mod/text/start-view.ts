@@ -47,6 +47,8 @@ export const startViewTexts = {
   landedCount: (count: number, path: string): string => `Landed: ${counted(count, path)}.`,
   left: (items: readonly Item[]): string => `Not landed: ${listed(items)}.`,
   leftCount: (count: number, path: string): string => `Not landed: ${counted(count, path)}.`,
+  /** The parts of a review that no reader has reported on. */
+  unread: (items: readonly Item[]): string => `No reader has reported on these parts of the review: ${listed(items)}.`,
   allLanded: 'Every item has landed or was given up, so none is ready to go out.',
   /** Commits on the session's branch that nobody has recorded, as where Claude made one and was cut off before `land`. */
   unrecorded: (commits: Parameters<typeof listedCommits>[0]): string =>

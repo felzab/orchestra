@@ -636,12 +636,22 @@ const freezing: readonly Step[] = [
   call(shop, 'diff', '--no-ext-diff', '--no-textconv', kept, 'main', 'side'),
   call(shop, 'diff', kept, 'side', 'main'),
   call(shop, '--literal-pathspecs', 'diff', kept, 'main', 'side', '--', 'new.txt', 'kept.txt'),
+  read(shop, '--literal-pathspecs', 'diff', '--numstat', '-z', 'main', 'side', '--', 'till.txt'),
+  read(shop, '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'main', 'side', '--', 'new.txt', 'kept.txt'),
   call(shop, 'diff', kept, 'main', 'main'),
   call(shop, 'diff', kept, '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'side'),
   // The tree of "side" by its own id, the second that a call above named.
   call(shop, 'diff', kept, '<commit 1>', 'main'),
   call(shop, 'diff', kept, 'main', 'nowhere'),
   call(shop, 'diff', '--output=/shop/.git/nowhere/kept.patch', 'main', 'side'),
+  // What each of several commits changed, that of a merge as it came to the branch.
+  ...[
+    ['main', 'side'],
+    ['made', 'side'],
+  ].flatMap((commits, index) => [
+    ...(index === 0 ? [] : [call(shop, 'switch', '-c', 'made'), call(shop, ...mergeSide), call(shop, 'switch', 'main')]),
+    call(shop, 'log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', kept, ...commits),
+  ]),
   // Two of one name, which git tells apart in its own folder.
   call(shop, 'worktree', 'add', '--detach', 'one/tree', 'side'),
   call(shop, 'worktree', 'add', '--detach', 'two/tree', 'main'),
@@ -947,9 +957,9 @@ function compare(steps: readonly Step[]): void {
           const patch = readFileSync(join(root, written), 'utf8')
           const [lines, form] = step.args.includes('--binary')
             ? [[...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => path), 'the paths']
-            : [patch.split('\n').filter((line) => /^(?:diff --git |[-+](?!--|\+\+))/.test(line)), 'the changed lines']
-          const expected = lines.map((line) => `${line}\n`).join('')
-          assert.equal(files.get(`/shop/${written}`), expected, `${said}: ${form} in the file`)
+            : [patch.split('\n').filter((line) => /^(?:commit |diff --git |[-+](?!--|\+\+))/.test(line)), 'the changed lines']
+          const expected = numbered(lines.map((line) => `${line}\n`).join(''), named.real)
+          assert.equal(numbered(files.get(`/shop/${written}`) ?? '', named.madeUp), expected, `${said}: ${form} in the file`)
         }
       } else if ('time' in step) {
         stand(step.time)
