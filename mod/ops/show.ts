@@ -1,14 +1,23 @@
 // Builds the page a person decides on. It refuses questions that need none, and names all that is wrong with the pictures
 // and the entries in one answer, before anything is written.
 import type { EngineInterface } from 'claude-code'
-import { exhibitsOf, findPageMisfit, needsPage, pageInputOf, type PageItem, pageSchema } from '../core/page-input.ts'
+import {
+  type Exhibit,
+  exhibitsOf,
+  findPageMisfit,
+  needsPage,
+  pageInputOf,
+  type PageItem,
+  pageSchema,
+} from '../core/page-input.ts'
 import { sessionCacheFolder } from '../core/paths.ts'
 import type { Call, JsonObject, Operation, Outcome, Passable } from '../core/types.ts'
+import { addRound, findPage, keepLink } from '../io/asked.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { buildPage, findPagesFolder, type Picture, readPicture, writePage } from '../io/page-file.ts'
+import { markAsked } from '../io/questions.ts'
 import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
-import { notBuilt } from '../text/not-built.ts'
 import { fixedWords } from '../text/page-input.ts'
 import { showSteps, showTexts } from '../text/show.ts'
 import { noteByHand } from '../text/work.ts'
@@ -36,8 +45,12 @@ async function runShow($: EngineInterface, call: Call): Promise<Outcome | Passab
   const input = pageInputOf(call.input)
   const live = await step(showSteps.findSession, () => findLiveSession($, call))
   if (live === null) return { kind: 'failed', text: showTexts.noSession }
-  // A page's link is kept with what the page asked, which nothing stores yet.
-  if (input.page !== undefined) return { kind: 'failed', text: notBuilt }
+  if (input.page !== undefined) {
+    const { page, link } = input
+    const kept = await step(showSteps.keepLink, () => keepLink($, call, live, page, link))
+    if (kept === null) return { kind: 'failed', text: showTexts.otherPage(page) }
+    return endUnwritten(kept) ?? ran([showTexts.linkKept(page)])
+  }
   const { items } = input
 
   const { faults: ofPictures, pictures } = await step(showSteps.readPictures, () => readPictures($, items))
@@ -101,12 +114,17 @@ async function build(
   items: readonly PageItem[],
   pictures: ReadonlyMap<string, Picture>,
 ): Promise<Outcome> {
-  const page = drawId()
-  const round = 1
-  /** The same with each picture named by its digest, so that no path of this computer stands in a published page. */
-  const digested = JSON.parse(JSON.stringify(items), (key, value: unknown) =>
-    key === 'file' ? pictures.get(value as string)?.digest : value,
-  ) as readonly JsonObject[]
+  const found = await step(showSteps.readAsked, () => findPage($, live))
+  if (found.kind === 'unreadable') return endUnreadable(found.file)
+  const { page, round, link, waiting } = found
+  /** The items with their numbers, and the digest of each picture in this field of its exhibit. */
+  const numbered = (field: 'file' | 'sha256'): readonly JsonObject[] => {
+    const list = items.map((item, index) => ({ ...item, number: index + 1 }))
+    return JSON.parse(JSON.stringify(list), (_, value: Exhibit | null) => {
+      const picture = pictures.get(value?.file ?? '')
+      return picture === undefined ? value : { ...value, [field]: picture.digest }
+    }) as readonly JsonObject[]
+  }
   const text = await step(showSteps.build, () =>
     buildPage($, {
       language: 'en',
@@ -114,7 +132,8 @@ async function build(
       page,
       round,
       words: { ...fixedWords, ...(call.input.words as JsonObject | undefined) },
-      items: digested.map((item, index) => ({ ...item, number: index + 1 })),
+      // A digest in the place of each path, so that no path of this computer stands in a published page.
+      items: numbered('file'),
       pictures: Object.fromEntries([...pictures.values()].map(({ digest, address }) => [digest, address])),
     }),
   )
@@ -124,13 +143,17 @@ async function build(
   )
   const unwritten = endUnwritten(await step(showSteps.write, () => writePage($, call, folder, name, text)))
   if (unwritten !== null) return unwritten
+  // The record comes before the times: a kill between them has a question of this page named once too often, where the
+  // other order would have one count as put that no page asks.
+  const unkept = endUnwritten(
+    await step(showSteps.keepRound, () => addRound($, call, live, found, numbered('sha256'))),
+  )
+  if (unkept !== null) return unkept
+  const named = items.flatMap(({ entry }) => (entry === undefined ? [] : [entry]))
+  const left = waiting.filter((entry) => !named.includes(entry))
+  const unmarked = endUnwritten(await step(showSteps.markAsked, () => markAsked($, call, named, left)))
+  if (unmarked !== null) return unmarked
   const path = `${folder}/${name}`
-  const { what, told } = await step(showSteps.publish, () => publishWay($, call, { path, link: null }))
+  const { what, told } = await step(showSteps.publish, () => publishWay($, call, { path, link }))
   return ran([showTexts.built(page, round, path), showTexts.toDo(what), ...told])
-}
-
-/** Four lower-case letters and digits at random. */
-function drawId(): string {
-  const signs = 'abcdefghijklmnopqrstuvwxyz0123456789'
-  return [...crypto.getRandomValues(new Uint8Array(4))].map((byte) => signs.charAt(byte % signs.length)).join('')
 }

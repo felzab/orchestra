@@ -12,6 +12,11 @@ export const showTexts = {
 
   noPageNeeded: 'These need no page; ask them in the dialog, at most four at a time.',
 
+  /** With `page` and `link`. */
+  otherPage: (page: string): string =>
+    `"${page}" is not the page of this session, so its link was not kept. The answer to show with "items" names the page.`,
+  linkKept: (page: string): string => `The link is kept. Each later round of the page "${page}" comes with it.`,
+
   built: (page: string, round: number, path: string): string =>
     `Round ${String(round)} of the page "${page}" is built: ${path}`,
   /** `what` is the one word of `publishWay`. */
@@ -23,7 +28,11 @@ export const showSteps = {
   findSession: 'find the open session',
   readEntries: 'look for the open questions',
   readPictures: 'read the pictures',
+  keepLink: 'keep the link of the page',
+  readAsked: 'read what this session asked before',
   build: 'build the page',
   write: "write the page's file",
+  keepRound: 'keep what the page asks',
+  markAsked: 'note when the open questions were put',
   publish: 'find out what is to be done with the page',
 }
