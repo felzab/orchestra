@@ -112,7 +112,6 @@ function folderOf(change: object = {}, session: Parameters<typeof worked>[1] = {
     ...engine.$,
     session: {
       ...engine.$.session,
-      redact: (text: string) => Promise.resolve(text),
       // Claude Code passes the program's own send to its hook on `SendMessage` too, as the program's.
       send: async (args: SessionSendArgs) => {
         sent.push(args)

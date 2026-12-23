@@ -53,7 +53,6 @@ function makeFolder(files: Readonly<Record<string, string>> = {}): Engine {
   const engine = makeEngine({ conversation: me, env: { HOME: '/home/ada' }, files: { '/shop/a.txt': '', ...files } })
   const $ = {
     ...engine.$,
-    session: { ...engine.$.session, redact: (text: string) => Promise.resolve(text) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
   } as unknown as EngineInterface
   return { ...engine, $ }

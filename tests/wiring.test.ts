@@ -7,7 +7,7 @@ import type { AgentInfo, EngineInterface } from 'claude-code'
 import { type Engine, expect, mock, test } from 'claude-code/testing'
 import { awayTexts } from '../mod/text/away.ts'
 import { releaseTexts } from '../mod/text/release.ts'
-import { agentFiles, answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, without, worked } from './caller.ts'
+import { agentFiles, answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -84,7 +84,7 @@ test('an agent starts, works, asks, is checked and ends through the mod as Claud
 test("what breaks beneath a hook that goes on is Claude Code's own: it is run once and is no fault", async ($, on) => {
   const engine = makeCaller()
   // Claude Code's own start and end of a session and its own command are this test's, below.
-  answerFrom(engine, without(on, /^(session\.(start|end)|command\.run)$/), me)
+  answerFrom(engine, on, me, ['session.start', 'session.end', 'command.run'])
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
   on('agent.list', () => ({ value: [] }))
@@ -257,7 +257,7 @@ test("the ask tool and a turn's end go on once past a handler that breaks, and e
   let isBroken = false
   // A folder that is none breaks each handler's first look, which is its own.
   on('session.root', () => ({ value: isBroken ? (null as unknown as string) : '/shop' }))
-  answerFrom(engine, without(on, /^session\.root$/), me)
+  answerFrom(engine, on, me, ['session.root'])
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now })
   on('agent.list', () => ({ value: [] }))

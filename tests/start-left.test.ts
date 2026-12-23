@@ -37,10 +37,9 @@ test('a start lists what ended works left open in the project, in a linked workt
       [`${list}/old-L-2.json`]: JSON.stringify(fault),
       [`${list}/cut.json`]: '{"cut',
     }
-    const { $, made, files: standing } = inProject(makeCaller({ files }), main)
+    const { $, made, files: standing } = inProject(makeCaller({ root: folder, files }), main)
     if (folder !== main) made.run(main, ['worktree', 'add', '-b', 'till', folder])
-    const session = { ...$.session, root: () => Promise.resolve(folder) }
-    const call = begins({ ...$, session, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface)
+    const call = begins({ ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface)
     const { text } = await call(input)
     const [, block = ''] = text.split(`${startLeftTexts.waits}\n`)
     expect([folder, block.split('\n\n')[0]?.split('\n')]).toEqual([

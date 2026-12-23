@@ -110,7 +110,6 @@ function folderOf({
     },
     session: {
       ...engine.$.session,
-      redact: (text: string) => Promise.resolve(text),
       send: (args: SessionSendArgs) => {
         sent.push(args)
         return Promise.resolve(delivered)

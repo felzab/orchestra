@@ -109,7 +109,6 @@ async function started({
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     session: {
       ...engine.$.session,
-      redact: (text: string) => Promise.resolve(text),
       append: ({ message }: { message: { content: { text: string }[] } }) => {
         toModel.push(...message.content.map(({ text }) => text))
         return Promise.resolve({ message, uuid: 'u' })

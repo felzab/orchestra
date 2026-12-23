@@ -78,9 +78,7 @@ function folderOf(change: Readonly<Record<string, string | null>> = {}): Engine 
   for (const [path, text] of Object.entries<string | null>({ ...mine.files, ...files, ...change })) {
     if (text !== null) kept[path] = text
   }
-  const engine = makeCaller({ files: kept })
-  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
-  return { ...engine, $: { ...engine.$, session } }
+  return makeCaller({ files: kept })
 }
 
 const why = { reason: 'The till has no drawer.', evidence: 'docs/till.md', costOfReversal: 'A day.' }

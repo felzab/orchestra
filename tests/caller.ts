@@ -26,8 +26,6 @@ export function makeCaller(given: Given = {}, refuses: Readonly<Record<string, s
   const tools: Record<string, unknown>[] = []
   const $ = {
     ...engine.$,
-    session: { ...engine.$.session, root: () => Promise.resolve('/shop') },
-    vcs: { detect: () => Promise.resolve(null) },
     process: { run: () => Promise.reject(new Error('$.process.run(git) failed to start: ENOENT')) },
     tool: {
       // No rule of the person's on any file.
@@ -251,13 +249,14 @@ export async function landingOf($: EngineInterface, change: Partial<Landing> = {
 export const shownIn = ({ logged }: Pick<Engine, 'logged'>) =>
   logged.filter(({ to }) => to === 'transcript').map(({ text }) => text)
 
-/** Claude Code's answers but for those to some events, which a test gives itself, since an event takes one answer alone. */
-export const without = (on: On, events: RegExp): On =>
-  ((event: string, ...rest: unknown[]) =>
-    events.test(event) ? undefined : (on as (...all: unknown[]) => unknown)(event, ...rest)) as On
+/** An event a test may answer itself, since each takes one answer alone. */
+type OwnEvent = 'session.root' | 'session.start' | 'session.end' | 'prompt.submit' | 'command.run'
 
-/** Answers the mod as Claude Code would, from the files in memory. On Windows `/shop` arrives as `C:\\shop`. */
-export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string): void {
+/**
+ * Answers the mod as Claude Code would, from the files in memory, but for the events of `own`. On Windows `/shop` arrives
+ * as `C:\\shop`.
+ */
+export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: string, own: readonly OwnEvent[] = []): void {
   const plain = (path = ''): string => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
   const tell = <T>(call: Promise<T>) =>
     call.then(
@@ -276,15 +275,15 @@ export function answerFrom({ $ }: Pick<Engine, '$'>, on: On, conversation: strin
   on('ui.log', () => ({ value: undefined }))
   on('session.info', () => ({ value: { transcriptPath: '', platform: 'linux' } }))
   on('session.id', () => ({ value: conversation }))
-  on('session.root', () => ({ value: '/shop' }))
+  if (!own.includes('session.root')) on('session.root', () => ({ value: '/shop' }))
   on('session.cwd', () => ({ value: '/shop' }))
-  on('session.start', () => ({ cwd: '/shop' }))
+  if (!own.includes('session.start')) on('session.start', () => ({ cwd: '/shop' }))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
-  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  if (!own.includes('session.end')) on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
   // No figure of the week yet, as before the first reply.
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000 }, rateLimits: [] } }))
-  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  if (!own.includes('prompt.submit')) on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  on('command.run', () => ({ text: 'the page' }))
+  if (!own.includes('command.run')) on('command.run', () => ({ text: 'the page' }))
   on('tool.offer', () => ({ isOffered: true }))
 }

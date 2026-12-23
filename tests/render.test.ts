@@ -60,15 +60,11 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}) {
       return Promise.resolve()
     },
   }
-  const read = async (path: string, options?: { readonly length?: number }) => {
-    const text = await engine.$.fs.read(path)
-    return options === undefined ? text : { base64: btoa(text.slice(0, options.length)) }
-  }
-  const $ = { ...engine.$, process, fs: { ...engine.$.fs, read } } as unknown as EngineInterface
+  const $ = { ...engine.$, process } as unknown as EngineInterface
   const ask = (input: JsonObject, caller: Caller = 'coordinator') =>
     answerCall($, { operations: [render($)], holds: [] }, callOf('render', caller, input), run)
   const pictures = () => [...engine.files.keys()].filter((path) => path.startsWith(`${cache}/`)).sort()
-  return { ...engine, $, read, started, closed, ask, pictures }
+  return { ...engine, $, started, closed, ask, pictures }
 }
 
 /** The files of an agent of this type, whose id a call of an agent bears. */
@@ -187,15 +183,18 @@ function failing<A extends readonly unknown[], R>(times: number, error: string, 
   return (...given: A): Promise<R> => ((left -= 1) >= 0 ? Promise.reject(new Error(error)) : call(...given))
 }
 
-/** The two calls as they are now, for a test that then puts others in their place. */
-function plainFiles({ fs: { rename, remove } }: EngineInterface) {
-  return { rename: (from: string, to: string) => rename(from, to), remove: (path: string) => remove(path) }
+/** The three calls as they are now, for a test that then puts others in their place. */
+function plainFiles({ fs: { read, rename, remove } }: EngineInterface) {
+  return {
+    read: (path: string, options: { readonly length?: number } = {}) => read(path, options),
+    rename: (from: string, to: string) => rename(from, to),
+    remove: (path: string) => remove(path),
+  }
 }
 
 test('a file that is held for a moment is tried again, and a width that breaks costs no other one', async () => {
   const shop = computer({}, { 500: 'does not start' })
-  const { rename, remove } = plainFiles(shop.$)
-  const { read } = shop
+  const { read, rename, remove } = plainFiles(shop.$)
   const busy = '$.fs failed: EBUSY'
   const held = { read: failing(2, busy, read), rename: failing(2, busy, rename), remove: failing(2, busy, remove) }
   Object.assign(shop.$.fs, {

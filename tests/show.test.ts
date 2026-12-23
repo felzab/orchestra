@@ -42,7 +42,6 @@ function shop(given: Given = worked(me)) {
   const $ = {
     ...engine.$,
     plugin: { root: '/plugin' },
-    fs: { ...engine.$.fs, read: readerOf(engine.$) },
     tool: {
       check: ({ input }: { readonly input: { readonly file_path: string } }) =>
         Promise.resolve({ decision: input.file_path === '/shop/closed.png' ? 'deny' : 'ask', rule: 'Read' }),
@@ -54,14 +53,6 @@ function shop(given: Given = worked(me)) {
   const pages = () => [...engine.files.keys()].filter((path) => /\/pages\/(?!decide)/.test(path))
   return { ...engine, $, ask, override, pages }
 }
-
-/** Reads bytes too, where each sign of a file stands for one. */
-const readerOf =
-  ($: EngineInterface) =>
-  async (path: string, options?: { readonly offset: number; readonly length: number }) => {
-    const text = await $.fs.read(path)
-    return options === undefined ? text : { base64: btoa(text.slice(options.offset, options.offset + options.length)) }
-  }
 
 const options = (count: number): JsonObject[] =>
   Array.from({ length: count }, (_, index) => ({ name: `Way ${String(index)}`, line: 'It differs.' }))

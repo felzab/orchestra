@@ -53,9 +53,8 @@ function folderOf(type = 'orchestra:writer'): Engine {
       [record]: JSON.stringify(helper),
     },
   })
-  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
   const agent = { list: () => Promise.resolve([{ id: agentId, status: 'running' }]) }
-  return { ...engine, $: { ...engine.$, session, agent } as unknown as EngineInterface }
+  return { ...engine, $: { ...engine.$, agent } as unknown as EngineInterface }
 }
 
 /** A writer's call with something in every field. */

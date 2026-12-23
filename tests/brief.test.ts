@@ -58,10 +58,9 @@ function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Rea
   return withEngine(project)
 }
 
-/** The engine with Claude Code's look for secrets, which finds none, the plugin's folder and what is given besides. */
+/** The engine with the plugin's folder and what is given besides. */
 function withEngine(engine: Engine, more: Readonly<Record<string, unknown>> = {}): Engine {
-  const session = { ...engine.$.session, redact: (text: string) => Promise.resolve(text) }
-  const $ = { ...engine.$, session, plugin: { root }, ...more } as unknown as EngineInterface
+  const $ = { ...engine.$, plugin: { root }, ...more } as unknown as EngineInterface
   return { ...engine, $ }
 }
 

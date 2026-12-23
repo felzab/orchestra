@@ -5,7 +5,7 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
-import { answerFrom, broken, data, faultsIn, makeCaller, me, run, without, worked } from './caller.ts'
+import { answerFrom, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -63,7 +63,7 @@ test('one message answers a page and ends being away, and what it answered count
   files.set(`${data}/shop/asked/k3f2.json`, JSON.stringify(page))
   const e = { text: 'orchestra answers k3f2 round 1\n1 fits', wait: false, origin: { kind: 'composer' } } as const
   // Through the mod, since what Claude reads is what arrives beneath it.
-  answerFrom(engine, without(on, /^prompt\.submit$/), me)
+  answerFrom(engine, on, me, ['prompt.submit'])
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now: Date.parse(at) })
   on('agent.list', () => ({ value: [] }))

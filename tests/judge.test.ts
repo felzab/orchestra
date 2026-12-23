@@ -61,7 +61,6 @@ function makeShop(change: Partial<Helper> = {}) {
   const running: string[] = []
   const $ = {
     ...engine.$,
-    session: { ...engine.$.session, redact: (text: string) => Promise.resolve(text) },
     agent: { list: () => Promise.resolve(running.map((id) => ({ id, type: 'orchestra:writer', status: 'running' }))) },
   } as unknown as EngineInterface
   return {

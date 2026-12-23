@@ -63,10 +63,8 @@ function shopWith(entries: readonly object[] = [], more: Readonly<Record<string,
       ...more,
     },
   })
-  const redact = (text: string) => Promise.resolve(text)
   const $ = {
     ...engine.$,
-    session: { ...engine.$.session, redact },
     agent: { list: () => Promise.resolve([]) },
   } as unknown as EngineInterface
   const call = (operation: string, input: JsonObject = {}) =>
