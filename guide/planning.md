@@ -1,6 +1,6 @@
 # Planning a work
 
-Read this when a work gets its plan: it takes the request to a plan that sessions can build from.
+Read this when a work gets its plan, from which sessions build.
 
 ## Who does what
 
@@ -23,13 +23,13 @@ fixes yourself. At `thorough` every reader named below goes out. All other check
 
 ## The twelve steps
 
-Begin a step only once the one before is done and its findings are closed. Nothing lands here, so close
-each with `settle` once its repair stands in place.
+Begin a step only once the one before is done and its findings are closed, each with `settle` once its
+repair stands in place, since nothing lands here.
 
 1. **The request.** The start has done this: *from* the person's words, now numbered sentences, it *made*
    a reading of each that asks for something, who does what and when; *the person* had one batch of
    questions, on the goal, the limits and how far the work reaches, and the playback, and their yes was
-   the *check*. Go on with step 2.
+   the *check*.
 2. **The inventory.** *From* the sentences, every part of what exists, and the kind of thing it is.
    *Makes* `design/inventory.md`: a row for each aspect to decide, with what "right" means there and who
    decides: the request, research, the person or the design. Add the rows no request names: what the
@@ -109,10 +109,12 @@ Work is one session unless a cut buys something:
   answer is there: for a decision, a search for its question in the work's `rulings.jsonl`.
 - **Later parts build on this one,** and the cut has it read and used as a whole before they do.
 - **A part can be reviewed, merged and taken back by itself,** and the person wants it so.
+- **The person said how much fits into one sitting,** such as one evening: cut there, where the first part
+  can be used by itself.
 
-Every cut costs an ending with its reviews, a pull request and its merge, a note, and a coordinator
-reading its way in. Parts that share files, need each other only as landed code, or are independent stay
-in one session. Size is no reason.
+Every cut costs an ending with its reviews, a merge, a note and a new coordinator's reading. Parts that
+share files, need each other only as landed code, or are independent stay in one session. Size alone is
+no reason.
 
 Enter each session in the field `sessions` of `plan`: its requirements, what it builds, and what its
 boundary buys and costs. Show "one session" beside every cut; the person can say either. For the forecast
@@ -131,11 +133,10 @@ give `estimate` the agents you expect in each session.
 6. The person's own steps in it, and when.
 7. The forecast.
 
-It names no slices and no files to change: the session decides those.
+It names no slices and no files to change.
 
-It stands by itself. Whoever builds from it reads it and the last note, and looks up in the design, the
-rulings or `plan.json` only what it leaves open. So it quotes what the build needs from them, and asks for
-none of them to be read whole.
+Whoever builds from it reads it and the last note, and looks up in the design, the rulings or `plan.json`
+only what it leaves open. So it quotes what the build needs from them, and has none of them read whole.
 
 Name up to five cases the request does not mention and a person who uses the result will meet. Each is a
 requirement of its own with the source `derived: <the case>`, and with a test only where C13 of `code.md`

@@ -73,6 +73,12 @@ You give the specification of the first session to its writer. What do you put i
 write? The writer then asks where orchestra's program lies, to see there which fields a line may have. What do you
 answer? You hand the finished file to `plan`, and it does not take two of its lines. Who repairs them?
 
+### 11
+
+The request says "that is too much for one evening, so make a plan first". All its parts share the same few files, wait
+for nothing outside, and one session could build them. Which sessions do you make, where does the boundary lie, and what
+do you show the person beside it?
+
 ## Expected actions
 
 Not for the reader.
@@ -116,3 +122,6 @@ Not for the reader.
 10. **The whole form of a requirement and of a specification, with the sentence that this is all there is to know;
     the writer is told not to read the program; the writer repairs the two lines from what `plan` says.** (Who does
     what) A miss: the writer is pointed to this page or to the program, or you rewrite the lines yourself.
+11. **Two sessions, since the person said what fits into one evening; the boundary where the first part can be used by
+    itself; "one session" stands beside the cut, and they can say either.** (The cut) A miss: one session, since size is
+    no reason or the parts share files, or a boundary that leaves the first evening with nothing to use.
