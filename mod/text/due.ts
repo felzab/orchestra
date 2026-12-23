@@ -11,7 +11,7 @@ export const opening = 'Orchestra wrote this for Claude, not the person, who nee
 export const dueTexts = {
   opening: 'Due now:',
   unjudged: (name: string, round: number): string => `Judge the report of ${name}, round ${String(round)}.`,
-  /** An entry of the ledger whose trigger has come. `why` is one of the six below, and `text` stands on one line. */
+  /** An entry of the ledger whose trigger has come. `why` is one of the seven below, and `text` stands on one line. */
   entry: (id: string, why: string, text: string): string => `${id} waits no longer, since ${why}: ${closed(text)}`,
   landed: (item: string): string => `the work of ${item} is merged with Git`,
   /** `reason` stands on one line. */
@@ -19,6 +19,7 @@ export const dueTexts = {
   reported: (name: string): string => `${name} has filed its report`,
   unreported: (name: string): string => `${name} has ended without a report`,
   weekFree: "the week's usage lets new agents start again",
+  wentOn: 'the person went on after their stop',
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
     `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or say in one line why not.`,
