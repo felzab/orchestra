@@ -235,10 +235,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
 
   const item = 'id' in target.on ? target.on : await step(steps.noteItem, () => noteItem($, call, stand, { target, kept, number }))
   if ('kind' in item) return item
-  // What a call that broke off left, which no record names.
   const own = { item: item.id, stage, number }
-  const uncleared = await step(steps.clear, () => clearOrders($, call, stand, own, kept?.readers ?? []))
-  if (uncleared !== null) return uncleared
 
   // The commit of a stage stays while it is read, but for an item whose writer went on before anybody had begun.
   const span = { commit: target.commit, base: target.base, tree: target.tree }
@@ -286,7 +283,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
   }
   const unwritten = endUnwritten(await step(steps.noteStage, () => noteStage($, call, stand, noted)))
   if (unwritten !== null) return unwritten
-  // Those of the call before go last, so that the stage has orders at every moment.
+  // Those of the call before go last, so that the stage has orders at every moment, and with them what one left that broke off.
   const left = await step(steps.clear, () => clearOrders($, call, stand, own, noted.readers))
   if (left !== null) return left
   const why = isRest ? null : await step(steps.freeze, () => makeCopy($, call, noted, { target, kept, own: place }))

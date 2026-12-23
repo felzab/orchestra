@@ -375,6 +375,16 @@ test('a review is cut into parts that are read and used as the items of a work a
   // The branch it left has gone on, which is no part of the change.
   shop.commit('/shop', { 'src/else.ts': 'no\n' })
   const range = 'shop-1..feature'
+  for (const [name, input, says] of [
+    ['a file it does not change', { stage: 'slice', span: { range, paths: ['src/else.ts'] } }, texts.notInRange(['src/else.ts'], range)],
+    ['no range', { stage: 'slice', span: { range: 'feature' } }, texts.noRange('feature')],
+    ['an item', { stage: 'slice', item: 'S1' }, texts.itemInReview],
+  ] as const) {
+    const answer = await shop.review(input)
+    expect([name, answer.exitCode, answer.text.includes(says)]).toEqual([name, 1, true])
+  }
+
+  // Both at once, as the coordinator may call for several parts.
   const parts = ['src/1.ts', 'src/2.ts'].map((path) => shop.review({ stage: 'slice', span: { range, paths: [path], face: true, flows: ['Buy'] } }))
   expect((await Promise.all(parts)).map(({ exitCode }) => exitCode)).toEqual([0, 0])
   const diffOf = (number: number): string =>
@@ -394,15 +404,6 @@ test('a review is cut into parts that are read and used as the items of a work a
   expect((await shop.review({ stage: 'exercise', span: { range } })).exitCode).toBe(0)
   // What a person sees is tried out by its look and by keyboard.
   expect(shop.orders().map(([, one]) => [one.job, one.checklists])).toEqual([['exercise', ['accessibility', 'visual']]])
-
-  for (const [name, input, says] of [
-    ['a file it does not change', { stage: 'slice', span: { range, paths: ['src/else.ts'] } }, texts.notInRange(['src/else.ts'], range)],
-    ['no range', { stage: 'slice', span: { range: 'feature' } }, texts.noRange('feature')],
-    ['an item', { stage: 'slice', item: 'S1' }, texts.itemInReview],
-  ] as const) {
-    const answer = await shop.review(input)
-    expect([name, answer.exitCode, answer.text.includes(says)]).toEqual([name, 1, true])
-  }
 })
 
 test('at each level a stage has the readers it calls for, and says why where it has none', async () => {
@@ -419,9 +420,21 @@ test('at each level a stage has the readers it calls for, and says why where it 
   for (const [name, given, arrange, says] of [
     ['quick', { way: 'quick' }, () => slice, texts.atQuick],
     ['one item, normal', { way: 'normal' }, (shop) => (landAll(shop, 1), { stage: 'whole' }), texts.oneRead],
+    [
+      'one item beside the settings of the project',
+      {},
+      (shop) => (landAll(shop, 1), shop.commit('/shop', { [config.slice('/shop/'.length)]: '{}' }), { stage: 'whole' }),
+      texts.oneRead,
+    ],
     ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), slice), ['review-code', 'review-proof']],
     ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
     ['two items, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
+    [
+      'the use of one item, which holds no checklist',
+      { items: [{ tier: 'high' }, {}] },
+      (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { stage: 'exercise', item: 'S1' }),
+      ['exercise'],
+    ],
     ['their use', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), texts.noExercise],
     [
       'the high tier by its path',
