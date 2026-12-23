@@ -54,7 +54,9 @@ function textsOf({ exhibits = [] }) {
 function lookAtItem(check, words, item, card) {
   const about = `item ${item.number}: `
   const group = card.querySelector('[role=group]')
-  check(`${about}the group of its answers is named by the question`, read(document.getElementById(group.getAttribute('aria-labelledby'))), item.question)
+  const isInParts = item.problem !== undefined || item.example !== undefined
+  const [name, line] = ['aria-labelledby', 'aria-describedby'].map((given) => document.getElementById(group.getAttribute(given)))
+  check(`${about}the group of its answers is named by the question and described by a short line`, [read(name), line && inLines(item.line).map(tidy).join('') === every('p, a', line).map(read).join('')], [item.question, item.line && !isInParts ? true : null])
   // Some engines have lost this space where another shows it, so it is measured here for the next change that takes it.
   const [strip, question] = ['.strip', '.question'].map((selector) => boxOf(card.querySelector(selector)))
   check(`${about}the question stands clear of its strip`, question.top - strip.bottom >= 16, true)
@@ -83,7 +85,6 @@ function lookAtItem(check, words, item, card) {
   lookAtLines(check, about, item, card)
   const described = [['background', item.line], ['problem', item.problem], ['example', item.example]].filter(([, text]) => text)
   if (described.length === 0) return
-  const isInParts = item.problem !== undefined || item.example !== undefined
   const lines = every('.about :is(p, a)', card)
   check(`${about}its description stands in its parts, each with its label`, lines.map(read), described.flatMap(([word, text]) => [...(isInParts ? [words[word]] : []), ...inLines(text)]).map(tidy))
   check(`${about}all of it unfolded and below each other`, areBelow(lines.map(boxOf)), true)

@@ -155,7 +155,7 @@ export const pageSchema: InputSchema = {
           line: {
             ...text,
             description:
-              'Stands below the question: what is so today and what one has to know, and for approve what is to be judged. One sentence for an easy question, up to about four for a hard one. A new line begins a paragraph, and an https address on a line of its own becomes a link.',
+              'Stands below the question and, with problem and example, holds all the person needs to decide: what is so today and what one has to know, and for approve what is to be judged. As short as that allows for an easy question, where it stands alone, and up to about four sentences for a hard one. A new line begins a paragraph, and an https address on a line of its own becomes a link.',
           },
           problem: {
             ...text,

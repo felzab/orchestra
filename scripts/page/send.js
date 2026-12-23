@@ -81,7 +81,7 @@ async function lookAtOverview(check, data) {
   const headings = [...new Set(data.items.map((item) => item.heading))]
   const openIn = (heading) => data.items.filter((item, at) => item.heading === heading && at !== 1).length
   check('below each heading, which says how many are open', every('.part', box).map((part) => [...part.childNodes].map((part) => part.textContent)), headings.map((heading) => [heading, word('openCount', openIn(heading))]))
-  check('and marks the one that is read, with the focus on none', [rows.map((row) => row.ariaCurrent).indexOf('true'), rows.includes(document.activeElement)], [0, false])
+  check('and marks the one that is read, with the focus on the sheet and not on a row', [rows.map((row) => row.ariaCurrent).indexOf('true'), document.activeElement.matches('.sheet')], [0, true])
   check('each row is large enough and shows its focus', rows.flatMap(visit), [])
   rows[7].click()
   check('a tap on one closes it and leads there', [box.open, Math.round(boxOf(cards[7]).top), cards[7].contains(document.activeElement)], [false, 0, true])

@@ -104,6 +104,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .parts > * + * { margin-top: 1.25rem; }
 .parts .group { margin-bottom: 0.125rem; }
 .parts .group + * ~ * { margin-top: 0.5rem; }
+/* Beside it an answer's line is read too. */
+.body:has(.parts) .line { color: var(--ink); font-size: 1rem; line-height: 1.5rem; }
 
 /* The pictures of all options in one row, one for each width of the card. The browser's own scrolling takes a swipe to
    the next one. The letters above lead to an option. */
@@ -230,7 +232,7 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
 @media (hover: hover) {
   :is(button, .answer, .act):hover { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); }
   :is(.add, .zoom, .full button):hover { background-image: none; }
-  .add:hover { color: var(--ink); }
+  .add:hover, .answer:hover :is(.letter, .meaning, .line, .reason) { color: var(--ink); }
   .zoom:hover { outline: 2px solid var(--quiet); }
 }
 
@@ -253,9 +255,9 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; padding: 
   .ask > :not(.board) { max-width: 44rem; }
   .ask > .halves { max-width: 18rem; }
 
-  /* What is judged stands beside the question, which stays in view while a long picture passes. */
+  /* What is judged stands beside the question. A short question stays in view while a long picture passes. */
   .body:has(> .shown) { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 2rem; }
-  .body:has(> .shown) > .ask { position: sticky; top: calc(var(--strip) + 1.5rem); align-self: start; }
+  .body:has(> .shown) > .ask:not(:has(.parts)) { position: sticky; top: calc(var(--strip) + 1.5rem); align-self: start; }
   .shown > .pictures { display: block; margin-inline: 0; overflow: visible; }
   .exhibit { display: block; padding: 0; }
   .exhibit + .exhibit { margin-top: 1.25rem; }
