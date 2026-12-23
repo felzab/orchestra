@@ -115,23 +115,22 @@ export function moveTree($: EngineInterface, scope: Scope, folder: string, commi
 
 /**
  * Has a checkout of the commit stand there, on no branch. One that stands stays, whatever its commit, and one that a kill
- * left half made is made anew. A folder that git does not list as this tree is touched only where it holds nothing.
+ * left half made or half removed is made anew. A folder that git does not list as this tree is touched only where it holds
+ * nothing.
  */
 async function placeTree($: EngineInterface, scope: Scope, tree: string, commit: string): Promise<string | null> {
   const { workspace } = scope.place
   const entry = await findStageTree($, workspace, tree)
-  if (entry?.lock === halfMadeLock) {
+  if (entry !== undefined) {
+    if (entry.lock !== halfMadeLock && (await $.fs.exists(`${tree}/.git`))) return null
     const removed = await removeTree($, scope, { path: tree }, 'read')
     if (removed.kind === 'kept') return removed.why
   } else {
-    if (entry !== undefined && (await $.fs.exists(`${tree}/.git`))) return null
     const inside = await reach($, tree, $.fs.list(tree))
     if (inside.kind === 'unreadable') return nameFile(inside.file)
     if (inside.kind === 'found' && inside.value.length > 0) return texts.inTheWay(tree)
   }
-  // Given twice, "--force" takes the place of a tree whose folder was deleted by hand, also of one that was locked.
-  const making = ['worktree', 'add', '--force', '--force', '--detach', tree, commit]
-  const refusal = refusalIn(await runGit($, workspace, making))
+  const refusal = refusalIn(await runGit($, workspace, ['worktree', 'add', '--detach', tree, commit]))
   return refusal === null ? null : texts.notMade(tree, refusal)
 }
 

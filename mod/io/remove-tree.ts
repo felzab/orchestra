@@ -18,6 +18,7 @@ import { reach, readJson, readText } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, leftBySetUp, readChanges } from './tree-setup.ts'
 import { listTrees } from './unlanded.ts'
+import { nameFile } from './work.ts'
 import { spellPath } from './workspace.ts'
 
 /** Why a tree may go, which decides what is looked at before it does. */
@@ -141,15 +142,17 @@ async function takeAway(
   scope.signal.throwIfAborted()
   noteBegin()
   if (isWhole) {
-    const links = await removeLinks($, path, hasSubmodules)
-    await clearSetUp($, scope, { ...tree, path }, isUnchanged && links === 0)
+    const links = await untrackedLinks($, path, hasSubmodules)
+    // An error ends the removal, since git must never meet a link that stayed.
+    await takeInGroups(links, (link) => $.fs.remove(link))
+    await clearSetUp($, scope, { ...tree, path }, isUnchanged && links.length === 0)
     // A message may have started it since: the walk over a tree with its packages takes long, and git's removal follows.
     await judgeAgent($, scope, tree.agentId)
   }
   // Git removes a tree with submodules by force alone, and then looks at nothing itself.
   const changed = hasSubmodules ? (await readChanges($, path)).map(pathOf) : []
   if (changed.length > 0) throw new Stays(treeReasons.changed(changed))
-  const words = entry === undefined ? null : await removeListed($, workspace, entry, hasSubmodules)
+  const words = entry === undefined ? null : await removeListed($, workspace, entry, hasSubmodules ? ['--force'] : [])
   const left = (await $.fs.exists(path)) ? [treeTexts.folderLeft(path, words)] : []
   if (tip === null || !isLanded) return left
   if ((await tipOf($, workspace, tree.branch)) !== tip) return [...left, treeTexts.branchMoved(tree.branch)]
@@ -159,7 +162,8 @@ async function takeAway(
 
 /**
  * Takes away the tree of a stage, by force, since nothing in it is anybody's work, and its links first all the same. It
- * gives a text where the folder stays although the tree is off git's list. One that git never listed is not touched.
+ * gives a text where the folder stays although the tree is off git's list. One that git never listed is not touched. Git
+ * refuses a folder without its `.git`, as a removal that was cut short leaves it, and lets go of one that is gone.
  */
 async function takeStageTree(
   $: EngineInterface,
@@ -173,8 +177,14 @@ async function takeStageTree(
   if (entry.lock !== null && entry.lock !== halfMadeLock) throw new Stays(treeReasons.locked(entry.lock))
   signal.throwIfAborted()
   noteBegin()
-  if (await $.fs.exists(path)) await removeLinks($, path, false)
-  const words = await removeListed($, workspace, entry, true)
+  if (await $.fs.exists(`${path}/.git`)) {
+    await takeInGroups(await linksIn($, path), (link) => $.fs.remove(`${path}/${link}`))
+  } else {
+    const [stayed] = await removeFolder($, path)
+    if (stayed !== undefined) throw new Stays(nameFile(stayed))
+  }
+  // Given twice, it takes one that is locked too: https://git-scm.com/docs/git-worktree, "remove".
+  const words = await removeListed($, workspace, entry, ['--force', '--force'])
   // Git stops at the first file another program holds.
   if (words !== null) await removeFolder($, path)
   return (await $.fs.exists(path)) ? [stageTreeTexts.folderLeft(path, words)] : []
@@ -381,16 +391,11 @@ async function judgeAgent($: EngineInterface, scope: Scope, agentId: string): Pr
 }
 
 /**
- * Each link in the tree that git does not track, on Windows alone: there `git worktree remove` empties what a junction
- * leads to (docs/platform.md, D81), and a symbolic link it takes away itself on every system, as it does each link it
- * tracks. The listing's `isLink` tells one, and nothing behind it is looked at. It throws where a folder cannot be looked
- * through or git does not say what it tracks.
+ * Each link in the tree, by its way from there, on Windows alone: there `git worktree remove` empties what a junction
+ * leads to (docs/platform.md, D81), and a symbolic link it takes away itself on every system. The listing's `isLink`
+ * tells one, and nothing behind it is looked at. It throws where a folder cannot be looked through.
  */
-export async function untrackedLinks(
-  $: EngineInterface,
-  tree: string,
-  hasSubmodules: boolean,
-): Promise<readonly string[]> {
+async function linksIn($: EngineInterface, tree: string): Promise<readonly string[]> {
   if ((await $.session.info()).platform !== 'windows') return []
   const links: string[] = []
   // Installed packages hold thousands of folders, and one after another they keep the person waiting for a minute.
@@ -411,6 +416,16 @@ export async function untrackedLinks(
     })
     folders = deeper
   }
+  return links
+}
+
+/** Those of them that git does not track, since it takes away itself what it tracks. It throws where git does not say. */
+export async function untrackedLinks(
+  $: EngineInterface,
+  tree: string,
+  hasSubmodules: boolean,
+): Promise<readonly string[]> {
+  const links = await linksIn($, tree)
   const inSubmodules = hasSubmodules ? ['--recurse-submodules'] : []
   const untracked: string[] = []
   for (let at = 0; at < links.length; at += pathsAtOnce) {
@@ -420,16 +435,6 @@ export async function untrackedLinks(
     untracked.push(...some.filter((one) => !tracked.includes(one)).map((link) => `${tree}/${link}`))
   }
   return untracked
-}
-
-/**
- * Takes each of them away as a link, and gives how many there were. An error ends the removal, since git must never meet a
- * link that stayed.
- */
-async function removeLinks($: EngineInterface, tree: string, hasSubmodules: boolean): Promise<number> {
-  const links = await untrackedLinks($, tree, hasSubmodules)
-  await takeInGroups(links, (link) => $.fs.remove(link))
-  return links.length
 }
 
 /**
@@ -464,10 +469,9 @@ async function removeListed(
   $: EngineInterface,
   workspace: string,
   entry: Listed,
-  isForced: boolean,
+  force: readonly string[],
 ): Promise<string | null> {
-  if (entry.lock !== null) await ask($, workspace, ['worktree', 'unlock', entry.path])
-  const force = isForced ? ['--force'] : []
+  if (entry.lock !== null && force.length < 2) await ask($, workspace, ['worktree', 'unlock', entry.path])
   const args = ['worktree', 'remove', ...force, entry.path]
   const refusal = refusalIn(await runGit($, workspace, args))
   if (refusal === null) return null

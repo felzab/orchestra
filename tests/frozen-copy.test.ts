@@ -101,6 +101,14 @@ test('a second call ends with the same folder and loses nothing, and a folder gi
       frozenFiles,
     ],
     [
+      'a kill came while git removed it',
+      (shop) => {
+        for (const name of ['.git', 'till.txt']) shop.files.delete(`${tree}/${name}`)
+      },
+      null,
+      frozenFiles,
+    ],
+    [
       'somebody deleted it',
       (shop) => {
         for (const path of [...shop.files.keys()]) if (path.startsWith(`${tree}/`)) shop.files.delete(path)
