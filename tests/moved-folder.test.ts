@@ -253,6 +253,11 @@ test('a file that another program holds keeps the work where it was, and a copy 
   expect(answer.text).toContain(movedFolderTexts.notRepaired('error: .git file broken: /shop/x/.git'))
   expect(lost.folder()).toBe('/shop')
 
+  // A project without the folder of the agents' copies has none to repair.
+  const bare = movedShop()
+  bare.files.delete(`/shop/${tree}/.git`)
+  expect((await bare.begin({ work: 'shop' })).exitCode).toBe(0)
+
   // Without Git, or where it refuses the folder, nobody could tell later where the copies lie.
   const words = "fatal: detected dubious ownership in repository at '/shop'"
   const stops: readonly (readonly [Move, string])[] = [
