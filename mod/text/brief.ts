@@ -54,6 +54,20 @@ export const briefTexts = {
   heldLines: 'Requirement lines you hold as text',
   checklists: 'Checklists',
 
+  // The findings that stand open
+  findings: 'Open findings',
+  /** For whoever mends them. */
+  confirmFirst:
+    'Before you edit anything, run the proof of each finding once as it stands, or read the quoted passage at its place, and ' +
+    'give the result in your report. Where a finding is unproven, first make such a command or passage yourself. Where the ' +
+    'proof does not show the fault, or none can be made, change nothing for that finding and give it back.',
+  /** `text` is in quotes, on one line. The proof follows as a block of its own, or `unproven`. */
+  finding: (id: string, weight: string | null, text: string, report: string | null): string =>
+    `${id}${weight === null ? '' : `, ${weight}`}: ${text}${report === null ? '' : ` (${report})`}`,
+  /** `place` is the finding's number in the report, such as F3. */
+  foundIn: (page: string, place: string): string => `${place} of the report \`${page}\``,
+  unproven: 'It is unproven.',
+
   always: 'How you work with this order',
   report: 'End with one call of `report`, once everything this order asks is done or only an answer is missing.',
   question:

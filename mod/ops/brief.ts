@@ -13,7 +13,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { agentCallOf, type Ordered } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
-import { askParts, renderOrder, type Earlier, type Order } from '../core/order.ts'
+import { askParts, PartUnreadable, renderOrder, type Earlier, type Order } from '../core/order.ts'
 import {
   briefFile,
   messagesFile,
@@ -552,6 +552,14 @@ export async function writeBrief(
     reading,
   })
 
+  let added: readonly string[]
+  try {
+    added = await askParts(parts, { ...facts, item: gathered.item })
+  } catch (error) {
+    if (error instanceof PartUnreadable) return endUnreadable(error.file)
+    throw error
+  }
+
   for (;;) {
     const found =
       given === undefined
@@ -559,7 +567,7 @@ export async function writeBrief(
         : ({ kind: 'name', name: given } as const)
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     const path = briefFile(folder, found.name)
-    const text = await renderOrder(order(found.name), askParts(parts, { ...facts, item: gathered.item }))
+    const text = await renderOrder(order(found.name), added)
     const made = await step(briefSteps.writeOrder, () => createText($, call, path, text))
     if (made.kind === 'taken') {
       if (given === undefined) continue

@@ -6,7 +6,7 @@ import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
 import { type Plan, type PlannedItem, type Session, type Stage, stages } from './records.ts'
-import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
+import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts, Unreadable } from './types.ts'
 
 /** What an order is rendered from. */
 export interface Order {
@@ -42,6 +42,15 @@ export interface Order {
   readonly notes: string | null
   /** What a stage of the review adds. Missing in an order that `review` did not write. */
   readonly reading?: ReadingFacts
+}
+
+/** What a part throws where a file it needs cannot be read, which ends the call naming that file and is no fault. */
+export class PartUnreadable extends Error {
+  readonly file: Unreadable
+  constructor(file: Unreadable) {
+    super(file.reason)
+    this.file = file
+  }
 }
 
 /** The lines each part adds whose condition the order meets, in the order of the parts. */
