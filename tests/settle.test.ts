@@ -281,6 +281,30 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   expect(byId().get('REQ-3')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: 2 } })
 })
 
+test('a requirement that is carried ends the finding that it is not met, to whomever it goes', async () => {
+  const unmet = (requirement: string) => ({ ...finding, text: `${requirement} is not met.`, requirement })
+  const one = shopWith([unmet('REQ-1'), unmet('REQ-2'), unmet('REQ-3'), unmet('REQ-1')])
+  const { exitCode } = await one.settle({
+    close: [{ id: 'L-4', how: 'not a defect', evidence: 'Seen.' }],
+    carry: [
+      { requirement: 'REQ-1', holder: 'shop-2' },
+      { requirement: 'REQ-2', holder: 'person', ruling: 2 },
+    ],
+  })
+  expect([exitCode, one.closes()]).toEqual([
+    0,
+    [
+      ['L-4', 'not a defect', 'Seen.'],
+      ['L-1', 'moot', 'shop-2'],
+      ['L-2', 'moot', 'person'],
+    ],
+  ])
+  expect((await one.open()).map(({ id, kind }) => [id, kind])).toEqual([
+    ['L-3', 'finding'],
+    ['L-5', 'step'],
+  ])
+})
+
 test('between two sessions entries are opened too, and a secret in one is taken out first', async () => {
   const between = { ...recorded, sessions: recorded.sessions.map((each) => ({ ...each, end: at })) }
   const one = shopWith([], { [`${shop}/work.json`]: JSON.stringify(between) })

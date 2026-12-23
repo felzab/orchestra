@@ -27,8 +27,9 @@ export const judgeTexts = {
     `No report of ${name} is filed for its round ${String(round)}. ${unchanged}`,
 
   // The entries
-  /** One text for an id whatever its answer, by which a later round finds the entry again. */
-  unmetEntry: (id: string): string => `${id} is not yet met in the way the plan asks for.`,
+  /** The person reads it, to whom an id alone says nothing. `statement` is `null` where the plan could not be read. */
+  unmetEntry: (id: string, statement: string | null): string =>
+    statement === null ? `Not yet met as planned: ${id}` : `Not yet met as planned: ${statement} (${id})`,
   unmetProof: (verdict: Verdict, evidence: string): string => `The agent calls it ${verdictWords[verdict]}: ${evidence}`,
   finding: (title: string, place: string): string => `${title} (${place})`,
   /** Before the text of what a later round names again. */
@@ -46,6 +47,8 @@ export const judgeTexts = {
   moreWrong: (count: number, page: string): string =>
     `Claims of the order that were wrong and are not named here: ${String(count)}. They stand at ${page}.`,
   fix: 'Findings to fix in this session:',
+  /** In a work that only reviews something, for all three classes. */
+  result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
   fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
   leftOut: ({ important, minor, optional }: FindingCounts, ledger: string): string =>
     `Findings not named here: ${String(important)} important, ${String(minor)} minor, ${String(optional)} optional. They stand in ${ledger}.`,
@@ -67,5 +70,6 @@ export const judgeSteps = {
   readReport: "read the agent's report",
   readLedger: 'read the ledger',
   enter: 'enter in the ledger what the report leaves open',
+  close: 'close in the ledger what is settled',
   record: 'write the judgement into the log',
 }

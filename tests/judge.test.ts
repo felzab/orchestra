@@ -132,7 +132,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     from: `${name} 1 ${from}`,
   })
   expect(made.lines()).toMatchObject([
-    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('REQ-2'), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
+    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('REQ-2', null), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
     entry('L-2', 'Rounds twice', 'important', 'F1'),
     entry('L-3', 'Slow', 'minor', 'F2'),
     entry('L-4', 'A longer name', 'optional', 'F3'),
@@ -215,6 +215,26 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   expect(crowded).toContain(judgeTexts.moreWrong(2, reportPage(shop, name, 1)))
   expect(crowded).toContain(judgeTexts.untried(1, reportPage(shop, name, 1)))
   expect(crowded).toContain(judgeTexts.leftOut({ important: 3, minor: 32, optional: 5 }, ledger))
+})
+
+test('an id not met stands in the words of the plan, in one entry also once they were amended, and a review orders no repair', async () => {
+  const made = makeShop()
+  const { files, judge, lines, report } = made
+  const plan = (statement: string): void => {
+    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test' }
+    files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [requirement] }))
+  }
+  plan('A guest keeps the cart.')
+  files.set(`${shop}/work.json`, (files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, '"kind":"review"'))
+  report({ requirements: [inPart], findings: [finding('Slow', 'optional'), finding('Rounds twice', 'important')] })
+  const { text } = await judge()
+  expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('REQ-2', 'A guest keeps the cart.') })
+  expect(text).toContain(`${judgeTexts.result}\n- L-3, important: Rounds twice (src/cart.ts :: total)\n- L-2, optional: Slow`)
+  expect([text.includes(judgeTexts.fix), text.includes(judgeTexts.fixOrTurnDown)]).toEqual([false, false])
+  plan('A guest keeps the cart for a day.')
+  report({ requirements: [inPart] }, 2)
+  await judge()
+  expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
 })
 
 test('a report judged again, and a later round of the agent, open nothing twice and close what is met', async () => {
