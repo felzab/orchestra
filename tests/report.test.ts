@@ -1,14 +1,16 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { briefFile, reportFile, reportPage } from '../mod/core/paths.ts'
+import { briefFile, messagesFile, reportFile, reportPage } from '../mod/core/paths.ts'
 import type { GivenReport } from '../mod/core/records.ts'
 import { renderReport } from '../mod/core/report.ts'
+import { fixMessage } from '../mod/core/review-message.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { commandStrings } from '../mod/text/commands.ts'
+import { messageTexts } from '../mod/text/messages.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { reportSteps, reportTexts } from '../mod/text/report.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -22,9 +24,10 @@ const record = `${shop}/agents/S1-BUILD.json`
 
 const orderPath = briefFile(shop, 'S1-BUILD')
 /** The agent's order, which names these requirements. */
-const orderOn = (...ids: readonly string[]): string =>
+const orderOn = (...ids: readonly string[]): string => orderFor([briefTexts.job('build')], ids)
+const orderFor = (header: readonly string[], ids: readonly string[]): string =>
   [
-    `${briefTexts.agent('S1-BUILD')}\n${briefTexts.job('build')}`,
+    [briefTexts.agent('S1-BUILD'), ...header].join('\n'),
     `## ${briefTexts.requirements}`,
     ids.map((id) => `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}`).join('\n'),
   ].join('\n\n')
@@ -73,6 +76,8 @@ const given: JsonObject = {
   besides: [],
   notTested: ['A reload during a payment'],
   riskiestLine: 'src/cart.ts :: restore',
+  // It failed before the fix, and its last run counts.
+  checks: [{ check: 'pnpm test cart', exitCode: 0 }],
 }
 
 const { requirements: verdicts = [] } = given as { requirements?: readonly JsonObject[] }
@@ -134,8 +139,10 @@ test('a requirement the plan moved since is answered as the order names it, and 
   expect((await callReport(folder, given)).exitCode).toBe(0)
 })
 
-test("a reviewer's report without a writer's two fields is stored, where its order names no requirement", async () => {
-  const plain = { ...without('notTested', 'riskiestLine'), requirements: [] }
+const reader = without('notTested', 'riskiestLine', 'checks')
+
+test("a reviewer's report without a writer's own fields is stored, where its order names no requirement", async () => {
+  const plain = { ...reader, requirements: [] }
   const reviewer = folderOf('orchestra:reviewer')
   reviewer.files.set(orderPath, orderOn())
   expect((await callReport(reviewer, plain)).exitCode).toBe(0)
@@ -145,14 +152,75 @@ test("a reviewer's report without a writer's two fields is stored, where its ord
 test("a writer's call wrong in its own fields and its order's ids names each, stores nothing and counts as no fault", async () => {
   const folder = folderOf()
   const [met = {}] = verdicts
-  const answer = await callReport(folder, { ...without('riskiestLine'), requirements: [met, { ...met, id: 'REQ-5' }] })
+  const requirement = { id: 'REQ-3', statement: 'It holds.', source: 'ruling 1', kind: 'test', proof: 'a test' }
+  folder.files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [requirement] }))
+  const answer = await callReport(folder, {
+    ...without('riskiestLine'),
+    requirements: [met, { ...met, id: 'REQ-5' }],
+    checks: [],
+  })
   expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain('"riskiestLine" is missing')
-  expect(answer.text).toContain(reportTexts.noVerdict(['REQ-4']))
-  expect(answer.text).toContain(reportTexts.notOnOrder('requirements[1].id', 'REQ-5'))
+  expect(answer.text).toContain(reportTexts.noAnswer('requirements', ['REQ-4']))
+  expect(answer.text).toContain(reportTexts.notNamed('requirements[1].id', 'REQ-5'))
+  expect(answer.text).toContain(reportTexts.noChecks(['REQ-3']))
   expect(reportsIn(folder)).toEqual([])
   // So that the agent's end still sends it back.
   expect(folder.state.get(`reportFaulted#${agentId}`)).toBeUndefined()
+})
+
+test('a report is stored with the stage and the commit of its order, or of the message that asked to read a fix since its last report', async () => {
+  const folder = folderOf('orchestra:reviewer')
+  const { files } = folder
+  files.set(orderPath, orderFor([briefTexts.job('review-code'), briefTexts.stage('whole-1'), briefTexts.reads('4d5e6f7')], []))
+  const at = (hour: number): string => `2026-01-02T0${String(hour)}:00:00+00:00`
+  const sent = (hour: number, text: string): string =>
+    `${messageTexts.heading(at(hour), 2, 'S1-BUILD', false)}\n\n\`\`\`\n${text}\n\`\`\`\n`
+  const fix = fixMessage({ commit: '8e9f0a1', tree: '/tree', diff: '/fix-1.diff', entries: ['L-3'] })
+  // The report of round 1, and the message that began round 2.
+  const first = { ...storedOf({ ...reader, requirements: [] }), round: 1, at: at(1) }
+  files.set(reportFile(shop, 'S1-BUILD', 1), JSON.stringify(first))
+  const plain = { ...reader, requirements: [], summary: 'I read the commit 1111111.' }
+  const [whole, onFix] = [
+    { ...plain, unread: [] },
+    { ...plain, reread: [{ entry: 'L-3', state: 'closed', evidence: 'It sums in cents.' }] },
+  ]
+  const unstructured = { name: 'S1-BUILD', round: 1, at: at(1), unstructured: 'I stop.' }
+  const judged = { at: at(2), session: 'shop-1', conversation: me, kind: 'judged', agent: 'S1-BUILD', round: 1, reason: 'No.' }
+  const cases: readonly (readonly [string, string, object, JsonObject, string, string?])[] = [
+    ['no message', '', first, whole, '4d5e6f7'],
+    ['a fix', sent(2, fix), first, onFix, '8e9f0a1'],
+    // The report the case before stored is of this round, and is replaced.
+    ['a fix, and the call made again', sent(2, fix), first, onFix, '8e9f0a1'],
+    ['a fix, and then to go on', [sent(2, fix), sent(3, 'Go on.')].join('\n'), first, onFix, '8e9f0a1'],
+    ['a fix the last report answers', sent(1, fix), first, whole, '4d5e6f7'],
+    ['a fix the last round ended on without a report', sent(1, fix), unstructured, onFix, '8e9f0a1'],
+    ['a fix whose report was accepted', sent(1, fix), first, whole, '4d5e6f7', 'accepted'],
+    ['a fix whose report was sent back', [sent(1, fix), sent(2, 'Again.')].join('\n'), first, onFix, '8e9f0a1', 'sent-back'],
+    // No older report has to be read where no message asks for the reading of a fix.
+    ['a damaged report before', sent(2, 'Go on.'), { cut: 1 }, whole, '4d5e6f7'],
+  ]
+  for (const [when, said, last, input, commit, verdict] of cases) {
+    files.set(messagesFile(shop, 'S1-BUILD'), said)
+    files.set(`${shop}/log/0001.jsonl`, verdict === undefined ? '' : `${JSON.stringify({ ...judged, verdict })}\n`)
+    files.set(reportFile(shop, 'S1-BUILD', 1), JSON.stringify(last))
+    const { text } = await callReport(folder, input)
+    expect([when, text]).toEqual([when, reportTexts.stored(2, page2)])
+    expect([when, JSON.parse(files.get(data2) ?? '')]).toEqual([when, { ...storedOf(input), stage: 'whole', commit }])
+  }
+
+  // A report with another commit than was read would be believed.
+  files.set(messagesFile(shop, 'S1-BUILD'), sent(2, fix))
+  files.set(reportFile(shop, 'S1-BUILD', 1), JSON.stringify(first))
+  files.set(`${shop}/log/0001.jsonl`, `${JSON.stringify({ ...judged, verdict: 'sent-back' })}\n`)
+  files.delete(data2)
+  for (const held of [messagesFile(shop, 'S1-BUILD'), orderPath, `${shop}/log/0001.jsonl`]) {
+    const read = (path: string): Promise<unknown> =>
+      path === held ? Promise.reject(new Error('EBUSY: resource busy, open failed: EBUSY')) : folder.$.fs.read(path)
+    const $ = { ...folder.$, fs: { ...folder.$.fs, read } } as unknown as EngineInterface
+    const shut = await callReport({ $ }, onFix)
+    expect([held, shut.exitCode, shut.text.includes(held), files.has(data2)]).toEqual([held, 1, true, false])
+  }
 })
 
 test('a call wrong in its schema and in what the schema cannot say gets one answer that names every fault', async () => {

@@ -48,5 +48,6 @@ reading or a proof that nothing else in the plan makes is always of the last kin
 finding only where you would propose it. The finding names the item, what the change saves, and as its proof
 the figures that is reckoned from, quoted from where they stand: measured ones where there are any, else the
 forecast's own. Where there are none, say what your estimate rests on, and mark the finding `unproven`.
+Figures without a source are one finding of the class `minor`, with no kind in its title, that names each.
 Another fault, that your checklist does not ask for, such as an open value, goes in `besides` and nowhere
 else.

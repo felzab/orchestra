@@ -42,7 +42,7 @@ const stopped = (text: string): Phase<never> => ({ kind: 'stops', text })
 
 /** A folder with git whose agent S1-BUILD has reported, its tree cut from the session's branch and nothing done in it. */
 function shop() {
-  const made = makeCaller(worked(me, cutAt('0a1b2c3')))
+  const made = makeCaller(worked(me, cutAt('0a1b2c3', { way: 'quick' })))
   const git = makeGit(made.files)
   const { files } = made
   const does = (folder: string, ...args: readonly string[]): string => {

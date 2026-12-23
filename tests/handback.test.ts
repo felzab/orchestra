@@ -7,7 +7,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { handbackParts } from '../mod/ops/handback.ts'
 import { endTexts } from '../mod/text/end.ts'
-import { handbackTexts } from '../mod/text/handback.ts'
+import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const { headings, updates } = handbackTexts
@@ -57,7 +57,8 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve(surfaces) },
   } as unknown as EngineInterface
-  const operations = [end($, handbackParts($))]
+  // What nobody has read has its own fixture, in end-review.test.ts.
+  const operations = [end($, handbackParts($).filter(({ name }) => name !== handbackSteps.unread))]
   return {
     ...engine,
     end: (caller: Caller = 'coordinator', input: JsonObject = {}): Promise<Answer> =>

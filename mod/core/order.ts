@@ -5,7 +5,7 @@ import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
-import { type Plan, type PlannedItem, type Session, type Stage, stages } from './records.ts'
+import { type Plan, type PlannedItem, type Stage, stages } from './records.ts'
 import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
 
 /** What an order is rendered from. */
@@ -13,7 +13,6 @@ export interface Order {
   readonly name: string
   readonly job: Job
   readonly item: PlannedItem
-  readonly session: Session
   /** The session's branch and its commit, or `null` where the folder has no git. */
   readonly base: { readonly branch: string; readonly commit: string } | null
   /** The plugin's folder, as `$.plugin.root` gives it. */
@@ -40,8 +39,17 @@ export interface Order {
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
-  /** What a stage of the review adds. Missing in an order that `review` did not write. */
-  readonly reading?: ReadingFacts
+  /** The ids of the findings a writer mends, which its header names. Left out, there are none. */
+  readonly findings?: readonly string[]
+  /** What a stage of the review adds. Missing in the order of an agent that is no reader of one. */
+  readonly reading?: ReadingLines
+}
+
+/** What an order says of a reading, as `review` gives it or as the order of the agent before said it. */
+type ReadingLines = Pick<ReadingFacts, 'stage' | 'number' | 'commit' | 'paths'> & {
+  readonly reader: Pick<ReadingFacts['reader'], 'asks' | 'holds'>
+  /** Whether it is the reading of the agent before, whose order alone asks its questions. */
+  readonly isTakenUp?: true
 }
 
 /** The lines each part adds whose condition the order meets, in the order of the parts. */
@@ -55,11 +63,17 @@ export async function renderOrder(
   order: Order,
   added: readonly string[] | Promise<readonly string[]>,
 ): Promise<string> {
-  const { name, job, item, base, root, notes } = order
+  const { name, job, item, base, root, notes, reading, findings = [] } = order
   const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
-  const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
+  if (reading !== undefined) header.push(briefTexts.stage(`${reading.stage}-${String(reading.number)}`))
+  if (typeof reading?.commit === 'string') header.push(briefTexts.reads(reading.commit))
+  if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
+  // As the dispatch chooses the pages it puts before the order.
+  const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
+  const { isPlanSession, checklists } = order
+  const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
@@ -71,31 +85,19 @@ export async function renderOrder(
       : successorBlock(
           order.earlier,
           order.places.some(({ kind }) => kind === 'tree'),
+          reading?.isTakenUp === true,
         ),
     section(briefTexts.pages, listOf(pages.map(quoted))),
     placesSection(order),
-    section(
-      briefTexts.requirements,
-      listOf(
-        order.requirements
-          .filter(({ id }) => item.requirements.includes(id))
-          .map(({ id, statement, source, kind, proof }) =>
-            briefTexts.requirement(
-              id,
-              oneLine(statement),
-              oneLine(source),
-              // As a line of a specification has it. A plan of an earlier orchestra names no kind.
-              oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
-            ),
-          ),
-      ),
-    ),
+    section(briefTexts.requirements, requirementLines(order, reading?.reader.asks ?? item.requirements)),
+    section(briefTexts.heldLines, requirementLines(order, reading?.reader.holds ?? [])),
     section(
       briefTexts.premises,
       listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
     ),
     section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
-    section(briefTexts.checklists, listOf(order.checklists.map((path) => quoted(oneLine(path))))),
+    section(briefTexts.readPaths, listOf((reading?.paths ?? []).map((path) => quoted(oneLine(path))))),
+    section(briefTexts.checklists, listOf(checklists.map((path) => quoted(oneLine(path))))),
     ...(await added),
     section(briefTexts.always, always.join('\n\n')),
     // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so
@@ -104,6 +106,22 @@ export async function renderOrder(
   ]
   return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
 }
+
+/** The lines of the plan that bear these ids. */
+const requirementLines = ({ requirements }: Order, ids: readonly string[]): string =>
+  listOf(
+    requirements
+      .filter(({ id }) => ids.includes(id))
+      .map(({ id, statement, source, kind, proof }) =>
+        briefTexts.requirement(
+          id,
+          oneLine(statement),
+          oneLine(source),
+          // As a line of a specification has it. A plan of an earlier orchestra names no kind.
+          oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
+        ),
+      ),
+  )
 
 function placesSection({ job, item, places, workFolder, treeSetup }: Order): string {
   if (places.length === 0) return section(briefTexts.places, briefTexts.writeNothing)
@@ -165,6 +183,23 @@ export function succeedsIn(order: string): string | null {
   return name === '' ? null : name
 }
 
+/**
+ * The agents whose work came to `name` in turn, itself first, followed back by the line `Succeeds:` of each order. It
+ * stops at a name met before and at an order that does not stand.
+ */
+export function lineOf(
+  orders: readonly { readonly name: string; readonly succeeds: string | null }[],
+  name: string,
+): readonly string[] {
+  const line = new Set<string>()
+  for (let next: string | null = name; next !== null && !line.has(next);) {
+    const current: string = next
+    line.add(current)
+    next = orders.find((one) => one.name === current)?.succeeds ?? null
+  }
+  return [...line]
+}
+
 /** What an order says of its agent, as its first block and its list of paths give it. */
 export interface OrderFacts {
   readonly job: Job
@@ -175,6 +210,10 @@ export interface OrderFacts {
   readonly paths: readonly string[]
   /** The ids of the requirements the order lists under theirs. */
   readonly requirements: readonly string[]
+  /** The ids of those it holds as text alone. */
+  readonly holds: readonly string[]
+  /** The ids of the ledger's findings the order was given to mend. */
+  readonly findings: readonly string[]
   /** The paths of its checklists. */
   readonly checklists: readonly string[]
   /** The stage of the review and the commit that is read. `null` in an order `brief` wrote. */
@@ -207,6 +246,8 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     succeeds: succeedsIn(order),
     paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
+    holds: listedIn(order, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
     checklists: listedIn(order, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },
     commit: behind(briefTexts.reads('')),
@@ -214,15 +255,19 @@ export function readFacts(order: string, name: string): OrderFacts | null {
   }
 }
 
+/** A block whose fence is longer than each run of backticks in it, as `fenceOf` makes one: an agent's text as it stands. */
+const fenced = /^(`{3,})\n[^]*?\n\1$/gm
+
 /**
- * What the pattern finds in each line under a heading of the order. Notes cannot open such a heading, since `renderOrder`
- * indents their lines.
+ * What the pattern finds in each line under a heading of the order. Nothing typed can open such a heading: `renderOrder`
+ * indents the lines of the notes, and a text that stands as it is stands in a fence, which is passed over.
  */
 function listedIn(order: string, title: string, pattern: RegExp): readonly string[] {
   const heading = `## ${title}\n\n`
-  const start = order.indexOf(`\n${heading}`)
+  const own = order.replace(fenced, '')
+  const start = own.indexOf(`\n${heading}`)
   if (start === -1) return []
-  const body = order.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
+  const body = own.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
   return body
     .split('\n')
     .map((line) => pattern.exec(line)?.[1])
@@ -236,7 +281,7 @@ function listedIn(order: string, title: string, pattern: RegExp): readonly strin
  * not merge, so that no work of theirs is lost. Each question stands on one line in quotes, as data, so that no line of
  * it can open a heading or a header line.
  */
-function successorBlock(earlier: Earlier, hasTree: boolean): string {
+function successorBlock(earlier: Earlier, hasTree: boolean, isSameReading: boolean): string {
   const { name, order, reports, messages, reported, open, tree, forerunners } = earlier
   const branches = [...(tree === null ? [] : [tree.branch]), ...forerunners.map(({ branch }) => branch).reverse()]
   const merges = hasTree
@@ -259,6 +304,7 @@ function successorBlock(earlier: Earlier, hasTree: boolean): string {
   const paragraphs = [
     section(briefTexts.succession, merges.join('\n\n')),
     [briefTexts.takeUp(oneLine(name)), ...(left.length === 0 ? [] : [listOf(left)])].join('\n'),
+    isSameReading ? briefTexts.sameReading : '',
     asked(briefTexts.reportedQuestions(reported?.round ?? 0), reported?.questions ?? []).join('\n'),
     asked(briefTexts.earlierQuestions, open).join('\n'),
   ]

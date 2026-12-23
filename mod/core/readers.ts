@@ -2,6 +2,7 @@
 //
 // One function says it for the operation that writes the orders, for the landing and the end that wait for the reports, and
 // for the forecast, so that none of them counts another reader than the rest do.
+import { isDeclared } from './declared.ts'
 import type { Job } from './jobs.ts'
 import { isReaderText } from './pages.ts'
 import { hasNothingLeft } from './ready.ts'
@@ -12,16 +13,24 @@ import { readSource } from './sources.ts'
 export const isStage = ({ stage }: Pick<PlannedItem, 'stage'>): boolean => stage !== undefined
 
 /**
- * The items that are the parts of the work: those that are no stage. In a review each part `review` cut for the stage
- * `slice` stands for one of them, so that one nobody cut yet still counts. The repair of what a review found is a work that
- * builds, in whose plan the parts that were read may still stand.
+ * The items that are the parts of the work: those that are no stage and were not cut. An item was cut where one behind it,
+ * which `review` added for the stage `slice`, names each of its paths, and in a review that one stands for it. A work that
+ * repairs what its review found holds both still, and neither is to be built. The repair names the same files and stands
+ * behind them, so it counts. Of the items without a path a review leaves out as many as it cut parts that name no item's.
  */
 export function partsOf({ items = [] }: Pick<Plan, 'items'>, kind: Work['kind']): readonly PlannedItem[] {
   const standing = items.filter(({ dropped }) => dropped === undefined)
-  const planned = standing.filter((one) => !isStage(one))
-  if (kind !== 'review') return planned
   const cut = standing.filter(({ stage }) => stage === 'slice')
-  return [...cut, ...planned.slice(cut.length)]
+  const isCutAs = (one: PlannedItem, part: PlannedItem): boolean =>
+    one.paths.length > 0 &&
+    standing.indexOf(part) > standing.indexOf(one) &&
+    one.paths.every((path) => isDeclared(part, path))
+  const planned = standing.filter((one) => !isStage(one))
+  const left = planned.filter((one) => !cut.some((part) => isCutAs(one, part)))
+  if (kind !== 'review') return left
+  const others = cut.filter((part) => !planned.some((one) => isCutAs(one, part)))
+  const counted = left.filter(({ paths }) => paths.length === 0).slice(0, others.length)
+  return [...cut, ...left.filter((one) => !counted.includes(one))]
 }
 
 /**
@@ -39,7 +48,7 @@ export function isOneOfOnePart(plan: Plan, item: PlannedItem, kind: Work['kind']
 }
 
 /** Whether its source names an entry of the ledger alone, as `derived: L-7` does. */
-function comesFromLedger(requirement: PlannedRequirement | undefined): boolean {
+export function comesFromLedger(requirement: PlannedRequirement | undefined): boolean {
   const source = readSource(requirement?.source ?? '')
   return source !== null && source.sentences.length + source.rulings.length === 0 && /^L-\d+\b/u.test(source.derived ?? '')
 }
@@ -86,7 +95,10 @@ export interface ReadersAsked {
   readonly items: readonly PlannedItem[]
   /** The one item that is read or used alone. */
   readonly item: PlannedItem | null
-  /** The paths the span changes, or none where they are not known, as before the work is done. */
+  /**
+   * The paths the span changes, or of a result in no commit its files, or none where they are not known, as before the work
+   * is done.
+   */
   readonly changed: readonly string[]
   /**
    * Those of them no reader of an item saw: what a commit outside every item's landing changed, or in a review what no part
@@ -219,11 +231,12 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
   // The readers of the one part saw all of it but what stands outside.
   const isRead = isInCommit && isOnePart
   if (outside.length === 0 && (items.length === 0 || isRead)) return []
-  const isText = areTexts(pathsOf(asked, items))
+  const read = isRead ? outside : pathsOf(asked, items)
+  // A result in no commit that names no file is an answer in words.
+  const isText = areTexts(read) || (!isInCommit && read.length === 0)
   // A reader of an item has looked at its logic, and nobody at that of these files.
   const lists = [...(outside.some(isCode) ? ['logic'] : []), 'contract', 'data', 'security']
   const disclosure = hasRemote && outside.length > 0 ? (['disclosure'] as const) : []
-  const code = { checklists: lists, files: outside }
   if (way !== 'thorough' || isRead) {
     const intent = ['intent', 'unmentioned'] as const
     if (!isInCommit) {
@@ -235,9 +248,12 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
       ...disclosure,
       ...(hasRemote ? (['messages'] as const) : []),
     ]
-    return isText
-      ? [orderOver(items, 'review-words', ['words'], { files: outside, questions, carries })]
-      : [orderOver(items, 'review-code', ['code'], { ...code, questions, carries })]
+    const given = { files: outside, questions, carries }
+    if (isText) return [orderOver(items, 'review-words', ['words'], given)]
+    // No other reader sees a text among these files.
+    return outside.some(isReaderText)
+      ? [orderOver(items, 'review-code', ['code', 'words'], { ...given, checklists: [...lists, 'words'] })]
+      : [orderOver(items, 'review-code', ['code'], { ...given, checklists: lists })]
   }
 
   const { followed, rest } = divide(asked)
@@ -257,7 +273,7 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
         ...{ questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
       })
     }),
-    ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { ...code, carries: disclosure })]),
+    ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { checklists: lists, files: outside, carries: disclosure })]),
     orderOver(items, 'review-words', ['words'], { carries: isInCommit ? ['words', 'messages'] : ['words'] }),
     orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] }),
   ]

@@ -66,12 +66,42 @@ export const judgeTexts = {
   /** What an earlier round left whose report was not judged before the agent went on. */
   earlier: (ids: readonly string[]): string =>
     `From an earlier round of this agent whose report was not judged, and entered in the ledger: ${idsOf(ids)}.`,
+  /** What the agent that read a fix says of the findings, a line for each list that is not empty. */
+  reread: ({
+    close,
+    left,
+    again,
+    gone,
+    settled,
+  }: {
+    readonly close: readonly { readonly id: string }[]
+    readonly left: readonly string[]
+    readonly again: readonly { readonly of: string; readonly id: string }[]
+    readonly gone: readonly string[]
+    readonly settled: readonly string[]
+  }): readonly string[] => {
+    const lines = [
+      ['The agent that read the fix says that these are mended, so they are closed as fixed', close.map(({ id }) => id)],
+      [
+        'The agent that read the fix says that these are not mended, so they stay open. Give each that is still to be mended, and has no item, to one with `settle`',
+        left,
+      ],
+      [
+        'The agent that read the fix says that these are not mended. They had been closed as fixed, so each is open again under a new number. Give each to an item with `settle`',
+        again.map(({ of, id }) => `${id} for ${of}`),
+      ],
+      ['The agent that read the fix says that these are mended, and they had been closed before', gone],
+      [
+        'The agent that read the fix says that these are not mended. Nothing changes for them: each was given to an item after that, or ended in another way, such as by the person\'s word, or stands under a later number, whose text begins with "Open again"',
+        settled,
+      ],
+    ] as const
+    return lines.flatMap(([says, ids]) => (ids.length === 0 ? [] : [`${says}: ${idsOf(ids)}.`]))
+  },
   untried: (count: number, page: string): string =>
     `Things the agent could not check: ${String(count)}. They stand at ${page}. Open an entry with "settle" for each that is to be tried later, so that the handback names it.`,
   compacted: (name: string): string =>
     `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
-  landing: (name: string, item: string | null): string =>
-    `Ready to land: the work of ${name}${item === null ? '' : ` on ${item}`}.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

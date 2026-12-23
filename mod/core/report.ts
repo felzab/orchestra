@@ -2,19 +2,42 @@
 // Pure: the tool writes what this gives.
 import { fieldTexts } from '../text/fields.ts'
 import { reportTexts as texts } from '../text/report.ts'
+import type { Job } from './jobs.ts'
 import { allowedBy, findMisfit, typesOf } from './json-schema.ts'
-import { asReport, type GivenReport, type Report, reportFields } from './records.ts'
+import type { OrderFacts } from './order.ts'
+import { asReport, type GivenReport, type Plan, type Report, reportFields } from './records.ts'
+import type { FixReading } from './review-message.ts'
 import type { InputSchema, JsonObject, JsonValue, Schema } from './types.ts'
 
 /** The most a summary may hold, in bytes of UTF-8. */
 const summaryBytes = 1500
 
-/** The fields only a writer gives, and a writer has to. */
-const writersOwn: readonly string[] = ['notTested', 'riskiestLine']
+const known = Object.keys(reportFields)
 
-/** The fields no call is asked for and none may give. */
-const notYetAsked: readonly string[] = ['evidenceHolds', 'verdicts', 'reread', 'checks', 'unread']
-const asked = Object.entries(reportFields).filter(([name]) => !notYetAsked.includes(name))
+/** The jobs whose work is to read what was built. */
+const readingJobs: readonly Job[] = ['review-code', 'review-words', 'review-intent', 'review-proof']
+
+const isWriting = ({ isWriter }: Filer): boolean => isWriter
+
+/** Whether a reader is at one of these stages, or `null` where its order is not known. */
+const isReadingAt = ({ order }: Filer, ...stages: readonly string[]): boolean | null =>
+  order && readingJobs.includes(order.job) && order.stage !== null && stages.includes(order.stage.stage)
+
+/**
+ * The fields that are not asked of everybody, each with whether it is asked of an agent in its present round. One who is
+ * not asked may not give it. Where that cannot be told, `null`, it is taken as given. A field that is not here is asked of
+ * everybody.
+ */
+const askedOf: Readonly<Partial<Record<string, (filer: Filer) => boolean | null>>> = {
+  notTested: isWriting,
+  riskiestLine: isWriting,
+  checks: isWriting,
+  evidenceHolds: (filer) => isReadingAt(filer, 'slice'),
+  verdicts: ({ order }) => order && order.job === 'check-finding',
+  reread: ({ fix }) => fix !== null,
+  // The reading of a fix goes through the fix alone.
+  unread: (filer) => (filer.fix === null ? isReadingAt(filer, 'whole', 'final') : false),
+}
 
 /** The lists a call may leave out, each of which then holds nothing. */
 const emptyLists: JsonObject = {
@@ -32,11 +55,12 @@ export interface Filer {
   readonly round: number
   readonly at: string
   readonly isWriter: boolean
-  /**
-   * The requirement ids its order names, each of which the call gives a verdict for, or `null` where the order is not
-   * known: the verdicts are then taken as given.
-   */
-  readonly ids: readonly string[] | null
+  /** What its order says, or `null` where it has none: what only the order asks for is then taken as given. */
+  readonly order: Pick<OrderFacts, 'job' | 'requirements' | 'stage' | 'commit'> | null
+  /** What the message that began its round asks it to read, where that is a fix. */
+  readonly fix: Pick<FixReading, 'commit' | 'entries'> | null
+  /** The plan, or `null` where it cannot be read. */
+  readonly plan: Pick<Plan, 'items' | 'requirements'> | null
 }
 
 export type Checked =
@@ -45,25 +69,27 @@ export type Checked =
   | { readonly kind: 'refused'; readonly faults: readonly string[] }
 
 /**
- * The report a `report` call gives, or each field at fault. Every field has to be there but the lists of `emptyLists`,
- * and a field nobody named is refused at any depth. A writer gives `notTested` and `riskiestLine` too, and an agent
- * that is no writer leaves them out or gives `null` or an empty list, and nothing of them is kept. A finding with no
- * `proof` has to be marked `unproven`. `requirements` gives a verdict for each id of the order and for no other,
- * where the order is known.
+ * The report a `report` call gives, with the stage and the commit it read, or each field at fault. Every field has to be
+ * there but the lists of `emptyLists`, and a field nobody named is refused at any depth. A field `askedOf` does not ask of
+ * this agent is left out or given as `null` or an empty list, and nothing of it is kept. A finding with no `proof` has to
+ * be marked `unproven`. Where the order is known, `requirements` and `evidenceHolds` answer each id of it and no other,
+ * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message. The reading of a fix
+ * owes `requirements` no id, since it goes through the fix alone. No list answers one id twice.
  */
-export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer): Checked {
+export function checkReport(call: JsonValue, filer: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
-  const known = asked.map(([name]) => name)
+  const { name: agent, round, at, isWriter, order, fix, plan } = filer
+  const isAsked = (name: string): boolean | null => askedOf[name]?.(filer) ?? (name in askedOf ? null : true)
   const unknown = Object.keys(call).filter((name) => !known.includes(name))
   const faults = [
     ...unknown.map((name) => fieldTexts.unknown(name, known)),
-    ...asked.flatMap(([name, schema]) => {
+    ...Object.entries<Schema>(reportFields).flatMap(([name, schema]) => {
       const value = call[name]
-      if (!isWriter && writersOwn.includes(name)) {
-        // An empty list says nothing either.
-        const isUnsaid = value === undefined || value === null || (Array.isArray(value) && value.length === 0)
-        return isUnsaid ? [] : [texts.writersOwn(name)]
-      }
+      const isOwed = isAsked(name)
+      // An empty list says nothing either.
+      const isUnsaid = value === undefined || value === null || (Array.isArray(value) && value.length === 0)
+      if (isOwed === false) return isUnsaid ? [] : [texts.notAsked(name)]
+      if (isOwed === null && isUnsaid) return []
       if (value === undefined) return name in emptyLists ? [] : [fieldTexts.missing(name, allowedBy(schema))]
       // Checked as a field of an object, so that the clause names it.
       return findMisfit(closed({ type: 'object', properties: { [name]: schema } }), { [name]: value }) ?? []
@@ -73,12 +99,32 @@ export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer)
       ? [texts.blank('riskiestLine')]
       : []),
     ...(Array.isArray(call.findings) ? unproven(call.findings) : []),
-    ...(ids !== null && Array.isArray(call.requirements) ? offOrder(call.requirements, ids) : []),
+    ...(order === null
+      ? []
+      : [
+          ...offOrder(
+            ...[call, 'requirements', order.requirements] as const,
+            fix === null ? idsUnread(call, plan) : order.requirements,
+          ),
+          ...(isAsked('evidenceHolds') === true ? offOrder(call, 'evidenceHolds', order.requirements) : []),
+        ]),
+    ...(fix === null ? [] : offOrder(call, 'reread', fix.entries)),
+    ...unclear(call),
+    ...(isAsked('verdicts') === true && Array.isArray(call.verdicts) && call.verdicts.length === 0
+      ? [texts.noVerdicts]
+      : []),
+    ...(isWriter && Array.isArray(call.checks) && call.checks.length === 0 ? unchecked(order, plan) : []),
   ]
   if (faults.length > 0) return { kind: 'refused', faults }
-  // What an agent that is no writer gave of a writer's own fields holds nothing, and its page shows no section of them.
-  const kept = isWriter ? call : Object.fromEntries(Object.entries(call).filter(([name]) => !writersOwn.includes(name)))
-  const read = asReport({ ...emptyLists, ...kept, ...filed })
+  // What an agent gave of a field it is not asked for holds nothing, and its page shows no section of it.
+  const kept = Object.fromEntries(Object.entries(call).filter(([name]) => isAsked(name) !== false))
+  const stage = order?.stage?.stage
+  const commit = fix?.commit ?? order?.commit ?? undefined
+  const read = asReport({
+    ...{ ...emptyLists, ...kept, name: agent, round, at },
+    ...(stage === undefined ? {} : { stage }),
+    ...(commit === undefined ? {} : { commit }),
+  })
   if (read.kind === 'misfit') return { kind: 'refused', faults: [read.reason] }
   // A call that names `unstructured` is refused above, so the form read is that of a given report.
   return { kind: 'taken', report: read.value as GivenReport }
@@ -86,18 +132,18 @@ export function checkReport(call: JsonValue, { isWriter, ids, ...filed }: Filer)
 
 /**
  * The fields of the tool `report`, closed as the check holds them, each with what the agent reads of it. One schema serves
- * every agent, so a writer's own two take `null` and are not required here, as the lists of `emptyLists` are not:
- * `checkReport` asks them of a writer alone.
+ * every agent, so those of `askedOf` take `null` and are not required here, as the lists of `emptyLists` are not:
+ * `checkReport` asks each of whom it concerns.
  */
 export const reportInput: InputSchema = {
   type: 'object',
   properties: Object.fromEntries(
-    asked.map(([name, schema]: [string, Schema]) => {
-      const field = writersOwn.includes(name) ? { ...schema, type: [...typesOf(schema), 'null' as const] } : schema
+    Object.entries<Schema>(reportFields).map(([name, schema]) => {
+      const field = name in askedOf ? { ...schema, type: [...typesOf(schema), 'null' as const] } : schema
       return [name, { ...closed(field), description: texts.fields[name as keyof typeof reportFields] }]
     }),
   ),
-  required: asked.map(([name]) => name).filter((name) => !writersOwn.includes(name) && !(name in emptyLists)),
+  required: known.filter((name) => !(name in askedOf) && !(name in emptyLists)),
   additionalProperties: false,
 }
 
@@ -131,14 +177,65 @@ function unproven(findings: readonly JsonValue[]): readonly string[] {
   })
 }
 
-/** Each verdict whose id the order does not name, and in one clause every id of the order that has none. */
-function offOrder(verdicts: readonly JsonValue[], ids: readonly string[]): readonly string[] {
-  const given = verdicts.map((verdict) => (isObject(verdict) && typeof verdict.id === 'string' ? verdict.id : null))
+/** The lists that answer ids: the field of the id in each, and the one that shows why, which may not be blank. */
+const answerLists = {
+  requirements: { key: 'id', why: null },
+  evidenceHolds: { key: 'id', why: 'reason' },
+  reread: { key: 'entry', why: 'evidence' },
+  verdicts: { key: 'entry', why: 'proof' },
+} as const
+
+/** Each answer on an id that stands in its list before, since the two may differ, and each without what shows it. */
+function unclear(call: JsonObject): readonly string[] {
+  return Object.entries(answerLists).flatMap(([field, { key, why }]) => {
+    const answers = call[field]
+    if (!Array.isArray(answers)) return []
+    const all = answers.map((answer: JsonValue) => (isObject(answer) ? answer : {}))
+    return all.flatMap((answer, index) => {
+      const at = `${field}[${String(index)}]`
+      const id = answer[key]
+      const isSecond = typeof id === 'string' && all.findIndex((one) => one[key] === id) < index
+      return [
+        ...(isSecond ? [texts.twice(`${at}.${key}`, id)] : []),
+        ...(why !== null && typeof answer[why] === 'string' && !hasText(answer[why]) ? [texts.blank(`${at}.${why}`)] : []),
+      ]
+    })
+  })
+}
+
+/**
+ * Each answer of the list `field` whose id is none of `ids`, and in one clause every one of `ids` that has no answer and is
+ * not `excused`. A field that holds no list is refused as such.
+ */
+function offOrder(
+  call: JsonObject,
+  field: 'requirements' | 'evidenceHolds' | 'reread',
+  ids: readonly string[],
+  excused: readonly string[] = [],
+): readonly string[] {
+  const answers = call[field]
+  const { key } = answerLists[field]
+  if (!Array.isArray(answers)) return []
+  const given = answers.map((answer: JsonValue) => (isObject(answer) ? answer[key] : undefined))
   const strangers = given.flatMap((id, index) =>
-    id === null || ids.includes(id) ? [] : [texts.notOnOrder(`requirements[${String(index)}].id`, id)],
+    typeof id !== 'string' || ids.includes(id) ? [] : [texts.notNamed(`${field}[${String(index)}].${key}`, id)],
   )
-  const missing = ids.filter((id) => !given.includes(id))
-  return [...strangers, ...(missing.length === 0 ? [] : [texts.noVerdict(missing)])]
+  const missing = ids.filter((id) => !given.includes(id) && !excused.includes(id))
+  return [...strangers, ...(missing.length === 0 ? [] : [texts.noAnswer(field, missing)])]
+}
+
+/** The ids of the requirements of each item the call names under `unread`, which its reader cannot answer. */
+function idsUnread({ unread }: JsonObject, plan: Filer['plan']): readonly string[] {
+  const named = Array.isArray(unread) ? unread.map((one: JsonValue) => (isObject(one) ? one.what : null)) : []
+  return (plan?.items ?? []).filter(({ id }) => named.includes(id)).flatMap(({ requirements }) => requirements)
+}
+
+/** What a writer that names no check is refused for: the ids of its order whose proof is a test or a command. */
+function unchecked(order: Filer['order'], plan: Filer['plan']): readonly string[] {
+  const ids = (plan?.requirements ?? [])
+    .filter(({ id, kind }) => (kind === 'test' || kind === 'command') && order?.requirements.includes(id) === true)
+    .map(({ id }) => id)
+  return ids.length === 0 ? [] : [texts.noChecks(ids)]
 }
 
 /** Whether a value is a text with something in it besides white space. */
@@ -174,11 +271,16 @@ export function renderReport(report: Report): string {
 
 function renderGiven(report: GivenReport): readonly string[] {
   const { done, requirements, findings, notTested, riskiestLine } = report
+  const { stage, commit, evidenceHolds, verdicts, reread, checks, unread } = report
   const section = (heading: string, lines: readonly string[]): readonly string[] => [heading, '', ...lines, '']
   const plain = (heading: string, items: readonly string[]) =>
     section(heading, listOr(items.flatMap((item) => given(texts.item, item))))
+  /** The section of a field that is not asked of everybody, and none where it was not given. */
+  const answers = <T>(heading: string, all: readonly T[] | undefined, lines: (one: T) => readonly string[]) =>
+    all === undefined ? [] : section(heading, listOr(all.flatMap(lines)))
   return [
     texts.filed(report.at, report.status),
+    ...(stage === undefined && commit === undefined ? [] : [texts.read(stage ?? null, commit ?? null)]),
     '',
     ...section(texts.summary, prose('', report.summary)),
     ...section(
@@ -189,6 +291,9 @@ function renderGiven(report: GivenReport): readonly string[] {
       texts.requirements,
       listOr(requirements.flatMap((verdict) => [texts.verdict(verdict), ...given(texts.evidence, verdict.evidence)])),
     ),
+    ...answers(texts.evidenceHolds, evidenceHolds, (one) => [texts.holds(one), ...given(texts.why, one.reason)]),
+    ...answers(texts.verdicts, verdicts, (one) => [texts.judged(one), ...given(texts.evidence, one.proof)]),
+    ...answers(texts.reread, reread, (one) => [texts.reads(one), ...given(texts.evidence, one.evidence)]),
     ...section(
       texts.findings,
       listOr(findings.flatMap((finding, index) => [...(index === 0 ? [] : ['']), ...renderFinding(finding, index)])),
@@ -196,14 +301,16 @@ function renderGiven(report: GivenReport): readonly string[] {
     ...plain(texts.questions, report.questions),
     ...plain(texts.notVerified, report.notVerified),
     ...plain(texts.wrongInBrief, report.wrongInBrief),
+    ...answers(texts.unread, unread, ({ what, left }) => [...given(texts.item, what), ...given(texts.left, left)]),
     ...plain(texts.besides, report.besides),
+    ...answers(texts.checks, checks, (one) => [...given(texts.item, one.check), texts.exitCode(one.exitCode)]),
     ...(notTested === undefined ? [] : plain(texts.notTested, notTested)),
     ...(riskiestLine === undefined ? [] : section(texts.riskiestLine, given('', riskiestLine))),
   ]
 }
 
 function renderFinding(finding: GivenReport['findings'][number], index: number): readonly string[] {
-  const { title, place, harm, likelihood, repair, proof } = finding
+  const { title, place, harm, likelihood, repair, proof, unproven: isUnproven = false } = finding
   return [
     ...given(texts.findingTitle(index + 1), title),
     '',
@@ -212,7 +319,11 @@ function renderFinding(finding: GivenReport['findings'][number], index: number):
     ...prose(texts.harm, harm),
     ...given(texts.likelihood, likelihood),
     ...prose(texts.repair, repair),
-    ...(proof === null || !hasText(proof) ? [texts.unproven] : given(texts.proof, proof)),
+    ...(proof === null || !hasText(proof)
+      ? [texts.unproven]
+      : isUnproven
+        ? [texts.unproven, ...given(texts.instead, proof)]
+        : given(texts.proof, proof)),
   ]
 }
 

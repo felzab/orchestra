@@ -11,13 +11,13 @@ export const reviewTexts = {
       'one that takes up the work of a reader who cannot go on. At `quick` nobody is ordered: you read the change ' +
       'yourself, and before a push also its commit messages, for passwords, private names and somebody\'s private words.',
     'slice: one item by itself, with `item`. Call it for an agent\'s item once its report is judged and before `land`, ' +
-      'and for a change of your own once `land` has recorded it. It gives one reader. At `thorough` it gives two, and ' +
-      'neither is told of the other, where the item has the tier `high` or writes where the project says its data lies, ' +
-      'or where its change holds more than 1,000 changed lines.',
+      'for a change of your own once `land` has recorded it, and for an item that landed unread at `quick` once the ' +
+      'level is raised. It gives one reader. At `thorough` it gives two, and neither is told of the other, where the ' +
+      'item has the tier `high` or writes where the project says its data lies, or where its change holds more than 1,000 changed lines.',
     'whole: how all of it fits together, with no other field. Call it once a session, when the last item has landed and ' +
-      '`gate` has passed. At `normal` it gives one reader where there are several items, and none for one item. At ' +
-      '`thorough` it gives one Intent reader for each flow that runs through two or more items and one for all other ' +
-      'items and files, one Code reader, one Words reader for all that a person reads and the commit messages, and one ' +
+      '`gate` has passed. At `normal` it gives one reader where there are several items, and none for one item beside ' +
+      'which nothing changed. At `thorough` it gives one Intent reader for each flow that runs through two or more ' +
+      'items and one for all other items and files, one Code reader, one Words reader for all that a person reads and the commit messages, and one ' +
       'Proof reader. Called again before anybody has gone out, it writes the orders anew, such as once `plan` has put the ' +
       'name of a flow right. Called again at `thorough` once a report names something as unread, it gives one more ' +
       'reader for just that.',
@@ -33,12 +33,13 @@ export const reviewTexts = {
     'A review of a change that exists has no item to name: call `slice` with `span` once for each part you cut the range ' +
       'into, then `whole`, and at `thorough` `exercise`, each with the same `range`.',
     'Where the result is in no Git commit, as with research or an answer, call no `slice`. Once the reports are judged, ' +
-      '`whole` gives one Proof reader at `normal`, and at `thorough` one Intent, one Words and one Proof reader. They ' +
-      'read a copy of the files that the reports name as the result.',
+      '`whole` gives one Proof reader at `normal`, and at `thorough` one Intent, one Words and one Proof reader, with one ' +
+      'Code reader where the result holds code. They read a copy of the reports and of the files these name as the result.',
     'Every other reader reads a state that no later commit changes: a copy of the project at one commit, the change as ' +
       'one file and the commit messages, or for an item that has not landed its writer\'s own tree. A call is refused, ' +
       'and writes nothing, while the project\'s `gate` has not passed on the commit to be read, or for an item that has ' +
-      'not landed, while a check in its writer\'s report did not end with 0.',
+      'not landed, while a check in its writer\'s report did not end with 0. A change of your own to more than texts is ' +
+      'refused at `slice` until `prove` holds two uses of it since it landed: one as a person would, and one wrongly.',
   ].join('\n'),
   item:
     'The item of the plan, such as S7: for `slice`, and for `exercise` of one item by itself. Beside `fix` or `end` it is ' +
@@ -55,6 +56,9 @@ export const reviewTexts = {
     'For `slice` alone: the flows that run through this part, each by one name that every part uses alike. A flow is one ' +
     'thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the ' +
     'money back". Adding, changing and deleting the same thing is one flow.',
+  flow:
+    'For `exercise` with `item` alone, after a repair: the one flow of the item that the repair touched, by its name in the ' +
+    'plan. Without it each flow of the item is tried out again.',
   fix:
     'Has a repair read by whoever found the fault: the name of the agent that made it, before it lands, or the Git commit ' +
     'of a repair of your own, once `land` has recorded it. It goes beside the `stage` whose readers found the fault. For ' +
@@ -64,10 +68,12 @@ export const reviewTexts = {
     'Closes each open stage of this kind, or the one of `item`, and removes the copy of the project its readers read. ' +
     'Call it once every report of the stage is judged: before that the stage stays open, and the answer names who is ' +
     'missing. At `thorough` and at `final` it stays open too while something a reader named as unread was given to ' +
-    'nobody. A session does not end while a stage is open.',
+    'nobody. A stage that nobody has gone out for closes at once, and its orders are taken back. A session does not end ' +
+    'while a stage is open.',
 
   // A call that is refused, each a clause in lower case without a full stop
   itemMissing: '"item" or "span" is missing, one of which the stage "slice" needs',
+  flowAlone: '"flow" stands only at the stage "exercise" beside "item", without "fix" and "end"',
   foreign: (field: string, stage: string): string => `"${field}" is no field of the stage "${stage}"`,
   notBeside: (field: string, beside: string): string => `"${field}" and "${beside}" exclude each other`,
 

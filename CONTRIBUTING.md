@@ -170,7 +170,7 @@ scope is one of these, or two joined by ` + ` for a commit that spans both:
 | Scope | What it covers |
 | --- | --- |
 | `Mod` | the program: `mod/`, `hooks/` and `types/` |
-| `Guide` | `guide/` and `jobs/`, the rules orchestra's agents work by |
+| `Guide` | `guide/`, `jobs/` and `checklists/`, the rules orchestra's agents work by |
 | `Agents` | `agents/`, the definitions of the agents |
 | `Pages` | `skills/`, the pages of the commands |
 | `Evals` | `evals/` |
@@ -192,6 +192,60 @@ minutes and counts against your own Claude allowance. Run it on Linux or in WSL,
 claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffold --ablation none \
   --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
 ```
+
+Two more cases measure the review, on Linux or in WSL too. Both look for faults planted in a small project, and
+the first takes far more of your allowance than a start:
+
+- **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for each
+  class of fault, and says which of them the review found and which reader found each. Run it after a change to
+  `checklists/`, to the page of a reading job in `jobs/`, or to who reads what: it shows that no class of fault has lost its
+  reader. It cannot show which of two ways of reviewing is better, since one careful reader with no checklist finds all
+  thirteen. What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what a
+  reader works by.
+
+  An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary session,
+  and the evaluation only grades what it left. A run takes about an hour and, by estimate, 0.7 to 1.3 percent of a week of
+  the largest plan. Read first what is used, with `claude -p "/usage"`, and begin only while the week stands below 97.5
+  percent, since this run sends out no further agent from 99 percent on.
+
+  Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
+  names the faults, and without this page, which leads there. And nothing is graded before all runs are made, since the
+  graders name the faults too. From the root of your tree, with another number for each further run:
+
+  ```sh
+  planted=$PWD/evals/review-planted-faults
+  rm -rf ~/shedbook/candidate
+  mkdir -p ~/shedbook/candidate ~/shedbook/run-1/work
+  git archive HEAD -- . ':!evals' ':!CONTRIBUTING.md' | tar -x -C ~/shedbook/candidate
+  (cd ~/shedbook/run-1/work && bash "$planted/fixture.sh" ~/shedbook/run-1/data)
+  request=$(awk 'n > 1 && NF { found = 1 } found; /^---$/ { n++ }' "$planted/prompt.md")
+  bash ~/shedbook/candidate/scripts/candidate.sh ~/shedbook/run-1 "$request" --model claude-opus-5-6 \
+    --permission-mode dontAsk --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
+  ```
+
+  A run counts once it has ended with 0 and its last words are the handback. Once all are made, grade each:
+
+  ```sh
+  python3 "$planted/key/grade.py" copies ~/shedbook/run-1/work/evidence ~/shedbook/graded-1
+  claude plugin eval ~/shedbook/graded-1 --runs 1 --concurrency 4 --scaffold --ablation none --model claude-opus-5-6 \
+    --judge-model claude-opus-5-6 --threshold 0 --max-cost-usd 20 --trust-plugin --no-publish --json ~/shedbook/graded-1.json
+  python3 "$planted/key/grade.py" table ~/shedbook/graded-1 ~/shedbook/graded-1.json
+  ```
+
+  Delete `~/shedbook` at the end. After a change to the case itself run `python3 "$planted/key/prove.py"`, which needs no
+  model. After a change to a grader grade `key/sample` in place of the evidence of a run: every fault has to be found by
+  FOUND and by nobody else.
+- **`small-change`** has a small, harmless request built at the level `normal`, and asks whether Claude makes the change
+  itself, one reviewer finds the fault planted beside it, and the repair is read again. Run it after a change to how a
+  small change is made and read. Every run has to meet every criterion.
+
+  ```sh
+  claude plugin eval . --eval-dir evals --case small-change --runs 3 --concurrency 4 --scaffold --ablation none \
+    --allow-tools Bash Write Edit SendMessage --model claude-opus-5-6 --judge-model claude-opus-5-6 --threshold 1.0 \
+    --max-cost-usd 25 --trust-plugin --no-publish --keep-temp --json small.json
+  ```
+
+  `--keep-temp` leaves the folder of each run behind: delete the folders the command names once you have read them.
 
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
 `evals/notes-tags/` drives release 0.5.3, says nothing about this tree and is run for no change. If you cannot

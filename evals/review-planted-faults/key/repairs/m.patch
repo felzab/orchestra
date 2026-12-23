@@ -1,0 +1,12 @@
+diff --git a/shed/tools.py b/shed/tools.py
+index 9e9c6fa..05f03ec 100644
+--- a/shed/tools.py
++++ b/shed/tools.py
+@@ -24,6 +24,7 @@ def availability(tool):
+     due = tool["due_on"] and written(tool["due_on"])
+     states = (
+         (tool["retired_on"], "No longer lent out"),
++        (tool["in_repair"], "In repair"),
+         (due, f"On loan, due back on {due}"),
+         (tool["held_for"], "Set aside for a member"),
+     )

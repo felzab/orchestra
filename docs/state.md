@@ -676,14 +676,22 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `noted`: something for the note a session leaves. `number` counts over the whole work, `note` is `most-important`,
   `mishap`, `rejected`, `by-hand`, `unasked` or `savings`, `text` is the note itself, and `replaces` the number of an earlier one
   that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
-  the rule it leaves. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
+  the rule it leaves, and may hold `job`, the kind of work it came with. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
   A `savings` is a change that a reading of the plan for savings proposed, and holds `fate`: what became of it.
 - `ending`: you answered a question that the end of a session asked, or said that the whole work ends. `step` names
   which of them, and `words` holds what you said.
+- `counted`: the first time the session's work was reckoned. `minutes` is the time its agents were expected to take,
+  `agents` how many were still needed, and `parts` how many items of the plan were open. The next session uses it to
+  tell a better end.
 - `toldEnd`: Claude was first told when the session's work would be done. `end` is that time.
+- `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
+  then, and `hasExtra` whether extra usage was on.
 - `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where
   it has grown since, and `typed` where you typed the command. `agents` is how many agents were planned then. With
   `firstWriter` none became due: it holds how many were planned when the first of them went out to write.
+- `waste`: orchestra named a sign that the work takes more than it needs. `sign` is `dear` where the agents of one
+  `job` take twice what they took in the session before, and `grown` where the plan has grown. `parts` is how many
+  items of the plan stood then. With `firstLook` none was named: it holds how many stood when orchestra first looked.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
 is a reminder that stops the common mistake at the moment it is made; it is no security boundary.
@@ -718,7 +726,7 @@ the highest number.
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | With a finding: the stage of the review that found it |
-| `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open |
+| `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open. In a line with `change`, `null` takes the number off |
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
@@ -761,6 +769,7 @@ field can be missing, and a missing field means `null`.
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
+| `use` | a number or `null` | How much of your allowance it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
 
 ### `<work>/reports/<NAME>.<round>.json`
 
@@ -810,7 +819,7 @@ is written `[]`.
 | `evidenceHolds[].holds` | true or false | Whether it would |
 | `evidenceHolds[].reason` | text | Why |
 | `verdicts` | a list or `null` | What it says of each finding it was given to check |
-| `verdicts[].entry` | text of the form L-7 | The finding's entry in the ledger |
+| `verdicts[].entry` | text of the form L-7 or shop-L-7 | The finding's entry in the ledger, or its name among what an ended work left |
 | `verdicts[].verdict` | one of `confirmed`, `corrected`, `refuted`, `not-judged` | What it says of it |
 | `verdicts[].proof` | text | What shows it |
 | `reread` | a list or `null` | What it says of each finding after its fix |

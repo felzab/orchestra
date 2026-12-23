@@ -65,7 +65,6 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
     name: `S1-${job.toUpperCase()}`,
     job,
     item: { ...item, paths: given.paths ?? item.paths },
-    session: recorded.sessions[0] as Session,
     base: null,
     root,
     isPlanSession: given.isPlanSession ?? false,
@@ -1017,6 +1016,7 @@ test("where the handler throws before it goes on, the call goes on once as it wa
     wrongInBrief: [],
     besides: [],
     notTested: [],
+    checks: [],
     riskiestLine: 'src/till.ts :: total',
   })
   expect(filed.deny).toBeUndefined()

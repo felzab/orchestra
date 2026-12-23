@@ -7,7 +7,7 @@
 // whose entries need it is built by a function that takes it, each entry closing over it.
 import type { History } from './folder.ts'
 import type { ReaderPlan } from './readers.ts'
-import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
+import type { Helper, LedgerEntry, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
 
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | JsonObject
 export interface JsonObject {
@@ -279,6 +279,8 @@ export interface OrderFacts {
   readonly folder: string
   /** The call's, by which an entry reads a setting or the project's folder. */
   readonly scope: Scope
+  /** The open findings the order is for. */
+  readonly findings?: readonly LedgerEntry[]
 }
 
 /** What `review` knows of the reading an order is for. */
@@ -340,7 +342,8 @@ export interface ChecklistRule {
     readonly item: PlannedItem
     readonly job: string
     readonly work: Work
-    readonly stage?: Stage
+    /** Whose lists a reader's plan gives. Without them they are those of its job. */
+    readonly perspectives?: ReaderPlan['perspectives']
     /** What is read, in place of the item's paths. */
     readonly paths?: readonly string[]
     /** The names a call or a reader's plan gives, among which `applies` still chooses. */
