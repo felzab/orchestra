@@ -200,7 +200,7 @@ async function chooseReaders(
     ...{ isHighByPath: high.items.length > 0, hasRemote: work.remote !== null },
   }
 
-  const drafts: Pick<Reader, 'plan' | 'notes' | 'of'>[] = []
+  const drafts: (Pick<Reader, 'plan' | 'notes' | 'of'> & { readonly isAnywhere?: boolean })[] = []
   if (rest === null) {
     const notes = target.commit === null ? { notes: readerTexts.results(target.results, target.lost) } : {}
     drafts.push(...planReaders(asked).map((one) => ({ plan: one, ...notes })))
@@ -213,9 +213,11 @@ async function chooseReaders(
     // One more for each reader who left something, on the same job.
     for (const { name: of, job } of helpers) {
       const own = items.filter((one) => one.of === of)
-      const left = own.map(({ what }) => ({ job: job as Job, what, item: itemIn(what, target.items) }))
+      const left = own.flatMap(({ what }) => itemsIn(what, target.items).map((item) => ({ job: job as Job, what, item })))
+      // Of a step, a sentence or a part of a file nothing tells where it lies, so such a reader may read all of it.
+      const isAnywhere = left.some(({ item, what }) => item === null && !target.changed.includes(what))
       const orders = own.length === 0 ? [] : planReaders({ ...asked, left })
-      drafts.push(...orders.map((one) => ({ plan: one, notes: readerTexts.left(own), of })))
+      drafts.push(...orders.map((one) => ({ plan: one, notes: readerTexts.left(own), of, isAnywhere })))
     }
     if (drafts.length === 0) return ran([texts.nothingLeft(nameOf(rest))])
   }
@@ -223,10 +225,11 @@ async function chooseReaders(
   const readers: Reader[] = []
   for (const draft of drafts) {
     const { job, checklists, items } = draft.plan
-    const paths = pathsFor(target, draft.plan, rest !== null)
+    const paths = draft.isAnywhere === true ? target.changed : pathsFor(target, draft.plan, rest !== null)
     const own = [...(plan.items ?? []), ...(part === null ? [] : [part])].filter(({ id }) => items.includes(id))
     const isFace = own.some(({ face }) => face === true)
-    const facts = { item: 'id' in target.on ? target.on : { ...blank, ...target.on }, job, work, stage, paths, isFace }
+    const { perspectives } = draft.plan
+    const facts = { item: 'id' in target.on ? target.on : { ...blank, ...target.on }, job, work, stage, paths, isFace, perspectives }
     const found = await checklistsOf(lists.rules, { ...facts, ...(checklists === null ? {} : { checklists }) })
     const [missing] = found.unreadable
     if (missing !== undefined) return endUnreadable(missing)
@@ -239,9 +242,11 @@ async function chooseReaders(
 
 const blank: PlannedItem = { id: '', title: '', paths: [], requirements: [], premises: [] }
 
-/** The item that a report names as unread, by its id. */
-const itemIn = (what: string, items: readonly PlannedItem[]): string | null =>
-  items.find(({ id }) => new RegExp(`\\b${id}\\b`).test(what))?.id ?? null
+/** The items that a report names as unread, each by its id, or `null` alone where it names none. */
+function itemsIn(what: string, items: readonly PlannedItem[]): readonly (string | null)[] {
+  const found = items.filter(({ id }) => new RegExp(`\\b${id}\\b`).test(what)).map(({ id }) => id)
+  return found.length === 0 ? [null] : found
+}
 
 /** What this reader reads: what its items changed with the files left to it, or for one who takes all of it every path. */
 function pathsFor(

@@ -180,16 +180,20 @@ test('each field goes with the stages it means something for, and beside no othe
   })
 })
 
+const forCode = ['contract', 'data', 'logic', 'security']
+
 test('the reader of an item gets its lines, its questions and the words of its writer, and nobody is sent out', async () => {
   for (const [name, path, rules, job, lists, asked] of [
-    ['code', 'src/1.ts', true, 'review-code', ['contract', 'data', 'logic', 'security'], ['spareTest', 'shown', 'misuse']],
+    ['code', 'src/1.ts', true, 'review-code', forCode, ['spareTest', 'shown', 'misuse']],
     ['texts', 'docs/1.md', false, 'review-words', ['words'], []],
+    ['both', 'docs/1.md', false, 'review-code', [...forCode, 'words'], ['spareTest', 'shown', 'misuse']],
   ] as const) {
+    const changes = name === 'both' ? { [path]: 'one\n', 'src/1.ts': 'one\n' } : { [path]: 'one\n' }
     const shop = project({
-      ...{ way: 'normal', remote: 'https://git.example/shop', items: [{ paths: [path] }, {}] },
+      ...{ way: 'normal', remote: 'https://git.example/shop', items: [{ paths: Object.keys(changes) }, {}] },
       files: rules ? { '/shop/REVIEW.md': '- No price is a float.\n' } : {},
     })
-    const tip = shop.builds('S1', { [path]: 'one\n' }, built)
+    const tip = shop.builds('S1', changes, built)
     const answer = await shop.review({ stage: 'slice', item: 'S1' })
     expect([name, answer.exitCode, shop.orders().map(([, one]) => [one.job, one.commit, one.checklists, one.requirements])]).toEqual([
       ...[name, 0],
