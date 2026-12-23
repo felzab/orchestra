@@ -69,6 +69,12 @@ export const frozenTexts = {
   finderReads: (readers: readonly string[]): string =>
     `Not reported yet: ${listed(readers)}. A reader takes one fix at a time, so nothing was prepared. Make the same call once ` +
     'the report is there.',
+  /** What `override` passes. `commit` is where the copy stands, for a fix that was prepared before. */
+  otherFix: (name: string, commit: string, readers: readonly string[]): string =>
+    `The copy of the project of the stage ${name} stands at the Git commit ${commit}, for an earlier fix that these have not ` +
+    `reported on yet: ${listed(readers)}. A second fix would move that copy on under them, so nothing was changed. Send the ` +
+    `message for the earlier fix if you have not: \`review\` with "fix" as "${commit}" gives it again. Then make this call ` +
+    'once each has reported. Only where that message was never sent and is not needed any more, "override" passes this.',
   send: (reader: string, message: string): string =>
     `Send ${reader} this message as it stands, and prepare no other fix for it before it has reported:\n\n${message}`,
   openAgain: (name: string): string =>

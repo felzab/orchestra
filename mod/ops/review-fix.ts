@@ -11,11 +11,12 @@ import {
   asWork,
   isOfKind,
   type LedgerEntry,
+  type LedgerLine,
   openEntries,
   type SessionStage,
 } from '../core/records.ts'
 import { fixMessage } from '../core/review-message.ts'
-import type { Call, Outcome } from '../core/types.ts'
+import type { Call, Outcome, Passable } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
 import { changedPaths, treeAt } from '../io/changed-count.ts'
 import { appliesRule, checklistsOf } from '../io/checklists.ts'
@@ -23,10 +24,11 @@ import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { commitsIn } from '../io/ledger.ts'
-import { readJson, readLines } from '../io/store.ts'
+import { inTurn, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 import { lookAtReaders } from './review-end.ts'
+import { turnOf } from './review-orders.ts'
 import { isStanding, type Landed, undosIn } from './undo-parts.ts'
 
 /** The fix as it was named. */
@@ -68,7 +70,14 @@ interface Mended {
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
-export async function readFix($: EngineInterface, call: Call): Promise<Outcome> {
+/** Two calls at once would each move the copy of the project that the readers share. */
+export function readFix($: EngineInterface, call: Call): Promise<Outcome | Passable> {
+  return inTurn(turnOf(call), () => prepare($, call, false))
+}
+
+async function prepare($: EngineInterface, call: Call, isPassed: true): Promise<Outcome>
+async function prepare($: EngineInterface, call: Call, isPassed: false): Promise<Outcome | Passable>
+async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promise<Outcome | Passable> {
   const { stage: kind, item = null, fix: named } = call.input as {
     readonly stage: string
     readonly item?: string
@@ -83,31 +92,8 @@ export async function readFix($: EngineInterface, call: Call): Promise<Outcome> 
   const ledger = await step(stageSteps.findFix, () => readLines($, ledgerFolder(live.folder), asLedgerLine))
   const [shut] = ledger.unreadable
   if (shut !== undefined) return endUnreadable(shut)
-  // A landing of the coordinator's own closes what it mends before anybody has read it.
-  const closerOf = (evidence: string): string | null => {
-    const isNamed = (one: string): boolean => commitsIn(evidence).some((named) => one.startsWith(named))
-    return fix.own.find(isNamed) ?? (fix.brought.some(isNamed) ? fix.commit : null)
-  }
-  const mended: readonly Mended[] = [
-    ...openEntries(ledger.items).map((entry) => ({ entry, closedBy: null })),
-    ...ledger.items.flatMap((line, at) => {
-      const closedBy = line.event === 'close' ? closerOf(line.evidence) : null
-      if (closedBy === null) return []
-      return openEntries(ledger.items.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ entry, closedBy }))
-    }),
-  ]
-  const found: (Finder & { readonly out: readonly string[] })[] = []
-  for (const stage of stages) {
-    const { chains, out, unreadable } = await step(stageSteps.look, () => lookAtReaders($, live, stage))
-    const [lost] = unreadable
-    if (lost !== undefined) return endUnreadable(lost)
-    const own = await step(stageSteps.findFix, () => findersOf($, call, live, stage, { chains, fix, mended }))
-    found.push(...own.map((one) => ({ ...one, out })))
-  }
-  const asked = found.filter(({ entries }) => entries.length > 0)
-  // Each commit needs a reader, so one that came after all was called closed goes to whoever called it so.
-  const again = found.filter(({ span, confirmed }) => span !== null && confirmed.length > 0)
-  const finders = asked.length > 0 ? asked : again.map((one) => ({ ...one, entries: one.confirmed }))
+  const finders = await whoReads($, call, live, { stages, fix, ledger: ledger.items })
+  if ('kind' in finders) return finders
   if (finders.length === 0) return failed(texts.noFindings(kind))
   for (const { stage, out } of finders) {
     if (stage.commit === null) return failed(texts.noCommit)
@@ -117,6 +103,17 @@ export async function readFix($: EngineInterface, call: Call): Promise<Outcome> 
   // A message counts from the last report on, so one of two fixes sent within a round would never be read.
   const busy = finders.flatMap(({ chain, out }) => out.filter((name) => chain.includes(name)))
   if (busy.length > 0) return failed(texts.finderReads(busy))
+  if (fix.by === null && !isPassed) {
+    const asked = [...new Set(finders.filter(({ span }) => span !== null).map((one) => one.stage))]
+    const reason = await step(stageSteps.look, () => otherFix($, call, live, { stages: asked, fix, ledger: ledger.items }))
+    if (typeof reason === 'string') {
+      return {
+        ...{ kind: 'refused', refusal: { reason, instead: null, isPassable: true }, others: [], work: live.work },
+        goOn: () => inTurn(turnOf(call), () => prepare($, call, true)),
+      }
+    }
+    if (reason !== null) return reason
+  }
 
   const said: string[] = []
   const moved = new Set<string>()
@@ -144,6 +141,70 @@ export async function readFix($: EngineInterface, call: Call): Promise<Outcome> 
     said.push(texts.send(name, fixMessage({ commit: fix.commit, tree, diff, entries }, code)))
   }
   return { ...ran(said), kind: finders.every(({ span }) => span === null) ? 'failed' : 'ran' }
+}
+
+/** A reader who is asked, with all of its stage who have not reported. */
+interface Asked extends Finder {
+  readonly out: readonly string[]
+}
+
+/** The readers of these stages that the fix is for, also where nothing of it is new to one of them. */
+async function whoReads(
+  $: EngineInterface,
+  call: Call,
+  live: Live,
+  { stages, fix, ledger }: Readonly<{ stages: readonly SessionStage[]; fix: Fix; ledger: readonly LedgerLine[] }>,
+): Promise<readonly Asked[] | Outcome> {
+  // A landing of the coordinator's own closes what it mends before anybody has read it.
+  const closerOf = (evidence: string): string | null => {
+    const isNamed = (one: string): boolean => commitsIn(evidence).some((named) => one.startsWith(named))
+    return fix.own.find(isNamed) ?? (fix.brought.some(isNamed) ? fix.commit : null)
+  }
+  const mended: readonly Mended[] = [
+    ...openEntries(ledger).map((entry) => ({ entry, closedBy: null })),
+    ...ledger.flatMap((line, at) => {
+      const closedBy = line.event === 'close' ? closerOf(line.evidence) : null
+      if (closedBy === null) return []
+      return openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ entry, closedBy }))
+    }),
+  ]
+  const found: Asked[] = []
+  for (const stage of stages) {
+    const { chains, out, unreadable } = await step(stageSteps.look, () => lookAtReaders($, live, stage))
+    const [lost] = unreadable
+    if (lost !== undefined) return endUnreadable(lost)
+    const own = await step(stageSteps.findFix, () => findersOf($, call, live, stage, { chains, fix, mended }))
+    found.push(...own.map((one) => ({ ...one, out })))
+  }
+  const asked = found.filter(({ entries }) => entries.length > 0)
+  // Each commit needs a reader, so one that came after all was called closed goes to whoever called it so.
+  const again = found.filter(({ span, confirmed }) => span !== null && confirmed.length > 0)
+  return asked.length > 0 ? asked : again.map((one) => ({ ...one, entries: one.confirmed }))
+}
+
+/**
+ * Why the copy of the project that the readers of these stages share may not move on to the fix, or `null`: it stands at
+ * another fix, and somebody who was given the message for that one has not reported on it.
+ */
+async function otherFix(
+  $: EngineInterface,
+  call: Call,
+  live: Live,
+  { stages, fix, ledger }: Parameters<typeof whoReads>[3],
+): Promise<string | Outcome | null> {
+  for (const stage of stages) {
+    // Without a tree, or before the first fix, there is none that could move on under anybody.
+    if (stage.tree === null || stage.endedAt !== undefined || stage.fixes === undefined) continue
+    const at = await commitAt($, `${folderOf(call, live, stage)}/tree`, 'HEAD')
+    if (at === null || at === stage.commit || at === fix.commit) continue
+    const other = await findFix($, call, live, at)
+    if (typeof other === 'string') return failed(other)
+    const readers = await whoReads($, call, live, { stages: [stage], fix: other, ledger })
+    if ('kind' in readers) return readers
+    const waits = readers.filter(({ span }) => span !== null).map(({ chain }) => chain.at(-1) ?? '')
+    if (waits.length > 0) return texts.otherFix(nameOf(stage), at, waits)
+  }
+  return null
 }
 
 /** The fix of this agent, or the one that is this commit, or why it cannot be read. */

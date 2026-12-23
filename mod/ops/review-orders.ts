@@ -52,7 +52,7 @@ export function orderReaders($: EngineInterface, call: Call, lists: OrderLists):
   return inTurn(turnOf(call), () => orderOnce($, call, lists, false))
 }
 
-const turnOf = ({ place }: Call): string => `${place.workspace}: the stages of its review`
+export const turnOf = ({ place }: Call): string => `${place.workspace}: the stages of its review`
 
 async function orderOnce($: EngineInterface, call: Call, lists: OrderLists, isPassed: true): Promise<Outcome>
 async function orderOnce($: EngineInterface, call: Call, lists: OrderLists, isPassed: false): Promise<Outcome | Passable>

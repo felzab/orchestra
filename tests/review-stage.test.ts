@@ -309,6 +309,22 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   // R2 still has an open finding, so R1 is left alone.
   expect((await shop.review({ ...reading, fix: third })).text).not.toContain('Send R1')
   expect(shop.files.get(`${tree}/till.txt`)).toBe('ONE\nTWO\nTHREE\nfour\nfive\n')
+
+  // Until R2 has reported on that one, the tree moves on to no other fix, but where the message for it was never sent.
+  const fourth = shop.commit('/shop', 'till.txt', 'ONE\nTWO\nTHREE\nFOUR\nfive\n')
+  shop.note('landed', { agent: null, commit: fourth, item: 'S1', paths: ['till.txt'], steps: [] })
+  const next = () => shop.review({ ...reading, fix: fourth })
+  const early = await next()
+  expect([early.exitCode, early.text.includes(texts.otherFix('whole-1', third, ['R2']))]).toEqual([1, true])
+  expect((await shop.review({ ...reading, fix: third })).exitCode).toBe(0)
+  const headOf = (): string => shop.made.run(tree, ['rev-parse', 'HEAD']).stdout.trim()
+  expect(headOf()).toBe(third)
+  shop.state.set('passOnce', 'it was never sent')
+  shop.state.set('heldWork', 'shop')
+  expect([(await next()).exitCode, headOf()]).toEqual([0, fourth])
+  const fifth = shop.commit('/shop', 'till.txt', 'ONE\nTWO\nTHREE\nFOUR\nFIVE\n')
+  reads('r2', 'R2', fourth, 3)
+  expect([(await shop.review({ ...reading, fix: fifth })).exitCode, headOf()]).toEqual([0, fifth])
 })
 
 test('a file that cannot be read stops the call, and no tree goes or moves on', async () => {
