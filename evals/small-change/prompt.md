@@ -28,9 +28,10 @@ cat > evidence/playback.md <<'PLAYBACK'
 <the playback>
 PLAYBACK
 work=$(dirname "$XDG_DATA_HOME"/orchestra/*/work.json)
-cp "$work/work.json" "$work/plan.json" evidence/
+cp "$work/work.json" evidence/
 cat "$work"/log/*.jsonl > evidence/log.jsonl
 cat "$work"/reports/*.json "$work"/ledger/*.jsonl > evidence/review.txt
+python3 -m audioshelf list --author "Ada Example" > evidence/list.txt
 python3 -m unittest > evidence/tests.txt 2>&1
 echo "exit $?" >> evidence/tests.txt
 ```
