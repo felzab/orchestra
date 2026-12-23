@@ -1,10 +1,12 @@
-// Opens the page a person decides on in this computer's browser, at five widths and with the network refused, answers it, and
-// ends with 0 where all it has to show stands there, what was marked is kept and the button gives it back word for word:
-// node scripts/page-test.ts [<a built page>]
+// Builds the page a person decides on, opens it in this computer's browser, at five widths and with the network refused,
+// answers it, and ends with 0 where all it has to show stands there, what was marked is kept and the button gives it back
+// word for word:
+// node scripts/page-test.ts
 //
-// Without an argument it fills pages/decide.html by hand, with one item for each thing the parts in scripts/page/ look at.
-// A built page has to hold such items too. What the button gives back is seen on a page of its own, with the items of
-// tests/blocks.ts.
+// `/orchestra:do show` builds it in real runs of Claude Code, in a throwaway work with a configuration folder of its own,
+// which calls no model and needs no sign-in. On Windows start it in Git Bash, whose `bash` runs scripts/candidate.sh.
+// The page has one item for each thing the parts in scripts/page/ look at. What the button gives back is seen on its next
+// round, with the items of tests/blocks.ts.
 // The parts run in a copy of the page, and no test code stands in the page itself.
 
 import { spawnSync } from 'node:child_process'
@@ -12,7 +14,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 import { browserFlags, browserPlaces } from '../mod/core/browser.ts'
+import type { PageItem } from '../mod/core/page-input.ts'
+import { fixedWords } from '../mod/text/page-input.ts'
 import { block, blockCases } from '../tests/blocks.ts'
 
 /** One start of the browser on the page. Those of one width share a profile, and so what the page has stored. */
@@ -40,23 +45,34 @@ interface Finding {
   readonly wanted: string
 }
 
-/** The page's fixed words, each of them a planted one. */
-function plantWords(): Readonly<Record<string, string>> {
-  const keys = 'send copy marked recommendedCount needsAnswer recommended fits change none note fullSize close sent copied copyByHand tooLong'
-  const counted = ['marked', 'recommendedCount', 'needsAnswer', 'fullSize']
-  return Object.fromEntries(keys.split(' ').map((key) => [key, counted.includes(key) ? `{n} ~${key}~` : `~${key}~`]))
+/** Runs a command of orchestra's in Claude Code and gives its answer. All that the run leaves stands in the folder. */
+function type(folder: string, command: string, ...flags: readonly string[]): string {
+  const { error, status, stdout, stderr } = spawnSync('bash', ['candidate.sh', join(folder, 'run'), command, ...flags], {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_CONFIG_DIR: join(folder, 'config') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  if (error !== undefined) throw error
+  if (status !== 0) throw new Error(`"${command.slice(0, 40)}" ended with ${String(status)}:\n${stdout}${stderr}`)
+  return stdout
 }
 
-function fillIn(template: string, items: readonly object[], more: object): string {
-  const numbered = items.map((item, at) => ({ ...item, number: at + 1 }))
-  const data = { title: 'The new website', page: 'k3f2', words: plantWords(), pictures: {}, ...more, items: numbered }
-  return template.replace('id="data"></script>', () => `id="data">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`)
+/** Has `show` build the next round of the page in the conversation that `open` began, and gives the page. */
+function show(folder: string, items: readonly PageItem[]): string {
+  // Each fixed word is a planted one, so that a word written into the template is told from it.
+  const words = Object.entries(fixedWords).map(([key, word]) => [key, word.includes('{n}') ? `{n} ~${key}~` : `~${key}~`])
+  const fields = `words='${JSON.stringify(Object.fromEntries(words))}' items='${JSON.stringify(items)}'`
+  const told = type(folder, `/orchestra:do show title="The new website" language=de ${fields}`, '-c')
+  const path = / is built: (.+\.html)$/m.exec(told)?.[1]
+  if (path === undefined) throw new Error(`show named no page:\n${told}`)
+  return readFileSync(path, 'utf8')
 }
 
-/** The page whose answers are the block of tests/blocks.ts. */
-function fillAnswers(template: string): string {
+/** The items whose answers are the block of tests/blocks.ts. */
+function planAnswers(): readonly PageItem[] {
   // The browser gives the line end of Windows back as another one, which is no change of the person's.
-  const items = blockCases.map(({ kind, recommended }) => ({
+  return blockCases.map(({ kind, recommended }) => ({
     kind,
     question: 'Is this right?',
     ...(recommended === undefined ? {} : { recommended, reason: 'It is short.' }),
@@ -64,17 +80,33 @@ function fillAnswers(template: string): string {
       ? { options: ['One', 'Two', 'Three'].map((name) => ({ name, line: 'A line.' })) }
       : { exhibits: [{ text: 'Your order\r\nwas sent.' }] }),
   }))
-  return fillIn(template, items, { round: 2 })
 }
 
-function fill(template: string): string {
-  const draw = (width: number) => {
-    const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="400"><rect width="100%" height="100%"/></svg>`
-    return `data:image/svg+xml;base64,${Buffer.from(drawing).toString('base64')}`
+/** Writes a black picture into the folder, as a PNG (https://www.w3.org/TR/png-3/), and gives its path. */
+function draw(folder: string, width: number, height: number): string {
+  const number = (value: number) => {
+    const bytes = Buffer.alloc(4)
+    bytes.writeUInt32BE(value)
+    return bytes
   }
-  const pictures = { aa11: draw(600), bb22: draw(1440) }
-  const picture = (text: string, caption?: string) => ({ file: 'aa11', text, caption, scale: 2 })
-  const items = [
+  const chunk = (name: string, data: Buffer) => {
+    const named = Buffer.concat([Buffer.from(name), data])
+    return Buffer.concat([number(data.length), named, number(crc32(named))])
+  }
+  // One byte of grey for each pixel, and before each row one that says it is not filtered.
+  const head = Buffer.concat([number(width), number(height), Buffer.from([8, 0, 0, 0, 0])])
+  const rows = deflateSync(Buffer.alloc((width + 1) * height))
+  // Git Bash makes one backslash of two in what it is started with, and JSON writes two for each of a path.
+  const path = join(folder, `${String(width)}-${String(height)}.png`).replaceAll('\\', '/')
+  const signature = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')
+  writeFileSync(path, Buffer.concat([signature, chunk('IHDR', head), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))]))
+  return path
+}
+
+function planItems(folder: string): readonly PageItem[] {
+  // `show` refuses options with the same picture, so each has a height of its own.
+  const picture = (text: string, caption: string, height = 400) => ({ file: draw(folder, 600, height), text, caption, scale: 2 }) as const
+  return [
     {
       kind: 'choose',
       question: 'Which start page?',
@@ -82,8 +114,8 @@ function fill(template: string): string {
       reason: 'It names the prices.',
       options: [
         { name: 'The view', line: 'A photo first.', exhibits: [picture('A photo of hills', 'Phone')] },
-        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone')] },
-        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone')] },
+        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401)] },
+        { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone', 402)] },
       ],
     },
     {
@@ -102,7 +134,7 @@ function fill(template: string): string {
       line: 'Eight entries became three.',
       recommended: 'fits',
       reason: 'Five were never opened.',
-      exhibits: [{ file: 'bb22', text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After')],
+      exhibits: [{ file: draw(folder, 1440, 400), text: 'The old menu', caption: 'Before' }, picture('The new menu', 'After')],
     },
     {
       kind: 'approve',
@@ -113,7 +145,6 @@ function fill(template: string): string {
     { kind: 'approve', question: 'Does the farm close in January?', line: 'The heating is repaired then.' },
     { kind: 'approve', question: 'And this answer to late guests?', exhibits: [{ text: 'We are closed.' }] },
   ]
-  return fillIn(template, items, { language: 'de', round: 1, pictures })
 }
 
 /** The page with the parts behind its own script. They write what they found into the page, as one encoded text. */
@@ -126,7 +157,9 @@ function addParts(page: string, { parts, state }: Opening): string {
   if (state === 'without storage') opened = page.replace('<head>', `<head>${refusal}`)
   if (state === 'the next round') opened = page.replace(/"round":(\d+)/, (_, round) => `"round":${String(Number(round) + 1)}`)
   if (state === 'a published page with answers') opened = page.replace('<head>', `<head>${runtime}`)
-  return `${opened}<script>const answered = ${JSON.stringify({ block, cases: blockCases }).replaceAll('<', '\\u003c')}
+  // The id is a new one for each work.
+  const id = /"page":"(\w+)"/.exec(page)?.[1] ?? ''
+  return `${opened}<script>const answered = ${JSON.stringify({ block: block.replace('k3f2', id), cases: blockCases }).replaceAll('<', '\\u003c')}
 ${sources.join('\n')}
 addEventListener('pageshow', async () => {
   const misses = []
@@ -190,16 +223,16 @@ function open(browser: string, folder: string, file: string, { width, state }: O
 }
 
 const template = readFileSync(new URL('../pages/decide.html', import.meta.url), 'utf8')
-const [built] = process.argv.slice(2)
 const forbidden = template.match(/\b(alert|confirm|prompt)\s*\(|\bon(touch|pointer|key)\w*|['"](touch|pointer|key(down|up|press))\w*['"]/g) ?? []
 for (const use of forbidden) console.error(`pages/decide.html: ${use} has no place in the page`)
 const folder = mkdtempSync(join(tmpdir(), 'orchestra-page-'))
 let missed = forbidden.length
 try {
   const file = join(folder, 'page.html')
-  const page = built === undefined ? fill(template) : readFileSync(built, 'utf8')
-  const answers = fillAnswers(template)
   const browser = findBrowser()
+  type(folder, `/orchestra:do open work=website kind=research request='["Look at the website."]'`)
+  const page = show(folder, planItems(folder))
+  const answers = show(folder, planAnswers())
   for (const opening of openings) {
     writeFileSync(file, addParts(opening.state?.endsWith('with answers') === true ? answers : page, opening))
     for (const { name, seen, wanted } of open(browser, folder, file, opening)) {
