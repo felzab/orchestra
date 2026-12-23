@@ -448,7 +448,7 @@ test('a tree the person keeps stays as it is, and the time stands in the record 
   for (const [left, answer] of [
     [branch, { text: discardTexts.stays(name), exitCode: 0 }],
     [apart, { text: discardTexts.stays(name), exitCode: 0 }],
-    [null, { text: discardTexts.nothing(name), exitCode: 1 }],
+    [null, { text: discardTexts.nothingKept(name), exitCode: 1 }],
   ] as const) {
     const made = shop()
     if (left === apart) made.does(tree, 'switch', '-c', apart)

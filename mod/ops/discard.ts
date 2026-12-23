@@ -119,7 +119,7 @@ async function keep($: EngineInterface, call: Call, { work, folder }: Owner, age
   const left = await step(discardSteps.readAgent, () => findLeft($, folder, agent))
   if (left.kind === 'stops') return failed(left.text)
   const { name, tree } = left
-  if (!(await step(discardSteps.readAgent, () => isLeft($, call, tree)))) return failed(discardTexts.nothing(name))
+  if (!(await step(discardSteps.readAgent, () => isLeft($, call, tree)))) return failed(discardTexts.nothingKept(name))
   const keptAt = timeAt(await $.clock.now())
   const written = await step(discardSteps.noteKept, () =>
     changeJson($, call, recordFile(folder, name), asHelper, (old) => (old === null ? null : { keptAt })),
