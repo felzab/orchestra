@@ -1,23 +1,25 @@
 // Gives up an agent's work: what it left stays on its branch for a time, and its tree goes. Or notes that it is kept.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asWork, type Helper } from '../core/records.ts'
+import { logFolder, workFile, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asWork, type Helper } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { AgentTree, Call, Operation, Outcome, Phase, Scope } from '../core/types.ts'
 import { findStarted, isName, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
+import { commitAt } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { keepWork, type Kept } from '../io/keep-work.ts'
 import { lineInto, logLine } from '../io/log.ts'
 import { lockTree, removeTree, tipOf } from '../io/remove-tree.ts'
-import { changeJson, readJson } from '../io/store.ts'
+import { changeJson, readJson, readLines } from '../io/store.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { discardSteps, discardTexts } from '../text/discard.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-import { reopenBehind } from './undo-findings.ts'
+import { commitsBehind, reopenClosed } from './undo-findings.ts'
+import { landingsIn } from './undo-parts.ts'
 
 export function discard($: EngineInterface): Operation {
   return {
@@ -45,7 +47,7 @@ export function discard($: EngineInterface): Operation {
       'On Windows delete with rm, and without a slash behind its name, each link that find "<the tree>" -type l prints and git ls-files in the tree does not, and stop where find ends with another exit code than 0. Git would commit what lies behind it, and empty that folder as it removes the tree.',
       "Commit in the tree what is not committed, by git add -A and git commit --no-verify, with the message Unfinished work of <the agent's name>.",
       'Remove the tree from the main folder with git worktree remove <the tree>, without --force, and leave the branch. Where Git calls it locked, run git worktree unlock <the tree> first.',
-      "Open each finding again, with settle, that was closed as fixed with a commit of that branch which the session's branch does not hold.",
+      "Open each finding again, with settle, that was closed as fixed with a commit of that branch that never landed.",
       'Name the branch, its last commit and the reason in the line below, which goes into the folder of the work that goes on.',
       noteByHand,
     ],
@@ -168,10 +170,11 @@ export async function giveUp(
   const { branches, stand } = kept
 
   const { text: why, isMasked, fault } = await maskWords($, scope, reason)
-  const unlogged = await step(discardSteps.record, () => note($, scope, owner, { agent: name, branches, reason: why }))
-  if (unlogged !== null) return failed(discardTexts.unlogged(name, unlogged))
+  // Before the line of the log, from which on the work counts as given up and nobody comes back to its findings.
   const shut = await step(discardSteps.record, () => reopenGivenUp($, scope, owner, branches))
   if (shut !== null) return failed(discardTexts.unlogged(name, shut))
+  const unlogged = await step(discardSteps.record, () => note($, scope, owner, { agent: name, branches, reason: why }))
+  if (unlogged !== null) return failed(discardTexts.unlogged(name, unlogged))
   await step(discardSteps.record, () => endClaims($, scope, { work, name, why: 'discarded' }))
 
   const isNothing = branches.length === 0
@@ -187,8 +190,9 @@ export async function giveUp(
 }
 
 /**
- * Opens again what a commit of these branches closed that the session's branch does not hold, since a reading of a fix
- * closes before the fix has landed. It gives why that was not done, or `null`.
+ * Opens again what a commit of these branches closed that has not landed, since a reading of a fix closes before that. A
+ * session's branch that was squashed left none of its commits where the next one began, so each landing of the log is asked
+ * too. It gives why that was not done, or `null`.
  */
 async function reopenGivenUp(
   $: EngineInterface,
@@ -197,16 +201,30 @@ async function reopenGivenUp(
   branches: Kept['branches'],
 ): Promise<string | null> {
   if (branches.length === 0) return null
-  const record = await readJson($, workFile(folder), asWork)
+  const { workspace } = scope.place
+  const [record, log] = await Promise.all([
+    readJson($, workFile(folder), asWork),
+    readLines($, logFolder(folder), asLogLine),
+  ])
   if (record.kind === 'unreadable') return nameFile(record.file)
+  const shut = log.unreadable.find(({ cause }) => cause !== 'broken')
+  if (shut !== undefined) return nameFile(shut)
   const branch = record.kind === 'found' ? (record.value.sessions.at(-1)?.branch ?? null) : null
   // Once the session's branch is merged and gone, what is checked out holds what landed.
-  const base = branch === null ? null : await tipOf($, scope.place.workspace, branch)
-  for (const { tip } of branches) {
-    const unwritten = await reopenBehind($, scope, work, base ?? 'HEAD', tip)
-    if (unwritten !== null) return unwritten
+  const base = (branch === null ? null : await tipOf($, workspace, branch)) ?? 'HEAD'
+  const lost = new Set<string>()
+  for (const { tip } of branches) for (const one of await commitsBehind($, workspace, base, tip)) lost.add(one)
+  const asked = new Set<string>()
+  // The newest holds those before it, so mostly one is asked.
+  for (const { commit } of landingsIn(log.items).toReversed()) {
+    if (lost.size === 0) break
+    if (asked.has(commit) || (await commitAt($, workspace, `${commit}^{commit}`)) === null) continue
+    for (const one of [commit, ...(await commitsBehind($, workspace, base, commit))]) {
+      asked.add(one)
+      lost.delete(one)
+    }
   }
-  return null
+  return reopenClosed($, scope, work, [...lost])
 }
 
 /** The tree the agent's record names, or `null` where it never had one. */

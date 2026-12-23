@@ -201,11 +201,23 @@ test("the agent's claims end with its work, and once the person keeps its tree",
 
 test('a finding closed by a commit that is given up opens again, and of an ended work it goes on the list of the project', async () => {
   const at = recorded.createdAt
-  for (const work of ['shop', 'old']) {
+  for (const [work, isSquashed] of [['shop', false], ['old', false], ['shop', true]] as const) {
     const made = shop()
     // The first of the two has landed.
     const landed = made.commit('a.ts')
     made.does('/shop', 'merge', '--no-ff', '--no-edit', branch)
+    if (isSquashed) {
+      // The session's branch was merged into main as one commit, on which the next session began.
+      const about = { at, session: 'shop-1', conversation: me, kind: 'landed', agent: name, item: null, paths: [], steps: [] }
+      made.files.set(log, `${JSON.stringify({ ...about, commit: made.does('/shop', 'rev-parse', 'HEAD') })}\n`)
+      made.does('/shop', 'switch', 'main')
+      made.files.set('/shop/a.ts', 'new\n')
+      made.does('/shop', 'add', '-A')
+      made.does('/shop', 'commit', '-m', 'The first session')
+      made.does('/shop', 'switch', '-c', 'shop-2')
+      const record = `${data}/shop/work.json`
+      made.files.set(record, (made.files.get(record) ?? '').replace('"branch":"shop-1"', '"branch":"shop-2"'))
+    }
     const lost = made.commit('b.ts')
     if (work === 'old') made.moveToOld()
     const lines = [['L-1', landed], ['L-2', lost]].flatMap(([id = '', evidence = '']) => [
@@ -214,10 +226,11 @@ test('a finding closed by a commit that is given up opens again, and of an ended
     ])
     const path = `${data}/${work}/ledger/0001.jsonl`
     made.files.set(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
-    // The tree stays until the finding is open, and the same call goes on from there.
+    // The tree stays until the finding is open, nothing says before that the work is given up, and the same call goes on.
     made.holdFile(path, 'EPERM', 1000)
     const input: JsonObject = work === 'old' ? { reason, work } : { reason }
     expect([(await made.call(name, input)).exitCode, made.treeStands()]).toEqual([1, true])
+    expect(made.discarded(`${data}/${work}/log/0001.jsonl`)).toEqual([])
     made.holdFile(path, 'EPERM', 0)
     expect([(await made.call(name, input)).exitCode, made.treeStands()]).toEqual([0, false])
     const added = (made.files.get(path) ?? '').trim().split('\n').slice(4)

@@ -15,27 +15,37 @@ export function fixedPart($: EngineInterface): UndoPart {
     name: 'findings',
     run: async ({ scope, work, landing, isUndoOfUndo }) => {
       if (isUndoOfUndo) return null
-      const unwritten = await reopenBehind($, scope, work, `${landing}^1`, landing)
+      const commits = await commitsBehind($, scope.place.workspace, `${landing}^1`, landing)
+      const unwritten = await reopenClosed($, scope, work, commits)
       if (unwritten !== null) throw new Error(unwritten)
       return null
     },
   }
 }
 
+/** The commits that `tip` holds and `base` does not. */
+export async function commitsBehind(
+  $: EngineInterface,
+  folder: string,
+  base: string,
+  tip: string,
+): Promise<readonly string[]> {
+  const listed = await ask($, folder, ['rev-list', `${base}..${tip}`])
+  return listed.split('\n').filter((line) => line !== '')
+}
+
 /**
- * Opens again each finding of the work that was closed as fixed by a commit that `tip` holds and `base` does not. A work
- * that has ended hands its open findings to the project's list, where alone somebody sees them. It gives the
- * sentence on a write that did not go through, or `null`.
+ * Opens again each finding of the work that one of these commits closed as fixed. A work that has ended hands its open
+ * findings to the project's list, where alone somebody sees them. It gives the sentence on a write that did not go
+ * through, or `null`.
  */
-export async function reopenBehind(
+export async function reopenClosed(
   $: EngineInterface,
   scope: Scope,
   work: string,
-  base: string,
-  tip: string,
+  commits: readonly string[],
 ): Promise<string | null> {
-  const listed = await ask($, scope.place.workspace, ['rev-list', `${base}..${tip}`])
-  for (const commit of listed.split('\n').filter((line) => line !== '')) {
+  for (const commit of commits) {
     const unwritten = endUnwritten(await reopenFixed($, scope, commit, work))
     if (unwritten !== null) return unwritten.text
   }
