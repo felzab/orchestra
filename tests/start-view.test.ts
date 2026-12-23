@@ -189,7 +189,7 @@ test('of a session that stopped the view says what landed, what is left, who lef
     engineOf({
       [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
       [`${shop}/plan.json`]: planOf(
-        [],
+        [planned({ name: 'shop-3' })],
         [
           { id: 'S1', landed: '4d5e6f7' },
           { id: 'S2' },
@@ -248,7 +248,6 @@ test('of a session that stopped the view says what landed, what is left, who lef
   const { text } = await begin(project)
   expect(viewIn(text).split('\n')).toEqual([
     startViewTexts.began(at),
-    startViewTexts.lastLine(at),
     left,
     workTexts.endCutOff('shop-2', 'shop-2-READ-PLAN'),
     startViewTexts.persons,

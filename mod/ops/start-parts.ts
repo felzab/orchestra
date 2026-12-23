@@ -112,7 +112,6 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
     count: startViewTexts.entryCount(heading, items.length, ledgerFolder(folder)),
   })
   const persons: ViewPart = { lines: list(startViewTexts.persons, waiting.filter((one) => !others.includes(one))).lines }
-  const lastLine: ViewPart = { lines: state.lastLine === null ? [] : [startViewTexts.lastLine(state.lastLine.at)] }
 
   if (open !== null) {
     const page = await tellWaiting($, call, { work: state.work.name, folder, session: open })
@@ -121,7 +120,6 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
       // The open session of such a work is its plan session: whichever builds makes it another kind.
       { lines: state.work.kind === 'plan' ? [startViewTexts.plans(`${$.plugin.root}/guide/planning.md`)] : [] },
       { lines: [startViewTexts.began(open.start)] },
-      lastLine,
       { lines: await listAgents($, call, [state]) },
       persons,
       { lines: page === null ? [] : [page] },
@@ -130,7 +128,6 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
         others.filter(({ kind }) => kind === 'question'),
       ),
       ...(await planParts($, call, state, open)),
-      { lines: state.next === null ? [] : [workTexts.next(state.next.name)] },
     ])
   }
 
@@ -155,7 +152,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
             ],
           },
         ]),
-    lastLine,
+    { lines: state.lastLine === null ? [] : [startViewTexts.lastLine(state.lastLine.at)] },
     persons,
     { lines: page === null ? [] : [page] },
     list(startViewTexts.inherited, others),

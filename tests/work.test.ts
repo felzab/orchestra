@@ -709,9 +709,6 @@ test('a work is found though the file that names the conversation of its folder 
   // Nobody has to be told of another conversation, since none is named.
   expect(text).toStartWith(workTexts.goesOnInSession('shop', 'shop-1', 'thorough'))
   expect(readHeld(folder)).toMatchObject({ conversation: 'me', work: 'shop' })
-  // Beside an open session the one after it is named in a line of its own.
-  folder.files.set(`${shop}/plan.json`, JSON.stringify(plan(planned('shop-2'))))
-  expect((await call(folder, 'begin', {})).text).toContain(workTexts.next('shop-2'))
 })
 
 test('a planned session is named with each command, which is not run, and the one that ended is left as it was', async () => {
