@@ -87,6 +87,7 @@ type Checks = readonly { readonly check: string; readonly exitCode: number }[]
 interface Asked {
   readonly stage: 'slice' | 'whole' | 'exercise'
   readonly item?: string
+  readonly flow?: string
   readonly span?: {
     readonly range: string
     readonly paths?: readonly string[]
@@ -197,14 +198,16 @@ export async function lastReport($: EngineInterface, folder: string, { name, rou
 async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string): Promise<Target | string> {
   const { workspace } = call.place
   const { live, plan, helpers } = stand
-  const { stage } = askedIn(call)
+  const { stage, flow } = askedIn(call)
   const { branch } = live.session
   const item = plan.items?.find((one) => one.id === id)
   if (item === undefined) return briefCallTexts.unknownItem(id)
   if (item.dropped !== undefined) return briefCallTexts.itemDropped(id, item.dropped)
   if (item.stage !== undefined) return texts.isStage(id)
   if (branch === null || !isBuilt(stand, item)) return texts.inNoCommit(id)
-  const own = { ...nothing, on: item, item, items: [item], isInCommit: true, isOnePart: isOneOfOnePart(plan, item, live.kind) }
+  if (flow !== undefined && item.flows?.includes(flow) !== true) return texts.noFlow(id, flow, item.flows ?? [])
+  const read = flow === undefined ? item : { ...item, flows: [flow] }
+  const own = { ...nothing, on: item, item: read, items: [read], isInCommit: true, isOnePart: isOneOfOnePart(plan, item, live.kind) }
 
   const writers = helpers.filter((one) => one.item === id && isWriter(one))
   const open = writers.length === 0 ? [] : await unlandedWork($, call, live.work)

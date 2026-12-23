@@ -26,6 +26,7 @@ const input: InputSchema = {
       required: ['range'],
       additionalProperties: false,
     },
+    flow: { type: 'string', minLength: 1, description: texts.flow },
     fix: { type: 'string', minLength: 1, description: texts.fix },
     end: { enum: [true], description: texts.end },
   },
@@ -46,7 +47,8 @@ export function review($: EngineInterface, lists: OrderLists): Operation {
   }
 }
 
-function findMisfit({ stage, item, span, fix, end }: JsonObject): string | null {
+function findMisfit({ stage, item, span, flow, fix, end }: JsonObject): string | null {
+  if (flow !== undefined && (stage !== 'exercise' || item === undefined || (end ?? fix) !== undefined)) return texts.flowAlone
   if (end !== undefined && fix !== undefined) return texts.notBeside('end', 'fix')
   // What stands open has its span already.
   if (span !== undefined && (end ?? fix) !== undefined) return texts.notBeside(end === undefined ? 'fix' : 'end', 'span')

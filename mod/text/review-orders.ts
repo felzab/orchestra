@@ -146,6 +146,8 @@ export const reviewAnswers = {
   isStage: (id: string): string => `${id} stands for a stage of the review and is no work anybody could read. Name an item that was built.`,
   inNoCommit: (id: string): string =>
     `What ${id} gives is in no Git commit, so it is not read by itself. Once its report is judged, call the stage "whole".`,
+  noFlow: (id: string, flow: string, flows: readonly string[]): string =>
+    `The plan has ${id} on no flow ${quoted(flow)}` + (flows.length === 0 ? ', nor on any other.' : `. It has these: ${flows.map(quoted).join(', ')}.`),
   stillWrites: (name: string): string => `${name} still works on it. Make the same call once it has reported and you have judged that.`,
   notReported: (name: string): string =>
     `The last round of ${name} has no report, so nothing says that its work is finished. Have it report, or where nobody needs ` +

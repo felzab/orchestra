@@ -174,20 +174,21 @@ const built = { checks: green, riskiestLine: 'src/1.ts:1', notTested: ['## Paths
 
 test('each field goes with the stages it means something for, and beside no other that contradicts it', () => {
   const review = makeRegistry(makeCaller().$).operations.find(({ name }) => name === 'review')
-  const fields = { item: 'S1', span: { range: 'a..b' }, part: { range: 'a..b', paths: ['a'] }, fix: 'S1-FIX', end: true }
+  const fields = { item: 'S1', span: { range: 'a..b' }, part: { range: 'a..b', paths: ['a'] }, flow: 'Buy', fix: 'S1-FIX', end: true }
   type Field = keyof typeof fields
   const inputOf = (...given: readonly Field[]) =>
     Object.fromEntries(given.map((one) => [one === 'part' ? 'span' : one, fields[one]]))
   const pairs: readonly (readonly Field[])[] = [
-    ...[[], ['item'], ['span'], ['part'], ['fix'], ['end']] as const,
+    ...[[], ['item'], ['span'], ['part'], ['flow'], ['fix'], ['end']] as const,
     ...[['item', 'span'], ['item', 'fix'], ['item', 'end'], ['span', 'fix'], ['span', 'end'], ['fix', 'end']] as const,
+    ...[['item', 'flow'], ['item', 'flow', 'fix'], ['item', 'flow', 'end']] as const,
   ]
   const allowed = (stage: string): string[] =>
     pairs.filter((given) => review?.findMisfit?.({ stage, ...inputOf(...given) }) === null).map((given) => given.join(' '))
   expect(Object.fromEntries(['slice', 'whole', 'exercise', 'final'].map((stage) => [stage, allowed(stage)]))).toEqual({
     slice: ['item', 'span', 'part', 'fix', 'end', 'item fix', 'item end'],
     whole: ['', 'span', 'fix', 'end'],
-    exercise: ['', 'item', 'span', 'fix', 'end', 'item fix', 'item end'],
+    exercise: ['', 'item', 'span', 'fix', 'end', 'item fix', 'item end', 'item flow'],
     final: ['', 'fix', 'end'],
   })
 })
@@ -716,6 +717,12 @@ test('at each level a stage has the readers it calls for, and says why where it 
       'the use of one item, which holds no checklist',
       { items: [{ tier: 'high' }, {}] },
       (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { stage: 'exercise', item: 'S1' }),
+      ['exercise'],
+    ],
+    [
+      'the use of one item again, by the one flow of it that a repair touched',
+      { items: [{ tier: 'high', flows: ['Buy', 'Bye'] }, {}] },
+      (shop) => (landAll(shop, 1), { stage: 'exercise', item: 'S1', flow: 'Bye' }),
       ['exercise'],
     ],
     ['their use', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), texts.noExercise],

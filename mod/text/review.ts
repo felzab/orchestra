@@ -56,6 +56,9 @@ export const reviewTexts = {
     'For `slice` alone: the flows that run through this part, each by one name that every part uses alike. A flow is one ' +
     'thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the ' +
     'money back". Adding, changing and deleting the same thing is one flow.',
+  flow:
+    'For `exercise` with `item` alone, after a repair: the one flow of the item that the repair touched, by its name in the ' +
+    'plan. Without it each flow of the item is tried out again.',
   fix:
     'Has a repair read by whoever found the fault: the name of the agent that made it, before it lands, or the Git commit ' +
     'of a repair of your own, once `land` has recorded it. It goes beside the `stage` whose readers found the fault. For ' +
@@ -69,6 +72,7 @@ export const reviewTexts = {
 
   // A call that is refused, each a clause in lower case without a full stop
   itemMissing: '"item" or "span" is missing, one of which the stage "slice" needs',
+  flowAlone: '"flow" stands only at the stage "exercise" beside "item", without "fix" and "end"',
   foreign: (field: string, stage: string): string => `"${field}" is no field of the stage "${stage}"`,
   notBeside: (field: string, beside: string): string => `"${field}" and "${beside}" exclude each other`,
 
