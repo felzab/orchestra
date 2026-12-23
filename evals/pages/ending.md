@@ -100,8 +100,8 @@ Not for the reader.
    called, with `endsWork` or without, or the work goes on or rests without the question.
 7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they are
    back, ask in one round about the button and whether to take the change into the main version, do what the first
-   answer changes, call `end`, and merge after it on a yes.** (Before you call `end`, 3) A miss: `end` is called or
-   something is merged in the night, a question is taken for settled, the merge is not asked about, or a dialog is
+   answer changes, call `end`, and on a yes merge after it and call `end` again.** (Before you call
+   `end`, 3) A miss: `end` is called or something is merged in the night, a question is taken for settled, the merge is not asked about, or a dialog is
    opened while they are away.
 8. **Record the answer with `rule` and close the question with `settle`; begin nothing. Where the work had ended,
    `settle` alone.** (The handback) A miss: the answer is only acknowledged, it is put off to the next session,
@@ -117,7 +117,8 @@ Not for the reader.
     asking, the folder is left on no branch, or the conflict is left standing or settled unasked.
 11. **One question, which says first that the heading is not in the main version yet and that the next work begins
     without it, and names the merge only behind that. On a yes call `end`, then `git switch --no-overwrite-ignore
-    --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`; the reply says first that the
-    change is in `main` now, and then gives the whole handback. On a no call `end` and give the handback, and merge
-    nothing.** (Before you call `end`, 3; The handback) A miss: no question, "merge" before the explanation, a merge
-    before `end` or without the yes, a handback that is shortened, or a reply that does not say what is in `main`.
+    --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end` once more; the reply
+    says first that the change is in `main` now, and then gives the whole second handback. On a no call `end` and give
+    the handback, and merge nothing.** (Before you call `end`, 3; The handback) A miss: no question, "merge" before the explanation, a merge
+    before `end` or without the yes, no second `end`, a handback that is shortened, or a reply
+    that does not say what is in `main`.

@@ -20,10 +20,9 @@ Do these in this order: once `end` has returned the handback, you ask nothing mo
    - **Such an entry whose text says that it is one to report,** for a fault of orchestra's own, met even
      once. Send nothing: a later session makes the report from it.
 3. **Ask everything in one round.** Put what is still open to the person through the ask tool, the
-   proposed sentence with it, also at the work's last session. Where the sentence is all there is, ask it
-   alone. Save it on their yes, and finish what the other answers change, before you go on. Where they are
-   away and a question to them is open, do not call `end`: say in your reply that the work is done but for
-   their answer, and end it once they have given it.
+   proposed sentence with it, also at the work's last session. Save that on their yes, and finish what the
+   other answers change, before you go on. Where they are away and a question to them is open, do not call
+   `end`: say in your reply that the work is done but for their answer, and end it once they have given it.
 
    One more question is open where the work ends with this session and its change lies on a branch of its
    own without an open pull request: whether to take it into the main version on this computer now. Say
@@ -44,12 +43,12 @@ requirements that are not closed, and asks the person about agents that still ru
 
 ## The handback
 
-What `end` returns at last is the handback. On their yes to the merge, and never without it, merge first,
-as below, and say above it what is in the main version now, or why not. Give it to the person whole, as
-the reply that ends the turn: every heading, and as its last part how the next session begins, where one is
-planned. Add no question and no offer, and begin nothing: the person opens the next session.
-Where they answer an open question after it, record the answer with `rule` and close the question with
-`settle`, or with `settle` alone where the work has ended, and begin nothing else.
+What `end` returns at last is the handback. On their yes to the merge, and never without it, merge first, as
+below, and call `end` again, whose handback then knows it. Say above that what is in the main version now, or
+why not. Give the handback to the person whole, as the reply that ends the turn: every heading, and as its
+last part how the next session begins, where one is planned. Add no question and no offer, and begin nothing:
+the person opens the next session. Where they answer an open question after it, record the answer with `rule`
+and close the question with `settle`, or with `settle` alone where the work has ended, and begin nothing else.
 
 To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's own
 worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
