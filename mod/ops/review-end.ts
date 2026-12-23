@@ -147,7 +147,8 @@ async function isGone($: EngineInterface, call: Call, { folder, session, work }:
     }
     return true
   }
-  if (undosIn(log).length === 0 || landedHere({ log, session }).length > 0) return false
+  if (undosIn(log).length === 0) return false
+  for (const one of landedHere({ log, session })) if (await isIn($, call.place.workspace, one.commit, commit, 'no')) return false
   const { outside, passed } = await findOutside($, call, { log, session }, session.beganAt, commit)
   return outside.length + passed.length === 0
 }

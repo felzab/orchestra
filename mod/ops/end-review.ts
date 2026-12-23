@@ -276,12 +276,18 @@ export async function findOutside(
   for (const id of [...unrecorded.map((one) => one.id), ...merges]) {
     if (await isIn($, workspace, id, commit)) strays.push(...(await changedPaths($, workspace, `${id}^`, id)))
   }
+  // Work without an item is held by none, whoever's files it changed.
+  const through: string[] = []
+  for (const { item, agent, commit: id, paths } of landings) {
+    if (item !== null || agent === null || !(await isIn($, workspace, id, commit)) || (await isIn($, workspace, id, since))) continue
+    const own = isPassed(log, id, texts.ofNobody(agent)) ? through : strays
+    own.push(...paths)
+  }
   // The program itself writes the project's settings, on the person's word.
   const settings = settingsPath(scope, 'project').slice(workspace.length + 1)
   const changed = await changedPaths($, workspace, since, commit)
-  const outside = changed.filter((path) => path !== settings && (strays.includes(path) || !held.includes(path)))
-  const through = landings.filter((one) => one.item === null && one.agent !== null && isPassed(log, one.commit, texts.ofNobody(one.agent)))
-  const passed = outside.filter((path) => !strays.includes(path) && through.some(({ paths }) => paths.includes(path)))
+  const outside = changed.filter((path) => path !== settings && (strays.includes(path) || through.includes(path) || !held.includes(path)))
+  const passed = outside.filter((path) => through.includes(path) && !strays.includes(path))
   return { outside: outside.filter((path) => !passed.includes(path)), passed }
 }
 

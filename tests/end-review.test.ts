@@ -81,6 +81,20 @@ test('a session ends once each of the four conditions holds, and names the one t
       () => null,
     ],
     [
+      'a repair of what an earlier session built landed after it',
+      { plan: { items: [planned('S1', 'The till', { landed: '0'.repeat(40) }), planned('S2', 'The drawer')] } },
+      async (made) => {
+        await made.build('S1-OLD')
+        made.log('landed', { agent: 'S1-OLD', commit: tip(made), item: 'S1', paths: ['src/S1.ts'], steps: [], session: 'shop-0' })
+        await add(made, 'S2', 'R2')
+        await made.read(['W1'], tip(made), whole)
+        await made.find('L-1', 'W1', { stage: 'whole' })
+        await made.readAgain('W1', await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] }), ['L-1'])
+        expect(await made.call('land', { agent: 'S1-FIX' })).toMatchObject({ exitCode: 0 })
+      },
+      () => null,
+    ],
+    [
       'an important finding is open',
       {},
       async (made) => { await done(made); await made.find('L-1', 'W1', { stage: 'whole' }) },
@@ -160,6 +174,20 @@ test("a change of the coordinator's own is read up to its last commit, and what 
         await made.readAgain('R1', await made.change('src/S1.ts', 'S1', 'more\n'), ['L-9'])
       },
       () => null,
+    ],
+    [
+      'an item landed at quick, and once the level was raised a repair of it was read',
+      { session: { way: 'quick' } },
+      async (made) => {
+        await made.build('S1-BUILD')
+        expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
+        made.raise(() => ({ way: 'normal' }))
+        await made.read(['W1'], tip(made), whole)
+        await made.find('L-1', 'W1', { stage: 'whole' })
+        await made.readAgain('W1', await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] }), ['L-1'])
+        expect(await made.call('land', { agent: 'S1-FIX' })).toMatchObject({ exitCode: 0 })
+      },
+      () => stays(gapOf('unread')),
     ],
     [
       'the one part of a thorough work was read by one and used by nobody',
@@ -262,6 +290,24 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       },
       () => wholeUnread,
     ],
+    [
+      'a research with a result that was accepted between the order of its reader and the start',
+      { kind: 'research', files },
+      async (made) => {
+        const orderedAt = Date.parse(made.now())
+        await made.build('S1-LOOK', { type: 'orchestra:reviewer', job: 'research' })
+        await made.read(['W1'], tip(made), whole)
+        made.changedAt.set(`${shop}/briefs/W1.md`, orderedAt)
+      },
+      () => wholeUnread,
+    ],
+    ['a review with a repair that is planned and not begun', { kind: 'review', plan: repaired }, reviewAll, () => null],
+    [
+      'a review with a repair that has not landed',
+      { kind: 'review', plan: repaired },
+      async (made) => { await reviewAll(made); await made.build('S2-BUILD', { item: 'S2' }) },
+      () => stays(texts.notLanded(['S2-BUILD'])),
+    ],
     ['a review with no part read', { kind: 'review', files, plan: { items: [] } }, () => Promise.resolve(), () => stays(texts.noPart)],
     [
       'a review of two parts that nobody read together',
@@ -310,6 +356,16 @@ test('the handback names what nobody read, in words without an id', async () => 
   expect(await describeUnread(made.$, factsOf(made))).toBe(
     [`## ${texts.heading}`, '', `- ${texts.notRead('The till')}`, `- ${texts.wholeNotRead}`].join('\n'),
   )
+
+  // What the person let land though it belongs to no item is asked of nobody, and named here.
+  const stranger = await reviewed()
+  await done(stranger)
+  await stranger.build('X-BUILD', { item: null })
+  stranger.state.set('passOnce', 'The person agreed.')
+  expect(await stranger.call('land', { agent: 'X-BUILD' })).toMatchObject({ exitCode: 0 })
+  const paths = stranger.git('/shop', 'diff', '--name-only', 'shop-1^', 'shop-1').split('\n').filter((path) => path !== '')
+  expect(await ask(stranger)).toBeNull()
+  expect(await describeUnread(stranger.$, factsOf(stranger))).toBe([`## ${texts.heading}`, '', `- ${texts.outsideNotRead(paths)}`].join('\n'))
 
   const left = await reviewed()
   await done(left)

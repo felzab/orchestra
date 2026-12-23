@@ -260,6 +260,16 @@ test('the finder is asked to read what the fix changed since it last read there,
   expect((await shop.review({ ...reading, fix: merge })).text).toBe(texts.noFindings('whole'))
 })
 
+test('where the tree of the readers is gone, the next fix has it made anew', async () => {
+  const shop = project({ stages: [{ fixes: 1 }] })
+  shop.git('/shop', 'worktree', 'remove', tree)
+  const fix = shop.commit('/shop', 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+  shop.note('landed', { agent: null, commit: fix, item: 'S1', paths: ['till.txt'], steps: [] })
+  shop.files.set(`${shopFolder}/ledger/0001.jsonl`, `${JSON.stringify({ at: recorded.createdAt, ...finding('L-1', 'R1', { item: 'S1' }) })}\n`)
+  expect((await shop.review({ ...reading, fix })).exitCode).toBe(0)
+  expect(shop.hasTree()).toBe(true)
+})
+
 test("for a fix of the coordinator's the readers' tree goes on to it, once each of them has reported", async () => {
   const shop = project({ stages: [{ endedAt: recorded.createdAt }] })
   shop.git('/shop', 'worktree', 'remove', tree)

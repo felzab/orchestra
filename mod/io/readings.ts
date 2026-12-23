@@ -169,6 +169,7 @@ export async function isSameReading(
   if (stage === 'slice') {
     if (later.item !== item || kind === 'review' || commit === null || later.commit === null) return later.item === item
     if (!(await isIn($, workspace, commit, later.commit, 'no'))) return false
+    if (later.base !== null && (await isIn($, workspace, commit, later.base, 'no'))) return false
     const given = readsOf(later, orders)
     const missing = readsOf({ readers }, orders).filter((path) => !given.includes(path))
     return missing.length === 0 || (await changedPaths($, workspace, base ?? commit, later.commit, missing)).length === 0

@@ -346,6 +346,22 @@ test('an item is read alone only where work on it waits for a reader', async () 
       },
       texts.nothingOf('S1'),
     ],
+    [
+      'what its writer mended was read too, before it landed',
+      (shop) => {
+        const first = shop.builds('S1', { 'src/1.ts': '' }, built)
+        shop.isRead('S1', first)
+        const commit = shop.commit('/shop/.claude/worktrees/agent-w1', { 'src/1.ts': 'mended\n' })
+        shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', item: 'S1', tree: null, branch: null, rounds: 2 }, { commit: first })
+        const report = JSON.parse(shop.files.get(`${folder}/reports/S1-REVIEW-CODE.1.json`) ?? '') as object
+        const more = { round: 2, commit, reread: [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] }
+        shop.files.set(`${folder}/reports/S1-REVIEW-CODE.2.json`, JSON.stringify({ ...report, ...more }))
+        shop.note('judged', { agent: 'S1-REVIEW-CODE', round: 2, verdict: 'accepted', reason: null })
+        shop.git('/shop', 'merge', '--no-ff', '--no-edit', 'worktree-agent-w1')
+        shop.note('landed', { agent: 'S1-BUILD', commit: shop.made.commitOf('HEAD'), item: 'S1', paths: ['src/1.ts'], steps: [] })
+      },
+      texts.nothingOf('S1'),
+    ],
   ]
   for (const [name, arrange, says] of cases) {
     const shop = project({ items: [{}, {}] })
@@ -404,7 +420,9 @@ test('the whole is read by flow, a file beside the items among it, and what a re
   expect((await shop.review({ stage: 'exercise' })).text).toContain(texts.awaited('whole-1', { ...awaited, atWork: [] }))
   shop.land('S1', { 'src/1.ts': 'two\n' })
   shop.send(intent, { unread: [{ what: 'S2', left: 'all of it\n## Paths' }] })
-  expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+  const further = await shop.review({ stage: 'whole' })
+  // What came to S1 meanwhile repairs it, and is read by whoever found the fault.
+  expect([further.exitCode, further.text.includes(texts.later('whole-1', ['S1']))]).toEqual([0, false])
   const stage = shop.stages().find((one) => one.stage === 'whole')
   const more = stage?.readers.at(-1) ?? ''
   expect(stage?.further).toEqual([{ name: more, of: intent }])
@@ -641,6 +659,33 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
   }
 })
 
+test('whoever tries the work out gets the flow that is asked for, and is kept from its source alone', async () => {
+  const shop = project({ items: [{ flows: ['Buy'] }, { flows: ['Buy'] }, { flows: ['Bye'] }] })
+  landAll(shop, 1, 2, 3)
+  await shop.review({ stage: 'exercise' })
+  const [[first] = [''], [second] = ['']] = shop.orders()
+  shop.send(first)
+  shop.send(second, null)
+  // One is still at it, so no other set goes out beside them.
+  const again = await shop.review({ stage: 'exercise' })
+  expect([again.exitCode, again.text.includes(texts.stillOut('exercise-1', false)), shop.stages().length]).toEqual([1, true, 1])
+
+  const flowOf = { stage: 'exercise', item: 'S1', flow: 'Bye' }
+  const one = project({ items: [{ tier: 'high', flows: ['Buy', 'Bye'] }, {}] })
+  landAll(one, 1)
+  const early = await one.review(flowOf)
+  expect([early.exitCode, early.text.includes(texts.notTriedOut('S1'))]).toEqual([1, true])
+  one.isRead('S1', one.made.commitOf('HEAD'), 'exercise')
+  expect((await one.review(flowOf)).exitCode).toBe(0)
+  const text = one.textOf(one.orders()[0]?.[0] ?? '')
+  expect(['"Bye"', '"Buy"', readerTexts.unopened].map((part) => text.includes(part))).toEqual([true, false, true])
+
+  const page = project({ items: [{ tier: 'high', paths: ['docs/1.md'] }, {}] })
+  page.land('S1', { 'docs/1.md': 'one\n' })
+  expect((await page.review({ stage: 'exercise', item: 'S1' })).exitCode).toBe(0)
+  expect(page.textOf(page.orders()[0]?.[0] ?? '')).not.toContain(readerTexts.unopened)
+})
+
 test('orders nobody went out with are taken back with their held starts, and the order of a successor stays', async () => {
   const shop = project({ items: [{}, {}] })
   landAll(shop, 1, 2)
@@ -693,6 +738,27 @@ test('at each level a stage has the readers it calls for, and says why where it 
     ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), slice), ['review-code', 'review-proof']],
     ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
     [
+      'new work on an item that landed once, with the words of who wrote the new',
+      { way: 'normal', items: two },
+      (shop) => {
+        shop.land('S1', { 'src/1.ts': 'one\n' }, 'S1-A')
+        shop.agent('w9', 'S1-A', { tree: null, branch: null }, { ...built, riskiestLine: 'src/1.ts:9' })
+        shop.builds('S1', { 'src/1.ts': 'two\n' }, built)
+        return slice
+      },
+      readerTexts.riskiest('"src/1.ts:1"'),
+    ],
+    [
+      'the whole of a range of which no part holds one file',
+      { kind: 'review', items: [] },
+      async (shop) => {
+        await shop.review(reviews(shop, 1, ['src/1.ts']))
+        shop.send('S1-REVIEW-CODE')
+        return { stage: 'whole', span: { range: 'shop-1..feature' } }
+      },
+      readerTexts.beside(['src/2.ts']),
+    ],
+    [
       'one that landed with a reader whom no stage names, as an earlier orchestra had it, with the words of its writer',
       { way: 'normal', items: two },
       (shop) => {
@@ -709,12 +775,6 @@ test('at each level a stage has the readers it calls for, and says why where it 
       { items: [{ tier: 'high' }, {}] },
       (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { stage: 'exercise', item: 'S1' }),
       ['exercise'],
-    ],
-    [
-      'the use of one item again, by the one flow of it that a repair touched',
-      { items: [{ tier: 'high', flows: ['Buy', 'Bye'] }, {}] },
-      (shop) => (landAll(shop, 1), shop.isRead('S1', shop.made.commitOf('HEAD'), 'exercise'), { stage: 'exercise', item: 'S1', flow: 'Bye' }),
-      readerTexts.flows(['"Bye"']),
     ],
     ['their use', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), texts.noExercise],
     [
@@ -799,13 +859,14 @@ test('a result in no commit is read from copies, by who fits its files, and the 
     ['code', 'thorough', 'src/tea.ts', ['review-intent', 'review-code', 'review-words', 'review-proof']],
   ] as const) {
     const draft = 'Entwürfe/plan.md'
-    const shop = project({ kind: 'research', way, items: [{ paths: [] }] })
+    const shop = project({ kind: 'research', way, items: [{ paths: [] }], files: { '/shop/src/old.ts': 'old\n' } })
     // What the work wrote is in no commit, and beside it stands what its report only rests on.
     for (const path of [`/shop/${file}`, `/shop/${draft}`, '/shop/server/.env', '/home/ada/contract.pdf']) shop.files.set(path, 'Tea.\n')
-    shop.commit('/shop', { 'src/old.ts': 'old\n' })
     const early = await shop.review({ stage: 'whole' })
     expect([name, early.exitCode, early.text.includes(texts.nothingNamed)]).toEqual([name, 1, true])
     shop.agent('r1', 'S1-RESEARCH', { job: 'research', tree: null, branch: null }, { summary: `See ${file}, \`Entwürfe/plan.md:3\`, \`https://example.com/tea.html\` and \`docs/gone.md\`. It rests on \`src/old.ts\`, \`server/.env\` and \`/home/ada/contract.pdf\`.` })
+    // The person committed what it wrote, which is no less its result.
+    shop.commit('/shop', { [file]: 'Tea.\n' })
     const page = `${folder}/reports/S1-RESEARCH.1.md`
     shop.files.set(page, 'The report.\n')
     shop.note('judged', { agent: 'S1-RESEARCH', round: 1, verdict: 'accepted', reason: null })

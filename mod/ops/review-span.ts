@@ -16,7 +16,7 @@ import {
   type SessionStage,
 } from '../core/records.ts'
 import type { Call, Outcome } from '../core/types.ts'
-import { countCommit } from '../io/changed-count.ts'
+import { changedPaths, countCommit } from '../io/changed-count.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
@@ -203,16 +203,24 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   const open = writers.length === 0 ? [] : await unlandedWork($, call, live.work)
   const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
   const leftOf = new Map(open.map((one) => [one.agent, one]))
-  const [writer] = writers
-    .filter(({ name }) => (leftOf.get(name)?.commit ?? null) !== null || leftOf.get(name)?.isUncommitted === true)
-    .sort((one, other) => sentAt(other) - sentAt(one))
-  const left = leftOf.get(writer?.name ?? '')
-  const isRead = async ({ isRunning, isUncommitted, branch: on }: NonNullable<typeof left>, { landCommits = [] }: Helper): Promise<boolean> => {
-    if (isRunning || isUncommitted || on === null || isUse || landings.length === 0) return false
+  const unlanded = writers.flatMap((one) => {
+    const left = leftOf.get(one.name)
+    return left !== undefined && (left.commit !== null || left.isUncommitted) ? [{ writer: one, left }] : []
+  })
+  unlanded.sort((one, other) => sentAt(other.writer) - sentAt(one.writer))
+  const isRead = async ({ writer: { landCommits = [] }, left: { branch: on } }: (typeof unlanded)[number]): Promise<boolean> => {
+    if (on === null) return false
     const gap = await gapOfBranch($, call, stand, { item, branch: on, landCommits })
     return gap === null || (gap.kind !== 'changed' && gap.stage === 'exercise')
   }
-  if (writer !== undefined && left !== undefined && !(await isRead(left, writer))) {
+  // Two fixes of one item, each for a cause of its own, stand side by side, and what one of them waits for is not to be
+  // hidden by the other: first what is ready and unread, then what landed, then what is not ready yet.
+  const isReady = ({ left: { isRunning, isUncommitted } }: (typeof unlanded)[number]): boolean => !isRunning && !isUncommitted
+  let chosen = isUse ? unlanded[0] : undefined
+  if (!isUse) for (const one of unlanded.filter(isReady)) if (chosen === undefined && !(await isRead(one))) chosen = one
+  if (chosen === undefined && landings.length === 0) chosen = unlanded.find((one) => !isReady(one)) ?? unlanded[0]
+  if (chosen !== undefined) {
+    const { writer, left } = chosen
     const { commit, tree } = left
     if (left.isRunning) return texts.stillWrites(writer.name)
     // Who reads in its tree would judge what does not land.
@@ -248,9 +256,10 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
 async function landingsToRead($: EngineInterface, call: Call, stand: Stand, item: PlannedItem): ReturnType<typeof landingsAt> {
   const unread = await unreadLandings($, call, stand, item)
   const found = unread.filter(({ missing: { gap } }) => gap.kind === 'changed' || gap.stage !== 'exercise').flatMap(({ landings }) => landings)
-  if (found.length > 0 || stand.live.session.way !== 'thorough') return found
+  if (stand.live.session.way !== 'thorough') return found
   const rest = stand.left.findLast(({ stage }) => stage.stage === 'slice' && stage.item === item.id && stage.endedAt === undefined)
-  return rest === undefined ? [] : landingsAt($, call, stand, rest.stage)
+  const left = rest === undefined ? [] : await landingsAt($, call, stand, rest.stage)
+  return [...found, ...left.filter((one) => !found.some(({ commit }) => commit === one.commit))]
 }
 
 /** All that the session changed, or where its result is in no commit the files that hold it. */
@@ -309,15 +318,19 @@ const acceptedOn = ({ live, helpers, log }: Stand, id: string): readonly { reado
       return judged?.verdict === 'accepted' ? [{ name, round: judged.round }] : []
     })
 
-/** Whether a report only rests on this file of the project: Git holds it as it is, so nothing of the result is in it. */
-async function cited($: EngineInterface, workspace: string): Promise<(path: string) => Promise<boolean>> {
+/**
+ * Whether a report only rests on this file of the project: Git holds it as it was when the session began, so nothing of the
+ * result is in it.
+ */
+async function cited($: EngineInterface, workspace: string, beganAt: string | undefined): Promise<(path: string) => Promise<boolean>> {
   if ((await historyOf($, workspace)).git !== 'yes') return () => Promise.resolve(false)
   return async (path) => {
     if (!liesIn(path, workspace)) return false
     const own = ['--', path.slice(workspace.length + 1)]
     const tracked = await ask($, workspace, ['--literal-pathspecs', 'ls-files', '-z', ...own], 'throws')
     const changes = ['--literal-pathspecs', 'status', '--porcelain', '-z', '-uall', '--no-renames', ...own]
-    return tracked !== '' && (await ask($, workspace, changes, 'throws')) === ''
+    if (tracked === '' || (await ask($, workspace, changes, 'throws')) !== '') return false
+    return beganAt === undefined || (await changedPaths($, workspace, beganAt, 'HEAD', own.slice(1))).length === 0
   }
 }
 
@@ -368,7 +381,7 @@ async function ofResults(
   const lost: string[] = []
   const left: string[] = []
   const planned = new Set(items.flatMap(({ paths }) => paths))
-  const isUnchanged = await cited($, workspace)
+  const isUnchanged = await cited($, workspace, live.session.beganAt)
   for (const word of words) {
     const path = await spellOrNull($, /^(?:\/|[A-Za-z]:)/.test(word) ? word : `${workspace}/${word}`)
     const stat = path === null ? null : await reach($, path, $.fs.stat(path))
