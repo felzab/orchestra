@@ -141,7 +141,11 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
       : [
           {
             lines: [
-              startViewTexts.planned(next.name, next.specification === null ? null : `${folder}/${next.specification}`),
+              startViewTexts.planned(
+                next.name,
+                next.specification === null ? null : `${folder}/${next.specification}`,
+                next.builds,
+              ),
               ...(next.preconditions.length === 0 ? [] : [workTexts.preconditions]),
               ...next.preconditions.map(workTexts.precondition),
             ],

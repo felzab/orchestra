@@ -26,8 +26,11 @@ export const startViewTexts = {
   stopStands:
     'Nothing new starts until the person goes on, since their stop stands. They go on by typing /orchestra:start, or by ' +
     'telling you so: then call `stop` with `goOn`.',
-  planned: (session: string, specification: string | null): string =>
-    `Next session: "${session}"${specification === null ? '' : `, with its specification in ${onOneLine(specification)}`}.`,
+  /** `builds` is the plan's sentence on it, which is said where no specification says more. */
+  planned: (session: string, specification: string | null, builds: string | null = null): string => {
+    if (specification !== null) return `Next session: "${session}", with its specification in ${onOneLine(specification)}.`
+    return `Next session: "${session}"${builds === null ? '' : `. It builds, in the plan's words: ${onOneLine(builds)}`}.`
+  },
   began: (start: string): string => `The session began ${moment(start)}.`,
   lastLine: (at: string): string => `The last line of the work's log was written ${moment(at)}.`,
   /** In the plan session of a work that still plans. `page` is the guide's, by its whole path. */

@@ -147,8 +147,16 @@ test('before a planned session the view names what it needs, what waits and what
     note,
   ])
 
-  const bare = engineOf({ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: planOf([planned()]) })
-  expect(viewIn((await begin(bare)).text)).toBe(startViewTexts.planned('shop-2', null))
+  // The plan's sentence stands in where no specification says what the session builds.
+  const builds = 'The back office of the shop.'
+  for (const [plan, said] of [
+    [planned(), 'Next session: "shop-2".'],
+    [planned({ builds }), `Next session: "shop-2". It builds, in the plan's words: "${builds}".`],
+    [planned({ builds, specification: 'a.md' }), startViewTexts.planned('shop-2', `${shop}/a.md`)],
+  ] as const) {
+    const bare = engineOf({ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: planOf([plan]) })
+    expect(viewIn((await begin(bare)).text)).toBe(said)
+  }
 })
 
 test('of a session that stopped the view says what landed, what is left, who left work, what waits and what is next', async () => {
