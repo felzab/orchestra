@@ -154,14 +154,16 @@ test('what a reading is of is read back from its order, with the ids it answers 
   }
 })
 
-test('the guide pages of an order go by what is read, as the dispatch chooses them', async () => {
-  const reading = { stage: 'slice', number: 1, commit: null, reader: { asks: [], holds: [] } } as const
-  const pagesOf = async (...paths: readonly string[]) => {
-    const text = await render('review-code', { reading: { ...reading, paths } })
+test('the guide pages of an order go by what is read, and at which stage', async () => {
+  const reading = { number: 1, commit: null, reader: { asks: [], holds: [] } } as const
+  const pagesOf = async (stage: 'slice' | 'whole', ...paths: readonly string[]) => {
+    const text = await render('review-code', { reading: { ...reading, stage, paths } })
     return ['code', 'writing'].filter((page) => text.includes(`/guide/${page}.md`))
   }
-  expect(await pagesOf('src/till.ts', 'docs/till.md')).toEqual(['code', 'writing'])
-  expect(await pagesOf('src/till.ts')).toEqual(['code'])
+  expect(await pagesOf('slice', 'src/till.ts', 'docs/till.md')).toEqual(['code', 'writing'])
+  expect(await pagesOf('slice', 'src/till.ts')).toEqual(['code'])
+  // The whole has a reader of its own for the text.
+  expect(await pagesOf('whole', 'src/till.ts', 'docs/till.md')).toEqual(['code'])
 })
 
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {

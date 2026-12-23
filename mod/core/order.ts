@@ -70,7 +70,7 @@ export async function renderOrder(
   if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
-  const pages = guidePages(root, { job, paths, isPlanSession: order.isPlanSession })
+  const pages = guidePages(root, { job, paths, isPlanSession: order.isPlanSession, stage: reading?.stage })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
