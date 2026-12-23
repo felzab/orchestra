@@ -33,7 +33,7 @@ import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
-import { appendLine, changeJson, changeText, inTurn, reach, readJson, readLines, readText } from '../io/store.ts'
+import { appendLine, changeJson, changeText, reach, readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { type MaskedValue, maskValue } from '../io/words.ts'
 import { amendSteps, amendTexts } from '../text/amend.ts'
@@ -124,8 +124,7 @@ async function runAmend($: EngineInterface, call: Call): Promise<Outcome> {
   // An amendment belongs to the session it was made in, whose handback tells the person of it.
   if (findOpenSession(work.value) === null) return refuse(amendTexts.noSession(name))
   const masked = await step(amendSteps.maskTexts, () => maskValue($, call, call.input, ''))
-  // Two calls at once would read the same highest number.
-  return inTurn('the numbers of amendments', () => record($, call, folder, masked))
+  return record($, call, folder, masked)
 }
 
 async function record($: EngineInterface, call: Call, folder: string, masked: MaskedValue): Promise<Outcome> {

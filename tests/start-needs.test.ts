@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Plan, PlannedSession } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { needParts } from '../mod/ops/start-needs.ts'
-import { callOf, data, makeCaller, recorded, run, worked } from './caller.ts'
+import { callOf, makeCaller, recorded, run, worked } from './caller.ts'
 
 test('a requirement that has to hold first is named with its state, and as a failed check unless it is proven', async () => {
   const need = (id: string) => ({ text: `${id} holds.`, requirement: id })
@@ -21,10 +21,10 @@ test('a requirement that has to hold first is named with its state, and as a fai
       { id: 'REQ-2', ...words, dropped: { ruling: 1 } },
     ],
   }
-  const engine = makeCaller({ files: { ...worked('other').files, [`${data}/shop/plan.json`]: JSON.stringify(plan) } })
+  const engine = makeCaller({ files: worked('other').files })
   const linesAt = async (end: string | null, goesOn = true): Promise<readonly string[]> => {
     const work = { ...recorded, sessions: recorded.sessions.map((session) => ({ ...session, end })) }
-    const state = { work, lastLine: null, next, helpers: [], unreadable: [] }
+    const state = { work, lastLine: null, plan, next, helpers: [], unreadable: [] }
     const view = { states: [state], ended: [], goesOn, isUntyped: false, byHand: null, unreadable: [] }
     const parts = needParts(engine.$, view)
     const scope = { ...(await makeScope(engine.$, run)), ...callOf('begin', 'coordinator') }
@@ -35,8 +35,6 @@ test('a requirement that has to hold first is named with its state, and as a fai
     '- REQ-2: given up on your word, so this check failed (REQ-2 holds.)',
     '- REQ-9: not in the plan, so this check failed (REQ-9 holds.)',
   ])
-  engine.files.set(`${data}/shop/plan.json`, '{')
-  expect((await linesAt(recorded.createdAt))[1]).toBe('- REQ-1: not known, since the plan cannot be read (REQ-1 holds.)')
   // The next session does not begin while one is open, and none of a work that only waits here.
   expect([await linesAt(null), await linesAt(recorded.createdAt, false)]).toEqual([[], []])
 })
