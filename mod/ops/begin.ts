@@ -65,6 +65,7 @@ export function begin($: EngineInterface): Operation {
       "Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.",
       'Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.',
       'Run the precondition commands of the next session and say what was found.',
+      'Where no session of the work is open and the project has a remote, run git fetch origin <base> before the next one begins, and tell the person where it fails. Where the work of the session before is not merged, ask them first whether to wait or to build on its branch.',
       noteByHand,
     ],
   }
