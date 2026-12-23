@@ -1,12 +1,11 @@
 // The set-up: the questions of its window, what the reply after it says, and the list of the values in force. The person
 // reads all of it but the sentences under "For the coordinator".
-import type { configSchema, EntryName } from '../core/config.ts'
+import type { EntryName } from '../core/config.ts'
 import { asOneLine } from '../core/order.ts'
 import type { JsonValue } from '../core/types.ts'
 
 /** The entries the window asks about. */
 export type AskedName = 'usageStopPercent' | 'faultReports' | 'publishPages'
-export type Group = (typeof configSchema)['properties'][EntryName]['x-group']
 
 interface SetUpQuestion {
   /** The ask tool takes 12 characters at most. */
@@ -186,14 +185,7 @@ export const setUpTexts = {
     `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ` +
     '`/orchestra:setup` changes that.',
 
-  // The list. docs/configuration.md has the same headings.
-  headings: {
-    week: 'The week',
-    sharing: 'What leaves this computer',
-    work: 'How the work is done',
-    kept: 'What is kept',
-    project: 'This project',
-  } satisfies Readonly<Record<Group, string>>,
+  // The list, under the headings of mod/text/config-setup.ts
   lines,
   /** In place of the weekly stop's line where the account has no weekly figure. It names no share, since none counts. */
   noStop: 'Weekly stop: none, since no limit can be read on this account',

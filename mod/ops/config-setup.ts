@@ -12,7 +12,8 @@ import { readTier } from '../io/plan-tier.ts'
 import { readUsage, type Week } from '../io/usage.ts'
 import { endUnwritten, ran, refuse } from '../io/work.ts'
 import { configFileTexts } from '../text/config-file.ts'
-import { type AskedName, type Group, setUpTexts as texts } from '../text/setup.ts'
+import { type Group, groupHeadings } from '../text/config-setup.ts'
+import { type AskedName, setUpTexts as texts } from '../text/setup.ts'
 
 /** The one tool that says that a session can publish a page (docs/platform.md, D36). */
 const publishTool = 'mcp__claude-artifacts__publish_files'
@@ -150,7 +151,7 @@ function listOf({ inForce }: Settings, asked: readonly AskedName[], week: Week |
         ? texts.noStop
         : texts.lines[name](inForce[name].value),
     )
-    return lines.length === 0 ? null : [`**${texts.headings[group]}**`, ...lines.map((line) => `- ${line}`)].join('\n')
+    return lines.length === 0 ? null : [`**${groupHeadings[group]}**`, ...lines.map((line) => `- ${line}`)].join('\n')
   }
   const ofPerson = (['week', 'sharing', 'work', 'kept'] as const).map(describe).filter((text) => text !== null)
   const ofProject = describe('project') ?? ''
