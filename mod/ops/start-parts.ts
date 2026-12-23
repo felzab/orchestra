@@ -1,16 +1,16 @@
 // The parts of the answer of `begin`.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, briefFile, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { readFacts } from '../core/order.ts'
-import { readyItems } from '../core/ready.ts'
+import { idleItems, readyItems } from '../core/ready.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type Work } from '../core/records.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
-import { runs } from '../io/agents.ts'
+import { readOrders, runs } from '../io/agents.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
+import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { describeWork, type WorkState } from '../io/work.ts'
 import type { Masked } from '../io/words.ts'
@@ -179,10 +179,21 @@ async function planParts(
   const nextOf = async (agents: readonly Helper[]): Promise<string> => {
     if (left.length === 0) return startViewTexts.allLanded
     const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
-    // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
-    const silent = await findSilent($, call, state)
-    const given = [...silent.map(({ item }) => item), ...(await findHeldItems($, folder, entries))]
-    const ready = readyItems(plan, agents, claimed).find(({ id }) => !given.includes(id))
+    const [records, filed, { items: log }] = await Promise.all([
+      readAgents($, call, work),
+      readOrders($, folder),
+      readLines($, logFolder(folder), asLogLine),
+    ])
+    const orders = filed.items.map(({ name, text }) => ({ name, item: readFacts(text, name)?.item ?? null }))
+    // Those that wait to go out, as after the person's stop, are for agents that have no record yet.
+    const isHeld = (name: string): boolean => entries.some(({ kind, agent }) => kind === 'dispatch' && agent === name)
+    const given = new Set([
+      // An agent cut off before it changed a file left nothing in Git, and its item waits for its successor.
+      ...silentAmong(records, helpers).map(({ item }) => item),
+      ...orders.filter(({ name }) => isHeld(name)).map(({ item }) => item),
+      ...idleItems(plan, { helpers: records, log, orders }),
+    ])
+    const ready = readyItems(plan, agents, claimed).find(({ id }) => !given.has(id))
     return ready === undefined ? startViewTexts.noneReady : startViewTexts.ready(ready)
   }
   const findNext = async (): Promise<readonly string[]> => {
@@ -221,28 +232,14 @@ async function listUnrecorded($: EngineInterface, call: Call, work: Work): Promi
   return unrecorded.length === 0 ? [] : [startViewTexts.unrecorded(unrecorded)]
 }
 
-/** The items of the orders that wait to go out, as after the person's stop. Their agents have no record yet. */
-async function findHeldItems(
-  $: EngineInterface,
-  folder: string,
-  entries: readonly LedgerEntry[],
-): Promise<readonly (string | null)[]> {
-  const names = entries.flatMap(({ kind, agent }) => (kind === 'dispatch' && agent !== undefined ? [agent] : []))
-  return Promise.all(
-    names.map(async (name) => {
-      const order = await readText($, briefFile(folder, name))
-      return order.kind === 'found' ? (readFacts(order.value, name)?.item ?? null) : null
-    }),
-  )
+async function readAgents($: EngineInterface, scope: Scope, work: Work): Promise<readonly Helper[]> {
+  const { items } = await readEntries($, agentsFolder(workFolder(scope.place.roots, work.name)), asHelper)
+  return items.map(({ value }) => value)
 }
 
-/** The agents of the work's last session that have not reported and whose work no other one has taken up. */
-async function findSilent($: EngineInterface, scope: Scope, { work, helpers }: WorkState): Promise<readonly Helper[]> {
-  if (helpers.length === 0) return []
-  const { items } = await readEntries($, agentsFolder(workFolder(scope.place.roots, work.name)), asHelper)
-  const records = items.map(({ value }) => value)
-  return records.filter(({ name }) => helpers.includes(name) && !records.some(({ succeeds }) => succeeds === name))
-}
+/** Those of the agents in `names`, which have not reported, whose work no other one has taken up. */
+const silentAmong = (records: readonly Helper[], names: readonly string[]): readonly Helper[] =>
+  records.filter(({ name }) => names.includes(name) && !records.some(({ succeeds }) => succeeds === name))
 
 /**
  * The agents that have not reported, those that still run by `runs` apart, as after a `/clear` in this process: their
@@ -257,8 +254,8 @@ async function listAgents(
   const held = await readHeld($, scope)
   const lines: string[] = []
   for (const state of states) {
-    const { work } = state
-    const silent = await findSilent($, scope, state)
+    const { work, helpers } = state
+    const silent = helpers.length === 0 ? [] : silentAmong(await readAgents($, scope, work), helpers)
     if (silent.length === 0) continue
     if (held.kind === 'found' && held.value.work === work.name && !isHolder(scope, held.value)) {
       lines.push(workTexts.helpersElsewhere(work.name, silent.map(({ name }) => name)))

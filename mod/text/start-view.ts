@@ -56,7 +56,9 @@ export const startViewTexts = {
     'These agents have reported, and their work has not landed: ' +
     `${agents.map(({ name, item }) => (typeof item === 'string' ? `${name} (${item})` : name)).join(', ')}.`,
   ready: (item: Item): string => `Next item that is ready: ${named(item)}.`,
-  noneReady: 'No item is ready to go out: each that is left waits for another one, or an agent works on it or its paths.',
+  noneReady:
+    'No item is ready: of each that is left the report was accepted, or it waits for another one, or an agent works on it ' +
+    'or its paths.',
 
   // The open entries
   persons: 'The person has these to do or to answer:',
