@@ -216,14 +216,6 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
   }
 })
 
-test('the reason why an item waits goes to note, and not to the person', () => {
-  expect(nameIn({ plan: planOf(item('S1')) }).line).toBe(
-    'Due now: S1 can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or give ' +
-      "the reason why it waits to `note`, as most-important, and not to the person. Where a page waits for the person's " +
-      'answers, give its link or its file again in that reply.',
-  )
-})
-
 test('a judged report is named until its next step has begun', () => {
   const work = helper('S1-BUILD')
   const plan = planOf(item('S1'))

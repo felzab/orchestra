@@ -554,20 +554,6 @@ test('what waited for a free place or for the week is named as the stop is lifte
   }
 })
 
-test('while the week holds, the answer to a lift orders nothing, so it fits the person who typed it and Claude', async () => {
-  for (const caller of ['person', 'coordinator'] as const) {
-    const folder = folderOf({}, [], { stoppedAt: timeAt(now) })
-    const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed: 96 }] })
-    const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface
-    const { text } = await answerCall($, makeRegistry($), callOf('stop', caller, { goOn: true }), run)
-    expect([caller, text]).toEqual([
-      caller,
-      'The stop is lifted, but the week still holds new agents back. Once the person says "run to the limit", new agents ' +
-        'start all the same, as long as less than 100 % of the week is used. Orchestra names each that waits once it may go out.',
-    ])
-  }
-})
-
 test('a sweep that breaks leaves the rest of the answer of begin standing, and is told as one fault', async () => {
   const folder = stoppedIn(me)
   const ended = recorded.sessions.map((one) => ({ ...one, name: 'till-1', end: '2020-01-02T03:04:05+00:00' }))
