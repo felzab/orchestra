@@ -46,6 +46,11 @@ and no offer, and begin nothing: the person opens the next session. Where they a
 after it, record the answer with `rule` and close the question with `settle`, or with `settle` alone where
 the work has ended, and begin nothing else.
 
+Where they then have you merge a branch, run `git switch --no-overwrite-ignore <branch>`, the same with
+`<base>`, and then `git merge <branch>`. Where one refuses, stop and tell them what Git said. A merge alone
+silently overwrites a file that Git ignores, such as a `.env` with their own values; the first switch refuses
+there.
+
 If the handback did not reach them, they get it again by typing `/orchestra:do end`.
 
 ## The person ends the work
