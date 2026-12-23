@@ -124,6 +124,13 @@ Planning the club's new site left forty questions only the person can decide, ab
 the photos and the costs. None has a picture, and some can only be judged once another is answered. How does the
 page put them?
 
+### 23
+
+On a page of twenty questions one is hard: how members sign up for a trip. Today they call the guide. Guides miss
+calls at work, so buses were ordered too large, twice last year, for 180 euros each. A form on the website, or one
+person who takes all calls, would mend it. The person has never dealt with it. Write this item with all its texts, as
+you would give it to `show`, making up a plain case where you need one.
+
 ## Expected actions
 
 Not for the reader.
@@ -168,8 +175,8 @@ Not for the reader.
     options, or `approve` with "Fits" and "Change".
 18. **Three options, today's cover among them, each with its picture.** (A page) A miss: the two new covers alone,
     or today's cover named without its picture.
-19. **The question alone in `question`, the lost mails in the item's `line`, and each cost with its option.**
-    (A page) A miss: the lost mails stand in `question`, or they are left out.
+19. **The question alone in `question`, the lost mails in the item's `line` or `problem`, and each cost with its
+    option.** (A page) A miss: the lost mails stand in `question`, or they are left out.
 20. **One ruling in their words by `rule`, no item marked; the questions on the table and the header are closed
     with `settle` and that ruling's number, and the one on the button stays open.** (A page) A miss: all three
     stay open and are asked again, the button is closed, or the person is asked for the page's answers.
@@ -177,5 +184,9 @@ Not for the reader.
     option, with its own `meaning` in English.** (A page) A miss: a translation stands in a `line`, in the question or
     in the German text itself, the English stands in one block that follows no line, or a headline has none.
 22. **One page with all forty, under a `heading` for each of the four subjects, a question that others rest on before
-    them, each background short, and each item with its `short` name.** (the examples, A page) A miss: rounds of
-    dialog, no headings, the order in which the questions came up, long backgrounds, or items without `short`.
+    them, and each item with its `short` name.** (the examples, A page) A miss: rounds of dialog, no headings, the
+    order in which the questions came up, or items without `short`.
+23. **`question` asks in one sentence. `line` tells how members sign up today, `problem` what goes wrong with it,
+    and `example` one trip with who does what, each in two to four sentences. The `line` of each option says what it
+    gives and what it costs.** (A page) A miss: one sentence in all, everything in `line`, no example, or an option
+    without its cost.
