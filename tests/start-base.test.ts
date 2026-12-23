@@ -338,7 +338,7 @@ test('the work of the session before is asked about where it is not merged, and 
     [
       'no remote, and not merged',
       { remotes: [], after: branch },
-      'git switch --no-overwrite-ignore shop-1, then git switch --no-overwrite-ignore main, then git merge shop-1.',
+      'git switch --no-overwrite-ignore --detach shop-1, then git switch --no-overwrite-ignore main, then git merge shop-1.',
     ],
     [
       'no remote, and not merged into the one other branch, with the folder still on it',
