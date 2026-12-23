@@ -97,7 +97,8 @@ export async function clearTrees(
       continue
     }
     const isCutShort = agent !== null && (agent.state === 'stopped' || isUnderWay(agent))
-    if (isCutShort && givenUp === null && (await $.fs.exists(tree.path))) {
+    // A removal that had begun, as behind a landing, took its `.git`, and is gone on with.
+    if (isCutShort && givenUp === null && (await $.fs.exists(`${tree.path}/.git`))) {
       stays.push({ agent: agent.name, text: endTexts.stopped(agent.name, tree.path) })
       continue
     }

@@ -233,6 +233,14 @@ test('a tree that holds nothing goes with its branch, what a runner without a pa
       },
       { hasTree: true, hasBranch: false, says: name },
     ],
+    [
+      'the same of an agent that was stopped',
+      (one) => {
+        one.record('a7', name, { state: 'stopped' })
+        one.write('open.txt')
+      },
+      { hasTree: true, hasBranch: false, says: 'Git no longer knows it' },
+    ],
 
     // Of a runner
     [
