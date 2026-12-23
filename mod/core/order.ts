@@ -46,8 +46,10 @@ export interface Order {
 }
 
 /** What an order says of a reading, as `review` gives it or as the order of the agent before said it. */
-export type ReadingLines = Pick<ReadingFacts, 'stage' | 'number' | 'commit' | 'paths'> & {
+type ReadingLines = Pick<ReadingFacts, 'stage' | 'number' | 'commit' | 'paths'> & {
   readonly reader: Pick<ReadingFacts['reader'], 'asks' | 'holds'>
+  /** Whether it is the reading of the agent before, whose order alone asks its questions. */
+  readonly isTakenUp?: true
 }
 
 /** The lines each part adds whose condition the order meets, in the order of the parts. */
@@ -70,7 +72,8 @@ export async function renderOrder(
   if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
-  const pages = guidePages(root, { job, paths, isPlanSession: order.isPlanSession, stage: reading?.stage })
+  const { isPlanSession, checklists } = order
+  const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
@@ -82,6 +85,7 @@ export async function renderOrder(
       : successorBlock(
           order.earlier,
           order.places.some(({ kind }) => kind === 'tree'),
+          reading?.isTakenUp === true,
         ),
     section(briefTexts.pages, listOf(pages.map(quoted))),
     placesSection(order),
@@ -93,7 +97,7 @@ export async function renderOrder(
     ),
     section(briefTexts.paths, listOf(item.paths.map((path) => quoted(oneLine(path))))),
     section(briefTexts.readPaths, listOf((reading?.paths ?? []).map((path) => quoted(oneLine(path))))),
-    section(briefTexts.checklists, listOf(order.checklists.map((path) => quoted(oneLine(path))))),
+    section(briefTexts.checklists, listOf(checklists.map((path) => quoted(oneLine(path))))),
     ...(await added),
     section(briefTexts.always, always.join('\n\n')),
     // Every line indented, the notes are one block of text, in which no line is a heading, a list or a header line, so
@@ -277,7 +281,7 @@ function listedIn(order: string, title: string, pattern: RegExp): readonly strin
  * not merge, so that no work of theirs is lost. Each question stands on one line in quotes, as data, so that no line of
  * it can open a heading or a header line.
  */
-function successorBlock(earlier: Earlier, hasTree: boolean): string {
+function successorBlock(earlier: Earlier, hasTree: boolean, isSameReading: boolean): string {
   const { name, order, reports, messages, reported, open, tree, forerunners } = earlier
   const branches = [...(tree === null ? [] : [tree.branch]), ...forerunners.map(({ branch }) => branch).reverse()]
   const merges = hasTree
@@ -300,6 +304,7 @@ function successorBlock(earlier: Earlier, hasTree: boolean): string {
   const paragraphs = [
     section(briefTexts.succession, merges.join('\n\n')),
     [briefTexts.takeUp(oneLine(name)), ...(left.length === 0 ? [] : [listOf(left)])].join('\n'),
+    isSameReading ? briefTexts.sameReading : '',
     asked(briefTexts.reportedQuestions(reported?.round ?? 0), reported?.questions ?? []).join('\n'),
     asked(briefTexts.earlierQuestions, open).join('\n'),
   ]

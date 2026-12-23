@@ -77,7 +77,7 @@ const written: Required<WrittenThing> = {
   at,
   takenBack: at,
 }
-/** What an entry of the ledger can hold beside what it always has, but for `askedAt` and `item`. */
+/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `item` and `ruling`. */
 const besideEntry = {
   trigger: 'reported:CART',
   agent: 'CART',
@@ -89,7 +89,6 @@ const besideEntry = {
   likelihood: 'Every cart with taxes.',
   proof: 'grep -n tax src/cart.ts',
   stage: 'slice',
-  ruling: 3,
   requirement: 'REQ-4',
   from: 'S1-BUILD 1 F3',
 } as const
@@ -102,6 +101,7 @@ const waiting: Required<WaitingEntry> = {
   ...besideEntry,
   askedAt: at,
   item: 'S1',
+  ruling: 3,
   work: 'shop',
   movedAt: at,
 }
@@ -246,6 +246,7 @@ const helper: Required<Helper> = {
   stepsBegan: at,
   landCommits: ['0123abc'],
   keptAt: at,
+  use: 0.42,
 }
 const left: Required<LeftBySetUp> = {
   files: [{ path: 'generated.ts', isNew: true, size: 12, mtimeMs: 1767323045000.5 }],
@@ -292,8 +293,8 @@ const unstructured: Required<UnstructuredReport> = {
   stage: 'slice',
   commit: '0123abc',
 }
-/** Without the two fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
-const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item'> = {
+/** Without the three fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
+const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item' | 'ruling'> = {
   id: 'L-1',
   at,
   event: 'change',
@@ -302,7 +303,7 @@ const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item'> = {
   holder: 'coordinator',
   ...besideEntry,
 }
-const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, item: 'S1' }
+const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, item: 'S1', ruling: 3 }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
 /** What `logLine` is given for each kind whose fields the program reads again. */
@@ -326,10 +327,13 @@ const kindFields = {
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
   away: { isOn: true },
   judged: { agent: 'CART', round: 1, verdict: 'sent-back', reason: 'The total is wrong.' },
-  noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', replaces: 1 },
+  noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', job: 'build', replaces: 1 },
   ending: { step: 'note', words: 'Go on.' },
+  counted: { minutes: 90, agents: 31, parts: 7 },
   toldEnd: { end: at },
+  weekFull: { stop: 98, hasExtra: false },
   savings: { why: 'grown', agents: 31 },
+  waste: { sign: 'dear', job: 'build', parts: 31 },
 } satisfies {
   readonly [
     K in
@@ -344,8 +348,11 @@ const kindFields = {
       | 'judged'
       | 'noted'
       | 'ending'
+      | 'counted'
       | 'toldEnd'
+      | 'weekFull'
       | 'savings'
+      | 'waste'
   ]: LogFields<K>
 }
 /** The fields of these lines that read as `null` where a file leaves them empty, and those that read as missing. */
@@ -356,8 +363,9 @@ const emptyInKind = [
   'commands.0.exitCode of gateRan',
   'agent of heldPrompt',
   'reason of judged',
+  'job of waste',
 ]
-const missingInKind = ['notRun of gateRan', 'replaces of noted']
+const missingInKind = ['notRun of gateRan', 'job of noted', 'replaces of noted']
 const ruling: Required<Ruling> = {
   number: 3,
   at,
@@ -436,7 +444,7 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
-    optional: [...Object.keys(besideEntry), 'askedAt', 'item'],
+    optional: [...Object.keys(besideEntry), 'askedAt', 'item', 'ruling'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
@@ -509,7 +517,7 @@ const cases: readonly Case[] = [
     form: asLeftBySetUp,
     value: left,
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'item'] },
+  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'item', 'ruling'] },
   {
     file: ledger,
     form: asLedgerLine,

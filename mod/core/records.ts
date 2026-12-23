@@ -319,6 +319,8 @@ export interface Helper {
   readonly landCommits?: readonly string[]
   /** When the person said to keep its tree. */
   readonly keptAt?: string
+  /** What its requests took so far, in the unit Claude Code reckons in. Only the ratio of two is ever shown. */
+  readonly use?: number
 }
 
 /** What the project's set-up left in an agent's tree that git does not ignore, in `set-up.json`. */
@@ -348,11 +350,12 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt` and `item`, which `null` takes off.
+ * for `askedAt`, `item` and `ruling`, which `null` takes off.
  */
-export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'item'>> {
+export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'item' | 'ruling'>> {
   readonly askedAt?: string | null
   readonly item?: string | null
+  readonly ruling?: number | null
   readonly id: string
   readonly at: string
   readonly event: 'change'
@@ -597,8 +600,11 @@ export const logKinds = [
   'judged',
   'noted',
   'ending',
+  'counted',
   'toldEnd',
+  'weekFull',
   'savings',
+  'waste',
 ] as const
 export type LogKind = (typeof logKinds)[number]
 
@@ -698,6 +704,8 @@ type Noted = JsonObject & {
   readonly number: number
   readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked' | 'savings'
   readonly text: string
+  /** The job a mishap came with, whose later orders of the session then hold its rule. */
+  readonly job?: string
   /** The number of the earlier entry it takes the place of. */
   readonly replaces?: number
 }
@@ -706,6 +714,17 @@ type Noted = JsonObject & {
 interface EndStepDone {
   readonly step: string
   readonly words: string
+}
+
+/**
+ * What `estimate` first counted once the plan held work of the session, whether or not it told an end. What the session then
+ * really took, divided by it, corrects the next session's count.
+ */
+interface Counted {
+  readonly minutes: number
+  /** The agents the level called for, and the items that were still open. */
+  readonly agents: number
+  readonly parts: number
 }
 
 /** The end the coordinator was first told once the plan held work of the session, by which a session's end is measured. */
@@ -722,6 +741,25 @@ interface SavingsNoted {
   readonly agents: number
 }
 
+/**
+ * That the coordinator was told that the work will not fit into the week, with what held then: the person's stop, and whether
+ * extra usage was on. It is told again only where one of them has changed.
+ */
+interface WeekFull {
+  readonly stop: number
+  readonly hasExtra: boolean
+}
+
+/**
+ * A sign of waste that was named, so that it is named once: a `job` that takes twice what it took in the session before, or a
+ * plan that has `grown`, with the parts it had then. `firstLook` names none: it is what a later growth is counted from.
+ */
+interface WasteNamed {
+  readonly sign: 'dear' | 'grown' | 'firstLook'
+  readonly job: string | null
+  readonly parts: number
+}
+
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
 interface KindFields {
   readonly heldPrompt: HeldPrompt
@@ -729,8 +767,11 @@ interface KindFields {
   readonly judged: Judged
   readonly noted: Noted
   readonly ending: EndStepDone
+  readonly counted: Counted
   readonly toldEnd: ToldEnd
+  readonly weekFull: WeekFull
   readonly savings: SavingsNoted
+  readonly waste: WasteNamed
   readonly treeMade: TreeMade
   readonly landed: Landed
   readonly undone: TakenBack
@@ -833,6 +874,12 @@ const requirementId: Schema = { type: 'string', pattern: '^REQ-[1-9]\\d*$', desc
 const itemId: Schema = { type: 'string', pattern: '^S[1-9]\\d*$', description: 'an id such as S7' }
 const amendmentId: Schema = { type: 'string', pattern: '^AM-[1-9]\\d*$', description: 'an id such as AM-7' }
 const ledgerId: Schema = { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' }
+/** An entry's id, or its name in the list of what ended works left. */
+const entryName: Schema = {
+  type: 'string',
+  pattern: '^(?:[a-z0-9-]+-)?L-[1-9]\\d*$',
+  description: 'an id such as L-7, or shop-L-7 for one that the ended work shop left',
+}
 const findingClass: Schema = { enum: ['important', 'minor', 'optional'] }
 const stageName: Schema = { enum: stages }
 
@@ -1039,6 +1086,7 @@ const helper = object<Helper>(
     stepsBegan: time,
     landCommits: listOf(text),
     keptAt: time,
+    use: { type: 'number', minimum: 0 },
   },
   [
     'agentId',
@@ -1059,6 +1107,7 @@ const helper = object<Helper>(
     'stepsBegan',
     'landCommits',
     'keptAt',
+    'use',
   ],
 )
 
@@ -1103,15 +1152,30 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
       number: ordinal,
       note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked', 'savings'] },
       text,
+      job: text,
       replaces: ordinal,
     },
-    ['replaces'],
+    ['job', 'replaces'],
   ),
   ending: object<EndStepDone>({ step: text, words: text }),
+  counted: object<Counted>({
+    minutes: { type: 'integer', minimum: 0 },
+    agents: { type: 'integer', minimum: 0 },
+    parts: { type: 'integer', minimum: 0 },
+  }),
   toldEnd: object<ToldEnd>({ end: time }),
+  weekFull: object<WeekFull>({
+    stop: { type: 'integer', minimum: 0 },
+    hasExtra: { type: 'boolean' },
+  }),
   savings: object<SavingsNoted>({
     why: { enum: ['plan', 'grown', 'typed', 'firstWriter'] },
     agents: { type: 'integer', minimum: 0 },
+  }),
+  waste: object<WasteNamed>({
+    sign: { enum: ['dear', 'grown', 'firstLook'] },
+    job: textOrNull,
+    parts: { type: 'integer', minimum: 0 },
   }),
   treeMade: object<TreeMade>({
     agentId: text,
@@ -1259,7 +1323,7 @@ export const reportFields = {
   ),
   verdicts: listOf(
     object<NonNullable<ReportFields['verdicts']>[number]>({
-      entry: ledgerId,
+      entry: entryName,
       verdict: { enum: ['confirmed', 'corrected', 'refuted', 'not-judged'] },
       proof: text,
     }),
@@ -1398,13 +1462,14 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-/** Leaves a `null` of `askedAt` and of `item` standing, by which a change takes the field off. */
+/** Leaves a `null` of `askedAt`, of `item` and of `ruling` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
   if (read.kind !== 'fits' || !isObject(value)) return read
   const askedAt = value.askedAt === null ? { askedAt: null } : {}
   const item = value.item === null ? { item: null } : {}
-  return { kind: 'fits', value: { ...read.value, ...askedAt, ...item } }
+  const ruling = value.ruling === null ? { ruling: null } : {}
+  return { kind: 'fits', value: { ...read.value, ...askedAt, ...item, ...ruling } }
 }
 const asLedgerClose = formOf(ledgerClose)
 
@@ -1447,8 +1512,11 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
     if (event === 'open' && !given.has(line.id)) open.set(line.id, fields as LedgerEntry)
     else if (event === 'close') open.delete(line.id)
     else if (event === 'change' && entry) {
-      const { askedAt = null, item = null, ...others } = { ...entry, ...fields, at: entry.at }
-      open.set(line.id, { ...others, ...(askedAt === null ? {} : { askedAt }), ...(item === null ? {} : { item }) })
+      const { askedAt = null, item = null, ruling = null, ...others } = { ...entry, ...fields, at: entry.at }
+      open.set(line.id, {
+        ...{ ...others, ...(askedAt === null ? {} : { askedAt }) },
+        ...{ ...(item === null ? {} : { item }), ...(ruling === null ? {} : { ruling }) },
+      })
     }
     if (event === 'open') given.add(line.id)
   }

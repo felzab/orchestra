@@ -362,10 +362,11 @@ test("a reader's order is written under the name given, with the checklists of i
       [`${lists}/data.md`]: headed('["src/**"]'),
       [`${lists}/logic.md`]: headed('always'),
       [`${lists}/security.md`]: headed('face'),
+      [`${lists}/words.md`]: '---\napplies: always\nperspective: [words]\n---\n',
     },
   })
   const { $ } = folder
-  const asks = { perspectives: ['code'] as const, asks: ['REQ-7'], holds: [], items: [], flows: [], files: [], questions: [], carries: [] }
+  const asks = { perspectives: ['code', 'words'] as const, asks: ['REQ-7'], holds: [], items: [], flows: [], files: [], questions: [], carries: [] }
   const order = async (name: string, checklists: readonly string[] | null) => {
     const { place } = await makeScope($, run)
     const scope = { place, signal: run.signal, patience: { msLeft: 1000 }, whatBars: () => Promise.resolve(null) }
@@ -394,16 +395,16 @@ test("a reader's order is written under the name given, with the checklists of i
     return [facts?.stage?.stage, facts?.checklists.map((path) => path.replace(`${lists}/`, ''))]
   }
   expect((await order('S1-REVIEW-CODE-4', null)).kind).toBe('ran')
-  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md']])
+  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md', 'words.md']])
   expect((await order('S1-REVIEW-CODE-5', ['logic', 'data'])).kind).toBe('ran')
   expect(heldBy('S1-REVIEW-CODE-5')).toEqual(['whole', ['logic.md']])
   expect(await order('S1-REVIEW-CODE-4', ['logic'])).toEqual({
     ...{ kind: 'failed', text: briefCallTexts.nameTaken('S1-REVIEW-CODE-4') },
   })
-  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md']])
+  expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md', 'words.md']])
 })
 
-test("whoever takes up a reading gets its stage, its commit, what it reads and what it answers and holds, as the first order had it", async () => {
+test("whoever takes up a reading gets its stage, its commit, what it reads and what it answers and holds, and is sent to the first order for its questions", async () => {
   const lines = ['REQ-7', 'REQ-8'].map((id) => ({ ...requirement, id }))
   const before = await renderOrder(
     {
@@ -418,21 +419,24 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     [],
   )
   const files = {
-    [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements: lines, items: [till] }),
+    [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements: lines, items: [till, design] }),
     [`${shop}/agents/S1-REVIEW-CODE.json`]: recordOf('ended', false, 'S1-REVIEW-CODE'),
     [briefFile(shop, 'S1-REVIEW-CODE')]: before,
   }
-  const read = async (job: string, name: string) => {
+  const read = async (item: string, job: string, name: string) => {
     const folder = earlierOf('ended', files)
-    expect((await callBrief(folder, { item: 'S1', job, after: 'S1-REVIEW-CODE' })).exitCode).toBe(0)
-    return readFacts(folder.files.get(briefFile(shop, name)) ?? '', name)
+    expect((await callBrief(folder, { item, job, after: 'S1-REVIEW-CODE' })).exitCode).toBe(0)
+    const order = folder.files.get(briefFile(shop, name)) ?? ''
+    return { ...readFacts(order, name), isSent: order.includes(briefTexts.sameReading) }
   }
-  expect(await read('review-code', 'S1-REVIEW-CODE-2')).toMatchObject({
+  expect(await read('S1', 'review-code', 'S1-REVIEW-CODE-2')).toMatchObject({
     ...{ succeeds: 'S1-REVIEW-CODE', stage: { stage: 'slice', number: 3 }, commit: 'abc', reads: ['docs/a.md'] },
-    ...{ requirements: ['REQ-8'], holds: ['REQ-7'], checklists: ['/a.md'] },
+    ...{ requirements: ['REQ-8'], holds: ['REQ-7'], checklists: ['/a.md'], isSent: true },
   })
-  // An agent on another job does not read in its place.
-  expect(await read('fix', 'S1-FIX')).toMatchObject({ stage: null, commit: null, reads: [], requirements: ['REQ-7'] })
+  // An agent on another job or another item does not read in its place.
+  const none = { stage: null, commit: null, reads: [], isSent: false }
+  expect(await read('S1', 'fix', 'S1-FIX')).toMatchObject({ ...none, requirements: ['REQ-7'] })
+  expect(await read('S2', 'review-code', 'S2-REVIEW-CODE')).toMatchObject({ ...none, requirements: [], checklists: [] })
 })
 
 // The findings
@@ -462,14 +466,22 @@ test('a fix and a successor hold each open finding that is theirs with its proof
     [briefFile(shop, 'S1-REVIEW-CODE-2')]: 'Agent: S1-REVIEW-CODE-2\nJob: review-code\nSucceeds: S1-REVIEW-CODE\n',
     [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nJob: fix\nFindings: L-3, L-5\n',
     [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX'),
+    // What this one was given is closed.
+    [briefFile(shop, 'S1-BUILD')]: 'Agent: S1-BUILD\nJob: build\nFindings: L-3\n',
+    // The work of the first was taken up, and nobody has been sent out with the second.
+    [briefFile(shop, 'S2-FIX')]: 'Agent: S2-FIX\nJob: fix\nFindings: L-5\n',
+    [`${shop}/agents/S2-FIX.json`]: recordOf('ended', false, 'S2-FIX'),
+    [briefFile(shop, 'S2-FIX-2')]: 'Agent: S2-FIX-2\nJob: fix\nSucceeds: S2-FIX\nFindings: L-5\n',
   }
   const { confirmFirst, foundBefore } = briefTexts
-  for (const [input, name, blocks, findings, leftOut] of [
-    [{ job: 'fix' }, 'S1-FIX-2', [confirmFirst, first, second, third], ['L-1', 'L-2', 'L-5'], []],
-    [{ job: 'fix', findings: ['L-5', 'L-1'] }, 'S1-FIX-2', [confirmFirst, first, third], ['L-1', 'L-5'], ['L-2']],
-    [{ job: 'build', after: 'S1-BUILD' }, 'S1-BUILD-2', [confirmFirst, first, second, third], ['L-1', 'L-2', 'L-5'], []],
+  const { leftOut, sharedFinding } = briefCallTexts
+  const all = [confirmFirst, first, second, third]
+  for (const [input, name, blocks, findings, said] of [
+    [{ job: 'fix' }, 'S1-FIX-2', all, ['L-1', 'L-2', 'L-5'], [sharedFinding('L-5', 'S1-FIX', false)]],
+    [{ job: 'fix', findings: ['L-1'] }, 'S1-FIX-2', [confirmFirst, first], ['L-1'], [leftOut(['L-2', 'L-5'], 'S1')]],
+    [{ job: 'build', after: 'S1-BUILD' }, 'S1-BUILD-2', all, ['L-1', 'L-2', 'L-5'], [sharedFinding('L-5', 'S1-FIX', true)]],
     // What the order before it was given, as far as it stands open.
-    [{ job: 'fix', after: 'S1-FIX' }, 'S1-FIX-2', [confirmFirst, third], ['L-5'], ['L-1', 'L-2']],
+    [{ job: 'fix', after: 'S1-FIX' }, 'S1-FIX-2', [confirmFirst, third], ['L-5'], [leftOut(['L-1', 'L-2'], 'S1')]],
     // What any agent before it in the line found.
     [{ job: 'review-code', after: 'S1-REVIEW-CODE-2' }, 'S1-REVIEW-CODE-3', [foundBefore, first, third], [], []],
     [{ job: 'build' }, 'S1-BUILD-2', null, [], []],
@@ -477,7 +489,7 @@ test('a fix and a successor hold each open finding that is theirs with its proof
     const folder = earlierOf('ended', files)
     const { exitCode, text } = await callBrief(folder, { item: 'S1', ...input }, [findingsPart(folder.$)])
     expect([name, exitCode]).toEqual([name, 0])
-    expect(text.includes(briefCallTexts.leftOut(leftOut, 'S1'))).toBe(leftOut.length > 0)
+    expect([input, text.split('\n}\n\n')[1] ?? '']).toEqual([input, said.join('\n\n')])
     const order = folder.files.get(briefFile(shop, name)) ?? ''
     const [, found = null] = order.split(`## ${briefTexts.findings}\n\n`)
     expect([input, found?.split(`\n\n## ${briefTexts.always}`)[0] ?? null]).toEqual([input, blocks?.join('\n\n') ?? null])
@@ -485,18 +497,30 @@ test('a fix and a successor hold each open finding that is theirs with its proof
   }
 })
 
-test('a fix is told where it has no finding, and refused where it names one its item was not given or the ledger cannot be read', async () => {
+test('a fix is told where it has no finding, and refused where a finding would stay behind or the ledger cannot be read', async () => {
   const given = findingLine('L-1', { item: 'S1' }) + findingLine('L-2', { item: 'S2' })
+  const after = { job: 'fix', after: 'S1-FIX' }
+  const files = {
+    [`${shop}/plan.json`]: planOf([till, { ...till, id: 'S3', requirements: [] }]),
+    [briefFile(shop, 'S1-FIX')]: 'Agent: S1-FIX\nJob: fix\nFindings: L-1\n',
+    [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX'),
+  }
   for (const [ledger, input, exitCode, said] of [
-    [findingLine('L-2', { item: 'S2' }), { job: 'fix' }, 0, briefCallTexts.noFinding('S1')],
+    [findingLine('L-2', { item: 'S2' }), { job: 'fix' }, 0, briefCallTexts.noFinding('S1', false)],
+    // The person lets that one stand.
+    [findingLine('L-1', { holder: 'person' }), after, 0, briefCallTexts.noFinding('S1', true)],
+    [findingLine('L-1', {}), after, 1, briefCallTexts.unplaced(['L-1'], 'S1')],
+    // A second order after the same agent is refused, so an empty one is not written.
+    [findingLine('L-2', { item: 'S2' }), { ...after, item: 'S3' }, 1, briefCallTexts.nothingToMend('S3')],
     [given, { job: 'fix', findings: ['L-1', 'L-2', 'L-9'] }, 1, briefCallTexts.notGiven(['L-2', 'L-9'], 'S1')],
     [given, { job: 'build', findings: ['L-1'] }, 2, briefCallTexts.findingsElsewhere('build')],
     [`${given}{"id"\n`, { job: 'fix' }, 1, earlierFiles.ledger],
   ] as const) {
-    const folder = folderOf({ files: { [earlierFiles.ledger]: ledger } })
+    const folder = earlierOf('ended', { ...files, [earlierFiles.ledger]: ledger })
+    const stood = briefed(folder).length
     const answer = await callBrief(folder, { item: 'S1', ...input }, [findingsPart(folder.$)])
     expect([input, answer]).toEqual([input, { exitCode, text: expect.stringContaining(said) }])
-    expect([input, briefed(folder).length]).toEqual([input, exitCode === 0 ? 1 : 0])
+    expect([input, briefed(folder).length - stood]).toEqual([input, exitCode === 0 ? 1 : 0])
   }
 })
 

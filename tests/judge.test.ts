@@ -207,6 +207,13 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   expect(text).toContain(judgeTexts.leftOut([minor, optional], { page, ledger: `${shop}/ledger` }))
   expect(text).toContain(judgeTexts.landing(name, 'S1'))
 
+  // A minor one that would fit stands in no words where an important one has only its number.
+  const long = makeShop()
+  long.report({ findings: [finding('Slow'), finding('x'.repeat(1500), 'important'), finding('Rounds twice', 'important')] })
+  const answer = (await long.judge()).text
+  expect(answer).toContain('- L-3, important: Rounds twice')
+  expect(answer).toContain(judgeTexts.leftOut([['important', ['L-2']], ['minor', ['L-1']]], { page, ledger: `${shop}/ledger` }))
+
   // The ids not met alone pass the limit, so no finding stands with its words.
   const many = makeShop()
   const ids = Array.from({ length: 70 }, (_, index) => `REQ-${String(index + 100)}`)
@@ -357,6 +364,91 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   files.set(`${ledger}/0001.jsonl`, `${files.get(`${ledger}/0001.jsonl`) ?? ''}no line\n`)
   const shut = await judge()
   expect([shut.exitCode, shut.text.includes(`${ledger}/0001.jsonl`), judgedIn(made).length]).toEqual([1, true, 5])
+})
+
+test('each finding a reading leaves holds its stage, and its reading of the fix closes with the commit it read what it calls closed', async () => {
+  const { judge, lines, report } = makeShop()
+  const besides = ['The footer has a wrong year.']
+  report({ stage: 'slice', commit: '4d5e6f7', requirements: [inPart], findings: [finding('Rounds twice'), finding('Slow')], besides })
+  await judge()
+  const standing = () => openEntries(lines()).map(({ id, stage }) => [id, stage])
+  expect(standing()).toEqual(['L-1', 'L-2', 'L-3', 'L-4'].map((id) => [id, 'slice']))
+
+  const said = (entry: string, state: 'closed' | 'open') => ({ entry, state, evidence: 'I read the lines.' })
+  const first = [said('L-1', 'closed'), said('L-2', 'open')]
+  report({ commit: '8e9f0a1', reread: first }, 2)
+  // Sent back, the claim closes nothing.
+  await judge({ verdict: 'sent-back', reason: 'L-1 still fails.' })
+  expect(standing()).toHaveLength(4)
+  // Two fixes were read before either round was judged. What the later one says of an entry counts.
+  report({ commit: '8e9f0a1', reread: first }, 3)
+  report({ commit: 'b2c3d4e', reread: [said('L-2', 'closed'), said('L-3', 'open'), said('L-9', 'closed')] }, 4)
+  const { text } = await judge()
+  expect(text.split('\n').slice(1, 4)).toEqual(
+    judgeTexts.reread({ close: [{ id: 'L-2' }, { id: 'L-1' }], left: ['L-3'], again: [], gone: ['L-9'], settled: [] }),
+  )
+  const closes = () => lines().flatMap((line) => (line.event === 'close' ? [[line.id, line.how, line.evidence]] : []))
+  expect(closes()).toEqual([
+    ['L-2', 'fixed', 'b2c3d4e'],
+    ['L-1', 'fixed', '8e9f0a1'],
+  ])
+  const before = lines()
+  expect((await judge()).exitCode).toBe(0)
+  expect(lines()).toEqual(before)
+
+  // An order that names no stage gives its report none.
+  report({ findings: [finding('Too loud')] }, 5)
+  await judge()
+  expect(standing().at(-1)).toEqual(['L-5', undefined])
+})
+
+test('what the reader of a fix calls open is closed by no landing, before its report or after it, and opens once', async () => {
+  const made = makeShop()
+  const { judge, lines, report, write } = made
+  const wrote = { ...finding('Too loud'), proof: 'I only read it.', unproven: true }
+  report({ findings: [finding('Rounds twice', 'important'), finding('Slow'), finding('Old'), wrote] })
+  await judge()
+  // What stands beside the mark is no proof.
+  expect(openEntries(lines()).map(({ proof }) => proof)).toEqual(['pnpm test cart', 'pnpm test cart', 'pnpm test cart', undefined])
+  const line = (id: string, event: string, fields: object) => ({ id, at: recorded.createdAt, event, ...fields })
+  const ended = (id: string, how: string, evidence = '4d5e6f7') => line(id, 'close', { how, evidence })
+  write(
+    line('L-1', 'change', { item: 'S1', ruling: 2 }),
+    // The change was the coordinator's own, which `land` records before anybody reads it.
+    ...[ended('L-1', 'fixed'), line('L-2', 'change', { item: 'S1' }), ended('L-3', 'ruled')],
+  )
+  const reread = ['L-1', 'L-2', 'L-3'].map((entry) => ({ entry, state: 'open' as const, evidence: 'It still rounds.' }))
+  report({ commit: '4d5e6f7', reread }, 2)
+  const { text } = await judge()
+  expect(text.split('\n').slice(1, 4)).toEqual(
+    judgeTexts.reread({ close: [], left: ['L-2'], again: [{ of: 'L-1', id: 'L-5' }], gone: [], settled: ['L-3'] }),
+  )
+  const items = () => openEntries(lines()).map(({ id, item, ruling }) => [id, item, ruling])
+  expect(items()).toEqual([['L-2', undefined, undefined], ['L-4', undefined, undefined], ['L-5', undefined, undefined]])
+  expect(openEntries(lines()).at(-1)).toMatchObject({
+    text: `${judgeTexts.openAgain('L-1')}${judgeTexts.finding('Rounds twice', 'src/cart.ts :: total')}`,
+    class: 'important',
+  })
+
+  // Given anew since, it keeps its item, and nothing opens a second time, also once it is mended.
+  write({ ...line('L-2', 'change', { item: 'S1' }), at: '2026-03-02T03:04:05+00:00' }, ended('L-5', 'fixed', '8e9f0a1'))
+  // The item it was given to mends it.
+  write({ ...ended('L-2', 'fixed', 'b2c3d4e'), at: '2026-03-03T03:04:05+00:00' })
+  const before = lines()
+  expect((await judge()).text).toContain('L-1, L-2, L-3')
+  // An undo of the change that had closed it finds it opened again already, by other words.
+  await reopenFixed(made.$, await makeScope(made.$, run), '4d5e6f7')
+  expect(lines()).toEqual(before)
+
+  // And the other way round, where the undo comes before the report is judged.
+  const undone = makeShop()
+  undone.report({ findings: [finding('Slow')] })
+  await undone.judge()
+  undone.write(ended('L-1', 'fixed'))
+  await reopenFixed(undone.$, await makeScope(undone.$, run), '4d5e6f7')
+  undone.report({ commit: '4d5e6f7', reread: reread.slice(0, 1) }, 2)
+  await undone.judge()
+  expect(openEntries(undone.lines()).map(({ id }) => id)).toEqual(['L-2'])
 })
 
 test('a round that was not judged before the agent went on is taken in with the next, and judged where that has no report', async () => {

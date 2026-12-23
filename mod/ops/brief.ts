@@ -518,7 +518,9 @@ export async function writeBrief(
   const root = $.plugin.root
   const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history, isPlanSession }, paths, folder))
   const before = earlier === null ? null : await readBefore(facts, earlier.name)
-  const taken = reading === undefined && before?.job === job ? readingOf(before) : undefined
+  // For another item it is an order of its own.
+  const isSame = before?.job === job && before.item === item.id
+  const taken = reading === undefined && isSame ? readingOf(before) : undefined
   const { perspectives, checklists: planned = fields.checklists } = reading?.reader ?? {}
   // Whoever takes up a reading holds what the agent before had to hold.
   const found: Awaited<ReturnType<typeof checklistsOf>> =
@@ -541,6 +543,10 @@ export async function writeBrief(
   const due = await step(briefSteps.findFindings, () => findDue($, facts, before))
   if (due.kind === 'unreadable') return endUnreadable(due.file)
   if (due.kind === 'notGiven') return refuse(briefCallTexts.notGiven(due.ids, item.id))
+  if (due.kind === 'unplaced') return refuse(briefCallTexts.unplaced(due.ids, item.id))
+  const isEmpty = job === 'fix' && due.findings.length === 0
+  // Once an order takes up the agent's work, no second one can, so an empty one would keep the findings from it.
+  if (isEmpty && earlier !== null && item.requirements.length === 0) return refuse(briefCallTexts.nothingToMend(item.id))
   const begun = work.sessions.map((one) => one.name)
   const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
@@ -570,8 +576,9 @@ export async function writeBrief(
 
   const added = await askParts(parts, { ...facts, item: gathered.item, findings: due.findings })
   const untold = [
-    job === 'fix' && due.findings.length === 0 ? briefCallTexts.noFinding(item.id) : null,
+    isEmpty ? briefCallTexts.noFinding(item.id, earlier !== null) : null,
     due.leftOut.length === 0 ? null : briefCallTexts.leftOut(due.leftOut, item.id),
+    ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, earlier !== null)),
   ]
 
   for (;;) {
@@ -603,7 +610,7 @@ async function readBefore({ orders }: RefusalFacts, name: string): Promise<Order
 
 /** The reading an order was for, so that the report of whoever takes it up counts for the same one. */
 function readingOf({ stage, commit, reads, requirements, holds }: OrderFacts): Order['reading'] {
-  return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds } }
+  return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds }, isTakenUp: true }
 }
 
 /**

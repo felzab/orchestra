@@ -19,6 +19,10 @@ export const briefTexts = {
   /** Each later merge, of a forerunner's branch after a newer one's. */
   mergeThen: (branch: string) => `Then run \`git merge ${branch}\`.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
+  /** Behind what a reader left, for whoever reads the same in its place. */
+  sameReading:
+    'You make the same reading. Its order names the tree and the files to read and asks questions that this one does not ' +
+    'repeat: read it first, and answer them in your report as if they stood here.',
   earlierOrder: (path: string) => `Its order: \`${path}\``,
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,
@@ -131,11 +135,25 @@ export const briefCallTexts = {
   notGiven: (ids: readonly string[], item: string): string =>
     `"findings" names ${ids.join(', ')}, and no open finding of that number was given to ${item}, so no order was written. ` +
     'Give it to the item with `settle` and its field `fix`.',
-  noFinding: (item: string): string =>
-    `This order holds no finding, since none that is open was given to ${item}. Give each to the item with \`settle\` and its ` +
-    'field `fix`, and order the repair again.',
+  /** `ids` stood in the order of the agent whose work is taken up. */
+  unplaced: (ids: readonly string[], item: string): string =>
+    'These open findings stood in the order before this one, and no item has them now, so no order was written: ' +
+    `${ids.join(', ')}. Give each to ${item} with \`settle\` and its field \`fix\`, or close it, and make the call again.`,
+  nothingToMend: (item: string): string =>
+    `No open finding was given to ${item}, and ${item} holds no requirement, so there is nothing to repair and no order was ` +
+    'written. Give each finding to it with `settle` and its field `fix`, and make the call again.',
+  /** `isSuccessor` is whether the order takes up another agent's work, which only one order can. */
+  noFinding: (item: string, isSuccessor: boolean): string =>
+    `This order holds no finding, since no open one was given to ${item}. That is right only where the requirements of ${item} ` +
+    `say what is to be repaired. Otherwise ${isSuccessor ? '' : 'do not start this agent: '}give each finding to ${item} with ` +
+    `\`settle\` and its field \`fix\`, and ${isSuccessor ? 'send it to this agent in a message once it runs' : 'call `brief` again'}.`,
   leftOut: (ids: readonly string[], item: string): string =>
-    `Open findings of ${item} that this order leaves out: ${ids.join(', ')}.`,
+    `Open findings of ${item} that this order leaves out: ${ids.join(', ')}. Each needs an order of its own, unless an agent ` +
+    'has it already.',
+  /** `agent` was sent out for the finding `id` before. `isSuccessor` is as `noFinding` takes it. */
+  sharedFinding: (id: string, agent: string, isSuccessor: boolean): string =>
+    `${id} stands in the order of ${agent} too: where that agent still has it, ` +
+    (isSuccessor ? 'tell this one in a message to leave it alone.' : 'order this one with `findings` and without it.'),
   noPaths: (field: string, path: string, job: string): string =>
     `"${field}" names ${quoted(path)}, and an agent on the job "${job}" changes no file: give it no paths.`,
   /** `check` is the name of the reason that could not be asked, and `told` the sentence on the fault. */

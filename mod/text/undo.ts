@@ -175,5 +175,5 @@ export const undoByHand = [
   'Where the revert or the merge did not go through, change nothing in plan.json and tell the person that nothing was taken back.',
   'Never run git clean.',
   "In the work's plan.json give the item in its field landed the newest landing of its own that still stands, or take the field out where none does. Say that the item is open again then, and with it its requirements.",
-  'Open each finding again, with settle, that was closed as fixed with one of these commits as its evidence. An undo of an undo opens none.',
+  'Open each finding again, with settle, that was closed as fixed with one of these commits as its evidence, or with one that git rev-list <the landing>^1..<the landing> lists. An undo of an undo opens none.',
 ]

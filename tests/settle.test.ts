@@ -1,7 +1,8 @@
 // The operation `settle`: what it opens, what becomes of an entry, and who gets a requirement this session ends without.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { LedgerEntry, Plan } from '../mod/core/records.ts'
+import { keyOf, reportFile, waitingFolder } from '../mod/core/paths.ts'
+import type { GivenReport, LedgerEntry, Plan } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -38,8 +39,12 @@ const linesOf = (lines: readonly object[]): string => lines.map((line) => `${JSO
 const openLine = (entry: object, index: number) => ({ id: `L-${String(index + 1)}`, at, event: 'open', ...entry })
 
 /** The work `shop` in its first session, with these entries open as L-1, L-2 and so on. */
-function shopWith(entries: readonly object[] = [], more: Readonly<Record<string, string>> = {}) {
-  const mine = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+function shopWith(
+  entries: readonly object[] = [],
+  more: Readonly<Record<string, string>> = {},
+  branch: string | null = null,
+) {
+  const mine = worked(me, { conversations: [{ id: me, title: null, since: at }], branch })
   const engine = makeCaller({
     files: {
       ...mine.files,
@@ -283,11 +288,122 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   expect(byId().get('REQ-3')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: 2 } })
 })
 
+/** The report of a check of findings in the work's folder, filed at this hour. */
+const checked = (folder: string, hour: number, summary: string, verdicts: GivenReport['verdicts']) => {
+  const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  const report = { name: 'CHECK', round: hour, at: `2026-01-02T0${String(hour)}:00:00+00:00`, status: 'done', summary }
+  return { [reportFile(folder, 'CHECK', hour)]: JSON.stringify({ ...report, ...lists, verdicts }) }
+}
+const verdict = (entry: string, word: 'confirmed' | 'refuted') => ({ entry, verdict: word, proof: 'pnpm test till' })
+
+const refusedFor = (why: string) => ({ text: expect.stringContaining(why), exitCode: 1 })
+
+test('a finding closes only with what its word has to show, and as no defect only by the newest verdict on it', async () => {
+  const unclassed = { kind: 'finding', holder: 'coordinator', harm: 'None.', likelihood: 'low' }
+  const one = shopWith(
+    [
+      { ...finding, class: 'important', text: 'The till is slow.' },
+      { ...finding, text: 'A word is wrong.' },
+      { ...unclassed, text: 'The footer is old.' },
+      { ...finding, class: 'optional', text: 'The till could print.' },
+      { ...finding, text: 'The sum is wrong.' },
+      { ...finding, text: 'The logo is old.' },
+      { ...finding, text: 'The door is shut.' },
+    ],
+    {
+      ...checked(shop, 1, 'L-1 is confirmed, L-2 and L-3 are refuted.', [verdict('L-1', 'refuted'), verdict('L-5', 'refuted')]),
+      ...checked(shop, 2, 'L-5 was wrongly refuted.', [verdict('L-5', 'confirmed')]),
+    },
+    'shop-1',
+  )
+  const no = 'not a defect'
+  const reason = 'A receipt is sent by mail.'
+  const cases: readonly (readonly [id: string, how: string, evidence: string, refusal: string])[] = [
+    ['L-1', no, ' ', settleTexts.noEvidence('L-1', { how: no, class: 'important' })],
+    ['L-4', no, '', settleTexts.noEvidence('L-4', { how: no, class: 'optional' })],
+    ['L-5', 'fixed', '', settleTexts.noEvidence('L-5', { how: 'fixed' })],
+    ['L-5', 'fixed', 'Seen.', settleTexts.namesNoCommit('L-5')],
+    ['L-6', 'moot', '', settleTexts.noEvidence('L-6', { how: 'moot' })],
+    ['L-7', 'ruled', '', settleTexts.noEvidence('L-7', { how: 'ruled' })],
+    ['L-7', 'ruled', 'They said so.', settleTexts.namesNoRuling('L-7')],
+    // It was taken back.
+    ['L-7', 'ruled', 'ruling 3', settleTexts.noRuling('L-7', 3)],
+    ['L-2', no, reason, settleTexts.notRefuted('L-2', 'minor')],
+    ['L-3', no, reason, settleTexts.notRefuted('L-3', undefined)],
+    ['L-5', no, reason, settleTexts.notRefuted('L-5', 'minor')],
+  ]
+  for (const [id, how, evidence, refusal] of cases) {
+    expect([id, how, await one.settle({ close: [{ id, how, evidence }] })]).toEqual([id, how, refusedFor(refusal)])
+  }
+  // What is missing is said in words of its own for each.
+  expect(new Set(cases.map(([id, , , refusal]) => refusal.replace(id, ''))).size).toBe(cases.length - 1)
+
+  const good = [
+    ['L-1', no, 'The verdict of CHECK.'],
+    ['L-4', no, reason],
+    ['L-5', 'fixed', '4d5e6f7'],
+    ['L-6', 'moot', 'git grep logo'],
+    ['L-7', 'ruled', 'ruling 5'],
+  ]
+  const { exitCode } = await one.settle({ close: good.map(([id = '', how = '', evidence = '']) => ({ id, how, evidence })) })
+  expect([exitCode, one.closes()]).toEqual([0, good])
+})
+
+test('what an ended work left closes by the same evidence, and as no defect by a verdict of either work', async () => {
+  const left = { ...finding, id: 'L-1', at, text: 'The till is slow.', work: 'old', movedAt: at }
+  const list = waitingFolder({ data, cache: '', passedOver: [] }, await keyOf('/shop'))
+  const old = { ...recorded, name: 'old', sessions: recorded.sessions.map((each) => ({ ...each, branch: 'old-1' })) }
+  const leftBy = (reports: Readonly<Record<string, string>>) =>
+    shopWith([], { [`${list}/old-L-1.json`]: JSON.stringify(left), [`${data}/old/work.json`]: JSON.stringify(old), ...reports })
+  const close = (how: string, evidence: string) => ({ close: [{ id: 'old-L-1', how, evidence }] })
+  const refuted = close('not a defect', 'The verdict of CHECK.')
+  // The entry of the same number in the work at hand is another.
+  const one = leftBy(checked(shop, 1, 'Done.', [verdict('L-1', 'refuted')]))
+  for (const [input, refusal] of [
+    [refuted, settleTexts.notRefuted('old-L-1', 'minor')],
+    [close('ruled', 'They said so.'), settleTexts.namesNoRuling('old-L-1')],
+    [close('fixed', 'Done.'), settleTexts.namesNoCommit('old-L-1')],
+  ] as const) {
+    expect(await one.settle(input)).toEqual(refusedFor(refusal))
+  }
+  // Nobody can be ordered in a work that has ended, so an agent of the work at hand says it by the longer name.
+  const said = [
+    checked(`${data}/old`, 1, 'Done.', [verdict('L-1', 'refuted')]),
+    checked(shop, 1, 'Done.', [verdict('old-L-1', 'refuted')]),
+  ]
+  for (const reports of said) expect((await leftBy(reports).settle(refuted)).exitCode).toBe(0)
+})
+
+test('what the person lets stay is left open with them by the number of a ruling that stands', async () => {
+  const one = shopWith([{ ...finding, class: 'important', text: 'The till is slow.', item: 'S1' }])
+  const leave = (ruling: number) => one.settle({ leave: [{ id: 'L-1', holder: 'person', ruling }] })
+  for (const gone of [3, 9]) {
+    expect([gone, await leave(gone)]).toEqual([gone, refusedFor(settleTexts.noRuling('L-1', gone))])
+  }
+  expect((await one.open())[0]).toMatchObject({ holder: 'coordinator', item: 'S1' })
+  expect(await leave(2)).toEqual({ text: settleTexts.left([{ id: 'L-1', holder: 'person', ruling: 2 }]), exitCode: 0 })
+  expect(await one.open()).toMatchObject([{ id: 'L-1', kind: 'finding', holder: 'person', ruling: 2 }])
+
+  // Whatever else becomes of it ends that word, or it would count as accepted once it is with them again.
+  const question = { id: 'L-1', text: 'Shall it stay?', options: ['Yes', 'No'], recommended: 'No' }
+  const others: readonly JsonObject[] = [
+    { fix: [{ id: 'L-1', item: 'S1' }] },
+    { leave: [{ id: 'L-1', holder: 'person' }] },
+    { ask: [question] },
+  ]
+  for (const input of others) {
+    expect((await leave(2)).exitCode).toBe(0)
+    expect((await one.open())[0]?.ruling).toBe(2)
+    expect((await one.settle(input)).exitCode).toBe(0)
+    expect([input, 'ruling' in ((await one.open())[0] ?? {})]).toEqual([input, false])
+  }
+})
+
 test('a requirement that is carried ends the finding that it is not met, to whomever it goes', async () => {
   const unmet = (requirement: string) => ({ ...finding, text: `${requirement} is not met.`, requirement })
   const one = shopWith([unmet('REQ-1'), unmet('REQ-2'), unmet('REQ-3'), unmet('REQ-1')])
   const { exitCode } = await one.settle({
-    close: [{ id: 'L-4', how: 'not a defect', evidence: 'Seen.' }],
+    close: [{ id: 'L-4', how: 'moot', evidence: 'git grep till' }],
     carry: [
       { requirement: 'REQ-1', holder: 'shop-2' },
       { requirement: 'REQ-2', holder: 'person', ruling: 2 },
@@ -296,7 +412,7 @@ test('a requirement that is carried ends the finding that it is not met, to whom
   expect([exitCode, one.closes()]).toEqual([
     0,
     [
-      ['L-4', 'not a defect', 'Seen.'],
+      ['L-4', 'moot', 'git grep till'],
       ['L-1', 'moot', 'shop-2'],
       ['L-2', 'moot', 'person'],
     ],

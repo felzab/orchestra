@@ -1016,6 +1016,7 @@ test("where the handler throws before it goes on, the call goes on once as it wa
     wrongInBrief: [],
     besides: [],
     notTested: [],
+    checks: [],
     riskiestLine: 'src/till.ts :: total',
   })
   expect(filed.deny).toBeUndefined()

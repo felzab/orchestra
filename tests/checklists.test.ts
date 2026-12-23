@@ -141,7 +141,7 @@ test("a project's file narrows data to its globs for every job, and one with ite
   const cost = { [`${project}/cost.md`]: headed('["src/hot/**"]', '', items) }
   expect(await heldBy({ job: 'review-proof' }, cost)).toEqual(['own/cost', 'operations', 'tests'])
   // A mistake in it, or a reader it names, takes the plugin's from nobody, and its items stand all the same.
-  for (const applies of ['["src/**/*.{ts,tsx}"]', '["!src/gen/**"]', 'declared', 'nowhere']) {
+  for (const applies of ['["src/**/*.{ts,tsx}", "db/**"]', '["!src/gen/**"]', 'declared', 'nowhere']) {
     const broken = { [`${project}/data.md`]: headed(applies, 'perspective: [words]\n', items) }
     expect([applies, await heldBy({}, broken)]).toEqual([applies, ['contract', 'own/data', 'logic', 'security']])
   }
