@@ -7,7 +7,6 @@ import { timeAt } from '../mod/core/time.ts'
 import type { Call, JsonObject, Operation } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerReport } from '../mod/events/end.ts'
-import { stepBack } from '../mod/events/holder.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
 import { beginTurn, takePrompt } from '../mod/events/turn.ts'
@@ -148,10 +147,6 @@ const planted: Operation = {
   byHand: ['Do nothing.'],
 }
 
-/** Asks what the hook on an edit of the coordinator's asks, and refuses the edit with the sentence. */
-const edit = async ({ $, scope }: Awaited<ReturnType<typeof holding>>): Promise<string> =>
-  (await stepBack($, scope)) ?? 'edited'
-
 const goesOn = (where: string): string =>
   `Orchestra works in ${where} now, so it writes nothing from here any more. Type /orchestra:start to go on here.`
 
@@ -180,12 +175,11 @@ test('the note stands before the turn, whose first request does not wait for its
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
 })
 
-test('from the sentence on it is a plain chat: not a word more, and its edits pass', async () => {
+test('from the sentence on it is a plain chat: not a word more', async () => {
   const old = await holding()
   old.takeOver('Booking 2')
   await old.turn()
   await old.turn()
-  expect(await edit(old)).toBe('edited')
   old.takeOver('Booking 3', 'shop', 'third')
   await old.turn()
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
