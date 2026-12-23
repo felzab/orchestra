@@ -3,13 +3,13 @@
 import type { Job } from './jobs.ts'
 import { typeOf } from './jobs.ts'
 
-/** The endings of a file that is text for readers, which gets the writing page and not the coding one. */
-const readerText = /\.(md|mdx|txt|rst|adoc|docx|odt)$/i
+/** Whether a path is text for readers, which gets the writing page and not the coding one. */
+export const isReaderText = (path: string): boolean => /\.(md|mdx|txt|rst|adoc|docx|odt)$/i.test(path)
 
 /** What the pages are chosen by. */
 export interface PagesFor {
   readonly job: Job
-  /** The item's paths, as the plan holds them. */
+  /** The item's paths, as the plan holds them, or in an order of the review those that are read. */
   readonly paths: readonly string[]
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
@@ -21,16 +21,18 @@ export interface PagesFor {
  */
 export function guidePages(root: string, { job, paths, isPlanSession }: PagesFor): string[] {
   const builds = job === 'build' || job === 'fix'
-  const forReaders = paths.filter((path) => readerText.test(path))
+  const forReaders = paths.filter(isReaderText)
   // An item with no path gets both pages, as one with both kinds does.
   const isCode = builds && (paths.length === 0 || forReaders.length < paths.length)
   const isWords = builds && (paths.length === 0 || forReaders.length > 0)
+  // The one reader of a change of both kinds judges the text in it too.
+  const readsBoth = job === 'review-code' && forReaders.length > 0 && forReaders.length < paths.length
   const pages: [string, boolean][] = [
     ['goals', job === 'review-intent' || job === 'read-plan' || (builds && isPlanSession)],
     ['method', true],
     ['traps', typeOf(job) !== 'reviewer'],
     ['code', isCode || job === 'review-code'],
-    ['writing', isWords || job === 'review-words'],
+    ['writing', isWords || readsBoth || job === 'review-words'],
   ]
   return pages.filter(([, isGiven]) => isGiven).map(([page]) => `${root}/guide/${page}.md`)
 }

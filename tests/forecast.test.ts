@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { dearestRate, forecastOf, pointsForEach, type Stand, toCome } from '../mod/core/forecast.ts'
-import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/core/records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, Session, SessionStage, Stage, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -104,6 +104,10 @@ function shop(given: Given) {
       answerCall($, makeRegistry($), callOf('estimate', 'coordinator', input), { ...run }),
   }
 }
+
+const stageOf = (stage: Stage, on: string): SessionStage => ({
+  ...{ stage, number: 1, item: on, commit: null, base: null, tree: null, readers: [] },
+})
 
 // The end
 
@@ -294,9 +298,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
     given: Partial<Plan>,
     helpers: readonly Helper[] = [],
     way: Session['way'] = 'normal',
-    { name = 'shop-2', kind = 'build' }: { readonly name?: string; readonly kind?: Work['kind'] } = {},
+    { name = 'shop-2', kind = 'build', stages = [] }: Partial<Pick<Session, 'name' | 'stages'> & Pick<Work, 'kind'>> = {},
   ) =>
-    toCome({ kind, plan: { format: 1, sessions: [], ...given }, session: { name, way }, helpers })?.map(
+    toCome({ kind, plan: { format: 1, sessions: [], ...given }, session: { name, way, stages }, helpers })?.map(
       (one) => `${String(one.item)} ${one.job}`,
     ) ?? null
   const one = { items: [item('S1')] }
@@ -319,32 +323,25 @@ test('the agents to come are those of the level that have not gone out yet', () 
     items: [
       item('S1', { paths: ['docs/a.md'] }),
       item('S2'),
-      item('S3', { requirements: ['REQ-1'], paths: [] }),
+      item('S3', { stage: 'whole', paths: [] }),
       item('S4', { requirements: ['REQ-2'] }),
     ],
     requirements: [
-      { ...requirement, id: 'REQ-1', source: 'derived: the review' },
       { ...requirement, id: 'REQ-2', source: 'sentence 1', session: 'shop-3' },
     ],
   }
-  // The item of the review holds the readers of the whole, and that of another session counts nothing.
-  expect(jobsOf(two)).toEqual(['S1 build', 'S1 review-words', 'S2 build', 'S2 review-code', 'S3 review-code'])
+  // The item of the stage holds the readers of the whole, and that of another session counts nothing.
+  const inStage = { stages: [stageOf('whole', 'S3')] }
+  expect(jobsOf(two, [], 'normal', inStage)).toEqual(['S1 build', 'S1 review-words', 'S2 build', 'S2 review-code', 'S3 review-code'])
   expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(4)
-  expect(jobsOf(two, [agent('S3', 'review-words')], 'thorough')).toContain('S3 review-code')
+  expect(jobsOf(two, [agent('S3', 'review-words')], 'thorough', inStage)).toContain('S3 review-code')
   expect(jobsOf({ items: [item('S1', { paths: [] })] })).toEqual(['S1 research', 'null review-proof'])
-  // The review of an earlier session has an item of its own, and one that was given up lends the whole no reader.
+  // The stage of an earlier session has an item of its own, and one that was given up lends the whole no reader.
   const later = {
-    items: [
-      item('S9', { requirements: ['REQ-9'], paths: [] }),
-      item('S8', { dropped: 'Nobody needs it.' }),
-      ...two.items,
-    ],
-    requirements: [
-      { ...requirement, id: 'REQ-9', source: 'derived: the review', session: 'shop-1' },
-      ...two.requirements,
-    ],
+    ...two,
+    items: [item('S9', { stage: 'whole', paths: [] }), item('S8', { dropped: 'Nobody needs it.' }), ...two.items],
   }
-  expect(jobsOf(later, [agent('S8', 'review-code')])).toEqual(jobsOf(two))
+  expect(jobsOf(later, [agent('S8', 'review-code')], 'normal', inStage)).toEqual(jobsOf(two, [], 'normal', inStage))
 
   // Whatever its job, an agent on an item without paths does that item.
   expect(jobsOf({ items: [item('S1', { paths: [] })] }, [agent('S1', 'measure')])).toEqual(['null review-proof'])
@@ -353,6 +350,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(parts, [], 'normal', review)).toEqual(['S1 review-code', 'S2 review-code', 'null review-code'])
   const read = [agent('S1', 'review-code'), agent('S2', 'review-code')]
   expect(jobsOf(parts, read, 'normal', review)).toEqual(['null review-code'])
+  // `review` cut one of the parts anew, and what it cut is read in place of what the plan held.
+  const cut = { items: [...parts.items, item('S3', { stage: 'slice' }), item('S4', { stage: 'slice' })] }
+  expect(jobsOf(cut, [agent('S3', 'review-code')], 'normal', review)).toEqual(['S4 review-code', 'null review-code'])
   const none = [item('S1', { dropped: 'No.' }), item('S4', { requirements: ['REQ-2'] })]
   // The person took over all that one item was to build, and its session still has the other.
   const taken = { ...requirement, id: 'REQ-3', source: 'sentence 1', session: 'shop-2', carried: { holder: 'person', ruling: 1 } }
@@ -361,6 +361,27 @@ test('the agents to come are those of the level that have not gone out yet', () 
   // With nothing else to do nobody is called for, which is not the same as a session without an item.
   expect(jobsOf({ ...beside, items: [item('S1', { requirements: ['REQ-3'] })] })).toEqual([])
   expect(jobsOf({ ...two, items: none })).toBeNull()
+})
+
+test('at thorough each flow through several items counts a reader and a runner, and an item of the high tier two and one', () => {
+  const flows = [['A', 'C'], ['A', 'C'], ['A', 'B', 'E'], ['B', 'E'], ['B', 'E'], ['D'], []]
+  const items = flows.map((own, index) => item(`S${String(index + 1)}`, { flows: own }))
+  const jobsOf = (given: readonly PlannedItem[], helpers: readonly Helper[] = []) => {
+    // A fix was used again on its own item behind them.
+    const stages = [stageOf('whole', 'S8'), stageOf('exercise', 'S9'), stageOf('exercise', 'S1')]
+    const session = { name: 'shop-2', way: 'thorough', stages } as const
+    return toCome({ kind: 'build', plan: { format: 1, sessions: [], items: given }, session, helpers })?.map(
+      (one) => `${String(one.item)} ${one.job}`,
+    )
+  }
+  const readers = ['review-intent', 'review-intent', 'review-intent', 'review-code', 'review-words', 'review-proof']
+  const whole = [...readers.map((job) => `S8 ${job}`), ...Array<string>(3).fill('S9 exercise')]
+  expect(jobsOf(items)).toEqual([...items.flatMap(({ id }) => [`${id} build`, `${id} review-code`]), ...whole])
+  // One that has read fills one place.
+  expect(jobsOf(items, [agent('S8', 'review-intent')])?.filter((one) => one === 'S8 review-intent')).toHaveLength(2)
+  const high = [item('S1', { tier: 'high' }), item('S2')]
+  const own = ['S1 build', 'S1 review-code', 'S1 review-code', 'S1 exercise']
+  expect(jobsOf(high)?.slice(0, own.length)).toEqual(own)
 })
 
 test('a plan session calls for the readers its page names, whichever item they go out from', () => {

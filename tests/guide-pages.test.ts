@@ -18,6 +18,8 @@ const cases: readonly (readonly [Job, readonly string[], boolean, readonly strin
   ['fix', words, true, ['goals', 'method', 'traps', 'writing']],
   ['review-proof', both, true, ['method', 'traps']],
   ['review-code', words, false, ['method', 'code']],
+  // The first reader of a work of one part, or the one reader of an item of both kinds.
+  ['review-code', both, false, ['method', 'code', 'writing']],
   ['review-words', code, false, ['method', 'writing']],
   ['review-intent', both, true, ['goals', 'method']],
   ['read-plan', words, false, ['goals', 'method']],

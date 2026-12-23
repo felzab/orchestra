@@ -33,6 +33,7 @@ test('an item is ready once what it waits for is over, while no agent has it and
       item('S7'),
       item('S9', { paths: ['./docs/'] }),
       item('S10', { paths: ['doc', 'src/S1'] }),
+      item('S11', { stage: 'whole', paths: [] }),
     ],
   }
   const helpers = [helper('S6-BUILD', { item: 'S6' }), helper('S7-BUILD', { item: 'S7', state: 'reported' })]
@@ -56,6 +57,13 @@ test('an item is idle once its study is accepted, but for one with a requirement
   // The study was judged after the writer.
   const built = { helpers: [...helpers, writer], log: [judged('S3-BUILD', 'accepted'), ...log] }
   expect(acceptedOf('S3', built)?.agent).toBe(writer)
+})
+
+test('in a review an item of the plan is idle once the parts that are read are cut', () => {
+  const plan: Plan = { format: 1, sessions: [], items: [item('S1', { requirements: ['REQ-1'] })] }
+  const cut = { ...plan, items: [...(plan.items ?? []), item('S2', { stage: 'slice' })] }
+  const sent = { work: { kind: 'review', sessions: [] }, helpers: [], log: [] } as const
+  expect([[...idleItems(plan, sent)], [...idleItems(cut, sent)]]).toEqual([[], ['S1']])
 })
 
 test('an agent keeps its item until its work has landed or was given up, and one that left nothing keeps none', async () => {

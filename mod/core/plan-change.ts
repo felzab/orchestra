@@ -36,7 +36,9 @@ interface AddedRequirement extends Partial<GivenRequirement> {
 }
 
 /** A new item, whole, or by its id a standing one with what changes. */
-interface GivenItem extends Partial<Omit<PlannedItem, 'requirements' | 'landed'>> {
+interface GivenItem extends Partial<Omit<PlannedItem, 'requirements' | 'landed' | 'face'>> {
+  /** `false` takes the mark away. */
+  readonly face?: boolean
   readonly requirements?: readonly GivenRequirement[]
 }
 
@@ -202,8 +204,9 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
   if (moved.length > 0) draft.said.push(planTexts.sessionLeft(moved))
 }
 
-/** What an agent's order holds of an item, to compare. */
-const ordered = (item: PlannedItem | undefined): string => JSON.stringify({ ...item, after: undefined })
+/** What a writer's order holds of an item, to compare. The marks the review is divided by stand in none. */
+const ordered = (item: PlannedItem | undefined): string =>
+  JSON.stringify({ ...item, ...{ after: undefined, tier: undefined, face: undefined, flows: undefined } })
 
 /** The number at the end of an id or a name, as 7 in `REQ-7`, `S7`, `shop-7` and `ruling 7`, and 0 where it ends in none. */
 const numberIn = (name: string): number => Number(/\d+$/.exec(name)?.[0] ?? 0)
@@ -405,7 +408,7 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
   const struck: string[] = []
   const moved: { id: string; from: string; to: string }[] = []
   const taken: { id: string; field: string; after: readonly string[] }[] = []
-  for (const [index, { id: named, requirements, ...fields }] of items.entries()) {
+  for (const [index, { id: named, requirements, face, ...fields }] of items.entries()) {
     const nameOf = (part: string): string => `"items[${String(index)}].${part}"`
     const before = draft.items.find((one) => one.id === named)
     if (named !== undefined && before === undefined) {
@@ -423,7 +426,8 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
     })
     const given = { ...fields, ...(requirements === undefined ? {} : { requirements: [...placed] }) }
     // The schema has held a new one to all of its fields.
-    const item = { ...before, id, ...given } as PlannedItem
+    const { face: seen, ...rest } = { ...before, id, ...given } as PlannedItem
+    const item: PlannedItem = (face ?? seen) === true ? { ...rest, face: true } : rest
     draft.items =
       before === undefined ? [...draft.items, item] : draft.items.map((one) => (one.id === id ? item : one))
     if (before === undefined) added.push({ id, title: item.title })
