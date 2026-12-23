@@ -203,6 +203,9 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['one of a session that has ended, shown to hold', { work: afterAnother, plan: holding({ session: 'shop-0', evidence: shown(null) }) }, false],
     ['one whose landing was undone', { work: afterAnother, plan: holding({ session: 'shop-0', evidence: shown('0a1b2c3') }) }, true],
     ["the person's own steps, and the rest shown to hold", { plan: holding(own, own, { evidence: shown(null) }) }, false],
+    // The evidence is a command's.
+    ['one shown by another kind than the plan names', { plan: holding({ kind: 'driven', evidence: shown(null) }) }, true],
+    ['one shown by the kind the plan names', { plan: holding({ kind: 'command', evidence: shown(null) }) }, false],
     ["the person's own step, and a part for an agent", { plan: holding(own, {}) }, true],
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
