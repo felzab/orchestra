@@ -101,7 +101,7 @@ async function give(
   notKept: string | null,
   fault: string | null,
 ): Promise<Outcome> {
-  const lines = [...linesOf(text, [texts.opens(kind, text.isFilled)], await describeLook($)), ...(notKept === null ? [] : ['', notKept])]
+  const lines = [...linesOf(text, [texts.opens(kind, text.isFilled)], await describeLook($, kind)), ...(notKept === null ? [] : ['', notKept])]
   if (caller !== 'person') for (const one of lines) if (one !== '') $.ui.log(one)
   return ran([caller === 'person' ? null : texts.isShown, lines.join('\n'), fault])
 }

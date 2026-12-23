@@ -120,7 +120,7 @@ test('the first fault of its sort shows the whole report with its link, and with
       'Expected: The handler ends without an error.',
       `Signature: ${signature}`,
       'Filed by: a person, through orchestra',
-      'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra".',
+      'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra". It works from your next conversation on.',
     ])
     expect(decoded(linkIn(lines))).toEqual({
       template: 'report.yml',
@@ -201,8 +201,8 @@ test('a failed call is named in the title by the operation and the call, and not
 
 test('the last line names a newer release once on this computer, and else says to look for one', async () => {
   const [inTerminal, inApp] = [
-    'Before you send it, look for an update of orchestra, which may hold the repair: run `claude plugin update orchestra@orchestra`.',
-    'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra".',
+    'Before you send it, look for an update of orchestra, which may hold the repair: run `claude plugin update orchestra@orchestra`. It works from your next conversation on.',
+    'Before you send it, look for an update of orchestra, which may hold the repair: say to Claude "Update orchestra". It works from your next conversation on.',
   ]
   const cases: readonly (readonly [Has, readonly string[]])[] = [
     [{ surfaces: ['terminal'], tags: null }, [inTerminal, inTerminal]],
@@ -210,14 +210,14 @@ test('the last line names a newer release once on this computer, and else says t
     [
       { surfaces: ['desktop'], tags: ['1.0.0', '1.0.2', '1.0.1'] },
       [
-        'Before you send it: orchestra 1.0.2 is out, and you have 1.0.1. The new one may hold the repair, so say to Claude "Update orchestra".',
+        'Before you send it: orchestra 1.0.2 is out, and you have 1.0.1. The new one may hold the repair, so say to Claude "Update orchestra". It works from your next conversation on.',
         inApp,
       ],
     ],
     [
       { surfaces: ['terminal'], tags: ['1.10.0', '1.9.0'], version: '1.9.0' },
       [
-        "Before you send it: orchestra 1.10.0 is out, and you have 1.9.0. The new one may hold the repair, so run `claude plugin update orchestra@orchestra`. If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update.",
+        "Before you send it: orchestra 1.10.0 is out, and you have 1.9.0. The new one may hold the repair, so run `claude plugin update orchestra@orchestra`. It works from your next conversation on. If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update.",
         inTerminal,
       ],
     ],
@@ -295,7 +295,7 @@ test('a report, a question and a wish each give the seven sections and a link of
       `Expected: ${asked.expected}`,
       'Signature: none',
       'Filed by: a person, through orchestra',
-      issueTexts.look(true),
+      `Before you send it, look for an update of orchestra, which may ${kind === 'report' ? 'hold the repair' : 'already bring what you ask for'}: say to Claude "Update orchestra". It works from your next conversation on.`,
     ]
     expect(text.split('\n').slice(4)).toEqual(lines)
     expect(shownIn(desk)).toEqual(text.split('\n').slice(2))

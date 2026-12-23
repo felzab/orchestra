@@ -42,10 +42,10 @@ export const issueTexts = {
       : `This link opens a new ${kind} on GitHub with its title alone, since the rest is too long for a link: paste each part below into the field of its name.`) +
     ' It is published only if you send it there, under your GitHub name.',
   /** The last line, by what the conversation is drawn on. */
-  look: (isApp: boolean): string =>
-    `Before you send it, look for an update of orchestra, which may hold the repair: ${howToUpdate(isApp)}.`,
+  look: (isApp: boolean, kind: 'report' | 'question' | 'wish' = 'report'): string =>
+    `Before you send it, look for an update of orchestra, which may ${kind === 'report' ? 'hold the repair' : 'already bring what you ask for'}: ${howToUpdate(isApp)}`,
   newer: (isApp: boolean, newest: string, installed: string): string =>
-    `Before you send it: orchestra ${newest} is out, and you have ${installed}. The new one may hold the repair, so ${howToUpdate(isApp)}.` +
+    `Before you send it: orchestra ${newest} is out, and you have ${installed}. The new one may hold the repair, so ${howToUpdate(isApp)}` +
     (isApp
       ? ''
       : " If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update."),
@@ -77,7 +77,8 @@ export const issueTexts = {
 }
 
 function howToUpdate(isApp: boolean): string {
-  return isApp ? 'say to Claude "Update orchestra"' : 'run `claude plugin update orchestra@orchestra`'
+  const way = isApp ? 'say to Claude "Update orchestra"' : 'run `claude plugin update orchestra@orchestra`'
+  return `${way}. It works from your next conversation on.`
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

@@ -9,8 +9,8 @@ import { issueTexts, repository } from '../text/issue.ts'
 import { changeJson, readEntries } from './store.ts'
 
 /** The sentence on looking for an update, by what the conversation is drawn on: the desktop app runs no `/plugin`. */
-export async function describeLook($: EngineInterface): Promise<string> {
-  return issueTexts.look(await isInApp($))
+export async function describeLook($: EngineInterface, kind?: 'report' | 'question' | 'wish'): Promise<string> {
+  return issueTexts.look(await isInApp($), kind)
 }
 
 /**
