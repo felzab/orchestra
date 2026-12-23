@@ -22,6 +22,7 @@ import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps, stopWords } from '../mod/ops/registry.ts'
 import { stop } from '../mod/ops/stop.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { ownChangesTexts } from '../mod/text/own-changes.ts'
 import { endTexts } from '../mod/text/report.ts'
@@ -495,7 +496,7 @@ function stoppedIn(holder: string) {
     at: timeAt(now),
     event: 'open',
     kind: 'dispatch',
-    text: `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+    text: holdTexts.dispatch(agent),
     holder: 'coordinator',
     trigger,
     agent,

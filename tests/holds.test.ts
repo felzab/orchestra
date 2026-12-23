@@ -9,6 +9,7 @@ import type { PlannedItem, Session } from '../mod/core/records.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { holdTexts } from '../mod/text/dispatch.ts'
 import { messageTexts } from '../mod/text/messages.ts'
 import { data, makeCaller, me, recorded, worked } from './caller.ts'
 
@@ -162,7 +163,7 @@ test("a held dispatch starts no agent, stands in the ledger under its trigger, a
       trigger: 'go-on',
       agent: 'S1-BUILD',
       holder: 'coordinator',
-      text: 'Dispatch S1-BUILD: make the Agent call that brief gave for it again.',
+      text: holdTexts.dispatch('S1-BUILD'),
     }),
   ])
   // A dispatch that waits is an entry, and no record of an agent that runs.

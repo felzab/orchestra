@@ -47,8 +47,9 @@ const eventOf = (trigger: string): string => {
 
 /** What the coordinator reads where a dispatch, or a message that would start an agent again, waits. */
 export const holdTexts = {
-  /** The ledger entry of a dispatch that waits. */
-  dispatch: (name: string): string => `Dispatch ${name}: make the Agent call that brief gave for it again.`,
+  /** The ledger entry of a dispatch that waits, often past a compaction that takes the call out of the conversation. */
+  dispatch: (name: string): string =>
+    `Dispatch ${name}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name all the same, and orchestra says what each field has to be; write no second order for it.`,
   /**
    * The ledger entry of a dispatch that waits though a pass let it go on without an order of its own. `what` is the call's
    * name, or its type where it gives no name.

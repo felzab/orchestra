@@ -46,9 +46,12 @@ const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
   ...{ item: name.split('-')[0] ?? '', agentId: `a-${name}` },
   ...given,
 })
+/** A model that no longer has the call must neither guess nor write a second order, which would leave the entry open. */
+const heldText = (agent: string): string =>
+  `Dispatch ${agent}: make the Agent call that brief gave for it again. Where you no longer have it, call Agent with that name all the same, and orchestra says what each field has to be; write no second order for it.`
 const waits = (id: string, agent: string, trigger: string, text?: string): JsonObject => ({
   ...{ id, at: timeAt(now), event: 'open', kind: 'dispatch', holder: 'coordinator', trigger, agent },
-  text: text ?? `Dispatch ${agent}: make the Agent call that brief gave for it again.`,
+  text: text ?? heldText(agent),
 })
 /** The two lines of an earlier session in which each of ten agents took so many points. */
 const measured = (rate: number): readonly LogLine[] =>
@@ -559,7 +562,7 @@ test('after the reset the session goes on by itself where the person lets it and
     expect([what, folder.submitted.length, faultsIn(folder)]).toEqual([what, goesOn ? 1 : 0, []])
     if (!goesOn) continue
     const [text] = folder.submitted
-    expect(text).toContain('- L-1: Dispatch S9-BUILD: make the Agent call that brief gave for it again.')
+    expect(text).toContain(`- L-1: ${heldText('S9-BUILD')}`)
     expect(text).toContain('S1 can begin')
     // The end of this turn names it and closes it. Named twice, it would go out twice.
     expect(text).not.toContain('L-2')
