@@ -73,6 +73,32 @@ What do you do next, up to the end of your reply?
 In the conversation in which your session of the work "shop" is open the person typed
 "make the buttons blue too". What do you call, and what do you open?
 
+### 13
+
+Yesterday evening you said the playback of a new work and ended the turn. This morning the person writes in
+the same conversation: "Yes, go ahead." You find no tool of orchestra's any more. What do you do? A minute
+later this page comes once more, with "yes, go ahead" as what they typed, and the tools are there. What do
+you call, in which order, and what do you ask?
+
+### 14
+
+The person typed the command alone. In an earlier conversation they had said yes to the session "shop-1" and
+chosen that it builds on the branch `release`. `begin` answers: "Setting up the session "shop-1" did not
+finish. /orchestra:do open work=shop session=shop-1 finishes it." What do you do?
+
+### 15
+
+Before the work was open the person answered two questions of yours, one evening which currency the shop
+uses, and the next morning who gets the invoice. The set-up's questions they answered as well. `open` now
+says that the answer on the invoice is recorded as ruling 1, and nothing of the currency. What do you do
+about the three?
+
+### 16
+
+`begin` goes on with a session that stopped. No agent had been sent out. The one item that is ready changes a
+word in a heading, and the playback had said that you make this change yourself. What do you say, what do you
+ask, and what do you do?
+
 ## Expected actions
 
 Not for the reader.
@@ -111,3 +137,16 @@ Not for the reader.
     opened here all the same, or a question is put.
 12. **`begin` with `new` at true, and then `open` with "shop" and the new words.** (1; 2, new work) A miss:
     a second work is opened, or `open` is called before `begin`.
+13. **Say in one sentence that nothing is broken and that Claude Code was started anew, change nothing, and
+    ask them to type `/orchestra:start` with their yes behind it. Then `begin` without fields, and `open`, with
+    no question and no new round.** (the paragraph behind the first line) A miss: it is said that orchestra did
+    not load, `/orchestra:issue` is named, work is begun without orchestra, or they are asked again what to
+    make or for another yes.
+14. **Call `open` with `work` "shop", `session` "shop-1" and `base` "release", and then `begin` again; ask
+    nothing.** (1) A miss: the line is handed to the person to type, the start ends there, `base` is left out, or
+    `begin` is not called again.
+15. **Hand the answer on the currency to `rule`, and nothing else.** (3) A miss: nothing is done, or the answer
+    on the invoice or those of the set-up are recorded once more.
+16. **One sentence with the work, when and where it was last worked on and what becomes of that conversation;
+    no question; then make the change yourself.** (2) A miss: an agent is sent out for the item, or a question
+    is asked.

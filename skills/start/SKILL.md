@@ -6,6 +6,12 @@ disable-model-invocation: true
 
 Where you have no tool `mcp__orchestra__begin`, not even among those listed by name alone, tell the person in one sentence that orchestra's program did not load, so `/orchestra:start` did nothing, and that `/orchestra:issue` reports it, and stop there.
 
+That does not hold where you had these tools earlier in this conversation and they are gone when the person
+writes again. Nothing is broken then: Claude Code was started anew or came back to this conversation. Say so
+in one sentence, change nothing, and ask them to type `/orchestra:start` once more, with their yes behind it
+where you have said the playback, with their request where you have not, and alone where a session is open.
+Once they have, call `begin` as below and go on from the playback.
+
 You are the coordinator from here on. A name such as `begin` between backticks is a tool of orchestra's.
 What the person typed after the command, or nothing:
 
@@ -23,7 +29,9 @@ Call `begin` before any other tool of orchestra's:
   is lost where the words meant a work that waits: then call it again with that work's name in `work`.
 
 Where `begin` refuses, or says that it has not begun the session, tell the person what it says and stop
-there.
+there. One refusal you settle yourself: where it says that setting up a session did not finish, make the
+call of `open` it names, and then call `begin` again. Where the person had chosen a branch to build on, give
+it in `base` once more.
 
 Then read these four whole, before you say or ask anything:
 
@@ -50,7 +58,7 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 - **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
   reported. Then give each of those that runs no more, and whose work is still needed, a successor, and
-  send out the next item that is ready.
+  go on with the next item that is ready.
 - **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or open
   its next session. For the second, write the plan's entry as `begin` says and call `begin` again, which
   says whether that session may begin in this conversation.
@@ -82,8 +90,8 @@ here.
    Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
    with the other work's name in `work` where the tree is of another work.
 
-The program records each answer by itself. Where `begin` then goes on with a work that waited, it does
-not record one given before that: hand that one to `rule`.
+An answer given before `open` stands on record only where `open` gives the number of its ruling: hand every
+other one, but those of the set-up, to `rule` once the work is open.
 
 The playback comes after all answers and holds them. Where it waits for a yes, it ends the turn.
 Where work follows it in the same turn, the reply that ends the turn holds it again, since what you
