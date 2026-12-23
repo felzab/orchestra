@@ -484,9 +484,9 @@ function showAnswer(question, { value, name, meaning, line, ...option }, reason)
   question.radios.push(radio)
   const label = make('label', {}, radio, isOption ? make('span', { className: 'letter' }, value) : null, make('span', { className: 'name' }, name))
   // Chrome focuses the button of a tapped label and scrolls to it, and here the button can lie far above the tap. So the tap
-  // chooses and leaves the focus, as it does in Safari.
+  // chooses and leaves the focus, as it does in Safari. A click that ends a selection of text is the browser's own.
   label.onclick = (event) => {
-    if (event.target === radio) return
+    if (event.target === radio || !getSelection().isCollapsed) return
     event.preventDefault()
     radio.click()
   }

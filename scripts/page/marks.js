@@ -109,11 +109,13 @@ async function lookAtPictures(check, data) {
   const exhibits = data.items.flatMap((item) => [item, ...(item.options ?? [])]).flatMap(picturesOf)
   const seen = []
   for (const [at, img] of every('.exhibit img').entries()) {
-    const picture = new Image()
-    // The test's virtual time waits for a load, one that fails too, but runs on during `decode()`: the page then ends too early.
-    await new Promise((resolve) => Object.assign(picture, { onload: resolve, onerror: resolve, src: data.pictures[exhibits[at].file] }))
-    const size = picture.naturalWidth / (exhibits[at].scale ?? 1)
+    // A PNG names its width in its bytes 16 to 19. Loaded anew for it, a picture now and then never came in the test's virtual time.
+    const bytes = Uint8Array.from(atob(data.pictures[exhibits[at].file].split(',')[1]), (letter) => letter.charCodeAt(0))
+    const size = new DataView(bytes.buffer).getUint32(16) / (exhibits[at].scale ?? 1)
     img.scrollIntoView({ block: 'center', inline: 'center' })
+    // The browser tells of it with its next frame, which here comes at any time or never. Told as late as in `jump`, it would hide
+    // the answer that has the focus.
+    img.closest('.pictures').dispatchEvent(new Event('scroll'))
     const { left, top, width, height } = boxOf(img)
     const percent = Math.round((100 * width) / size)
     const button = img.nextElementSibling
