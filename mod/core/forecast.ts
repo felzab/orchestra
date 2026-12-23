@@ -205,15 +205,13 @@ export function toCome(stand: Stand): readonly CalledFor[] | null {
 
 // The end
 
-/** An agent's round counts at most so many minutes. The longest on record took 252; a computer that slept makes one longer. */
+/** A round of more minutes than these holds a night in which the computer slept. The longest on record took 252. */
 export const longestRound = 300
 
 /**
  * The minutes an agent of each job takes: the mean from its start to its report over the agents of this session, or,
  * where none of that job has reported in it, over those of the sessions before. Only a first round counts, since a later
- * one is a repair, which is shorter. Each counts at most four times the middle one, so that a round with a night in it moves
- * the mean little; where one or two alone were measured only the bound holds it. The middle one alone would tell the end too
- * early, since a few agents of each job take much longer than the rest.
+ * one is a repair, which is shorter. A round with a night in it measures nothing, unless its job has no other.
  */
 export function minutesByJob(
   helpers: readonly Helper[],
@@ -226,25 +224,17 @@ export function minutesByJob(
   const times = helpers.flatMap(({ name, job, dispatchedAt, session: own }) => {
     const reportedAt = reports.get(name)
     if (job === undefined || job === null || dispatchedAt === undefined || reportedAt === undefined) return []
-    const minutes = Math.min(longestRound, minutesFrom(dispatchedAt, Date.parse(reportedAt)))
-    return [{ job, isHere: own === session, minutes }]
+    return [{ job, isHere: own === session, minutes: minutesFrom(dispatchedAt, Date.parse(reportedAt)) }]
   })
   return new Map(
     times.map(({ job }) => {
       const all = times.filter((one) => one.job === job)
-      const here = all.filter(({ isHere }) => isHere)
-      const counted = here.length > 0 ? here : all
-      const most = 4 * medianOf(counted.map(({ minutes }) => minutes))
-      return [job, counted.reduce((sum, { minutes }) => sum + Math.min(minutes, most), 0) / counted.length]
+      const real = all.filter(({ minutes }) => minutes <= longestRound)
+      const here = real.filter(({ isHere }) => isHere)
+      const counted = here.length > 0 ? here : real
+      return [job, counted.length === 0 ? longestRound : counted.reduce((sum, { minutes }) => sum + minutes, 0) / counted.length]
     }),
   )
-}
-
-/** The middle one, or the mean of the middle two. */
-function medianOf(figures: readonly number[]): number {
-  const sorted = figures.toSorted((one, other) => one - other)
-  const middle = sorted.slice(Math.ceil(sorted.length / 2) - 1, Math.floor(sorted.length / 2) + 1)
-  return middle.reduce((sum, one) => sum + one, 0) / middle.length
 }
 
 const minutesFrom = (at: string, to: number): number => (to - Date.parse(at)) / 60_000

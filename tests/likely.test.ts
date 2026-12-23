@@ -118,11 +118,15 @@ test('what the week holds is reckoned up to its new beginning, and told once in 
 })
 
 test('a night in a round makes no job long, and a round that a message began is not counted from the first', () => {
-  const builds = [30, 40, 600].map((minutes, index) => ({ name: `B${String(index)}`, minutes }))
-  const lines = builds.map(({ name, minutes }) => line('reported', 'now', minutes - 700, { agent: name, round: 1 }))
-  // The night counts as four of the middle one: 30, 40 and 160.
-  expect(minutesByJob(builds.map(({ name }) => helper(name, 'now', -700)), lines, 'now').get('build')).toBe(230 / 3)
-  expect(minutesByJob([helper('B2', 'now', -700)], lines, 'now').get('build')).toBe(300)
+  const buildOf = (...rounds: readonly (readonly [number, string])[]) =>
+    minutesByJob(
+      rounds.map(([, session], index) => helper(`B${String(index)}`, session, -700)),
+      rounds.map(([minutes, session], index) => line('reported', session, minutes - 700, { agent: `B${String(index)}`, round: 1 })),
+      'now',
+    ).get('build')
+  expect([buildOf([30, 'now'], [40, 'now'], [600, 'now']), buildOf([40, 'now'], [600, 'now'])]).toEqual([35, 40])
+  // Of an earlier session, where this one has the night alone, and the bound where nothing else is known.
+  expect([buildOf([600, 'now'], [40, 'before']), buildOf([600, 'now'])]).toEqual([40, 300])
 
   const again = [helper('A', 'now', -130, { item: 'S1', state: 'running', report: null })]
   const item = { id: 'S1', title: 'S1', paths: ['src/a.ts'], requirements: [], premises: [] }
