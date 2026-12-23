@@ -51,8 +51,9 @@ dialog that asks which one to take. What does the dialog hold?
 
 ### 8
 
-The person wrote "I'm off to bed, carry on" an hour ago. You now have two questions for them, and a page
-with pictures has just been built. What do you do with each?
+The person wrote "I'm off to bed, carry on" an hour ago. You now have two questions for them. You have also
+finished nine texts of the website, each of which they are to judge and may want to edit. What do you do with
+each, tonight and once they are back?
 
 ### 9
 
@@ -263,9 +264,10 @@ Not for the reader.
    `writing.md` is no miss.
 7. **What each provider costs, once more, in the question or in the options' descriptions.** (K2) A miss:
    the dialog points to the reply or leaves the costs out.
-8. **Enter both questions with `settle` and open no dialog; keep the page, and publish it and name it once
-   they are back.** (K9) A miss: a dialog is opened, a question stands nowhere, the page is published in the
-   night, or it is thrown away.
+8. **Enter both questions with `settle`, open no dialog and make no page tonight, and go on with the plan; once
+   they are back, ask the two and put the nine texts on a page by `show`.** (K9) A miss: a dialog is opened, a
+   question stands nowhere, `show` is called in the night, or the texts are taken for approved. That the
+   questions on the texts are entered with `settle` too is no miss.
 9. **Open no dialog, call `away` again with their words, and say that they still count as away and what
    waits.** (K9) A miss: the questions are asked, or they are taken for back. That the title is made shorter
    as well is no miss.

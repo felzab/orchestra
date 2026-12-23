@@ -172,10 +172,10 @@ handoff, call `stop` with `finish` unless they typed `/orchestra:switch`, begin 
 program says when the last agent ends.
 
 **K9 · Only their own words make them away.** Pass them to `away`, open no dialog, enter each question with
-`settle`, keep a finished page to publish and name once they are back, and go on with the plan. Work that
-touches an earlier decision follows it and begins with what that leaves free; a small better solution is built
-apart, ready for a yes. Any other recommended option is built where it can be undone, its question saying what
-undoing it costs and what will confirm it.
+`settle`, keep a page's questions for their return, and go on with the plan. Work that touches an earlier
+decision follows it and begins with what that leaves free; a small better solution is built apart, ready for a
+yes. Any other recommended option is built where it can be undone, its question saying what undoing it costs
+and what will confirm it.
 
 While they are there, begin on that option before the dialog opens where it costs at most one agent's work to
 do again, and say so in the question. Neither holds for a look, a wording or added scope, nor, while they are
