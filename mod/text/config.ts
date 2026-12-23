@@ -4,7 +4,7 @@
 const configPage = 'https://github.com/felzab/orchestra/blob/main/docs/configuration.md'
 
 export const configTexts = {
-  set: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for.`,
+  set: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for. Say in your reply what each value was and what it is now.`,
   setup: 'For the set-up window: questions gives what to ask the person, and done saves their answers.',
   answers: 'With setup at done, what the person chose in the window; leave out what they did not answer.',
   project:
