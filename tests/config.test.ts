@@ -39,15 +39,13 @@ test('the schema holds these entries, each with its owner, and no other', () => 
     'faultReports',
     'publishPages',
     'thoroughness',
-    'fixFindings',
-    'strongestModelFor',
     'agentModel',
     'searchTimeLimitSeconds',
     'keepWorkingFilesDays',
   ])
   expect(owned('both')).toEqual(['reviewFixRounds'])
   expect(owned('project')).toEqual(['base', 'gate', 'land.steps', 'tree.setup'])
-  expect(names).toHaveLength(15)
+  expect(names).toHaveLength(13)
 })
 
 test('the schema knows no key of 0.5.3 that was dropped', () => {
@@ -87,7 +85,7 @@ test('a ruling gives the value it sets and none its answer names', () => {
     settingOf('reviewFixRounds', { ...nothingSet, rulings: [ruling(1, { reach: 'session', sets })] })
   expect(inForce({ reviewFixRounds: 3 })).toEqual({ value: 3, source: 'session' })
   expect(inForce(null)).toEqual({ value: 2, source: 'default' })
-  expect(inForce({ fixFindings: 'ask' })).toEqual({ value: 2, source: 'default' })
+  expect(inForce({ thoroughness: 'quick' })).toEqual({ value: 2, source: 'default' })
 })
 
 test('of two rulings the later one counts, until it is taken back', () => {
@@ -155,8 +153,6 @@ const values: Readonly<Record<EntryName, { fit: readonly JsonValue[]; misfit: re
   publishPages: { fit: ['always', 'ask', 'never'], misfit: [true] },
   thoroughness: { fit: ['auto', 'quick', 'normal', 'thorough'], misfit: ['full'] },
   reviewFixRounds: { fit: [1, 10], misfit: [0, 11] },
-  fixFindings: { fit: ['in-session', 'ask', 'important-only'], misfit: ['never'] },
-  strongestModelFor: { fit: ['nothing', 'plans-and-designs', 'plans-designs-and-riskiest-review'], misfit: ['all'] },
   agentModel: { fit: ['opus', 'sonnet', 'haiku', 'fable'], misfit: ['claude-opus-5-5'] },
   searchTimeLimitSeconds: { fit: [10, 600], misfit: [9, 601] },
   base: { fit: ['next'], misfit: ['', 3] },

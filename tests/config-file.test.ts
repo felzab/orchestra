@@ -128,8 +128,6 @@ test('with no file at all the list holds every entry with its default, and nothi
       'publishPages: never (default)',
       'thoroughness: auto (default)',
       'reviewFixRounds: 2 (default)',
-      'fixFindings: in-session (default)',
-      'strongestModelFor: nothing (default)',
       'agentModel: opus (default)',
       'searchTimeLimitSeconds: 120 (default)',
       'keepWorkingFilesDays: 7 (default)',
@@ -164,10 +162,10 @@ test('a ruling of a work that has ended gives no value, and a refused one is nam
   expect((files[path] ?? '').includes('"how":"done"')).toBe(true)
   expect(await inForce(sit(files), 'reviewFixRounds')).toEqual({ value: 2, source: 'default' })
 
-  const desk = sit(standing([ruling({ reviewFixRounds: 99, fixFindings: 'ask' })]))
+  const desk = sit(standing([ruling({ reviewFixRounds: 99, thoroughness: 'quick' })]))
   const { inForce: values, refused } = await desk.settings()
   expect(values.reviewFixRounds).toEqual({ value: 2, source: 'default' })
-  expect(values.fixFindings).toEqual({ value: 'ask', source: 'session' })
+  expect(values.thoroughness).toEqual({ value: 'quick', source: 'session' })
   expect(refused.map(({ path, key }) => [path, key])).toEqual([[`${data}/shop/rulings.jsonl`, 'reviewFixRounds']])
 })
 

@@ -76,16 +76,6 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string>> = {
   thoroughness: (value) =>
     `How thoroughly work is checked: ${value === 'auto' ? 'Claude chooses for each piece of work' : plain(value)}`,
   reviewFixRounds: (value) => `Rounds of fixes before I ask you: ${plain(value)}`,
-  fixFindings: said({
-    'in-session': 'Problems found: fixed in the same session',
-    ask: 'Problems found: the important ones are fixed, and you are asked about the rest',
-    'important-only': 'Problems found: the important ones are fixed, and the rest is written down for later',
-  }),
-  strongestModelFor: said({
-    nothing: 'Strongest model used for: nothing',
-    'plans-and-designs': 'Strongest model used for: plans and designs',
-    'plans-designs-and-riskiest-review': 'Strongest model used for: plans, designs and the riskiest review',
-  }),
   agentModel: (value) => `Agents run on: ${raised(plain(value))}`,
   searchTimeLimitSeconds: (value) => `Searches are stopped after: ${plain(value)} seconds`,
   keepWorkingFilesDays: (value) => `Working files, and Git branches with discarded work, are kept for: ${plain(value)} days`,

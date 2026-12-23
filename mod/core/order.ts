@@ -38,11 +38,6 @@ export interface Order {
   /** The paths of the checklists that apply. */
   readonly checklists: readonly string[]
   readonly notes: string | null
-  /**
-   * Whether the coordinator asked for the strongest model and no reason refused it, which gives the header line
-   * `Model: strongest`. Absent where it did not ask.
-   */
-  readonly isStrongest?: boolean
 }
 
 /** The text of the order, each part in its place; a part with nothing to say is left out. */
@@ -52,7 +47,6 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
   const stands = await Promise.all(parts.map(async (part) => part.applies(facts)))
   const added = await Promise.all(parts.filter((_part, index) => stands[index]).map((part) => part.text(facts)))
   const header = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item.id, oneLine(item.title))]
-  if (order.isStrongest === true) header.push(briefTexts.strongest)
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   const pages = guidePages(root, { job, paths: item.paths, isPlanSession: order.isPlanSession })
@@ -160,16 +154,12 @@ export function succeedsIn(order: string): string | null {
   return name === '' ? null : name
 }
 
-/** Whether an order's first block asks for the strongest model, by its line `Model: strongest`. */
-const asksStrongest = (order: string): boolean => headerOf(order).includes(briefTexts.strongest)
-
 /** What an order says of its agent, as its first block and its list of paths give it. */
 export interface OrderFacts {
   readonly job: Job
   readonly item: string | null
   /** As `succeedsIn` gives it. */
   readonly succeeds: string | null
-  readonly isStrongest: boolean
   /** The paths the order lists under its heading, the item's and the call's own. */
   readonly paths: readonly string[]
   /** The ids of the requirements the order lists under theirs. */
@@ -198,7 +188,6 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     job: job.job,
     item,
     succeeds: succeedsIn(order),
-    isStrongest: asksStrongest(order),
     paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
   }

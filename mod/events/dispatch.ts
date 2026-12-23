@@ -10,7 +10,7 @@ import type {
 } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { getsTree, typeOf, type Job } from '../core/jobs.ts'
-import { modelOf, strongestAllows } from '../core/model.ts'
+import { modelOf } from '../core/model.ts'
 import { briefFile, messagesFile, scratchFolder, sessionCacheFolder, startedFile, workFolder } from '../core/paths.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { promptFiles, promptOf } from '../core/prompt.ts'
@@ -179,18 +179,11 @@ export async function answerAgentCall<E extends ToolCallInput>(
 
   const settings = await readSettings($, scope)
   const isPlanSession = live.session.name === `${live.work}-plan`
-  // The order asks for the strongest model where the entry let the job have it, and the call's own `model` counts for
-  // nothing. The person may have lowered the entry since, so it is asked again here.
-  const { isStrongest } = order
-  if (isStrongest && !strongestAllows(settings.layers, order.job, isPlanSession)) {
-    const { value } = settings.inForce.strongestModelFor
-    return deny(standing(dispatchRefusals.strongest(JSON.stringify(value), order.job)))
-  }
   const held = await findHold(holds, scope, name)
   if (held !== null) {
     return { deny: await holdBack($, scope, dispatchEntry(name, name, held.trigger, true), { ...held, who: name }) }
   }
-  const { model, effort } = modelOf(settings.layers, isStrongest)
+  const { model, effort } = modelOf(settings.layers)
   const prompt = await promptFor($, scope, { order, isPlanSession, path: briefFile(live.folder, name) })
   const treeRoot = await treeRootFor($, scope, order.job)
   const rewritten = {

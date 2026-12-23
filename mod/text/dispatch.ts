@@ -30,9 +30,6 @@ export const dispatchRefusals = {
     `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the Agent call that brief gave, as it stands.`,
   started: (name: string): string =>
     `The agent "${name}" has started already: send it more work with SendMessage, or call brief with after="${name}" for a successor that takes its work up.`,
-  /** `value` as JSON, in quotes where it is a text. */
-  strongest: (value: string, job: string): string =>
-    `The person's entry strongestModelFor stands at ${value}, which does not let an agent on the job "${job}" run on the strongest model: call brief again without "strongest", and make the Agent call it gives as it stands.`,
 }
 
 /** What a hold waits for: the person, the week, or, for any other trigger, a landing. */

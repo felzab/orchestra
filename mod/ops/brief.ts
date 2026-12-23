@@ -3,17 +3,14 @@
 //
 // The coordinator types none of the order but the notes, and the notes grant nothing (`mod/core/order.ts`). The name is
 // the next free one of the item and the job; it is taken by the file, which is made only where none stands, so two calls
-// at once each get a name of their own. `strongest` is passed on to the reasons for which an order is refused, which
-// judge it, and `strongest` that stands is written into the order's first block, where the dispatch reads it. `after`
-// names an agent of the work that does not run, whose work this one takes up: it is judged as the call is read, so that
-// nothing passes its refusal, and the order then says where that agent's order, reports, messages, questions, tree and
-// branch stand, and the branches of the agents whose work came to it. That an order takes the same agent's work up
-// already is one of the reasons. Once the order is written, the agent's open questions close in the ledger.
+// at once each get a name of their own. `after` names an agent of the work that does not run, whose work this one takes
+// up: it is judged as the call is read, so that nothing passes its refusal, and the order then says where that agent's
+// order, reports, messages, questions, tree and branch stand, and the branches of the agents whose work came to it. That
+// an order takes the same agent's work up already is one of the reasons. Once the order is written, the agent's open
+// questions close in the ledger.
 import type { EngineInterface } from 'claude-code'
-import { settingOf } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
-import { strongestAllows } from '../core/model.ts'
 import { renderOrder, type Earlier, type Order } from '../core/order.ts'
 import {
   briefFile,
@@ -96,10 +93,6 @@ export function brief(
           items: line,
           description:
             "Files the agent is to change beyond those its item names, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
-        },
-        strongest: {
-          type: 'boolean',
-          description: 'Asks for the strongest model, where the setting strongestModelFor allows it for the job.',
         },
         after: {
           type: 'string',
@@ -188,25 +181,6 @@ export function spelled($: EngineInterface, path: string): Promise<string> {
 }
 
 /**
- * The reason for which an order that asks for the strongest model is refused: the person's `strongestModelFor` does not
- * allow it for the job in this session. Nothing passes it.
- */
-export function strongestRefusal($: EngineInterface): BriefRefusal {
-  return {
-    name: 'strongest',
-    isPassable: false,
-    ask: async ({ job, input, scope, isPlanSession }) => {
-      const found = findJob(job)
-      if (givenOf(input).strongest !== true || found.kind !== 'job') return null
-      const { layers } = await readSettings($, scope)
-      if (strongestAllows(layers, found.job, isPlanSession)) return null
-      const { value } = settingOf('strongestModelFor', layers)
-      return briefCallTexts.notStrongest(job, typeof value === 'string' ? value : JSON.stringify(value))
-    },
-  }
-}
-
-/**
  * The reason for which a successor's order is refused: an order in the work's `briefs/` takes up the work of the agent
  * `after` names already, by its line `Succeeds:`, so that one agent's work is not taken up twice. Nothing passes it. It judges
  * the orders as the call read them, where an order or the folder
@@ -231,13 +205,12 @@ export function once<T>(ask: () => Promise<T>): () => Promise<T> {
   return () => (asked ??= ask())
 }
 
-/** The fields of a call. `strongest` is read by the reasons for which an order is refused, `after` as the call is read. */
+/** The fields of a call. */
 interface Given {
   readonly item: string
   readonly job: Job
   readonly notes?: string
   readonly paths?: readonly string[]
-  readonly strongest?: boolean
   readonly after?: string
 }
 
@@ -524,7 +497,6 @@ export async function writeBrief(
     earlier,
     checklists,
     notes,
-    isStrongest: fields.strongest === true,
   })
 
   for (;;) {

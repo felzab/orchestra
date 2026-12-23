@@ -41,7 +41,6 @@ const root = '/plugin'
 const shop = `${data}/shop`
 const cache = '/home/ada/.cache/orchestra'
 const goalAdditions = '/shop/.claude/orchestra/goals.md'
-const personal = `${data}/my-settings.json`
 const at = '2026-01-02T03:04:05+00:00'
 /** The time the made-up engine's clock gives, as orchestra writes it. */
 const now = timeAt(Date.UTC(2026, 0, 2, 3, 4, 5))
@@ -293,37 +292,6 @@ test("a plan session's build gets the goals, an order's own paths choose its pag
   expect((await dispatch(plain.$, callFor(build))).made[0]).not.toHaveProperty('isolation')
 })
 
-test('an order that asks for the strongest model runs on it where the entry allows the job, and is refused where it does not', async () => {
-  const plan = { ...orderOf('build', { isPlanSession: true }), isStrongest: true }
-  const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
-  const allowed = await folderOf({ session: { name: 'shop-plan' }, orders: [plan], files: allows })
-  const ran = await dispatch(allowed.$, callFor(plan))
-  expect([ran.made.length, ran.made[0]?.model, ran.made[0]?.effort]).toEqual([1, 'fable', 'high'])
-  for (const [session, files, value] of [
-    [{}, allows, 'plans-and-designs'],
-    [{ name: 'shop-plan' }, {}, 'nothing'],
-  ] as const) {
-    const folder = await folderOf({ session, orders: [plan], files })
-    const { made, deny } = await dispatch(folder.$, callFor(plan))
-    expect(made).toEqual([])
-    expect(deny).toContain(`entry strongestModelFor stands at "${value}"`)
-    expect(deny).not.toContain('override')
-  }
-})
-
-test("a call's own model counts for nothing, and the line of the ask typed into the notes asks nothing", async () => {
-  const allows = { [personal]: JSON.stringify({ strongestModelFor: 'plans-and-designs' }) }
-  const asking = { ...orderOf('build', { isPlanSession: true }), notes: 'Model: strongest' }
-  const folder = await folderOf({ session: { name: 'shop-plan' }, orders: [asking], files: allows })
-  const { made } = await dispatch(folder.$, { ...callFor(asking), model: 'fable' })
-  expect(made.map(({ model }) => model)).toEqual(['opus'])
-  // Where the person's agentModel is fable, the call that auto mode refused, repeated as it was rewritten, goes out.
-  const fable = { [personal]: JSON.stringify({ agentModel: 'fable' }) }
-  const repeated = await folderOf({ orders: [build], files: fable })
-  const again = await dispatch(repeated.$, { ...callFor(build), model: 'fable', effort: 'high' })
-  expect([again.deny, again.made.map(({ model }) => model)]).toEqual(['', ['fable']])
-})
-
 // What override and unchecked pass
 
 test('override and unchecked pass a call without an order and one of another type, which go on as made', async () => {
@@ -347,7 +315,7 @@ test('override and unchecked pass a call without an order and one of another typ
   }
 })
 
-test('neither override nor unchecked passes a name that has started or the strongest model the entry refuses', async () => {
+test('neither override nor unchecked passes a name that has started', async () => {
   const refusals = {
     started: (folder: Awaited<ReturnType<typeof folderOf>>) => {
       folder.files.set(recordOf, ended)
@@ -363,10 +331,6 @@ test('neither override nor unchecked passes a name that has started or the stron
       folder.files.set(recordOf, '{')
       return Promise.resolve({ ...callFor(build), subagent_type: 'orchestra:runner' })
     },
-    strongest: async (folder: Awaited<ReturnType<typeof folderOf>>) => {
-      folder.files.set(briefFile(shop, 'S1-BUILD'), await renderOrder({ ...build, isStrongest: true }, []))
-      return callFor(build)
-    },
   }
   for (const [what, prepare] of Object.entries(refusals)) {
     for (const pass of ['override', 'unchecked'] as const) {
@@ -376,10 +340,8 @@ test('neither override nor unchecked passes a name that has started or the stron
       else folder.switchOff()
       const { made, deny } = await dispatch(folder.$, fields)
       expect([what, pass, made]).toEqual([what, pass, []])
-      if (what !== 'strongest') {
-        expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
-        expect(deny).toContain('call brief with after="S1-BUILD"')
-      }
+      expect(deny).toContain('"S1-BUILD" has started already: send it more work with SendMessage')
+      expect(deny).toContain('call brief with after="S1-BUILD"')
       expect(deny).not.toContain('override')
       expect(logged(folder)).toEqual(['refused'])
       // A refusal that stands uses the pass up.

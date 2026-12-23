@@ -232,48 +232,6 @@ test('a refused path is briefed once after override, and in an unchecked session
   expect(briefed(unchecked)).toEqual([briefFile(shop, 'S1-BUILD')])
 })
 
-/** A folder whose open session bears this name, with the person's `strongestModelFor` at this value, or at its default. */
-function strongestOf(session: string, value: string | null) {
-  const settings: Record<string, string> =
-    value === null ? {} : { [`${data}/my-settings.json`]: JSON.stringify({ strongestModelFor: value }) }
-  const named = worked(me, { name: session, conversations: [{ id: me, title: null, since: recorded.createdAt }] })
-  return folderOf({ files: { ...named.files, ...settings } })
-}
-
-test("the strongest model is briefed only where the person's strongestModelFor allows the job in that session", async () => {
-  for (const [session, value, shown] of [
-    ['shop-1', null, 'nothing'],
-    ['shop-1', 'plans-and-designs', 'plans-and-designs'],
-    ['shop-plan', 'plans-and-designs', null],
-  ] as const) {
-    const folder = strongestOf(session, value)
-    const { text, exitCode } = await callBrief(folder, { item: 'S1', job: 'build', strongest: true })
-    expect([session, value, exitCode]).toEqual([session, value, shown === null ? 0 : 1])
-    if (shown === null) {
-      // The order's first block holds the ask, where the dispatch reads it, and the call names no model.
-      const [header = ''] = (folder.files.get(briefFile(shop, 'S1-BUILD')) ?? '').split('\n\n')
-      expect(header.split('\n')).toContain('Model: strongest')
-      expect(agentCallIn(text)).not.toHaveProperty('model')
-    } else {
-      expect(text).toContain(`strongestModelFor reads "${shown}"`)
-      expect(briefed(folder)).toEqual([])
-    }
-  }
-})
-
-test('neither override nor an unchecked session passes the strongest model, refused alone and naming no override', async () => {
-  const folder = strongestOf('shop-1', null)
-  passBoth(folder)
-  // The path beside it is one that override passes.
-  const strongest = { item: 'S1', job: 'build', paths: ['../outside.md'], strongest: true }
-  const { text, exitCode } = await callBrief(folder, strongest)
-  expect(exitCode).toBe(1)
-  expect(text).toContain('strongestModelFor')
-  expect(text).not.toContain('override')
-  expect(text).not.toContain('outside.md')
-  expect(briefed(folder)).toEqual([])
-})
-
 test('where the paths cannot be judged, the call stays refused, and only override passes it', async () => {
   const engine = folderOf()
   // A link to the work's design/ that leads nowhere, so that spelling it breaks.

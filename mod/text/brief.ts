@@ -3,8 +3,6 @@ export const briefTexts = {
   agent: (name: string) => `Agent: ${name}`,
   job: (job: string) => `Job: ${job}`,
   item: (id: string, title: string) => `Item: ${id} · ${title}`,
-  /** That the coordinator asked for the strongest model. The order's first block alone holds it, where the dispatch reads it. */
-  strongest: 'Model: strongest',
   /** The agent whose work this one takes up. The order's first block alone holds it, where `status` finds it. */
   succeeds: (name: string) => `Succeeds: ${name}`,
   base: (branch: string, commit: string) => `Base: ${branch} at ${commit}`,
@@ -88,10 +86,6 @@ export const briefCallTexts = {
   /** `check` is the name of the reason that could not be asked, and `told` the sentence on the fault. */
   unjudged: (check: string, told: string): string =>
     `The check "${check}" of the order broke, so no order was written. ${told}`,
-  /** `value` is the entry's value in force, which only the person sets. */
-  notStrongest: (job: string, value: string): string =>
-    `The person's setting strongestModelFor reads "${value}", which does not let an agent on the job "${job}" run on ` +
-    'the strongest model: brief it without "strongest".',
 
   // What it answers
   /** The `Agent` call follows it, as JSON. */
