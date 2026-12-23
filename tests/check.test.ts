@@ -263,9 +263,7 @@ test('a path that this user may not look at is left to Claude Code, and the rule
     ['Glob', { pattern: '*', path: `${elsewhere}/uv` }],
     ['Read', { file_path: `${work}/link/secret.txt` }],
   ] as const) {
-    // A person without a rule on files, since those are matched before the place is looked at.
-    const state = { rules: { rules: [], directories: [] } }
-    const { verdict } = await check(tool, input, { barred: tool === 'Glob' ? elsewhere : `${work}/link`, state })
+    const { verdict } = await check(tool, input, { barred: tool === 'Glob' ? elsewhere : `${work}/link` })
     expect([tool, verdict]).toEqual([tool, asked])
   }
 })
