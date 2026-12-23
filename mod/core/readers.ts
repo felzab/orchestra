@@ -63,8 +63,14 @@ export interface ReaderPlan {
   /** The ids of the requirements it answers, and of those its order holds as text alone. */
   readonly asks: readonly string[]
   readonly holds: readonly string[]
-  /** `intent` are the Intent reader's three questions, for one who does not hold the checklist that asks them. */
-  readonly questions: readonly ('statements' | 'evidence' | 'spareTest' | 'intent' | 'unmentioned')[]
+  /**
+   * `shown` is whether each sentence a person is shown is true wherever it shows, `misuse` what stands when the change is
+   * used wrongly, and `ways` to follow each thing somebody does with the result through its parts. `intent` are the Intent
+   * reader's three questions, for one who does not hold the checklist that asks them.
+   */
+  readonly questions: readonly (
+    'statements' | 'evidence' | 'spareTest' | 'shown' | 'misuse' | 'ways' | 'intent' | 'unmentioned'
+  )[]
   /**
    * What its order holds besides, a block each. `disclosure` is the look for passwords and private names over the lines it
    * reads, and `messages` the same over the messages of the commits.
@@ -147,13 +153,21 @@ const pathsOf = ({ changed }: ReadersAsked, items: readonly PlannedItem[]): read
 const areTexts = (paths: readonly string[]): boolean => paths.length > 0 && paths.every(isReaderText)
 const isCode = (path: string): boolean => !isReaderText(path)
 
+/**
+ * One reader, or two who are not told of each other. Over a change that holds code the two share the questions out, so that
+ * nobody is asked the same twice: the first answers for each requirement, and the second looks at what a person is shown and
+ * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
+ */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
   const { way, changedLines, hasRemote, isOnePart } = asked
   const isThorough = way === 'thorough'
   const read = pathsOf(asked, [item])
   const isText = areTexts(read)
   const job = isText ? 'review-words' : 'review-code'
-  const spareTest = read.some(isCode) ? (['spareTest'] as const) : []
+  const holdsCode = read.some(isCode)
+  const spareTest = holdsCode ? (['spareTest'] as const) : []
+  const shown = holdsCode ? (['shown'] as const) : []
+  const misuse = holdsCode ? (['misuse'] as const) : []
   const disclosure = hasRemote ? (['disclosure'] as const) : []
   const own = { asks: item.requirements, holds: [] }
 
@@ -162,7 +176,7 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
       orderOver([item], job, ['code', 'words'], {
         ...own,
         checklists: ['logic', 'contract', 'data', 'security', 'words'],
-        questions: ['statements', 'evidence', ...spareTest, 'unmentioned'],
+        questions: ['statements', 'evidence', ...spareTest, ...shown, 'unmentioned'],
         carries: ['projectRules', ...disclosure, 'words', 'messages'],
       }),
       orderOver([item], 'review-proof', ['intent', 'proof'], {
@@ -171,16 +185,23 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
           ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
           ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
         ],
-        questions: ['statements', 'evidence', 'unmentioned'],
+        questions: ['statements', 'evidence', ...misuse, 'unmentioned'],
         carries: ['projectRules', 'intent', 'proof'],
       }),
     ]
   }
 
   const isLast = !isThorough && isOnePart
+  const isTwice = isHighTier(asked) || (isThorough && changedLines > mostLinesForOne)
   const reader = orderOver([item], job, isText ? ['words'] : read.some(isReaderText) ? ['code', 'words'] : ['code'], {
     ...own,
-    questions: ['statements', 'evidence', ...spareTest, ...(isLast ? (['intent'] as const) : []), 'unmentioned'],
+    questions: [
+      ...(['statements', 'evidence'] as const),
+      ...spareTest,
+      ...(isTwice ? [] : [...shown, ...misuse]),
+      ...(isLast ? (['intent'] as const) : []),
+      'unmentioned',
+    ],
     carries: [
       'projectRules',
       ...(isLast ? (['intent'] as const) : []),
@@ -188,8 +209,9 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
       ...(isLast && hasRemote ? (['messages'] as const) : []),
     ],
   })
-  const isTwice = isHighTier(asked) || (isThorough && changedLines > mostLinesForOne)
-  return isTwice ? [reader, reader] : [reader]
+  if (!isTwice) return [reader]
+  if (!holdsCode) return [reader, reader]
+  return [reader, { ...reader, asks: [], holds: item.requirements, questions: [...shown, ...misuse, 'unmentioned'] }]
 }
 
 function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
@@ -203,10 +225,11 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
   const disclosure = hasRemote && outside.length > 0 ? (['disclosure'] as const) : []
   const code = { checklists: lists, files: outside }
   if (way !== 'thorough' || isRead) {
-    const questions = ['intent', 'unmentioned'] as const
+    const intent = ['intent', 'unmentioned'] as const
     if (!isInCommit) {
-      return [orderOver(items, 'review-proof', ['proof'], { questions, carries: ['projectRules', 'intent', 'proof'] })]
+      return [orderOver(items, 'review-proof', ['proof'], { questions: intent, carries: ['projectRules', 'intent', 'proof'] })]
     }
+    const questions = items.length > 1 ? (['ways', ...intent] as const) : intent
     const carries: ReaderPlan['carries'] = [
       ...(['projectRules', 'intent'] as const),
       ...disclosure,

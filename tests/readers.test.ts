@@ -30,10 +30,23 @@ const both = item(1, { paths: ['src/1.ts', 'docs/a.md'], flows: ['Buy'] })
 /** The reader of one item, of code where nothing else is given. */
 const slice = order({
   ...{ job: 'review-code', perspectives: ['code'], items: ids(1), asks: requirements(1) },
-  ...{ questions: ['statements', 'evidence', 'spareTest', 'unmentioned'], carries: ['projectRules'] },
+  ...{ questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'unmentioned'], carries: ['projectRules'] },
 })
 const ofWords = { ...slice, job: 'review-words', perspectives: ['words'], questions: ['statements', 'evidence', 'unmentioned'] } as const
-const disclosing = { ...slice, carries: ['projectRules', 'disclosure'] } as const
+/** The two readers of one item of code. */
+const pair: readonly ReaderPlan[] = [
+  { ...slice, questions: ['statements', 'evidence', 'spareTest', 'unmentioned'] },
+  { ...slice, asks: [], holds: requirements(1), questions: ['shown', 'misuse', 'unmentioned'] },
+]
+/** The second reader of a work of one part. */
+const proofOfOne = order({
+  ...{ job: 'review-proof', perspectives: ['intent', 'proof'], items: ids(1), asks: requirements(1) },
+  ...{ questions: ['statements', 'evidence', 'misuse', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
+  checklists: [
+    ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
+    ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
+  ],
+})
 const exercise = order({ job: 'exercise', perspectives: ['exercise'], carries: ['exercise'] })
 const intent = order({
   ...{ job: 'review-intent', perspectives: ['intent'], questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
@@ -91,7 +104,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
         {
           ...slice,
           ...{ perspectives: ['code', 'words'], flows: ['Buy'] },
-          questions: ['statements', 'evidence', 'spareTest', 'intent', 'unmentioned'],
+          questions: ['statements', 'evidence', 'spareTest', 'shown', 'misuse', 'intent', 'unmentioned'],
           carries: ['projectRules', 'intent', 'disclosure', 'messages'],
         },
       ],
@@ -100,7 +113,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
     [
       'normal, the whole of three',
       { ...normal, ...whole, items: three, hasRemote: true },
-      [{ ...fit, ...ofThree, questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'messages'] }],
+      [{ ...fit, ...ofThree, questions: ['ways', 'intent', 'unmentioned'], carries: ['projectRules', 'intent', 'messages'] }],
     ],
     [
       'normal, texts, one of them outside every item',
@@ -108,7 +121,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
       [
         order({
           ...{ job: 'review-words', perspectives: ['words'], ...ofTexts, files: ['c.md'] },
-          ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
+          ...{ questions: ['ways', 'intent', 'unmentioned'], carries: ['projectRules', 'intent', 'disclosure', 'messages'] },
         }),
       ],
     ],
@@ -139,11 +152,12 @@ test('each stage at each level gives the orders written down beforehand', () => 
 
     // Of 1,000 lines one reads all.
     ['thorough, 1,000 lines', { item: item(1), changedLines: 1000 }, [slice]],
-    ['thorough, 1,001 lines', { item: item(1), changedLines: 1001 }, [slice, slice]],
-    ['thorough, the high tier', { item: item(1, { tier: 'high' }), hasRemote: true }, [disclosing, disclosing]],
-    ['thorough, a path of the data', { item: item(1), isHighByPath: true }, [slice, slice]],
+    ['thorough, 1,001 lines', { item: item(1), changedLines: 1001 }, pair],
+    ['thorough, texts of 1,001 lines', { item: words, changedLines: 1001 }, [ofWords, ofWords]],
+    ['thorough, the high tier', { item: item(1, { tier: 'high' }), hasRemote: true }, pair.map((one) => ({ ...one, carries: ['projectRules', 'disclosure'] }))],
+    ['thorough, a path of the data', { item: item(1), isHighByPath: true }, pair],
     ['a part of a review on such a path', { kind: 'review', item: item(1, { tier: 'high' }), isHighByPath: true }, [slice]],
-    ['a long part of a review', { kind: 'review', item: item(1), changedLines: 1001 }, [slice, slice]],
+    ['a long part of a review', { kind: 'review', item: item(1), changedLines: 1001 }, pair],
     [
       'thorough, the only part',
       { ...single, item: { ...both, tier: 'high' }, changedLines: 1001 },
@@ -152,16 +166,17 @@ test('each stage at each level gives the orders written down beforehand', () => 
           ...slice,
           ...{ perspectives: ['code', 'words'], flows: ['Buy'], carries: ['projectRules', 'disclosure', 'words', 'messages'] },
           checklists: ['logic', 'contract', 'data', 'security', 'words'],
+          questions: ['statements', 'evidence', 'spareTest', 'shown', 'unmentioned'],
         },
-        {
-          ...slice,
-          ...{ job: 'review-proof', perspectives: ['intent', 'proof'], flows: ['Buy'], carries: ['projectRules', 'intent', 'proof'] },
-          checklists: [
-            ...['logic', 'data', 'security', 'conformance', 'essential', 'practice'],
-            ...['tests', 'operations', 'accessibility', 'sources', 'cost'],
-          ],
-          questions: ['statements', 'evidence', 'unmentioned'],
-        },
+        { ...proofOfOne, flows: ['Buy'] },
+      ],
+    ],
+    [
+      'thorough, the only part, of texts',
+      { ...single, item: words },
+      [
+        { ...ofWords, perspectives: ['code', 'words'], checklists: ['logic', 'contract', 'data', 'security', 'words'], carries: ['projectRules', 'disclosure', 'words', 'messages'] },
+        { ...proofOfOne, questions: ofWords.questions },
       ],
     ],
     ['the exercise of it', { ...single, ...used, item: both }, [{ ...exercise, items: ids(1), flows: ['Buy'], holds: requirements(1) }]],
