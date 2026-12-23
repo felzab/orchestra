@@ -102,8 +102,6 @@ export const judgeTexts = {
     `Things the agent could not check: ${String(count)}. They stand at ${page}. Open an entry with "settle" for each that is to be tried later, so that the handback names it.`,
   compacted: (name: string): string =>
     `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
-  landing: (name: string, item: string | null): string =>
-    `Ready to land: the work of ${name}${item === null ? '' : ` on ${item}`}.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

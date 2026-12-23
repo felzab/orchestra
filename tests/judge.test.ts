@@ -156,29 +156,19 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
   expect(judgedIn(made)).toMatchObject([{ agent: name, round: 1, verdict: 'accepted', reason: null }])
 })
 
-test('the landing is named only where the report is accepted, calls each id met, and its work has not landed', async () => {
-  const landing = judgeTexts.landing(name, 'S1')
+test('a judgement is noted with its reason and no secret, and names no landing, which the line at the end of the turn does', async () => {
   const reason = `The total is wrong, ${secretStrings.removed}.`
   const key = `ghp_${'a1B2'.repeat(9)}`
-  const cases: readonly (readonly [
-    string,
-    JsonObject,
-    readonly GivenReport['requirements'][number][],
-    ((made: ReturnType<typeof makeShop>) => unknown) | null,
-    boolean,
-  ])[] = [
-    ['accepted', {}, [met], null, true],
-    ['sent back', { verdict: 'sent-back', reason: `The total is wrong, ${key}.` }, [met], null, false],
-    ['built differently', {}, [met, { ...inPart, verdict: 'built-differently' }], null, false],
-    ['uncommitted', {}, [met], ({ files }) => files.set(`${tree}/more.ts`, 'more\n'), false],
-    ['landed', {}, [met],({ made }) => made.run('/shop', ['merge', '--no-ff', '--no-edit', branch]), false],
+  const cases: readonly (readonly [string, JsonObject])[] = [
+    ['accepted', {}],
+    ['sent back', { verdict: 'sent-back', reason: `The total is wrong, ${key}.` }],
   ]
-  for (const [state, input, requirements, prepare, isNamed] of cases) {
+  for (const [state, input] of cases) {
     const made = makeShop({ isCompacted: true, model: 'claude-opus-5-5' })
-    made.report({ requirements })
-    prepare?.(made)
+    made.report({ requirements: [met] })
     const { text, exitCode } = await made.judge(input)
-    expect([state, exitCode, text.includes(landing)]).toEqual([state, 0, isNamed])
+    expect([state, exitCode, text]).toEqual([state, 0, expect.stringContaining(judgeTexts.judged(name, 1, state === 'accepted'))])
+    expect(text).not.toMatch(/\bland\b/)
     // Any other model reads its rules again.
     expect(text).not.toContain(judgeTexts.compacted(name))
     expect(judgedIn(made)).toMatchObject([{ verdict: input.verdict ?? 'accepted', reason: state === 'sent back' ? reason : null }])
@@ -205,7 +195,6 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   expect(minor[1].length).toBeLessThan(32)
   const page = reportPage(shop, name, 1)
   expect(text).toContain(judgeTexts.leftOut([minor, optional], { page, ledger: `${shop}/ledger` }))
-  expect(text).toContain(judgeTexts.landing(name, 'S1'))
 
   // A minor one that would fit stands in no words where an important one has only its number.
   const long = makeShop()
@@ -287,7 +276,7 @@ test('an id that was left out opens nothing, and one that is wanted after all op
     expect([change, lines(), text]).toEqual([
       change,
       [],
-      [judgeTexts.judged(name, 1, true), judgeTexts.landing(name, 'S1')].join('\n'),
+      judgeTexts.judged(name, 1, true),
     ])
   }
   // This session owes what was carried to it.
@@ -472,19 +461,18 @@ test('a round that was not judged before the agent went on is taken in with the 
   await judge()
   expect(openFrom().map(([id]) => id)).toEqual(['L-2', 'L-3'])
 
-  // The next round ended by an error. What it may have left half done is no landing.
+  // The next round ended by an error.
   const broken = makeShop()
   broken.report({ requirements: [met], findings: [finding('Slow')] })
   broken.report({}, 2)
   broken.files.delete(reportFile(shop, name, 2))
   const answer = await broken.judge()
   expect([answer.exitCode, answer.text.split('\n')[0]]).toEqual([0, judgeTexts.judged(name, 1, true)])
-  expect(answer.text).not.toContain(judgeTexts.landing(name, 'S1'))
   expect(broken.lines()).toMatchObject([{ id: 'L-1', from: `${name} 1 F1` }])
   expect((await broken.judge()).text).toContain(judgeTexts.noReport(name, 2))
 })
 
-test('a report filed as text names each id of its order as not answered, and neither an entry nor a landing', async () => {
+test('a report filed as text names each id of its order as not answered, and no entry', async () => {
   const made = makeShop()
   const lines = ['REQ-1', 'REQ-2'].map((id) => `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}`)
   const header = `${briefTexts.agent(name)}\n${briefTexts.job('build')}`
