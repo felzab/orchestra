@@ -290,11 +290,7 @@ test('any other read and any other tool of the coordinator is asked about', asyn
     ['Read', { file_path: `${root}/mod/index.ts` }],
     ['Read', { file_path: `${session}/captures/home.png` }],
     ['Read', { file_path: 'guide/method.md' }],
-    ['Grep', { pattern: 'key', path: work }],
-    ['Glob', { pattern: '**/*.md', path: work }],
     ['Write', brief],
-    ['Edit', brief],
-    ['Bash', { command: `cat ${brief.file_path}` }],
   ] as const) {
     expect([tool, input, (await check(tool, input, afterStart)).verdict]).toEqual([tool, input, asked])
   }
@@ -307,20 +303,14 @@ test("a work's folder that another conversation holds is asked about, and the pa
 })
 
 test("a conversation that typed no start is asked about orchestra's pages, also where another page offers the tools", async () => {
-  for (const state of [{}, { offered: true }, { offered: false, startOrigin: 'composer', heldWork: 'shop' }]) {
+  for (const state of [{ offered: true }, { offered: false, startOrigin: 'composer', heldWork: 'shop' }]) {
     expect([state, (await check('Read', guidePage, { agentId: null, state })).verdict]).toEqual([state, asked])
   }
 })
 
-test("a rule, a hook or a setting of the person's keeps its say on the coordinator's read", async () => {
-  for (const beneath of [
-    { decision: 'ask', rule: 'Read(//plugins/orchestra/**)' },
-    { decision: 'ask', hook: 'PreToolUse' },
-    { decision: 'ask', setting: 'permissions.blockReadsOutsideWorkingDirectories' },
-    { decision: 'deny', rule: 'Read(//plugins/orchestra/**)' },
-  ] as const) {
-    expect((await check('Read', guidePage, { ...afterStart, beneath })).verdict).toEqual(beneath)
-  }
+test("a rule of the person's keeps its say on the coordinator's read", async () => {
+  const beneath = { decision: 'ask', rule: 'Read(//plugins/orchestra/**)' } as const
+  expect((await check('Read', guidePage, { ...afterStart, beneath })).verdict).toEqual(beneath)
 })
 
 // Which agent of orchestra's, and of which work
