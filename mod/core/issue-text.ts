@@ -55,6 +55,19 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
   }
 }
 
+/**
+ * The text with `~` in the place of the home folder, whose name is mostly the person's. Each slash counts as the other, and
+ * on Windows so do upper and lower case, and Git Bash's `/c/Users/ada`. A folder whose name only begins so stays.
+ */
+export function withoutHome(text: string, home: string, isWindows: boolean): string {
+  const [first = '', ...below] = home.split(/[\\/]+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const names = below.filter((name) => name !== '')
+  if (names.length === 0) return text
+  const start = isWindows && first.endsWith(':') ? `(?:${first}|/(?:mnt/)?${first.slice(0, -1)})` : first
+  const shape = `${[start, ...names].join(String.raw`[\\/]+`)}${String.raw`(?![\p{L}\p{M}\p{N}_-]|\.[\p{L}\p{N}])`}`
+  return text.replace(new RegExp(shape, isWindows ? 'giu' : 'gu'), '~')
+}
+
 /** The text as the person is shown it, each entry a line. `last` is the one on an update. */
 export const linesOf = ({ title, body, link }: IssueText, opening: readonly string[], last: string): readonly string[] =>
   [...opening, link, texts.title(title), ...body.split(/\r?\n/), last].filter((line) => line !== '')

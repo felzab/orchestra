@@ -52,7 +52,8 @@ export const issueTexts = {
     'do. fault: a fault of its own that it told them of, by its signature. security: a way in which orchestra could give ' +
     'somebody data, a key or a computer that are not theirs; it is told in private, so give nothing beside it.',
   line: 'What it is about, on one line and without the kind. It becomes the title.',
-  what: 'What happened, or what is asked or wished for, with the words of an error where there was one.',
+  what: 'What happened, or what is asked or wished for, with the words of an error where there was one. It ' +
+    'becomes public: no path in the home folder, and no name of a project, a work or a person.',
   expected: 'What they expected in its place, or what the answer is for.',
   where: 'The command, page or part of orchestra it is about, on one line.',
   signature: 'With the kind fault: the twelve hex digits that orchestra named.',
@@ -82,6 +83,7 @@ function howToUpdate(isApp: boolean): string {
 export const issueSteps = {
   readFault: 'read the record of the fault',
   maskTexts: 'take secrets out of the text',
+  findHome: 'find the home folder',
   readVersions: 'read the versions',
 }
 

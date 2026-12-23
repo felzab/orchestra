@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { FaultPlace } from '../mod/core/fault.ts'
+import { withoutHome } from '../mod/core/issue-text.ts'
 import type { Issue } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { guard } from '../mod/io/fault.ts'
@@ -310,6 +311,24 @@ test('a report, a question and a wish each give the seven sections and a link of
     })
     expect(desk.calls).toEqual([])
   }
+})
+
+test("the person's home folder reads as ~ in the title and in each part of the text", async () => {
+  const cases: readonly (readonly [text: string, home: string, isWindows: boolean, told: string])[] = [
+    [String.raw`At C:\Users\anna\bakery, "c:/users/ANNA/a.ts" and C:\\Users\\anna.`, 'C:\\Users\\anna', true, String.raw`At ~\bakery, "~/a.ts" and ~.`],
+    ['At /c/Users/anna/a.ts and /mnt/c/Users/anna', 'C:/Users/anna/', true, 'At ~/a.ts and ~'],
+    // Other folders, whose names only begin so.
+    [String.raw`C:\Users\annabel C:\Users\anna-old C:\Users\anna.lee`, 'C:/Users/anna', true, String.raw`C:\Users\annabel C:\Users\anna-old C:\Users\anna.lee`],
+    ['/home/a.b+c/x, /home/axb+c and /HOME/a.b+c', '/home/a.b+c', false, '~/x, /home/axb+c and /HOME/a.b+c'],
+    ['/home/anna', '/', false, '/home/anna'],
+  ]
+  for (const [text, home, isWindows, told] of cases) expect([text, withoutHome(text, home, isWindows)]).toEqual([text, told])
+
+  const desk = sit()
+  const at = String.raw`It failed at C:\Users\anna\a.ts`
+  const { text } = await issue(desk, { kind: 'report', line: at, where: at, what: at, expected: at })
+  const all = [text, JSON.stringify(decoded(linkIn(shownIn(desk))))].join('\n')
+  expect([all.includes('anna'), all.split('It failed at ~').length - 1]).toEqual([false, 8])
 })
 
 test('a key stands in neither the text nor the link, a problem of security gets the private address alone, and no wrong call gives a text', async () => {

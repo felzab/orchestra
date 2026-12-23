@@ -1,12 +1,12 @@
 // Writes a text for orchestra's own tracker, with the link the person sends it by. It sends nothing itself.
 import type { EngineInterface } from 'claude-code'
-import { type IssueKind, type IssueText, issueText, linesOf, longestLink, sectionsOf } from '../core/issue-text.ts'
+import { type IssueKind, type IssueText, issueText, linesOf, longestLink, sectionsOf, withoutHome } from '../core/issue-text.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
 import { readVersions } from '../io/fault.ts'
 import { describeLook } from '../io/newer-release.ts'
-import { readJson } from '../io/store.ts'
+import { readHome, readJson } from '../io/store.ts'
 import { endUnreadable, ran, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { issueByHand, issueSteps as steps, issueTexts as texts } from '../text/issue.ts'
@@ -75,7 +75,17 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
   const { value, fields, fault } = await step(steps.maskTexts, () => maskValue($, call, call.input, ''))
   const masked = [fields.length === 0 ? null : secretStrings.notKept, fault]
   const versions = await step(steps.readVersions, () => readVersions($))
-  const text = issueText(kind, { ...(value as unknown as Given), signature: undefined, versions })
+  const home = await step(steps.findHome, () => readHome($))
+  const isWindows = versions.system.startsWith('windows')
+  const given = value as unknown as Given
+  const said = (field: Field): string => withoutHome(given[field], home, isWindows)
+  const text = issueText(kind, {
+    line: said('line'),
+    versions,
+    where: said('where'),
+    what: said('what'),
+    expected: said('expected'),
+  })
   if (text.link.length > longestLink) {
     return { kind: 'failed', text: ran([texts.tooLong(text.link.length, longestLink), ...masked]).text }
   }
