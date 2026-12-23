@@ -1,19 +1,90 @@
+// Notes that the person is away, or that they are back. What follows from it is done in mod/events/away.ts.
 import type { EngineInterface } from 'claude-code'
-import type { Operation } from '../core/types.ts'
-import { notBuilt } from '../text/not-built.ts'
+import { findOpenSession } from '../core/holder.ts'
+import { logFolder, workFile, workFolder } from '../core/paths.ts'
+import { asLogLine, asWork, isOfKind } from '../core/records.ts'
+import { timeAt } from '../core/time.ts'
+import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
+import { endAway } from '../events/away.ts'
+import { look } from '../io/holder.ts'
+import { logLine } from '../io/log.ts'
+import { changeJson, readJson, readLines } from '../io/store.ts'
+import { endUnreadable, endUnwritten, ran, step } from '../io/work.ts'
+import { maskWords } from '../io/words.ts'
+import { awaySteps, awayTexts } from '../text/away.ts'
+import { secretStrings } from '../text/secrets.ts'
+import { noteByHand } from '../text/work.ts'
 
-export function away(_$: EngineInterface): Operation {
+/** What the page passes on where it was typed with nothing behind it. The record then holds no words. */
+const typedAlone = '/orchestra:away'
+
+type Given = JsonObject & { readonly state: 'on' | 'off'; readonly words?: string }
+
+export function away($: EngineInterface): Operation {
   return {
     name: 'away',
     summary: 'Notes that the person is away, or that they are back',
     input: {
       type: 'object',
-      properties: {},
+      properties: {
+        state: { enum: ['on', 'off'], description: awayTexts.state },
+        words: { type: 'string', description: awayTexts.words },
+      },
+      required: ['state'],
       additionalProperties: false,
+    },
+    findMisfit: (input) => {
+      const { state, words = '' } = input as Given
+      return state === 'on' && words.trim() === '' ? awayTexts.noWords : null
     },
     callers: ['coordinator'],
     changes: 'the work',
-    handler: () => Promise.resolve({ kind: 'failed', text: notBuilt }),
-    byHand: ['Write into byhand.md since when the person is away, or that they are back.'],
+    handler: (call) => runAway($, call),
+    byHand: [
+      'As the person leaves: open no dialog, keep each question to them in your reply, and leave a call that asks for their permission until they are back.',
+      `As they write again: say that they count as back and name what waited. Where work.json in the work's folder still holds the field away, take it out.`,
+      noteByHand,
+    ],
   }
+}
+
+async function runAway($: EngineInterface, call: Call): Promise<Outcome> {
+  const { state, words = '' } = call.input as Given
+  const none: Outcome = state === 'on' ? { kind: 'failed', text: awayTexts.noWork } : ran([awayTexts.notAway])
+  const standing = await look($, call)
+  if (standing.kind !== 'holds') return none
+  const folder = workFolder(call.place.roots, standing.held.work)
+  const record = await step(awaySteps.readWork, () => readJson($, workFile(folder), asWork))
+  if (record.kind === 'unreadable') return endUnreadable(record.file)
+  if (state === 'off') return ran([(await step(awaySteps.endAway, () => endAway($, call))) ?? awayTexts.notAway])
+  if (record.kind === 'missing' || record.value.end !== null) return none
+
+  const said = await step(awaySteps.maskWords, () => maskWords($, call, words.trim()))
+  const kept = said.text === typedAlone ? null : said.text
+  const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
+  const { items } = await readLines($, logFolder(folder), asLogLine)
+  const isFirst = !items.some((line) => isOfKind(line, 'away') && line.isOn)
+  const now = timeAt(await $.clock.now())
+  // An absence that goes on keeps its beginning, so that what came before this call is named at its end too.
+  const written = await step(awaySteps.write, () =>
+    changeJson($, call, workFile(folder), asWork, (old) =>
+      old === null ? null : { away: { since: now, ...old.away, words: kept } },
+    ),
+  )
+  const unwritten = endUnwritten(written)
+  if (unwritten !== null) return unwritten
+  const unlogged = endUnwritten(await logLine($, call, 'away', { isOn: true }))
+  const isStopped = (findOpenSession(record.value)?.stoppedAt ?? null) !== null
+  return ran([
+    awayTexts.tell,
+    isStopped ? awayTexts.goesOnStopped : awayTexts.goesOn,
+    awayTexts.held,
+    awayTexts.endsBy,
+    mode === 'default' || mode === 'plan' ? awayTexts.noChanges : null,
+    isFirst ? awayTexts.phone : null,
+    said.isMasked ? secretStrings.notKept : null,
+    said.fault,
+    unlogged?.text ?? null,
+    awayTexts.stillHere,
+  ])
 }
