@@ -21,12 +21,15 @@ interface Case {
   readonly remotes?: readonly string[]
   /** What GitHub says of the pull request, whose last commit is that of `shop-1` as `after` left it, and `null` without `gh`. */
   readonly pull?: 'MERGED' | 'OPEN' | 'CLOSED'
+  /** Whether the pull request got a commit on GitHub behind that one. */
+  readonly isUpdated?: true
   /** What a fetch from the remote prints as it fails, or `null` where it does not come back. */
   readonly fetchFails?: string | null
 }
 
 /** The work `shop` between two sessions, in the project `/shop` on `main`, whose first commit the remotes have. */
-function makeShop({ after, before = {}, folder = '/shop', remotes = ['origin'], pull, fetchFails, ...how }: Case) {
+function makeShop(given: Case) {
+  const { after, before = {}, folder = '/shop', remotes = ['origin'], pull, isUpdated, fetchFails, ...how } = given
   const engine = inProject(makeCaller({ files: { '/shop/b.txt': 'one\n' } }))
   const { files, made } = engine
   const git: Git = (...args) => {
@@ -39,7 +42,7 @@ function makeShop({ after, before = {}, folder = '/shop', remotes = ['origin'], 
     git('push', remote, 'main')
   }
   after?.(git, files)
-  const head = made.commitOf('refs/heads/shop-1')
+  const commits = [made.commitOf('refs/heads/shop-1'), ...(isUpdated ? ['f'.repeat(40)] : [])].map((oid) => ({ oid }))
   const [session] = recorded.sessions
   const sessions = before === null ? [] : [{ ...session, end: recorded.createdAt, ...before }]
   files.set(`${data}/shop/work.json`, JSON.stringify({ ...recorded, workspace: folder, sessions }))
@@ -53,9 +56,10 @@ function makeShop({ after, before = {}, folder = '/shop', remotes = ['origin'], 
     process: {
       run: (argv: string[], init?: ProcessRunInit) => {
         if (argv[0] === 'gh' && pull !== undefined) {
-          return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: pull, headRefOid: head }), stderr: '' })
+          const stdout = JSON.stringify({ state: pull, headRefOid: commits.at(-1)?.oid, commits })
+          return Promise.resolve({ exitCode: 0, stdout, stderr: '' })
         }
-        if (argv[1] === 'fetch' && !argv.includes('.')) {
+        if (argv.includes('fetch') && !argv.includes('.')) {
           fetches.push({ words: argv.slice(1).join(' '), init })
           if (fetchFails === null) return Promise.reject(new Error('$.process.run(git) aborted: still running after 60000'))
           if (fetchFails !== undefined) return Promise.resolve({ exitCode: 128, stdout: '', stderr: fetchFails })
@@ -66,8 +70,10 @@ function makeShop({ after, before = {}, folder = '/shop', remotes = ['origin'], 
   } as unknown as EngineInterface
   const begin = () =>
     answerCall($, makeRegistry($), callOf('begin', how.isUntyped ? 'coordinator' : 'person', how.input), run)
+  const openNext = () =>
+    answerCall($, makeRegistry($), callOf('open', 'coordinator', { work: 'shop', session: 'shop-2' }), run)
   const sessionsNow = () => (JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work).sessions
-  return { files, made, git, begin, fetches, sessionsNow }
+  return { files, made, git, begin, openNext, fetches, sessionsNow }
 }
 
 /** One more commit on the branch that is checked out. */
@@ -105,7 +111,7 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
     string,
     Case,
     /** Whether the base moves, whether a check failed, and the words of the answer, `null` where it says nothing. */
-    { readonly moves?: true; readonly fails?: true; readonly said: string | null; readonly stays?: string },
+    { readonly moves?: true; readonly fails?: true; readonly said: string | RegExp | null; readonly stays?: string },
   ])[] = [
     ['behind', { after: behind }, { moves: true, said: raised }],
     ['level', {}, { said: null }],
@@ -117,7 +123,7 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
           commit(git, files, 'mine\n')
         },
       },
-      { fails: true, said: 'and has 1 commit that origin/main lacks' },
+      { fails: true, said: 'and has 1 commit that the server lacks. Git can only join them by a merge' },
     ],
     [
       'ahead',
@@ -159,8 +165,8 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
       },
       { moves: true, said: raised, stays: '/shop/a.txt' },
     ],
-    ['not typed', { after: behind, isUntyped: true }, { said: "open brings it up before it makes the session's branch" }],
-    ['new work', { after: behind, input: { new: true } }, { said: 'offer in the playback to bring it up to origin/main' }],
+    ['not typed', { after: behind, isUntyped: true }, { said: 'open brings it up before the session begins' }],
+    ['new work', { after: behind, input: { new: true } }, { said: 'ask in the playback: "Your work begins on the newest state either way.' }],
     [
       'new work in a folder orchestra set up',
       {
@@ -170,7 +176,18 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
         },
         input: { new: true },
       },
-      { said: 'open makes no branch in this folder' },
+      { said: '"Your work goes on in the Git branch main itself.' },
+    ],
+    [
+      'checked out in another tree',
+      {
+        after: (git, files) => {
+          behind(git, files)
+          git('switch', '-c', 'side')
+          git('worktree', 'add', '/till', 'main')
+        },
+      },
+      { said: 'The session begins at origin/main all the same.' },
     ],
     [
       'a linked worktree',
@@ -181,14 +198,26 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
         },
         folder: '/till',
       },
-      { said: 'open makes no branch in this folder' },
+      { said: 'This folder has a Git branch of its own, so it was left alone.' },
     ],
     [
       'the remote out of reach',
       { fetchFails: 'fatal: no such host\n' },
       { fails: true, said: 'fetched from the server (origin), so work may be missing here. Git said:\n> fatal: no such host' },
     ],
-    ['new work, out of reach', { fetchFails: 'fatal: no such host\n', input: { new: true } }, { said: 'no such host' }],
+    ['new work, out of reach', { fetchFails: 'fatal: no such host\n', input: { new: true } }, { said: /no such host$/ }],
+    [
+      'new work, out of reach and behind what was fetched before',
+      {
+        fetchFails: 'fatal: no such host\n',
+        input: { new: true },
+        after: (git, files) => {
+          behind(git, files)
+          git('fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+        },
+      },
+      { said: 'call open with "base" at "main", which leaves that branch as it is' },
+    ],
     ['the fetch does not come back', { fetchFails: null }, { fails: true, said: 'did not answer within a minute' }],
     [
       'a base nobody has pushed',
@@ -221,14 +250,14 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
     const remote = given.remotes?.at(-1) ?? 'origin'
     expect([name, shop.fetches.map(({ words }) => words)]).toEqual([
       name,
-      [`fetch --no-tags ${remote} +refs/heads/main:refs/remotes/${remote}/main`],
+      [`-c fetch.recurseSubmodules=false fetch --no-tags ${remote} +refs/heads/main:refs/remotes/${remote}/main`],
     ])
     const tip = moves ? shop.made.commitOf('refs/remotes/origin/main') : before[0]
     const now = [shop.made.commitOf('refs/heads/main'), stays === undefined ? null : shop.files.get(stays)]
     expect([name, now]).toEqual([name, [tip, before[1]]])
     expect([name, text.includes(failed)]).toEqual([name, fails === true])
     expect([name, /origin|upstream/.test(text)]).toEqual([name, said !== null])
-    expect(text).toContain(said ?? '')
+    expect(text).toMatch(said ?? '')
     expect(shop.git('branch', '--show-current')).toBe(on)
   }
   // Nobody is there to type a password, and a fetch has longer than a question to the remote.
@@ -246,6 +275,26 @@ test('begin asks no remote where there is none, and none for a session that goes
   }
 })
 
+test('where no branch is the default one, a session branch that is checked out stands for the one it was cut from', async () => {
+  const shop = makeShop({
+    before: cutAt('0a1b2c3', { base: 'work', end: recorded.createdAt }),
+    pull: 'OPEN',
+    after: (git, files) => {
+      git('switch', '-c', 'work')
+      git('push', 'origin', 'work')
+      git('branch', '-D', 'main')
+      git('push', 'origin', '--delete', 'main')
+      git('switch', '-c', 'shop-1')
+      commit(git, files, 'of the session\n')
+    },
+  })
+  await shop.begin()
+  expect(shop.fetches.map(({ words }) => words)).toEqual([expect.stringContaining('refs/heads/work:')])
+  expect((await shop.openNext()).exitCode).toBe(0)
+  expect(shop.sessionsNow()[1]).toMatchObject({ name: 'shop-2', branch: 'shop-2', base: 'work' })
+  expect(shop.made.commitOf('shop-2')).toBe(shop.made.commitOf('work'))
+})
+
 test('the work of the session before is asked about where it is not merged, and nowhere else', async () => {
   const branch = (git: Git, files: Map<string, string>): void => {
     git('switch', '-c', 'shop-1')
@@ -261,12 +310,13 @@ test('the work of the session before is asked about where it is not merged, and 
     git('push', 'origin', 'shop-1')
     git('branch', '-D', 'shop-1')
   }
-  const isOpen = 'the pull request of its Git branch shop-1 is open, or was closed without a merge'
+  const isOpen = 'the pull request of its Git branch shop-1 is still open'
   const isMissing = 'no merged pull request of its Git branch shop-1 was found'
   const cases: readonly (readonly [string, Case, string | null])[] = [
     ['merged as one squashed commit', { pull: 'MERGED', after: branch }, null],
+    ['merged with a commit made on GitHub behind it', { pull: 'MERGED', isUpdated: true, after: branch }, null],
     ['open', { pull: 'OPEN', after: branch }, isOpen],
-    ['closed', { pull: 'CLOSED', after: branch }, isOpen],
+    ['closed', { pull: 'CLOSED', after: branch }, 'its Git branch shop-1 was closed without a merge'],
     ['open, and gone from here', { pull: 'OPEN', after: gone }, isOpen],
     ['no gh, and gone from here', { after: gone }, null],
     ['no gh, and not in the base', { after: branch }, isMissing],
@@ -285,8 +335,21 @@ test('the work of the session before is asked about where it is not merged, and 
       null,
     ],
     ['no remote, and merged', { remotes: [], after: merged }, null],
-    ['no remote, and not merged', { remotes: [], after: branch }, isMissing],
-    ['no branch', { before: { branch: null, isBranchOurs: undefined }, after: branch }, null],
+    ['no remote, and not merged', { remotes: [], after: branch }, 'by git switch main and then git merge shop-1'],
+    [
+      'no remote, and not merged into the one other branch, with the folder still on it',
+      {
+        remotes: [],
+        before: { base: 'work' },
+        after: (git, files) => {
+          git('switch', '-c', 'work')
+          git('branch', '-D', 'main')
+          git('switch', '-c', 'shop-1')
+          commit(git, files, 'of the session\n')
+        },
+      },
+      'is only on its own Git branch shop-1 and not yet in work',
+    ],
     ['the one branch of the folder', { before: { isBranchOurs: false }, pull: 'OPEN', after: branch }, null],
     ['no session before', { before: null }, null],
   ]
@@ -303,9 +366,12 @@ test('the work of the session before is asked about where it is not merged, and 
     expect(shop.sessionsNow()).toHaveLength(sessions)
   }
 
-  // A commit made after the merge is in no pull request.
+  // A commit made after the merge is in no pull request, and waiting for that merge would lead nowhere.
   const later = makeShop({ pull: 'MERGED', after: branch, before: cutAt('0a1b2c3', { end: recorded.createdAt }) })
   later.git('switch', 'shop-1')
   commit(later.git, later.files, 'later\n')
-  expect((await later.begin()).text).toContain(isMissing)
+  const { text } = await later.begin()
+  expect(text).toContain('is merged, but the branch on this computer ends at another commit')
+  expect(text).toContain('to begin at main, which holds the merged work, or to build on shop-1. On the first call open without')
+  expect(text).not.toContain('to wait')
 })

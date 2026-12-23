@@ -5,9 +5,10 @@ import type { Session } from '../core/records.ts'
 import type { Call, Section } from '../core/types.ts'
 import { type Fetched, fetchBase, raiseBase } from '../io/base-level.ts'
 import { historyOf } from '../io/history.ts'
-import { askPull, checkedOut, isInBase } from '../io/merged-branch.ts'
+import { isHomeBranch } from '../io/home-branch.ts'
+import { askPull, checkedOut, isInBase, isOf } from '../io/merged-branch.ts'
 import { remoteName } from '../io/remote.ts'
-import { findBase, keepsBranch } from '../io/session-cut.ts'
+import { baseBelow, findBase } from '../io/session-cut.ts'
 import { commitOf } from '../io/tree-record.ts'
 import type { WorkState } from '../io/work.ts'
 import { describeRaised, isApart, notFetched } from '../text/base-level.ts'
@@ -33,17 +34,15 @@ async function lookAtBase($: EngineInterface, call: Call, state: WorkState | und
   if (history.git !== 'yes') return []
   const isPlanned = state !== undefined && state.next !== null
   const isLinked = history.mainCheckout !== null
-  const fetched = await fetchBase($, call)
-  const base = fetched === null ? null : await judgeBase($, call, fetched, { isPlanned, isLinked })
-  const unmerged = isPlanned ? await findUnmerged($, call, state.work.sessions.at(-1)) : null
+  const sessions = state?.work.sessions ?? []
+  const fetched = await fetchBase($, call, sessions)
+  const base = fetched === null ? null : await judgeBase($, call, fetched, { isPlanned, isLinked, sessions })
+  const unmerged = isPlanned ? await findUnmerged($, call, sessions) : null
 
-  const failed = [
-    ...(base?.isFailed === true ? [base.text] : []),
-    ...(unmerged === null ? [] : [startBaseTexts.unmerged(unmerged)]),
-  ]
+  const failed = base?.isFailed === true ? [base.text] : []
   const said = [
     ...(base?.isFailed === false ? [base.text] : []),
-    ...(failed.length === 0 ? [] : [startBaseTexts.failed(failed, unmerged?.branch ?? null)]),
+    ...(failed.length === 0 && unmerged === null ? [] : [startBaseTexts.failed(failed, unmerged)]),
   ]
   return said.length === 0 ? [] : [said.join('\n\n')]
 }
@@ -53,40 +52,60 @@ async function judgeBase(
   $: EngineInterface,
   call: Call,
   fetched: Fetched,
-  { isPlanned, isLinked }: { readonly isPlanned: boolean; readonly isLinked: boolean },
+  {
+    isPlanned,
+    isLinked,
+    sessions,
+  }: { readonly isPlanned: boolean; readonly isLinked: boolean; readonly sessions: readonly Session[] },
 ): Promise<Found | null> {
   // No branch is cut in a linked worktree, so nothing there rests on the base.
   const isFailed = isPlanned && !isLinked
-  if (fetched.kind === 'failed') return { text: notFetched(fetched), isFailed }
+  if (fetched.kind === 'failed') {
+    // `open` would move the base to what an earlier fetch brought, and for new work nobody was asked about that.
+    const isLeft = !isPlanned && !isLinked && fetched.behind > 0 && fetched.own === 0
+    const text = [notFetched(fetched), ...(isLeft ? [startBaseTexts.leave(fetched.name)] : [])].join('\n\n')
+    return { text, isFailed }
+  }
   if (fetched.behind === 0) return null
   if (isLinked) return { text: startBaseTexts.stays(fetched), isFailed }
   if (fetched.own > 0) return { text: isApart(fetched), isFailed }
   if (isPlanned && call.isTyped) {
-    const raised = await raiseBase($, call)
-    return raised === null ? null : { text: describeRaised(raised), isFailed: raised.kind !== 'raised' }
+    const raised = await raiseBase($, call, sessions)
+    if (raised === null) return null
+    // One that is not checked out here is no hindrance: the session's branch is cut from the remote's, which holds it.
+    const isStopped = raised.kind === 'apart' || (raised.kind === 'refused' && raised.isOnIt)
+    return { text: describeRaised(raised), isFailed: isStopped }
   }
-  const text = (await keepsBranch($, call, null))
-    ? startBaseTexts.stays(fetched)
-    : isPlanned
-      ? startBaseTexts.later(fetched)
-      : startBaseTexts.offer(fetched)
-  return { text, isFailed: false }
+  if (isPlanned) return { text: startBaseTexts.later(fetched), isFailed: false }
+  const isOwn = await isHomeBranch($, call)
+  return { text: isOwn ? startBaseTexts.offerOwn(fetched) : startBaseTexts.offer(fetched), isFailed: false }
 }
 
 /**
  * The session before where its work is not merged. A squashed merge leaves none of its commits in the base, so GitHub is
  * asked first. A branch that is gone from here counts as merged unless GitHub says otherwise, since it is deleted only then.
  */
-async function findUnmerged($: EngineInterface, call: Call, before: Session | undefined): Promise<Unmerged | null> {
+async function findUnmerged(
+  $: EngineInterface,
+  call: Call,
+  sessions: readonly Session[],
+): Promise<Unmerged | null> {
+  const before = sessions.at(-1)
   if (before?.isBranchOurs !== true || before.branch === null) return null
   const { workspace } = call.place
   const { name: session, branch } = before
   const remote = await remoteName($, workspace)
   const pull = remote === null ? null : await askPull($, workspace, branch)
   const tip = await commitOf($, workspace, `refs/heads/${branch}`)
-  const hasPull = pull?.isMerged === false
-  if (!hasPull && (tip === null || tip === pull?.head)) return null
-  const base = (await findBase($, call, null, await checkedOut($, workspace)))?.name ?? branch
-  if (!hasPull && tip !== null && (await isInBase($, workspace, tip, base, remote))) return null
-  return { session, branch, base, hasPull }
+  const standing = await checkedOut($, workspace)
+  const base = (await findBase($, call, null, baseBelow(sessions, standing)))?.name ?? before.base
+  // A project without any other branch has nothing to merge it into.
+  if (base === null) return null
+  if (pull === null || pull.state === 'MERGED') {
+    if (tip === null || (pull !== null && isOf(pull, tip))) return null
+    if (await isInBase($, workspace, tip, base, remote)) return null
+  }
+  const states = { OPEN: 'open', CLOSED: 'closed', MERGED: 'ahead' } as const
+  const state = pull !== null ? states[pull.state] : remote === null ? 'noRemote' : 'unknown'
+  return { session, branch, base, state }
 }

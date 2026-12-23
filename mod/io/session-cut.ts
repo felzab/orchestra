@@ -59,9 +59,11 @@ export async function cutBranch(
   const named = recorded?.branch ?? null
   if (standing !== null && standing === named) return goes
   const made = named !== null && (await commitOf($, workspace, `refs/heads/${named}`)) !== null ? named : null
-  if (made === null && standing !== null && (await keepsBranch($, scope, mainCheckout))) {
+  if (made === null && standing !== null && (mainCheckout !== null || (await isHomeBranch($, scope)))) {
     const wanted = base === null ? null : await findBase($, scope, base, standing)
-    if (wanted !== null && !(await isIn($, workspace, wanted.ref, 'HEAD', 'no'))) {
+    // The one branch of a folder orchestra set up is its own base, and a call that names it leaves it as it stands.
+    const isItself = mainCheckout === null && wanted?.name === standing
+    if (wanted !== null && !isItself && !(await isIn($, workspace, wanted.ref, 'HEAD', 'no'))) {
       return stops(sessionCutTexts.notIn(wanted.ref.replace(/^refs\/(?:heads|remotes)\//, ''), standing))
     }
     const unwritten = await note({ branch: standing, base: null, isBranchOurs: false })
@@ -69,7 +71,7 @@ export async function cutBranch(
   }
 
   // After a kill the record alone may still hold the base that call was given.
-  const from = made === null ? await findBase($, scope, base ?? recorded?.base ?? null, standing) : null
+  const from = made === null ? await findBase($, scope, base ?? recorded?.base ?? null, baseBelow(work.value.sessions, standing)) : null
   // Without a base the new branch begins at the commit that is checked out, and holds it.
   const isLeft = standing === null && (made !== null || from !== null)
   if (isLeft && history.git === 'yes' && !(await isReachable($, workspace, history.commit))) {
@@ -95,10 +97,12 @@ export async function cutBranch(
   return stops(sessionCutTexts.notCut(session, switched.words), unemptied)
 }
 
-/** Whether sessions stay on the branch that is checked out: in a linked worktree, and in a folder orchestra set up. */
-export async function keepsBranch($: EngineInterface, scope: Scope, mainCheckout: string | null): Promise<boolean> {
-  return mainCheckout !== null || (await isHomeBranch($, scope))
-}
+/**
+ * The branch checked out, or the base it was cut from where it is a session's own, which ends no project's search for its
+ * default branch: the work on it may not be merged.
+ */
+export const baseBelow = (sessions: readonly Session[], standing: string | null): string | null =>
+  sessions.find(({ branch, isBranchOurs }) => isBranchOurs === true && branch === standing)?.base ?? standing
 
 /** What became of a switch, with git's words where it did not do all of it. */
 type Switched =

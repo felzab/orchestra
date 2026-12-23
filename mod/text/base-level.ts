@@ -17,18 +17,21 @@ export type Raised =
   | ({ readonly kind: 'raised'; readonly said: readonly string[] } & Level)
   /** Only a merge would join the two. */
   | ({ readonly kind: 'apart' } & Level)
-  | ({ readonly kind: 'refused'; readonly reason: string } & Level)
+  /** `isOnIt` says whether it is checked out here. */
+  | ({ readonly kind: 'refused'; readonly reason: string; readonly isOnIt: boolean } & Level)
 
 const commits = (count: number): string => (count === 1 ? '1 commit' : `${String(count)} commits`)
 
-export const thereOf = ({ name, remote }: Pair): string => `${remote}/${name}`
+const thereOf = ({ name, remote }: Pair): string => `${remote}/${name}`
 
 export const isBehind = (level: Level): string =>
   `The Git branch ${level.name} on this computer is ${commits(level.behind)} behind ${thereOf(level)}`
 
 export const isApart = (level: Level): string =>
-  `${isBehind(level)} and has ${commits(level.own)} that ${thereOf(level)} lacks. Only a merge would join the two, so it ` +
-  'stays as it was.'
+  `The Git branch ${level.name} on this computer lacks ${commits(level.behind)} that ${level.behind === 1 ? 'is' : 'are'} ` +
+  `on the server (${thereOf(level)}), and has ${commits(level.own)} that the server lacks. Git can only join them by a ` +
+  'merge, so nothing was changed. A session that begins now does not have ' +
+  (level.behind === 1 ? 'that commit.' : `those ${commits(level.behind)}.`)
 
 export function describeRaised(raised: Raised): string {
   switch (raised.kind) {
@@ -41,7 +44,10 @@ export function describeRaised(raised: Raised): string {
     case 'apart':
       return isApart(raised)
     case 'refused':
-      return `${isBehind(raised)}, and could not be brought up to it. ${raised.reason}`
+      return (
+        `${isBehind(raised)}, and could not be brought up to it. ${raised.reason}` +
+        (raised.isOnIt ? '' : `\n\nThe session begins at ${thereOf(raised)} all the same.`)
+      )
   }
 }
 

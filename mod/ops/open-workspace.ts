@@ -12,7 +12,7 @@ import { historyOf } from '../io/history.ts'
 import { isHomeBranch } from '../io/home-branch.ts'
 import { refusedPlaceOf } from '../io/refused-places.ts'
 import { remoteOf } from '../io/remote.ts'
-import { cutBranch, keepsBranch } from '../io/session-cut.ts'
+import { cutBranch } from '../io/session-cut.ts'
 import { changeJson, readJson } from '../io/store.ts'
 import { isAnswered, syncedOf } from '../io/synced.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
@@ -122,7 +122,9 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
 
   const setUp: Phase = found.hasGit ? { kind: 'goes', said: [] } : await setUpGit($, call)
   if (setUp.kind === 'stops') return stop([], setUp.text)
-  const raised = await bringBaseUp($, call, session)
+  // A repository that was made just now has no remote.
+  const sessions = record.kind === 'found' ? record.value.sessions : []
+  const raised = found.hasGit ? await bringBaseUp($, call, session, sessions) : null
   const said = [...setUp.said, ...(raised === null ? [] : [raised])]
   const setting = { file, session, carried: found.carried, setUp: said }
   if (said.length === 0) return cutAndRecord($, call, setting)
@@ -135,14 +137,19 @@ export async function makeWorkspace($: EngineInterface, call: Call, work: string
 }
 
 /**
- * Brings the project's own base up to the remote's as last fetched, before the session's branch is cut from it, and says
- * what came of it. A base the call names stays as it is: that is how the person says no, or builds on another branch.
+ * Brings the project's own base up to the remote's as last fetched, before the session's branch is cut from it or, in a
+ * folder orchestra set up, the session begins on it, and says what came of it. A base the call names stays as it is: that is how the person says no, or builds on another branch.
  */
-async function bringBaseUp($: EngineInterface, call: Call, session: Session): Promise<string | null> {
+async function bringBaseUp(
+  $: EngineInterface,
+  call: Call,
+  session: Session,
+  sessions: readonly Session[],
+): Promise<string | null> {
   if (call.input.base !== undefined || session.branch !== null) return null
   const history = await historyOf($, call.place.workspace)
-  if (history.git !== 'yes' || (await keepsBranch($, call, history.mainCheckout))) return null
-  const raised = await raiseBase($, call)
+  if (history.git !== 'yes' || history.mainCheckout !== null) return null
+  const raised = await raiseBase($, call, sessions)
   return raised === null ? null : describeRaised(raised)
 }
 

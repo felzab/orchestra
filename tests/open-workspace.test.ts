@@ -471,11 +471,22 @@ test('open brings the base up to what was fetched before it cuts the branch, and
       said: 'was 2 commits behind origin/main',
       at: 'origin/main',
     },
-    { name: 'a commit of its own', isApart: true, said: 'and has 1 commit that origin/main lacks', at: 'main' },
+    { name: 'a commit of its own', isApart: true, said: 'does not have those 2 commits', at: 'main' },
     { name: 'the person said no', input: { ...asked('build'), base: 'main' }, said: null, at: 'origin/main' },
     { name: 'a session that has its branch in the record', records: { [`${data}/shop/work.json`]: begun }, said: null },
     { name: 'it only reads', input: asked('research'), said: null },
-    { name: 'a folder orchestra set up', records: { [`${data}/written/0001.json`]: own }, said: null },
+    {
+      name: 'a folder orchestra set up',
+      records: { [`${data}/written/0001.json`]: own },
+      moves: true,
+      said: 'was 2 commits behind origin/main',
+    },
+    {
+      name: 'a no in a folder orchestra set up',
+      records: { [`${data}/written/0001.json`]: own },
+      input: { ...asked('build'), base: 'main' },
+      said: null,
+    },
     { name: 'a linked worktree', folder: '/till', said: null },
   ]
   for (const { name, input = asked('build'), records, isApart, folder = '/shop', moves, said, at } of cases) {

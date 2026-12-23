@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { Call } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { fetchBase } from '../mod/io/base-level.ts'
 import { settleBranch } from '../mod/io/merged-branch.ts'
 import { branchSection } from '../mod/ops/branch-section.ts'
 import { cutAt, data, makeCaller, me, run, withGit, worked } from './caller.ts'
@@ -23,12 +24,16 @@ interface Case {
   /** The git command that is refused, as by a protected branch, or that does not come back. */
   readonly refused?: string
   readonly silent?: string
+  /** Whether the same call has fetched the base before, as `begin` does and `end` does not. */
+  readonly isFetched?: true
+  /** Whether the pull request got a commit on GitHub that is not here. */
+  readonly isUpdated?: true
 }
 
 const ended = { end: '2026-01-03T03:04:05+00:00' }
 
 /** A folder on `shop-1`, one commit ahead of `main` and pushed, beside a branch whose name ends with the same word. */
-function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refused, silent }: Case) {
+function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refused, silent, isUpdated }: Case) {
   const engine = makeCaller()
   const { files } = engine
   const git: MadeUpGit = makeGit(files)
@@ -54,7 +59,7 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
     call('push', remote, 'feature/shop-1')
     call('push', remote, 'shop-1')
   }
-  const head = git.commitOf('shop-1')
+  const commits = [git.commitOf('shop-1'), ...(isUpdated ? ['f'.repeat(40)] : [])].map((oid) => ({ oid }))
   after?.(call, files, git)
   for (const [path, text] of Object.entries(worked(me, cutAt(began, session)).files ?? {})) files.set(path, text)
 
@@ -72,7 +77,7 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
           return Promise.resolve({ exitCode: 1, stdout: '', stderr: 'error: protected\nbranch\n' })
         }
         if (argv[0] !== 'gh' || pull === null) return inGit.process.run(argv, init)
-        return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: pull, headRefOid: head }), stderr: '' })
+        return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: pull, headRefOid: commits.at(-1)?.oid, commits }), stderr: '' })
       },
     },
   } as unknown as EngineInterface
@@ -88,9 +93,14 @@ function makeShop({ pull, session, remotes = ['origin'], after, meanwhile, refus
   return { $, files, calls, look }
 }
 
-const settle = async ({ $, files }: { readonly $: EngineInterface; readonly files: ReadonlyMap<string, string> }) => {
+const settle = async (
+  { $, files }: { readonly $: EngineInterface; readonly files: ReadonlyMap<string, string> },
+  isFetched = false,
+) => {
   const { sessions } = JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work
-  return settleBranch($, await makeScope($, run), sessions[0] as Work['sessions'][0])
+  const scope = await makeScope($, run)
+  if (isFetched) await fetchBase($, scope, sessions)
+  return settleBranch($, scope, sessions[0] as Work['sessions'][0])
 }
 
 const commitMore = (git: Run, files: Map<string, string>): void => {
@@ -154,18 +164,32 @@ test('after the end the branch goes here where nothing on it can be lost, and th
     git('switch', 'main')
   }
   const gone = 'branch shop-1 is left to merge, so it was deleted on this computer.'
-  const cases: readonly (readonly [string, Case, { here: boolean; on: string | null }, string])[] = [
+  const twice = 'Nothing on the Git branch shop-1 is left to merge, so it was deleted on the server (origin) and on this computer.'
+  const goneTwice = new RegExp(`^${twice.replace(/[().]/g, '\\$&')}$`)
+  const cases: readonly (readonly [string, Case, { here: boolean; on: string | null }, string | RegExp])[] = [
     [
       'merged as one squashed commit',
       { pull: 'MERGED' },
       { here: false, on: 'main' },
-      'now stands on main; work merged',
+      `${twice} The folder now stands on main; work merged`,
     ],
     [
-      "the base level with the remote's",
+      "the base level with the remote's, as begin has just found it",
+      { pull: 'MERGED', isFetched: true, after: (git) => git('push', 'origin', 'main') },
+      { here: false, on: 'main' },
+      /now stands on main\.$/,
+    ],
+    [
+      "the base level with the remote's as last fetched, at the end",
       { pull: 'MERGED', after: (git) => git('push', 'origin', 'main') },
       { here: false, on: 'main' },
-      'now stands on main.',
+      'now stands on main. Work merged on GitHub is not in it yet: it comes with the next session',
+    ],
+    [
+      'a commit made on GitHub behind the last one here',
+      { pull: 'MERGED', isUpdated: true },
+      { here: false, on: 'main' },
+      'now stands on main',
     ],
     [
       'the older branch it was cut from is gone',
@@ -215,7 +239,7 @@ test('after the end the branch goes here where nothing on it can be lost, and th
         },
       },
       { here: false, on: 'main' },
-      'now stands on main',
+      /now stands on main\.$/,
     ],
     [
       'no gh, and the base as last fetched holds it',
@@ -255,13 +279,13 @@ test('after the end the branch goes here where nothing on it can be lost, and th
         },
       },
       { here: false, on: 'feature/shop-1' },
-      gone,
+      goneTwice,
     ],
     [
       'no branch checked out',
       { pull: 'MERGED', after: (git) => git('switch', '--detach', 'shop-1') },
       { here: false, on: null },
-      gone,
+      goneTwice,
     ],
     [
       'the base checked out in another tree',
@@ -290,11 +314,12 @@ test('after the end the branch goes here where nothing on it can be lost, and th
   ]
   for (const [name, given, left, said] of cases) {
     const shop = makeShop({ ...given, session: { ...ended, ...given.session } })
-    const answer = await settle(shop)
+    const answer = await settle(shop, given.isFetched)
     const { here, there, on } = shop.look()
     // The end changes nothing for the remote.
-    expect([name, { here, there, on }]).toEqual([name, { ...left, there: given.pull !== 'MERGED' }])
-    expect(answer).toContain(said)
+    const isThere = given.pull !== 'MERGED' || given.isUpdated === true
+    expect([name, { here, there, on }]).toEqual([name, { ...left, there: isThere }])
+    expect(answer ?? '').toMatch(said)
   }
 })
 
