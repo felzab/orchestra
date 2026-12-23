@@ -80,8 +80,8 @@ declare module 'claude-code' {
        * `done`, or the next turn. Their answers are no rulings.
        */
       setUpOpen: boolean
-      /** Whether the set-up has more questions than its first dialog took: the next `config` with `done` gives them out. */
-      setUpRest: boolean
+      /** The settings the set-up's first dialog had no room to ask about: the next `config` with `done` gives them out. */
+      setUpRest: string[]
       /**
        * What the text at a turn's end has named, each thing with its state then: once in each run of Claude Code, so that a
        * new start reminds of what is still due.
