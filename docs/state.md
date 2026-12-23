@@ -662,7 +662,8 @@ Nothing yet writes `briefed`, `dispatched` and `heldBack`:
   `mishap`, `rejected`, `by-hand` or `unasked`, `text` is the note itself, and `replaces` the number of an earlier one
   that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
   the rule it leaves. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
-- `ending`: one step of a session's end was done. `step` is its name, and `words` your answer, where it asked you.
+- `ending`: you answered a question that the end of a session asked, or said that the whole work ends. `step` names
+  which of them, and `words` holds what you said.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
 is a reminder that stops the common mistake at the moment it is made; it is no security boundary.
