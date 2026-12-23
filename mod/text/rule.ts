@@ -52,7 +52,7 @@ export const ruleTexts = {
   /** The level of the open session stands in its record, which `plan` alone changes. */
   levelToo: (level: string): string =>
     `Now call plan with "way" at "${level}" and the reason in "wayReason": only that changes the level of this session. ` +
-    'Where a mistake would do harm, the reply that ends the turn says once why.',
+    'Where this lowers the level and a mistake would do harm, the reply that ends the turn says once what harm.',
   levelToChoose:
     'Now choose the level yourself and call plan with "way" and the reason in "wayReason": only that changes the level of this session.',
   /** Between two sessions, where `plan` takes no level. */

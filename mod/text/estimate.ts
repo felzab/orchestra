@@ -65,10 +65,18 @@ export const estimateTexts = {
     `The last agent of this session is done at about ${at.slice(11, 16)} on ${at.slice(0, 10)}, ` +
     `${minutes === 0 ? 'any moment now' : `in ${span(minutes)}`}, ` +
     'by the measured minutes of each job. Repairs and the time between two agents are not in it.',
-  /** In place of `ends`, where the week or the person's stop holds the agents still to come. */
-  held: (minutes: number): string =>
-    'There is no end to tell now: no new agent starts until the week lets it, or until the person goes on. ' +
-    `Without that wait the agents still needed take ${span(minutes)}.`,
+  /**
+   * In place of `ends`, where the person's own stop or the week holds new agents. `minutes` is `null` where the level calls
+   * for none and one waits all the same, as for a repair.
+   */
+  held: (minutes: number | null, isStopped: boolean): string =>
+    'There is no end to tell now: ' +
+    (isStopped
+      ? 'the person stopped the work, and no new agent starts until they go on, by typing `/orchestra:start` or by saying so. '
+      : 'the weekly stop holds new agents back until the week lets them start again or the person says to go on. ') +
+    (minutes === null
+      ? 'A repair or another start waits for that, and no figure holds its time.'
+      : `From then on the agents still needed take ${span(minutes)}, repairs not counted.`),
   nothingLeft: 'Every agent this session needs has reported.',
   lastOnes: 'No further agent starts after those at work now.',
   toCome: (jobs: readonly Job[], paid: Paid): string => {

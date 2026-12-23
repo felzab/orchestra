@@ -5,7 +5,7 @@ export const startWeekTexts = {
   near: (share: number, stop: number): string =>
     `Say in the playback: "New work stops once ${String(stop)} % of the week's allowance is used; ${String(share)} % is used now. \`/orchestra:setup\` changes it."`,
   /** Where the message on the stop is due, which then comes here alone. */
-  stopped: (message: string): string => `Say in the playback: "${message}"`,
+  stopped: (message: string): string => `Tell the person in the reply that ends this turn, in these words: "${message}"`,
   /** Where it stands at the stop or above it otherwise. `isHeld` says that no new agent starts. */
   reached: (share: number, stop: number, resetsAt: string | null, isHeld: boolean): string => {
     const until = resetsAt === null ? 'the week begins anew' : momentOf(resetsAt, ' at ')

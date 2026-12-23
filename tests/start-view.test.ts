@@ -303,17 +303,23 @@ test('what Claude left half made is named as its own, and what the person change
   files.set(`${shop}/log/0002.jsonl`, line('landed', { agent: null, commit: unrecorded, item: 'S1', paths: ['b.ts'], steps: [] }))
   expect((await begin(project)).text).not.toContain('the log holds none of them')
 
-  // A line that cannot be read may be the landing of a commit or the judgement of a report.
-  files.set(`${shop}/log/0002.jsonl`, '{"at":')
+  // A line that cannot be read may be the landing of a commit, and costs nothing else.
+  const path = `${shop}/log/0002.jsonl`
+  files.set(path, '{"at":')
   const cut = (await begin(project)).text
-  for (const said of ['the log holds none of them', 'Next item that is ready']) expect(cut).not.toContain(said)
-  expect(cut).toContain('Not landed: S1 "the S1".')
+  expect(cut).not.toContain('the log holds none of them')
+  expect(cut).toContain(startViewTexts.ready({ id: 'S1', title: 'the S1' }))
+  // A whole file that does not open may hold the judgement of a report.
+  const read = (from: string): Promise<string> =>
+    from === path ? Promise.reject(new Error(`$.fs.read(${from}) failed: EBUSY`)) : project.$.fs.read(from)
+  const $ = { ...project.$, fs: { ...project.$.fs, read } } as unknown as EngineInterface
+  expect((await begin({ ...project, $ })).text).toContain(startViewTexts.nextUnknown)
 })
 
 test('a session that stopped with nothing to send out says why', async () => {
-  const waits = (trigger: string): Readonly<Record<string, string>> => ({
+  const waits = (trigger: string, kind = 'dispatch'): Readonly<Record<string, string>> => ({
     [`${shop}/ledger/0001.jsonl`]: ledgerOf([
-      { kind: 'dispatch', text: 'Send it', holder: 'coordinator', agent: 'S1-BUILD', trigger },
+      { kind, text: 'Send it', holder: 'coordinator', agent: 'S1-BUILD', trigger },
     ]),
     [`${shop}/briefs/S1-BUILD.md`]: [
       briefTexts.agent('S1-BUILD'),
@@ -322,23 +328,35 @@ test('a session that stopped with nothing to send out says why', async () => {
     ].join('\n'),
   })
   const isHeld = startViewTexts.held([{ name: 'S1-BUILD', item: 'S1' }])
-  const cases: [string | null, string, Readonly<Record<string, string>>?][] = [
-    [null, startViewTexts.noItem],
-    [planOf([], []), startViewTexts.noItem],
-    [planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', dropped: 'not wanted' }]), startViewTexts.allLanded],
-    [planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }]), startViewTexts.noneReady],
-    [planOf([], [{ id: 'S1' }]), isHeld, waits('reset')],
+  const none = startViewTexts.landed([])
+  const over = planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', dropped: 'not wanted' }])
+  const isOver = startViewTexts.landed([{ id: 'S1', title: 'the S1' }])
+  const began = startViewTexts.began(at)
+  const cases: [string | null, readonly string[], Readonly<Record<string, string>>?][] = [
+    [null, [began, startViewTexts.noItem]],
+    [planOf([], []), [began, startViewTexts.noItem]],
+    // As the reader the end sends out.
+    [planOf([], []), [began, isHeld, startViewTexts.noItem], waits('reset')],
+    [over, [isOver, startViewTexts.allLanded]],
+    [over, [isOver, isHeld, startViewTexts.allLanded], waits('reset')],
+    [planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }]), [none, startViewTexts.noneReady]],
+    [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset')],
+    [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset', 'message')],
     // No other one has a place either.
-    [planOf([], [{ id: 'S1' }, { id: 'S2' }]), isHeld, waits('slot')],
-    // What waited for the person's stop is named by the lift.
-    [planOf([], [{ id: 'S1' }]), startViewTexts.landed([]), waits('go-on')],
+    [planOf([], [{ id: 'S1' }, { id: 'S2' }]), [none, isHeld], waits('slot')],
+    // The stop was lifted, and the conversation ended before the agent was sent out.
+    [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('go-on')],
     // Whose record it is cannot be read.
-    [planOf([], [{ id: 'S1' }, { id: 'S2' }]), startViewTexts.nextUnknown, { [`${shop}/agents/S1-BUILD.json`]: '{"cut' }],
+    [
+      planOf([], [{ id: 'S1' }, { id: 'S2' }]),
+      [none, startViewTexts.nextUnknown],
+      { [`${shop}/agents/S1-BUILD.json`]: '{"cut' },
+    ],
   ]
   for (const [plan, last, more = {}] of cases) {
     const files = { [`${shop}/work.json`]: recordOf({ sessions: [session()] }), ...more }
     const { text } = await begin(engineOf(plan === null ? files : { ...files, [`${shop}/plan.json`]: plan }))
-    expect(viewIn(text).split('\n').at(-1)).toBe(last)
+    expect(viewIn(text).split('\n').slice(-last.length)).toEqual(last)
   }
 })
 
