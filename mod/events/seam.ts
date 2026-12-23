@@ -1,17 +1,20 @@
 // The compaction of the main conversation at a seam, the end of a turn that left nothing to say, and what the coordinator
 // reads after any compaction.
 import type { EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
-import { agentsFolder, ledgerFolder, logFolder, reportFile, rulingsFile } from '../core/paths.ts'
+import { StepFailed } from '../core/fault.ts'
+import { agentsFolder, ledgerFolder, logFolder, reportFile, rulingsFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, isOfKind } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
-import { findRunning } from '../io/agents.ts'
+import { findRunning, findStarted, recordFile } from '../io/agents.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { readEntries, readLines } from '../io/store.ts'
+import { changeJson, readEntries, readLines } from '../io/store.ts'
 import { isOwnWindow } from '../io/window.ts'
+import type { Run } from '../ops/do.ts'
+import { endSteps } from '../text/report.ts'
 import { seamTexts } from '../text/seam.ts'
 import { workToLose } from './holder.ts'
-import { makeScope } from './session.ts'
+import { makeScope, scopeFor } from './session.ts'
 import { askPart } from './turn.ts'
 
 /** What the report of an agent at work, and the turn that judges it, may add to the context. */
@@ -91,8 +94,8 @@ async function waitsForCoordinator(
 
 /**
  * Lets a compaction run, and then has the coordinator of a live session read its pages again in whichever turn or request
- * comes next. It begins no turn. The one at a seam comes by here too, as one the person typed. One made ahead changes
- * nothing yet.
+ * comes next. It begins no turn. The one at a seam comes by here too, as one the person typed. One of an agent's is noted
+ * in its record, since its definition alone has the agent read its pages again. One made ahead changes nothing yet.
  */
 export async function answerCompact(
   $: EngineInterface,
@@ -100,15 +103,33 @@ export async function answerCompact(
   run: GoingOn<SessionCompactInput, SessionCompactResult>,
 ): Promise<SessionCompactResult> {
   const compacted = await run.goOn(e)
-  const isOther = e.agentId !== undefined || e.trigger === 'precompute' || compacted.skip !== undefined
+  if (e.trigger === 'precompute' || compacted.skip !== undefined) return compacted
+  if (e.agentId === undefined) await tellPages($, run)
+  else await markCompacted($, e.agentId, run)
+  return compacted
+}
+
+async function tellPages($: EngineInterface, run: Run): Promise<void> {
   // The state is asked before any file, so that a plain chat costs none.
-  if (isOther || (await workToLose($)) === null) return compacted
+  if ((await workToLose($)) === null) return
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
-  if (live === null) return compacted
+  if (live === null) return
   const pages = ['coordinator', 'goals', 'method', 'traps'].map((page) => `${$.plugin.root}/guide/${page}.md`)
   const text = seamTexts.readAgain(pages, rulingsFile(live.folder), ledgerFolder(live.folder))
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
-  return compacted
+}
+
+/** Where another conversation has taken the folder since the agent was sent out, nothing is written, and it is no fault. */
+async function markCompacted($: EngineInterface, agentId: string, run: Run): Promise<void> {
+  const found = await findStarted($, agentId)
+  if (found.kind === 'unreadable') throw new StepFailed(endSteps.findAgent, new Error(found.file.cause))
+  if (found.kind === 'missing') return
+  const { work, name, conversation } = found.value
+  const scope = scopeFor($, await makeScope($, run), conversation)
+  run.know(scope)
+  const path = recordFile(workFolder(scope.place.roots, work), name)
+  const { kind } = await changeJson($, scope, path, asHelper, (old) => (old === null ? null : { isCompacted: true }))
+  if (kind !== 'written' && kind !== 'stopped') throw new StepFailed(endSteps.writeRecord, new Error(kind))
 }

@@ -1,5 +1,6 @@
 import type { AgentInfo, EngineInterface, SessionCompactInput, SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { Helper } from '../mod/core/records.ts'
 import { compactAtSeam } from '../mod/events/seam.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
@@ -149,7 +150,8 @@ test('after an attempt that left the context as large none follows until it has 
 })
 
 test('after a compaction the coordinator of a live session finds which pages to read again, and no turn begins', async ($, on) => {
-  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
+  const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
+  const engine = makeCaller({ files: { ...files, ...agent(), ...agentFiles('a2', 'S2-BUILD') } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
   mock.clock(on, { now: Date.parse(at) })
@@ -176,11 +178,17 @@ test('after a compaction the coordinator of a live session finds which pages to 
     [{ trigger: 'manual' }, 1],
     [{ trigger: 'auto' }, 1],
     [{ trigger: 'auto', agentId: 'a1' }, 0],
+    [{ trigger: 'auto', agentId: 'of-another-plugin' }, 0],
     [{ trigger: 'precompute' }, 0],
+    [{ trigger: 'precompute', agentId: 'a2' }, 0],
     [{ trigger: 'manual', instructions: 'veto' }, 0],
   ] as const) {
     expect([e, await compact(e)]).toEqual([e, rows])
   }
+  // An agent of orchestra's that was compacted has that in its record, for whoever judges its report.
+  const isCompacted = (name: string): unknown =>
+    (JSON.parse(engine.files.get(`${shop}/agents/${name}.json`) ?? '') as Helper).isCompacted
+  expect([isCompacted('S1-BUILD'), isCompacted('S2-BUILD')]).toEqual([true, undefined])
   const [row] = appended()
   const [block] = row?.message.content ?? []
   const text = block?.type === 'text' ? String(block.text) : ''
