@@ -89,6 +89,9 @@ export const planTexts = {
     `${field} names ${quoted(name)}, which is no session still to come: ` +
     `${ahead.length === 0 ? 'none is planned' : `planned are ${listed(ahead)}`}, and a requirement of the open session is ` +
     'given without it',
+  laterNeedsRuling: (field: string, source: string): string =>
+    `${field} is ${quoted(source)}, which the person asked for now: a later session gets it only with the ruling by which ` +
+    'they want it there, named behind the sentence, as in "sentence 3, ruling 2"',
   /** The same words stand in the plan already. `holder` is their session, `null` where they are in none. */
   standsElsewhere: (field: string, name: string, id: string, holder: string | null): string =>
     `${field} names ${quoted(name)}, and the plan holds the same words already as ${id}, ` +
@@ -115,7 +118,8 @@ export const planTexts = {
     `Added to the plan: ${items.map(({ id, title }) => `${id} ${quoted(title)}`).join(', ')}.`,
   requirementsAdded: (ids: readonly string[]): string => `Requirements added, in the order given: ${listed(ids)}.`,
   addedLater: (added: readonly { readonly id: string; readonly session: string }[]): string =>
-    `Built in a later session, so this one ends without it: ${listed(added.map(({ id, session }) => `${id} in ${session}`))}.`,
+    `Built in a later session, so this one ends without it: ${listed(added.map(({ id, session }) => `${id} in ${session}`))}. ` +
+    'Write each with its id into the specification of its session too, where it has one: whoever builds there reads that.',
   /** `place` is the entry of the call in quotes, or what `line` gives. */
   matched: (found: readonly { readonly id: string; readonly place: string }[]): string =>
     'Not added, since the plan holds it with the same statement, source and proof: ' +
