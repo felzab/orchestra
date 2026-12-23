@@ -8,6 +8,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { discardTexts } from '../mod/text/discard.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -195,6 +196,35 @@ test("the agent's claims end with its work, and once the person keeps its tree",
     await made.call(name, input)
     const last = JSON.parse(made.files.get(ledger)?.trim().split('\n').at(-1) ?? '') as object
     expect(last).toMatchObject({ id: 'L-1', event: 'close', how })
+  }
+})
+
+test('a finding closed by a commit that is given up opens again, and of an ended work it goes on the list of the project', async () => {
+  const at = recorded.createdAt
+  for (const work of ['shop', 'old']) {
+    const made = shop()
+    // The first of the two has landed.
+    const landed = made.commit('a.ts')
+    made.does('/shop', 'merge', '--no-ff', '--no-edit', branch)
+    const lost = made.commit('b.ts')
+    if (work === 'old') made.moveToOld()
+    const lines = [['L-1', landed], ['L-2', lost]].flatMap(([id = '', evidence = '']) => [
+      { id, at, event: 'open', kind: 'finding', text: `Finding ${id}.`, holder: 'coordinator', class: 'minor' },
+      { id, at, event: 'close', how: 'fixed', evidence },
+    ])
+    const path = `${data}/${work}/ledger/0001.jsonl`
+    made.files.set(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
+    // The tree stays until the finding is open, and the same call goes on from there.
+    made.holdFile(path, 'EPERM', 1000)
+    const input: JsonObject = work === 'old' ? { reason, work } : { reason }
+    expect([(await made.call(name, input)).exitCode, made.treeStands()]).toEqual([1, true])
+    made.holdFile(path, 'EPERM', 0)
+    expect([(await made.call(name, input)).exitCode, made.treeStands()]).toEqual([0, false])
+    const added = (made.files.get(path) ?? '').trim().split('\n').slice(4)
+    const text = `${workTexts.openAgain('L-2')}Finding L-2.`
+    expect(added.map((line) => JSON.parse(line) as object)).toMatchObject([{ id: 'L-3', event: 'open', text }])
+    const list = [...made.files].filter(([one]) => one.includes('/waiting/')).map(([, entry]) => JSON.parse(entry) as object)
+    expect(list).toMatchObject(work === 'old' ? [{ id: 'L-3', work, text }] : [])
   }
 })
 

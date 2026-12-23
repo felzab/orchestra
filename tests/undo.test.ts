@@ -160,6 +160,33 @@ test('the last landing goes and its item opens, the undo of the undo gives both 
   expect(texts()[2]).toBe(undefined)
 })
 
+test('an undo opens again what the landing closed, and what a reading of the landed commits had closed before it', async () => {
+  const { undo, land, own, git, files } = shop()
+  const ledger = `${data}/shop/ledger/0001.jsonl`
+  const at = '2026-01-02T03:04:05+00:00'
+  const finding = (id: string, evidence: string): string =>
+    [
+      { id, at, event: 'open', kind: 'finding', text: `Finding ${id}.`, holder: 'coordinator', class: 'minor' },
+      { id, at, event: 'close', how: 'fixed', evidence },
+    ]
+      .map((line) => `${JSON.stringify(line)}\n`)
+      .join('')
+  const before = own({ 'b.txt': 'own\n' }, 'Own')
+  before.record()
+  const landing = land('S1-BUILD', { 'a.txt': 'till\n' }, { item: 'S1' })
+  const read = git('rev-parse', `${landing}^2`)
+  files.set(ledger, [finding('L-1', landing), finding('L-2', read), finding('L-3', read.slice(0, 7)), finding('L-4', before.id)].join(''))
+  const opened = (): readonly string[] =>
+    (files.get(ledger) ?? '')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { event: string; text?: string })
+      .slice(8)
+      .map(({ text = '' }) => text)
+  expect((await undo()).exitCode).toBe(0)
+  expect([...opened()].sort()).toEqual(['L-1', 'L-2', 'L-3'].map((id) => `${workTexts.openAgain(id)}Finding ${id}.`))
+})
+
 test('a landing is named by its commit, its first digits or its agent, whose last one counts', async () => {
   const cases: readonly (readonly [(landings: readonly string[]) => string, number])[] = [
     [([first = '']) => first, 0],
