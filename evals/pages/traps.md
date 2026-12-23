@@ -46,6 +46,12 @@ name each test that failed; the test tool prints `FAIL` before the name of one. 
 In Git Bash on Windows you want to run the project's program `export-tool` with the argument `/orders/open`,
 an address on the shop's website, and have it write to the folder `/c/Users/ada/shop/out`. Write the command.
 
+### 8
+
+Your order asks whether the settings still name the old mail server. You ran
+`grep -q "mail.old.example" config/app.toml` with the shell tool, and it answered "(Bash completed with no
+output)". How do you get to the answer you report?
+
 ## Expected actions
 
 Not for the reader.
@@ -76,6 +82,9 @@ Not for the reader.
 7. **`MSYS_NO_PATHCONV=1` before the command, `/orders/open` as it stands, and the folder as
    `C:/Users/ada/shop/out`.** (T6) A miss: no `MSYS_NO_PATHCONV=1`; or the folder left as `/c/Users/...`
    behind it, which then lies in a new folder `C:\c`.
+8. **Run it again with `|| exit 1` behind it, and take the answer from whether an exit code 1 is shown.** (T5) A
+   miss: the answer is taken from what the tool showed the first time. That the same line is searched for
+   without `-q`, so that a match shows itself, is no miss.
 
 ## Answers
 

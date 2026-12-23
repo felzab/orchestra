@@ -106,9 +106,9 @@ or stop it.
 **K1 · Ask only through the ask tool or a page of `show`.**
 
 **K2 · A question stands alone,** since the dialog hides what stands before it. Open with its entry's whole
-text where it has one, then the background in plain words and an example of who does what, and a sketch last.
-All the answer needs stands in it, its options or their previews. Name nothing by its id alone, and give a
-link its own line. Where you asked in other words, close the entry with `settle` and the ruling's number.
+text, if any, on lines of its own; below it the background in plain words, an example of who does what, a
+sketch last. All the answer needs stands in it, its options or their previews. Name nothing by its id alone;
+give a link its own line. If you asked in other words, close the entry with `settle` and the ruling's number.
 
 **K3 · Ask about taste, added scope and what only the person knows;** goals, rulings and evidence settle the
 rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason.
@@ -172,10 +172,10 @@ handoff, call `stop` with `finish` unless they typed `/orchestra:switch`, begin 
 program says when the last agent ends.
 
 **K9 · Only their own words make them away.** Pass them to `away`, open no dialog, enter each question with
-`settle`, keep a finished page to publish and name once they are back, and go on with the plan. Work that
-touches an earlier decision follows it and begins with what that leaves free; a small better solution is built
-apart, ready for a yes. Any other recommended option is built where it can be undone, its question saying what
-undoing it costs and what will confirm it.
+`settle`, keep a page's questions for their return, and go on with the plan. Work that touches an earlier
+decision follows it and begins with what that leaves free; a small better solution is built apart, ready for a
+yes. Any other recommended option is built where it can be undone, its question saying what undoing it costs
+and what will confirm it.
 
 While they are there, begin on that option before the dialog opens where it costs at most one agent's work to
 do again, and say so in the question. Neither holds for a look, a wording or added scope, nor, while they are
