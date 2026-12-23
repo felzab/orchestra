@@ -1843,7 +1843,7 @@ this page tries it.
 | `$.session.root`, the project's folder | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | The session's folder and the working folder |
 | `$.session.cwd`, the shell's folder | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | D91, The session's folder and the working folder |
 | `$.session.info`, whose `platform` names the system and whose `scratchpadDir` is the session's scratchpad folder | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | What a mod learns of its session |
-| `$.session.surfaces()`, for the words on automatic updates | [`surfaces`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | none |
+| `$.session.surfaces()`, for the words on automatic updates and on notifications to the phone | [`surfaces`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | none |
 | `$.session.redact`, which masks the secrets in a text | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | Masking the secrets in a text |
 | `$.session.load` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 | D70, D71 |
 | `$.session.send` | [Send and receive messages between sessions](https://code.claude.com/docs/en/plugins/mods/api) | | D29 |
