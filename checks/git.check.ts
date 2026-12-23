@@ -24,7 +24,8 @@ import { makeGit } from '../tests/git.ts'
 /**
  * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
  * without git, the time from which on commits are made, a branch that the remote alone loses, a hook that refuses with this
- * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read.
+ * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read. An
+ * argument `<commit 1>` stands for the id that `numbered` calls so.
  */
 type Step = { readonly at: string } & (
   | { readonly file: string; readonly text: string }
@@ -625,6 +626,55 @@ const following: readonly Step[] = [
 ]
 
 const place = '.claude/worktrees/agent'
+const kept = '--output=/shop/.git/kept.patch'
+
+/** What a reader is given: a checkout of one commit, the change up to it in a file, and whether two commits hold the same. */
+const freezing: readonly Step[] = [
+  ...forked,
+  ...['main^{tree}', 'side^{tree}'].map((name) => read(shop, 'rev-parse', '--verify', name)),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'nowhere^{tree}'),
+  call(shop, 'diff', '--no-ext-diff', '--no-textconv', kept, 'main', 'side'),
+  call(shop, 'diff', kept, 'side', 'main'),
+  call(shop, '--literal-pathspecs', 'diff', kept, 'main', 'side', '--', 'new.txt', 'kept.txt'),
+  call(shop, 'diff', kept, 'main', 'main'),
+  call(shop, 'diff', kept, '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'side'),
+  // The tree of "side" by its own id, the second that a call above named.
+  call(shop, 'diff', kept, '<commit 1>', 'main'),
+  call(shop, 'diff', kept, 'main', 'nowhere'),
+  call(shop, 'diff', '--output=/shop/.git/nowhere/kept.patch', 'main', 'side'),
+  // Two of one name, which git tells apart in its own folder.
+  call(shop, 'worktree', 'add', '--detach', 'one/tree', 'side'),
+  call(shop, 'worktree', 'add', '--detach', 'two/tree', 'main'),
+  call(shop, 'worktree', 'add', '--detach', 'two/tree', 'main'),
+  call(shop, 'worktree', 'add', '--detach', 'three/tree', 'nowhere'),
+  read(shop, 'worktree', 'list', '--porcelain'),
+  read('two/tree', 'rev-parse', '--git-path', 'index.lock'),
+  // To another commit, with and without what stands in the way there.
+  call('two/tree', 'checkout', '--detach', 'side'),
+  read('two/tree', 'rev-parse', '--abbrev-ref', 'HEAD'),
+  call('two/tree', 'checkout', '--detach', 'side~1'),
+  write('two/tree', 'new.txt', 'mine\n'),
+  write('two/tree', 'till.txt', till('mine')),
+  call('two/tree', 'checkout', '--detach', 'side'),
+  call('two/tree', 'checkout', '--detach', '1234567890'.repeat(4)),
+  call('two/tree', 'checkout', '--force', '--detach', '1234567890'.repeat(4)),
+  call('two/tree', 'checkout', '--force', '--detach', 'side'),
+  read('two/tree', 'log', '-1', '--format=%H'),
+  // By force it goes with what is changed in it, and then comes anew.
+  write('two/tree', 'mine.txt', 'mine\n'),
+  call(shop, 'worktree', 'remove', 'two/tree'),
+  call(shop, 'worktree', 'remove', '--force', 'two/tree'),
+  call(shop, 'worktree', 'add', '--force', '--force', '--detach', 'two/tree', 'main'),
+  // What no branch of the remote holds.
+  call(shop, 'remote', 'add', 'origin', '../origin.git'),
+  read(shop, 'rev-list', 'side', '--not', '--remotes=origin'),
+  call(shop, 'push', 'origin', 'main'),
+  read(shop, 'rev-list', 'side', '--not', '--remotes=origin'),
+  read(shop, 'log', '-z', '--format=%H %B', 'side', '--not', '--remotes=origin'),
+  read(shop, 'rev-list', 'main', '--not', '--remotes=origin'),
+  read(shop, 'rev-list', 'main', '--not', '--remotes=hub'),
+  call(shop, 'rev-list', 'nowhere', '--not', '--remotes=origin'),
+]
 
 /** Several commits taken back together, whose one commit follows apart, and what a conflict on the way leaves. */
 const undoing: readonly Step[] = [
@@ -874,11 +924,13 @@ function compare(steps: readonly Step[]): void {
       const { at } = step
       const said = `step ${String(index + 1)}, ${JSON.stringify(step)}`
       if ('args' in step) {
-        const ours = madeUp.run(folderOf(at), step.args, step.stdin)
+        const idsIn = (ids: readonly string[]): readonly string[] =>
+          step.args.map((arg) => arg.replace(/^<commit (\d+)>$/, (_all, place: string) => ids[Number(place)] ?? ''))
+        const ours = madeUp.run(folderOf(at), idsIn(named.madeUp), step.stdin)
         // A file that a call writes lies in git's own folder, where the files are not compared.
         const theirs = real(
           at,
-          step.args.map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
+          idsIn(named.real).map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
           step.stdin,
         )
         const codes = [ours, theirs].map(({ exitCode }) => comparedCode(step.args, exitCode))
@@ -893,8 +945,11 @@ function compare(steps: readonly Step[]): void {
         const written = step.args.find((arg) => arg.startsWith('--output=/shop/'))?.slice('--output=/shop/'.length)
         if (written !== undefined && ours.exitCode === 0) {
           const patch = readFileSync(join(root, written), 'utf8')
-          const named = [...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => `${path}\n`)
-          assert.equal(files.get(`/shop/${written}`), named.join(''), `${said}: the paths in the file`)
+          const [lines, form] = step.args.includes('--binary')
+            ? [[...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => path), 'the paths']
+            : [patch.split('\n').filter((line) => /^(?:diff --git |[-+](?!--|\+\+))/.test(line)), 'the changed lines']
+          const expected = lines.map((line) => `${line}\n`).join('')
+          assert.equal(files.get(`/shop/${written}`), expected, `${said}: ${form} in the file`)
         }
       } else if ('time' in step) {
         stand(step.time)
@@ -935,7 +990,7 @@ function compare(steps: readonly Step[]): void {
   }
 }
 
-const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading }
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading, freezing }
 for (const [name, part] of Object.entries(parts)) {
   test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
     compare(part)
