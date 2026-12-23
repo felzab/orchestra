@@ -13,24 +13,39 @@ export const configProjectTexts = {
 
   /** Behind the list of the settings. */
   withoutYes: (commands: readonly string[]): string =>
-    `For this folder no yes is stored for these commands of the project's file: ${named(commands)}. Orchestra asks for it ` +
-    'before the first of them runs.',
+    "The person has not said yes yet to these commands in this project's file, so none of them runs in this folder: " +
+    `${named(commands)}. Name each in the reply they say yes to, and that yes covers it. Otherwise orchestra shows them ` +
+    'in a question before the first one runs.',
   noWords: (commands: readonly string[]): string =>
     `The person has not said yes to this yet: ${named(commands)}. Nothing was saved. Name each command to them as it ` +
     'stands, and once they agree make the same call with their yes in the field "words".',
   notByScript:
     'A script may not say yes to a command for the person, since Claude can start one. Nothing was saved. Orchestra asks ' +
     'them itself before the command first runs.',
+  holdsKey:
+    'This command holds what looks like a key or a password, and saving it would put it into a Git commit. Put the value ' +
+    'into an environment variable, name that in the command, and make the same call again.',
+  /** What the person is shown of each yes, since the coordinator alone reads the answer. */
+  noted: (command: string): string =>
+    `Claude noted your yes to this command, which orchestra now runs in this folder when the work needs it: ` +
+    `${named([command])}. If you did not say yes to it, tell Claude to take it back.`,
   kept: (commands: readonly string[]): string =>
     `The person's yes is kept for this folder and for each command as it stands: ${named(commands)}.`,
   keptHere: (commands: readonly string[]): string =>
     `The person's yes could not be stored, so it counts in this conversation alone: ${named(commands)}. The next ` +
     'conversation asks again.',
   noBranch:
-    'This session has no Git branch, so nothing was written in the project. The next session that has one makes the ' +
-    'same call without "words": the commands are then written and committed, and nobody is asked.',
+    'This session has no Git branch, so nothing was written in the project. Write the value of "project" from this call, ' +
+    'word for word, into the specification of the first session that builds, with the order to make this call there ' +
+    'without "words": the commands are then written and committed, and nobody is asked.',
 
   committed: (branch: string): string => `A Git commit on \`${branch}\` holds ${file}, and no other file.`,
+  /** Behind it, where the file was changed before the call. */
+  alsoHeld: 'It also holds what had been changed in that file before and was in no Git commit yet.',
+  halfStaged:
+    `Of ${file} Git also holds an earlier version, which was marked for the next commit (staged). Saving the commands ` +
+    'would lose it, so the file was left as it is. Commit that version first, without naming a file, and then make the ' +
+    'same call again.',
   already: `${file} holds all of it already and has no change that is not in a Git commit.`,
   ignored:
     `Git ignores ${file} in this project, so the file was written and not committed. Tell the person: the commands count ` +

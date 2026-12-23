@@ -111,23 +111,24 @@ export async function withoutYes(
 /**
  * Stores the yes to each of these commands for this folder, given in these words. One that is stored stands in its file
  * alone, so that whoever deletes the file takes it back. One that cannot be stored counts in this conversation, and the
- * next one asks again. It answers whether every one is stored.
+ * next one asks again. It answers which are not stored, and whether a secret was taken out of the words.
  */
 export async function keepYes(
   $: EngineInterface,
   scope: Scope,
   commands: readonly string[],
   words: string,
-): Promise<boolean> {
+): Promise<{ readonly unstored: readonly string[]; readonly isMasked: boolean }> {
   const standing = await look($, scope)
-  const { text: said } = await maskWords($, scope, words)
-  let areStored = true
+  const { text: said, isMasked } = await maskWords($, scope, words)
+  const unstored: string[] = []
   for (const command of commands) {
     const isStored = standing.kind === 'holds' && (await storeYes($, scope, standing.held.work, command, said))
-    if (!isStored) await noteAnswer($, scope, command, false)
-    areStored &&= isStored
+    if (isStored) continue
+    unstored.push(command)
+    await noteAnswer($, scope, command, false)
   }
-  return areStored
+  return { unstored, isMasked }
 }
 
 async function storeYes(

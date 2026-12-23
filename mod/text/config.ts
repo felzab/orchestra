@@ -9,8 +9,11 @@ export const configTexts = {
   answers: 'With setup at done, what the person chose in the window; leave out what they did not answer.',
   project:
     "The project's commands the person has said yes to, each as it was named to them: they are saved and committed in the " +
-    "project's file, and nobody is asked again. Give a list whole, with the entries it holds already.",
-  words: 'With project, their yes in their own words. Leave it out where they said yes in an earlier session.',
+    "project's file, and nobody is asked again. Of a list give only the entries they agreed to; the others stay in the file.",
+  words:
+    'With project, the yes they gave after each command was named to them, in their own words. A yes given before that, ' +
+    'as in the request itself, covers no command: make no such call then, and orchestra asks before the first one runs. ' +
+    'Leave it out where they said yes in an earlier session.',
 
   oneAlone: 'only one of "set", "setup" and "project" is taken in one call',
   answersAlone: '"answers" is taken only with "setup" at done',
