@@ -198,8 +198,9 @@ the first takes far more of your allowance than a start:
 
 - **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for each
   class of fault, and says which of them the review found and which reader found each. Run it after a change to
-  `checklists/`, to the page of a reading job in `jobs/`, or to who reads what, and compare it with runs of the tree before
-  your change. What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what a
+  `checklists/`, to the page of a reading job in `jobs/`, or to who reads what: it shows that no class of fault has lost its
+  reader. It cannot show which of two ways of reviewing is better, since one careful reader with no checklist finds all
+  thirteen. What the faults are stands in `evals/review-planted-faults/key/`: do not read it while you change what a
   reader works by.
 
   An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary session,
@@ -222,8 +223,7 @@ the first takes far more of your allowance than a start:
     --permission-mode dontAsk --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
   ```
 
-  For the tree before your change name its commit in place of `HEAD`. A run counts once it has ended with 0 and its last
-  words are the handback. Once all are made, grade each:
+  A run counts once it has ended with 0 and its last words are the handback. Once all are made, grade each:
 
   ```sh
   python3 "$planted/key/grade.py" copies ~/shedbook/run-1/work/evidence ~/shedbook/graded-1
