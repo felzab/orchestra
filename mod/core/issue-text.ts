@@ -85,9 +85,10 @@ export function sectionsOf({ signature, versions, where, what }: FaultReport): I
   const message = read(what.message)
   // GitHub reads a field as Markdown, in which angle brackets make a tag that does not show.
   const frames = Array.isArray(what.frames) ? what.frames.map((one) => String(one).replace('<anonymous>', 'anonymous')) : []
-  // An error that names a failed call has no frame of its own. Those beside it are of the helper that wraps each step, and
+  // The error of a failed call has no frame of its own. Those beside it are of the helpers that wrap a step or a part, and
   // say nothing of what broke.
-  const place = /^\$(?:\.\w+)+/.exec(message ?? '')?.[0] ?? frames[0] ?? null
+  const own = frames.find((frame) => !/^(?:step|askPart|orFault):/.test(frame))
+  const place = /^\$(?:\.\w+)+/.exec(message ?? '')?.[0] ?? own ?? null
   const operation = read(where.operation)
   const places = Object.entries(texts.places).flatMap(([field, label]) => {
     const value = read(where[field])

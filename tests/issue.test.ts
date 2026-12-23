@@ -166,13 +166,14 @@ test('a failed call is named in the title by the operation and the call, and not
   const desk = sit()
   const failed = (): Error =>
     Object.assign(new Error('orchestra: $.fs.write(C:/a) failed: ENOSPC'), { name: 'HooksError', stack: '' })
-  const inStep = (name: string): Promise<unknown> =>
-    step(name, () => Promise.reject(failed())).catch((error: unknown) => error)
+  const inStep = (name: string, error = failed()): Promise<unknown> =>
+    step(name, () => Promise.reject(Object.assign(error, { stack: '' }))).catch((caught: unknown) => caught)
   const titles: string[] = []
   for (const [operation, error] of [
     ['open', await inStep('write the request')],
     ['plan', await inStep('write the plan')],
     [null, failed()],
+    ['start', await inStep('make the tree', new Error('a message nobody knows'))],
   ] as const) {
     beginAnew(desk)
     const lines = await meet(desk, () => error, { operation })
@@ -189,6 +190,7 @@ test('a failed call is named in the title by the operation and the call, and not
     'Title: fault: HooksError in open at $.fs.write',
     'Title: fault: HooksError in plan at $.fs.write',
     'Title: fault: HooksError at $.fs.write',
+    'Title: fault: Error in start',
     'Title: fault: HooksError at $.fs.write',
   ])
 })
