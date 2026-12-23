@@ -19,25 +19,29 @@ export async function waitingPlace($: EngineInterface, place: Place): Promise<st
 }
 
 /** An entry's name in the list, which is its file's without the ending: ids are counted for each work anew. */
-export const leftName = (work: string, id: string): string => `${work}-${id}`
+const leftName = (work: string, id: string): string => `${work}-${id}`
 
-/** Puts entries of an ended work on the list. One that stands there stays as it is, so a second call adds what is missing. */
+/**
+ * Puts entries of an ended work on the list, each apart from the others. One that stands there stays as it is, so a second
+ * call adds what is missing. Gives each entry with what became of its file.
+ */
 export async function leaveOpen(
   $: EngineInterface,
   scope: Scope,
   work: string,
   entries: readonly LedgerEntry[],
-): Promise<Written> {
+): Promise<readonly { readonly name: string; readonly written: Written }[]> {
   const folder = await waitingPlace($, scope.place)
   const movedAt = timeAt(await $.clock.now())
+  const left: { name: string; written: Written }[] = []
   for (const entry of entries) {
-    const path = `${folder}/${leftName(work, entry.id)}.json`
-    const written = await changeJson($, scope, path, asWaitingEntry, (old) =>
+    const name = leftName(work, entry.id)
+    const written = await changeJson($, scope, `${folder}/${name}.json`, asWaitingEntry, (old) =>
       old === null ? { ...entry, work, movedAt } : null,
     )
-    if (written.kind !== 'written') return written
+    left.push({ name, written })
   }
-  return { kind: 'written' }
+  return left
 }
 
 /** One entry of the list by its name. */

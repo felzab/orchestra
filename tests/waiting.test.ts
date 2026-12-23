@@ -8,6 +8,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { waitingSteps } from '../mod/ops/end-waiting.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { endWaitingTexts } from '../mod/text/end-waiting.ts'
 import { settleTexts } from '../mod/text/settle.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
@@ -126,7 +127,7 @@ test('what a work leaves is one file each, and any conversation of the project c
   const line = JSON.parse((files.get(ledger) ?? '').trim().split('\n').at(-1) ?? '') as JsonObject
   expect(line).toMatchObject({ id: 'L-1', event: 'close', how: 'moot', evidence: 'It is gone.' })
   const { text } = await call('status', there)
-  expect(text).toContain('"The step of person."')
+  expect(text).toContain('- shop-L-5: "The step of person."')
   expect(text).not.toContain('"The finding of coordinator."')
 })
 
@@ -142,12 +143,14 @@ test('a second end adds what a first one could not write, and nothing is left wh
   expect(await leave({ name: 'shop-2' })).toBeNull()
   expect(listed()).toEqual(['old-L-1.json', 'cut.json'])
 
-  holdFile(`${list}/shop-L-2.json`, 'EPERM', 1000)
-  expect(await leave(null)).toContain('shop-L-2.json')
-  const first = files.get(`${list}/shop-L-1.json`)
-  expect(first).toBeDefined()
-  holdFile(`${list}/shop-L-2.json`, 'EPERM', 0)
+  holdFile(`${list}/shop-L-1.json`, 'EPERM', 1000)
+  const half = await leave(null)
+  expect(half).toContain(endWaitingTexts.left(['shop-L-2']))
+  expect(half).toContain(endWaitingTexts.notLeft(['shop-L-1']))
+  const second = files.get(`${list}/shop-L-2.json`)
+  expect(second).toBeDefined()
+  holdFile(`${list}/shop-L-1.json`, 'EPERM', 0)
   expect(await leave(null)).toContain('shop-L-1, shop-L-2')
-  expect(files.get(`${list}/shop-L-1.json`)).toBe(first)
-  expect(files.has(`${list}/shop-L-2.json`)).toBe(true)
+  expect(files.get(`${list}/shop-L-2.json`)).toBe(second)
+  expect(files.has(`${list}/shop-L-1.json`)).toBe(true)
 })

@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import type { LedgerEntry } from '../core/records.ts'
 import type { EndFacts, EndStep } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
-import { leaveOpen, leftName } from '../io/waiting.ts'
+import { leaveOpen } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingStep, endWaitingTexts } from '../text/end-waiting.ts'
 
@@ -22,9 +22,16 @@ const outlives = ({ kind, holder }: LedgerEntry): boolean =>
 async function leaveForProject($: EngineInterface, { call, work, next }: EndFacts): Promise<string | null> {
   if (next !== null) return null
   const { items, unreadable } = await readOpen($, call, work.name)
-  const left = items.filter(outlives)
-  const unwritten = endUnwritten(await leaveOpen($, call, work.name, left))
-  const names = left.map(({ id }) => leftName(work.name, id))
-  const told = unwritten !== null ? unwritten.text : names.length === 0 ? null : endWaitingTexts.left(names)
-  return ran([...unreadable.map(nameFile), told]).text || null
+  const left = await leaveOpen($, call, work.name, items.filter(outlives))
+  const told = left.map(({ name, written }) => ({ name, why: endUnwritten(written)?.text ?? null }))
+  const standing = told.filter(({ why }) => why === null)
+  const missing = told.filter(({ why }) => why !== null)
+  return (
+    ran([
+      ...unreadable.map(nameFile),
+      standing.length === 0 ? null : endWaitingTexts.left(standing.map(({ name }) => name)),
+      missing.length === 0 ? null : endWaitingTexts.notLeft(missing.map(({ name }) => name)),
+      ...missing.map(({ why }) => why),
+    ]).text || null
+  )
 }
