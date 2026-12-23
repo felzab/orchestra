@@ -137,7 +137,7 @@ async function writeOpen(
 }
 
 /** The note with these words below what it holds, where they do not stand in it already. */
-const addNote = (old: string | undefined, words: string): string =>
+export const addNote = (old: string | undefined, words: string): string =>
   old === undefined ? words : `\n${old}\n`.includes(`\n${words}\n`) ? old : `${old}\n${words}`
 
 /**
