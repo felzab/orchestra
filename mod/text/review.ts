@@ -12,12 +12,12 @@ export const reviewTexts = {
       'yourself, and before a push also its commit messages, for passwords, private names and somebody\'s private words.',
     'slice: one item by itself, with `item`. Call it for an agent\'s item once its report is judged and before `land`, ' +
       'for a change of your own once `land` has recorded it, and for an item that landed unread at `quick` once the ' +
-      'level is raised. It gives one reader. At `thorough` it gives two, and neither is told of the other, where the item has the tier `high` or writes where the project says its data lies, ' +
-      'or where its change holds more than 1,000 changed lines.',
+      'level is raised. It gives one reader. At `thorough` it gives two, and neither is told of the other, where the ' +
+      'item has the tier `high` or writes where the project says its data lies, or where its change holds more than 1,000 changed lines.',
     'whole: how all of it fits together, with no other field. Call it once a session, when the last item has landed and ' +
       '`gate` has passed. At `normal` it gives one reader where there are several items, and none for one item beside ' +
-      'which nothing changed. At `thorough` it gives one Intent reader for each flow that runs through two or more items and one for all other ' +
-      'items and files, one Code reader, one Words reader for all that a person reads and the commit messages, and one ' +
+      'which nothing changed. At `thorough` it gives one Intent reader for each flow that runs through two or more ' +
+      'items and one for all other items and files, one Code reader, one Words reader for all that a person reads and the commit messages, and one ' +
       'Proof reader. Called again before anybody has gone out, it writes the orders anew, such as once `plan` has put the ' +
       'name of a flow right. Called again at `thorough` once a report names something as unread, it gives one more ' +
       'reader for just that.',
