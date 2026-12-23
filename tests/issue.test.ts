@@ -45,9 +45,14 @@ function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = n
   beginAnew(engine)
   /** The calls of `gh`. */
   const calls: string[] = []
+  /** How many reports count as shown as each of them begins. */
+  const shownBefore: number[] = []
   const start = (argv: readonly string[]) => {
     if (argv[0] === 'cmd.exe') return Promise.resolve({ exitCode: 0, stdout: '[Version 10.0.26100]\r\n', stderr: '' })
-    if (argv[0] === 'gh') calls.push(argv.join(' '))
+    if (argv[0] === 'gh') {
+      calls.push(argv.join(' '))
+      shownBefore.push(issues().filter(({ isShown }) => isShown).length)
+    }
     if (argv[0] !== 'gh' || tags === null) return Promise.reject(new Error('failed to start: ENOENT'))
     const stdout = tags.map((tag) => `refs/tags/orchestra--v${tag}\n`).join('')
     return Promise.resolve({ exitCode: 0, stdout, stderr: '' })
@@ -65,7 +70,7 @@ function sit({ faultReports, version = '1.0.1', surfaces = ['desktop'], tags = n
   } as unknown as EngineInterface
   const issues = () =>
     [...engine.files].filter(([path]) => path.includes('/issues/')).map(([, text]) => JSON.parse(text) as Issue)
-  return { ...engine, $, calls, issues }
+  return { ...engine, $, calls, shownBefore, issues }
 }
 type Desk = ReturnType<typeof sit>
 
@@ -223,6 +228,8 @@ test('the last line names a newer release once on this computer, and else says t
     const read =
       'gh api --hostname github.com repos/felzab/orchestra/git/matching-refs/tags/orchestra--v --jq .[].ref'
     expect(desk.calls).toEqual([read, read])
+    // Where the conversation ends in this wait, the person has seen no report.
+    expect(desk.shownBefore).toEqual([0, 1])
   }
 })
 
