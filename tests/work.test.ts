@@ -1010,6 +1010,8 @@ test('begin names brief with after as the way on, and of a work another conversa
     [`${shop}/agents/A.json`]: helper('A', 'shop-1', 'running'),
     [`${data}/till/work.json`]: JSON.stringify(till),
     [`${data}/till/agents/B.json`]: helper('B', 'till-1', 'ended'),
+    [`${data}/cafe/work.json`]: JSON.stringify(work([session('cafe-1', 'me', { end: before })], { name: 'cafe' })),
+    [`${data}/cafe/agents/C.json`]: helper('C', 'cafe-1', 'stopped'),
   })
   // This process lists A as running, and still says nothing of it: the conversation `old` holds its work.
   const list = () => Promise.resolve([{ id: 'id-A', status: 'running' }])
@@ -1029,6 +1031,9 @@ test('begin names brief with after as the way on, and of a work another conversa
       'after=<its name>, which carries its branch and its questions.',
   )
   expect(text).not.toContain(workTexts.helpersAtWork('shop', [{ name: 'A' }]))
+  // The person is asked about the tree of an ended session's agent, so no successor carries its work on.
+  expect(text).toContain('"cafe" (build)')
+  expect(text).not.toContain('These agents of "cafe"')
 })
 
 test('a typed start whose lift of the stop cannot be written ends with 1, and the stop stands', async () => {

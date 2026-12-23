@@ -119,8 +119,6 @@ export const workTexts = {
   helpers: (work: string, agents: readonly Sent[]): string =>
     `These agents of "${work}" have not reported: ${sentOut(agents)}. ` +
     "Take up each one's work that is still needed by brief with after=<its name>, which carries its branch and its questions.",
-  helperCount: (count: number, folder: string): string =>
-    `Agents that have not reported: ${String(count)}, each with its record in ${folder}.`,
   /** For the model: agents of a work that another conversation works on, whose list this process does not have. */
   helpersElsewhere: (work: string, names: readonly string[]): string =>
     `These agents of "${work}" have not reported: ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +

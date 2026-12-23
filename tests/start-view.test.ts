@@ -1,12 +1,13 @@
 // What `begin` says of the work it goes on with, and of how it was started.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { PlannedItem, PlannedSession, Session, Work } from '../mod/core/records.ts'
+import type { Helper, PlannedItem, PlannedSession, Session, Work } from '../mod/core/records.ts'
 import { composeView, type ViewPart } from '../mod/core/start-view.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
@@ -49,7 +50,7 @@ const planOf = (sessions: readonly PlannedSession[], items: readonly Partial<Pla
   })
 
 /** The ledger's lines, each an open entry with the next number. */
-const ledgerOf = (entries: readonly { kind: string; text: string; holder: string }[]): string =>
+const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 const logOf = (conversation: string): string =>
   `${JSON.stringify({ at, kind: 'opened', session: 'shop-1', conversation })}\n`
@@ -152,7 +153,7 @@ test('of a session that stopped the view says what landed, what is left, who lef
           { id: 'S3' },
           { id: 'S4', after: ['S2'] },
           { id: 'S5', dropped: 'not wanted' },
-          { id: 'S6', after: ['S1'] },
+          ...['S6', 'S7', 'S8', 'S9'].map((id) => ({ id, after: ['S1'] })),
         ],
       ),
       [`${shop}/ledger/0001.jsonl`]: ledgerOf([
@@ -160,36 +161,62 @@ test('of a session that stopped the view says what landed, what is left, who lef
         { kind: 'step', text: 'Pay the invoice', holder: 'person' },
         { kind: 'question', text: 'Which till?', holder: 'coordinator' },
         { kind: 'finding', text: 'The till is slow', holder: 'coordinator' },
+        { kind: 'dispatch', text: 'Send S7-BUILD', holder: 'coordinator', agent: 'S7-BUILD' },
       ]),
+      [`${shop}/briefs/S7-BUILD.md`]: [
+        briefTexts.agent('S7-BUILD'),
+        briefTexts.job('build'),
+        briefTexts.item('S7', 'the S7'),
+      ].join('\n'),
       [`${shop}/log/0001.jsonl`]: logOf(me),
     }),
   )
   const { made, files } = project
   made.run('/shop', ['switch', '-c', 'shop-1'])
   const tip = made.run('/shop', ['rev-parse', 'HEAD']).stdout.trim()
-  files.set(`${shop}/work.json`, recordOf({ sessions: [session(cutAt(tip))] }))
-  // One has reported and its work waits to land, the other ended without a word.
-  made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a2', '/shop/.claude/worktrees/agent-a2', 'shop-1'])
-  files.set('/shop/.claude/worktrees/agent-a2/new.ts', 'one')
-  const filed = { item: 'S2', state: 'reported', report: 'reports/S2-BUILD.1.json' } as const
-  const silent = { item: 'S1', state: 'stopped', tree: null, branch: null, created: [] } as const
-  for (const [path, text] of Object.entries({ ...agentFiles('a2', 'S2-BUILD', filed), ...agentFiles('a1', 'S1-FIX', silent) })) {
-    files.set(path, text)
+  const open = session({ ...cutAt(tip), number: 2, name: 'shop-2' })
+  files.set(`${shop}/work.json`, recordOf({ sessions: [session({ end: at }), open] }))
+  const filed = { state: 'reported', report: 'reports/S2-BUILD.1.json' } as const
+  const silent = { state: 'stopped', tree: null, branch: null, created: [] } as const
+  const agents: [string, string, Partial<Helper>][] = [
+    // Its work waits to land.
+    ['a2', 'S2-BUILD', { ...filed, item: 'S2' }],
+    // Cut off before it changed a file.
+    ['a6', 'S6-BUILD', { ...silent, item: 'S6' }],
+    // Cut off in its second round, so that the report is the first one's.
+    ['a8', 'S8-BUILD', { ...filed, state: 'stopped', rounds: 2, item: 'S8' }],
+    // Taken up by another one, whose work was given up.
+    ['a9', 'S9-BUILD', { ...silent, item: 'S9' }],
+    ['b9', 'S9-BUILD-2', { ...silent, ...filed, item: 'S9', succeeds: 'S9-BUILD' }],
+    // Of the session before, kept as the person wished.
+    ['a0', 'S0-BUILD', { state: 'stopped', session: 'shop-1', item: 'S0' }],
+  ]
+  for (const [id, name, change] of agents) {
+    if (change.tree !== null) {
+      const tree = `/shop/.claude/worktrees/agent-${id}`
+      made.run('/shop', ['worktree', 'add', '-b', `worktree-agent-${id}`, tree, 'shop-1'])
+      files.set(`${tree}/new.ts`, id)
+    }
+    for (const [path, text] of Object.entries(agentFiles(id, name, { session: 'shop-2', ...change }))) files.set(path, text)
   }
+  const left = workTexts.helpers('shop', ['S6-BUILD', 'S8-BUILD'].map((name) => ({ name, dispatchedAt: at })))
   const { text } = await begin(project)
   expect(viewIn(text).split('\n')).toEqual([
     startViewTexts.began(at),
     startViewTexts.lastLine(at),
-    workTexts.helpers('shop', [{ name: 'S1-FIX', dispatchedAt: at }]),
+    left,
     startViewTexts.persons,
     '- L-2 (step): "Pay the invoice"',
     startViewTexts.questions,
     '- L-3 (question, with: coordinator): "Which till?"',
-    'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6".',
+    'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
     'Landed: S1 "the S1".',
     'These agents have reported, and their work has not landed: S2-BUILD (S2).',
-    'Next item that is ready to go out: S6 "the S6".',
+    'Next item that is ready to go out: S9 "the S9".',
   ])
+
+  files.set(`${shop}/ledger/0002.jsonl`, ledgerOf([{ kind: 'step', text: 'x'.repeat(2500), holder: 'person' }]).replace('L-1', 'L-9'))
+  expect((await begin(project)).text, 'however long the lines of the person are').toContain(left)
 })
 
 test('a session that stopped with nothing to send out says why', async () => {
