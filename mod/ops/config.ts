@@ -18,6 +18,7 @@ import { configTexts } from '../text/config.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { configProjectTexts } from '../text/config-project.ts'
 import { faultTexts } from '../text/faults.ts'
+import { askable } from '../text/setup.ts'
 import { storeTexts } from '../text/store.ts'
 import { noteByHand } from '../text/work.ts'
 import { holdKey, saveProject } from './config-project.ts'
@@ -51,7 +52,7 @@ export function config($: EngineInterface): Operation {
     // What is passed over in silence would read as saved.
     findMisfit: ({ set, setup, answers, project, words }) => {
       const wrong =
-        findWrongIn('answers', answers, ['usageStopPercent', 'faultReports', 'publishPages']) ??
+        findWrongIn('answers', answers, askable) ??
         findWrongIn('project', project, ['gate', 'land.steps', 'tree.setup'])
       if (wrong !== null) return wrong
       if ([set, setup, project].filter((field) => field !== undefined).length > 1) return configTexts.oneAlone
@@ -70,7 +71,7 @@ export function config($: EngineInterface): Operation {
   }
 }
 
-/** A weekly stop of 100 is followed by the question about usage credits, as with `rule`. The set-up window asks by itself. */
+/** A weekly stop of 100 is followed by the question about usage credits, as with `rule`. The set-up asks by itself. */
 async function runAndAsk($: EngineInterface, call: Call): Promise<Outcome> {
   const outcome = await runConfig($, call)
   const { set } = call.input as { readonly set?: JsonObject }

@@ -5,9 +5,9 @@ const configPage = 'https://github.com/felzab/orchestra/blob/main/docs/configura
 
 export const configTexts = {
   set: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for. Say in your reply what each value was and what it is now.`,
-  setup: 'For the set-up window: questions gives what to ask the person, and done saves their answers.',
+  setup: 'For the set-up: questions gives what to ask the person, and done saves their answers.',
   answers:
-    'With setup at done, what the person chose in the window, by the names and values of "set"; leave out what they did ' +
+    'With setup at done, what the person chose in the dialog just answered, by the names and values of "set"; leave out what they did ' +
     'not answer.',
   project:
     "The project's commands the person has said yes to, each as it was named to them, in the entries gate, land.steps and " +
@@ -26,7 +26,7 @@ export const configTexts = {
   byHand: [
     `Read what is set in my-settings.json, in orchestra's data folder, and in the project's .claude/orchestra/config.json. ${configPage} says where the first lies, which value counts, and lists every setting with its default.`,
     "Change one of the person's values in my-settings.json with the Edit tool, once they have said so. Keep a value they named also where it is the default.",
-    "For the set-up, ask the person how the weekly stop, fault reports and pages are to be, and write their answers into that file beside what stands there. Only where the file is missing and they answered nothing, make it with an empty object in it.",
+    "For the set-up, ask the person how the weekly stop, going on after the weekly reset, how thoroughly work is checked, the model of the agents, fault reports and pages are to be, and write their answers into that file beside what stands there. Only where the file is missing and they answered nothing, make it with an empty object in it.",
     "Change one of the project's values in .claude/orchestra/config.json. Commit that file alone, once the person has said yes to its commands, and not where Git ignores it.",
   ],
 }
