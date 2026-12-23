@@ -15,7 +15,8 @@ import { maskValue } from '../io/words.ts'
 import { type DetailField, noteSteps, noteTexts } from '../text/note.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-import { line } from './plan.ts'
+import { lessonsOf } from './brief-lessons.ts'
+import { line as oneLine } from './plan.ts'
 
 type NoteKind = LogFields<'noted'>['note']
 
@@ -42,9 +43,9 @@ export function note($: EngineInterface): Operation {
       type: 'object',
       properties: {
         kind: { enum: Object.keys(detailsOf), description: noteTexts.kind },
-        text: { ...line, description: noteTexts.text },
+        text: { ...oneLine, description: noteTexts.text },
         ...Object.fromEntries(
-          detailFields.map((field) => [field, { ...line, description: noteTexts.details[field] }]),
+          detailFields.map((field) => [field, { ...oneLine, description: noteTexts.details[field] }]),
         ),
         job: { enum: jobs, description: noteTexts.job },
         replaces: { type: 'integer', minimum: 1, description: noteTexts.replaces },
@@ -108,7 +109,10 @@ async function runNote($: EngineInterface, call: Call): Promise<Outcome> {
   const logged = await step(noteSteps.writeEntry, () => logLine($, call, 'noted', entry, work))
   // It is `null` where this conversation holds no work any more.
   const unwritten = endUnwritten(logged ?? { kind: 'stopped' })
-  return unwritten === null
-    ? answer('ran', noteTexts.noted(number, replaces))
-    : answer('failed', unwritten.text)
+  if (unwritten !== null) return answer('failed', unwritten.text)
+  const said = noteTexts.noted(number, replaces)
+  if (rest.job === undefined) return answer('ran', said)
+  const line = { at: '', kind: 'noted', session: session.name, conversation: '', ...entry }
+  const { standing: rules, gone } = lessonsOf([...items, line], session.name, rest.job)
+  return answer('ran', `${said} ${noteTexts.rulesFor(rest.job, rules, gone?.number ?? null)}`)
 }

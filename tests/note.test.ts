@@ -65,9 +65,10 @@ test('each kind is filed with its fields under the next number, and an entry wit
   ]
   for (const [index, [kind, more]] of filed.entries()) {
     const number = index + 1
+    const rules = more.job === undefined ? '' : ` ${noteTexts.rulesFor('build', [{ number, rule: mishap.rule }], null)}`
     expect(await note(kind, `It used ${key}.`, more)).toEqual({
       exitCode: 0,
-      text: `${noteTexts.noted(number, undefined)}\n\n${secretStrings.notKept} ${noteTexts.maskedIn(['text'])}`,
+      text: `${noteTexts.noted(number, undefined)}${rules}\n\n${secretStrings.notKept} ${noteTexts.maskedIn(['text'])}`,
     })
     const text = `It used ${secretStrings.removed}.`
     expect(noted().slice(index)).toEqual([
@@ -123,7 +124,11 @@ test('a mishap that names a job stands in each later order for it in this sessio
   await file('For nobody.', {})
   expect(await order('build')).toContain(`\n\n${noteTexts.lessons(['One.', 'Two.', 'Three.', 'Four.', 'Five.'])}\n\n`)
   expect(await order('review-code')).toContain(`\n\n${noteTexts.lessons(['For readers.'])}\n\n`)
-  await file('Six.', { job: 'build' })
+  // Whoever notes one reads which rules stand now, and which one it pushed out.
+  const rules = [[3, 'Two.'], [4, 'Three.'], [5, 'Four.'], [6, 'Five.'], [9, 'Six.']] as const
+  expect((await file('Six.', { job: 'build' })).text).toBe(
+    `${noteTexts.noted(9, undefined)} ${noteTexts.rulesFor('build', rules.map(([number, rule]) => ({ number, rule })), 2)}`,
+  )
   await file('Five, and in time.', { job: 'build', replaces: 6 })
   expect(await order('build')).toContain(`\n\n${noteTexts.lessons(['Two.', 'Three.', 'Four.', 'Six.', 'Five, and in time.'])}\n\n`)
 })
