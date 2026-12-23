@@ -41,6 +41,7 @@ test('each operation touches and is called by what the design says', () => {
     ['undo', 'the work', ['coordinator'], true],
     ['end', 'the work', ['coordinator'], true],
     ['remove', 'outside the work', ['person'], false],
+    ['render', 'nothing', ['coordinator', 'agent'], true],
   ])
 })
 

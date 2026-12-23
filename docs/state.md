@@ -234,7 +234,7 @@ repository that orchestra set up stays while that repository stands.
 | `my-settings.json` | The settings you chose for all your projects. [The configuration](configuration.md) lists them, with what each takes. Where the file is missing or damaged every setting has its default, and where one value is not allowed that one has | `/orchestra:do config`, and you | When you delete it |
 | `policies/<id>.json` | [One yes of yours](#policiesidjson) that orchestra looks up later, such as the one to a project's command | Orchestra, when you say yes to a project's command | When you delete it, which takes the yes back |
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it sets up Git in a folder, writes one of Git's settings there or adds a line to Git's exclude file | When you delete it |
-| `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Nothing yet | When you delete it, because it is done |
+| `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Orchestra, as the last session of a work ends, for each finding, step, fault of a dependency and question to you that is still open | When Claude closes it with `settle`, when you remove the work, or when you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
@@ -255,7 +255,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/rulings.jsonl` | [Your answers](#workrulingsjsonl), one on each line | Nothing yet |
 | `<work>/amendments.jsonl` | [Where the work left the plan](#workamendmentsjsonl), one change on each line | Nothing yet |
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
-| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits, and for each file a writer changes |
+| `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits, for each file a writer changes, at Claude's `judge` call for what an agent's report leaves open, and for what Claude enters with `settle`: a finding, an action, a step, a fault of a dependency or a question to you |
 | `<work>/agents/<NAME>.json` | [One agent](#workagentsnamejson) and how far it is | Orchestra, from the agent's dispatch on |
 | `<work>/briefs/<NAME>.md` | The order an agent was given. The agent's name is taken once the file stands, and the start of an agent of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and an agent. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
@@ -264,7 +264,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/asked/<page>.json` | [What a page that put decisions to you asked](#workaskedpagejson), each time it was given out | Nothing yet |
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
-| `<work>/notes/<session>.md` | The one short note a session leaves for the next | Nothing yet |
+| `<work>/notes/<session>.md` | The one short note a session leaves for the next, at most 6,000 bytes | Orchestra, from what was noted, at each `/orchestra:do end` of a session behind which another is planned. A change made by hand is written over at the next such call |
 
 The files that end in `.md` are plain text. But for the forms named above nothing in them can break:
 edit them as you like.
@@ -283,14 +283,18 @@ One more file lies outside both roots: while a command of the project's own runs
 system's temporary folder, in a file named `orchestra-` and eight hex digits. It goes when the command ends. One that
 Escape or a crash left there you can delete.
 
+A page that puts decisions to you lies outside both roots too, where Claude Code names a scratchpad folder for the
+session: in `pages/` in that folder, since Claude can publish a page only from a folder of the session's own.
+Orchestra never deletes it there.
+
 | File or folder | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep its files | Orchestra | What lies in it, at the end of that test |
 | `<work>/<session>/scratch/<NAME>/` | The working files of an agent | The agent itself, which orchestra lets write there | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/scratch/agent-<id>/set-up.txt` | The project's set-up command, what became of it, and the last 40 lines it printed in an agent's own copy of the project | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
 | `<work>/<session>/scratch/agent-<id>/set-up.json` | [What that command left](#worksessionscratchagent-idset-upjson) in the copy that Git does not ignore, so that it is not taken for the agent's work | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it. While the agent's copy of the project stands, it stays |
-| `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
-| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures | Nothing yet | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
+| `<work>/<session>/captures/` | Pictures of the pages Claude looked at | Orchestra, for each page Claude has rendered | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
+| `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures, where Claude Code names no scratchpad folder for the session | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/gate/` | What the project's own check and the steps of a landing printed, one file for each command that ran. The name of a step's file begins with the agent's name. More than a million characters go on in a second file, which has `.2.txt` behind the first one's name, then in `.3.txt` and so on | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/undo/<commit>/` | The copy of the project in which `undo` makes its Git commit | Orchestra | At the end of the same `/orchestra:do undo`. One that a crash left goes at the next undo of the same landing, or with the session's other working files |
 
@@ -346,8 +350,8 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | text or `null` | With a finding: the stage of the work in which it came up |
-| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches |
-| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding |
+| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
 | `work` | text | The work that ended |
 | `movedAt` | a time | When the work ended and the entry came here |
@@ -359,7 +363,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | Field | Takes | What it holds |
 | --- | --- | --- |
 | `conversation` | text | The id of the conversation, as Claude Code gives it |
-| `title` | text or `null` | Its title at that moment |
+| `title` | text or `null` | Its title at its last prompt, the one you gave it included. Orchestra writes it at each prompt where it has changed, with `[removed: looked like a secret]` in place of a secret. `null` until the first prompt after the conversation took the folder |
 | `work` | text | The work it works on |
 
 ### `started/<agentId>.json`
@@ -421,7 +425,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].base` | text or `null` | The branch it started from |
 | `sessions[].conversations` | a list | The conversations that worked on it |
 | `sessions[].conversations[].id` | text | The id of the conversation, as Claude Code gives it |
-| `sessions[].conversations[].title` | text or `null` | The title orchestra last gave it, and `null` too once you have given the conversation another one |
+| `sessions[].conversations[].title` | text or `null` | The title orchestra last gave it. `null` too once you have given the conversation another one, or once orchestra gave it one for a later session or another work, which then holds it |
 | `sessions[].conversations[].since` | a time | When it joined the session |
 | `sessions[].start` | a time | When the session began |
 | `sessions[].end` | a time or `null` | When it ended, `null` while it goes on. `/orchestra:do end` writes it, and the next one can then be opened |
@@ -649,7 +653,8 @@ Nothing yet writes `briefed`, `dispatched`, `heldBack`, `messaged` and the five 
   `sent-back`, and `reason` says why, or is `null`.
 - `noted`: something for the note a session leaves. `number` counts over the whole work, `note` is `most-important`,
   `mishap`, `rejected`, `by-hand` or `unasked`, `text` is the note itself, and `replaces` the number of an earlier one
-  that it takes the place of.
+  that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
+  the rule it leaves. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
 - `ending`: one step of a session's end was done. `step` is its name, and `words` your answer, where it asked you.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
@@ -661,8 +666,8 @@ Where it misses a change to the project's folder or to the work's own, a line `c
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
 on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
-entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. One
-field is the exception: `null` in `askedAt` takes the time off.
+entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Two
+fields are the exception: `null` in `askedAt` takes the time off, and `null` in `item` the item.
 While one line of the ledger cannot be read, no new entry is opened in the work, since that line may hold
 the highest number.
 
@@ -685,17 +690,17 @@ the highest number.
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | text or `null` | With a finding: the stage of the work in which it came up |
-| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches |
-| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding |
+| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
-| `how` | text or `null` | On `close` it is needed: how the entry ended. With `claim` it is one of four words. `landed` and `discarded` say what became of the agent's work, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
+| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. With `claim` it is one of four other words. `landed` and `discarded` say what became of the agent's work, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
 An entry that was opened and closed:
 
 ```json
 { "id": "L-7", "at": "2026-01-02T03:04:05+01:00", "event": "open", "kind": "step", "text": "Renew the certificate", "holder": "person" }
-{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "done", "evidence": "The site opens without a warning" }
+{ "id": "L-7", "at": "2026-01-03T09:00:00+01:00", "event": "close", "how": "fixed", "evidence": "The site opens without a warning" }
 ```
 
 ### `<work>/agents/<NAME>.json`
@@ -723,6 +728,7 @@ field can be missing, and a missing field means `null`.
 | `created` | a list or `null` | What was made for it: `{ "kind": "tree", "path": ..., "commit": ... }` for its copy, with the commit it began at |
 | `succeeds` | text or `null` | The agent whose work it takes up |
 | `isSentBack` | true, false or `null` | Whether orchestra sent it back in this round because it ended without a report |
+| `isCompacted` | true, false or `null` | Whether Claude Code compacted the agent's conversation |
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
