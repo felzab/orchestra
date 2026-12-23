@@ -203,6 +203,7 @@ test('what is left goes out above the stop where it ends at most 2 points above 
     [{ share: 99, running: 1, toCome: 1 }, false],
     [{ running: 7, toCome: 12 }, true],
     [{ share: 99, running: 2, toCome: 1 }, true],
+    [{ share: 99.5, stop: 99 }, true],
     [{ share: 95, stop: 95, running: 2, toCome: 2 }, false],
     [{ share: 95, stop: 95, running: 3, toCome: 2 }, true],
     [{ toCome: null }, true],
@@ -398,7 +399,11 @@ test('the message on the stop says what happens at the reset, once for each rese
       null,
     ],
     ['an agent runs', { items: [item('S1'), item('S2')], helpers: [helper('S2-BUILD')] }, null],
-    ["the person's stop", { ...ready, session: { stoppedAt: timeAt(now) } }, null],
+    [
+      "the person's stop",
+      { entries: [waits('L-1', 'S9-BUILD', 'reset')], session: { stoppedAt: timeAt(now) } },
+      null,
+    ],
     ['below the stop', { ...ready, week: 94 }, null],
   ]
   for (const [what, given, follows] of cases) {

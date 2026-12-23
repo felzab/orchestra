@@ -35,7 +35,7 @@ const waitsForPerson = { plugin: 'orchestra', key: 'waitsForPerson' } as const
  */
 export async function readStand($: EngineInterface, scope: Scope, agent?: string): Promise<WeekStand | null> {
   const [week, { value: waits = null }] = await Promise.all([readUsage($), $.state.get(waitsForPerson)])
-  if (week.kind === 'notReadYet' || (week.kind === 'noWeeklyWindow' && waits === null)) return null
+  if (week.kind !== 'read' && waits === null) return null
   const { percent: share, resetsAt } = week.kind === 'read' ? week : { percent: 0, resetsAt: null }
   const { inForce } = await readSettings($, scope)
   const stop = Number(inForce.usageStopPercent.value)
@@ -70,7 +70,7 @@ async function readRest(
   const helpers = agents.items.map(({ value }) => value)
   const isWhole = agents.unreadable.length + listed.unreadable.length === 0
   const called =
-    isWhole && work.kind === 'found' && plan.kind !== 'unreadable'
+    isWhole && work.kind === 'found'
       ? toCome({ kind: work.value.kind, plan: plan.kind === 'found' ? plan.value : null, session, helpers })
       : null
 
