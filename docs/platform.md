@@ -1301,8 +1301,9 @@ the branch and the folder alone bear the name.
   `vcs.isolate` carries `{ name: "agent-<id>", from, for, agentId, base }` and neither the agent's type nor its
   description, and a guess by the most recent spawn was wrong. Before the spawn has answered, `tool.call` on `Agent`
   gives `tool_use_id` and `isolation`, `agent.spawn` gives the same id, and the isolations come in the order of the
-  isolated spawns, in all 86 seen. That order is promised nowhere, so nothing rests on it. `for: "session"` comes from
-  `--worktree` and `EnterWorktree` and belongs to no agent.
+  isolated spawns, in all 86 seen. That order is promised nowhere, so nothing rests on it. The
+  commit an agent's order names is matched to its tree by letting one start at a time go on (`startInTurn` in
+  `mod/events/isolate.ts`). `for: "session"` comes from `--worktree` and `EnterWorktree` and belongs to no agent.
 - **A handler that throws is skipped**, with one line in the output. With git the agent then starts in Claude
   Code's own worktree, on the remote's `main`; in a plain folder it is refused.
 - **An agent the mod passes on** in a plain folder is refused by Claude Code: "Cannot create agent worktree:

@@ -1,11 +1,14 @@
 // The work of agents that is neither landed nor discarded, and what `status` says of it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { briefFile } from '../mod/core/paths.ts'
 import type { Helper } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { keepWork } from '../mod/io/keep-work.ts'
 import { unlandedWork } from '../mod/io/unlanded.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { unlandedTexts } from '../mod/text/unlanded-section.ts'
 import { agentFiles, callOf, data, held, makeCaller, me, recorded, run, withGit } from './caller.ts'
 import { makeGit } from './git.ts'
@@ -79,6 +82,17 @@ const ofEarlierSession = (shop: Shop, id: string): void => {
   rewrite(shop, id, '"session":"shop-1"', '"session":"shop-0"')
 }
 
+/** Brings the tree to a commit on no branch, which the agent's order has it read. */
+const readsApart = (shop: Shop, id: string): void => {
+  shop.git('/shop', 'worktree', 'add', '-b', `of-${id}`, `/mine-${id}`, 'main')
+  const commit = shop.commit(`/mine-${id}`, 'theirs.ts')
+  shop.git(treeOf(id), 'switch', '--detach', commit)
+  shop.git('/shop', 'worktree', 'remove', `/mine-${id}`)
+  shop.git('/shop', 'branch', '-D', `of-${id}`)
+  const order = [briefTexts.agent(id), briefTexts.job('review-proof'), briefTexts.reads(commit)].join('\n')
+  shop.files.set(briefFile(`${data}/shop`, id), `${order}\n`)
+}
+
 /** What becomes of the agent's tree and branch, and what is then listed of it. The agent bears the case's name. */
 const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>> = {
   committed: (shop, id) => {
@@ -104,6 +118,19 @@ const cases: Readonly<Record<string, (shop: Shop, id: string) => object | null>>
     // The base has moved on since the session began.
     git(treeOf(id), 'switch', '--detach', 'main')
     return null
+  },
+  readsOnNoBranch: (shop, id) => {
+    readsApart(shop, id)
+    return null
+  },
+  readsAndCommits: (shop, id) => {
+    readsApart(shop, id)
+    return { commit: shop.commit(treeOf(id), 'o.ts') }
+  },
+  readsAndChanges: (shop, id) => {
+    readsApart(shop, id)
+    shop.files.set(`${treeOf(id)}/p.ts`, 'one')
+    return { commit: null, at: heardAt, isUncommitted: true }
   },
   onBranchOfItsOwn: ({ git, commit }, id) => {
     git(treeOf(id), 'switch', '-c', 'mine')
@@ -208,6 +235,12 @@ test('each agent that left something neither landed nor discarded is listed with
   const byName = (one: { agent: string }, other: { agent: string }): number => (one.agent < other.agent ? -1 : 1)
   expect([...found].sort(byName)).toEqual(expected.sort(byName))
   expect(folders).not.toContain('/mine')
+
+  // Nor does such a tree get a branch as it is given up, which would hold what others did.
+  const id = 'readsOnNoBranch'
+  const tree = { agentId: id, path: treeOf(id), branch: branchOf(id), commit: null }
+  const kept = await keepWork($, await makeScope($, run), tree, { name: id, folder: `${data}/shop` })
+  expect([kept.kind, shop.made.checkouts().find(({ path }) => path === treeOf(id))?.branch]).toEqual(['goes', null])
 
   // Whoever asks would take an empty list for "nothing is left".
   const refused = { run: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: dubious ownership' }) }

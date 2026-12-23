@@ -10,6 +10,7 @@ import { type BranchStand, isOnlyMissing, runGit, standOf, tipOf } from './remov
 import { readJson, readLines } from './store.ts'
 import { branchOf } from './tree-record.ts'
 import { changedBeyondSetUp, readChanges } from './tree-setup.ts'
+import { commitToRead } from './unlanded.ts'
 
 /**
  * Each branch that stays, with its last commit, as the log's line `discarded` holds them. The tree's own stays where the
@@ -98,7 +99,7 @@ async function commitRest(
   const [at = ''] = await linesOf($, path, ['branch', '--show-current'])
   // On `apart` a call that was cut short had begun.
   const isElsewhere = at !== tree.branch && at !== apart
-  if (isElsewhere && (changed.length > 0 || !(await isHeld($, path, folder)))) {
+  if (isElsewhere && (changed.length > 0 || !(await isHeld($, path, { name, folder })))) {
     const cut = await runGit($, path, ['switch', '-c', apart])
     if (hasFailed(cut)) return keepWorkTexts.notKept(name, path, wordsOf(cut))
   }
@@ -134,9 +135,12 @@ async function findChanged(
 
 /**
  * Whether a branch that orchestra knows, a session's or an agent's, holds the commit the tree stands on. One an agent made
- * for itself does not count: nothing lists it, so the work would stand where nobody looks.
+ * for itself does not count: nothing lists it, so the work would stand where nobody looks. The commit its order had it
+ * read is not its work, whatever holds it.
  */
-async function isHeld($: EngineInterface, tree: string, folder: string): Promise<boolean> {
+async function isHeld($: EngineInterface, tree: string, { name, folder }: Owner): Promise<boolean> {
+  const [head] = await linesOf($, tree, ['rev-parse', 'HEAD'])
+  if (head === (await commitToRead($, folder, name))) return true
   const work = await readJson($, workFile(folder), asWork)
   const sessions = work.kind === 'found' ? work.value.sessions.map(({ branch }) => branch) : []
   const refs = await linesOf($, tree, ['for-each-ref', '--format=%(refname)', '--contains', 'HEAD', 'refs/heads'])
