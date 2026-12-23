@@ -86,8 +86,8 @@ export function plan($: EngineInterface): Operation {
       "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder.",
     ),
     requirements: listOf(
-      objectOf({ id: requirementId, ...parts }, ['id']),
-      'All its requirements, each by its id alone where the plan holds it already, or whole, with id, statement, source, proof and kind. One that sits on another item is moved.',
+      objectOf({ id: requirementId, ...parts }),
+      'All its requirements, each by its id alone where the plan holds it already, or whole, with statement, source, proof and kind, and then it gets its id. One that sits on another item is moved.',
     ),
     premises: listOf(
       objectOf({ claim: line, source: line }, ['claim', 'source']),
@@ -172,7 +172,8 @@ function findPartial({ requirements = [], items = [] }: Given): string | null {
     if (one.id === undefined && missing !== undefined) return planTexts.partOfItem(`${field}.${missing}`)
     for (const [place, requirement] of (one.requirements ?? []).entries()) {
       const lacking = words.find((word) => requirement[word] === undefined)
-      if (lacking !== undefined && words.some((word) => requirement[word] !== undefined)) {
+      const isNew = requirement.id === undefined || words.some((word) => requirement[word] !== undefined)
+      if (lacking !== undefined && isNew) {
         return planTexts.partOfRequirement(`${field}.requirements[${String(place)}].${lacking}`)
       }
     }

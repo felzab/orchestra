@@ -90,6 +90,8 @@ test('an item that is wrong is refused with its field named, and the right one b
     [item({ isLanded: true }), 'isLanded', 2],
     [{ paths: [], requirements: [], premises: [] }, 'title', 2],
     [{ id: 'S1', requirements: [{ id: 'REQ-7', kind: 'test' }] }, 'requirements[0].statement', 2],
+    [item({ requirements: [{}] }), 'requirements[0].statement', 2],
+    [item({ requirements: [{ statement: 'x', source: '3', proof: 'x', kind: 'test' }] }), 'requirements[0].source', 1],
   ]
   for (const [wrong, field, exitCode] of wrongs) {
     const folder = folderOf({ [planPath]: JSON.stringify(sessionsOnly) })
@@ -171,6 +173,29 @@ test('one call adds two items, the first naming by id alone what the second give
     ['S1', 'B', []],
     ['S2', 'The till', ['REQ-7']],
   ])
+})
+
+test('a new requirement inside an item gets its id from the program, behind each that names its own', async () => {
+  const folder = folderOf()
+  const items = [
+    item({ requirements: [tea, coffee] }),
+    item({ title: 'The shelf', requirements: [{ ...requirement, source: 'sentence 3' }] }),
+  ]
+  const { text, exitCode } = await callPlan(folder, { requirements: [{ ...tea, statement: 'It is small.' }], items })
+  expect(exitCode).toBe(0)
+  expect(text).toContain(planTexts.requirementsAdded(['REQ-8', 'REQ-9']))
+  const plan = readPlan(folder)
+  expect(plan.requirements?.map(({ id, statement }) => [id, statement])).toEqual([
+    ['REQ-1', 'It is small.'],
+    ['REQ-7', requirement.statement],
+    ['REQ-8', tea.statement],
+    ['REQ-9', coffee.statement],
+  ])
+  expect(plan.items?.map(({ requirements }) => requirements)).toEqual([['REQ-8', 'REQ-9'], ['REQ-7']])
+  // The same words once more are the one that stands, as in the field `requirements`.
+  const again = await callPlan(folder, { items: [{ id: 'S2', requirements: [tea] }] })
+  expect(again.text).toContain(planTexts.matched([{ id: 'REQ-8', place: '"items[0].requirements[0]"' }]))
+  expect(readPlan(folder).items?.map(({ requirements }) => requirements)).toEqual([['REQ-9'], ['REQ-8']])
 })
 
 // The stored part
