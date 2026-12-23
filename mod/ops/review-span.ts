@@ -3,7 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findJob } from '../core/jobs.ts'
 import { agentsFolder, logFolder, planFile, reportFile, reportPage, workFile } from '../core/paths.ts'
-import { isOneOfOnePart, partsOf, type ReadersAsked } from '../core/readers.ts'
+import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
 import {
   asHelper,
   asLogLine,
@@ -177,8 +177,10 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
     }
   }
 
-  // Its writer's work was read before it landed, so of what has landed only the coordinator's own is read alone.
-  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || one.agent === null))
+  // A writer's work was read before it landed, so of what has landed only the coordinator's own is read alone, but where
+  // nobody has read the item, as at a level that sends out no reader and was raised since.
+  const wasRead = helpers.some((one) => one.item === id && one.job?.startsWith('review-') === true && one.report !== null)
+  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || !wasRead || one.agent === null))
   const commits = await newestFirst($, workspace, landings.map(({ commit }) => commit))
   const oldest = commits.at(-1)
   if (oldest === undefined) return texts.nothingOf(id)
@@ -321,9 +323,11 @@ async function ofRange(
     const strange = only.filter((path) => !all.paths.some((one) => one === path || one.startsWith(`${path}/`)))
     if (strange.length > 0) return texts.notInRange(strange, range)
     const { paths, changedLines } = only.length === 0 ? all : await spanOf($, workspace, { base, commit, paths: only })
+    // It stands for each item of the plan whose paths it holds, and the whole range for all of them.
+    const named = given === undefined ? partsOf(plan, live.kind).filter((one) => !isStage(one)).flatMap((one) => one.paths) : only
     return {
       ...{ ...shared, only, changed: paths, changedLines, isOnePart: given === undefined },
-      on: { paths, ...(face === true ? { face } : {}), ...(flows === undefined ? {} : { flows: [...new Set(flows)] }) },
+      on: { paths: [...new Set([...paths, ...named])], ...(face === true ? { face } : {}), ...(flows === undefined ? {} : { flows: [...new Set(flows)] }) },
     }
   }
   const parts = (plan.items ?? []).filter((one) => one.stage === 'slice' && one.dropped === undefined)

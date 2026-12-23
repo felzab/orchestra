@@ -94,6 +94,9 @@ async function describeSpan($: EngineInterface, { job, session, folder, scope, r
   const held = pages.filter((page) => /\/(?:code|writing)\.md$/.test(page))
   const rules = carries.includes('projectRules') ? await whereItStands($, `${workspace}/REVIEW.md`) : null
   const readings = stage === 'whole' ? await findReadings($, folder, session, items) : []
+  // What the readers of the items held against the rest stands in the order of the whole for these files alone.
+  const isBeside = files.length > 0 && job === 'review-code'
+  const forFiles = isBeside ? ['logic', 'words'].filter((one) => checklists?.includes(one)) : []
   const titles = new Map((plan.items ?? []).map(({ id, title }) => [id, title]))
   const where =
     commit === null
@@ -110,7 +113,7 @@ async function describeSpan($: EngineInterface, { job, session, folder, scope, r
       ...(flows.length === 0 ? [] : [texts.flows(flows.map(onOneLine))]),
       ...(items.length === 0 ? [] : [texts.items(items.map((id) => `${id} ${onOneLine(titles.get(id) ?? '')}`))]),
       ...(files.length === 0 ? [] : [texts.files(files.map(oneWord))]),
-      ...(files.length > 0 && job === 'review-code' && checklists?.includes('logic') === true ? [texts.logicOfFiles] : []),
+      ...(forFiles.length === 0 ? [] : [texts.forFiles(forFiles)]),
       ...(readings.length === 0 ? [] : [texts.readings(readings)]),
     ]),
   ])

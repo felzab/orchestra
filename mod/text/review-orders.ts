@@ -42,8 +42,9 @@ export const readerTexts = {
     `Flows, each one thing somebody does with the result from the first step to the last outcome: ${listed(flows)}`,
   items: (items: readonly string[]): string => `Items of the plan: ${listed(items)}`,
   files: (paths: readonly string[]): string => `Files that no item changed, which are yours too: ${inBackticks(paths)}`,
-  /** The look at the logic of what no reader of an item saw. */
-  logicOfFiles: 'Work the checklist `logic` on these files alone, since the readers of the items held it against the rest.',
+  /** The checklists for what no reader of an item saw. */
+  forFiles: (checklists: readonly string[]): string =>
+    `Work ${inBackticks(checklists)} on these files alone, since the readers of the items held the rest against it.`,
   readings: (pages: readonly string[]): string =>
     `Each item was read line by line before, and nobody asks you to do that again. The reports: ${inBackticks(pages)}`,
 
@@ -125,7 +126,7 @@ export const reviewAnswers = {
   notReported: (name: string): string =>
     `The last round of ${name} has no report, so nothing says that its work is finished. Have it report. ${again}`,
   nothingOf: (id: string): string =>
-    `Nothing of ${id} waits for a reader: no agent has work on it that has not landed, and \`land\` has recorded no change of ` +
+    `Nothing of ${id} waits for a reader: no agent has work on it that nobody read, and \`land\` has recorded no change of ` +
     `your own for it. Where you changed it yourself, record that with \`land\`. ${again}`,
   nothingJudged: 'No accepted report says what the result of this work is. Judge the reports first. Then make the same call again.',
   noRange: (range: string): string =>

@@ -274,7 +274,14 @@ test('an item is read alone only where work on it waits for a reader', async () 
       (shop) => (shop.builds('S1', { 'src/1.ts': '' }, null), shop.running.pop()),
       texts.notReported('S1-BUILD'),
     ],
-    ["an agent's work has landed", (shop) => shop.land('S1', { 'src/1.ts': '' }), texts.nothingOf('S1')],
+    [
+      "an agent's work was read before it landed",
+      (shop) => {
+        shop.land('S1', { 'src/1.ts': '' })
+        shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', tree: null, branch: null })
+      },
+      texts.nothingOf('S1'),
+    ],
   ]
   for (const [name, arrange, says] of cases) {
     const shop = project({ items: [{}, {}] })
@@ -315,7 +322,7 @@ test('the whole is read by flow, a file beside the items among it, and what a re
   ])
   const [intent = '', reader = '', words = '', proof = ''] = Object.keys(orders)
   expect(shop.textOf(intent)).toContain(readerTexts.items(['S1 "A part"', 'S2 "A part"', 'S3 "A part"']))
-  expect(shop.textOf(reader)).toContain(readerTexts.logicOfFiles)
+  expect(shop.textOf(reader)).toContain(readerTexts.forFiles(['logic']))
   const place = '/home/ada/.cache/orchestra/shop/shop-1/review/whole-1'
   expect(shop.textOf(words)).toContain(readerTexts.messages(`${place}/messages.txt`, '/plugin/checklists/words.md'))
   expect(shop.textOf(proof)).toContain(readerTexts.ownTree)
@@ -450,6 +457,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
     ],
     ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), slice), ['review-code', 'review-proof']],
     ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
+    ['one that landed unread before the level was raised', { way: 'normal', items: two }, (shop) => (landAll(shop, 1), slice), ['review-code']],
     ['two items, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
     [
       'the use of one item, which holds no checklist',
@@ -475,12 +483,30 @@ test('at each level a stage has the readers it calls for, and says why where it 
       },
       ['review-code', 'review-code'],
     ],
+    [
+      'code and a text beside two items, normal',
+      { way: 'normal', items: two },
+      (shop) => (landAll(shop, 1, 2), shop.commit('/shop', { 'src/beside.ts': '', 'docs/beside.md': '' }), { stage: 'whole' }),
+      readerTexts.forFiles(['logic', 'words']),
+    ],
+    [
+      'a range read as one, which the plan had cut in two',
+      { kind: 'review', items: [{}, { paths: ['src/untouched.ts'] }] },
+      async (shop) => {
+        await shop.review(reviews(shop, 150, null))
+        shop.send('S3-REVIEW-CODE')
+        shop.send('S3-REVIEW-PROOF')
+        return { stage: 'whole', span: { range: 'shop-1..feature' } }
+      },
+      texts.oneRead,
+    ],
     ['a part of 1,001 lines', { kind: 'review', items: [] }, (shop) => reviews(shop, 1001, ['src/1.ts']), ['review-code', 'review-code']],
     ['a small range', { kind: 'review', way: 'normal', items: [] }, (shop) => reviews(shop, 150, null), ['review-code']],
-  ] as readonly (readonly [string, Given, (shop: Shop) => JsonObject, string | readonly string[]])[]) {
+  ] as readonly (readonly [string, Given, (shop: Shop) => JsonObject | Promise<JsonObject>, string | readonly string[]])[]) {
     const shop = project(given)
-    const answer = await shop.review(arrange(shop))
-    const found = typeof says === 'string' ? answer.text.includes(says) && says : shop.orders().map(([, { job }]) => job)
+    const answer = await shop.review(await arrange(shop))
+    const said = [answer.text, ...shop.orders().map(([order]) => shop.textOf(order))]
+    const found = typeof says === 'string' ? said.some((one) => one.includes(says)) && says : shop.orders().map(([, { job }]) => job)
     expect([name, answer.exitCode, found]).toEqual([name, 0, says])
   }
 })
