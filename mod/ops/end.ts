@@ -27,7 +27,7 @@ import { estimateSteps } from '../text/estimate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-import { clearTrees, findStopped, type Open, tried } from './end-trees.ts'
+import { clearTrees, type Open, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
 
 /** `parts` are asked and printed in their order. */
@@ -132,16 +132,11 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   if (bars.length === 0 && words !== null) await note(endSteps.endsWork, words.text)
   // None is asked once anything keeps the session open, since a later one may write, as the note is written for a reader
   // who goes out once. One that breaks ends the call and so keeps the session open too, on purpose.
-  const answers: string[] = []
   for (const part of isAgain ? [] : parts) {
     if (bars.length > 0) break
     if (part.kind === 'section' || (part.kind === 'bar' && words !== null)) continue
     const { why, answer } = await step(part.name, () => ask($, part, facts))
-    // An answer that stopped agents counts for a later call too, also where it did not stop them all.
-    if (answer !== undefined) {
-      answers.push(answer)
-      await note(part.name, answer)
-    }
+    if (answer !== undefined) await note(part.name, answer)
     if (why !== null) bars.push(why)
   }
   if (bars.length > 0) return failed(ran([...bars, ...said, ...unlogged]).text)
@@ -153,12 +148,7 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   ])
   // A tree that such a file names may stand unseen.
   said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
-  const helpers = records.items.map(({ value }) => value)
-  const cleared = await clearTrees($, call, open, {
-    records: helpers,
-    lines: told,
-    stopped: findStopped(helpers, told, session.name, answers),
-  })
+  const cleared = await clearTrees($, call, open, { records: records.items.map(({ value }) => value), lines: told })
   const { stays } = cleared
   /** The answer where the end is not recorded after all. */
   const stop = (why: string): Outcome =>

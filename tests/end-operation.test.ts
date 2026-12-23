@@ -9,7 +9,6 @@ import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { endReason, endTexts } from '../mod/text/end.ts'
-import { askAboutAgents, endPartTexts } from '../mod/text/end-parts.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
 import {
@@ -405,7 +404,7 @@ test('what a runner left stands on its branch, with the end of the session as th
   expect(one.standsAt(treeOf('a8'))).toBe(false)
 })
 
-test('what the person said to keep of a runner, or stopped it over, stays at every later end and is named', async () => {
+test('what the person said to keep of a runner, or what one left that did not end by itself, stays at every later end and is named', async () => {
   const noted = Date.parse(recorded.createdAt)
   const kept = new Date(noted + 60_000).toISOString()
   /** The work was given up at this moment, and its copy was still there. */
@@ -430,13 +429,9 @@ test('what the person said to keep of a runner, or stopped it over, stays at eve
     ['kept, and then given up', { keptAt: recorded.createdAt }, (one) => {
       giveUpAt(one, kept)
     }, [false, null]],
-    ['stopped by the person before the end', { state: 'stopped' }, (one) => one.write('found.txt'), asks],
+    ['stopped, with nothing that Git names', { state: 'stopped' }, () => undefined, [true, endTexts.stopped(name, tree)]],
     ['not seen to end, as after a kill', { state: 'running' }, (one) => one.write('found.txt'), asks],
-    // The question had said that what it wrote stays, and no start has asked about it yet.
-    ['stopped for the end of an earlier session', { session: 'shop-0', state: 'stopped' }, (one) => {
-      one.append('ending', { session: 'shop-0', step: askAboutAgents, words: endPartTexts.stop })
-      one.write('found.txt')
-    }, asks],
+    ['ended with an error', { state: 'failed' }, (one) => one.write('found.txt'), asks],
   ]
   for (const [state, change, prepare, [hasCopy, says]] of cases) {
     const one = shop()
