@@ -38,7 +38,8 @@ export const reviewTexts = {
     'Every other reader reads a state that no later commit changes: a copy of the project at one commit, the change as ' +
       'one file and the commit messages, or for an item that has not landed its writer\'s own tree. A call is refused, ' +
       'and writes nothing, while the project\'s `gate` has not passed on the commit to be read, or for an item that has ' +
-      'not landed, while a check in its writer\'s report did not end with 0.',
+      'not landed, while a check in its writer\'s report did not end with 0. A change of your own to more than texts is ' +
+      'refused at `slice` until `prove` holds two uses of it since it landed: one as a person would, and one wrongly.',
   ].join('\n'),
   item:
     'The item of the plan, such as S7: for `slice`, and for `exercise` of one item by itself. Beside `fix` or `end` it is ' +

@@ -23,7 +23,7 @@ import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../tex
 import { giveCall, once, writeBrief } from './brief.ts'
 import { findUnread, lookAtReaders } from './review-end.ts'
 import { PartShut } from './review-parts.ts'
-import { askedIn, findTarget, gateRefusal, readStand, type Stand, type Target } from './review-span.ts'
+import { askedIn, findTarget, gateRefusal, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
 
 export { readerParts } from './review-parts.ts'
 
@@ -93,10 +93,13 @@ async function orderOnce(
   const chosen = await step(steps.choose, () => chooseReaders($, call, { lists, stand, target, rest }))
   if ('kind' in chosen) return tell(chosen)
   // What stood at a stage before has passed.
-  const refusal = isPassed || rest !== null ? null : await step(steps.gate, () => gateRefusal($, call, stand, target))
-  if (refusal === null) return tell(await writeStage($, call, { lists, stand, target, kept, readers: chosen, isRest: rest !== null }))
+  const isAsked = !isPassed && rest === null
+  const red = isAsked ? await step(steps.gate, () => gateRefusal($, call, stand, target)) : null
+  const unused = isAsked && stage === 'slice' ? unusedRefusal(stand, target) : null
+  const reasons = [red, unused].filter((one) => one !== null)
+  if (reasons.length === 0) return tell(await writeStage($, call, { lists, stand, target, kept, readers: chosen, isRest: rest !== null }))
   return {
-    ...{ kind: 'refused', refusal: { reason: refusal, instead: null, isPassable: true }, others: [], work: live.work },
+    ...{ kind: 'refused', refusal: { reason: reasons.join('\n\n'), instead: null, isPassable: true }, others: [], work: live.work },
     goOn: () => inTurn(turnOf(call), () => orderOnce($, call, lists, true)),
   }
 }

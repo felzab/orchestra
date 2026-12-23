@@ -174,6 +174,12 @@ export const reviewAnswers = {
   gateUnsure: (told: readonly string[]): string =>
     `Whether the project's gate has passed cannot be told, so nobody was given anything to read. ${told.join(' ')}`,
 
+  /** `landed` is the commit of the coordinator's own change, and `count` how often it was used since: never, or once. */
+  unused: (id: string, landed: string, count: number): string =>
+    `${id} is your own change, and ${count === 0 ? 'no use of it is' : 'only one use of it is'} recorded since it landed as ` +
+    `${landed}. Before somebody else reads it, use it once as a person would and once wrongly, and see what each gives. ` +
+    `Record each with \`prove\` as a proof of the kind "driven", the wrong one with what it answered. ${again}`,
+
   // The orders
   written: (stage: string, count: number): string =>
     `The stage ${stage} has ${count === 1 ? 'one order' : `${String(count)} orders`}. Nobody was sent out: make each call of ` +

@@ -2,6 +2,7 @@
 // range of commits that stands already, or files in no commit.
 import type { EngineInterface } from 'claude-code'
 import { findJob } from '../core/jobs.ts'
+import { isReaderText } from '../core/pages.ts'
 import { agentsFolder, logFolder, planFile, reportFile, reportPage, workFile } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
 import {
@@ -340,6 +341,23 @@ async function ofRange(
     outside: all.paths.filter((path) => !parts.some(({ paths }) => paths.includes(path))),
     pathsOf: new Map(parts.map(({ id, paths }) => [id, paths])),
   }
+}
+
+/**
+ * Why nobody may read the coordinator's own change to an item yet, or `null`: whoever made it has used it first, once as a
+ * person would and once wrongly. A text has no use, and an item without a requirement has nowhere to keep one.
+ */
+export function unusedRefusal(stand: Stand, { item, changed, checks }: Target): string | null {
+  const { id = '', landed, requirements = [] } = item ?? {}
+  const isOwn = landedHere(stand).some(({ agent, commit }) => agent === null && commit === landed)
+  if (checks !== undefined || landed === undefined || !isOwn || requirements.length === 0 || changed.every(isReaderText)) return null
+  // One use may stand on several requirements, and what was used before the change was merged anew counts no more.
+  const uses = (stand.plan.requirements ?? [])
+    .filter((one) => requirements.includes(one.id))
+    .flatMap(({ evidence = [] }) => evidence)
+    .filter(({ kind, landing }) => kind === 'driven' && landing === landed)
+  const count = new Set(uses.map(({ what, result }) => JSON.stringify([what, result]))).size
+  return count < 2 ? texts.unused(id, landed, count) : null
 }
 
 /** Why nobody may read this yet, or `null`: what a tool reports comes before the judgement of a reader. */

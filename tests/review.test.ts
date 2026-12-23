@@ -92,6 +92,14 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
     change(item, { landed })
     return landed
   }
+  /** Uses of an item since it landed, each kept on every requirement it has. */
+  const use = (id: string, ...uses: readonly string[]): void => {
+    const old = plan()
+    const item = old.items?.find((one) => one.id === id)
+    const evidence = uses.map((what) => ({ at, kind: 'driven', what, result: '0', commit: null, landing: item?.landed ?? null }))
+    const requirements = old.requirements?.map((one) => (item?.requirements.includes(one.id) === true ? { ...one, evidence } : one))
+    write('plan.json', { ...old, requirements })
+  }
   const gated = (exitCode: number): void => {
     const ran = { command: gate, exitCode, seconds: 1, output: '/out.txt' }
     note('gateRan', { commit: made.commitOf('HEAD'), commands: [ran] })
@@ -140,13 +148,15 @@ function project({ kind = 'build', way = 'thorough', remote, items = [{}], files
   }
   const stages = (): readonly SessionStage[] => work().sessions[0]?.stages ?? []
   return {
-    ...{ ...engine, $, git, commit, write, plan, change, note, land, gated, report, agent, send, builds, running },
+    ...{ ...engine, $, git, commit, write, plan, change, note, land, use, gated, report, agent, send, builds, running },
     ...{ review, briefs, textOf, factsOf, stages },
     /** The order of each reader of the newest stage, by its name. */
     orders: () => (stages().at(-1)?.readers ?? []).map((name) => [name, factsOf(name)] as const),
   }
 }
 
+/** The use of a change as it is meant, and a wrong one. */
+const both = ['shop buy tea', 'shop buy']
 const green = [{ check: gate, exitCode: 0 }]
 const built = { checks: green, riskiestLine: 'src/1.ts:1', notTested: ['## Paths', 'the "till"'] }
 
@@ -245,6 +255,7 @@ test('nobody reads before the tools have passed on what is read, and the person 
       'S1',
       (shop) => {
         shop.land('S1', { 'src/1.ts': '' }, null)
+        shop.use('S1', ...both)
         shop.gated(0)
       },
       null,
@@ -262,6 +273,33 @@ test('nobody reads before the tools have passed on what is read, and the person 
     shop.state.set('passOnce', 'the person agreed')
     shop.state.set('heldWork', 'shop')
     expect([name, (await shop.review(input)).exitCode, shop.briefs().length > 0]).toEqual([name, 0, true])
+  }
+})
+
+test("the coordinator's own change goes to a reader once it was used as it is meant and wrongly", async () => {
+  const code = { 'src/1.ts': 'one\n' }
+  const missing = (count: number) => (landed: string) => texts.unused('S1', landed, count)
+  for (const [name, way, changes, agent, uses, says] of [
+    ['never used', 'normal', code, null, [], missing(0)],
+    // Each stands on both requirements of the item.
+    ['used once', 'normal', code, null, ['shop buy tea'], missing(1)],
+    ['used twice', 'normal', code, null, both, null],
+    ['quick', 'quick', code, null, [], () => texts.atQuick],
+    ['texts alone', 'normal', { 'docs/1.md': 'one\n' }, null, [], null],
+    ["an agent's", 'normal', code, 'S1-BUILD', [], null],
+  ] as const) {
+    const shop = project({ way, items: [{ requirements: ['REQ-1', 'REQ-2'] }, { requirements: ['REQ-3'] }] })
+    const landed = shop.land('S1', changes, agent)
+    shop.use('S1', ...uses)
+    const answer = await shop.review({ stage: 'slice', item: 'S1' })
+    const isRefused = says !== null && way !== 'quick'
+    expect([name, answer.exitCode, answer.text.includes(says?.(landed) ?? '')]).toEqual([name, isRefused ? 1 : 0, true])
+    expect([name, shop.briefs().length]).toEqual([name, says === null ? 1 : 0])
+    if (name !== 'used twice') continue
+    // What was used before the change landed anew says nothing of it.
+    shop.send('S1-REVIEW-CODE')
+    const again = shop.land('S1', { 'src/1.ts': 'two\n' }, null)
+    expect((await shop.review({ stage: 'slice', item: 'S1' })).text).toContain(texts.unused('S1', again, 0))
   }
 })
 
@@ -486,6 +524,7 @@ test('at each level a stage has the readers it calls for, and says why where it 
         shop.land('S1', { 'src/1.ts': long(1000) }, null)
         shop.land('S2', { 'src/2.ts': long(500) })
         shop.land('S1', { 'src/1.ts': long(1001) }, null)
+        shop.use('S1', ...both)
         return slice
       },
       ['review-code', 'review-code'],
