@@ -246,9 +246,9 @@ async function lift(
   const { items } = await step(stopSteps.ledger, () => readOpen($, scope))
   // What waited for a free place was named at no end while the stop stood.
   const waiting = items.filter(({ trigger }) => trigger === 'go-on' || trigger === 'slot')
-  // Named now, an entry that no start closes waits for nothing more.
+  // Named now, a dispatch that no start closes waits for nothing more. An action stays open until it is settled.
   const closes: (Written | null)[] = []
-  for (const { id } of waiting.filter((entry) => !isClosedByStart(entry))) {
+  for (const { id } of waiting.filter((entry) => entry.kind === 'dispatch' && !isClosedByStart(entry))) {
     closes.push(await step(stopSteps.ledger, () => closeEntry($, scope, id, 'named', stopTexts.namedAtGoOn)))
   }
   const unclosed = closes.map(endUnwritten).find((one) => one !== null)
