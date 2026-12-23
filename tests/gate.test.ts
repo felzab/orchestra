@@ -23,9 +23,9 @@ const landed = (commit: string, ...paths: readonly string[]): string =>
   lineOf('landed', { agent: 'S1-BUILD', commit, item: 'S1', paths, steps: [] })
 const undone = (landing: string, revert: string): string => lineOf('undone', { landing, revert })
 /** A gate in which these commands ended so. */
-const gated = (codes: Readonly<Record<string, number>>, session?: string): string => {
+const gated = (codes: Readonly<Record<string, number>>, session?: string, commit = 'c0'): string => {
   const commands = Object.entries(codes).map(([command, exitCode]) => ({ command, exitCode, seconds: 1, output: 'o' }))
-  return lineOf('gateRan', { commit: 'c0', commands }, session)
+  return lineOf('gateRan', { commit, commands }, session)
 }
 
 interface Shop {
@@ -124,6 +124,11 @@ test('of a list each command runs whose paths cover what landed or was taken bac
     ['both passed since', [inTill, inBooks, bothPassed], []],
     ['a landing was taken back', [inTill, inBooks, bothPassed, undone('c2', 'c3')], [books]],
     ['an undo was taken back', [inBooks, undone('c2', 'c3'), bothPassed, undone('c3', 'c4')], [books]],
+    [
+      'an undo came while the gate ran',
+      [inTill, inBooks, undone('c1', 'c3'), gated({ [till]: 0, [books]: 0 }, 'shop-1', 'c2')],
+      [till],
+    ],
     [
       'an undo of two commits was taken back',
       [inTill, inBooks, undone('c2', 'c3'), undone('c1', 'c3'), bothPassed, undone('c3', 'c4')],

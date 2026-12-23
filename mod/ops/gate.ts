@@ -99,6 +99,7 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
 /**
  * Each command whose patterns match a path that landed or was taken back since the last gate in which that very command
  * passed, in whichever session of the work that was. Where a line cannot be read it may name any path, so every one runs.
+ * It counts from the landing or the undo whose commit that gate ran on, since another may have come while it ran.
  */
 async function findDue($: EngineInterface, folder: string, checks: readonly Check[]): Promise<readonly string[]> {
   const { items, unreadable } = await readLines($, logFolder(folder), asLogLine)
@@ -107,7 +108,14 @@ async function findDue($: EngineInterface, folder: string, checks: readonly Chec
     const passed = items.findLastIndex(
       (line) => isOfKind(line, 'gateRan') && line.commands.some((one) => one.command === command && one.exitCode === 0),
     )
-    return changes.slice(passed + 1).some((changed) => changed === null || isMatched(paths, changed))
+    const gate = items[passed]
+    const ranOn = gate !== undefined && isOfKind(gate, 'gateRan') ? gate.commit : null
+    const from = items.findLastIndex(
+      (line) =>
+        (isOfKind(line, 'landed') && line.commit === ranOn) || (isOfKind(line, 'undone') && line.revert === ranOn),
+    )
+    // A gate can run on a commit that is neither, as on one of the person's.
+    return changes.slice((from === -1 ? passed : from) + 1).some((changed) => changed === null || isMatched(paths, changed))
   }
   return checks.filter((check) => unreadable.length > 0 || isDue(check)).map(({ command }) => command)
 }
