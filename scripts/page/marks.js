@@ -86,6 +86,8 @@ async function marks(check, data) {
   check('each control takes the focus, shows it and is 44 pixels high and wide', faults, [])
   check('a note opens by its button, with "None of these" or with "Change", which opens the draft in a field too', seeMarks(), expectMarks(data, plan))
   check('each question tells that it is answered', cards.filter((card) => stateOf(card) !== 'answered').length, 0)
+  const { next, button } = foot()
+  check('with all answered the button to the next open one is gone, and the other is green', [next.checkVisibility(), isGreen(button)], [false, true])
   const notes = every('textarea:not(.wording)', document.querySelector('main')).filter((note) => note.checkVisibility())
   const asked = data.items.flatMap((item) => {
     const { pick, note } = plan[item.number]
@@ -96,7 +98,7 @@ async function marks(check, data) {
   check('the open fields do not make it scroll sideways', document.documentElement.scrollWidth, innerWidth)
   readWords(check, data)
 
-  const strange = every('a:not(.about a), summary:not(.about summary), select, [tabindex], [contenteditable], [role]:not([role=status], [role=group])').map((element) => element.outerHTML)
+  const strange = every('a:not(.about a), summary:not(.about summary), select, [tabindex], [contenteditable], [role]:not([role=status], [role=group], [role=img])').map((element) => element.outerHTML)
   check('every control is a button, a radio button, a field, a folded line or a link in one, in the order of the page', strange, [])
   const moves = (style) => style.animationName !== 'none' || style.transitionDuration !== '0s' || style.scrollBehavior !== 'auto'
   check('nothing moves by itself', every('*').filter((element) => moves(getComputedStyle(element))).length, 0)
@@ -136,15 +138,19 @@ async function lookAtPictures(check, data) {
   check('closed, the focus is back on the picture\'s button', [box.open, document.activeElement === button], [false, true])
 }
 
-/** The one button leads through the open questions, one tap each, and from the last back to the first. */
+/** The button leads through the open questions, one tap each, and from the last back to the first. */
 async function jump(check, data) {
-  const open = data.items.filter((item) => item.recommended === undefined).map((item) => item.number)
+  const { next } = foot()
+  const numbers = data.items.map((item) => item.number)
+  // On a wide screen the first card stands at the top edge already, so the way begins at the one below it.
+  const open = innerWidth === 1440 ? [...numbers.slice(1), numbers[0]] : numbers
   const seen = []
   scrollTo(0, 0)
   for (const _ of [...open, 'once more']) {
-    await tap()
-    const { top } = boxOf(document.activeElement.closest('.answer'))
-    seen.push(cards.findIndex((card) => card.contains(document.activeElement)) + 1, top >= 0 && top < innerHeight - 100)
+    await tap(next)
+    const at = cards.findIndex((card) => card.contains(document.activeElement))
+    const { top } = boxOf(cards[at])
+    seen.push(at + 1, Math.round(top) >= 0 && top < innerHeight - 100)
   }
   check('each tap leads to the next open question, and after the last to the first', seen, [...open, open[0]].flatMap((number) => [number, true]))
 }

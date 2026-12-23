@@ -93,7 +93,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .strip { position: sticky; top: 0; z-index: 1; background: var(--ground); }
 .head { display: flex; align-items: center; gap: 0.75rem; height: var(--strip); padding-inline: var(--side); border-radius: 0.75rem 0.75rem 0 0; background: var(--fill); }
 .short { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.state { display: flex; flex: none; align-items: center; gap: 0.5rem; }
+.state { display: flex; flex: none; }
+.figure { display: flex; align-items: center; gap: 0.5rem; }
 .body { padding: 1.25rem var(--side) var(--side); }
 .ask > * + *, .shown > * + *, .box + .group { margin-top: 1.25rem; }
 .ask > :is(.about, .none, .others, .add) { margin-top: 0.5rem; }
@@ -183,8 +184,10 @@ figcaption { margin-bottom: 0.5rem; }
 .bar > * { max-width: 37rem; margin-inline: auto; }
 .told:not(:empty), .by-hand { margin-bottom: 0.5rem; }
 .by-hand { max-height: 30vh; }
-.give { display: flex; justify-content: space-between; }
-.give button { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 2.5rem; padding-inline: 1rem; }
+.give { display: flex; gap: 0.5rem; }
+.give > .look { margin-right: auto; }
+.give button { position: relative; min-height: 2.5rem; padding-inline: 1rem; }
+.next, .look { display: flex; align-items: center; justify-content: center; gap: 0.75rem; }
 .give .ready { background: var(--accent); color: var(--card); }
 /* Drawn 40 pixels high and tapped at 44. */
 .give button::after, .tabs button::after { content: ""; position: absolute; inset: -0.125rem 0; }
@@ -341,11 +344,12 @@ function answerOf(question) {
   return { pick, note: note.value.trim(), text: isWritten ? wording.value : '' }
 }
 
+/** A question is open until the person has answered it, also where one answer is recommended. */
 function isAnswered(question) {
   const { pick, note } = answerOf(question)
   return pick !== undefined || note !== ''
 }
-const isOpen = (question) => question.recommended === undefined && !isAnswered(question)
+const isOpen = (question) => !isAnswered(question)
 
 /**
  * The name of a control. It holds the round, since a browser that goes back to an address fills in what stood there in a
@@ -537,7 +541,7 @@ function showDecision(question) {
 /** Builds the card of an item, and gives the item with its card and the controls that hold its answer. */
 function showQuestion(item, stored) {
   const options = (item.options ?? []).map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
-  const state = make('p', { className: 'state' })
+  const state = make('span', { className: 'state' })
   const question = { ...item, options, card: make('article', { className: 'item' }), radios: [], tabs: [], states: [state] }
 
   question.note = make('textarea', { name: nameOf(item, 'note') })
@@ -618,31 +622,28 @@ function tellAnswer(question) {
   for (const field of [note, wording]) if (field && !field.hidden) fit(field)
   if (isNoted || (pick !== undefined && pick !== recommended)) card.classList.remove('folded')
   for (const tab of tabs) tab.classList.toggle('chosen', tab.value === pick)
-  const state = () => (isOpen(question) ? [sign('ring'), words.open] : isAnswered(question) ? [sign('tick')] : [])
-  for (const place of states) place.replaceChildren(...state())
+  for (const state of states) {
+    state.ariaLabel = isOpen(question) ? words.open : words.answered
+    state.replaceChildren(sign(isOpen(question) ? 'ring' : 'tick'))
+  }
 }
 
-/** Counts how many questions are open, answered and as recommended, and names the button by what a tap on it does. */
+/** Counts how many questions are answered and open, and names the button that gives the answers back by how it does. */
 function tellCounts() {
   const open = questions.filter(isOpen).length
-  const answered = questions.filter(isAnswered).length
-  const figures = [
-    [open, 'openCount', 'ring'],
-    [answered, 'answered', 'tick'],
-    [questions.length - open - answered, 'recommendedCount'],
-  ]
-  const shown = figures.filter(([figure]) => figure > 0)
-  count.replaceChildren(...shown.map(([figure, word, name]) => make('span', { className: 'state' }, name && sign(name), say(word, figure))))
+  const showFigure = (name, word, figure) => make('span', { className: 'figure' }, sign(name), say(word, figure))
+  count.replaceChildren(showFigure('tick', 'answeredCount', questions.length - open), showFigure('ring', 'openCount', open))
   for (const { place, of } of parts) {
-    const missing = of.filter(isOpen).length
-    place.textContent = missing > 0 ? say('openCount', missing) : ''
+    const openThere = of.filter(isOpen).length
+    place.textContent = openThere > 0 ? say('openCount', openThere) : ''
   }
+  bar.next.hidden = open === 0
+  bar.next.replaceChildren(say('openCount', open), sign('down'))
   bar.button.classList.toggle('ready', open === 0)
-  if (open > 0) bar.button.replaceChildren(say('openCount', open), sign('down'))
-  else bar.button.textContent = canSend ? words.send : words.copy
+  bar.button.textContent = canSend ? words.send : words.copy
 }
 
-/** Says what the button did, and shows the block where the person has to copy it. */
+/** Says what a tap on the button did, and shows the block where the person has to copy it. */
 function tell(text, block = '') {
   bar.told.textContent = text
   bar.byHand.value = block
@@ -692,6 +693,7 @@ const topOf = ({ card }) => card.getBoundingClientRect().top
 
 /** Goes to the next open question below, and after the last one to the first. */
 function goToOpen() {
+  tell('')
   // Where a card stands that was gone to. At the page's end one stands lower, and the next is the one below it.
   const edge = 32
   const last = reached ? topOf(reached.question) : 0
@@ -715,7 +717,13 @@ function tellRead(block = 'nearest') {
 }
 
 async function giveBack() {
-  if (questions.some(isOpen)) return goToOpen()
+  // An open question counts as recommended, so one without a recommendation has to be answered first.
+  const needed = questions.find((question) => isOpen(question) && question.recommended === undefined)
+  if (needed) {
+    tell(words.needsYou)
+    goTo(needed)
+    return
+  }
   const block = writeBlock()
   // The most a comment may hold.
   const isTooLong = new TextEncoder().encode(block).length > 4096
@@ -744,7 +752,7 @@ function showList() {
       parts.push({ place, of: questions.filter((other) => other.heading === heading) })
       rows.append(make('p', { className: 'part' }, make('span', {}, heading), place))
     }
-    const state = make('span', { className: 'state' })
+    const state = make('span', { className: 'state', role: 'img' })
     states.push(state)
     question.row = make('button', {}, make('span', { className: 'number' }, number), make('span', { className: 'short' }, short ?? question.question), state)
     question.row.onclick = () => {
@@ -797,10 +805,11 @@ overview.addEventListener('scroll', () => overview.scrollTop < 1 && overview.clo
 const bar = {
   told: make('p', { className: 'told', role: 'status' }),
   byHand: make('textarea', { className: 'by-hand', readOnly: true, hidden: true, ariaLabel: words.copyByHand }),
+  next: make('button', { className: 'next', onclick: goToOpen }),
   button: make('button', { onclick: giveBack }),
 }
 const look = make('button', { className: 'look', ariaLabel: words.overview, onclick: openOverview }, sign('lines'))
-const foot = make('footer', { className: 'bar' }, bar.told, bar.byHand, make('div', { className: 'give' }, look, bar.button))
+const foot = make('footer', { className: 'bar' }, bar.told, bar.byHand, make('div', { className: 'give' }, look, bar.next, bar.button))
 const hasRecommended = data.items.some((item) => item.recommended !== undefined)
 const title = make('header', { className: 'title' }, make('h1', {}, data.title), hasRecommended ? make('p', { className: 'rest' }, words.rest) : null)
 

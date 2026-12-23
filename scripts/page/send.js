@@ -1,14 +1,18 @@
 // What the button at the foot gives back. scripts/page-test.ts runs `copies` on a page of tests/blocks.ts as a local file,
 // `sends` on the same page with the runtime of a published one, and `filledIn` where nothing can be stored.
 
-/** The place of the page's one button, and what stands there. */
+/** What stands at the page's foot: the button to the next open question, the one that gives the answers back, and what it says. */
 const foot = () => ({
+  next: document.querySelector('.next'),
   button: document.querySelector('.give > :last-child'),
   told: document.querySelector('[role=status]').textContent,
   byHand: document.querySelector('.by-hand'),
 })
 
-/** How many questions are open, answered and as recommended, as the overview counts them. */
+/** Green says that all is answered. Before, the button has the ground of the one beside it. */
+const isGreen = (button) => getComputedStyle(button).backgroundColor !== getComputedStyle(foot().next).backgroundColor
+
+/** How many questions are answered and open, as the overview counts them. */
 const counts = () => every('.count > *').map((figure) => tidy(figure.textContent))
 
 /** Records what the page puts on the clipboard, as long as `isRefused` is not set. */
@@ -22,18 +26,17 @@ function plantClipboard() {
   return clipboard
 }
 
-/** Uses the button as from a keyboard. */
-async function tap() {
-  const { button } = foot()
+/** Uses a button at the foot as from a keyboard. */
+async function tap(button = foot().button) {
   button.focus()
   button.click()
   await moment()
 }
 
+const radioOf = (number, value) => cards[number - 1].querySelector(`input[value=${value}]`)
 const pickAnswer = (number, value) => {
-  const radio = cards[number - 1].querySelector(`[value=${value}]`)
   // A second tap would take it back.
-  if (!radio.checked) radio.click()
+  if (!radioOf(number, value).checked) radioOf(number, value).click()
 }
 const writeNote = (number, text) => write(noteOf(cards[number - 1]), text)
 
@@ -69,15 +72,15 @@ function lookAtFolded(check, data) {
 }
 
 /** The list of all questions, which says of each whether it is open or answered and leads to it. */
-async function lookAtOverview(check, data, states) {
+async function lookAtOverview(check, data) {
   const word = wordsOf(data)
   document.querySelector('.look').click()
   const box = document.querySelector('dialog:modal')
   const rows = every('.rows button', box)
-  check('the overview names each question and its state', rows.map((row) => [row.querySelector('.short').textContent, stateOf(row)]), data.items.map((item, at) => [item.short ?? item.question, states[at]]))
+  check('the overview names each question and its state', rows.map((row) => [row.querySelector('.short').textContent, row.querySelector('.state').ariaLabel]), data.items.map((item, at) => [item.short ?? item.question, word(at === 1 ? 'answered' : 'open')]))
   const headings = [...new Set(data.items.map((item) => item.heading))]
-  const openIn = (heading) => data.items.filter((item, at) => item.heading === heading && states[at] === 'open').length
-  check('below each heading, which says how many are open', every('.part', box).map((part) => [...part.childNodes].map((part) => part.textContent)), headings.map((heading) => [heading, openIn(heading) ? word('openCount', openIn(heading)) : '']))
+  const openIn = (heading) => data.items.filter((item, at) => item.heading === heading && at !== 1).length
+  check('below each heading, which says how many are open', every('.part', box).map((part) => [...part.childNodes].map((part) => part.textContent)), headings.map((heading) => [heading, word('openCount', openIn(heading))]))
   check('and marks the one that is read', rows.map((row) => row.ariaCurrent).indexOf('true'), 0)
   check('each row is large enough and shows its focus', rows.flatMap(visit), [])
   rows[7].click()
@@ -90,18 +93,27 @@ async function copies(check, data) {
   const open = answered.cases.findIndex(({ recommended }) => recommended === undefined) + 1
   const last = answered.cases.length
   lookAtFolded(check, data)
-  await lookAtOverview(check, data, answered.cases.map((_, at) => (at === open - 1 ? 'open' : '')))
+  pickAnswer(2, 'A')
+  await lookAtOverview(check, data)
 
-  check('the button says that an answer is missing, and the overview counts', [tidy(foot().button.textContent), counts()], [word('openCount', 1), [word('openCount', 1), word('recommendedCount', last - 1)]])
+  const figures = () => [tidy(foot().next.textContent), ...counts()]
+  const wanted = (count) => [word('openCount', last - count), word('answeredCount', count), word('openCount', last - count)]
+  check('the recommended answer counts too where the person chose it', figures(), wanted(1))
+  radioOf(2, 'A').click()
+  check('and no more once it is taken back', figures(), wanted(0))
+  check('both buttons stand there, and none is green', [foot().next.checkVisibility(), foot().button.checkVisibility(), isGreen(foot().button)], [true, true, false])
   await tap()
-  check('the button then goes to that question and copies nothing', [cards[open - 1].contains(document.activeElement), clipboard.copied], [true, []])
+  check('without an answer where nothing is recommended, giving goes there, says why and copies nothing', [cards[open - 1].contains(document.activeElement), foot().told, clipboard.copied], [true, word('needsYou'), []])
+  readWords(check, data)
+  await tap(foot().next)
+  check('the next tap takes the words away', foot().told, '')
 
   const { note } = answered.cases[open - 1].mark
   writeNote(open, note)
-  check('a note alone is enough there, and counts as an answer', [stateOf(cards[open - 1]), counts()], ['answered', [word('answered', 1), word('recommendedCount', last - 1)]])
+  check('a note alone is enough there, and counts as an answer', [stateOf(cards[open - 1]), figures()], ['answered', wanted(1)])
   await tap()
   const lines = [`1 to ${open - 1} as recommended`, `${open} note: ${note}`, `${open + 1} to ${last} as recommended`]
-  check('and the block holds it', clipboard.copied.pop()?.split('\n').slice(1), lines)
+  check('and the others are given as recommended', clipboard.copied.pop()?.split('\n').slice(1), lines)
 
   const marks = answered.cases.map(({ mark }, at) => ({ number: at + 1, mark })).filter(({ mark }) => mark)
   for (const { number, mark } of marks) markItem(number, mark)
@@ -162,7 +174,7 @@ async function sends(check, data) {
   const sending = [word('send'), 1, 0, word('sent'), true]
 
   const states = [asked.map(({ name }) => name), tidy(foot().button.textContent)]
-  check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('openCount', 1)])
+  check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('copy')])
   for (const [at, { mark }] of answered.cases.entries()) if (mark) markItem(at + 1, mark)
   check('while the runtime has not answered, every item can be answered and the button copies', await use(), copying)
   asked.pop().answer(null)

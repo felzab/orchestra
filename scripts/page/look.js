@@ -32,14 +32,14 @@ async function look(check, data) {
 
   data.items.forEach((item, at) => lookAtItem(check, data.words, item, cards[at]))
   check('no two items share a set of answers', new Set(every('input').map((input) => input.name)).size, data.items.length)
-  check('nothing is chosen, and where nothing is recommended the question is open', cards.map((card) => [every(':checked', card).length, stateOf(card)]), data.items.map((item) => [0, item.recommended ? '' : 'open']))
+  check('nothing is chosen, and each question is open', cards.map((card) => [every(':checked', card).length, stateOf(card)]), data.items.map(() => [0, 'open']))
   for (const [at, item] of data.items.entries()) if (item.options?.some((option) => picturesOf(option).length > 0)) await lookAtOptions(check, item, cards[at])
   if (innerWidth === 1440) lookAtSide(check, data)
   readWords(check, data)
 }
 
-/** What a question's strip, or its row in the overview, says of it. */
-const stateOf = (element) => (element.querySelector('.state .ring') ? 'open' : element.querySelector('.state .tick') ? 'answered' : '')
+/** What the sign in a question's strip says of it. */
+const stateOf = (card) => (card.querySelector('.head .ring') ? 'open' : card.querySelector('.head .tick') ? 'answered' : '')
 
 const hasFile = (exhibit) => exhibit.file !== undefined
 const picturesOf = ({ exhibits = [] }) => exhibits.filter(hasFile)
