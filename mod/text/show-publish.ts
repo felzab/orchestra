@@ -4,11 +4,6 @@
 const noAnswer = 'A question they close or leave unanswered is a no: close its entry with settle as "moot".'
 
 export const showPublishTexts = {
-  /** The second call counts the questions as put, and says what is then to be done with the page. */
-  away:
-    'The person is away: publish nothing now, ask nothing, and do not name the page yet. Its questions do not count as ' +
-    'put to them. Once they have written again, call show again with the same title and items, and do what it answers.',
-
   ask:
     'Where you have the page tools, ask before you publish, through the ask tool, whether this page may go to their own ' +
     'Claude account, where a phone can open it too. A yes to an earlier page does not count. Say in the question that ' +

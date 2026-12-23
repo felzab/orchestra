@@ -1,14 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 import { makeScope } from '../mod/events/session.ts'
 import { publishWay } from '../mod/ops/show-publish.ts'
-import { showPublishTexts } from '../mod/text/show-publish.ts'
-import { data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { data, makeCaller, me, run, worked } from './caller.ts'
 
 type Files = Readonly<Record<string, string>>
 
 const path = '/tmp/scratchpad/pages/shop-1-1.html'
 const link = 'https://claude.ai/artifact/shop'
-const record = `${data}/shop/work.json`
 
 async function wayOf(files: Files, earlier: string | null = null) {
   const { $ } = makeCaller({ files })
@@ -17,8 +15,6 @@ async function wayOf(files: Files, earlier: string | null = null) {
 }
 const set = (value: string): Files => ({ [`${data}/my-settings.json`]: JSON.stringify({ publishPages: value }) })
 const { files: here = {} } = worked(me)
-const away = { ...(JSON.parse(here[record] ?? '') as object), away: { since: recorded.createdAt, words: 'Back at six.' } }
-const gone: Files = { ...here, [record]: JSON.stringify(away) }
 
 test('a page is published or asked about by what the person set, and otherwise stays a file that is named', async () => {
   const cases: readonly (readonly [Files, string, string])[] = [
@@ -36,14 +32,6 @@ test('a page is published or asked about by what the person set, and otherwise s
     expect(way.text).toContain(path)
     // Nothing of how a page is published reaches the coordinator where it stays a file.
     expect(way.text.includes('page tools')).toBe(what !== 'file')
-  }
-})
-
-// What follows once they are back is in asked.test.ts.
-test('a page waits while the person is away, whatever they set, and is neither published nor named', async () => {
-  for (const value of ['always', 'ask', 'never']) {
-    const { what, told } = await wayOf({ ...gone, ...set(value) })
-    expect([value, what, told]).toEqual([value, 'wait', [showPublishTexts.away]])
   }
 })
 
