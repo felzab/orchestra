@@ -779,7 +779,7 @@ otherwise. Each name ends in `.json`.
 | `agent.report` | `agent.report.completed`, `.failed`, `.stopped` |
 | `turn.start`, `turn.step` | `.main` and `.agent` of each |
 | `turn.complete` | `turn.complete.answer.main`, `.answer.agent`, `.error.main`, `.error.agent`, `.aborted.agent` |
-| `prompt.submit` | `prompt.submit.composer`, typed in a terminal; `.sdk`, `.peer`, `.task-notification`; on Windows also `.artifact-comment`, the answers a page sent from its own button, inside the frame Claude Code puts around a page's comment |
+| `prompt.submit` | `prompt.submit.composer`, typed in a terminal; `.composer-pasted`, a paste of five lines there, inside the frame Claude Code puts around one, and `.composer-pasted-words-behind`, the same with words typed behind it; `.sdk`, `.peer`, `.task-notification`; on Windows also `.artifact-comment`, the answers a page sent from its own button, inside the frame Claude Code puts around a page's comment |
 | `command.run` | `command.run.page`, a command page given to a headless run, so `origin.kind` is `sdk`; on Windows also `command.run`, the mod's own command typed in a terminal, with `composer`. No file holds a page that a person typed |
 | `session.start`, `session.load`, `session.compact` | the file of that name |
 | `session.end` | `session.end.clear`, `.other`, `.prompt_input_exit` |
