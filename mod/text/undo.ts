@@ -1,6 +1,7 @@
 /** What `undo` asks and answers. Each text that ends a call says how things were left and what to do. */
 import { listedCommits } from './land-direct.ts'
 import { mostNamed } from './land-steps.ts'
+import { listed as inARow } from './stop.ts'
 
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
@@ -18,7 +19,6 @@ const workOf = ({ agent }: Pick<Named, 'agent'>): string =>
   agent === null ? 'the change Claude made itself' : `the work of ${agent}`
 /** The same where a sentence begins. */
 const theWorkOf = (named: Pick<Named, 'agent'>): string => `T${workOf(named).slice(1)}`
-const inARow = (commits: readonly string[]): string => commits.join(', ').replace(/, (?=\w+$)/, ' and ')
 const gitCommits = (commits: readonly string[]): string =>
   `the Git commit${commits.length > 1 ? 's' : ''} ${inARow(commits)}`
 

@@ -1,7 +1,7 @@
 // Records what the person decided in the chat, gives a ruling another reach, or takes something back on their word. No
 // line of the record is changed: each of the three adds one, and the words are recorded before anything else is done.
 import type { EngineInterface } from 'claude-code'
-import { configSchema, isEntry } from '../core/config.ts'
+import { configSchema, countsIn, isEntry } from '../core/config.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { policiesFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { asPolicy, asRuling, asWork, type Ruling } from '../core/records.ts'
@@ -152,6 +152,9 @@ async function record(
   isOpen: boolean,
 ): Promise<Done | Outcome> {
   const names = Object.keys(touched ?? {}).filter(isEntry)
+  // As with `config`: a model can start a script, so this one may not lower a guard of the person's.
+  const isScript = call.caller === 'person' && !call.isTyped
+  if (isScript && names.some((name) => countsIn('person', name))) return refuse(configFileTexts.notByScript)
   const before = names.length === 0 ? null : await readSettings($, call)
   const recorded = await step(ruleSteps.record, () => recordRulings($, call, [ruling]))
   if (recorded?.kind !== 'recorded') return endUnwritten(recorded) ?? { kind: 'failed', text: statusTexts.noWork }

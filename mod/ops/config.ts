@@ -9,11 +9,12 @@ import {
   type SettingsFile,
 } from '../core/config.ts'
 import type { Call, JsonObject, Operation, Outcome, Written } from '../core/types.ts'
-import { commandsOf, withoutYes } from '../io/command-approval.ts'
+import { commandsIn, commandsOf, withoutYes } from '../io/command-approval.ts'
 import { changeSettings, entryNames, isSame, readSettings, settingsPath, type Settings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { logLine } from '../io/log.ts'
 import { refuse } from '../io/work.ts'
+import { maskWords } from '../io/words.ts'
 import { configTexts } from '../text/config.ts'
 import { configFileTexts } from '../text/config-file.ts'
 import { configProjectTexts } from '../text/config-project.ts'
@@ -118,6 +119,10 @@ async function change(
   const isScript = call.caller === 'person' && !call.isTyped
   if (isScript && inPersons.length > 0) return refuse(configFileTexts.notByScript)
   const inProjects = names.filter((name) => !inPersons.includes(name))
+  // The project's file is made to be committed, and the log outlives the session.
+  const commands = inProjects.flatMap((name) => commandsIn(set[name] ?? null))
+  const masked = await Promise.all(commands.map((one) => maskWords($, call, one)))
+  if (masked.some(({ isMasked }) => isMasked)) return { kind: 'failed', text: configProjectTexts.holdsKey }
   const parts = [
     { file: 'project', mine: inProjects },
     { file: 'person', mine: inPersons },
