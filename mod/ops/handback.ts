@@ -369,8 +369,8 @@ function notesOf({ lines, session }: EndFacts, kind: 'unasked' | 'by-hand', head
   return noted.length === 0 ? null : part(heading, noted.map(({ text }) => line(text)))
 }
 
-function nextOf({ next }: EndFacts): string | null {
-  return next === null
-    ? null
-    : part(headings.next, [handbackTexts.next(next.name, next.builds ?? null), '', handbackTexts.fromPhone])
+function nextOf({ call, next }: EndFacts): string | null {
+  if (next === null) return null
+  const folder = call.place.workspace.split('/').at(-1) ?? ''
+  return part(headings.next, [handbackTexts.next(next.name, next.builds ?? null), '', handbackTexts.fromPhone(folder)])
 }

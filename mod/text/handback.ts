@@ -223,11 +223,16 @@ export const handbackTexts = {
   next: (session: string, builds: string | null): string =>
     `Next is \`${session}\`. ${builds === null ? '' : `${whatItBuilds(builds)} `}` +
     'Open a new conversation in this folder and type `/orchestra:start`.',
-  /** https://code.claude.com/docs/en/remote-control, "Start a new session from your phone or browser" */
-  fromPhone:
-    'From your phone: in the Claude app open **Code**, tap this computer under **Devices**, choose this folder and type ' +
-    '`/orchestra:start`. For that the desktop app has to be open on this computer, and in its settings **Remote Control** ' +
-    'has to stand on **Continue and start new sessions**.',
+  /**
+   * What only the computer can do stands first. https://code.claude.com/docs/en/remote-control, "Start a new session from
+   * your phone or browser", and for the setting https://code.claude.com/docs/en/desktop, "Choose what Remote Control does".
+   */
+  fromPhone: (folder: string): string =>
+    'To go on from your phone, first prepare this computer: keep it awake, leave the desktop app open, and in the ' +
+    "app's settings, under **Code** or **Claude Code**, set **Use Remote Control from your phone and other devices** to " +
+    `**Continue and start new sessions**. If \`${folder}\` is not in the **Folders** list of the settings, add it. ` +
+    `Then, on the phone, open **Code** in the Claude app, tap this computer under **Devices**, choose \`${folder}\` and ` +
+    'type `/orchestra:start`.',
 }
 
 /** The names of the parts, as the stored report of a fault gives them. */

@@ -274,9 +274,14 @@ test('each thing of the session stands once under its heading, and last how the 
   )
   expect(under(headings.unasked)).toBe('- The readme was mended.')
   expect(under(headings.byHand)).toBe('- The branch was merged by hand.')
-  expect(under(headings.next)).toStartWith(
+  expect(under(headings.next)).toBe(
     'Next is `shop-2`. What it builds: the back office. ' +
-      'Open a new conversation in this folder and type `/orchestra:start`.\n\nFrom your phone: ',
+      'Open a new conversation in this folder and type `/orchestra:start`.\n\n' +
+      'To go on from your phone, first prepare this computer: keep it awake, leave the desktop app open, and in the ' +
+      "app's settings, under **Code** or **Claude Code**, set **Use Remote Control from your phone and other devices** " +
+      'to **Continue and start new sessions**. If `shop` is not in the **Folders** list of the settings, add it. ' +
+      'Then, on the phone, open **Code** in the Claude app, tap this computer under **Devices**, choose `shop` and type ' +
+      '`/orchestra:start`.',
   )
 })
 
