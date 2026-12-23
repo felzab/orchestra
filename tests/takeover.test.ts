@@ -33,7 +33,6 @@ const shop: Work = {
   kind: 'build',
   workspace: '/shop',
   remote: null,
-  capabilities: { git: null, remote: null, publish: null, browser: null, gh: null },
   pluginVersion: '1.0.0',
   createdAt: start,
   confirmed: start,
@@ -47,9 +46,8 @@ const shop: Work = {
       conversations: [],
       start,
       end: null,
-      way: 'full',
+      way: 'thorough',
       wayReason: null,
-      changedLinesAtOpen: null,
       stoppedAt: null,
     },
   ],
@@ -159,7 +157,7 @@ const goesOn = (where: string): string =>
 
 test('a replaced conversation says once where orchestra works now, whichever work took the folder', async () => {
   const cases: [title: string | null, work: string, sentence: string][] = [
-    ['Booking 2', 'shop', goesOn("'Booking 2'")],
+    ['Booking 2', 'shop', goesOn("the conversation 'Booking 2'")],
     [null, 'till', goesOn('another conversation')],
   ]
   for (const [title, work, sentence] of cases) {
@@ -177,7 +175,7 @@ test('the note stands before the turn, whose first request does not wait for its
   const old = await holding()
   old.takeOver('Booking 2')
   await takePrompt(old.$, typed, run)
-  expect([old.shown, old.toModel.length]).toEqual([[goesOn("'Booking 2'")], 1])
+  expect([old.shown, old.toModel.length]).toEqual([[goesOn("the conversation 'Booking 2'")], 1])
   await beginTurn(old.$, { text: 'go on', turnId: 'its-turn' }, run)
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])
 })
@@ -202,7 +200,7 @@ test('nothing is said where the file of the folder cannot be read or names nobod
   expect(old.shown).toEqual([])
   old.takeOver('Booking 2')
   await old.turn()
-  expect(old.shown).toEqual([goesOn("'Booking 2'")])
+  expect(old.shown).toEqual([goesOn("the conversation 'Booking 2'")])
 })
 
 test("an agent's turn and a plain chat are told nothing", async () => {
@@ -269,7 +267,7 @@ test('the look that finds the folder taken stops its agents and writes nothing, 
     const before = [...old.files]
     await old.turn()
     expect([label, old.stops]).toEqual([label, ['a1', 'a2']])
-    expect(old.shown).toEqual([`${goesOn("'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
+    expect(old.shown).toEqual([`${goesOn("the conversation 'Booking 2'")} ${takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])}`])
     for (const agentId of ['a1', 'a2']) await endOf(old.$, agentId)
     expect([label, [...old.files]]).toEqual([label, before])
     await old.turn()
@@ -296,7 +294,7 @@ test('the person and the model read once which agents of which work orchestra st
   await old.turn()
   const done = takeoverStrings.stopped('shop', ['S1-BUILD', 'S2-BUILD'])
   expect(done).toContain('S1-BUILD and S2-BUILD. Nothing they wrote is deleted.')
-  const sentence = `${goesOn("'Till'")} ${done}`
+  const sentence = `${goesOn("the conversation 'Till'")} ${done}`
   expect([old.shown, old.toModel]).toEqual([[sentence], [takeoverStrings.forModel(sentence)]])
   await old.turn()
   expect([old.shown.length, old.toModel.length]).toEqual([1, 1])

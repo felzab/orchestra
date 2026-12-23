@@ -360,7 +360,18 @@ async function findSegment($: EngineInterface, folder: string): Promise<string |
 
 /** Adds one line to the open segment of a folder, or to a single `.jsonl` file. A log's lines go through `logLine`. */
 export function appendLine($: EngineInterface, scope: Scope, path: string, line: object): Promise<Written> {
-  const text = JSON.stringify(line)
+  return appendLines($, scope, path, [line])
+}
+
+/** The same for several lines in one write, so that all of them stand or none. */
+export function appendLines(
+  $: EngineInterface,
+  scope: Scope,
+  path: string,
+  lines: readonly object[],
+): Promise<Written> {
+  if (lines.length === 0) return Promise.resolve(written)
+  const text = lines.map((line) => JSON.stringify(line)).join('\n')
   // Looked for at each try, so that a line behind the one that filled a segment goes into the next.
   return save($, scope, path, async () => {
     const file = isLineFile(path) ? path : await findSegment($, path)

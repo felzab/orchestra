@@ -104,7 +104,7 @@ test('a call with a wrong field changes nothing and ends with 2', async () => {
     }
     const right = rights[name] ?? {}
     const wrong: [string, JsonObject][] = [['no-such-field', { ...right, 'no-such-field': 1 }]]
-    for (const field of Object.keys(input.properties)) wrong.push([field, { ...right, [field]: 7 }])
+    for (const field of Object.keys(input.properties)) wrong.push([field, { ...right, [field]: 0.5 }])
     for (const field of input.required ?? []) {
       wrong.push([field, Object.fromEntries(Object.entries(right).filter(([key]) => key !== field))])
     }
@@ -184,7 +184,7 @@ test('what nobody typed is declined beside a session without an end', async () =
     const registry: Registry = { operations: [changing('the work')], holds: [] }
     const answer = await answerCall(engine.$, registry, incoming, run)
     expect(answer.exitCode).toBe(1)
-    expect(answer.text).toContain("was last worked on in 'shop-1'")
+    expect(answer.text).toContain("was last worked on in the conversation 'shop-1'")
     expect([...engine.files]).toEqual(before)
   }
 })
