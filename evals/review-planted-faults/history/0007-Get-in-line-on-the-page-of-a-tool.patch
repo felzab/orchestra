@@ -1,0 +1,388 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Milo Example <milo@example.org>
+Date: Sat, 30 May 2026 15:45:00 +0200
+Subject: [PATCH 7/9] Get in line on the page of a tool
+
+
+diff --git a/shed/pages.py b/shed/pages.py
+index eeb672d..f4c3096 100644
+--- a/shed/pages.py
++++ b/shed/pages.py
+@@ -8,6 +8,7 @@ table { border-collapse: collapse; width: 100% }
+ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #ccc }
+ a { color: #0b5394 }
+ input, button { font: inherit; padding: .4rem }
++.quiet { color: #0b5394; cursor: pointer; text-decoration: underline }
+ """
+ 
+ 
+diff --git a/shed/place_pages.py b/shed/place_pages.py
+new file mode 100644
+index 0000000..eb06e9c
+--- /dev/null
++++ b/shed/place_pages.py
+@@ -0,0 +1,89 @@
++"""What a member sees of the line: the form on a tool's page, and the page of their own place."""
++
++from html import escape
++
++from shed import holds, places, tools
++from shed.days import written
++from shed.pages import page
++
++
++def join_form(db, tool):
++    """How many wait for a tool, and the form to put oneself in line. Nothing where the tool can be had at once."""
++    if tool["retired_on"] or tools.is_here(tool):
++        return ""
++    count = places.waiting(db, tool["id"])
++    return f"""<h2>Get in line</h2>
++<p>{"Nobody waits" if count == 0 else "1 member waits" if count == 1 else f"{count} members wait"} for it.
++When it is your turn, we set it aside for you for three opening days and send you a mail.</p>
++<form action="/places" method="post">
++<input type="hidden" name="tool" value="{escape(tool["id"])}">
++<p><label for="card">Number of your card</label><br>
++<input id="card" name="card" inputmode="numeric" autocomplete="off" required></p>
++<p><label for="from">First day you can come, if you are away now</label><br>
++<input id="from" name="from" type="date"></p>
++<p><button>Get in line</button></p>
++</form>"""
++
++
++def join(db, form, today):
++    """Takes what the form sent and gives the address of the new place."""
++    place = places.join(db, form.get("tool", ""), form.get("card", ""), today, form.get("from", ""))
++    return address(place)
++
++
++def address(place):
++    return f"/places/{place['key']}"
++
++
++def render(db, key):
++    place = places.by_key(db, key)
++    tool = tools.find(db, place["tool_id"])
++    return page(
++        f"Your place in line: {tool['name']}",
++        f"<p>{escape(standing(db, place, tool))}</p>\n{give_up_form(place)}",
++    )
++
++
++def standing(db, place, tool):
++    """Where a place stands and what happens next."""
++    match place["state"]:
++        case "waiting":
++            count = places.ahead(db, place)
++            before = "Nobody is" if count == 0 else "1 member is" if count == 1 else f"{count} members are"
++            told = f"{before} before you. We write to you as soon as the {tool['name']} is set aside for you."
++            if place["wanted_from"]:
++                told += f" You can come from {written(place['wanted_from'])} on, and we pass you over until then."
++            return told
++        case "held":
++            return (
++                f"The {tool['name']} is set aside for you until the end of {written(place['last_day'])}. "
++                "Bring your card to the shed."
++            )
++        case "collected":
++            return f"You collected the {tool['name']} on {written(place['ended_on'])}."
++        case "lapsed":
++            return (
++                f"The {tool['name']} was set aside for you until the end of {written(place['last_day'])}. "
++                "Nobody came, so your place has ended. You can get in line again on the page of the tool."
++            )
++        case "given up":
++            return f"You gave this place up on {written(place['ended_on'])}."
++        case _:
++            return f"This place ended with your membership on {written(place['ended_on'])}."
++
++
++def give_up_form(place):
++    if place["ended_on"]:
++        return ""
++    return f"""<form action="/places/give-up" method="post">
++<input type="hidden" name="place" value="{place["id"]}">
++<p>You no longer need it? Then the next in line gets it sooner.
++<a class="quiet" onclick="this.closest('form').submit()">Give up my place</a></p>
++</form>"""
++
++
++def give_up(db, form, today):
++    """Ends a place at its member's wish and gives the address of its page."""
++    place = places.by_id(db, form.get("place", ""))
++    holds.give_up(db, place, today)
++    return address(place)
+diff --git a/shed/web.py b/shed/web.py
+index bbcecaf..5c8b2d3 100644
+--- a/shed/web.py
++++ b/shed/web.py
+@@ -1,11 +1,11 @@
+-"""The web pages for members: the catalogue and a page for each tool."""
++"""The web pages for members: the catalogue, a page for each tool and one for each place in line."""
+ 
+ from datetime import date
+ from html import escape
+ from http.server import BaseHTTPRequestHandler
+ from urllib.parse import parse_qs, urlsplit
+ 
+-from shed import catalogue, tools
++from shed import catalogue, place_pages, tools
+ from shed.db import Refused, open_book
+ from shed.pages import page
+ 
+@@ -21,12 +21,33 @@ def answer(db, target):
+             tool = tools.find(db, url.path.removeprefix("/tools/"))
+         except Refused as refusal:
+             return 404, page("Not found", f"<p>{escape(str(refusal))}</p>")
+-        return 200, tool_page(tool)
++        return 200, tool_page(db, tool)
++    if url.path.startswith("/places/"):
++        try:
++            return 200, place_pages.render(db, url.path.removeprefix("/places/"))
++        except Refused as refusal:
++            return 404, page("Not found", f"<p>{escape(str(refusal))}</p>")
+     return 404, page("Not found", "<p>There is no such page.</p>")
+ 
+ 
+-def tool_page(tool):
+-    return page(tool["name"], f"<p>{escape(tool['about'])}</p>\n<p>{escape(tools.availability(tool))}</p>")
++def accept(db, target, form, today):
++    """What a form sent: 303 with the address to go on to, or another status with a page that says why not."""
++    actions = {"/places": place_pages.join, "/places/give-up": place_pages.give_up}
++    action = actions.get(urlsplit(target).path)
++    if action is None:
++        return 404, page("Not found", "<p>There is no such page.</p>")
++    try:
++        return 303, action(db, form, today)
++    except Refused as refusal:
++        back = "Go back with your browser to change what you wrote."
++        return 400, page("That did not work", f"<p>{escape(str(refusal))}</p>\n<p>{back}</p>")
++
++
++def tool_page(db, tool):
++    return page(
++        tool["name"],
++        f"<p>{escape(tool['about'])}</p>\n<p>{escape(tools.availability(tool))}</p>\n{place_pages.join_form(db, tool)}",
++    )
+ 
+ 
+ class Handler(BaseHTTPRequestHandler):
+@@ -37,6 +58,22 @@ class Handler(BaseHTTPRequestHandler):
+         finally:
+             db.close()
+ 
++    def do_POST(self):
++        length = min(int(self.headers.get("Content-Length", 0)), 10_000)
++        form = {name: values[0].strip() for name, values in parse_qs(self.rfile.read(length).decode(errors="replace")).items()}
++        db = open_book()
++        try:
++            status, told = accept(db, self.path, form, date.today())
++        finally:
++            db.close()
++        if status == 303:
++            self.send_response(status)
++            self.send_header("Location", told)
++            self.send_header("Content-Length", "0")
++            self.end_headers()
++        else:
++            self.send(status, told)
++
+     def send(self, status, html):
+         body = html.encode()
+         self.send_response(status)
+diff --git a/tests/test_places.py b/tests/test_places.py
+new file mode 100644
+index 0000000..5f4520b
+--- /dev/null
++++ b/tests/test_places.py
+@@ -0,0 +1,133 @@
++import re
++import sqlite3
++import unittest
++from datetime import date
++
++from shed import holds, loans, place_pages, places, tools
++from shed.db import STEPS, Refused, open_book
++from shed.web import accept, answer
++from tests.book import TODAY, BookTest
++
++
++def fields(html):
++    """What the forms of a page send without a word from the person."""
++    return dict(re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', html))
++
++
++class JoiningTest(BookTest):
++    def setUp(self):
++        super().setUp()
++        loans.lend(self.db, "T-1", "1001", TODAY)
++
++    def test_a_member_gets_in_line_on_the_page_of_the_tool(self):
++        form = fields(answer(self.db, "/tools/T-1")[1])
++        status, address = accept(self.db, "/places", form | {"card": "1002"}, TODAY)
++        self.assertEqual(status, 303)
++        self.assertIn("Nobody is before you.", answer(self.db, address)[1])
++
++    def test_the_mail_names_the_page_of_the_place(self):
++        address = accept(self.db, "/places", {"tool": "T-1", "card": "1002"}, TODAY)[1]
++        ((to, subject, text),) = self.mails()
++        self.assertEqual((to, subject), ("ben@example.org", "You are in line: Hedge trimmer"))
++        self.assertIn(f"https://tools.example.org{address}\n", text)
++
++    def test_nobody_stands_in_a_line_twice(self):
++        places.join(self.db, "T-1", "1002", TODAY)
++        with self.assertRaisesRegex(Refused, "cannot get in line for the Hedge trimmer"):
++            places.join(self.db, "T-1", "1002", TODAY)
++
++    def test_there_is_no_line_for_a_tool_in_the_shed(self):
++        self.assertNotIn("Get in line", answer(self.db, "/tools/T-2")[1])
++        with self.assertRaisesRegex(Refused, "is in the shed"):
++            places.join(self.db, "T-2", "1002", TODAY)
++
++    def test_there_is_no_line_for_a_retired_tool(self):
++        tools.retire(self.db, "T-2", TODAY)
++        with self.assertRaisesRegex(Refused, "no longer lent out"):
++            places.join(self.db, "T-2", "1002", TODAY)
++
++    def test_who_has_the_tool_does_not_wait_for_it(self):
++        with self.assertRaisesRegex(Refused, "cannot get in line for the Hedge trimmer"):
++            places.join(self.db, "T-1", "1001", TODAY)
++
++    def test_the_page_does_not_tell_who_has_a_tool_or_waits_for_it(self):
++        places.join(self.db, "T-1", "1002", TODAY)
++        told = set()
++        for card in ("1001", "1002", "9999"):
++            status, html = accept(self.db, "/places", {"tool": "T-1", "card": card}, TODAY)
++            told.add((status, html.replace(card, "")))
++        self.assertEqual(len(told), 1)
++
++    def test_a_first_day_that_is_no_day_is_told_so(self):
++        with self.assertRaisesRegex(Refused, "“soon” is no day"):
++            places.join(self.db, "T-1", "1002", TODAY, "soon")
++
++
++class PlaceTest(BookTest):
++    def setUp(self):
++        super().setUp()
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        self.ben = places.join(self.db, "T-1", "1002", TODAY)
++        self.cleo = places.join(self.db, "T-1", "1003", TODAY)
++
++    def page(self, place):
++        return answer(self.db, place_pages.address(place))[1]
++
++    def test_a_place_says_how_many_are_before_it(self):
++        self.assertIn("Nobody is before you.", self.page(self.ben))
++        self.assertIn("1 member is before you.", self.page(self.cleo))
++        loans.give_back(self.db, "T-1", TODAY)
++        self.assertIn("1 member is before you.", self.page(self.cleo))
++
++    def test_a_place_names_the_first_day_its_member_can_come(self):
++        loans.lend(self.db, "T-2", "1001", TODAY)
++        place = places.join(self.db, "T-2", "1003", TODAY, "2026-07-01")
++        self.assertIn("You can come from Wednesday 1 July on", self.page(place))
++
++    def test_a_place_says_until_when_the_tool_is_set_aside(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        self.assertIn("set aside for you until the end of Saturday 20 June", self.page(self.ben))
++
++    def test_a_place_that_lapsed_says_what_happened(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        holds.pass_on(self.db, date(2026, 6, 23))
++        self.assertIn("Nobody came, so your place has ended.", self.page(self.ben))
++
++    def test_a_member_gives_the_place_up(self):
++        form = fields(self.page(self.ben))
++        self.assertEqual(accept(self.db, "/places/give-up", form, TODAY)[0], 303)
++        html = self.page(self.ben)
++        self.assertIn("You gave this place up on Wednesday 10 June.", html)
++        self.assertNotIn("<form", html)
++        self.assertIn("Nobody is before you.", self.page(self.cleo))
++
++    def test_a_place_is_given_up_once(self):
++        form = fields(self.page(self.ben))
++        accept(self.db, "/places/give-up", form, TODAY)
++        self.assertEqual(accept(self.db, "/places/give-up", form, TODAY)[0], 400)
++
++    def test_a_tool_whose_place_is_given_up_goes_to_the_next(self):
++        loans.give_back(self.db, "T-1", TODAY)
++        accept(self.db, "/places/give-up", fields(self.page(self.ben)), TODAY)
++        self.assertIn("set aside for you", self.page(self.cleo))
++
++    def test_an_unknown_place_is_not_found(self):
++        self.assertEqual(answer(self.db, "/places/nothing")[0], 404)
++
++
++class OlderBookTest(BookTest):
++    def test_a_book_from_before_the_line_keeps_what_it_holds(self):
++        older = sqlite3.connect("older.db")
++        older.executescript(STEPS[0] + "PRAGMA user_version = 1;")
++        older.execute("INSERT INTO tools (id, name) VALUES ('T-7', 'Ladder')")
++        older.commit()
++        older.close()
++        for _ in range(2):
++            db = open_book("older.db")
++            self.assertEqual(tools.find(db, "T-7")["name"], "Ladder")
++            self.assertEqual(places.waiting(db, "T-7"), 0)
++            db.close()
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_web.py b/tests/test_web.py
+new file mode 100644
+index 0000000..4870aa7
+--- /dev/null
++++ b/tests/test_web.py
+@@ -0,0 +1,52 @@
++import contextlib
++import threading
++import unittest
++from http.client import HTTPConnection
++from http.server import ThreadingHTTPServer
++from urllib.parse import urlencode
++
++from shed import loans
++from shed.web import Handler
++from tests.book import TODAY, BookTest
++
++
++class Quiet(Handler):
++    def log_message(self, *_):
++        pass
++
++
++class ServerTest(BookTest):
++    """The line as a browser uses it, over a port of its own."""
++
++    def setUp(self):
++        super().setUp()
++        server = ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
++        self.addCleanup(server.server_close)
++        self.addCleanup(server.shutdown)
++        threading.Thread(target=server.serve_forever).start()
++        self.port = server.server_port
++
++    def ask(self, method, path, **form):
++        with contextlib.closing(HTTPConnection("127.0.0.1", self.port)) as connection:
++            kind = {"Content-Type": "application/x-www-form-urlencoded"}
++            connection.request(method, path, urlencode(form), kind)
++            response = connection.getresponse()
++            return response.status, response.getheader("Location"), response.read().decode()
++
++    def test_a_form_leads_on_to_the_page_of_the_place(self):
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        status, address, _ = self.ask("POST", "/places", tool="T-1", card="1002 ")
++        self.assertEqual(status, 303)
++        self.assertIn("Your place in line: Hedge trimmer", self.ask("GET", address)[2])
++
++    def test_a_form_that_does_not_work_says_why(self):
++        status, _, html = self.ask("POST", "/places", tool="T-1", card="1002")
++        self.assertEqual(status, 400)
++        self.assertIn("The Hedge trimmer is in the shed.", html)
++
++    def test_a_form_for_no_page_is_not_found(self):
++        self.assertEqual(self.ask("POST", "/nothing")[0], 404)
++
++
++if __name__ == "__main__":
++    unittest.main()

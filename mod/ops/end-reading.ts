@@ -9,6 +9,7 @@ import { agentsFolder, amendmentsFile, noteFile, planFile } from '../core/paths.
 import { asAmendment, asHelper, type Helper, isOfKind, type PlannedItem, type PlannedSession } from '../core/records.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { type Filed, readOrders } from '../io/agents.ts'
+import { appliesRule } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { historyOf } from '../io/history.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -105,7 +106,7 @@ async function giveOut(
       earlier: null,
       handedOn: [],
     },
-    { parts: [], refusals: [], rules: [] },
+    { parts: [], refusals: [], rules: [appliesRule($)] },
   )
   if (outcome.kind === 'refused') return outcome.refusal.reason
   return outcome.kind === 'ran' ? `${readingTexts.goesOut}\n\n${outcome.text}` : outcome.text
