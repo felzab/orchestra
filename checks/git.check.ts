@@ -622,11 +622,14 @@ const undoing: readonly Step[] = [
   call(shop, 'commit', '--no-verify', '-m', 'both\n\nWith a body.'),
   read(shop, 'log', '-1', '--format=%B'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  // One of them took another one back, and goes with it.
+  call(shop, 'revert', '--no-commit', 'HEAD', 'HEAD~1'),
+  call(shop, 'commit', '--no-verify', '--allow-empty', '-m', 'none'),
   write(shop, 'till.txt', 'uno\ntwo\nthree\n'),
   call(shop, 'add', '-A'),
   refuse('pre-commit', null),
   call(shop, 'commit', '-m', 'later'),
-  call(shop, 'revert', '--no-commit', 'HEAD~2', 'HEAD~3'),
+  call(shop, 'revert', '--no-commit', 'HEAD~3', 'HEAD~4'),
 ]
 
 /** A worktree that is locked, lost its `.git`, was deleted, or lacks a file. */

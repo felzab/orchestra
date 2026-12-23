@@ -448,7 +448,7 @@ async function settle(
     item === null || isOver
       ? []
       : await step(landSteps.record, async () => [
-          await noteLanded($, scope, planFile(folder), item.id, commit),
+          await noteLanded($, scope, planFile(folder), item.id, () => commit),
           begun === null ? null : await closeFixed($, scope, item.id, commit, begun),
         ])
   const unplanned = unwritten.flatMap((written) => endUnwritten(written)?.text ?? [])

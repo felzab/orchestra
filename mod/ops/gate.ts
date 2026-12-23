@@ -127,5 +127,5 @@ async function findDue($: EngineInterface, folder: string, checks: readonly Chec
 function pathsOf(line: LogLine, earlier: readonly LogLine[]): readonly string[] | null {
   if (isOfKind(line, 'landed')) return line.paths
   if (!isOfKind(line, 'undone')) return []
-  return leadOf(landingsIn(earlier), undosIn(earlier), line.landing)?.landed.flatMap(({ paths }) => paths) ?? null
+  return leadOf(landingsIn(earlier), undosIn(earlier), line.landing)?.all.flatMap(({ paths }) => paths) ?? null
 }

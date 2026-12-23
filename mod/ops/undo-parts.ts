@@ -10,7 +10,7 @@ import { endUnwritten } from '../io/work.ts'
 import { undoPartTexts } from '../text/undo-parts.ts'
 
 type Undone = Parameters<UndoPart['run']>[0]
-export type Landed = LogFields<'landed'>
+export type Landed = LogFields<'landed'> & Pick<LogLine, 'session'>
 export type TakenBack = LogFields<'undone'>
 
 export const landingsIn = (lines: readonly LogLine[]): readonly Landed[] =>
@@ -19,23 +19,27 @@ export const undosIn = (lines: readonly LogLine[]): readonly TakenBack[] =>
   lines.filter((line) => isOfKind(line, 'undone'))
 
 /**
- * The landing a commit is or leads to, through each undo between, and how many of them there are, or `null`. An undo leads
- * to several where it took back a change of several commits, which the coordinator made itself.
+ * The landing a commit is or leads to, through each undo between, and how many of them there are, or `null`. `all` holds
+ * several behind the undo of a change of several commits, which the coordinator made itself.
  */
 export function leadOf(
   landings: readonly Landed[],
   undos: readonly TakenBack[],
   commit: string,
-): { readonly landed: readonly [Landed, ...Landed[]]; readonly undos: number } | null {
+): { readonly landed: Landed; readonly all: readonly Landed[]; readonly undos: number } | null {
   let at: readonly string[] = [commit]
   // Two lines edited by hand may lead to one another.
   for (let count = 0; count <= undos.length; count += 1) {
     const [first, ...others] = landings.filter((one) => at.includes(one.commit))
-    if (first !== undefined) return { landed: [first, ...others], undos: count }
+    if (first !== undefined) return { landed: first, all: [first, ...others], undos: count }
     at = undos.filter(({ revert }) => at.includes(revert)).map(({ landing }) => landing)
   }
   return null
 }
+
+/** The commits of one change that the coordinator made itself: those of one item, recorded in one session. */
+export const ownOf = (landings: readonly Landed[], item: string | null, session: string): readonly Landed[] =>
+  landings.filter((one) => one.agent === null && one.item === item && one.session === session)
 
 /** Whether a commit is not taken back, by the log's undos: one that was taken back in its turn counts no more. */
 export const isStanding = (undos: readonly TakenBack[], commit: string): boolean =>
@@ -64,7 +68,10 @@ export async function newestFirst(
   return sorted
 }
 
-/** Gives the plan's item its newest landing that stands, or none, and says which. */
+/**
+ * Gives the plan's item its newest landing that stands, or none, and says which. With `isFirm` the item keeps a commit that
+ * the log does not know, as of a landing somebody made by hand.
+ */
 export async function settleLanded(
   $: EngineInterface,
   scope: Scope,
@@ -72,28 +79,38 @@ export async function settleLanded(
   item: string,
   landings: readonly Landed[],
   undos: readonly TakenBack[],
+  isFirm = false,
 ): Promise<{ readonly written: Written; readonly landed: string | undefined }> {
   const own = landings.filter((one) => one.item === item && isStanding(undos, one.commit))
-  const [landed] = await newestFirst(
+  const [newest] = await newestFirst(
     $,
     scope.place.workspace,
     own.map(({ commit }) => commit),
   )
-  return { written: await noteLanded($, scope, planFile(folder), item, landed), landed }
+  let landed = newest
+  const written = await noteLanded($, scope, planFile(folder), item, (was) => {
+    const isStrange = was !== undefined && !landings.some(({ commit }) => commit === was)
+    landed = isFirm && isStrange ? was : newest
+    return landed
+  })
+  return { written, landed }
 }
 
-/** Gives the plan's item the commit, or takes the one it has, in the plan as it stands at each try. */
+/** Gives the plan's item the commit that `choose` makes of the one it has, in the plan as it stands at each try. */
 export function noteLanded(
   $: EngineInterface,
   scope: Scope,
   path: string,
   id: string,
-  landed: string | undefined,
+  choose: (was: string | undefined) => string | undefined,
 ): Promise<Written> {
   return changeJson($, scope, path, asPlan, (old) => {
     const items = old?.items ?? []
-    if (!items.some((item) => item.id === id && item.landed !== landed)) return null
-    return { items: items.map((item) => (item.id === id ? { ...item, landed } : item)) }
+    const item = items.find((one) => one.id === id)
+    if (item === undefined) return null
+    const landed = choose(item.landed)
+    if (landed === item.landed) return null
+    return { items: items.map((one) => (one.id === id ? { ...one, landed } : one)) }
   })
 }
 
@@ -107,15 +124,18 @@ export function itemPart($: EngineInterface): UndoPart {
  * the next `undo` makes both anew where it is missing.
  */
 async function settleItem($: EngineInterface, undone: Undone): Promise<string | null> {
-  const { scope, folder, session, landing, revert, item } = undone
+  const { scope, folder, session, landing, revert, item, isUndoOfUndo } = undone
   let told: string | null = null
   if (item !== null) {
     const { items: lines } = await readLines($, logFolder(folder), asLogLine)
     const undos = [...undosIn(lines), { landing, revert }]
-    const { written, landed } = await settleLanded($, scope, folder, item.id, landingsIn(lines), undos)
+    const { written, landed } = await settleLanded($, scope, folder, item.id, landingsIn(lines), undos, true)
     const unwritten = endUnwritten(written)
     if (unwritten !== null) return unwritten.text
-    told = landed === undefined ? undoPartTexts.open(item.id, item.title) : undoPartTexts.landed(item.id, landed)
+    told =
+      landed === undefined
+        ? undoPartTexts.open(item.id, item.title)
+        : (isUndoOfUndo ? undoPartTexts.isBack : undoPartTexts.stands)(item.id, landed)
   }
   const about = { folder, session, conversation: scope.place.conversation }
   const unlogged = endUnwritten(await lineInto($, scope, about, 'undone', { landing, revert }))

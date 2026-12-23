@@ -243,8 +243,11 @@ test('once the lines of one change pass 200 the answer says so, once, and the li
     ],
   ]
   for (const [name, commits, expected] of cases) {
-    const { merge, commit, own } = shop()
+    const { merge, commit, own, add } = shop()
     merge({ 'b.txt': lines(900) }, 'S1-BUILD')
+    // Nor are those of a change made in an earlier session.
+    const earlier = { agent: null, commit: commit({ 'old.txt': lines(900) }), item: 'S1', paths: [], steps: [] }
+    add(log, { at: at('02:00:00'), ...about, session: 'shop-0', kind: 'landed', ...earlier })
     const said: boolean[] = []
     for (const changes of commits) {
       const id = commit(changes)
@@ -254,10 +257,49 @@ test('once the lines of one change pass 200 the answer says so, once, and the li
     }
     expect([name, said]).toEqual([name, expected])
   }
+  // It is said by a call that could not write everything too, since the next one finds the commit in the log.
+  const { commit, own, holdFile } = shop()
+  const id = commit({ 'new.txt': lines(201) })
+  holdFile(plan, 'EPERM', 1000)
+  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining('more than 200') })
+})
+
+test('a commit that takes a recorded one back is an undo and no change, and the whole change goes by one undo', async () => {
+  const one = 'one\n2\n3\n'
+  const made = shop()
+  const { $, git, tip, commit, own, lines, files } = made
+  const before = commit({ 'a.txt': '1\n2\n3\n' }, 'By the person')
+  const undo = (): Promise<Answer> => answerCall($, makeRegistry($), callOf('undo', 'coordinator'), run)
+  await own(commit({ 'a.txt': one, 'new.txt': 'new\n' }))
+  git('revert', '--no-edit', 'HEAD')
+  const reverting = tip()
+  expect(await own(reverting)).toEqual({ exitCode: 1, text: expect.stringContaining('is an undo') })
+  const third = commit({ 'a.txt': '1\n2\nthree\n' })
+  const { text } = await own(third)
+  expect([text.includes(before), text.includes(reverting)]).toEqual([true, false])
+  expect((await undo()).exitCode).toBe(0)
+  expect([git('diff', '--name-only', before, 'HEAD'), lines().length]).toEqual(['', 2])
+
+  // The last commit alone was taken back by hand, and the first still stands.
+  const first = commit({ 'a.txt': one })
+  await own(first)
+  await own(commit({ 'a.txt': 'one\n2\nthree\n' }))
+  git('revert', '--no-edit', 'HEAD')
+  expect((await undo()).text).toContain(`landed as ${first}, was taken back`)
+  expect(files.get('/shop/a.txt')).toBe('1\n2\n3\n')
+
+  // Where neither commit stood in the log yet, the one that takes the other back can be recorded before it.
+  const other = shop()
+  const start = other.commit({ 'a.txt': '1\n2\n3\n' })
+  const ids = [other.commit({ 'a.txt': one }), other.commit({ 'a.txt': 'one\n2\nthree\n' })]
+  other.git('revert', '--no-edit', 'HEAD')
+  for (const id of [other.tip(), ...ids.reverse()]) expect((await other.own(id)).exitCode).toBe(0)
+  await answerCall(other.$, makeRegistry(other.$), callOf('undo', 'coordinator'), run)
+  expect(other.git('diff', '--name-only', start, 'HEAD')).toBe('')
 })
 
 test("a landing closes the findings its item got before the agent's last round began, and its undo opens them again", async () => {
-  const { git, made, files, add, find, findings, land: call, $ } = shop()
+  const { git, made, files, add, find, findings, holdFile, land: call, $ } = shop()
   const tree = '/shop/.claude/worktrees/agent-a1'
   files.set('/shop/.git/info/exclude', '/.claude/worktrees/\n')
   git('worktree', 'add', '-b', 'worktree-agent-a1', tree)
@@ -278,17 +320,12 @@ test("a landing closes the findings its item got before the agent's last round b
   expect(await call({ agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
   expect(await findings()).toEqual(['L-3'])
 
-  // The first call is cut off as it opens them, and the next one makes good what is missing.
-  const stop = new AbortController()
-  const cut = (path: string, text: string): Promise<void> => {
-    if (!path.includes('/ledger/')) return $.fs.write(path, text)
-    stop.abort()
-    return Promise.reject(new Error('cut off'))
-  }
-  const cutting = { ...$, fs: { ...$.fs, write: cut } } as unknown as EngineInterface
+  // The ledger is held as the first call opens them, and the next one makes good what is missing.
   const undo = callOf('undo', 'coordinator')
-  await answerCall(cutting, makeRegistry(cutting), undo, { ...run, signal: stop.signal }).catch(() => undefined)
-  expect([stop.signal.aborted, await findings()]).toEqual([true, ['L-3']])
+  holdFile(ledger, 'EPERM', 1000)
+  expect((await answerCall($, makeRegistry($), undo, run)).exitCode).toBe(1)
+  holdFile(ledger, 'EPERM', 0)
+  expect(await findings()).toEqual(['L-3'])
   expect((await answerCall($, makeRegistry($), undo, run)).exitCode).toBe(0)
   expect(await findings()).toEqual(['L-3', 'L-4', 'L-5'])
 })

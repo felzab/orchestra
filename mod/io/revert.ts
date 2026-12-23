@@ -157,6 +157,16 @@ export function standingUndo(undos: readonly Undo[], commit: string): string | n
   return standing?.commit ?? null
 }
 
+/** Those of these undos, the newest first, that took back one of these commits, or an undo of one. */
+export function undosOf(undos: readonly Undo[], commits: readonly string[]): ReadonlySet<string> {
+  const found = new Set<string>()
+  for (const { commit, takesBack } of undos.toReversed()) {
+    const known = [...commits, ...found]
+    if (takesBack.some((name) => known.some((one) => isSame(name, one)))) found.add(commit)
+  }
+  return found
+}
+
 /** The commit that took this one back and stands, on the branch that ends at `upTo`, or `null`. */
 export async function undoOf(
   $: EngineInterface,
