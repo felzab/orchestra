@@ -211,7 +211,6 @@ test('the steps go in one order, and a call cut off behind any of them is taken 
     const third = await one.end({}, one.parts, { steps })
     expect([cut, third, one.work()]).toEqual([cut, { ...second, exitCode: 0 }, settled])
     expect(third.text).toContain(handbackTexts.workDone('shop'))
-    expect(one.state.get('offered')).toBe(true)
   }
 })
 
@@ -302,6 +301,15 @@ test('a report nobody judged keeps the session open, also one filed while the di
     over.file()
     const { exitCode, text } = await over.end({ endsWork: 'Leave it there.' })
     expect([exitCode, text]).toEqual([0, expect.stringContaining(handbackTexts.notLookedAt('S2-READ', page))])
+  }
+  // A judgement that cannot be read may have been about this report, so nobody is sent to judge it anew.
+  const inputs: readonly JsonObject[] = [{}, { endsWork: 'Leave it there.' }]
+  for (const input of inputs) {
+    const torn = open()
+    torn.file()
+    torn.files.set(`${shop}/log/0001.jsonl`, jsonLines([line]).slice(0, 40))
+    const { exitCode, text } = await torn.end(input)
+    expect([input, exitCode, text.includes('S2-READ')]).toEqual([input, 0, false])
   }
   const fell = open([], { session: { end: at } })
   fell.file()

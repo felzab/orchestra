@@ -73,10 +73,10 @@ async function stopAgents($: EngineInterface, { folder, work, session }: EndFact
 }
 
 /** Behind a recorded end nobody can judge any more, so then it keeps nothing open. */
-async function askReports($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  if (facts.session.end !== null) return null
-  const { items, unreadable } = await findUnread($, facts)
+async function askReports($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {
+  if (session.end !== null) return null
+  const { items, unreadable } = await findUnread($, { folder, work: work.name, session })
   const [shut] = unreadable
   if (shut !== undefined) return nameFile(shut)
-  return items.length === 0 ? null : endPartTexts.notJudged(facts.session.name, items.map(({ name }) => name))
+  return items.length === 0 ? null : endPartTexts.notJudged(session.name, items.map(({ name }) => name))
 }

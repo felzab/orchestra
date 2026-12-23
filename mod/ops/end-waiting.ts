@@ -1,12 +1,13 @@
 // What is still open at an end: the reports nobody judged, and what a work leaves for its project.
 import type { EngineInterface } from 'claude-code'
 import { findUnjudged } from '../core/due.ts'
-import { agentsFolder, reportsFolder } from '../core/paths.ts'
-import { asHelper, type LedgerEntry } from '../core/records.ts'
+import { agentsFolder, logFolder, reportsFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, type LedgerEntry } from '../core/records.ts'
 import type { EndFacts, Gathered } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
+import type { Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { reach, readEntries } from '../io/store.ts'
+import { reach, readEntries, readLines } from '../io/store.ts'
 import { leaveOpen } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
@@ -41,23 +42,27 @@ export async function leaveForProject($: EngineInterface, { call, work, next }: 
   return { text: text || null, isWhole: unreadable.length === 0 && missing.length === 0 }
 }
 
-/** The reports of agents of this session that nobody judged. `unreadable` is the folder where it cannot be listed. */
+/**
+ * The reports of agents of this session that nobody judged, and none where a part of the log cannot be read, since what was
+ * judged is then unknown. `unreadable` is the folder of the reports where it cannot be listed.
+ */
 export async function findUnread(
   $: EngineInterface,
-  { folder, work, session, lines }: EndFacts,
+  { folder, work, session }: Pick<Live, 'folder' | 'work' | 'session'>,
 ): Promise<Gathered<{ readonly name: string; readonly round: number }>> {
   const reports = reportsFolder(folder)
-  const [helpers, { agents }, filed] = await Promise.all([
+  const [helpers, { agents }, filed, log] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
-    findRunning($, work.name, folder),
+    findRunning($, work, folder),
     reach($, reports, $.fs.list(reports)),
+    readLines($, logFolder(folder), asLogLine),
   ])
   const items = findUnjudged({
     session,
     helpers: helpers.items.map(({ value }) => value),
     running: agents.map(({ name }) => name),
     filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
-    log: lines,
+    log: log.unreadable.length === 0 ? log.items : null,
   })
   return { items, unreadable: filed.kind === 'unreadable' ? [filed.file] : [] }
 }
