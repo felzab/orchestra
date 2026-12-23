@@ -258,8 +258,10 @@ and the table holds:
   title, and such a prompt waits for the person;
 - `prompt.compose`, `prompt.section`, `prompt.context`, `prompt.attachment`, `skill.prompt`,
   `attribution.text`, `telemetry.log`, `session.compact`, `settings.read`, and `session.append` for
-  the doors `attachment`, `hook-context` and `compaction`. Orchestra hooks one of them. `settings.read` gives the base of the agents'
-  worktrees; where the guard passes over it, orchestra makes the worktree itself.
+  the doors `attachment`, `hook-context` and `compaction`. Orchestra hooks two of them. `settings.read` gives the base of the agents'
+  worktrees; where the guard passes over it, orchestra makes the worktree itself. By `session.compact` the coordinator is
+  told to read its pages again; where the guard passes over it, that is said only after a compaction orchestra itself made,
+  and no record says that an agent's conversation was compacted.
 
 The list is not closed: the page adds that the guard passes over a user's hooks "in some other cases".
 By its [published source](https://github.com/anthropics/claude-code/tree/main/mods/sec-default) the

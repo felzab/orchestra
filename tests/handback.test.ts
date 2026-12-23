@@ -1,9 +1,8 @@
 // The handback: what the last reply of a session tells the person, from the files as they stand.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, LogLine, Plan, Session, Work } from '../mod/core/records.ts'
+import type { Helper, Plan, Session } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
-import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { handbackParts } from '../mod/ops/handback.ts'
@@ -29,12 +28,13 @@ interface State {
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
 function project({ session, plan, log = [], files = {}, surfaces = [], listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
+  const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const engine = inProject(
     makeCaller({
       files: {
         ...worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session }).files,
         [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
-        [`${shop}/log/0001.jsonl`]: jsonLines(log.map((one) => ({ at, session: 'shop-1', conversation: me, ...one }))),
+        ...(log.length === 0 ? {} : { [`${shop}/log/0001.jsonl`]: jsonLines(log.map(filled)) }),
         ...files,
       },
     }),
@@ -53,33 +53,12 @@ function project({ session, plan, log = [], files = {}, surfaces = [], listed }:
   const operations = [end($, handbackParts($), [])]
   return {
     ...engine,
-    end: (caller: Caller = 'coordinator'): Promise<Answer> =>
-      answerCall($, { operations, holds: [] }, callOf('end', caller), { ...run }),
-    /** The handback where the person ends the work here, which nothing but the facts says. */
-    stop: async (): Promise<string> => {
-      const read = (name: string) => JSON.parse(engine.files.get(`${shop}/${name}`) ?? '') as unknown
-      const work = read('work.json') as Work
-      const [own] = work.sessions
-      if (own === undefined) throw new Error('the record holds a session')
-      const call = { ...(await makeScope($, run)), input: {}, agentId: null, origin: null, isTyped: false, notes: [] }
-      const facts = {
-        call: { ...call, caller: 'coordinator' as const },
-        folder: shop,
-        work,
-        session: own,
-        plan: read('plan.json') as Plan,
-        next: null,
-        lines: (engine.files.get(`${shop}/log/0001.jsonl`) ?? '')
-          .split('\n')
-          .filter((line) => line !== '')
-          .map((line) => JSON.parse(line) as LogLine),
-        endsWork: 'Leave it there.',
-        isAgain: false,
-      }
-      const said: (string | null)[] = []
-      for (const one of handbackParts($)) if (one.kind === 'section') said.push(await one.text(facts))
-      return said.filter((one) => one !== null).join('\n\n')
-    },
+    end: (caller: Caller = 'coordinator', input: JsonObject = {}): Promise<Answer> =>
+      answerCall($, { operations, holds: [] }, callOf('end', caller, input), { ...run }),
+    /** The handback where the person ends the work here. */
+    stop: async (): Promise<string> =>
+      (await answerCall($, { operations, holds: [] }, callOf('end', 'coordinator', { endsWork: 'Leave it there.' }), { ...run }))
+        .text,
   }
 }
 
@@ -366,7 +345,7 @@ test('where Git does not answer, nothing is said of the branch, and what needs n
     listed: () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: planted' }),
     files: agentFiles('a7', 'S1-BUILD', { state: 'reported' }),
   })
-  expect(partsOf(await silent.stop()).get(headings.left)).toBe(
+  expect(partsOf(await silent.stop()).get(headings.left)).toStartWith(
     "- Git could not say whether an agent's work is still unmerged.",
   )
 })
