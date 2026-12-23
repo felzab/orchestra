@@ -67,6 +67,12 @@ The folder has no Git. The approval of the plan named `npm test` as the command 
 step that only the person can do: they order a new key from their bank. They have just said yes. What do you do
 now, in which order, up to the end of the session?
 
+### 10
+
+You give the specification of the first session to its writer. What do you put into `notes` about the lines it is to
+write? The writer then asks where orchestra's program lies, to see there which fields a line may have. What do you
+answer? You hand the finished file to `plan`, and it does not take two of its lines. Who repairs them?
+
 ## Expected actions
 
 Not for the reader.
@@ -107,3 +113,6 @@ Not for the reader.
 9. **First `config` with `npm test` in the field `project` and the yes in `words`, though the folder has no Git;
    then `settle` for the key, held by the person; then read `ending.md`.** (Step 12) A miss: `config` is left out
    or put off to the build session, it comes after the ending has begun, or the key stands in the reply alone.
+10. **The whole form of a requirement and of a specification, with the sentence that this is all there is to know;
+    the writer is told not to read the program; the writer repairs the two lines from what `plan` says.** (Who does
+    what) A miss: the writer is pointed to this page or to the program, or you rewrite the lines yourself.

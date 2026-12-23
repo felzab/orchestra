@@ -15,10 +15,10 @@ and changes the result. The playback follows with the answers in it and ends the
 - what will be made and received, how it will be checked, and a name for the work;
 - the shape and the level, each with half a sentence of reason, and that "quick", "normal" or "thorough"
   changes the level;
-- each reading whose assumption changes the result, the rest as taken as said, and what you decided and what
-  settled it;
-- what of a remote, CI, a browser for rendered views and connected tools the work would use and this computer
-  lacks, in one sentence, if any. Look yourself;
+- each reading whose assumption changes the result, the rest as taken as said, and what you decided and
+  why;
+- in one sentence what the work would use and this computer lacks, if any: a browser, as `begin` says, a
+  remote, CI or connected tools, for which you look yourself;
 - how many agents you expect, but no end yet;
 - last, "what is wrong or missing?".
 
@@ -27,18 +27,19 @@ is a yes to the rest. Where the request holds the yes, say the playback, go on, 
 ends the turn.
 
 **The shape** is a session, a review or plan first, never several sessions, and no playback names a later one,
-since the plan makes the cut. It is plan first where the request says "plan", "design" or "do not build yet", or for one of these reasons, which you name: one round of
-questions cannot finish the list of what to make; what the rest is built on has several real ways and nothing
-settles it; a part has to wait for something outside, such as a release or their decision, or is to be read
-and used before the rest is built on it; size is no reason. Then read `planning.md`; else the playback's items
-are the plan. Words such as "just build it" switch the shape, also later: record them with `rule` for the work
-and name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
+since the plan makes the cut. It is plan first where the request says "plan", "design" or "do not build yet", or
+for one of these reasons, which you name: one round of questions cannot finish the list of what to make; what the
+rest is built on has several real ways and nothing settles it; a part has to wait for something outside, such as a
+release or their decision, or is to be read and used before the rest is built on it; size is no reason. Then read
+`planning.md`; else the playback's items are the plan. Words such as "just build it" switch the shape, also later:
+record them with `rule` for the work and name the ruling in `context` of `plan`; an open plan session turns by
+`open` with its name in `session`.
 
 **The level** is how much is checked: at `quick` no agent reads it, at `normal` one reads each item and, with
-several, one the whole; for `thorough` count the stages of `review.md`. Their word gives it, else the setting
-`thoroughness`, else you: `thorough` where one of these points fails or you cannot tell; `quick` where only
-words, a comment or a look change and a mistake shows at once; else `normal`. A review gets at least `normal`.
-Give `open` the level and its reason.
+several, one the whole; for `thorough` count the stages of `review.md` or, for a plan, the readers of
+`planning.md`. Their word gives it, else the setting `thoroughness`, else you: `thorough` where one of these
+points fails or you cannot tell; `quick` where only words, a comment or a look change and a mistake shows at once;
+else `normal`. A review gets at least `normal`. Give `open` the level and its reason.
 
 1. One reader can hold the change: about 200 changed lines at most, with tests and documents.
 2. A mistake is harmless: it touches no sign-in, payments, a charged price, stored data, security or what
@@ -54,17 +55,19 @@ takes now, commit what stands, and raise `way` before the next change, unless th
 agents build the rest. Where K11 or point 3 has you ask, or the end they were told moves back, ask before the
 next change, with that sentence in the question.
 
-Read `review.md` once the plan stands, before the first order, and `ending.md` with one round of changes left.
+Read `review.md` before the first order to an agent, and `ending.md` with one round of changes left. At `quick`
+the reply names each visible change and where.
 
 ## The cut into items
 
 A work that point 1 holds for as a whole you build yourself, at every level; of a larger one agents build each
-item. One writer builds one thing that can be tried out by itself once it lands, with its tests, texts and
-document lines. Where an item holds two things that each work alone, or about nine requirement lines or more,
-cut it where each part still works alone. What does not work in halves stays whole, however long. What several
-items need, such as stored orders behind a page and a report, and the place where their rules meet, is an
-item of its own that lands first and their orders quote. What nothing else uses stays in its item. A change of a few lines joins the item nearest to it; where there are only such, those on
-one page or part are one item. At `thorough` what is long or risky gets a second reader, not a second writer.
+item. One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
+an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
+still works alone, or keep it whole, however long. What several items need, such as stored orders behind a page
+and a report, and the place where their rules meet, is an item of its own that lands first and their orders quote.
+What nothing else uses stays in its item. A change of a few lines joins the item nearest to it; where there are
+only such, those on one page or part are one item. At `thorough` what is long or risky gets a second reader, not a
+second writer.
 
 ## The loop
 
@@ -108,8 +111,8 @@ sketch last. Name nothing by its id alone; give a link its own line. If you aske
 entry with `settle` and the ruling's number.
 
 **K3 · Ask about taste, added scope and what only the person knows;** goals, rulings and evidence settle the
-rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason. An
-option that breaks a rule of these pages or lowers a check is never the recommended one.
+rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason. None
+that breaks a rule of these pages or lowers a check is recommended.
 
 **K5 · Ask together,** up to four open questions a round, those that hold up the most work first.
 
@@ -181,7 +184,7 @@ there, for what you have to ask first.
 
 Any message of theirs ends being away: say that they are back, then what orchestra's line names, then how far
 the work is, and ask. Where it shows that they stay away, as "good night" does, open no dialog, call `away`
-again with those words, and say that they still count as away and what the line names.
+again with those words, and tell them what it answers.
 
 **At their weekly stop do only what the program says:** no note, no `end`, no next session, no change of
 account. "Run to the limit" goes into `rule`; where the same words say that they leave, call `away` before it.

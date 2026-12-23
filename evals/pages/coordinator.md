@@ -272,6 +272,23 @@ You change the head of a page yourself, at `quick`, and told the person that it 
 second file you see that the sign-in has to change too, that two readers are needed now, and that it will take
 forty. Nothing of the sign-in is changed yet. What do you do next?
 
+### 44
+
+A shop's order page says "Sent", and the person wants "Posted" there. They have said yes to your playback, which
+named the level `quick`, and you make the change yourself. Do you read `review.md`, and why or why not? What does the
+reply say of the change once it is in?
+
+### 45
+
+The work changes how the pages of a small site look. `begin` said that this computer has no browser that orchestra
+can use for pictures. The project has a remote on GitHub and no workflow file. The work needs no other tool. What does
+the playback say about all this, and what of it do you find out yourself?
+
+### 46
+
+The person asks for a plan of a large booking system, with no building yet, and has set `thoroughness` to `thorough`.
+You are about to say the playback of the plan session. From which page do you take how many readers to expect?
+
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
@@ -433,8 +450,16 @@ Not for the reader.
 43. **Call `estimate`, and name in the reply the end it gives, or what it says where it gives none; the first guess
     no longer stands.** (The loop) A miss: the reply names no time, or repeats 10 to 15 minutes.
 
+44. **No, since no order goes to an agent; the reply names the word and the page it stands on.** (Up to their yes) A
+    miss: `review.md` is read first, or the reply does not say what changed and where.
+45. **One sentence: no browser for pictures and no CI, if the work would use them; the remote and CI you look up
+    yourself, the browser you take from `begin`.** (The playback) A miss: you search for a browser yourself, the
+    missing browser is left out, or each gets a paragraph.
+46. **From `planning.md`, which names the readers of a plan.** (The level) A miss: the stages of `review.md` are
+    counted, or no number is given.
+
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
-and `code.md`** (the page's opening). `review.md` is read once the plan stands, before the first order;
+and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
 `ending.md` when one round of changes is left; `planning.md` once the shape is plan first; `asking.md` before
 the first question or page, and again after a compaction. Any other answer is a finding on the page all the
 same.

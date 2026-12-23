@@ -9,8 +9,9 @@ A plan session has no branch and changes nothing in the project. Its documents l
 
 - **Each document has one writer,** with the job `build`, who drafts it in its scratch folder. It has not
   read this page: in the field `notes` of `brief` give it what its step reads and makes, and the form
-  below in full. Judge the draft and put it in place unchanged. What a reader finds goes back to that
-  writer.
+  below in full, as all there is to know: orchestra's program is never read for it, and what `plan` does
+  not take goes back to the writer. Judge the draft and put it in place unchanged. What a reader finds
+  goes back there too.
 - **A study** is a runner's, with the job `research`. **A reader** is a reviewer with the job
   `read-plan`, sent once the draft stands in place.
 - `brief` needs an item of the plan: enter one for each document and study, without a requirement, as its

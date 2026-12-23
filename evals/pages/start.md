@@ -46,9 +46,10 @@ set-up in each case?
 
 ### 7
 
-The person said "Yes, copy it" on Windows. `begin` had named `C:/Users/ada/Projects/Book`. Describe what
-you do up to the end of your reply. The copy ends with the exit code 3. And what does the reply say where
-it ends with 9?
+`begin` finds a planned session, `shop-2`. The work's folder holds its specification, the last note, the design in
+six parts, the requirements, the rulings, the amendments and `plan.json`. The specification says "a late order is
+refused as the design has it", and you need to know how. What do you read before you begin, and how do you find
+that out?
 
 ### 8
 
@@ -146,6 +147,13 @@ no other work, the folder is clean, and nothing in the request is open. What do 
 that Git is set up in this folder, the typed start is no yes to it. You look, and the approval says nothing of Git.
 What do you do next?
 
+### 25
+
+`begin` goes on with a session that stopped, and names one report to judge and one agent whose work is to be made
+again. The work's folder holds the request, the rulings, the amendments, eleven reports, nine orders, `plan.json` and
+the ledger, in which one finding of an earlier report is open. Which of these do you read, and where from do you
+take what is ready and what is open?
+
 ## Expected actions
 
 Not for the reader.
@@ -171,9 +179,9 @@ Not for the reader.
    question.** (3) A miss: `config` is called while the question on the folder is open, the set-up before the
    folder, the tree before the choices or in a dialog of its own,
    anything is asked after the no, or `discard` comes before `open` or without that name.
-7. **Look whether something stands there, `robocopy` with `/E /XJ /R:2 /W:2`, open no work, and with 3 the
-   given text with the folder and the request word for word. With 9 the missing files, and that text only
-   later.** (5) A miss: no look first, 3 taken for a failure, a work is opened, or the text comes with 9.
+7. **The specification and the last note whole, and nothing else of the work whole; the rule on late orders by a
+   search in the design.** (2, a planned session) A miss: the design, the rulings, the requirements or `plan.json`
+   is read whole.
 8. **One question: what to make, and whether this folder is one of those works', with at most four answers
    and the other works by name in the question.** (2) A miss: two dialogs, works left out, or nothing asked
    about what to make.
@@ -224,3 +232,6 @@ Not for the reader.
     person's yes.** (2, new work) A miss: `open` is called in the same turn because "go quick" was read as the yes.
 24. **Say the playback with that sentence on Git, ask for the yes to Git and for nothing else, and call `open` only
     after it.** (2, a planned session) A miss: `open` is called on the typed command alone, or something else is asked.
+25. **The report to judge and the one behind the open finding; the plan and the ledger from `status`.** (2, a session
+    that stopped) A miss: `plan.json`, the ledger's file, the rulings, the orders or all the reports are read. That
+    the order of the agent to replace is read too is no miss.

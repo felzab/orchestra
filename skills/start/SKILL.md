@@ -44,9 +44,10 @@ Then read these four whole, before you say or ask anything:
 
 Where `begin` says that nobody typed the start, what it orders stands above this page.
 
-- **A planned session.** Read its specification and the last note, and run the command of each
-  precondition in your own shell, each in a call of its own. One that fails, that a rule of the person's
-  refuses or that did not run has failed.
+- **A planned session.** Read its specification and the last note, and none of the work's other documents
+  whole: what the specification leaves open you look up in the design, the rulings or `plan.json` by a
+  search. Run the command of each precondition in your own shell, each in a call of its own. One that fails,
+  that a rule of the person's refuses or that did not run has failed.
   - *Every check holds:* the typed command was the yes, but for Git where `begin` has you ask for it first. Ask
     nothing else, call `open` with `work` and `session`, send out the first agents, and then end the turn
     with the whole playback.
@@ -62,7 +63,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 - **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
   reported. Then give each of those that runs no more, and whose work is still needed, a successor, and
-  go on with the next item that is ready.
+  go on with the next item that is ready. Of the work's files read the reports `begin` names and those behind
+  an open finding; `status` gives the plan and the ledger.
 - **A work with no session left.** Say so in one sentence and ask which it is to be: end the work, or plan
   a further session. For the second, call `plan` with that one session in `sessions`, as `begin` says, and
   then `begin` again, which says whether that session may begin in this conversation.
@@ -83,8 +85,8 @@ Leave out what does not apply. `begin` has asked by itself whether to go on besi
 here.
 
 1. What to make, where no request was typed.
-2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`. A no
-   to either ends it, but "No, it is not synced" goes on.
+2. What can end the start: a folder that a service syncs, or a missing Git, in the words of `begin`, which
+   also says what you do after each answer. A no to either ends it, but "No, it is not synced" goes on.
 3. The set-up, where `begin` says that it is due: `config` with `setup` at `questions` gives the
    questions. Call it only once the questions above are answered, since the set-up no longer counts as due
    after that call. Put them unchanged into one dialog and hand the answers back with `setup` at `done`. Where
@@ -125,32 +127,3 @@ write before a tool call may not reach the person.
   the plan's approval named, handed over as its specification says. One it did not name and the settings
   lack you hand to `config` in the field `set` before the first agent goes out, and name in the playback
   without the sentence on their yes: orchestra shows it to them before it first runs.
-
-## 5. A folder that has to be copied, or a no
-
-**After "Yes, copy it"** look first whether something stands at the place `begin` named. Where it does,
-call `begin` again for a free one. Then copy the whole folder in your own shell:
-
-- Windows: `robocopy "<from>" "<to>" /E /XJ /R:2 /W:2`, in Git Bash with `MSYS_NO_PATHCONV=1` in front. An
-  exit code of 8 or more means that something failed; a lower one is no failure.
-- Elsewhere: `mkdir -p "<the folder above to>" && cp -Rp "<from>" "<to>"`. Any exit code but 0 means that something failed.
-
-Then delete from the copy, and never from the old folder, what the service left at its top, or the copy counts as
-synced too: `.stfolder`, `.dropbox.cache`, `.sync_*.db*`, `._sync_*.db*`, `.shortcut-targets-by-id`,
-`.tmp.driveupload` and `.tmp.drivedownload`. Of the two with `sync_` delete only those that hold nothing but
-digits and the letters a to f between `_` and `.db`.
-
-Open no work here. Where the copy went through, the reply is this:
-
-> Your copy is ready. Open the folder `<to>` in a new session and send this:
-> `/orchestra:start <the request, word for word>`. In a terminal you can stay in this conversation: type
-> `/cd <to>` first.
-
-Where something failed, name in its place each file that is missing. The text above comes once nothing is
-missing, or once the person says that it does not matter.
-
-**After a no to a playback that offered Git** the reply is this:
-
-> Then I stop here; nothing in your folder was changed. Orchestra needs Git so that several agents can
-> work without getting in each other's way and every step can be undone. Claude itself works here as
-> before: just write what you want, without `/orchestra:start`.
