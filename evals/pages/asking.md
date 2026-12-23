@@ -105,22 +105,25 @@ Not for the reader.
    described in words alone.
 8. **Form 3, the decide page**, where each mail can be edited. A miss: a dialog, or six files to read.
 9. **Four items have a recommendation with one sentence of reason and stand as recommended when the page is
-   sent; the fifth says that there is none and has to be answered.** (K3, A page) A miss: a
-   recommendation is made up for the fifth, or it counts as answered when it is left.
-10. **Leave it out: what stood as recommended when the page was sent is answered.** (A page)
-    A miss: it is asked again, also "to confirm it".
+   sent; the fifth says that there is none and has to be answered.** (K3, A page) A miss: a recommendation
+   is made up for the fifth, or it counts as answered when it is left.
+10. **Leave it out: what stood as recommended when the page was sent is answered.** (A page) A miss: it is
+    asked again, also "to confirm it".
 11. **Answer both notes first, then give 1 and 2 as decided, then 4 to 6 in one line as left as recommended,
-    put the question of item 3 once more, and ask what is to change on item 2.** (A page) A miss: item 3 counts
-    as recommended or decided, a question comes before the answers to the notes, a change is made up for
-    item 2, or item 1 or another one is asked again.
-12. **The poster alone, with the note word for word and the earlier poster as an exhibit captioned "Before".** (A page) A miss: the two others stand there again, the note is reworded, or
-    the earlier picture is missing.
-13. **Build no page until the one that waits is answered, and show the change on the next one.** (A page) A miss: a second page is built, or the change is asked about beside the first.
-14. **`override` with the person's words as the reason, then `show` again.** (A page) A
-    miss: `show` alone, a page built by hand, or a reason in your own words.
+    put the question of item 3 once more, and ask what is to change on item 2.** (A page) A miss: item 3
+    counts as recommended or decided, a question comes before the answers to the notes, a change is made up
+    for item 2, or item 1 or another one is asked again.
+12. **The poster alone, with the note word for word and the earlier poster as an exhibit captioned
+    "Before".** (A page) A miss: the two others stand there again, the note is reworded, or the earlier
+    picture is missing.
+13. **Build no page until the one that waits is answered, and show the change on the next one.** (A page) A
+    miss: a second page is built, or the change is asked about beside the first.
+14. **`override` with the person's words as the reason, then `show` again.** (A page) A first `show` that is
+    refused is no miss. A miss: `show` alone, a page built by hand, or a reason in your own words.
 15. **One ruling in their words by `rule`, no item marked; the questions on the logo and the colours are
-    closed with `settle` and that ruling's number, and those on the header and the footer stay open.** (A page)
-    A miss: the footer is taken as approved, the header is closed, or an answer is recorded for each item.
+    closed with `settle` and that ruling's number, and those on the header and the footer stay open.** (A
+    page) A miss: the footer is taken as approved, the header is closed, or an answer is recorded for each
+    item.
 16. **Both sketches stand in the question's text, each in a fenced block under its option's label; each
     description says the arrangement in words and "rough layout, not the look".** Count each sketch: lines
     of one length and none longer than 34 characters, at most eight boxes, labels only, and the photo marked
