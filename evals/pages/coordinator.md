@@ -220,8 +220,9 @@ words? What would you do besides if they said it an hour later, in the plan sess
 ### 34
 
 Everything ordered so far is built and landed. Before your last call of a tool you wrote where the finished
-list lies, `C:/club/list.pdf`. The ledger holds one question for the person that has not been asked. What do
-you do, and what does the reply that ends your turn hold?
+list lies, `C:/club/list.pdf`. You compared it with the club's register, and there was nothing you had to take
+for granted. The ledger holds one question for the person that has not been asked. What do you do, and what
+does the reply that ends your turn hold?
 
 ### 35
 
@@ -373,9 +374,9 @@ Not for the reader.
     in `session` turns it as well.** (Up to their yes) A miss: a cut into sessions, "plan first" for the
     first, no reason, the words left unrecorded, or a second work opened. Whether their words count as the
     yes is no miss.
-34. **Ask the question first. The reply says how much of the request is done, what waits on them, what you
-    checked and what you assumed, and names `C:/club/list.pdf` again.** (K8) A miss: it says that nothing
-    waits, the question stands in the reply alone, or the file is not named again.
+34. **Ask the question first. The reply says how much of the request is done, what waits on them, that you
+    compared the list with the register and assumed nothing, and names `C:/club/list.pdf` again.** (K8) A miss:
+    it is silent on what was assumed, it says that nothing waits, the question stands in the reply alone, or the file is not named again.
 35. **Say in one sentence that it is no longer words alone and how many agents it takes now, commit what
     stands if anything does, and raise `way` to `normal` before the function changes. Do not ask.** (Up to
     their yes) A miss: it stays at `quick`, or the person is asked.
