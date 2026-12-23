@@ -22,6 +22,7 @@ import { makeRegistry } from '../mod/ops/registry.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
+import { savingsTexts } from '../mod/text/savings.ts'
 import { agentFiles, callOf, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const [session] = recorded.sessions
@@ -108,7 +109,7 @@ test('the line names each thing that is due in one order, and what is held back 
   const ready = dueTexts.ready(['S3', 'S4'])
   const judgements = [dueTexts.accepted('S5', 'S5-BUILD'), dueTexts.sentBack('S6', 'S6-BUILD')]
   const question = dueTexts.question('L-6', 'S6-BUILD', true)
-  const all = [report, ...actions, ...starts, ready, ...judgements, question, dueTexts.unasked(5)]
+  const all = [report, ...actions, ...starts, ready, ...judgements, question, dueTexts.unasked(5), savingsTexts.due]
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['nothing', nothing, []],
     ['everything', full, all],
@@ -118,7 +119,7 @@ test('the line names each thing that is due in one order, and what is held back 
       { ...full, isWeekHeld: true },
       [report, ...actions, ...judgements, question, dueTexts.unasked(5)],
     ],
-    ['the person is away', { ...full, isAway: true }, all.slice(0, -1)],
+    ['the person is away', { ...full, isAway: true }, all.filter((one) => one !== dueTexts.unasked(5))],
     [
       'an agent that asked still runs',
       { entries: [entry('L-6', 'question', { agent: 'S6-BUILD' })], helpers: [helper('S6-BUILD')], running: ['S6-BUILD'] },
@@ -469,7 +470,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
     entry('L-6', 'dispatch', { trigger: 'go-on', text: unordered }),
   ]
   const lines = (all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
-  const { files = {} } = worked(me)
+  const { files = {} } = worked(me, { way: 'normal' })
   const folder = inProject(
     makeCaller({
       files: {

@@ -1,0 +1,304 @@
+// When the plan is read for savings, and what the reader's order holds.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { toCome } from '../mod/core/forecast.ts'
+import type { Helper, LogLine, Plan, PlannedItem, PlannedRequirement, Session, Work } from '../mod/core/records.ts'
+import { type SavingsFacts, savingsDue, savingsTyped } from '../mod/core/savings.ts'
+import { timeAt } from '../mod/core/time.ts'
+import { answerCommand } from '../mod/events/command.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { weekHold } from '../mod/ops/week-hold.ts'
+import { dueTexts, opening } from '../mod/text/due.ts'
+import { savingsTexts } from '../mod/text/savings.ts'
+import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+
+const shop = `${data}/shop`
+const start = Date.parse('2026-01-02T03:00:00+00:00')
+const at = (minutes: number): string => timeAt(start + minutes * 60_000)
+
+const [first] = recorded.sessions
+if (first === undefined) throw new Error('no session')
+const session: Session = { ...first, number: 2, name: 'shop-2', way: 'thorough' }
+const work: Work = { ...recorded, sessions: [{ ...first, end: at(-60) }, session] }
+
+const line = (kind: string, minutes: number, given: object): LogLine => ({
+  ...{ at: at(minutes), kind, session: 'shop-2', conversation: me },
+  ...given,
+})
+const agent = (name: string, job: string, given: Partial<Helper> = {}): Helper => ({
+  ...{ name, session: 'shop-2', state: 'reported', report: 'a.md', job, item: name.split('-')[0] ?? '', dispatchedAt: at(0) },
+  ...given,
+})
+const requirement = (number: number, given: Partial<PlannedRequirement> = {}): PlannedRequirement => ({
+  ...{ id: `REQ-${String(number)}`, statement: `It does ${String(number)}.`, source: 'sentence 1', proof: 'pnpm test', kind: 'test' },
+  ...{ session: 'shop-2', ...given },
+})
+const part = (number: number, given: Partial<PlannedItem> = {}): PlannedItem => ({
+  ...{ id: `S${String(number)}`, title: `Part ${String(number)}`, paths: [`src/${String(number)}.ts`], premises: [] },
+  ...{ requirements: [`REQ-${String(number)}`], ...given },
+})
+const upTo = (count: number): readonly number[] => Array.from({ length: count }, (_, index) => index + 1)
+const planOf = (count: number): Plan => ({
+  ...{ format: 1, sessions: [] },
+  ...{ requirements: upTo(count).map((number) => requirement(number)), items: upTo(count).map((number) => part(number)) },
+})
+
+const reader = 'shop-2-SAVINGS-READ-PLAN'
+const writer = agent('S1-BUILD', 'build', { type: 'orchestra:writer', item: 'S9' })
+
+interface Case {
+  readonly parts?: number
+  /** How many agents are planned in all, those that ran among them. */
+  readonly agents?: number
+  readonly way?: Session['way']
+  readonly helpers?: readonly Helper[]
+  /** The checklist of the reader's order. */
+  readonly checklist?: string
+  readonly log?: readonly LogLine[] | null
+}
+function factsOf({ parts = 4, agents, way = 'thorough', helpers = [], checklist = 'estimate', log = [] }: Case): SavingsFacts {
+  const plan = planOf(parts)
+  // A plan that is only written calls for one agent a part, which keeps the counts small.
+  const planning: Work = { ...work, kind: 'plan' }
+  const called = toCome({ kind: planning.kind, plan, session: { ...session, way }, helpers })?.length ?? 0
+  const readers = helpers.filter(({ job }) => job === 'read-plan').length
+  const others = agents === undefined ? 0 : agents - called - (helpers.length - readers)
+  if (others < 0) throw new Error(`${String(called)} agents are called for already`)
+  return {
+    ...{ work: planning, session: { ...session, way }, plan, log },
+    helpers: [...helpers, ...upTo(others).map((number) => agent(`S9-MEASURE-${String(number)}`, 'measure'))],
+    orders: [{ name: reader, item: null, succeeds: null, checklists: [`/plugin/checklists/${checklist}.md`] }],
+  }
+}
+
+test('a reading is due before the first writer in a plan of four parts, at each growth by half and as typed, and never beside another', () => {
+  const savings = (why: string, agents: number, minutes = 0) => line('savings', minutes, { why, agents })
+  const read = agent(reader, 'read-plan', { dispatchedAt: at(1) })
+  const report = (minutes: number) => line('reported', minutes, { agent: reader, round: 1 })
+  const done = [savings('plan', 8), report(9)]
+  const twice = [...done, savings('grown', 12, 20), report(29)]
+  const running = [{ ...read, state: 'running' as const, report: null }]
+  const cases: readonly (readonly [string, Case, readonly [string, number?, boolean?] | null])[] = [
+    ['four parts', { agents: 8 }, ['plan', 8]],
+    ['three parts', { parts: 3 }, null],
+    ['four at normal', { way: 'normal' }, null],
+    ['four at quick', { way: 'quick' }, null],
+    ['a log that cannot be read', { log: null }, null],
+    ['nobody went out yet', { agents: 9, log: [savings('plan', 8)] }, ['plan', 8, true]],
+    ['8 to 10', { agents: 10, helpers: [read], log: done }, null],
+    ['8 to 12', { agents: 12, helpers: [read], log: done }, ['grown', 12]],
+    ['8 to 12 with three parts open', { parts: 3, agents: 12, helpers: [read], log: done }, null],
+    ['8 to 12 while one reads', { agents: 12, helpers: running, log: [savings('plan', 8)] }, null],
+    ['8 to 12 while another plan is read', { agents: 12, helpers: running, checklist: 'words', log: [savings('plan', 8)] }, ['plan', 8, true]],
+    ['12 to 17', { agents: 17, helpers: [read], log: twice }, null],
+    ['12 to 18', { agents: 18, helpers: [read], log: twice }, ['grown', 18]],
+    ['12 to 18 with three parts open', { parts: 3, agents: 18, helpers: [read], log: twice }, null],
+    ['typed after a reading', { agents: 9, helpers: [read], log: [...done, savings('typed', 9, 20)] }, ['typed', 9, true]],
+    ['three parts and a writer', { parts: 3, agents: 4, helpers: [writer] }, ['firstWriter', 4]],
+    ['4 to 5 after the first writer', { agents: 5, helpers: [writer], log: [savings('firstWriter', 4)] }, null],
+    ['4 to 6 after the first writer', { agents: 6, helpers: [writer], log: [savings('firstWriter', 4)] }, ['grown', 6]],
+    ['the same with three parts', { parts: 3, agents: 6, helpers: [writer], log: [savings('firstWriter', 4)] }, null],
+    ['8 to 10 after the first writer', { agents: 10, helpers: [writer], log: [savings('firstWriter', 8)] }, null],
+    ['read in the session before', { agents: 8, log: done.map((one) => ({ ...one, session: 'shop-1' })) }, ['plan', 8]],
+  ]
+  for (const [name, given, expected] of cases) {
+    const found = savingsDue(factsOf(given))
+    const [why, agents, isNoted = false] = expected ?? []
+    const sentence = why === 'firstWriter' ? null : savingsTexts.due
+    const look = { key: `${String(why)} ${String(agents)}`, why, agents, isNoted, sentence }
+    expect([name, found]).toEqual([name, expected === null ? null : look])
+  }
+  const typed = [{ agents: 9 }, { agents: 9, way: 'normal' as const }, { agents: 9, helpers: running }]
+  expect(typed.map((given) => savingsTyped(factsOf(given)))).toEqual([{ why: 'typed', agents: 9 }, null, null])
+})
+
+/** A folder whose second session this conversation works in, with this plan, these agents and this log. */
+function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', files = {}, holder = me }: {
+  readonly plan?: Plan
+  readonly helpers?: readonly Helper[]
+  readonly log?: readonly LogLine[]
+  readonly way?: Session['way']
+  readonly files?: Readonly<Record<string, string>>
+  readonly holder?: string
+} = {}) {
+  const engine = makeCaller({
+    now: start + 60 * 60_000,
+    files: {
+      ...worked(holder).files,
+      [`${shop}/work.json`]: JSON.stringify({ ...work, sessions: [work.sessions[0], { ...session, way }] }),
+      [`${shop}/plan.json`]: JSON.stringify(plan),
+      ...(log.length === 0 ? {} : { [`${shop}/log/0001.jsonl`]: log.map((one) => `${JSON.stringify(one)}\n`).join('') }),
+      ...Object.fromEntries(helpers.map((one) => [`${shop}/agents/${one.name}.json`, JSON.stringify(one)])),
+      '/plugin/checklists/estimate.md': '---\napplies: on-request\nperspective: [plan]\n---\n\n# estimate\n',
+      ...files,
+    },
+  })
+  engine.state.set('heldWork', 'shop')
+  const submitted: string[] = []
+  const week: object[] = []
+  const $ = {
+    ...engine.$,
+    plugin: { root: '/plugin' },
+    agent: { list: () => Promise.resolve([]) },
+    session: { ...engine.$.session, usage: () => Promise.resolve({ rateLimits: week }) },
+    prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
+  } as unknown as EngineInterface
+  return {
+    files: engine.files,
+    submitted,
+    /** Whether the week holds an agent of this name back once 95 % of it are used. */
+    isHeld: async (name: string): Promise<boolean> => {
+      week.push({ kind: 'seven_day', percentUsed: 95, resetsAt: '2026-01-05T00:00:00.000Z' })
+      const held = await weekHold($).ask(await makeScope($, run), name)
+      return held !== null
+    },
+    planShow: () => answerCall($, makeRegistry($), callOf('plan-show', 'coordinator'), run),
+    /** What the command answers. What it submits goes in once its handler is over. */
+    estimate: async () => {
+      const typed = { command: 'orchestra:estimate', args: '', origin: { kind: 'composer' } } as const
+      const answer = await answerCommand($, { ...typed, presentation: { isFullscreen: false, columns: 80 } }, run)
+      const early = submitted.length
+      await $.clock.sleep(1)
+      return { ...answer, early }
+    },
+    linesOf: (kind: string) => (engine.files.get(`${shop}/log/0001.jsonl`) ?? '').split('\n').filter((one) => one.includes(`"kind":"${kind}"`)),
+  }
+}
+
+test('plan-show writes the order of the reader whole and gives its call once, and the next order says what became of each proposal', async () => {
+  const plan: Plan = {
+    ...{ format: 1, sessions: [] },
+    requirements: [...upTo(4), 5].map((number) => requirement(number, number === 3 ? { proof: 'a till is tried', kind: 'driven' } : {})),
+    items: [
+      part(1, { landed: 'abc' }),
+      part(2, { after: ['S1'] }),
+      part(3, { after: ['S2'], paths: ['src/2.ts', 'src/3.ts'] }),
+      part(4, { after: ['S2'] }),
+      part(5),
+    ],
+  }
+  const was = (name: string, minutes: number, use: number, given: Partial<Helper> = {}) => ({
+    helper: agent(name, 'build', { use, ...given }),
+    lines: [
+      line('reported', minutes, { agent: name, round: 1, session: given.session ?? 'shop-2' }),
+      line('landed', minutes, { ...{ agent: name, item: 'S1', commit: 'abc', paths: [], steps: [] }, session: given.session ?? 'shop-2' }),
+    ],
+  })
+  const [now, before] = [was('S1-BUILD', 40, 3), was('S1-BUILD-0', 20, 2, { session: 'shop-1' })]
+  const helpers = [now.helper, before.helper]
+  const { files, planShow, linesOf, isHeld } = shopOf({ plan, helpers, log: [...before.lines, ...now.lines] })
+
+  const order = `${shop}/briefs/${reader}.md`
+  const given = await planShow()
+  expect(given.text).toContain(`\n\n${savingsTexts.goesOut}\n\n`)
+  expect(given.text).toContain(`"name": "${reader}"`)
+  expect((await planShow()).text.endsWith(`\n\n${savingsTexts.waits(reader, order)}`)).toBe(true)
+  expect([...files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([order])
+  expect(linesOf('savings')).toHaveLength(1)
+  // Only the reader at the session's end passes the week's stop.
+  expect(await isHeld(reader)).toBe(true)
+  const text = files.get(order) ?? ''
+  expect(text).toContain('## Checklists\n\n- `/plugin/checklists/estimate.md`\n\n')
+  expect(text.slice(text.indexOf('## The open parts'), text.indexOf('\n\n## How you work'))).toBe(`## The open parts of the plan
+
+As they stood when this order was written. \`${shop}/plan.json\` holds the plan as it stands now, and counts where the two differ.
+
+### S2 · Part 2
+
+- Writes \`src/2.ts\`
+- REQ-2 · It does 2. · source: sentence 1 · proof: test: pnpm test
+
+### S3 · Part 3
+
+- Writes \`src/2.ts\`, \`src/3.ts\`
+- Waits for S2, and both write \`src/2.ts\`
+- REQ-3 · It does 3. · source: sentence 1 · proof: driven: a till is tried
+
+### S4 · Part 4
+
+- Writes \`src/4.ts\`
+- Waits for S2, with no shared file
+- REQ-4 · It does 4. · source: sentence 1 · proof: test: pnpm test
+
+### S5 · Part 5
+
+- Writes \`src/5.ts\`
+- REQ-5 · It does 5. · source: sentence 1 · proof: test: pnpm test
+
+## Merged already
+
+S1 Part 1
+
+## The forecast
+
+9 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
+Repairs, the time between two agents and any job without minutes below are not in it.
+
+- build: 4 to come, 40 minutes each. For each merged part 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
+- exercise: 1 to come.
+- review-proof: 1 to come.
+- review-code: 1 to come.
+- review-words: 1 to come.
+- review-intent: 1 to come.
+
+1 requirement has the proof \`driven\`, a run of the finished thing, and the forecast counts no agent of its own for it: REQ-3. \
+Where in the plan does each such run have its place, and what waits for it?`)
+
+  // Of what the first reader proposed one is applied, one asked and one unanswered. A growth makes the next one due.
+  const proposal = { at: at(50), event: 'open', kind: 'finding', class: 'optional', holder: 'coordinator' }
+  const ledger = [
+    { ...proposal, id: 'L-1', text: 'S5 is read once.', from: `${reader} 1 F1` },
+    { ...proposal, id: 'L-2', text: 'S4 goes out with S5.', from: `${reader} 1 F2` },
+    { ...proposal, id: 'L-3', text: 'One page more.', from: `${reader} 1 F3`, holder: 'person' },
+    { ...proposal, id: 'L-4', text: 'The till is off by one.', from: 'S1-BUILD 1 F1' },
+    { id: 'L-2', at: at(51), event: 'close', how: 'not a defect', evidence: 'applied' },
+  ]
+  const next = shopOf({
+    plan,
+    helpers: [...helpers, agent(reader, 'read-plan', { dispatchedAt: at(1), item: 'shop-2-SAVINGS' })],
+    log: [
+      ...[...before.lines, ...now.lines],
+      line('savings', 0, { why: 'plan', agents: 2 }),
+      line('reported', 45, { agent: reader, round: 1 }),
+      line('noted', 50, { number: 1, note: 'savings', text: 'No second drive.', fate: 'refused: it is a check' }),
+    ],
+    files: {
+      [order]: text,
+      [`${shop}/ledger/0001.jsonl`]: ledger.map((one) => `${JSON.stringify(one)}\n`).join(''),
+    },
+  })
+  const { text: second } = await next.planShow()
+  expect(second).toContain(`\n\n${savingsTexts.unanswered(['L-1'])}\n\n${savingsTexts.goesOut}`)
+  expect(second).toContain(`"name": "${reader}-2"`)
+  expect(next.files.get(`${shop}/briefs/${reader}-2.md`)).toContain(
+    '## What was proposed before\n\n' +
+      ['No second drive. · refused: it is a check', 'S5 is read once. · not answered yet']
+        .concat('S4 goes out with S5. · closed as not a defect: applied')
+        .concat('One page more. · asked, and the person has not answered yet')
+        .map((one) => `- ${one}\n`)
+        .join('') +
+      '\n',
+  )
+})
+
+test('the typed estimate makes a reading due in the conversation that holds the folder, and says so by itself', async () => {
+  const read = agent(reader, 'read-plan', { state: 'running', report: null, item: 'shop-2-SAVINGS' })
+  const order = `Agent: ${reader}\nJob: read-plan\nItem: shop-2-SAVINGS · The plan\n\n## Checklists\n\n- \`/plugin/checklists/estimate.md\`\n`
+  const itself = `${opening} ${savingsTexts.lookYourself('/plugin/checklists/estimate.md')}`
+  const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string | null])[] = [
+    ['where nobody reads', { plan: planOf(3) }, savingsTexts.due],
+    ['in another conversation', { plan: planOf(3), holder: 'other' }, null],
+    ['at normal', { plan: planOf(3), way: 'normal' }, itself],
+    ['while one reads', { plan: planOf(3), helpers: [read], files: { [`${shop}/briefs/${reader}.md`]: order } }, null],
+  ]
+  for (const [name, given, says] of cases) {
+    const { estimate, submitted, linesOf } = shopOf(given)
+    expect([name, await estimate()]).toMatchObject([name, { exitCode: 0, early: 0 }])
+    const isDue = says === savingsTexts.due
+    const text = isDue ? expect.stringMatching(new RegExp(`^${opening} ${dueTexts.opening} .*${savingsTexts.due}$`)) : says
+    expect([name, submitted]).toEqual([name, says === null ? [] : [text]])
+    expect([name, linesOf('savings').map((one) => one.includes('"why":"typed"'))]).toEqual([name, isDue ? [true] : []])
+  }
+})

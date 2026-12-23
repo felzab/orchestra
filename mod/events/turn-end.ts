@@ -1,10 +1,13 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
+import { openParts, savingsChecklist, savingsTyped } from '../core/savings.ts'
 import { findLiveSession } from '../io/holder.ts'
+import { logLine } from '../io/log.ts'
 import type { Run } from '../ops/do.ts'
 import { opening } from '../text/due.ts'
+import { savingsTexts } from '../text/savings.ts'
 import { tellNothingRuns } from './away.ts'
-import { dueLine } from './due.ts'
+import { dueLine, readDue } from './due.ts'
 import { workToLose } from './holder.ts'
 import { compactAtSeam } from './seam.ts'
 import { makeScope } from './session.ts'
@@ -41,6 +44,40 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
   }
   await askPart($, ask, 'nothing runs', () => tellNothingRuns($, scope, live))
   await askPart($, ask, 'compact', () => compactAtSeam($, scope, live))
+}
+
+/**
+ * After the person typed `/orchestra:estimate`: makes a reading of the plan for savings due where one may go out, and names
+ * it with what else is due. Below `thorough` the coordinator looks itself. No turn ends behind a command the program
+ * answers, and Claude Code runs one that is typed during a turn only after it.
+ */
+export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<void> {
+  if ((await workToLose($)) === null) return
+  const scope = await makeScope($, run)
+  run.know(scope)
+  const live = await findLiveSession($, scope)
+  if (live === null || live.session.stoppedAt !== null) return
+  const facts = await readDue($, scope, live)
+  const { work, plan, session } = facts
+  if (session.way !== 'thorough') {
+    if (work === null || plan === null || openParts(plan, work.kind, session.name).length === 0) return
+    const told = await readTold($)
+    submitLater($, `${opening} ${savingsTexts.lookYourself(`${$.plugin.root}/checklists/${savingsChecklist}.md`)}`, told, told)
+    return
+  }
+  const asked = savingsTyped(facts)
+  if (asked === null) return
+  await logLine($, scope, 'savings', { ...asked }, live.work)
+  const before = await readTold($)
+  const due = await dueLine($, scope, live)
+  if (due !== null) submitLater($, `${opening} ${due}`, before, await readTold($))
+}
+
+/** Claude Code refuses a prompt from within the handler of a command, "it would wait on the turn this hook is holding". */
+function submitLater($: EngineInterface, text: string, before: readonly string[], after: readonly string[]): void {
+  $.clock.after(0, () => {
+    void submit($, text, before, after)
+  })
 }
 
 /**

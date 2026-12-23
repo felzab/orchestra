@@ -5,7 +5,7 @@ import { minutesByJob, toCome } from './forecast.ts'
 import type { Job } from './jobs.ts'
 import { partsOf } from './readers.ts'
 import { hasNothingLeft } from './ready.ts'
-import { type Helper, isOfKind, type LogFields } from './records.ts'
+import { type Helper, isOfKind, type LogFields, type Session, type Work } from './records.ts'
 import { readSource } from './sources.ts'
 
 /** A sign for whoever asked to note in the log, and to say where it has a sentence. */
@@ -58,13 +58,16 @@ function dearSentence(job: Job, { work, plan, session, helpers, log }: WasteFact
   const own = helpers.filter((one) => one.session === session.name && isReported(one))
   const calls = toCome({ kind: work.kind, plan, session, helpers })?.filter((one) => one.job === job).length ?? 0
   if (own.length < fewest || calls < fewest) return null
-  const last = work.sessions[work.sessions.findIndex(({ name }) => name === session.name) - 1]
+  const last = sessionBefore(work, session)
   const earlier = helpers.filter((one) => one.session === last?.name && isReported(one))
   const minutesOf = (some: readonly Helper[]) => minutesByJob(some, log, session.name).get(job)
   const minutes = ratioOf(minutesOf(own), minutesOf(earlier))
   const use = ratioOf(meanUse(own), meanUse(earlier))
   return minutes === null && use === null ? null : wasteTexts.dear(job, { minutes, use }, calls)
 }
+
+export const sessionBefore = ({ sessions }: Pick<Work, 'sessions'>, { name }: Pick<Session, 'name'>): Session | undefined =>
+  sessions[sessions.findIndex((one) => one.name === name) - 1]
 
 /** The mean of those whose record holds it. One of an earlier orchestra holds none. */
 export function meanUse(some: readonly Helper[]): number | undefined {
