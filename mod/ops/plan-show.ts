@@ -135,7 +135,7 @@ export async function readTable(
 
 /**
  * The items and the requirements, a line each. With `due` only the requirements that need something have one. With `plain`,
- * for the person who typed the command, only those that do not hold yet, and no line has an id or a commit.
+ * for the person who typed the command, `describePlainly` gives the requirements, and no line has an id or a commit.
  */
 function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due' | 'plain'): readonly string[] {
   const { items = [] } = plan
@@ -147,18 +147,46 @@ function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due
     if (own.length === 0) return held.length === 0 ? 'open' : 'empty'
     return own.every(({ state }) => state === 'proven') ? 'done' : 'open'
   }
-  const counted = [...new Set(rows.map(({ state }) => state))].map(
-    (state) => [state, rows.filter((row) => row.state === state).length] as const,
-  )
   return [
     ...(items.length === 0 ? [] : [statusTexts.itemsHeading]),
     ...items.map((item) => statusTexts.item(item, progressOf(item), which === 'plain')),
-    ...(rows.length === 0 ? [] : [tableTexts.counts(counted)]),
     ...(which === 'plain'
-      ? rows
-          .filter(({ state }) => state === 'open' || state === 'built')
-          .map(({ requirement, state }) => statusTexts.unmet(requirement, state))
-      : rows.filter(({ isDue }) => which === 'all' || isDue).map(tableTexts.row)),
+      ? describePlainly(plan, rows)
+      : [
+          ...(rows.length === 0 ? [] : [tableTexts.counts(countStates(rows))]),
+          ...rows.filter(({ isDue }) => which === 'all' || isDue).map(tableTexts.row),
+        ]),
+  ]
+}
+
+const countStates = (rows: readonly TableRow[]) =>
+  [...new Set(rows.map(({ state }) => state))].map(
+    (state) => [state, rows.filter((row) => row.state === state).length] as const,
+  )
+
+/** Up to so many requirements of later sessions have a line each. */
+const mostLater = 5
+
+/**
+ * How many requirements are in each state, and a line for each that does not hold yet. Those of a session still to come are
+ * told as such, and where they are many each such session has one line.
+ */
+function describePlainly({ sessions }: Plan, rows: readonly TableRow[]): readonly string[] {
+  if (rows.length === 0) return []
+  const later = rows.filter(({ isAhead }) => isAhead)
+  const own = rows.filter(({ isAhead }) => !isAhead)
+  const names = [...new Set(later.map(({ session }) => session ?? ''))]
+  return [
+    statusTexts.plainCounts(countStates(own), later.length),
+    ...own
+      .filter(({ state }) => state === 'open' || state === 'built')
+      .map(({ requirement, state }) => statusTexts.unmet(requirement, state)),
+    ...names.flatMap((name) => {
+      const its = later.filter(({ session }) => session === name)
+      return later.length > mostLater
+        ? [statusTexts.laterInOne(name, its.length, sessions.find((one) => one.name === name)?.builds ?? null)]
+        : its.map(({ requirement }) => statusTexts.later(requirement, name))
+    }),
   ]
 }
 

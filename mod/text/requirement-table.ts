@@ -6,7 +6,7 @@ import { became } from './handback.ts'
 /** As many characters of a statement as a line shows, so that a hundred lines stay readable. */
 const shown = 80
 
-const shortened = (words: string): string => onOneLine(words.length > shown ? `${words.slice(0, shown)}...` : words)
+export const shortened = (words: string): string => onOneLine(words.length > shown ? `${words.slice(0, shown)}...` : words)
 
 type Proof = NonNullable<TableRow['proof']>
 const shownBy: Readonly<Record<Proof['kind'], string>> = {
