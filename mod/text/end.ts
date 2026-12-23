@@ -28,8 +28,8 @@ export const endTexts = {
     `whole or in part. If you need nothing from it, tell Claude to remove it. ${why}`,
   /** Of an agent that was stopped, or was not seen to end. `tree` is the path of its copy of the project. */
   stopped: (agent: string, tree: string): string =>
-    `${agent} was stopped before it was done. Its copy of the project stays at ${tree}. If you do not need it, ` +
-    'tell Claude to remove it.',
+    `The agent ${agent} was stopped, or broke off, before it was done. Its copy of the project stays at ${tree}. If you ` +
+    'do not need it, tell Claude to remove it.',
   /** Of an agent whose work the person said to keep. `tree` is `null` where its copy is gone and the branch alone is left. */
   kept: (agent: string, branch: string, tree: string | null): string =>
     `What the agent ${agent} left stays, as you said, ` +
