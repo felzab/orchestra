@@ -13,7 +13,8 @@
 #   blocked     where nothing can be written into orchestra's cache folder, or into its data folder alone, `doctor` names
 #               that folder and ends with 1
 #   render      a browser of this computer takes a picture of a page at the width of a phone and at that of a wide screen,
-#               without which `render` does not end with 0
+#               without which `render` does not end with 0. Of a page whose script never ends it takes none, and leaves
+#               neither the browser's folder nor, where `pgrep` can tell, a process of it
 #
 # <folder> must not exist yet, since an earlier run's files would change the result. `scripts/candidate.sh <folder>
 # loaded` goes first: where somebody is signed in, a model could answer in place of a mod that did not load.
@@ -121,5 +122,12 @@ case $2 in
     expect 0 open "$folder" first
     # Only the conversation whose session is open has a folder for pictures.
     expect 0 run "$folder" "/orchestra:do render view=\"$folder/page.html\" widths=[390,1280]" -c
+    echo '<!DOCTYPE html><title>Page</title><script>for (;;);</script>' >"$folder/endless.html"
+    expect 1 run "$folder" "/orchestra:do render view=\"$folder/endless.html\" widths=[390]" -c
+    grep -qF 'had not finished after 20 seconds' "$folder/said.txt" || fail "render did not give up the page that never ends"
+    left=$(find "$folder/cache" -name 'profile-*')
+    [ -z "$left" ] || fail "render left $left"
+    # Each process of the browser names its folder there. This script names the one above alone.
+    if command -v pgrep >/dev/null && pgrep -f "$folder/cache"; then fail "render left these processes"; fi
     ;;
 esac

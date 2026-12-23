@@ -135,6 +135,7 @@ const whole: JsonObject = {
       recommended: 'C',
       reason: 'It is the shortest.',
       entry: 'L-1',
+      line: 'What it rests on.',
       options: options(3).map((one, index) =>
         index > 0 ? one : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
       ),
@@ -201,9 +202,9 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     ],
     [page({ ...choice, options: options(1) }, { ...choice, options: options(27) }), 2, ['"items[0].options" takes', '"items[1].options" takes']],
     [
-      page({ ...choice, line: 'The header.', exhibits: [] }, { kind: 'approve', question: 'Fine?', options: [] }),
+      page({ ...choice, exhibits: [] }, { kind: 'approve', question: 'Fine?', options: [] }),
       2,
-      ['"items[0].line" is no field', '"items[0].exhibits" is no field', '"items[1].options" is no field', '"items[1]" needs "line", "exhibits"'],
+      ['"items[0].exhibits" is no field', '"items[1].options" is no field', '"items[1]" needs "line", "exhibits"'],
     ],
     [
       shown({ text: 'Hi', scale: 2 }, { text: 'Ho' }, { ...picture('/shop/a.png'), where: 'The top' }),

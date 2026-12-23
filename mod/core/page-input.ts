@@ -84,9 +84,9 @@ export const pageSchema: InputSchema = {
       type: 'array',
       minItems: 1,
       description:
-        'The questions in their order. Each has kind and question, and where wanted heading, entry, and recommended with reason. ' +
+        'The questions in their order. Each has kind and question, and where wanted heading, line, entry, and recommended with reason. ' +
         'One of the kind choose has options, 2 to 26, each with name, line and its own exhibits. ' +
-        'One of the kind approve has line, exhibits or both. ' +
+        'One of the kind approve needs line, exhibits or both. ' +
         'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where).',
       items: {
         type: 'object',
@@ -110,7 +110,8 @@ export const pageSchema: InputSchema = {
           },
           options: {
             type: 'array',
-            description: 'For choose alone.',
+            description:
+              "For choose alone. Where things can stay as they are, today's state is one of them and named so, with its own picture where the others have one.",
             items: {
               type: 'object',
               properties: {
@@ -126,7 +127,11 @@ export const pageSchema: InputSchema = {
               additionalProperties: false,
             },
           },
-          line: { ...text, description: 'For approve alone: what is to be judged, in words.' },
+          line: {
+            ...text,
+            description:
+              'Stands below the question: for choose its background, with an example, and for approve what is to be judged, in words. An https address on a line of its own becomes a link.',
+          },
           exhibits,
         },
         required: ['kind', 'question'],
@@ -180,7 +185,7 @@ function misfitsOf(item: PageItem, at: number): readonly string[] {
   const place = `items[${String(at)}]`
   const { kind, options = [], recommended, reason } = item
   const isChoice = kind === 'choose'
-  const foreign = isChoice ? (['line', 'exhibits'] as const) : (['options'] as const)
+  const foreign = isChoice ? (['exhibits'] as const) : (['options'] as const)
   const misfits = foreign
     .filter((field) => item[field] !== undefined)
     .map((field) => pageInputTexts.notFor(`${place}.${field}`, kind))

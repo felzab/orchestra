@@ -55,7 +55,7 @@ async function copies(check, data) {
   const open = answered.cases.findIndex(({ recommended }) => recommended === undefined) + 1
   const last = answered.cases.length
 
-  check('the bar says that an answer is missing', [foot().button.textContent, foot().count], [word('copy'), word('needsAnswer', 1)])
+  check('the button says that an answer is missing, and nothing beside it', [foot().button.textContent, foot().count], [word('needsAnswer', 1), ''])
   scrollTo(0, document.body.scrollHeight)
   await tap()
   const first = groupOf(open).querySelector('input')
@@ -65,7 +65,7 @@ async function copies(check, data) {
 
   const { note } = answered.cases[open - 1].mark
   writeNote(open, note)
-  check('a note alone is enough there', foot().count, `${word('marked', 0)}, ${word('recommendedCount', last - 1)}`)
+  check('a note alone is enough there, and counts as marked', foot().count, `${word('marked', 1)}, ${word('recommendedCount', last - 1)}`)
   await tap()
   const lines = [`1 to ${open - 1} as recommended`, `${open} note: ${note}`, `${open + 1} to ${last} as recommended`]
   check('and the block holds it', clipboard.copied.pop()?.split('\n').slice(1), lines)
@@ -73,10 +73,10 @@ async function copies(check, data) {
   const marks = answered.cases.map(({ mark }, at) => ({ number: at + 1, mark })).filter(({ mark }) => mark)
   const picked = marks.filter(({ mark }) => mark.pick)
   for (const { number, mark } of picked.slice(0, 2)) markItem(number, { pick: mark.pick })
-  check('a tap on the recommended answer counts as marked', foot().count, `${word('marked', 2)}, ${word('recommendedCount', last - 3)}`)
+  check('a tap on the recommended answer counts as marked', foot().count, `${word('marked', 3)}, ${word('recommendedCount', last - 3)}`)
   const noted = marks.find(({ number, mark }) => !mark.pick && number !== open)
   markItem(noted.number, noted.mark)
-  check('an item with a note alone stands in neither figure', foot().count, `${word('marked', 2)}, ${word('recommendedCount', last - 4)}`)
+  check('the two figures make up all items', foot().count, `${word('marked', 4)}, ${word('recommendedCount', last - 4)}`)
 
   for (const { number, mark } of marks) markItem(number, mark)
   await tap()
@@ -134,8 +134,8 @@ async function sends(check, data) {
   const copying = [word('copy'), 0, 1, word('copied'), true]
   const sending = [word('send'), 1, 0, word('sent'), true]
 
-  const states = [asked.map(({ name }) => name), foot().button.textContent, foot().count]
-  check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('copy'), word('needsAnswer', 1)])
+  const states = [asked.map(({ name }) => name), foot().button.textContent]
+  check('at load the page asks for the comments and waits for nothing', states, [['comments'], word('needsAnswer', 1)])
   for (const [at, { mark }] of answered.cases.entries()) if (mark) markItem(at + 1, mark)
   check('while the runtime has not answered, every item can be answered and the button copies', await use(), copying)
   asked.pop().answer(null)
@@ -153,8 +153,9 @@ async function sends(check, data) {
   let allow
   send = () => new Promise((resolve) => (allow = resolve))
   await tap()
+  check('while a sending waits, the page says so', foot().told, word('sending'))
   await tap()
-  check('while a sending waits, a second tap copies and sends nothing twice', [sent.length, clipboard.copied.at(-1), foot().told], [2, answered.block, word('copied')])
+  check('a second tap then copies and sends nothing twice', [sent.length, clipboard.copied.at(-1), foot().told], [2, answered.block, word('copied')])
   allow()
   await moment()
   check('once it went through, the page says so', foot().told, word('sent'))

@@ -30,7 +30,8 @@ export const renderTexts = {
   taken: (path: string, size: Size): string => `- ${path}: ${pixels(size)}`,
   late: (width: number, browser: string): string =>
     `- No picture at width ${String(width)}: ${browser} had not finished after 20 seconds and was ended. That happens ` +
-    'with a page whose script never ends, or that keeps a request to its server open.',
+    'with a page whose script never ends, or that keeps a request to its server open, and also while this computer is ' +
+    'busy. Where nothing in the page explains it, make the same call again.',
   none: (width: number, browser: string, mayBeSnap: boolean): string =>
     `- No picture at width ${String(width)}: ${browser} ended and left none.` +
     (mayBeSnap
