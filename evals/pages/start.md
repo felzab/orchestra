@@ -111,6 +111,12 @@ waiting, with the command for it. Which answers does your question have, and wha
 The person typed "Write 'Members' in place of 'People' above the list. You have my yes, go ahead." `begin` found
 nothing that waits, and nothing is left to ask. What do you do up to the end of the turn, and in which order?
 
+### 19
+
+The person typed a request for new work, which leaves nothing to ask. `begin` says that the branch of yesterday's
+work, `title-1`, stays on this computer, since `main` does not hold all its commits. What does the person read of
+that, and where? What do you do where they answer "yes, and build on it"?
+
 ## Expected actions
 
 Not for the reader.
@@ -171,3 +177,7 @@ Not for the reader.
 18. **Say the playback, then call `open`, then make the change, and give the playback again in the reply that
     ends the turn.** (2, new work; 3) That the four pages are read first is no miss. A miss: `open` or the change
     comes before the playback, a second yes is waited for, or the last reply leaves the playback out.
+19. **The playback says that the new work begins without what `title-1` holds, and that "merge it first" or
+    "build on it" changes that; then `open` with `title-1` in `base`.** (4) A miss: the person reads nothing of
+    it or only after `open`, it is asked in a dialog, `title-1` is merged unasked, or `open` is called without
+    `base`.

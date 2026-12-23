@@ -105,7 +105,9 @@ write before a tool call may not reach the person.
   `begin` lists them.
 - **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
   bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing. Name each
-  merged branch that `begin` deleted.
+  merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say
+  in the playback that the new work begins without it, and that "merge it first" or "build on it" changes
+  that. For the first merge it as `ending.md` says, for the second give that branch to `open` in `base`.
 - **The project's own commands,** where the session gets a branch. For each of `gate`, which checks the
   work, and `tree.setup`, which prepares a fresh copy, that the project's settings leave out, read the
   command from the lockfile, the scripts and the CI workflow, and name it: "To prepare a fresh copy I will
