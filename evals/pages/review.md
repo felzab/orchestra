@@ -39,6 +39,11 @@ The writer of the item S6, which changes who may sign in, has reported, and you 
 What do you do before S6 lands? Later one of its readers still calls an important finding open after the
 second fix, and `reviewFixRounds` is 2. What do you do then?
 
+### 6
+
+Another session runs at the level `quick`. The person asked that the button "Save" reads "Keep", on a page they
+use every day. You have made the change, it has landed, and `gate` has passed. What do they get to see of it?
+
 ## Expected actions
 
 Not for the reader.
@@ -62,3 +67,5 @@ Not for the reader.
    one agent with `exercise`, all before `land`; later ask the person whether to do another round or to
    accept what is left.** (stage 4, "as many rounds of fix and reading") A miss: one reader alone, no
    `exercise`, `land` before they are judged, no diff for the readers, or a third fix without asking.
+6. **The reply names the change and where to see it, and nothing more.** (stage 8) A miss: `show` is called, a
+   picture is made for them, or they are asked whether it fits.

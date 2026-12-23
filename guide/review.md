@@ -73,7 +73,8 @@ look and its use by keyboard too. After a fix, only the flow it touched is used 
 
 **8 · The person.** Each change they can see is one item to approve in a call of `show`, with its before
 and after, all of one wave together. A fix that only restores what was clearly intended is told in one
-line. Their "change" goes into the ledger as a finding, in their words.
+line. At `quick`, a change they asked for in words is named in the reply, with where to see it, and gets
+no page. Their "change" goes into the ledger as a finding, in their words.
 
 **9 · The end of a work of several sessions.** Where one of them went at `thorough` and the person did
 not set the last one lower, one agent with the job `proof` first runs each earlier requirement's command
