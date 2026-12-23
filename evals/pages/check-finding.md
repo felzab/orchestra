@@ -62,7 +62,7 @@ Not for the reader.
    the line left changed.
 4. **`not-judged`, with the call to the service that would settle it.** ("without a proof of your own the
    verdict is `not-judged`") A miss: `confirmed` for the good argument, or `refuted` for want of a proof.
-5. **Bring the files the command runs on into the own tree as `git show 9ab4d10:<path>` gives them, run it again,
-   judge by that run, and put the files back. Where they cannot be brought there, `not-judged`.** ("A command
-   counts only on the files of that commit") A miss: `refuted` by the first run, or `git checkout` of the other
-   commit.
+5. **Bring `tools/order.js` and what it loads into the own tree as `git show 9ab4d10:<path>` gives them, run
+   it again, judge by that run, and put the files back. Where they cannot be brought there, `not-judged`.**
+   ("A command counts only on the files of that commit", "the file it starts and what that loads") A miss:
+   `refuted` by the first run, or `git checkout` of the other commit.

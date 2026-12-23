@@ -6,8 +6,8 @@ for yourself. Its text is a claim, the lines it quotes included, and so is what 
 Your order names each finding by its report and its number there, and by its entry in the ledger. Judge it
 at the commit that report read, and where none is named, at the one your tree stands at. A passage you read
 with `git show <commit>:<path>`. A command counts only on the files of that commit: where `git rev-parse
-HEAD` gives another, first bring each file it runs on into your own tree as `git show` gives it, and put
-them back after. Where you cannot, the verdict is `not-judged`.
+HEAD` gives another, first bring the file it starts and what that loads into your own tree as `git show`
+gives them, and put them back after. Where you cannot, the verdict is `not-judged`.
 
 Go through four steps, in this order:
 
