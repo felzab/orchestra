@@ -373,7 +373,7 @@ test('a new requirement stands in the session to come that the call names, and t
   const wish = { ...coffee, source: 'ruling 2' }
   const input = { requirements: [{ ...wish, session: 'shop-3' }] }
   const { text, exitCode } = await callPlan(folder, input)
-  expect([exitCode, text]).toEqual([0, expect.stringContaining('REQ-5 in shop-3')])
+  expect([exitCode, text]).toEqual([0, expect.stringContaining('REQ-5 in shop-3. Write each with its id into the specification')])
   expect(readPlan(folder).requirements?.at(-1)).toEqual({ id: 'REQ-5', ...wish, session: 'shop-3' })
   const before = readPlan(folder)
   expect(await callPlan(folder, input)).toEqual({ exitCode: 0, text: expect.stringContaining('REQ-5 for "requirements[0]"') })
@@ -381,6 +381,13 @@ test('a new requirement stands in the session to come that the call names, and t
   // Beside an id the field would move nothing, and is refused for that.
   const moved = { requirements: [{ id: 'REQ-1', needs: [], session: 'shop-3' }] }
   expect((await callPlan(folder, moved)).exitCode).toBe(2)
+
+  // Nothing of the request is due in a session that plans, so a sentence needs no ruling there.
+  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
+  const early = folderOf({ ...cut, [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
+  const asked = { ...tea, statement: 'It pours.' }
+  expect((await callPlan(early, { requirements: [{ ...asked, session: 'shop-3' }] })).exitCode).toBe(0)
+  expect(readPlan(early).requirements?.at(-1)).toEqual({ id: 'REQ-5', ...asked, session: 'shop-3' })
 })
 
 test('a plan session that builds by now owns what is added, and a session planned behind it is a cut', async () => {

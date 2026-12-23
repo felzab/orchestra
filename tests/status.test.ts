@@ -104,8 +104,9 @@ function call({ $ }: Engine, operation: string, caller: Caller = 'person'): Prom
   )
 }
 
-async function printStatus(engine: Engine): Promise<string> {
-  const { text, exitCode } = await call(engine, 'status')
+/** What Claude reads of `status`, unless another caller is named. */
+async function printStatus(engine: Engine, caller: Caller = 'coordinator'): Promise<string> {
+  const { text, exitCode } = await call(engine, 'status', caller)
   expect(exitCode).toBe(0)
   return text
 }
@@ -393,8 +394,137 @@ test('each item of the plan has its state, and of a hundred requirements the coo
     '- REQ-1 "It adds up.": built and not shown to hold · S1 · cart-1',
     '- REQ-2 "It adds up.": still open · S1 · cart-1',
   ])
-  const all = [...ids, 'REQ-101', 'REQ-102', 'REQ-103']
-  expect((await read('person')).slice(items.length).map((line) => line.split(' ')[1])).toEqual(all)
+  // The person reads each that does not hold yet, and neither an id nor a commit.
+  const typed = await printStatus(engine, 'person')
+  const isBuilt = '- "It adds up.": built and not shown to hold'
+  const isOpen = '- "It adds up.": still open'
+  expect(typed.slice(typed.indexOf('The parts of the plan:')).split('\n\n')[0]?.split('\n')).toEqual([
+    ...items.map((line) => line.replace(/^- S\d /, '- ').replace(' as b2', '')),
+    ...[isBuilt, isOpen, isOpen],
+  ])
+})
+
+// What the person reads who typed the command
+
+/** `status` as the person reads it in the folder this conversation works in, where the agents `listed` run. */
+async function typeStatus(files: Files = {}, listed: readonly string[] = [], percentUsed = 12): Promise<string> {
+  const item = (id: string, title: string, more: object = {}) => ({
+    ...{ id, title, paths: [`${id}.ts`], requirements: [`REQ-${id.slice(1)}`], premises: [], ...more },
+  })
+  const requirement = (id: string, more: object = {}) => ({
+    ...{ id, statement: `The till can do ${id.slice(4)}.`, source: 'sentence 1', proof: 'A test', ...more },
+  })
+  const evidence = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2b2b2b', landing: 'b2b2b2b' }]
+  const plan = {
+    ...{ format: 1, sessions: [] },
+    requirements: [requirement('REQ-1', { evidence }), requirement('REQ-2')],
+    items: [item('S1', 'The price list', { landed: 'b2b2b2b' }), item('S2', 'The receipt')],
+  }
+  const engine = makeStatus({
+    [`${data}/held/${key}.json`]: holder(me, 'Cart 2'),
+    [`${data}/cart/work.json`]: work('cart', session('cart-1')),
+    [`${data}/cart/log/0001.jsonl`]: logLine('cart-1', today),
+    [`${data}/cart/plan.json`]: JSON.stringify(plan),
+    ...files,
+  })
+  const list = () => Promise.resolve(listed.map((id) => ({ id: `id-${id}`, type: 'orchestra:writer', status: 'running' })))
+  const usage = () =>
+    Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed, resetsAt: '2026-02-04T14:00:00.000Z' }] })
+  const $ = { ...engine.$, agent: { list }, session: { ...engine.$.session, usage } } as unknown as EngineInterface
+  return printStatus({ ...engine, $ }, 'person')
+}
+
+const inLedger = (...entries: readonly Partial<LedgerOpen>[]): Files => ({
+  [`${data}/cart/ledger/0001.jsonl`]: entries.map((one) => `${JSON.stringify({ ...entry(''), ...one })}\n`).join(''),
+})
+const theWork = [
+  'The work in this folder:',
+  '- "cart" (build): session "cart-1", level of checking: quick, has not ended; last worked on 2026-02-02 at 03:00 in this conversation.',
+  '- Conversation that works here: this one',
+].join('\n')
+const thePlan = [
+  'The parts of the plan:',
+  '- "The price list": merged in Git',
+  '- "The receipt": open',
+  'The requirements: 1 shown to hold; 1 still open.',
+  '- "The till can do 2.": still open',
+].join('\n')
+const reads = { job: 'review-code', item: 'S1' }
+
+test('the person who typed it reads first what goes on and what waits for them, and no id, commit, version or folder', async () => {
+  const heard = 'on opus, at work; last heard from 30 minutes ago'
+  const builds = { job: 'build', item: 'S2' }
+  const cases: readonly (readonly [string, Promise<string>, readonly string[]])[] = [
+    ['nothing runs', typeStatus(), ['No agent is at work now. No question waits for you.', theWork, thePlan]],
+    [
+      'one agent',
+      typeStatus(agent('S1-REVIEW-CODE', reads), ['S1-REVIEW-CODE']),
+      [
+        'One agent is at work: it reads the code. No question waits for you.',
+        theWork,
+        `Agents of this work:\n- An agent that reads the code, for "The price list", ${heard}`,
+        thePlan,
+      ],
+    ],
+    [
+      'several agents',
+      typeStatus(
+        { ...agent('S1-REVIEW-CODE', reads), ...agent('S2-BUILD', builds), ...agent('S2-BUILD-2', { ...builds, item: null }) },
+        ['S1-REVIEW-CODE', 'S2-BUILD', 'S2-BUILD-2'],
+      ),
+      [
+        '3 agents are at work: 1 reads the code and 2 build. No question waits for you.',
+        theWork,
+        [
+          'Agents of this work:',
+          `- An agent that reads the code, for "The price list", ${heard}`,
+          `- An agent that builds, for "The receipt", ${heard}`,
+          `- An agent that builds ${heard}`,
+        ].join('\n'),
+        thePlan,
+      ],
+    ],
+    [
+      'a question and a step are open',
+      typeStatus(
+        inLedger(
+          { kind: 'question', text: 'Which currency?' },
+          { id: 'L-2', kind: 'step', text: 'Set up a printer' },
+          { id: 'L-3', kind: 'finding', text: 'The sum is off', holder: 'coordinator', item: 'S2' },
+        ),
+      ),
+      [
+        'No agent is at work now. 1 question and 1 thing to do wait for you.',
+        theWork,
+        [
+          'Waiting in this folder:',
+          '- "Which currency?" (question, waits for you)',
+          '- "Set up a printer" (step, waits for you)',
+          '- "The sum is off" (finding, Claude has it, a part of the plan fixes it)',
+        ].join('\n'),
+        thePlan,
+      ],
+    ],
+    [
+      'an agent waits at the weekly stop',
+      typeStatus(
+        {
+          ...inLedger({ kind: 'dispatch', holder: 'coordinator', agent: 'S2-BUILD', trigger: 'reset' }),
+          [`${data}/cart/briefs/S2-BUILD.md`]: `Agent: S2-BUILD\nJob: build\nItem: S2 · The receipt\n`,
+        },
+        [],
+        96,
+      ),
+      [
+        `No agent is at work now. New agents wait: 96 % of this week's Claude allowance is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit". No question waits for you.`,
+        theWork,
+        'Agents of this work:\n- An agent that builds, for "The receipt", waits to start, held at your weekly stop',
+        thePlan,
+      ],
+    ],
+    ['no session here', call(makeStatus(), 'status').then(({ text }) => text), [statusTexts.noWork]],
+  ]
+  for (const [what, text, blocks] of cases) expect([what, await text]).toEqual([what, blocks.join('\n\n')])
 })
 
 test('a path that a writer holds is nothing that waits, so a claim leaves what is printed as it was', async () => {
@@ -573,6 +703,60 @@ test('where the week holds new agents back the work says so with the way on, and
     if (line !== null) expect([name, text]).toEqual([name, expect.stringContaining(line)])
     expect([name, /New agents wait|begun anew/.test(text)]).toEqual([name, line !== null])
   }
+})
+
+test('what the person reads of agents that ended or wait, of another conversation and of a stop names no id either', async () => {
+  const waits = [
+    { kind: 'message', holder: 'coordinator', agent: 'S1-REVIEW-CODE', trigger: 'go-on' },
+    { id: 'L-2', kind: 'dispatch', holder: 'coordinator', agent: 'S9-FIX', trigger: 'landed:S2-BUILD' },
+    { id: 'L-3', kind: 'dispatch', holder: 'coordinator', agent: 'S9-FIX', trigger: 'reported:S2-BUILD' },
+  ]
+  const text = await typeStatus({
+    ...inLedger(...waits),
+    ...agent('S1-REVIEW-CODE', { ...reads, state: 'stopped' }),
+    ...order('S1-REVIEW-CODE-2', ['Succeeds: S1-REVIEW-CODE']),
+    [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })),
+  })
+  expect(text).toStartWith(
+    'No agent is at work now. Nothing new starts until you go on: type /orchestra:start. No question waits for you.\n\n',
+  )
+  expect(text.split('\n\n')[2]?.split('\n')).toEqual([
+    'Agents of this work:',
+    '- A message to an agent that reads the code, for "The price list", waits, until you go on',
+    '- An agent waits to start, until the work before it is merged',
+    '- An agent waits to start, until another agent has reported',
+    '- An agent that reads the code, for "The price list", was stopped before it reported; another agent takes its work up',
+  ])
+  const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
+  const allowed = { id: 'a', words: 'Yes', question: 'make test', argument: null, work: 'old', at: longAgo }
+  const beside = await typeStatus({
+    [`${data}/held/${key}.json`]: holder('other', 'Cart 2'),
+    [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify(left),
+    [`${data}/policies/a.json`]: JSON.stringify({ ...allowed, workspace: '/shop' }),
+    [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
+  })
+  expect(beside).toStartWith(
+    'Orchestra works on "cart" in the conversation \'Cart 2\', and only there it shows what runs now. 1 thing to do waits for you.\n\n',
+  )
+  for (const line of [
+    '- "Ask for the logo" (action, waits for you, left by the work old)',
+    '- "Yes" (2026-01-02, in the work old, for this folder), for the command "make test"',
+    '- "Yes" (2026-01-02, in the work old, for another folder), for the command "make test"',
+  ]) {
+    expect(beside.split('\n')).toContain(line)
+  }
+})
+
+test('a folder or a version with a fault is still named to the person', async () => {
+  const older = { session: { version: () => Promise.resolve({ version: '2.1.346' }) } }
+  const cut = { [`${data}/policies/b.json`]: '{"id": "b", "wor' }
+  const lines = (await printStatus(makeStatus(cut, { XDG_CACHE_HOME: 'cache' }, older), 'person')).split('\n')
+  expect(lines.slice(0, 3)).toEqual([statusTexts.noWork, '', statusTexts.health])
+  expect(lines.slice(3).map((line) => line.slice(0, 40))).toEqual([
+    '- Claude Code 2.1.346 is older than 2.1.347',
+    "- Orchestra cannot use the folder in XDG_CACHE_HOME",
+    `- ${data}/policies/b.json cannot be read`,
+  ].map((line) => line.slice(0, 40)))
 })
 
 // The health block: each line stands where its cause does, and nowhere else

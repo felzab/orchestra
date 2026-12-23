@@ -21,15 +21,16 @@ interface Case {
   readonly remotes?: readonly string[]
   /** What GitHub says of the pull request, whose last commit is that of `shop-1` as `after` left it, and `null` without `gh`. */
   readonly pull?: 'MERGED' | 'OPEN' | 'CLOSED'
-  /** Whether the pull request got a commit on GitHub behind that one. */
+  /** Whether the pull request got a commit on GitHub behind that one, or lacks the last one here. */
   readonly isUpdated?: true
+  readonly isLacking?: true
   /** What a fetch from the remote prints as it fails, or `null` where it does not come back. */
   readonly fetchFails?: string | null
 }
 
 /** The work `shop` between two sessions, in the project `/shop` on `main`, whose first commit the remotes have. */
 function makeShop(given: Case) {
-  const { after, before = {}, folder = '/shop', remotes = ['origin'], pull, isUpdated, fetchFails, ...how } = given
+  const { after, before = {}, folder = '/shop', remotes = ['origin'], pull, isUpdated, isLacking, fetchFails, ...how } = given
   const engine = inProject(makeCaller({ root: folder, files: { '/shop/b.txt': 'one\n' } }))
   const { files, made } = engine
   const git: Git = (...args) => {
@@ -42,7 +43,7 @@ function makeShop(given: Case) {
     git('push', remote, 'main')
   }
   after?.(git, files)
-  const commits = [made.commitOf('refs/heads/shop-1'), ...(isUpdated ? ['f'.repeat(40)] : [])].map((oid) => ({ oid }))
+  const commits = [made.commitOf(isLacking ? 'main' : 'refs/heads/shop-1'), ...(isUpdated ? ['f'.repeat(40)] : [])].map((oid) => ({ oid }))
   const [session] = recorded.sessions
   const sessions = before === null ? [] : [{ ...session, end: recorded.createdAt, ...before }]
   files.set(`${data}/shop/work.json`, JSON.stringify({ ...recorded, workspace: folder, sessions }))
@@ -374,21 +375,53 @@ test('the work of the session before is asked about where it is not merged, and 
   const first = 'to have you put the finished part into main now and begin, which you recommend, '
   const asks = 'nothing of theirs is lost by any answer. Use the word merge only behind that explanation.'
   const alone = 'Merge on the first answer alone: a typed start is no yes to it.'
-  const onServer = [
-    'then git merge --ff-only --no-overwrite-ignore origin/main, then git merge shop-1. Where',
-    'Then run git push origin main. Where that is refused, force nothing: main holds the finished part on this computer',
-    'main then goes to the server (origin) too, and names each commit that git log origin/main..main shows',
+  const online = 'whether a push to main publishes the project, '
+  const unsure = [
+    'gh pr view shop-1 --json state too. Where it shows a pull request, call begin again and go by that. Where it neither shows one nor',
+    'do not recommend the first answer, which then says that a pull request may be open or closed there',
   ]
-  const onGitHub = ['gh pr checks shop-1: where a check has failed, leave the first answer out', 'run gh pr merge shop-1 with']
+  const back = (branch: string): string =>
+    `then git merge shop-1. Where one refuses, run no other: git merge --abort takes back a merge that stopped at a conflict, git switch --no-overwrite-ignore ${branch} takes`
+  const goesAlong = 'main then goes to the server (origin), and names each commit that git log origin/main..main shows'
+  const onServer = [
+    ...unsure,
+    'Once it is merged, run git push origin main. Where that is refused, force nothing: main holds the finished part on this computer',
+  ]
+  const raises = 'then git merge --ff-only --no-overwrite-ignore origin/main, then'
+  const onGitHub = [
+    'Run gh pr checks shop-1 and gh pr view shop-1 --json baseRefName,isDraft too. Where a check has failed, or the pull ' +
+      'request goes into another branch than main, leave the first answer out',
+    'No checks reported is no failure.',
+    'run gh pr merge shop-1 with',
+  ]
   const waits = 'to wait until it is merged some other way, or to build on'
+  const lacks = 'GitHub lacks commits of the branch here'
+  const apart = (git: Git, files: Map<string, string>): void => {
+    behind(git, files)
+    commit(git, files, 'mine\n')
+    branch(git, files)
+  }
+  const isBehind = (git: Git, files: Map<string, string>): void => {
+    behind(git, files)
+    branch(git, files)
+    git('switch', 'shop-1')
+  }
+  const neverPushed = (git: Git, files: Map<string, string>): void => {
+    branch(git, files)
+    git('push', 'origin', '--delete', 'main')
+  }
   const offers: readonly (readonly [string, Case, readonly string[], readonly string[]])[] = [
-    ['open', { pull: 'OPEN' }, [first, asks, alone, waits, ...onGitHub], ['git switch', 'git push']],
-    ['none seen', {}, [first, asks, alone, waits, ...onServer], ['gh pr']],
-    ['no server', { remotes: [] }, [`${first}or to build on`, asks, alone], ['gh pr', 'git push', 'to wait', 'origin']],
-    ['closed', { pull: 'CLOSED' }, ['Give two answers: to wait until the pull request is opened again'], [first, 'git merge', 'gh pr']],
+    ['open', { pull: 'OPEN' }, [first, asks, alone, waits, online, ...onGitHub], ['git switch', 'git push', lacks]],
+    ['open, with a commit here that GitHub lacks', { pull: 'OPEN', isLacking: true }, [first, `${lacks}: the first answer names`, 'On the first push shop-1, let'], []],
+    ['none seen', {}, [first, asks, alone, waits, online, goesAlong, back('main'), ...onServer], ['gh pr merge', raises]],
+    ['none seen, the base behind', { after: isBehind, isUntyped: true }, [raises, back('shop-1')], []],
+    ['none seen, the base come apart', { after: apart }, [back('main'), ...onServer], [raises]],
+    ['none seen, the base never pushed', { after: neverPushed }, ['with all that it holds', ...onServer], [raises, 'git log']],
+    ['no server', { remotes: [] }, [`${first}or to build on`, asks, alone, back('main')], ['gh pr', 'git push', 'to wait', 'origin', online]],
+    ['closed', { pull: 'CLOSED' }, ['Give two answers: to wait until the pull request is opened again'], [first, 'git merge', 'gh pr', online]],
   ]
   for (const [name, given, says, never] of offers) {
-    const shop = makeShop({ ...given, after: branch, before: cutAt('0a1b2c3', { end: recorded.createdAt }) })
+    const shop = makeShop({ after: branch, ...given, before: cutAt('0a1b2c3', { end: recorded.createdAt }) })
     const { text } = await shop.begin()
     for (const words of says) expect([name, text]).toEqual([name, expect.stringContaining(words)])
     for (const words of never) expect([name, words, text.includes(words)]).toEqual([name, words, false])

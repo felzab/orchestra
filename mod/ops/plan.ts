@@ -80,7 +80,7 @@ export function plan($: EngineInterface): Operation {
     session: {
       ...line,
       description:
-        'For a new one that the person wants in a later session: the name of that session, planned and not begun. Without it a new one belongs to the open session.',
+        'For a new one that the person wants in a later session: the name of that session, planned and not begun. One from a sentence of the request then names their ruling on that in its source too. Without it a new one belongs to the open session.',
     },
   })
   const item = objectOf({

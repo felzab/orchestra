@@ -31,6 +31,15 @@ export const unlandedTexts = {
           (isUncommitted ? `, and it also ${changes}` : '')
     return `- ${asOneLine(agent)}${what} (${tree ?? `on the Git branch ${branch ?? ''}`})`
   },
+  /** For the person who typed the command: without the commit and the folder. `agent` says what it does. */
+  plainLine: ({ agent, commit, age, isUncommitted }: Left): string => {
+    const when = age === null ? '' : ago(age)
+    const what =
+      commit === null
+        ? `in no Git commit yet${when && `; it was last at work ${when}`}`
+        : `in Git${when && `, the last commit made ${when}`}${isUncommitted ? ', but for changes that are in no Git commit yet' : ''}`
+    return `- The work of ${agent} is ${what}`
+  },
   held:
     'Orchestra deletes no old working files and no Git branches of discarded work for now: your settings file ' +
     'my-settings.json is damaged, or its value for keepWorkingFilesDays is not allowed, so orchestra does not know how ' +

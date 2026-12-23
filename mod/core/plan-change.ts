@@ -268,6 +268,11 @@ function addOne(
   // A requirement with a fault is never written, so what it lacks may stand as empty.
   const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
   const own = owned(whole, facts.work, needs)
+  // While a session builds, what the request asks for is due now, and `end` would let it go to a later one unsaid.
+  const cited = session === undefined || own.session === undefined ? null : readSource(whole.source)
+  if (cited !== null && cited.sentences.length > 0 && cited.rulings.length === 0) {
+    draft.faults.push(planTexts.laterNeedsRuling(nameOf('source'), whole.source))
+  }
   draft.requirements = [...draft.requirements, session === undefined ? own : { ...own, session }]
   return { id, isNew: true }
 }

@@ -1,5 +1,6 @@
 // What the coordinator or the person reads of a forecast.
 import type { Job } from '../core/jobs.ts'
+import { listed } from './stop.ts'
 
 /** What the agents on each job do, as several of them do it. One of them takes an s behind the first word. */
 const does: Readonly<Record<Job, string>> = {
@@ -18,10 +19,19 @@ const does: Readonly<Record<Job, string>> = {
 }
 /** A job this release does not know, as a record may name one, stands as it is. */
 const isKnown = (job: string): job is Job => Object.hasOwn(does, job)
-const doing = (job: string, count: number): string => {
+export const doing = (job: string, count: number): string => {
   const words = isKnown(job) ? does[job] : `have the job ${job}`
   return count === 1 ? words.replace(/^have/, 'has').replace(/^(?!has)\w+/, '$&s') : words
 }
+
+/** Those of the agents nobody has a time for, as `the one that reads the texts and the 2 that build`. */
+const without = (jobs: readonly string[]): string =>
+  listed(
+    [...new Set(jobs)].map((job) => {
+      const count = jobs.filter((one) => one === job).length
+      return `the ${count === 1 ? 'one' : String(count)} that ${doing(job, count)}`
+    }),
+  )
 
 const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
 
@@ -59,12 +69,23 @@ export const estimateTexts = {
   noSession: `${noEnd}, since no session of the work is open.`,
   /** `jobs` are those on which no agent of the work has reported. */
   notMeasured: (jobs: readonly string[]): string =>
-    `${noEnd}, since no agent of this work has reported yet that ${jobs.map((job) => doing(job, 1)).join(' or that ')}.`,
-  /** `at` is the moment as orchestra's files hold it, in the time of this computer. */
-  ends: (at: string, minutes: number): string =>
-    `The last agent of this session is done at about ${at.slice(11, 16)} on ${at.slice(0, 10)}, ` +
-    `${minutes === 0 ? 'any moment now' : `in ${span(minutes)}`}, ` +
-    'by the measured minutes of each job. Repairs and the time between two agents are not in it.',
+    `${noEnd}, since no agent of this work has reported yet that ${[...new Set(jobs)].map((job) => doing(job, 1)).join(' or that ')}.`,
+  /**
+   * `at` is the moment as orchestra's files hold it, in the time of this computer, and is left out once it is reached.
+   * `unmeasured` are the jobs of the agents the time does not cover, so with one of them no end is promised.
+   */
+  ends: (at: string, minutes: number, unmeasured: readonly string[] = []): string => {
+    const when =
+      minutes === 0
+        ? 'any moment now, longer than measured'
+        : `at about ${at.slice(11, 16)} on ${at.slice(0, 10)}, in ${span(minutes)}, by the measured minutes of each job`
+    const said =
+      unmeasured.length === 0
+        ? `The last agent of this session is done ${when}.`
+        : `Without ${without(unmeasured)}, the agents of this session are done ${when}. ` +
+          'How long that takes is not measured yet, so the session may end later.'
+    return `${said} Repairs and the time between two agents are not in it.`
+  },
   /** That the person's own stop or the week holds new agents, and what lets them start. Nothing can go on past 100. */
   noEndNow: (isStopped: boolean): string =>
     'There is no end to tell now: ' +
@@ -74,13 +95,15 @@ export const estimateTexts = {
         'Before that they can say "run to the limit", as long as less than 100 % of the week is used.'),
   /**
    * In place of `ends`, where the person's own stop or the week holds new agents. `minutes` is `null` where the level calls
-   * for none and one waits all the same, as for a repair.
+   * for none and one waits all the same, as for a repair. `unmeasured` is as for `ends`.
    */
-  held: (minutes: number | null, isStopped: boolean): string =>
+  held: (minutes: number | null, isStopped: boolean, unmeasured: readonly string[] = []): string =>
     `${estimateTexts.noEndNow(isStopped)} ` +
     (minutes === null
       ? 'A repair or another start waits for that, and no figure holds its time.'
-      : `From then on the agents still needed take ${span(minutes)}, repairs not counted.`),
+      : `From then on the agents still needed take ${span(minutes)}` +
+        (unmeasured.length === 0 ? '' : ` without ${without(unmeasured)}, whose time is not measured yet`) +
+        ', repairs not counted.'),
   nothingLeft: 'Every agent this session needs has reported.',
   lastOnes: 'No further agent starts after those at work now.',
   toCome: (jobs: readonly Job[], paid: Paid): string => {

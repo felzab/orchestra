@@ -152,7 +152,7 @@ const unknownShare = { kind: 'share', points: null } as const
 const ends = (minutes: number): string => estimateTexts.ends(at(minutes), minutes)
 const answer = (...said: readonly string[]) => ({ exitCode: 0, text: said.join('\n\n') })
 
-test('the end is the one the plan gives by hand, and without a measured figure for each job there is none', async () => {
+test('the end is the one the plan gives by hand, over the jobs that were measured', async () => {
   const build = ['build', 'build'] as const
   const reads = ['review-code', 'build', 'review-code', 'build', 'review-code', 'review-code'] as const
   const whole = ['review-intent', 'review-code', 'review-words', 'review-proof', 'exercise'] as const
@@ -162,6 +162,7 @@ test('the end is the one the plan gives by hand, and without a measured figure f
   const repair = agent('S1', 'fix', { ...running, name: 'S1-FIX', dispatchedAt: at(-3) })
   const measuredRepair = measured('OLD-FIX', 'fix', 12, { session: 'shop-1', item: 'S9' })
   const words = measured('OLD-WORDS', 'review-words', 5, { session: 'shop-1', item: 'S9' })
+  const readers = Array<string>(5).fill('review-code')
   const unread = measures.filter(({ helper }) => helper.job !== 'review-code')
   const cases: readonly (readonly [string, Given, readonly string[]])[] = [
     // S2 has 8 of its 20 minutes left, and S4 takes 20 behind it.
@@ -184,16 +185,22 @@ test('the end is the one the plan gives by hand, and without a measured figure f
     [
       'a job nobody has measured',
       { lines: unread.map((one) => one.line) },
-      [estimateTexts.notMeasured(['review-code'])],
+      [estimateTexts.ends(at(28), 28, readers), estimateTexts.toCome([...reads, 'review-code'], unknownShare)],
     ],
+    ['no job measured', { lines: [] }, [estimateTexts.notMeasured(['review-code', 'build'])]],
     [
       "the same with a share measured, while the person's stop stands",
       { stoppedAt: at(-5), lines: [...unread.map((one) => one.line), ...week('shop-1', 10, 12, 4)], way: 'normal' },
       [
-        estimateTexts.noEndNow(true),
-        estimateTexts.notMeasured(['review-code']),
+        estimateTexts.held(28, true, readers),
         estimateTexts.toCome([...reads, 'review-code'], { kind: 'share', points: 0.5 }),
       ],
+    ],
+    // The minutes of S2 are those of an agent at work, which no stop holds.
+    [
+      'only the agent at work measured, while the stop stands',
+      { stoppedAt: at(-5), lines: unread.map((one) => one.line), plan: { items: five.items?.filter(({ id }) => id === 'S1' || id === 'S2') ?? [] } },
+      [estimateTexts.noEndNow(true), estimateTexts.notMeasured(['review-code'])],
     ],
     // S5 is due now, and its reader and that of the whole take 10 each.
     [
@@ -251,6 +258,35 @@ test('the end is the one the plan gives by hand, and without a measured figure f
   const cut = shop(planted)
   cut.files.set(`${data}/shop/agents/CUT.json`, '{')
   expect((await cut.estimate()).exitCode).toBe(1)
+})
+
+test('the time says which agents it leaves out, promises no end then, and is not named once it is reached', () => {
+  const rest = 'Repairs and the time between two agents are not in it.'
+  const time = (minutes: number): string => at(minutes).slice(11, 16)
+  expect(ends(1)).toBe(
+    `The last agent of this session is done at about ${time(1)} on ${at(1).slice(0, 10)}, in 1 minute, by the measured minutes of each job. ${rest}`,
+  )
+  expect(ends(0)).toBe(`The last agent of this session is done any moment now, longer than measured. ${rest}`)
+  expect(estimateTexts.ends(at(20), 20, ['review-words', 'exercise', 'exercise'])).toBe(
+    `Without the one that reads the texts and the 2 that use the result, the agents of this session are done at about ${time(20)} on ` +
+      `${at(20).slice(0, 10)}, in 20 minutes, by the measured minutes of each job. How long that takes is not measured yet, so the session may end later. ${rest}`,
+  )
+  expect(estimateTexts.held(20, true, ['review-words'])).toEndWith(
+    'the agents still needed take 20 minutes without the one that reads the texts, whose time is not measured yet, repairs not counted.',
+  )
+})
+
+test('an agent that reaches its measured minutes, or passes them, is done any moment now', async () => {
+  for (const [since, minutes] of [
+    [19, 1],
+    [20, 0],
+    [35, 0],
+  ] as const) {
+    const items = [item('S1', { landed: '0a1b2c3' }), item('S2')]
+    const helpers = [built.helper, agent('S2', 'build', { ...running, dispatchedAt: at(-since) })]
+    const { text } = await shop({ way: 'quick', plan: { items }, helpers, lines: [built.line] }).estimate()
+    expect([since, text]).toEqual([since, [ends(minutes), estimateTexts.lastOnes].join('\n\n')])
+  }
 })
 
 test('the agents to come are those of the level that have not gone out yet', () => {

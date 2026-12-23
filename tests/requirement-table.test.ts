@@ -186,14 +186,20 @@ test('a session ends only once each requirement of it and of the sessions before
   }
 })
 
-test('a wish for a later session holds the end up until `plan` has entered it there, and the end says so', async () => {
-  const { call, end } = workOf([numbered(1, shown('b2'))], { request: '1. It adds up.\n2. It prints.\n' })
+test('a wish for a later session holds the end up until `plan` has entered it there on their ruling, and the end says so', async () => {
+  const given = { request: '1. It adds up.\n2. It prints.\n', rulings: [ruling(1)] }
+  const { call, end } = workOf([numbered(1, shown('b2'))], given)
   const held = await call('end')
   expect([held.exitCode, held.text]).toEqual([
     1,
     expect.stringMatching(/in a later session \(shop-3\) gets its requirement there at once, by `plan` .* the field "session"/),
   ])
   const wish = { statement: 'It prints.', source: 'sentence 2', proof: 'A page comes out', kind: 'test', session: 'shop-3' }
-  expect((await call('plan', { requirements: [wish] })).exitCode).toBe(0)
+  // The request asked for it now, so their word alone puts it off.
+  const unasked = await call('plan', { requirements: [wish] })
+  expect(unasked).toEqual({ exitCode: 1, text: expect.stringContaining('only with the ruling by which they want it there') })
+  expect((await end())[0]).toBe(1)
+  const agreed = { ...wish, source: 'sentence 2, ruling 1' }
+  expect((await call('plan', { requirements: [agreed] })).exitCode).toBe(0)
   expect(await end()).toEqual([0, [], true])
 })

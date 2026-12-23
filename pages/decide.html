@@ -367,7 +367,7 @@ const count = (word, test) => words[word].replace('{n}', data.items.filter(test)
 function tellCount() {
   const standing = count('recommendedCount', (item) => isUnmarked(item) && !isOpen(item))
   const marked = count('marked', (item) => !isUnmarked(item))
-  bar.count.textContent = data.items.some(isOpen) ? standing : `${marked}, ${standing}`
+  bar.count.textContent = `${marked}, ${standing}`
   nameButton()
   tell('')
 }
