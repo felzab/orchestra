@@ -69,10 +69,7 @@ async function marks(check, data) {
     const card = cards[at]
     // The answer that is told is the one that can be chosen.
     const tab = card.querySelector(`.tabs [value=${pick}]`)
-    if (tab?.checkVisibility()) {
-      tab.click()
-      await moment()
-    }
+    if (tab?.checkVisibility()) tab.click()
     for (const control of every('button, input, textarea, a', card)) {
       if (!control.checkVisibility({ visibilityProperty: true })) continue
       faults.push(...visit(control))

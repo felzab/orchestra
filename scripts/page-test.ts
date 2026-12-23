@@ -1,5 +1,5 @@
 // Builds the page a person decides on, opens it in this computer's browser, at five widths and with the network refused,
-// answers it, by a script and once by touch and keys, and ends with 0 where all it has to show stands there, what was marked
+// answers it, by a script and once by touch, mouse and keys, and ends with 0 where all it has to show stands there, what was marked
 // is kept and the button gives it back word for word:
 // node scripts/page-test.ts
 //
@@ -270,7 +270,7 @@ interface Answer {
   readonly error?: { readonly message: string }
 }
 
-/** What a thumb and the keys alone can show, on the page as a phone has it. */
+/** What only a finger, a mouse and the keys can show, on the page as a phone, a tablet and a computer have it. */
 async function drive(call: ReturnType<typeof connect>['call'], file: string): Promise<readonly Finding[]> {
   const { targetId } = await call('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = (await call('Target.attachToTarget', { targetId, flatten: true })) as { readonly sessionId: string }
@@ -323,7 +323,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   const cards = "document.querySelectorAll('.item')"
   const pictures = `${cards}[0].querySelector('.pictures')`
   const inView = () => evaluate(`Math.round(${pictures}.scrollLeft / ${pictures}.clientWidth)`)
-  await evaluate(`${pictures}.scrollLeft = 0; ${pictures}.scrollIntoView({ block: 'center' })`)
+  await evaluate(`${cards}[0].querySelector('.tabs button').click(); ${pictures}.scrollIntoView({ block: 'center' })`)
   await wait(100)
   await touch(pictures, -50)
   check('a light swipe ends at the next picture', await inView(), 1)
@@ -419,7 +419,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   // Narrower than the columns, where the name of the option in view lies free of its button.
   await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 820, deviceScaleFactor: 1, mobile: false })
   await wait(400)
-  const name = `[...${cards}[0].querySelectorAll('.panel .name')].find((each) => each.checkVisibility({ visibilityProperty: true }))`
+  const name = `${act}.closest('.answer').querySelector('.name')`
   const before = await chosen(`${cards}[0]`)
   await evaluate(`${name}.scrollIntoView({ block: 'center' })`)
   const [left = 0, right = 0, y = 0] = (await evaluate(`(() => { const { left, right, top, height } = ${name}.getBoundingClientRect(); return [left, right, top + height / 2] })()`)) as number[]
@@ -433,7 +433,7 @@ async function drive(call: ReturnType<typeof connect>['call'], file: string): Pr
   await turn(390, 844)
   const told = `[...${cards}[0].querySelectorAll('.panel > .answer')].filter((answer) => answer.checkVisibility({ visibilityProperty: true })).map((answer) => answer.querySelector('input').value)`
   check('narrow again, the list is away and the recommended option is told', await evaluate(`[${row('2')}.checkVisibility(), ...${told}]`), [false, 'B'])
-  console.log(`by touch and keys: ${String(count)} checks, ${String(findings.length)} missed`)
+  console.log(`by touch, mouse and keys: ${String(count)} checks, ${String(findings.length)} missed`)
   return findings
 }
 
@@ -466,7 +466,7 @@ try {
   try {
     for (const { name, seen, wanted } of await drive(call, file)) {
       missed += 1
-      console.error(`by touch and keys: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
+      console.error(`by touch, mouse and keys: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
     }
   } finally {
     // A browser that still runs would keep the folder from being deleted.

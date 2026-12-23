@@ -14,7 +14,7 @@ function read(element) {
   return tidy(copy.textContent)
 }
 
-async function look(check, data) {
+function look(check, data) {
   check('the page fetches nothing', performance.getEntriesByType('resource').map((entry) => entry.name), [])
   check('its pictures are drawn', every('img').filter((img) => !img.complete || img.naturalWidth === 0).length, 0)
   const head = [document.compatMode, document.documentElement.lang, document.title]
@@ -32,7 +32,7 @@ async function look(check, data) {
   data.items.forEach((item, at) => lookAtItem(check, data.words, item, cards[at]))
   check('no two items share a set of answers', new Set(every('input').map((input) => input.name)).size, data.items.length)
   check('nothing is chosen, and each question is open', cards.map((card) => [every(':checked', card).length, stateOf(card)]), data.items.map(() => [0, 'open']))
-  for (const [at, item] of data.items.entries()) if (item.options?.some((option) => picturesOf(option).length > 0)) await lookAtOptions(check, item, cards[at])
+  for (const [at, item] of data.items.entries()) if (item.options?.some((option) => picturesOf(option).length > 0)) lookAtOptions(check, item, cards[at])
   if (innerWidth === 1440) lookAtSide(check, data)
   readWords(check, data)
 }
@@ -106,7 +106,7 @@ function lookAtLines(check, about, item, card) {
 }
 
 /** The options with pictures: one at a time with letters above on a phone, beside each other on a wide screen. */
-async function lookAtOptions(check, item, card) {
+function lookAtOptions(check, item, card) {
   const letters = item.options.map((_, at) => String.fromCharCode(65 + at))
   const pictures = card.querySelector('.pictures')
   const groups = every('.option', pictures)
@@ -123,12 +123,10 @@ async function lookAtOptions(check, item, card) {
     return [inView.map((slide) => groups.findIndex((group) => group.contains(slide))), every('.tabs [aria-current]', card).map((tab) => tab.value), told.map((answer) => letters[answers.indexOf(answer)])]
   }
   check('the pictures open at the recommended option', see(), [[letters.indexOf(item.recommended)], [item.recommended], [item.recommended]])
-  const seen = []
-  for (const tab of every('.tabs button', card)) {
+  const seen = every('.tabs button', card).map((tab) => {
     tab.click()
-    await moment()
-    seen.push(see())
-  }
+    return see()
+  })
   check('each letter leads to its option, and that one alone is told', seen, letters.map((letter, at) => [[at], [letter], [letter]]))
   const buttons = answers.map((answer) => boxOf(answer.querySelector('.act')).top)
   check('the button that chooses stands in one place for all', new Set(buttons).size, 1)
