@@ -11,6 +11,7 @@ import {
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
+import { judgeTexts } from '../text/judge.ts'
 import { workTexts } from '../text/work.ts'
 import { look } from './holder.ts'
 import { appendLines, readJson, readLines } from './store.ts'
@@ -205,8 +206,19 @@ export function givenItems(
 export const commitsIn = (evidence: string): readonly string[] => evidence.match(/\b[0-9a-f]{7,64}\b/g) ?? []
 
 /**
+ * Whether an entry was ever opened again, by whichever of the two that do so. What it became has a close of its own, by
+ * which that one is found, so no entry opens again twice.
+ */
+export const isOpenedAgain = (lines: readonly LedgerLine[], id: string): boolean =>
+  lines.some(
+    (line) =>
+      line.event === 'open' &&
+      [workTexts.openAgain(id), judgeTexts.openAgain(id)].some((words) => line.text.startsWith(words)),
+  )
+
+/**
  * Opens again, under a new id and with a text that names the old one, each finding a close with this commit ended, and
- * none that stands open again already. `work` is as `findLedger` takes it.
+ * none that was opened again already. `work` is as `findLedger` takes it.
  */
 export async function reopenFixed(
   $: EngineInterface,
@@ -216,14 +228,12 @@ export async function reopenFixed(
 ): Promise<Written | null> {
   const entered = await inRow($, scope, work, async (folder) => {
     const { items } = await readLines($, folder, asLedgerLine)
-    const standing = openEntries(items)
     const open = items.flatMap((line, index) => {
       if (line.event !== 'close' || line.how !== fixed) return []
       if (!commitsIn(line.evidence).some((named) => commit.startsWith(named))) return []
       const ended = openEntries(items.slice(0, index)).find(({ id }) => id === line.id)
-      if (ended?.kind !== 'finding') return []
-      const text = `${workTexts.openAgain(ended.id)}${ended.text}`
-      return standing.some((one) => one.text === text) ? [] : [{ ...ended, text }]
+      if (ended?.kind !== 'finding' || isOpenedAgain(items, ended.id)) return []
+      return [{ ...ended, text: `${workTexts.openAgain(ended.id)}${ended.text}` }]
     })
     return write($, scope, folder, { open })
   })

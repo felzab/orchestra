@@ -33,7 +33,7 @@ import { isElsewhere } from '../core/ready.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
-import { enter, givenItems, type NewEntry, readOpen } from '../io/ledger.ts'
+import { enter, givenItems, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
@@ -362,8 +362,9 @@ function closesOf({ name, requirements }: GivenReport, lines: readonly LedgerLin
  * What these reports, the newest first, say of the findings whose fix was read; of an entry named twice the newest counts.
  * One called closed closes with the commit that was read as its evidence. One called open whose item has landed is closed as
  * fixed by then, and opens again under a new id, once for each. One that stands open loses the item it had by then, since
- * the item's next landing would close it as fixed. `gone` holds those called closed that stand open no more, and `settled`
- * those called open that ended in another way or have been taken up since.
+ * the item's next landing would close it as fixed. What got its item after the report was taken up since, and the report
+ * says nothing of that. `gone` holds those called closed that stand open no more, and `settled` those called open for which
+ * nothing changes.
  */
 function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page: string) {
   const open = openEntries(lines).map(({ id }) => id)
@@ -380,12 +381,13 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
   const standing = [...said].filter(([id]) => open.includes(id))
   const left = standing.filter(([, { isClosed }]) => !isClosed)
   const ended = [...said].filter(([id]) => !open.includes(id))
-  const calledOpen = ended.filter(([, { isClosed }]) => !isClosed).map(([id]) => id)
-  const again = calledOpen.flatMap((of) => {
+  const calledOpen = ended.filter(([, { isClosed }]) => !isClosed)
+  const isGivenSince = (id: string, at: string): boolean => Date.parse(given.get(id)?.at ?? '') > Date.parse(at)
+  const again = calledOpen.flatMap(([of, { at }]) => {
     const entry = all.find(({ id }) => id === of)
     if (entry === undefined || closed.get(of) !== 'fixed') return []
+    if (isGivenSince(of, at) || isOpenedAgain(lines, of)) return []
     const text = `${texts.openAgain(of)}${entry.text}`
-    if (all.some((one) => one.text === text)) return []
     // Neither the item that did not mend it nor an earlier word of the person's holds on.
     const kept = Object.entries(entry).filter(([field]) => field !== 'item' && field !== 'ruling')
     return [{ of, entry: { ...(Object.fromEntries(kept) as unknown as NewEntry), text, holder: 'coordinator' } }]
@@ -393,10 +395,10 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
   return {
     close: standing.flatMap(([id, { isClosed, evidence }]) => (isClosed ? [{ id, how: 'fixed', evidence }] : [])),
     left: left.map(([id]) => id),
-    freed: left.flatMap(([id, { at }]) => (Date.parse(given.get(id)?.at ?? '') <= Date.parse(at) ? [id] : [])),
+    freed: left.flatMap(([id, { at }]) => (given.has(id) && !isGivenSince(id, at) ? [id] : [])),
     again,
     gone: ended.filter(([, { isClosed }]) => isClosed).map(([id]) => id),
-    settled: calledOpen.filter((id) => !again.some(({ of }) => of === id)),
+    settled: calledOpen.map(([id]) => id).filter((id) => !again.some(({ of }) => of === id)),
   }
 }
 

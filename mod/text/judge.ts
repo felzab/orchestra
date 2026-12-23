@@ -83,16 +83,16 @@ export const judgeTexts = {
     const lines = [
       ['The agent that read the fix says that these are mended, so they are closed as fixed', close.map(({ id }) => id)],
       [
-        'The agent that read the fix says that these are not mended, so they stay open. Give each to an item again',
+        'The agent that read the fix says that these are not mended, so they stay open. Give each that is still to be mended, and has no item, to one with `settle`',
         left,
       ],
       [
-        'The agent that read the fix says that these are not mended. They had been closed as fixed, so each is open again under a new number. Give each to an item again',
+        'The agent that read the fix says that these are not mended. They had been closed as fixed, so each is open again under a new number. Give each to an item with `settle`',
         again.map(({ of, id }) => `${id} for ${of}`),
       ],
       ['The agent that read the fix says that these are mended, and they had been closed before', gone],
       [
-        'The agent that read the fix says that these are not mended. They stay closed, since they ended in another way or were opened again before',
+        'The agent that read the fix says that these are not mended. Nothing changes for them: each was given to an item after that, or ended in another way, such as by the person\'s word, or stands under a later number, whose text begins with "Open again"',
         settled,
       ],
     ] as const
