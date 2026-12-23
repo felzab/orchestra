@@ -154,7 +154,7 @@ export function plan($: EngineInterface): Operation {
     byHand: [
       `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
       'Keep the plan in your reply: the requirements with statement, source, proof and what each needs, the items with their requirements, paths, premises and edges, the sessions with what each builds, buys and costs and, for the open one, its level with the reason, and the sentences and rulings that are only context. Write each as one line into byhand.md.',
-      'Give a new requirement the id behind the highest one. Compare the ids by a search for REQ-[0-9]+ over the specification and the briefs.',
+      'Give a new requirement the id behind the highest one. Compare the ids by a search for REQ-[0-9]+ over plan.json, the specification and the briefs.',
       noteByHand,
     ],
   }
