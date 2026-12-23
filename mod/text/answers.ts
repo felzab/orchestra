@@ -47,7 +47,7 @@ export const answersTexts = {
   builtAfter: (later: number): string =>
     `; round ${String(later)} was built after that page, so look whether something there rests on the earlier answer`,
 
-  /** Behind the items, where one has a ruling. */
+  /** Behind the items, where one has a ruling and the work goes on. */
   reach:
     "Each holds for its question alone. Where one holds for longer, call rule with its ruling's number and the reach.",
 
@@ -95,6 +95,10 @@ export const answersTexts = {
   // What the program puts in the place of the message
   opening: (page: string, round: number): string => `Answers to page ${page}, round ${String(round)}.`,
   ending: 'Reply here from this, and go on with the work. Do not change the page and do not write in its thread.',
+  /** The same once the work has ended. */
+  endingOver:
+    'Reply here from this. The work has ended, so say what these answers change and that /orchestra:start begins the ' +
+    'work on it. Do not change the page and do not write in its thread.',
   noWork:
     'Nothing was recorded, since this conversation holds no work of orchestra. The answers belong to the work in the ' +
     'folder the page was made in. Tell the person to type /orchestra:start here, and then to send the same answers once ' +

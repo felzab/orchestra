@@ -22,8 +22,8 @@ export async function waitingPlace($: EngineInterface, place: Place): Promise<st
 export const leftName = (work: string, id: string): string => `${work}-${id}`
 
 /**
- * Puts entries of an ended work on the list, each apart from the others. One that stands there stays as it is, so a second
- * call adds what is missing. Gives each entry with what became of its file.
+ * Puts entries of an ended work on the list, each apart from the others. One that stands there takes the entry's fields of
+ * now, so a second call adds what is missing and what was noted since. Gives each entry with what became of its file.
  */
 export async function leaveOpen(
   $: EngineInterface,
@@ -37,7 +37,7 @@ export async function leaveOpen(
   for (const entry of entries) {
     const name = leftName(work, entry.id)
     const written = await changeJson($, scope, `${folder}/${name}.json`, asWaitingEntry, (old) =>
-      old === null ? { ...entry, work, movedAt } : null,
+      old === null ? { ...entry, work, movedAt } : entry,
     )
     left.push({ name, written })
   }
@@ -56,7 +56,7 @@ export async function readLeft($: EngineInterface, scope: Scope, name: string): 
 export async function closeLeft(
   $: EngineInterface,
   scope: Scope,
-  { work, id }: WaitingEntry,
+  { work, id }: Pick<WaitingEntry, 'work' | 'id'>,
   how: string,
   evidence: string,
 ): Promise<Written> {

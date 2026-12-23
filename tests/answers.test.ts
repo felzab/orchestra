@@ -5,6 +5,7 @@ import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { readForPerson } from '../mod/io/questions.ts'
+import { leaveOpen, waitingPlace } from '../mod/io/waiting.ts'
 import { recordAnswers } from '../mod/ops/answers.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -271,6 +272,34 @@ test('two items in the same words share a question, which is closed once both ar
     [[1, 'fits', true, null, null], [2, 'fits', false, null, null]],
     [],
   ])
+})
+
+test("once the work has ended, an answered question leaves the project's list too, and a note alone stands in it", async () => {
+  const items = asks({ ...choose, entry: 'L-1' }, { ...approve, entry: 'L-2' }, choose)
+  const desk = deskOf([items], ['L-1', 'L-2'])
+  const { $, files } = desk
+  const list = await waitingPlace($, (await makeScope($, run)).place)
+  await leaveOpen($, await makeScope($, run), 'shop', await desk.open())
+  const record = `${data}/shop/work.json`
+  files.set(record, (files.get(record) ?? '').replace('"end":null', `"end":{"at":"${at}","how":"done"}`))
+  const listed = () =>
+    [...files]
+      .filter(([path]) => path.startsWith(list))
+      .map(([path, text]) => [path.slice(list.length + 1), (JSON.parse(text) as { note?: string }).note])
+
+  const { text, exitCode } = await desk.send(1, '1 B', '2 note: why?', '3 note: how?')
+  expect([exitCode, desk.stored().map(brief)]).toEqual([0, [[1, 'Square', true, null, null]]])
+  // No ruling of an ended work can be widened.
+  expect(text).not.toContain(answersTexts.reach)
+  expect(listed()).toEqual([['shop-L-2.json', 'why?'], ['shop-L-3.json', 'how?']])
+
+  // The ledger is written first, so a call that is cut off leaves the file, which the same block once more takes away.
+  const [path, held] = [...files].find(([one]) => one.endsWith('/shop-L-2.json')) ?? ['', '']
+  for (const time of ['at first', 'once more']) {
+    expect([time, (await desk.send(1, '1 B', '2 fits', '3 A')).exitCode]).toEqual([time, 0])
+    expect([time, listed(), await desk.open(), desk.stored().length]).toEqual([time, [], [], 3])
+    files.set(path, held)
+  }
 })
 
 test('a damaged line of the ledger settles no question', async () => {

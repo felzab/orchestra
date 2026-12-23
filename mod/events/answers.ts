@@ -47,8 +47,8 @@ export async function takeBlock(
       const { by } = standing
       return withBlock(scope, [by === null ? answersTexts.noWork : answersTexts.takenOver(by.title)])
     }
-    const { kind, text } = await recordAnswers($, scope, block)
-    const said = [text, answersTexts.ending]
+    const { kind, text, isOver } = await recordAnswers($, scope, block)
+    const said = [text, isOver === true ? answersTexts.endingOver : answersTexts.ending]
     return kind === 'ran' ? inPlace(said) : withBlock(scope, said)
   })
   return taken ?? withBlock(known.scope, [answersTexts.broke, answersTexts.ending])

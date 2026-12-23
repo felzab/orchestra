@@ -113,6 +113,14 @@ test("the person's block is recorded however it comes, and one text without Clau
   const last = answersTexts.item({ number: 18, question: 'Question 18?', ruling: 18 }, answersTexts.answered('fits', false), null, false)
   expect(first.text).toEndWith(`\n${last}\n\n${answersTexts.reach}\n\n${answersTexts.ending}`)
 
+  // The work has ended, so there is none to go on with, and no ruling of it that can be widened.
+  const record = `${data}/shop/work.json`
+  const { files = {} } = worked(me)
+  const over = (files[record] ?? '').replace('"end":null', `"end":{"at":"${at}","how":"done"}`)
+  const late = await submit(block, {}, { heldWork: 'shop' }, { files: { ...files, [record]: over } })
+  const said = first.text?.replace(`\n\n${answersTexts.reach}`, '').replace(answersTexts.ending, answersTexts.endingOver)
+  expect([late.text, late.stored.length, late.faults]).toEqual([said, 18, []])
+
   const quick = 'and please be quick'
   const turnId = '00000000-0000-4000-8000-000000000045'
   for (const [name, text, change, behind, end = null] of [

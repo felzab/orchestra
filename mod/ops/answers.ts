@@ -5,15 +5,17 @@
 // adds no ruling, and closes what a break between them left open.
 import type { EngineInterface } from 'claude-code'
 import { type Block, findBlock, type Given, judgeBlock } from '../core/block.ts'
-import { askedFile, ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
-import { asAsked, asLedgerLine, asRuling, openEntries } from '../core/records.ts'
+import { askedFile, ledgerFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { asAsked, asLedgerLine, asRuling, asWork, openEntries } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf } from '../core/standing-answers.ts'
 import type { Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { look } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
 import { closeByRuling, leaveUnanswered } from '../io/questions.ts'
 import { recordRulings } from '../io/rulings.ts'
 import { changeJson, inTurn, readJson, readLines } from '../io/store.ts'
+import { closeLeft, leaveOpen, leftName, readLeft } from '../io/waiting.ts'
 import { maskValue } from '../io/words.ts'
 import { ran, step } from '../io/work.ts'
 import { answersByHand, answersSteps, answersTexts } from '../text/answers.ts'
@@ -38,7 +40,11 @@ export function answers($: EngineInterface): Operation {
   }
 }
 
-type Told = Outcome & { readonly kind: 'ran' | 'failed' }
+type Told = Outcome & {
+  readonly kind: 'ran' | 'failed'
+  /** Set where the work has ended. */
+  readonly isOver?: boolean
+}
 
 const failed = (text: string): Told => ({ kind: 'failed', text })
 
@@ -49,11 +55,24 @@ export function recordAnswers($: EngineInterface, scope: Scope, block: Block): P
 }
 
 async function record($: EngineInterface, scope: Scope, block: Block): Promise<Told> {
-  const { page, round } = block
   const standing = await look($, scope)
   if (standing.kind === 'unknown') return failed(answersTexts.tryAgain(whyShut(standing.file)))
   if (standing.kind !== 'holds') return failed(ruleTexts.notOpen)
-  const folder = workFolder(scope.place.roots, standing.held.work)
+  const { work } = standing.held
+  const read = await readJson($, workFile(workFolder(scope.place.roots, work)), asWork)
+  // Where the record is missing or cannot be read, nothing is recorded, and the reason is given there.
+  const isOver = read.kind === 'found' && read.value.end !== null
+  return { ...(await recordIn($, scope, { work, isOver }, block)), isOver }
+}
+
+async function recordIn(
+  $: EngineInterface,
+  scope: Scope,
+  { work, isOver }: { readonly work: string; readonly isOver: boolean },
+  block: Block,
+): Promise<Told> {
+  const { page, round } = block
+  const folder = workFolder(scope.place.roots, work)
   const [asked, rulings, ledger] = await step(answersSteps.read, () =>
     Promise.all([
       readJson($, askedFile(folder, page), asAsked),
@@ -98,7 +117,7 @@ async function record($: EngineInterface, scope: Scope, block: Block): Promise<T
   })
   const told = [
     lines.join('\n'),
-    decided.some((one) => numberOf(one) !== null) ? answersTexts.reach : null,
+    !isOver && decided.some((one) => numberOf(one) !== null) ? answersTexts.reach : null,
     masked.size > 0 ? secretStrings.notKept : null,
     fault ?? recorded.fault,
   ]
@@ -107,19 +126,27 @@ async function record($: EngineInterface, scope: Scope, block: Block): Promise<T
     const closes = decided.flatMap((one) => {
       const ruling = numberOf(one)
       const { entry } = one
+      // Of an ended work a question can be closed and still stand in the project's list, where a call broke off between.
+      const id = entry?.id ?? (isOver ? one.item.entry : undefined)
       // Two items in the same words share an entry, which waits for both.
       const sharing = decided.filter((other) => entry !== null && other.entry?.id === entry.id)
-      const isDone = sharing[0] === one && sharing.every((other) => numberOf(other) !== null)
-      return entry === null || ruling === null || !isDone ? [] : [{ id: entry.id, ruling }]
+      const isDone = entry === null || (sharing[0] === one && sharing.every((other) => numberOf(other) !== null))
+      return id === undefined || ruling === null || !isDone ? [] : [{ id, ruling, isOpen: entry !== null }]
     })
-    const closed = closes.length === 0 ? null : await closeByRuling($, scope, closes)
+    const close = () => (isOver ? closeOver($, scope, work, closes) : closeByRuling($, scope, closes))
+    const closed = closes.length === 0 ? null : await close()
     if (closed !== null && closed.kind !== 'written') return closed
+    const kept: string[] = []
     for (const { item, entry, note, isOpen } of decided) {
       if (!isOpen) continue
       const left = await leaveUnanswered($, scope, questionOf(item, entry, note))
       if (left !== null && left.kind !== 'opened') return left
+      if (left !== null) kept.push(left.id)
     }
-    return null
+    if (!isOver || kept.length === 0) return null
+    const { items: entries } = await readOpen($, scope, work)
+    const listed = await leaveOpen($, scope, work, entries.filter(({ id }) => kept.includes(id)))
+    return listed.map(({ written }) => written).find((written) => written.kind !== 'written') ?? null
   })
   const marked =
     unasked ??
@@ -132,6 +159,24 @@ async function record($: EngineInterface, scope: Scope, block: Block): Promise<T
     ))
   if (marked.kind === 'written') return ran(told)
   return failed(ran([...told, answersTexts.unfinished(whyUnwritten(marked))]).text)
+}
+
+/**
+ * Closes questions of a work that has ended, in its ledger and in the project's list, which each start shows. One that is
+ * closed already is closed once more only where the list still has it.
+ */
+async function closeOver(
+  $: EngineInterface,
+  scope: Scope,
+  work: string,
+  closes: readonly { readonly id: string; readonly ruling: number; readonly isOpen: boolean }[],
+): Promise<Written | null> {
+  for (const { id, ruling, isOpen } of closes) {
+    if (!isOpen && (await readLeft($, scope, leftName(work, id))).kind === 'missing') continue
+    const closed = await closeLeft($, scope, { work, id }, 'answered', `ruling ${String(ruling)}`)
+    if (closed.kind !== 'written') return closed
+  }
+  return null
 }
 
 /** Why a file could not be read, for somebody who typed no command. For one of a later orchestra the reason is all of it. */
