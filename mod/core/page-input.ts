@@ -24,11 +24,14 @@ export interface PageItem {
   readonly entry?: string
   readonly options?: readonly {
     readonly name: string
-    readonly line: string
+    readonly line?: string
     readonly meaning?: string
     readonly exhibits?: readonly Exhibit[]
   }[]
+  /** With `problem` and `example`, its background: the parts of its description, in this order. */
   readonly line?: string
+  readonly problem?: string
+  readonly example?: string
   readonly exhibits?: readonly Exhibit[]
 }
 
@@ -62,7 +65,7 @@ const exhibits: Schema = {
         description: 'The absolute path of a PNG, JPEG or WebP file.',
       },
       text: { ...text, description: 'What the picture shows, in words, or the draft itself.' },
-      caption: { ...text, description: 'A few words above the picture, such as "Phone" or "Before".' },
+      caption: { ...text, description: 'A few words above the picture, such as "Before", where neither the question nor its name says them.' },
       scale: { enum: [1, 2], description: "2 for a picture taken at twice the screen's pixels. 1 where it is left out." },
       where: { ...text, description: 'Where the drafted text appears.' },
       meaning: {
@@ -95,8 +98,8 @@ export const pageSchema: InputSchema = {
       type: 'array',
       minItems: 1,
       description:
-        'The questions in their order. Each has kind and question, and where wanted short, heading, line, entry, and recommended with reason. ' +
-        'One of the kind choose has options, 2 to 26, each with name, line, and where wanted meaning and its own exhibits. ' +
+        'The questions in their order. Each has kind and question, and where wanted short, heading, line, problem, example, entry, and recommended with reason. ' +
+        'One of the kind choose has options, 2 to 26, each with name, and where wanted line, meaning and its own exhibits. ' +
         'One of the kind approve needs line, exhibits or both. ' +
         'An exhibit is a picture (file, text, caption, scale) or a drafted text (text, where, meaning).',
       items: {
@@ -133,7 +136,11 @@ export const pageSchema: InputSchema = {
               type: 'object',
               properties: {
                 name: text,
-                line: { ...oneLine, description: 'What differs from the other options, on one line.' },
+                line: {
+                  ...oneLine,
+                  description:
+                    'One paragraph of up to three sentences: what the option is, what it gives and what it costs. Give it only where it says something that neither the name nor the picture shows.',
+                },
                 meaning: {
                   ...oneLine,
                   description:
@@ -141,14 +148,24 @@ export const pageSchema: InputSchema = {
                 },
                 exhibits,
               },
-              required: ['name', 'line'],
+              required: ['name'],
               additionalProperties: false,
             },
           },
           line: {
             ...text,
             description:
-              'Stands below the question: for choose its background, with an example, and for approve what is to be judged, in words. An https address on a line of its own becomes a link.',
+              'Stands below the question and, with problem and example, holds all the person needs to decide: what is so today and what one has to know, and for approve what is to be judged. As short as that allows for an easy question, where it stands alone, and up to about four sentences for a hard one. A new line begins a paragraph, and an https address on a line of its own becomes a link.',
+          },
+          problem: {
+            ...text,
+            description:
+              'For a hard question: why it has to be decided, and what goes wrong otherwise, in one to about four sentences. A new line begins a paragraph.',
+          },
+          example: {
+            ...text,
+            description:
+              'For a hard question: one worked case, who does what and what happens then, in one to about four sentences. A new line begins a paragraph.',
           },
           exhibits,
         },

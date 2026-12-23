@@ -129,8 +129,10 @@ const whole: JsonObject = {
       reason: 'It is the shortest.',
       entry: 'L-1',
       line: 'What it rests on.',
-      options: options(3).map((one, index) =>
-        index > 0 ? { ...one, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
+      problem: 'Nobody finds the search.\nSo they call.',
+      example: 'A guest looks for the fee and gives up.',
+      options: options(3).map((one, index): JsonObject =>
+        index > 0 ? { name: `Way ${String(index)}`, meaning: 'On the left.' } : { ...one, exhibits: [{ ...picture('/shop/a.png'), caption: 'Phone', scale: 2 }] },
       ),
     },
     { ...approval, recommended: 'fits', reason: 'It reads well.', exhibits: [{ text: 'Post:\r\nHallo', where: 'The inbox', meaning: '\nHi' }] },
@@ -156,14 +158,14 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     [{ ...whole, items: [] }, 2, ['"items" takes']],
     [{ page: 'K3', link: 'claude.ai/x' }, 2, ['"page" takes', '"link" takes']],
     [
-      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '' }, { ...choice, short: 'The\nfee', options: [{ meaning: 'Hi\nHo' }] }),
+      page({ kind: 'vote', short: 'x'.repeat(31), heading: '', recommended: 'a', reason: '', entry: '7', line: '', problem: '', example: '' }, { ...choice, short: 'The\nfee', options: [{ line: 'Hi\nHo', meaning: 'Hi\nHo' }] }),
       2,
       [
         '"items[0].question" is missing',
-        ...['kind', 'short', 'heading', 'recommended', 'reason', 'entry', 'line'].map((field) => `"items[0].${field}" takes`),
+        ...['kind', 'short', 'heading', 'recommended', 'reason', 'entry', 'line', 'problem', 'example'].map((field) => `"items[0].${field}" takes`),
         '"items[1].short" takes',
         '"items[1].options[0].name" is missing',
-        '"items[1].options[0].line" is missing',
+        '"items[1].options[0].line" takes',
         '"items[1].options[0].meaning" takes',
       ],
     ],
@@ -198,7 +200,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
     ],
     [page({ ...choice, options: options(1) }, { ...choice, options: options(27) }), 2, ['"items[0].options" takes', '"items[1].options" takes']],
     [
-      page({ ...choice, exhibits: [] }, { kind: 'approve', question: 'Fine?', options: [] }),
+      page({ ...choice, exhibits: [] }, { kind: 'approve', question: 'Fine?', problem: 'It is long.', example: 'A guest scrolls.', options: [] }),
       2,
       ['"items[0].exhibits" is no field', '"items[1].options" is no field', '"items[1]" needs "line", "exhibits"'],
     ],
@@ -260,7 +262,7 @@ test('each fault of one kind is named with its place in one answer, and nothing 
 test('the list of the fields names those inside an item too', async () => {
   const { $ } = shop()
   const { text } = await answerTyped($, makeRegistry($), 'show ?', 'composer', run)
-  const inside = 'kind question short heading recommended reason entry options name line exhibits file text caption scale where meaning'
+  const inside = 'kind question short heading recommended reason entry options name line problem example exhibits file text caption scale where meaning'
   for (const field of ['title', 'language', 'words', 'items', 'page', 'link', ...inside.split(' ')]) {
     expect([field, new RegExp(`\\b${field}\\b`).test(text)]).toEqual([field, true])
   }

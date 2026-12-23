@@ -1,6 +1,6 @@
 // Builds the page a person decides on, opens it in this computer's browser, at five widths and with the network refused,
-// answers it, and ends with 0 where all it has to show stands there, what was marked is kept and the button gives it back
-// word for word:
+// answers it, by a script and once by touch and keys, and ends with 0 where all it has to show stands there, what was marked
+// is kept and the button gives it back word for word:
 // node scripts/page-test.ts
 //
 // `/orchestra:do show` builds it in real runs of Claude Code, in a throwaway work with a configuration folder of its own,
@@ -9,10 +9,12 @@
 // round, with the items of tests/blocks.ts.
 // The parts run in a copy of the page, and no test code stands in the page itself.
 
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import type { Readable, Writable } from 'node:stream'
+import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { crc32, deflateSync } from 'node:zlib'
 import { browserFlags, browserPlaces } from '../mod/core/browser.ts'
@@ -38,6 +40,8 @@ const openings: readonly Opening[] = [
   { width: 360, parts: ['sends'], state: 'a published page with answers' },
 ]
 const files = ['look', 'marks', 'send']
+/** The fixed words that some opening has shown. */
+const shownWords = new Set<string>()
 
 interface Finding {
   readonly name: string
@@ -72,10 +76,12 @@ function show(folder: string, items: readonly PageItem[]): string {
 /** The items whose answers are the block of tests/blocks.ts. */
 function planAnswers(): readonly PageItem[] {
   // The browser gives the line end of Windows back as another one, which is no change of the person's.
-  return blockCases.map(({ kind, recommended }) => ({
+  return blockCases.map(({ kind, recommended, mark }, at) => ({
     kind,
     question: 'Is this right?',
-    ...(recommended === undefined ? {} : { recommended, reason: 'It is short.' }),
+    // Of those left as they stand a list recommends its second answer, which a folded card shows alone.
+    ...(recommended === undefined ? {} : { recommended: kind === 'choose' && mark === undefined ? 'B' : recommended, reason: 'It is short.' }),
+    heading: at < 10 ? 'The shop' : 'The letters',
     ...(kind === 'choose'
       ? { options: ['One', 'Two', 'Three'].map((name) => ({ name, line: 'A line.' })) }
       : { exhibits: [{ text: 'Your order\r\nwas sent.' }] }),
@@ -110,12 +116,14 @@ function planItems(folder: string): readonly PageItem[] {
     {
       kind: 'choose',
       question: 'Which start page?',
-      line: 'Most guests come from a search.\nA guest who looks for a price finds it on the second page today: https://example.org/prices, or\nhttps://example.org/prices?from=search&to=rooms',
+      line: 'Most guests come from a search.\nPrices stand on the second page today: https://example.org/prices, or\nhttps://example.org/prices?from=search&to=rooms\nBoth stay.',
+      short: 'Start page',
       recommended: 'B',
       reason: 'It names the prices.',
       options: [
-        { name: 'The view', line: 'A photo first.', exhibits: [picture('A photo of hills', 'Phone')] },
-        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401)] },
+        { name: 'The view', exhibits: [picture('A photo of hills', 'Phone')] },
+        { name: 'The rooms', line: 'A list first.', exhibits: [picture('A list of rooms', 'Phone', 401), picture('One room', 'Phone, further down', 403)] },
+        { name: 'Nothing', line: 'The search leads to the rooms.' },
         { name: 'The dates', line: 'A calendar first.', exhibits: [picture('A calendar', 'Phone', 402)] },
       ],
     },
@@ -123,7 +131,7 @@ function planItems(folder: string): readonly PageItem[] {
       kind: 'choose',
       question: 'How do guests ask? <img src=x onerror=x()>',
       options: [
-        { name: 'A form', line: 'By hand.' },
+        { name: 'Per Formular', meaning: 'With a form', line: 'By hand.', exhibits: [{ text: 'Bitte ausfüllen.', where: 'Above the form', meaning: 'Please fill in.' }] },
         { name: 'At once </script>', line: 'The calendar takes it.' },
         { name: 'By phone', line: 'In the hours named.' },
       ],
@@ -143,8 +151,12 @@ function planItems(folder: string): readonly PageItem[] {
       question: 'Does the letter say it right?',
       exhibits: [{ text: 'Dear neighbours </script>,\n\nplease leave your gate open.', where: 'The letter' }],
     },
-    { kind: 'approve', question: 'Does the farm close in January?', line: 'The heating is repaired then.' },
-    { kind: 'approve', question: 'And this answer to late guests?', exhibits: [{ text: 'We are closed.' }] },
+    { kind: 'approve', question: 'Does the farm close in January?', line: `The heating is repaired then. ${'It takes about two weeks. '.repeat(8)}\nGuests are told in the autumn.`, problem: 'A guest who has booked stands in the cold.', example: 'A family books in October.\nhttps://example.org/heating' },
+    {
+      kind: 'approve',
+      question: 'And this answer to late guests?',
+      exhibits: [{ text: 'In winter\r\nWir haben zu.\r\nBis zum Frühling!\r\n\r\nIn summer\r\nBitte ruft an.', meaning: '\nWe are closed.\nSee you in spring!\n\n\nPlease call.', where: 'The answer' }],
+    },
   ]
 }
 
@@ -160,9 +172,10 @@ function addParts(page: string, { parts, state }: Opening): string {
   if (state === 'a published page with answers') opened = page.replace('<head>', `<head>${runtime}`)
   // The id is a new one for each work.
   const id = /"page":"(\w+)"/.exec(page)?.[1] ?? ''
-  return `${opened}<script>const answered = ${JSON.stringify({ block: block.replace('k3f2', id), cases: blockCases }).replaceAll('<', '\\u003c')}
-${sources.join('\n')}
-addEventListener('pageshow', async () => {
+  return `${opened}<script>addEventListener('pageshow', async () => {
+  const answered = ${JSON.stringify({ block: block.replace('k3f2', id), cases: blockCases }).replaceAll('<', '\\u003c')}
+  const seenWords = new Set()
+  ${sources.join('\n')}
   const misses = []
   let count = 0
   const check = (name, seen, wanted) => {
@@ -172,12 +185,13 @@ addEventListener('pageshow', async () => {
   }
   const width = innerWidth
   addEventListener('error', ({ message }) => misses.push({ name: 'no script of the page fails', seen: message, wanted: '' }))
+  addEventListener('unhandledrejection', ({ reason }) => misses.push({ name: 'no script of the page fails', seen: String(reason), wanted: '' }))
   try {
     for (const part of [${parts.join(', ')}]) await part(check, JSON.parse(document.getElementById('data').textContent))
   } catch (error) {
     misses.push({ name: 'the parts run to their end', seen: String(error), wanted: '' })
   }
-  document.body.dataset.found = encodeURIComponent(JSON.stringify({ width, count, misses }))
+  document.body.dataset.found = encodeURIComponent(JSON.stringify({ width, count, misses, words: [...seenWords] }))
 }, { once: true })</script>`
 }
 
@@ -217,16 +231,164 @@ function open(browser: string, folder: string, file: string, { width, state }: O
   })
   const found = /data-found="([^"]+)"/.exec(stdout)?.[1]
   if (found === undefined) return [{ name: 'the page gives a result within 30 seconds', seen: 'none', wanted: 'one' }]
-  const result = JSON.parse(decodeURIComponent(found)) as { width: number; count: number; misses: readonly Finding[] }
+  const result = JSON.parse(decodeURIComponent(found)) as { width: number; count: number; misses: readonly Finding[]; words: readonly string[] }
+  for (const word of result.words) shownWords.add(word)
   console.log(`${String(width)} pixels${state === undefined ? '' : `, ${state}`}: ${String(result.count)} checks, ${String(result.misses.length)} missed`)
   if (result.width === width) return result.misses
   return [{ name: 'the page has the width asked for', seen: String(result.width), wanted: String(width) }, ...result.misses]
 }
 
+/** Speaks to the browser over its pipe (https://chromedevtools.github.io/devtools-protocol/), without a port. */
+function connect(browser: string, folder: string) {
+  const flags = [...browserFlags(system, join(folder, 'profile-touch'), { width: 390, height: 844, scale: 1 }), '--host-resolver-rules=MAP * ~NOTFOUND', '--remote-debugging-pipe', 'about:blank']
+  const child = spawn(browser, flags, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const [, , , commands, answers] = child.stdio as unknown as readonly [null, null, null, Writable, Readable]
+  const waiting = new Map<number, (answer: Answer) => void>()
+  let text = ''
+  answers.setEncoding('utf8').on('data', (piece: string) => {
+    const messages = (text + piece).split('\0')
+    text = messages.pop() ?? ''
+    for (const message of messages.map((one) => JSON.parse(one) as Answer)) waiting.get(message.id ?? 0)?.(message)
+  })
+  let last = 0
+  const call = (method: string, params: object = {}, sessionId?: string): Promise<Record<string, unknown>> =>
+    new Promise((resolve, reject) => {
+      last += 1
+      waiting.set(last, ({ error, result = {} }) => {
+        if (error === undefined) resolve(result)
+        else reject(new Error(`${method}: ${error.message}`))
+      })
+      commands.write(`${JSON.stringify({ id: last, method, params, sessionId })}\0`)
+    })
+  const ended = new Promise((resolve) => child.once('exit', resolve))
+  return { call, close: () => Promise.all([call('Browser.close'), ended]) }
+}
+
+interface Answer {
+  readonly id?: number
+  readonly result?: Record<string, unknown>
+  readonly error?: { readonly message: string }
+}
+
+/** What a thumb and the keys alone can show, on the page as a phone has it. */
+async function drive(call: ReturnType<typeof connect>['call'], file: string): Promise<readonly Finding[]> {
+  const { targetId } = await call('Target.createTarget', { url: 'about:blank' })
+  const { sessionId } = (await call('Target.attachToTarget', { targetId, flatten: true })) as { readonly sessionId: string }
+  const send = (method: string, params?: object) => call(method, params, sessionId)
+  const turn = async (width: number, height: number) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true })
+    await wait(400)
+  }
+  await turn(390, 844)
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  await send('Page.enable')
+  await send('Page.navigate', { url: pathToFileURL(file).href })
+  await wait(1000)
+
+  const evaluate = async (expression: string): Promise<unknown> => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true })
+    if (exceptionDetails !== undefined) throw new Error(JSON.stringify(exceptionDetails))
+    return (result as { readonly value?: unknown }).value
+  }
+  /** Puts a finger down at the middle of an element, moves it by `distance` to the side, and lifts it. */
+  const touch = async (element: string, distance = 0) => {
+    const steps = distance === 0 ? 0 : 6
+    // Chromium takes a finger that rests for 40 milliseconds between two events for a still one, so a slow computer would lose
+    // the speed of the swipe. So each event has its own time.
+    const start = Date.now() / 1000
+    const timeOf = (step: number) => start + step * 0.012
+    const [x = 0, y = 0] = (await evaluate(`(() => { const { left, top, width, height } = ${element}.getBoundingClientRect(); return [left + width / 2, top + height / 2] })()`)) as number[]
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp: timeOf(0) })
+    for (let step = 1; step <= steps; step += 1) {
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (distance * step) / steps, y }], timestamp: timeOf(step) })
+      await wait(12)
+    }
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timeOf(steps + 1) })
+    // Longer than the bar stays away after a field, and than the pictures take to come to rest.
+    await wait(1000)
+  }
+  const pressSpace = async () => {
+    const key = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 }
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', ...key })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+  }
+  const findings: Finding[] = []
+  let count = 0
+  const check = (name: string, seen: unknown, wanted: unknown) => {
+    count += 1
+    const [one = '', other = ''] = [seen, wanted].map((value) => JSON.stringify(value))
+    if (one !== other) findings.push({ name, seen: one, wanted: other })
+  }
+
+  const cards = "document.querySelectorAll('.item')"
+  const pictures = `${cards}[0].querySelector('.pictures')`
+  const inView = () => evaluate(`Math.round(${pictures}.scrollLeft / ${pictures}.clientWidth)`)
+  await evaluate(`${pictures}.scrollLeft = 0; ${pictures}.scrollIntoView({ block: 'center' })`)
+  await wait(100)
+  await touch(pictures, -50)
+  check('a light swipe ends at the next picture', await inView(), 1)
+  const chosen = (card: string) => evaluate(`${card}.querySelector(':checked')?.value ?? null`)
+  check('looking chooses nothing', await chosen(`${cards}[0]`), null)
+
+  const last = `${cards}[${cards}.length - 1]`
+  const first = `${last}.querySelector('.answer')`
+  await evaluate(`${last}.scrollIntoView({ block: 'end' })`)
+  const answers: unknown[] = []
+  for (const act of [() => touch(first), () => touch(first), pressSpace, pressSpace]) {
+    await act()
+    answers.push(await chosen(last))
+  }
+  check('a second tap takes an answer back, and so does the space bar', answers, ['fits', null, 'fits', null])
+
+  await touch(first)
+  await touch(`${last}.querySelector('.add')`)
+  await send('Input.insertText', { text: `${'A line of a note that goes on.\n'.repeat(15)}The last line.` })
+  await wait(400)
+  // The keyboard of a phone with the line above it takes 381 pixels, of which a page in a frame is not told.
+  const stands = `(() => {
+    const field = document.activeElement
+    const [box, strip] = [field, ${last}.querySelector('.strip')].map((element) => element.getBoundingClientRect())
+    // A browser leaves the field's lower padding out of view.
+    const isEndSeen = field.scrollTop + field.clientHeight >= field.scrollHeight - 16
+    return [field.matches('textarea'), Math.round(strip.top), box.top >= strip.bottom, box.bottom <= 844 - 381, isEndSeen]
+  })()`
+  check('a note opened after an answer stands below its strip and above the keyboard, with its last line', await evaluate(stands), [true, 0, true, true, true])
+  await evaluate('document.activeElement.blur()')
+  await wait(400)
+  // Whether a field is written in, and the distances from the last card to the bar and from the bar to the lower edge.
+  const barStands = async () => {
+    const [isWriting, below, toEdge] = (await evaluate(`(() => {
+      const bar = document.querySelector('.bar').getBoundingClientRect()
+      return [document.activeElement.matches('textarea'), bar.top - ${last}.getBoundingClientRect().bottom, Math.round(innerHeight - bar.bottom)]
+    })()`)) as readonly [boolean, number, number]
+    return { isWriting, isBelow: below >= 0 && below < 40, isAtEdge: toEdge === 0 }
+  }
+  const add = `${cards}[0].querySelector('.add')`
+  await evaluate(`${add}.scrollIntoView({ block: 'center' })`)
+  await wait(100)
+  await touch(add)
+  check('while a note is written the bar waits right below the last card', await barStands(), { isWriting: true, isBelow: true, isAtEdge: false })
+  await evaluate('document.activeElement.blur()')
+  await wait(400)
+  check('after it the bar is back at the lower edge', await barStands(), { isWriting: false, isBelow: false, isAtEdge: true })
+
+  // As a tablet does where it is turned: wide the list stands beside the questions, and narrow in the overview.
+  const row = (at: string) => `document.querySelectorAll('.rows button')[${at}]`
+  await turn(1100, 700)
+  await evaluate(`${cards}[2].scrollIntoView()`)
+  await wait(400)
+  check('on a wide screen the list marks the question that is read', await evaluate(`[${row('2')}.checkVisibility(), ${row('2')}.ariaCurrent]`), [true, 'true'])
+  await turn(390, 844)
+  const told = `[...${cards}[0].querySelectorAll('.panel > .answer')].filter((answer) => answer.checkVisibility({ visibilityProperty: true })).map((answer) => answer.querySelector('input').value)`
+  check('narrow again, the list is away and the recommended option is told', await evaluate(`[${row('2')}.checkVisibility(), ...${told}]`), [false, 'B'])
+  console.log(`by touch and keys: ${String(count)} checks, ${String(findings.length)} missed`)
+  return findings
+}
+
 // Elsewhere on Windows `bash` is the one of WSL, which would run the script in Linux, with a path it cannot read.
 if (system === 'windows' && process.env.MSYSTEM === undefined) throw new Error('Start this in Git Bash')
 const template = readFileSync(new URL('../pages/decide.html', import.meta.url), 'utf8')
-const forbidden = template.match(/\b(alert|confirm|prompt)\s*\(|\bon(touch|pointer|key)\w*|['"](touch|pointer|key(down|up|press))\w*['"]/g) ?? []
+const forbidden = template.match(/\b(alert|confirm|prompt)\s*\(|\bon(touch|pointer)\w*|['"](touch|pointer)\w*['"]/g) ?? []
 for (const use of forbidden) console.error(`pages/decide.html: ${use} has no place in the page`)
 const folder = mkdtempSync(join(tmpdir(), 'orchestra-page-'))
 let missed = forbidden.length
@@ -242,6 +404,21 @@ try {
       missed += 1
       console.error(`${String(opening.width)} pixels: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
     }
+  }
+  for (const word of Object.keys(fixedWords).filter((key) => !shownWords.has(key))) {
+    missed += 1
+    console.error(`the word "${word}" shows nowhere`)
+  }
+  writeFileSync(file, page)
+  const { call, close } = connect(browser, folder)
+  try {
+    for (const { name, seen, wanted } of await drive(call, file)) {
+      missed += 1
+      console.error(`by touch and keys: ${name}\n  seen:   ${seen}\n  wanted: ${wanted}`)
+    }
+  } finally {
+    // A browser that still runs would keep the folder from being deleted.
+    await close()
   }
 } finally {
   // The browser's last processes let go of the profile a moment after it ended.

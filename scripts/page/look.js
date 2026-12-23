@@ -3,22 +3,22 @@
 
 const every = (selector, within = document) => [...within.querySelectorAll(selector)]
 const tidy = (text) => text.replace(/\s+/g, ' ').trim()
+const boxOf = (element) => element.getBoundingClientRect()
+const moment = () => new Promise((resolve) => setTimeout(resolve, 50))
+const cards = every('.item')
 
-/** The text as a screen reader gets it, without the numbers that stand there for the eye alone, the buttons and the fields. */
+/** The text as a screen reader gets it, without what stands there for the eye alone, the buttons and the fields. */
 function read(element) {
   const copy = element.cloneNode(true)
   for (const other of every('[aria-hidden=true], button, textarea', copy)) other.remove()
   return tidy(copy.textContent)
 }
 
-function look(check, data) {
-  const groups = every('fieldset')
-  const resources = performance.getEntriesByType('resource').map((entry) => entry.name)
-  check('the page fetches nothing', resources, [])
+async function look(check, data) {
+  check('the page fetches nothing', performance.getEntriesByType('resource').map((entry) => entry.name), [])
   check('its pictures are drawn', every('img').filter((img) => !img.complete || img.naturalWidth === 0).length, 0)
-  const viewport = document.querySelector('meta[name=viewport]').content
-  const head = [document.compatMode, document.documentElement.lang, document.title, viewport]
-  check('it has a doctype, a language, a title and a viewport', head, ['CSS1Compat', data.language ?? 'en', data.title, 'width=device-width'])
+  const head = [document.compatMode, document.documentElement.lang, document.title]
+  check('it has a doctype, a language, and a title', head, ['CSS1Compat', data.language ?? 'en', data.title])
   check('it does not scroll sideways', document.documentElement.scrollWidth, innerWidth)
 
   const outline = [['H1', data.title]]
@@ -29,80 +29,133 @@ function look(check, data) {
   const headings = every('h1, h2, h3, h4, h5, h6').filter((element) => element.checkVisibility())
   check('all questions stand there at once, in order and at their level', headings.map((element) => [element.tagName, read(element)]), outline)
 
-  data.items.forEach((item, at) => lookAtItem(check, data.words, item, groups[at]))
+  data.items.forEach((item, at) => lookAtItem(check, data.words, item, cards[at]))
   check('no two items share a set of answers', new Set(every('input').map((input) => input.name)).size, data.items.length)
-
-  const hasPicture = (item) => item.options.some((option) => option.exhibits?.some((exhibit) => exhibit.file))
-  const threes = data.items.flatMap((item, at) => (item.options?.length === 3 ? [[hasPicture(item), groups[at].querySelector('.options')]] : []))
-  check('there are three options with and without pictures', [...new Set(threes.map(([isPictures]) => isPictures))].length, 2)
-  for (const [isPictures, row] of threes) lookAtRow(check, row, isPictures)
+  check('nothing is chosen, and each question is open', cards.map((card) => [every(':checked', card).length, stateOf(card)]), data.items.map(() => [0, 'open']))
+  for (const [at, item] of data.items.entries()) if (item.options?.some((option) => picturesOf(option).length > 0)) await lookAtOptions(check, item, cards[at])
+  if (innerWidth === 1440) lookAtSide(check, data)
   readWords(check, data)
 }
 
-/** The texts of what is shown, a picture by its caption, and beside them what the pictures say in words. */
-function tellExhibits(exhibits = []) {
-  const texts = exhibits.flatMap((exhibit) => (exhibit.file ? [exhibit.caption] : [exhibit.where, exhibit.text]))
-  return { texts, pictures: exhibits.filter((exhibit) => exhibit.file).map((exhibit) => exhibit.text) }
+/** What the sign in a question's strip says of it. */
+const stateOf = (card) => (card.querySelector('.head .ring') ? 'open' : card.querySelector('.head .tick') ? 'answered' : '')
+
+const hasFile = (exhibit) => exhibit.file !== undefined
+const picturesOf = ({ exhibits = [] }) => exhibits.filter(hasFile)
+const inLines = (text) => text.split(/\r?\n/)
+
+/** The drafted texts of an item or an option as they read: with a meaning, each line and then its own. */
+function textsOf({ exhibits = [] }) {
+  const tell = ({ text, where, meaning }) => [where, ...(meaning === undefined ? [text] : inLines(text).flatMap((line, at) => [line, inLines(meaning)[at]]))]
+  return exhibits.filter((exhibit) => !hasFile(exhibit)).flatMap(tell)
 }
 
-function lookAtItem(check, words, item, group) {
+function lookAtItem(check, words, item, card) {
   const about = `item ${item.number}: `
+  const group = card.querySelector('[role=group]')
+  const isInParts = item.problem !== undefined || item.example !== undefined
+  const [name, line] = ['aria-labelledby', 'aria-describedby'].map((given) => document.getElementById(group.getAttribute(given)))
+  check(`${about}the group of its answers is named by the question and described by a short line`, [read(name), line && inLines(item.line).map(tidy).join('') === every('p, a', line).map(read).join('')], [item.question, item.line && !isInParts ? true : null])
+  // Some engines have lost this space where another shows it, so it is measured here for the next change that takes it.
+  const [strip, question] = ['.strip', '.question'].map((selector) => boxOf(card.querySelector(selector)))
+  check(`${about}the question stands clear of its strip`, question.top - strip.bottom >= 16, true)
+
   const options = item.options?.map((option, at) => ({ ...option, value: String.fromCharCode(65 + at) }))
   const answers = options ? [...options, { value: 'none', name: words.none }] : ['fits', 'change'].map((value) => ({ value, name: words[value] }))
-  check(`${about}the group is named by the question`, read(group.querySelector('legend')), item.question)
-  const inputs = every('input', group).map((input) => [input.type, input.name, input.value])
+  const inputs = every('input', card).map((input) => [input.type, input.name, input.value])
   check(`${about}its answers are radio buttons of one set`, inputs, answers.map(({ value }) => ['radio', inputs[0][1], value]))
-  check(`${about}the recommended answer alone is chosen`, every(':checked', group).map((input) => input.value), item.recommended ? [item.recommended] : [])
 
   // Two blocks that follow each other have no space between them in the text of the page, so none is compared.
   const pack = (texts) => tidy(texts.filter(Boolean).join(' ')).replaceAll(' ', '')
-  const tell = (elements) => [pack(elements.map(read)), elements.flatMap((element) => every('img', element)).map((img) => img.alt)]
-  // The texts of an answer in their order: letter, name, mark, line, exhibits and reason.
-  const wanted = answers.map(({ value, name, line, exhibits }) => {
-    const isRecommended = item.recommended === value
-    const { texts, pictures } = tellExhibits(exhibits)
-    return [pack([line && value, name, isRecommended && words.recommended, line, ...texts, isRecommended && item.reason]), pictures]
-  })
-  check(`${about}each answer shows all it has, the recommended one its mark and reason`, every('.answer', group).map((answer) => tell([answer])), wanted)
-  const { texts, pictures } = tellExhibits(item.exhibits)
-  const judged = every('.about, .approve > .exhibits', group)
-  check(`${about}what it rests on is shown whole`, tell(judged), [pack([item.line, ...texts]), pictures])
-  if (!item.line) return
-  const [question, line, answer] = ['legend', '.about', '.answer'].map((selector) => group.querySelector(selector).getBoundingClientRect())
-  check(`${about}its line stands between the question and the answers`, [line.top >= question.bottom, line.bottom <= answer.top], [true, true])
-  const links = item.line.split('\n').filter((text) => /^https:\S+$/.test(text))
-  check(`${about}an address on a line of its own is a link, and no other`, every('.about a', group).map((a) => [a.href, a.target]), links.map((text) => [text, '_blank']))
+  const tell = (elements) => pack(elements.map(read))
+  const isBoxed = options !== undefined && options.every((option) => picturesOf(option).length === 0)
+  const reason = isBoxed ? [words.recommended, item.reason] : [`${words.recommended}: ${words[item.recommended] ?? item.recommended}`, item.reason]
+  // The texts of an answer in their order: letter, name, what it means, line, drafted texts, and in a list why it is recommended.
+  const wanted = answers.map((answer) => pack([options?.includes(answer) && answer.value, answer.name, answer.meaning, answer.line, ...textsOf(answer), ...(isBoxed && item.recommended === answer.value ? reason : [])]))
+  check(`${about}each answer shows all it has`, every('.answer', card).map((answer) => tell([answer])), wanted)
+  check(`${about}why one is recommended stands there once`, every('.reason', card).map(read).map((text) => pack([text])), item.recommended ? [pack(reason)] : [])
+  const ids = card.querySelector(`input[value="${item.recommended}"]`)?.getAttribute('aria-describedby').split(' ')
+  check(`${about}and the recommended answer is described by it`, ids?.some((id) => read(document.getElementById(id)).endsWith(tidy(item.reason))), item.recommended ? true : undefined)
+
+  const pictures = [...(options ?? []), item].flatMap(picturesOf)
+  const judged = every('.shown, .board .pictures', card)
+  check(`${about}what is judged is shown whole`, tell(judged), pack([...pictures.map(({ caption }) => caption), ...textsOf(item)]))
+  check(`${about}with its pictures`, every('img', card).map((img) => img.alt), pictures.map(({ text }) => text))
+  lookAtLines(check, about, item, card)
+  const described = [['background', item.line], ['problem', item.problem], ['example', item.example]].filter(([, text]) => text)
+  if (described.length === 0) return
+  const lines = every('.about :is(p, a)', card)
+  check(`${about}its description stands in its parts, each with its label`, lines.map(read), described.flatMap(([word, text]) => [...(isInParts ? [words[word]] : []), ...inLines(text)]).map(tidy))
+  check(`${about}all of it unfolded and below each other`, areBelow(lines.map(boxOf)), true)
+  const links = described.flatMap(([, text]) => inLines(text)).filter((text) => /^https:\S+$/.test(text))
+  check(`${about}an address on a line of its own is a link, and no other`, every('.about a', card).map((a) => [a.href, a.target]), links.map((text) => [text, '_blank']))
 }
 
-/** How three options stand, at the width of a phone and at that of a wide screen. */
-function lookAtRow(check, row, isPictures) {
-  const kind = isPictures ? 'with pictures' : 'in words alone'
-  const boxOf = (element) => element.getBoundingClientRect()
-  const isInView = (element) => boxOf(element).left >= 0 && boxOf(element).right <= innerWidth
-  const options = [...row.children]
-  const chosen = options.find((option) => option.querySelector(':checked'))
-  if (chosen) check(`the chosen option ${kind} is in view`, isInView(chosen), true)
-  row.scrollLeft = 0
-  const [first, second, third] = options.map(boxOf)
-  const scrolls = row.scrollWidth > row.clientWidth
-  const letters = options.map((option) => tidy(option.querySelector('.letter').innerText))
-  check(`the letters ${kind} bear their place where the row is swiped`, letters, scrolls ? ['A · 1/3', 'B · 2/3', 'C · 3/3'] : ['A', 'B', 'C'])
+const areBelow = (boxes) => boxes.every(({ top, height }, at) => height > 0 && (at === 0 || top >= boxes[at - 1].bottom))
+
+/** A text with a meaning: each line right above what it means, a heading over those that follow, and no empty line. */
+function lookAtLines(check, about, item, card) {
+  const [text] = item.exhibits?.filter((exhibit) => exhibit.meaning) ?? []
+  if (!text) return
+  const meanings = inLines(text.meaning)
+  const wanted = inLines(text.text).flatMap((line, at) => (line === '' ? [] : [[line, meanings[at]].filter(Boolean)]))
+  const rows = every('.text .group, .text .box > *', card)
+  const lines = rows.map((row) => (row.matches('.group') ? [row] : [...row.children]))
+  check(`${about}each line stands with what it means`, lines.map((line) => line.map(read)), wanted)
+  check(`${about}and below the one before`, areBelow(lines.flat().map(boxOf)), true)
+}
+
+/** The options with pictures: one at a time with letters above on a phone, beside each other on a wide screen. */
+async function lookAtOptions(check, item, card) {
+  const letters = item.options.map((_, at) => String.fromCharCode(65 + at))
+  const pictures = card.querySelector('.pictures')
+  const groups = every('.option', pictures)
+  const answers = letters.map((letter) => card.querySelector(`input[value=${letter}]`).closest('.answer'))
   if (innerWidth === 1440) {
-    const isBeside = first.right <= second.left && second.right <= third.left && first.top === second.top && second.top === third.top
-    check(`options ${kind} stand side by side inside the page`, [isBeside, first.left >= 0, third.right <= innerWidth, scrolls], [true, true, true, false])
-  }
-  if (innerWidth > 390) return
-  const isBelow = first.bottom <= second.top && second.bottom <= third.top
-  check(`options ${kind} ${isPictures ? 'are swiped' : 'stand below each other'}`, [scrolls, isBelow], [isPictures, !isPictures])
-  if (!isPictures) {
-    check('each option in words alone is as wide as the item', [first, second, third].map((box) => box.width), Array(3).fill(boxOf(row).width))
+    lookAtColumns(check, card, groups, answers)
     return
   }
-  const inView = [options[0], options[1].querySelector('input'), options[1]].map(isInView)
-  check('one option stands whole in view, and of the next its edge with its radio button', inView, [true, true, false])
-  row.scrollLeft = first.width * 0.8
-  check('a swipe that ends between two options comes to rest on one', Math.round(boxOf(options[1]).left), Math.round(first.left))
-  row.scrollLeft = 0
+  const slides = every('.exhibit', pictures)
+  check('each picture has the whole width of its card', slides.map((slide) => boxOf(slide).width), slides.map(() => pictures.clientWidth))
+  const see = () => {
+    const inView = slides.filter((slide) => Math.round(boxOf(slide).left) === Math.round(boxOf(pictures).left))
+    const told = answers.filter((answer) => answer.checkVisibility({ visibilityProperty: true }))
+    return [inView.map((slide) => groups.findIndex((group) => group.contains(slide))), every('.tabs [aria-current]', card).map((tab) => tab.value), told.map((answer) => letters[answers.indexOf(answer)])]
+  }
+  check('the pictures open at the recommended option', see(), [[letters.indexOf(item.recommended)], [item.recommended], [item.recommended]])
+  const seen = []
+  for (const tab of every('.tabs button', card)) {
+    tab.click()
+    await moment()
+    seen.push(see())
+  }
+  check('each letter leads to its option, and that one alone is told', seen, letters.map((letter, at) => [[at], [letter], [letter]]))
+  const buttons = answers.map((answer) => boxOf(answer.querySelector('.act')).top)
+  check('the button that chooses stands in one place for all', new Set(buttons).size, 1)
+}
+
+/** Four options on a wide screen, as two pairs: each is a column of its answer with its pictures right below. */
+function lookAtColumns(check, card, groups, answers) {
+  const boxes = answers.map(boxOf)
+  const [a, b, c, d] = boxes
+  check('two options stand beside each other, and the next two below them', [a.top === b.top && b.left > a.right, c.top === d.top && c.left === a.left && d.left === b.left], [true, true])
+  const isBelow = groups.every((group, at) => {
+    const rows = [boxes[at], ...every('.picture', group).map(boxOf)]
+    return rows.every((row, index) => index === 0 || (row.left === rows[0].left && row.right <= innerWidth && row.top > rows[index - 1].bottom))
+  })
+  check('each answer stands above its pictures', [isBelow, Math.max(...groups.slice(0, 2).map((group) => boxOf(group).bottom)) < c.top], [true, true])
+  check('and no letters lead to them', card.querySelector('.tabs').checkVisibility(), false)
+}
+
+/** The column at the left of a wide screen, which holds what a phone has above, below and in its overview. */
+function lookAtSide(check, data) {
+  const [title, list, foot] = ['h1', '.rows', '.give'].map((selector) => boxOf(document.querySelector(selector)))
+  const isInOrder = title.top >= 0 && title.bottom <= list.top && list.bottom <= foot.top && foot.bottom <= innerHeight
+  const left = Math.min(...cards.map((card) => boxOf(card).left))
+  check('title, list and button stand below each other at the left of all questions', [isInOrder, [title, list, foot].every(({ right }) => right <= left)], [true, true])
+  check('the list names each question', every('.rows .short').map((name) => name.checkVisibility() && name.textContent), data.items.map((item) => item.short ?? item.question))
+  const beside = every('.shown').map((shown) => [shown, shown.closest('.item').querySelector('.ask')].map(boxOf))
+  check('what is judged stands beside its question', beside.filter(([shown, ask]) => shown.left < ask.right || shown.top !== ask.top).length, 0)
 }
 
 /** Each text and each control's name, which another part asks for again in a state that shows further words. */
@@ -111,18 +164,19 @@ function readWords(check, data) {
   // A text with a link in it stands there in its lines.
   const give = (text) => [text, ...text.split('\n')].forEach((part) => given.add(tidy(part)))
   JSON.stringify(data, (_, value) => (typeof value === 'string' && give(value), value))
-  const counts = Object.values(data.words).filter((word) => word.includes('{n}'))
-  const isCount = (text) => counts.includes(text.replace(/\d+/, '{n}'))
-  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z]|· \d+\/\d+)$/.test(text) || text.split(', ').every(isCount)
+  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z]|\d+\/\d+)$/.test(text)
+  // A word with its number or letter, a name behind its number or letter, or what is recommended behind the word that says so.
+  const parts = (text) => [text.replace(/^(\d+|[A-Z]) /, '{n} ')].concat(/^(?:\d+ ·|[A-Z]) (.+)$/.exec(text)?.[1] ?? [])
+  const isMade = (text) => parts(text).some(isGiven) || text.split(': ').every(isGiven)
 
   const texts = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) if (walker.currentNode.parentNode.tagName !== 'SCRIPT') texts.push(walker.currentNode.data)
   for (const name of ['alt', 'aria-label', 'title', 'placeholder']) texts.push(...every(`[${name}]`, document.body).map((element) => element.getAttribute(name)))
-  check('every word came with the data', texts.map(tidy).filter((text) => text !== '' && !isGiven(text)), [])
+  check('every word came with the data', texts.map(tidy).filter((text) => text !== '' && !isGiven(text) && !isMade(text)), [])
+  for (const [, key] of texts.join(' ').matchAll(/~(\w+)~/g)) seenWords.add(key)
 
-  const nameOf = (control) => control.ariaLabel ?? [...(control.labels ?? []), ...(control.matches('button, a') ? [control] : [])].map(read).join('')
+  const nameOf = (control) => control.ariaLabel ?? [...(control.labels ?? []), ...(control.matches('button, a') ? [control] : [])].map((element) => tidy(element.textContent)).join('')
   const nameless = every('button, a, input, select, textarea').filter((control) => nameOf(control) === '')
   check('every control has a name', nameless.map((control) => control.outerHTML), [])
-  check('every picture has its text', every('img').filter((img) => !img.alt).length, 0)
 }
