@@ -171,8 +171,10 @@ in what is orchestra's own, orchestra answers that question with yes, in every c
   files its agents made.
 
 What it keeps for another project, and every other file, is asked about as before. A permission rule of yours, such as
-`Read(~/.local/share/orchestra/**)` under `deny` or `ask`, comes before this. Orchestra writes nothing into your settings
-for it.
+`Read(~/.local/share/orchestra/**)`, on macOS `Read(~/Library/Application Support/orchestra/**)`, under `deny` or `ask`,
+comes before this. The pictures and the agents' files lie in the cache root, which needs a rule of its own:
+[the page on the files](state.md#where-the-files-are) names both folders for each system. Orchestra writes nothing into
+your settings for it.
 
 ## Your permission rules in an agent's copy
 
