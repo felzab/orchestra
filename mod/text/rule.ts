@@ -1,5 +1,6 @@
 // What the coordinator reads of a ruling, for its reply to the person.
-import type { Ruling } from '../core/records.ts'
+import { asOneLine } from '../core/order.ts'
+import type { LedgerEntry, Ruling } from '../core/records.ts'
 import { noteByHand } from './work.ts'
 import { secretStrings } from './secrets.ts'
 
@@ -34,6 +35,10 @@ export const ruleTexts = {
   // What it did
   taken: (number: number, reach: Ruling['reach']): string =>
     `Recorded as ruling ${String(number)}, and taken ${heldFor[reach]}.`,
+  /** A question left open in a dialog, or kept while the person was away, has an entry Claude may not know of. */
+  stillOpen: (number: number, entries: readonly Pick<LedgerEntry, 'id' | 'text'>[]): string =>
+    `Still open for the person: ${entries.map(({ id, text }) => `${id} ${JSON.stringify(asOneLine(text))}`).join(', ')}. ` +
+    `Close with settle, as "ruled" by ruling ${String(number)}, each that these words answer, and leave the others open.`,
   withdrawn: (number: number, earlier: number): string =>
     `Recorded as ruling ${String(number)}. Ruling ${String(earlier)} counts no more.`,
   yesWithdrawn: (number: number, command: string): string =>
@@ -70,6 +75,7 @@ export const ruleTexts = {
 export const ruleSteps = {
   record: 'record what the person said',
   askCredits: 'ask about paid usage, once what the person said was recorded',
+  readQuestions: 'look for the open questions, once what the person said was recorded',
 }
 
 export const ruleByHand: readonly string[] = [

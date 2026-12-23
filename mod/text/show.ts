@@ -10,6 +10,10 @@ export const showTexts = {
   notOpen: (place: string, entry: string): string => `"${place}.entry": ${entry} is no open question to the person`,
   namedTwice: (place: string, entry: string): string => `"${place}.entry": an item before it names ${entry} already`,
 
+  away:
+    'The person is away, so no page was built: ask nothing now. Once they have written again, call show with the same ' +
+    'title and items, and do what it answers.',
+
   noPageNeeded: 'These need no page; ask them in the dialog, at most four at a time.',
 
   /** With `page` and `link`. */
@@ -29,6 +33,7 @@ export const showSteps = {
   readEntries: 'look for the open questions',
   maskTexts: 'take secrets out of the texts',
   readPictures: 'read the pictures',
+  readAway: 'read whether the person is away',
   keepLink: 'keep the link of the page',
   readAsked: 'read what this session asked before',
   build: 'build the page',

@@ -6,11 +6,15 @@ const named = (numbers: readonly number[]): string =>
     .join(', ')
     .replace(/, (?=[^,]*$)/, ' and ')
 
-/** The numbers, and what they are for: a dialog's answer holds for its question alone until `rule` widens it. */
+/**
+ * The numbers, and what they are for: a dialog's answer holds for its question alone until `rule` widens it. It sets no
+ * value, and by its number `rule` gives it none.
+ */
 const recordedAs = (numbers: readonly number[]): string =>
-  numbers.length === 1
+  (numbers.length === 1
     ? `as ${named(numbers)}, for its question alone. Where it holds for longer, call rule with that number and the reach.`
-    : `in their order, as ${named(numbers)}, each for its question alone. Where one holds for longer, call rule with its number and the reach.`
+    : `in their order, as ${named(numbers)}, each for its question alone. Where one holds for longer, call rule with its number and the reach.`) +
+  ' Where one gives a setting a value for this session or this work, call rule with "words", "reach" and "sets" instead.'
 
 /** What the model reads beside the result of a dialog, or in the answer of `open`. */
 export const dialogTexts = {
