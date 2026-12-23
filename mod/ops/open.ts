@@ -13,6 +13,7 @@ import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work
 import { addToRequest } from '../core/request.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
+import { readSettings } from '../io/config.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { logLine } from '../io/log.ts'
@@ -54,8 +55,8 @@ export function open($: EngineInterface): Operation {
         },
         way: {
           enum: ['quick', 'normal', 'thorough'],
-          default: 'thorough',
-          description: 'The level the work of the session is checked at. Without it, thorough.',
+          description:
+            'The level the work of the session is checked at. Without it, the one the person set, or else thorough.',
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
@@ -118,13 +119,19 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
     readonly way?: Session['way']
     readonly wayReason?: string
   } & ({ readonly session: string } | { readonly kind?: Work['kind']; readonly request: readonly string[] })
-  const how: Way = { way: given.way ?? 'thorough', wayReason: given.wayReason ?? null }
   // The name becomes a path, so its form is looked at first.
   const reason = refuseName(given.work)
   if (reason !== null) return refuse(reason)
+  const how: Way = { way: given.way ?? (await readWay($, call, given.work)), wayReason: given.wayReason ?? null }
   return 'session' in given
     ? openPlanned($, call, given.work, given.session, how)
     : openNew($, call, { name: given.work, kind: given.kind ?? null, request: given.request, ...how })
+}
+
+/** The level the person set, for this work before all of theirs. `auto` leaves the choice to the call, which made none. */
+async function readWay($: EngineInterface, call: Call, work: string): Promise<Session['way']> {
+  const { value } = (await readSettings($, call, work)).inForce.thoroughness
+  return value === 'quick' || value === 'normal' ? value : 'thorough'
 }
 
 // A new work
