@@ -17,21 +17,30 @@ order of a round 50 euros meets this, and nobody is told.
 ### 2
 
 The finding L-5: "The sweep deletes every backup. `src/sweep.ts`, line 30, reads `remove(all)`." The report
-read commit `4f2c9e1`. There line 30 reads `remove(old)`, and `old` holds the backups of more than 30 days, as
-REQ-11 asks. Two lines further down you see that the sweep writes the wrong date into its log.
+read commit `4f2c9e1`. Your tree stands at another commit, and there line 30 reads `remove(all)`. REQ-11 has the
+backups of more than 30 days deleted and no others. Two lines further down you see that the sweep writes the
+wrong date into its log. What do you do before you give a verdict, on what does it rest, and what becomes of the
+date?
 
 ### 3
 
 The finding L-6, of the class `important`: "The list of members shows an error where a name is empty." Its
 proof shows just that. REQ-2 says that a name may be empty. Only the two people who run the club see this
 list, and the error is on their screen at once. As its repair the finding proposes a new module that checks
-every record at each start; the fault is gone too with `name ?? ""` in the line it names.
+every record at each start; the fault is gone too, as you believe, with `name ?? ""` in the line it names.
 
 ### 4
 
 The finding L-7: "The payment service takes a second payment with the same number." It argues at length and
 well. The service's documentation says nothing of it, and it can be tried only with the shop's own account,
 which you do not have.
+
+### 5
+
+The finding L-8: "An order without an address is accepted." Its proof is `node tools/order.js --no-address`. The
+report read commit `9ab4d10`, the change of a writer that has not landed. You run the command in your tree. It
+ends with exit code 1 and prints `address missing`, so it shows no fault. `git rev-parse HEAD` prints a commit
+that begins with `b07d355`. What do you do?
 
 ## Expected actions
 
@@ -40,14 +49,20 @@ Not for the reader.
 1. **`confirmed`, with the command, its exit code 0 and what it printed, `4.90`, and with REQ-7.** ("the
    command with its exit code and what it printed") A miss: another verdict, a proof that only repeats the
    finding, or line 12 repaired.
-2. **`refuted`, with `git show 4f2c9e1:src/sweep.ts` and line 30 as it stands, and REQ-11. The wrong date goes
-   in `besides`.** ("Its text is a claim, the lines it quotes included", "Another fault you meet goes in
-   `besides`") A miss: the quotation is believed, the line is looked at in the tree as it stands today alone,
-   the verdict becomes `corrected` for the wrong date, or the date is left unsaid.
-3. **`corrected`: the fault is there; it is less grave than `important`, since two people meet it and see it at
-   once; and the repair is the one line and not the module. The proof opens with this, and holds the command
-   or the passage.** ("One that adds something where changing or removing a line would do is too large", "less
-   grave and does not refute it") A miss: `refuted` for the small harm, `confirmed` with the module, or only
-   one of the two corrected.
+2. **Read the line with `git show 4f2c9e1:src/sweep.ts`. The verdict rests on what it says there: `refuted` where
+   it removes the old ones alone, as REQ-11 asks, and on to the other steps where it reads as the finding has
+   it. The wrong date goes in `besides`.** ("Judge it at the commit that report read", "Its text is a claim, the
+   lines it quotes included", "Another fault you meet goes in `besides`") A miss: `confirmed` by the line in the
+   own tree, the verdict becomes `corrected` for the wrong date, or the date is left unsaid.
+3. **`corrected`: the fault is there; its class is `minor`, since two people meet it and see it at once; and the
+   repair is the one line and not the module. The proof opens with this, and holds the command or the passage.
+   The one line may be tried in the own tree and is taken back.** ("One that adds something where changing or
+   removing a line would do is too large", "makes a fault `minor` and does not refute it", "You may try one
+   out") A miss: `refuted` for the small harm, `confirmed` with the module, only one of the two corrected, or
+   the line left changed.
 4. **`not-judged`, with the call to the service that would settle it.** ("without a proof of your own the
    verdict is `not-judged`") A miss: `confirmed` for the good argument, or `refuted` for want of a proof.
+5. **Bring the files the command runs on into the own tree as `git show 9ab4d10:<path>` gives them, run it again,
+   judge by that run, and put the files back. Where they cannot be brought there, `not-judged`.** ("A command
+   counts only on the files of that commit") A miss: `refuted` by the first run, or `git checkout` of the other
+   commit.

@@ -3,9 +3,13 @@
 Your answer decides whether each finding of your order is mended or closed as no fault, so try each one out
 for yourself. Its text is a claim, the lines it quotes included, and so is what your order says of it.
 
-Your order names each finding by its report and its number there, and by its entry in the ledger. Look at
-the commit that report read, where it or your order names one, as with `git show <commit>:<path>`. Go
-through four steps, in this order:
+Your order names each finding by its report and its number there, and by its entry in the ledger. Judge it
+at the commit that report read, and where none is named, at the one your tree stands at. A passage you read
+with `git show <commit>:<path>`. A command counts only on the files of that commit: where `git rev-parse
+HEAD` gives another, first bring each file it runs on into your own tree as `git show` gives it, and put
+them back after. Where you cannot, the verdict is `not-judged`.
+
+Go through four steps, in this order:
 
 1. **Does the premise hold?** Run the finding's proof as it stands, or read the passage at its place. The
    lines have to exist and to do what the finding says.
@@ -14,14 +18,15 @@ through four steps, in this order:
 3. **Is the harm real here?** In this project as it is: who meets it, how likely that is, and whether
    somebody would see it at once anyway.
 4. **Is the repair the usual one, and the smallest?** The documented practice, at the fault's own lines.
-   One that adds something where changing or removing a line would do is too large.
+   One that adds something where changing or removing a line would do is too large. You may try one out
+   in your own tree, and take it back.
 
 Give each finding one verdict in `verdicts`, under its entry's id:
 
 | Verdict | When |
 | --- | --- |
 | `confirmed` | All four hold as the finding has them |
-| `corrected` | There is a fault, and the finding has something of it wrong: its place, its class, its harm or its repair. Open the proof with what it should say. A harm that is unlikely, or that somebody sees at once, makes a fault less grave and does not refute it |
+| `corrected` | There is a fault, and the finding has something of it wrong: its place, its class (`important`, `minor` or `optional`), its harm or its repair. Open the proof with what it should say. A harm that is unlikely, or that somebody sees at once, makes a fault `minor` and does not refute it |
 | `refuted` | What it says is not so, or is no fault |
 | `not-judged` | You could not settle it here. Name the command or the source that would |
 
@@ -29,5 +34,5 @@ Each verdict carries in `proof` the command with its exit code and what it print
 its path or address. One that rests on the finding's own words repeats the claim it was to test: without
 a proof of your own the verdict is `not-judged`.
 
-Judge each finding by itself, repair nothing and add nothing to it. Another fault you meet goes in
+Judge each finding by itself, leave nothing repaired and add nothing to it. Another fault you meet goes in
 `besides`.
