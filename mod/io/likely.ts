@@ -7,7 +7,6 @@ import {
   factorsOf,
   firstOf,
   inTheirRounds,
-  isMade,
   isTooMuch,
   type Likely,
   likelyOf,
@@ -138,13 +137,13 @@ export async function readOutlook(
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const factors = factorsOf(earlier, helpers, lines)
   const reckoned = likelyOf({ forecast, parts, factors, session: session.name, helpers, lines, now, isHeld })
-  // Once all is done there is no end to name. Nor is there one where the building still to come was never measured, where
+  // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
   // only those at work now were measured and a stop holds the rest back, or where nothing is left of what was counted and
   // somebody without a time is still at work or to come.
   const isLate = reckoned !== null && endIn(reckoned) < 1
   const isUnknown =
     isDone ||
-    toCome.some((job) => isMade(job) && unmeasured.includes(job)) ||
+    unmeasured.includes('build') ||
     (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
     (isLate && unmeasured.length > 0)
   const likely = isUnknown ? null : reckoned
