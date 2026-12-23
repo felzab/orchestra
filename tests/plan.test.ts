@@ -348,6 +348,22 @@ test('a new requirement gets the id behind the highest one and the open session,
   expect(readPlan(early).requirements).toEqual([row(1), { id: 'REQ-3', ...review }])
 })
 
+test('a plan session that builds by now owns what is added, and a session planned behind it is a cut', async () => {
+  const turned = { ...sessionOf(1, null), name: 'shop-plan' }
+  const folder = folderOf({ [workPath]: JSON.stringify({ ...recorded, kind: 'build', sessions: [turned] }) })
+  expect((await callPlan(folder, { requirements: [tea] })).exitCode).toBe(0)
+  expect(readPlan(folder).requirements).toEqual([row(1, { session: 'shop-plan' })])
+  const later = { builds: 'The shelf.' }
+  expect((await callPlan(folder, { sessions: [later] })).text).toContain('"sessions[0].buys"')
+  expect((await callPlan(folder, { sessions: [{ ...later, buys: 'A look.', costs: 'A day.' }] })).exitCode).toBe(0)
+  // The file is still one the next call can read.
+  expect((await callPlan(folder, { requirements: [coffee] })).exitCode).toBe(0)
+  expect(readPlan(folder).sessions.map(({ name, state }) => [name, state])).toEqual([
+    ['shop-plan', 'running'],
+    ['shop-1', 'planned'],
+  ])
+})
+
 test('a call with one thing wrong is refused by name and changes no file', async () => {
   const cutOf = (over: JsonObject): JsonObject => ({ builds: 'The till.', buys: 'A look.', costs: 'A day.', ...over })
   const specs = `${shop}/specs`

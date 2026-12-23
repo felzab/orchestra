@@ -1,5 +1,6 @@
 // The state of each requirement, worked out from the plan each time it is asked for and stored nowhere.
 import { findOpenSession } from './holder.ts'
+import { isPlanning } from './names.ts'
 import type { Amendment, Plan, PlannedItem, Ruling, Work } from './records.ts'
 import { standingRulings } from './sources.ts'
 
@@ -74,7 +75,7 @@ const newWords = (id: string, amendments: readonly Amendment[]): string | undefi
 function ownerOf({ session }: Requirement, work: Work): string | null {
   if (session !== undefined) return session
   const own = (findOpenSession(work) ?? work.sessions.at(-1))?.name ?? null
-  return own === `${work.name}-plan` ? null : own
+  return own !== null && isPlanning(work, own) ? null : own
 }
 
 /** One line of the requirement table. */

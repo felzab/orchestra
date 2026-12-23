@@ -46,6 +46,16 @@ test('a requirement has the first state that holds, and evidence counts for its 
   }
 })
 
+test('what names no session is nobody\'s while the session plans, and its own once it builds', () => {
+  const requirement: Requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'A test' }
+  const plan: Plan = { format: 1, sessions: [], requirements: [requirement] }
+  const sessions = recorded.sessions.map((one) => ({ ...one, name: 'shop-plan' }))
+  for (const [kind, owner] of [['plan', null], ['build', 'shop-plan']] as const) {
+    const [row] = tableOf({ plan, work: { ...recorded, kind, sessions }, amendments: [], rulings: [] })
+    expect([kind, row?.session]).toEqual([kind, owner])
+  }
+})
+
 const shop = `${data}/shop`
 const begun = { conversations: [{ id: me, title: null, since: recorded.createdAt }] }
 const shown = (landing: string) => ({

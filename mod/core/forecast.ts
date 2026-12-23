@@ -73,7 +73,8 @@ function placesOf(stand: Stand): Places | null {
   }
   const own = items.filter((item) => isOwn(item) && !isReview(item))
   if (own.length === 0) return null
-  if (name.endsWith('-plan')) return { rows: rowsOfPlanning(stand, own), whole: [] }
+  // The kind of a work is `plan` for as long as its one session only plans, as `isPlanning` has it.
+  if (stand.kind === 'plan') return { rows: rowsOfPlanning(stand, own), whole: [] }
 
   const singles = new Set(items.filter((item) => !isReview(item)).map(({ id }) => id))
   const ofWhole = stand.helpers.filter((one) => one.session === name && !singles.has(one.item ?? ''))

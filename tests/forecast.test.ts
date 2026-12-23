@@ -239,6 +239,8 @@ test('the agents to come are those of the level that have not gone out yet', () 
   // At a text one of the two readers stands for the other.
   expect(jobsOf(one, [built, agent('S1', 'review-words')])).toEqual([])
   expect(jobsOf(one, [], 'quick')).toEqual(['S1 build'])
+  // A plan session that the person has build keeps its name.
+  expect(jobsOf(one, [], 'normal', { name: 'shop-plan' })).toEqual(['S1 build', 'S1 review-code'])
   expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-code', 'S1 review-proof', 'S1 exercise'])
   // The coordinator's own change is recorded before it is read.
   const landed = { items: [item('S1', { landed: '0a1b2c3' })] }
