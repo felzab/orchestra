@@ -59,8 +59,9 @@ export const frozenTexts = {
   readBefore: (commit: string): string =>
     `It has read the Git commit ${commit} already, with all that belongs to this fix. There is nothing new to read.`,
   noFindings: (stage: string): string =>
-    `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask. A commit of your own has ` +
-    'to be recorded with "land" first, for the item the finding was given to.',
+    `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask. Where the reader has read ` +
+    'this fix already, nothing is left to do. Where it is a commit of your own that is not recorded yet, record it with ' +
+    '"land" first, for the item the finding was given to.',
   /** Before the copy of the project moves on under readers. */
   stillRead: (name: string, readers: readonly string[]): string =>
     `The copy of the project of the stage ${name} cannot move on to the fix, since these have not reported yet: ${listed(readers)}. ` +
