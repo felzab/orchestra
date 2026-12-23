@@ -1,19 +1,70 @@
 // What `end` asks, prints and does beside its own work. A later session fills a file of its own that stands here already.
 import type { EngineInterface } from 'claude-code'
-import type { EndPart, EndStep } from '../core/types.ts'
+import type { EndFacts, EndPart, EndStep } from '../core/types.ts'
+import { findRunning, stopRunning } from '../io/agents.ts'
+import { nameFile, ran } from '../io/work.ts'
+import { askAboutAgents, endPartTexts } from '../text/end-parts.ts'
+import { endTexts } from '../text/end.ts'
+import { stopTexts } from '../text/stop.ts'
 import { noteParts } from './end-note.ts'
 import { planParts } from './end-plan.ts'
 import { readingParts } from './end-reading.ts'
-import { waitingSteps } from './end-waiting.ts'
 import { weekStopParts } from './end-week-stop.ts'
 import { weekSteps } from './end-week.ts'
 import { windowSteps } from './end-window.ts'
 import { handbackParts } from './handback.ts'
 
+/**
+ * Bars and questions are asked in this order. The agents come behind what only reads, so that none is stopped for an end
+ * that is declined anyway, and before the note and its reader, who is an agent too.
+ */
 export function endParts($: EngineInterface): readonly EndPart[] {
-  return [...planParts($), ...noteParts($), ...readingParts($), ...handbackParts($), ...weekStopParts($)]
+  return [
+    ...planParts($),
+    ...agentParts($),
+    ...noteParts($),
+    ...readingParts($),
+    ...handbackParts($),
+    ...weekStopParts($),
+  ]
 }
 
 export function stepsBehindEnd($: EngineInterface): readonly EndStep[] {
-  return [...waitingSteps($), ...weekSteps($), ...windowSteps($)]
+  return [...weekSteps($), ...windowSteps($)]
+}
+
+type Question = Extract<EndPart, { readonly kind: 'question' }>
+
+/** What becomes of the agents that still run. */
+function agentParts($: EngineInterface): readonly Question[] {
+  return [{ kind: 'question', name: askAboutAgents, ask: (facts) => askAgents($, facts) }]
+}
+
+async function askAgents($: EngineInterface, facts: EndFacts): ReturnType<Question['ask']> {
+  const { folder, work, session, endsWork } = facts
+  const { agents } = await findRunning($, work.name, folder)
+  if (agents.length === 0) return null
+  const names = agents.map(({ name }) => name)
+  const { wait, stop, stay } = endPartTexts
+  return {
+    question: endPartTexts.question(session.name, endsWork === null ? null : work.name, names),
+    options: [wait, stop, stay],
+    settle: async (words) => {
+      if (words === stop) return stopAgents($, facts)
+      if (words === stay) return endPartTexts.stays
+      const isOwn = words !== '' && words !== wait
+      return ran([endTexts.running(session.name, names), isOwn ? endPartTexts.answered(words) : null]).text
+    },
+  }
+}
+
+/** Sets no stop of the person's, since the session ends anyway. */
+async function stopAgents($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {
+  const { unstopped, unreadable } = await stopRunning($, work.name, folder)
+  if (unstopped.length === 0 && unreadable.length === 0) return null
+  return ran([
+    ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
+    ...unreadable.map(nameFile),
+    endPartTexts.notAllStopped(session.name),
+  ]).text
 }

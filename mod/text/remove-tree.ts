@@ -39,7 +39,7 @@ export const treeTexts = {
   /** `words` is what Git said, or `null` where it had forgotten the folder before. */
   folderLeft: (path: string, words: string | null): string =>
     `The folder ${path} of an agent's copy of the project is still there, and Git no longer knows it. ` +
-    'Close the programs that use it, look whether it holds anything you need, and delete it by hand.' +
+    'Close the programs that use it and look whether it holds anything you need; then tell Claude to delete it.' +
     (words === null ? '' : ` Git said:\n${workTexts.quote(words.trim())}`),
   /** The copy itself is gone already. */
   branchNotLanded: (branch: string): string =>
