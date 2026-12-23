@@ -59,10 +59,11 @@ export const answersTexts = {
     `Page ${page}, round ${String(round)}, with ${String(count)} question${count === 1 ? '' : 's'} still open, waits for ` +
     `the person's answers${link === null ? '' : `: ${link}`}. ` +
     (link === null
-      ? 'Its file was named in the reply that built it. Where they cannot find it, call show again with the same items, ' +
-        `which stand in ${path}. `
+      ? "Its file was named in the reply that built it. Where they cannot find it, call show again with a title, the page's " +
+        `language and the same items, which stand in ${path}, without their "number" and "sha256". `
       : '') +
-    'Ask none of its questions in a dialog and build no further page until it is answered, unless they ask for one.',
+    'Ask none of its questions in a dialog and build no further page until it is answered, unless they ask for one. ' +
+    'Where rulings.jsonl holds their answer to it in their own words, it waits no more: go on from those.',
 
   // Why nothing was recorded
   noPage: (page: string): string =>
@@ -97,8 +98,9 @@ export const answersTexts = {
   ending: 'Reply here from this, and go on with the work. Do not change the page and do not write in its thread.',
   /** The same once the work has ended. */
   endingOver:
-    'Reply here from this. The work has ended, so say what these answers change and that /orchestra:start begins the ' +
-    'work on it. Do not change the page and do not write in its thread.',
+    'Reply here from this. The work has ended, and a new one does not see these answers. So say what they change, and ' +
+    'that the person types /orchestra:start in this conversation for the work on it, or says these answers again in ' +
+    'another one. Do not change the page and do not write in its thread.',
   noWork:
     'Nothing was recorded, since this conversation holds no work of orchestra. The answers belong to the work in the ' +
     'folder the page was made in. Tell the person to type /orchestra:start here, and then to send the same answers once ' +
