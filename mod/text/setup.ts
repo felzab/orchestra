@@ -105,8 +105,8 @@ const isUsed = (percent: number): string => `New work stops once ${String(percen
 
 const isReached = ' That much is used already, so no new agent would start until the week ends.'
 
-/** The questions with the person's own value marked. `used` is the share of the week used so far, where it is known. */
-const questions: Readonly<Record<AskedName, (own: JsonValue, used: number | null) => SetUpQuestion>> = {
+/** The questions with the person's own value marked. `used` is the share of the week used so far. */
+const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => SetUpQuestion>> = {
   usageStopPercent: (own, used) => {
     const offered = [
       { label: '95 %, fits Ultra', description: "New work stops once 95 % of the week's allowance is used.", value: 95 },
@@ -124,12 +124,10 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number | null
       question:
         "The weekly stop. Orchestra can work for hours and use up your week's allowance. So it stops starting new work a " +
         'little before the allowance is used up, and lets what is running finish. On a smaller plan it has to stop ' +
-        `earlier. ${used === null ? '' : `This week ${String(used)} % is used so far. `}` +
+        `earlier. This week ${String(used)} % is used so far. ` +
         "At how much of the week's allowance should it stop? You can also type a number of your own, such as 98.",
       options: marked(isOffered ? offered : [...offered, other], own).map((option) =>
-        used !== null && used >= Number(option.value)
-          ? { ...option, description: `${option.description}${isReached}` }
-          : option,
+        used >= Number(option.value) ? { ...option, description: `${option.description}${isReached}` } : option,
       ),
     }
   },
@@ -175,8 +173,8 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number | null
         {
           label: 'Thorough',
           description:
-            'Several agents read each part and the whole, and try out what was made. It takes the longest and uses the ' +
-            'most of your week.',
+            'An agent reads each part, and two read a risky or long one. Several agents then read the whole and try out ' +
+            'what was made. It takes the longest and uses the most of your week.',
           value: 'thorough',
         },
         {

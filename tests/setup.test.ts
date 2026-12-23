@@ -148,7 +148,7 @@ test('the set-up holds six questions in these words, and the call says what each
         {
           label: 'Thorough',
           description:
-            'Several agents read each part and the whole, and try out what was made. It takes the longest and uses the most of your week.',
+            'An agent reads each part, and two read a risky or long one. Several agents then read the whole and try out what was made. It takes the longest and uses the most of your week.',
         },
         {
           label: 'Normal',
@@ -322,10 +322,6 @@ test('the stop says how much of the week is used, and an answer at or below that
     expect([has, stop?.question.includes(said)]).toEqual([has, true])
     expect([has, stop?.options.map(({ description }) => description.endsWith(reached))]).toEqual([has, marks])
   }
-  // Without the figure nothing is said of it.
-  const { question, options } = texts.questions.usageStopPercent(80, null)
-  expect(question).not.toContain('so far')
-  expect(options.some(({ description }) => description.endsWith(reached))).toBe(false)
 })
 
 test('before the weekly figure is there the call says to come again, and without one no share is named', async () => {
@@ -376,7 +372,7 @@ test('answers nobody typed are refused with the way to save them, and the answer
   const open = sit()
   await ask(open)
   await save(open, answers)
-  expect(open.state.get('setUpRest')).toBe(false)
+  expect(open.state.get('setUpRest')).toEqual([])
   // The person sees what was saved, though the model may not tell.
   expect(open.logged.map(({ text }) => text)).toEqual([
     "Saved from the set-up: new work stops once 97 % of the week's allowance is used.",
