@@ -5,7 +5,6 @@ import { StepFailed } from '../core/fault.ts'
 import { forecastOf, isUnderWay, minutesByJob } from '../core/forecast.ts'
 import { type Job, jobs } from '../core/jobs.ts'
 import { isPlanning } from '../core/names.ts'
-import { standingNotes } from '../core/noted.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, rulingsFile, workFile } from '../core/paths.ts'
 import { hasNothingLeft, isElsewhere } from '../core/ready.ts'
@@ -134,12 +133,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     if (stands?.item !== undefined) return texts.given(stands.item)
     return stands?.holder === 'coordinator' ? texts.unanswered : texts.asked
   }
-  const before = [
-    ...standingNotes(log.items, session.name).flatMap(({ note, text, fate }) =>
-      note === 'savings' && typeof fate === 'string' ? [texts.fate(asOneLine(text), asOneLine(fate))] : [],
-    ),
-    ...proposalsIn(ledger.items, readers).map((one) => texts.fate(asOneLine(one.text), fateOf(one))),
-  ]
+  const before = proposalsIn(ledger.items, readers).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
   const now = await $.clock.now()
   const forecast = forecastLines({ work, plan, session, helpers, lines: log.items, now })
   const told = log.items.filter((one) => isOfKind(one, 'toldEnd')).find((one) => one.session === session.name)

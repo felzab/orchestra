@@ -128,7 +128,7 @@ export const savingsOrder = {
   /** Each question stands on one line. */
   questions: (texts: readonly string[]): string => ['What waits for the person:', ...texts.map((text) => `- ${text}`)].join('\n'),
   earlier: 'What was proposed before',
-  /** A proposal, or an entry of `note` on one, with what became of it. */
+  /** A proposal with what became of it. */
   fate: (text: string, fate: string): string => `- ${text} · ${fate}`,
   /**
    * `answer` is the person's, where a ruling closed it: of its own question, or with `ruled` one that the coordinator named.

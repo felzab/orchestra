@@ -7,7 +7,7 @@ export const noteTexts = {
   kind:
     'most-important: the one thing the next session must know. mishap: something went wrong or could have gone better. ' +
     'rejected: a way that was looked at and not taken. by-hand: work done by hand while an operation was broken. ' +
-    'unasked: something done that nobody ordered. savings: a change that a reading of the plan for savings proposed.',
+    'unasked: something done that nobody ordered.',
   text: 'What happened, on one line, and only what no file says. For by-hand: the operation, what was done and the evidence.',
   details: {
     mechanism: 'For a mishap: how it came about, on one line.',
@@ -15,7 +15,6 @@ export const noteTexts = {
     rule: 'For a mishap: the rule it leaves, on one line.',
     reason: 'For rejected: why the way was not taken, on one line.',
     reopenedBy: 'For rejected: what would make it worth another look, on one line.',
-    fate: 'For savings: applied, asked, or "refused: " with the reason, on one line.',
   },
   job:
     'For a mishap that a later agent could repeat, as where the same fault came in a second part: the job of that agent. ' +

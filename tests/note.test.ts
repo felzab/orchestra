@@ -61,7 +61,6 @@ test('each kind is filed with its fields under the next number, and an entry wit
     ['rejected', rejected],
     ['by-hand', {}],
     ['unasked', {}],
-    ['savings', { fate: 'applied' }],
   ]
   for (const [index, [kind, more]] of filed.entries()) {
     const number = index + 1
@@ -81,7 +80,7 @@ test('each kind is filed with its fields under the next number, and an entry wit
     ['unasked', { cost: 'An hour.' }, noteTexts.foreign('unasked', 'cost')],
     ['unasked', { job: 'build' }, noteTexts.foreign('unasked', 'job')],
     ['mishap', { ...mishap, job: 'builder' }, '"job" takes '],
-    ['lesson', {}, '"kind" takes most-important, mishap, rejected, by-hand, unasked or savings'],
+    ['lesson', {}, '"kind" takes most-important, mishap, rejected, by-hand or unasked'],
   ]
   for (const [kind, more, why] of refused) {
     expect([kind, await note(kind, 'It happened.', more)]).toEqual([

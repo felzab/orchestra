@@ -336,7 +336,6 @@ Where in the plan does each such run have its place, and what waits for it?`)
       ...[...before.lines, ...now.lines],
       line('savings', 0, { why: 'plan', agents: 2 }),
       line('reported', 45, { agent: reader, round: 1 }),
-      line('noted', 50, { number: 1, note: 'savings', text: 'No second drive.', fate: 'refused: it is a check' }),
     ],
     files: {
       [order]: text,
@@ -350,7 +349,7 @@ Where in the plan does each such run have its place, and what waits for it?`)
   expect(second).toContain(`"name": "${reader}-2"`)
   expect(next.files.get(`${shop}/briefs/${reader}-2.md`)).toContain(
     '## What was proposed before\n\n' +
-      ['No second drive. · refused: it is a check', 'S5 is read once. · not answered yet']
+      ['S5 is read once. · not answered yet']
         .concat('S4 goes out with S5. · applied', 'One page more. · asked, and the person has not answered yet')
         .concat('S2 is two parts. · taken up by S2', 'No drive on Linux. · the person answered: "No, keep it."')
         .concat('One reader less. · refused: it is a check, see ruling 1')
