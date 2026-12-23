@@ -81,7 +81,6 @@ textarea {
   color: inherit;
   font: inherit;
   resize: none;
-  scroll-margin-top: calc(var(--strip) + 0.75rem);
   scroll-padding: 0.75rem;
 }
 textarea::placeholder { color: var(--quiet); opacity: 1; }
@@ -96,6 +95,8 @@ textarea:focus-visible, .rows button:focus-visible { outline-offset: -2px; }
 .state { display: flex; flex: none; }
 .figure { display: flex; align-items: center; gap: 0.5rem; }
 .body { padding: 1.25rem var(--side) var(--side); }
+/* What takes the focus is scrolled to clear of the strip. */
+.body :is(a, button, input, textarea) { scroll-margin-top: calc(var(--strip) + 0.75rem); }
 .ask > * + *, .shown > * + *, .box + .group { margin-top: 1.25rem; }
 .ask > :is(.about, .none, .others, .add) { margin-top: 0.5rem; }
 .about a { display: block; padding: 0.75rem 0; color: var(--accent); }
