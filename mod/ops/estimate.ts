@@ -109,12 +109,13 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const isHeld = (toCome.length > 0 || isWaiting) && (isStopped || (await isWeekHeld($, call)))
   if (isHeld && toCome.length === 0) return ran([estimateTexts.held(null, isStopped)])
   if (isDone) return ran([estimateTexts.nothingLeft])
-  if (minutes === null) {
+  // What a stop holds back has no time where only those at work now were measured.
+  if (minutes === null || (isHeld && toCome.every((job) => unmeasured.includes(job)))) {
     // Where nothing at all was measured, no count stands beside the sentence, or it would read as one.
     const isMeasured = unit.kind === 'share' && unit.points !== null
     return ran([isHeld ? estimateTexts.noEndNow(isStopped) : null, estimateTexts.notMeasured(unmeasured), isMeasured ? count : null])
   }
   const whole = Math.ceil(minutes)
-  if (isHeld) return ran([estimateTexts.held(whole, isStopped), count])
-  return ran([estimateTexts.ends(timeAt(now + whole * 60_000), whole), count])
+  if (isHeld) return ran([estimateTexts.held(whole, isStopped, unmeasured), count])
+  return ran([estimateTexts.ends(timeAt(now + whole * 60_000), whole, unmeasured), count])
 }
