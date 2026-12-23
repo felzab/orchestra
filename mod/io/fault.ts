@@ -15,7 +15,7 @@ import type { Roots, Scope } from '../core/types.ts'
 import { faultTexts } from '../text/faults.ts'
 import { issueTexts } from '../text/issue.ts'
 import { findStarted } from './agents.ts'
-import { readSettings } from './config.ts'
+import { readFaultReports } from './config.ts'
 import { logLine } from './log.ts'
 import { describeUpdate } from './newer-release.ts'
 import { changeJson, findRoots } from './store.ts'
@@ -170,18 +170,17 @@ async function describeReport(
   { operation, isAnswered }: FaultPlace,
   report: FaultReport,
 ): Promise<readonly string[] | null> {
-  const { place } = scope
-  // A fault that came up before the folder was known has none, and Claude Code looks for git in no folder without a path.
-  const workspace = place.workspace === '' ? await $.session.root() : place.workspace
-  const { inForce } = await readSettings($, { ...scope, place: { ...place, workspace } })
-  if (inForce.faultReports.value === 'never') return null
+  if ((await readFaultReports($, scope)) === 'never') return null
   const { value: isShown = false } = await $.state.get({ plugin: 'orchestra', key: 'reportShown' })
   if (isShown || isReportTaken) return null
   isReportTaken = true
   await $.state.set({ plugin: 'orchestra', key: 'reportShown' }, true)
-  await changeJson($, scope, issueFile(scope.place.roots, report.signature), asIssue, () => ({ isShown: true }))
+  const path = issueFile(scope.place.roots, report.signature)
+  await orNull(() => changeJson($, scope, path, asIssue, () => ({ isShown: true })))
   const opening = [faultTexts.broke(operation, isAnswered), `${issueTexts.canReport} ${issueTexts.opens('report')}`]
-  return linesOf(issueText('fault', sectionsOf(report)), opening, await describeUpdate($, scope, report))
+  // This conversation shows no other, so nothing about its last line may keep it back.
+  const last = (await orNull(() => describeUpdate($, scope, report))) ?? issueTexts.look(false)
+  return linesOf(issueText('fault', sectionsOf(report)), opening, last)
 }
 
 function unsaved(place: FaultPlace): Told {

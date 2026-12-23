@@ -250,6 +250,14 @@ test('a conversation shows one whole report, also of two faults at once, and a l
   expect(new Set(shownIn(desk).filter(isLink)).size).toBe(3)
 })
 
+test('the report is shown where git, the plan and what the conversation is drawn on cannot be asked', async () => {
+  const desk = sit()
+  const no = () => Promise.reject(new Error('planted'))
+  const deaf = { ...desk.$, vcs: { detect: no }, session: { ...desk.$.session, surfaces: no } } as unknown as EngineInterface
+  const lines = await meet({ ...desk, $: deaf }, () => thrownIn(['readShare:88']))
+  expect([linkIn(lines) === '', lines.at(-1)]).toEqual([false, issueTexts.look(false)])
+})
+
 // What the person asks for
 
 const asked = {
