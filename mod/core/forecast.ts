@@ -261,13 +261,15 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   )
   const unmeasured: string[] = []
   const measured = new Set<string>()
-  /** Asked once for each agent. */
+  const met = new Set<Helper>()
+  /** Asked once for each place. One agent can fill two, as a reader that goes out from an item of its own. */
   const left = ({ job: planned, agent }: Pick<Place, 'job' | 'agent'>): number => {
     if (agent !== null && !isUnderWay(agent)) return 0
     const job = agent?.job ?? planned
     const whole = minutes.get(job)
     if (whole === undefined) {
-      unmeasured.push(job)
+      if (agent === null || !met.has(agent)) unmeasured.push(job)
+      if (agent !== null) met.add(agent)
       return 0
     }
     measured.add(job)

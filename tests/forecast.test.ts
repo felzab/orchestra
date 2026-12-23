@@ -1,7 +1,7 @@
 // The forecast: the end, the agents still to come, their share of the week, and the two lines of the log it rests on.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { dearestRate, pointsForEach, toCome } from '../mod/core/forecast.ts'
+import { dearestRate, forecastOf, pointsForEach, type Stand, toCome } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -374,18 +374,22 @@ test('a plan session calls for the readers its page names, whichever item they g
     item('S6', { paths: [] }),
   ]
   const written = items.map(({ id }) => agent(id, id === 'S6' ? 'research' : 'build'))
+  const standOf = (way: Session['way'], helpers: readonly Helper[]): Stand => ({
+    kind: 'plan',
+    plan: { format: 1, sessions: [], items: [...items, item('S7', { paths: [] })] },
+    session: { name: 'shop-plan', way },
+    helpers: helpers.map((one) => ({ ...one, session: 'shop-plan' })),
+  })
   const jobsOf = (way: Session['way'], helpers: readonly Helper[]) =>
-    toCome({
-      kind: 'plan',
-      plan: { format: 1, sessions: [], items: [...items, item('S7', { paths: [] })] },
-      session: { name: 'shop-plan', way },
-      helpers: helpers.map((one) => ({ ...one, session: 'shop-plan' })),
-    })?.map((one) => `${String(one.item)} ${one.job}`)
+    toCome(standOf(way, helpers))?.map((one) => `${String(one.item)} ${one.job}`)
   const own = agent('S7', 'read-plan')
   expect(jobsOf('quick', written)).toEqual(['S7 research'])
   expect(jobsOf('normal', written)).toEqual(['S3 read-plan', 'S5 read-plan', 'S7 research'])
   // The design was read from an item of the reader's own.
   expect(jobsOf('normal', [...written, own])).toEqual(['S5 read-plan'])
+  // At work it fills the place of its own item too, and is one agent all the same.
+  const atWork = forecastOf(standOf('normal', [...written, { ...own, ...running }]), new Map([['build', 20]]), now)
+  expect(atWork?.unmeasured).toEqual(['read-plan', 'read-plan'])
   expect(jobsOf('normal', [...written, agent('S5', 'read-plan')])).toEqual(['S3 read-plan', 'S7 research'])
   // One of the directions, two of the design and two of it once it is final; the study filled the inventory's place.
   const five = Array.from({ length: 5 }, () => 'S3 read-plan')
