@@ -101,7 +101,7 @@ test('what a broken handler stands in front of goes on', async ($, on) => {
   expect((await $.tool.call({ tool: 'mcp__orchestra__status' })).deny).toContain('1. Read the state files')
 })
 
-test('words typed after /orchestra:stop that are no field end with saying to type it alone', async () => {
+test('words typed after /orchestra:stop that are no field end with saying to type it alone, and an answer that opens with a heading gets a line of its own', async () => {
   const { $ } = makeCaller()
   const typed = { command: 'orchestra:stop', origin: { kind: 'composer' as const } }
   const presentation = { isFullscreen: false, columns: 80 }
@@ -112,6 +112,12 @@ test('words typed after /orchestra:stop that are no field end with saying to typ
   // A page of a call that takes fields keeps its answer.
   const status = await answerCommand($, { ...typed, command: 'orchestra:status', presentation, args: 'shop' }, run)
   expect(status?.text).not.toContain('alone')
+  expect(status?.text).toMatch(/^\S/)
+  const { files } = worked(me, { end: recorded.createdAt })
+  const ended = makeCaller({ files: { ...files, [`${data}/shop/request.md`]: '' } })
+  Object.assign(ended.$, { agent: { list: () => Promise.resolve([]) } })
+  const again = await answerCommand(ended.$, { ...typed, command: 'orchestra:do', presentation, args: 'end' }, run)
+  expect(again?.text).toStartWith('\n\n## ')
 })
 
 test('a command the person types and the program answers ends being away first, and its answer says so', async () => {
