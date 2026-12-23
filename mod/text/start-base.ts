@@ -117,8 +117,9 @@ function mergeHere({ branch, base, remote, standing, isBaseBehind, isBaseThere }
       ? ['', '']
       : [
           `Run gh pr view ${branch} --json state too. Where it shows a pull request, call begin again and go by that. Where ` +
-            'begin still finds none, leave the first answer out and say what gh shows. Where gh neither shows one nor says ' +
-            'that there is none, do not recommend the first answer, which then says that a pull request may be open or ' +
+            'begin still finds none, leave the first answer out and say what gh shows, and where that is a merged one, offer ' +
+            `in its place to begin at ${base}, by open without "base". Where gh neither shows one nor says that there is none, ` +
+            'do not recommend the first answer, which then says that a pull request may be open or ' +
             `closed there. The first answer says too that ${base} then goes to the server (${remote}), ` +
             (isBaseThere
               ? `and names each commit that git log ${remote}/${base}..${base} shows before you ask, since it goes along. `

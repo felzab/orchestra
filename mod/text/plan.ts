@@ -120,7 +120,9 @@ export const planTexts = {
   requirementsAdded: (ids: readonly string[]): string => `Requirements added, in the order given: ${listed(ids)}.`,
   addedLater: (added: readonly { readonly id: string; readonly session: string }[]): string =>
     `Built in a later session, so this one ends without it: ${listed(added.map(({ id, session }) => `${id} in ${session}`))}. ` +
-    'Write each with its id into the specification of its session too, where it has one: whoever builds there reads that.',
+    'Write each with its id into the specification of its session too, where it has one: whoever builds there reads that. ' +
+    'Where a ruling in its source does not say that the person wants it later, give it back to the open session by "sessions" ' +
+    'and ask them.',
   /** `place` is the entry of the call in quotes, or what `line` gives. */
   matched: (found: readonly { readonly id: string; readonly place: string }[]): string =>
     'Not added, since the plan holds it with the same statement, source and proof: ' +

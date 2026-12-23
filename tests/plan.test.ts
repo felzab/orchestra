@@ -425,13 +425,6 @@ test('what the person asked for goes to a later session only on their word, whic
     const from = session ?? 'shop-2'
     expect(await move('REQ-2')).toEqual({ exitCode: 0, text: expect.stringContaining(`REQ-2 from ${from} to shop-3`) })
   }
-
-  // In a session that plans nothing is due yet, so the same calls are the cut itself.
-  const planning = { ...sessionOf(1, null), name: 'shop-plan' }
-  for (const [, inputOf] of ways) {
-    const early = folderOf({ ...cut, [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }) })
-    expect((await callPlan(early, inputOf('sentence 2'))).exitCode).toBe(0)
-  }
 })
 
 test('a plan session that builds by now owns what is added, and a session planned behind it is a cut', async () => {

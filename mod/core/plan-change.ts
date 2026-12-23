@@ -108,8 +108,6 @@ interface Draft {
   requirements: readonly PlannedRequirement[]
   items: readonly PlannedItem[]
   way: PlanChange['way']
-  /** The new ones that the call gives to a session to come by a field of their own. */
-  readonly sent: Set<string>
   readonly faults: string[]
   readonly said: string[]
 }
@@ -128,7 +126,6 @@ export function changePlan(
     requirements: old?.requirements ?? [],
     items: old?.items ?? [],
     way: null,
-    sent: new Set(),
     faults: [],
     said: [],
   }
@@ -191,7 +188,7 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
     const { sentences, rulings } = readSource(source) ?? { sentences: [], rulings: [] }
     const isPutOff = building !== undefined && to !== building
     if (before === undefined) {
-      if (isPutOff || draft.sent.has(id)) later.push({ id, session: to })
+      later.push({ id, session: to })
       if (isPutOff && sentences.length > 0 && rulings.length === 0) {
         draft.faults.push(planTexts.laterNeedsRuling(statement, source))
       }
@@ -282,7 +279,6 @@ function addOne(
   // A requirement with a fault is never written, so what it lacks may stand as empty.
   const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
   const own = owned(whole, facts.work, needs)
-  if (session !== undefined) draft.sent.add(id)
   draft.requirements = [...draft.requirements, session === undefined ? own : { ...own, session }]
   return { id, isNew: true }
 }

@@ -378,7 +378,7 @@ test('the work of the session before is asked about where it is not merged, and 
   const alone = 'Merge on the first answer alone: a typed start is no yes to it.'
   const online = 'whether a push to main publishes the project, '
   const unsure = [
-    'gh pr view shop-1 --json state too. Where it shows a pull request, call begin again and go by that. Where begin still finds none, leave the first answer out and say what gh shows. Where gh neither shows one nor',
+    'gh pr view shop-1 --json state too. Where it shows a pull request, call begin again and go by that. Where begin still finds none, leave the first answer out and say what gh shows, and where that is a merged one, offer in its place to begin at main, by open without "base". Where gh neither shows one nor',
     'do not recommend the first answer, which then says that a pull request may be open or closed there',
   ]
   const back = (branch: string): string =>
