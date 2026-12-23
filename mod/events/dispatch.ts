@@ -45,6 +45,7 @@ import { endTexts } from '../text/report.ts'
 import { dispatchRefusals, dispatchSteps, holdTexts, limitError, unclaimed } from '../text/dispatch.ts'
 import { takeoverStrings } from '../text/takeover.ts'
 import { workToLose } from './holder.ts'
+import { startInTurn } from './isolate.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
@@ -78,6 +79,8 @@ interface Sending {
   readonly started: Omit<Started, 'type'>
   /** The main checkout, under which Claude Code makes the agent's tree, or `null` where the agent gets none. */
   readonly treeRoot: string | null
+  /** The commit its order names, to which its tree is brought, or `null` for none. */
+  readonly commit: string | null
 }
 
 const sendings = new Map<string, Sending>()
@@ -366,7 +369,7 @@ async function claimRecord(
   // The order names it, and a shell's `>` into a folder that does not stand fails.
   if (claimed.kind === 'written') await makeFolder($, scratch)
   const started = { work: live.work, name, session, conversation }
-  return { claimed, sending: { scope, folder: live.folder, started, treeRoot }, path }
+  return { claimed, sending: { scope, folder: live.folder, started, treeRoot, commit: order.commit }, path }
 }
 
 /** A refusal that neither `override` nor `unchecked` passes. */
@@ -486,17 +489,22 @@ async function promptFor(
 /**
  * The answer to a spawn. Every start of an agent of orchestra's goes through `start`: a new agent of an ordered dispatch,
  * one whose dispatch handler broke or that a pass let out, and one that a message starts again. Any other agent starts by
- * `goOn` and costs no read, but where its call waits to say what the set-up of its tree came to.
+ * `goOn` and costs no read, but where its call waits to say what the set-up of its tree came to. Each goes on in its turn,
+ * so that the making of its tree can tell whose it is.
  */
 export async function answerSpawn(
   $: EngineInterface,
   e: AgentSpawnInput,
-  run: GoingOn<AgentSpawnInput, AgentSpawnResult>,
+  beneath: GoingOn<AgentSpawnInput, AgentSpawnResult>,
   holds: readonly DispatchHold[],
   steps: StartSteps,
 ): Promise<AgentSpawnResult> {
-  if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds, steps })
   const sending = sendings.get(e.tool_use_id)
+  const run: typeof beneath = {
+    ...beneath,
+    goOn: (input) => startInTurn($, sending?.commit ?? null, () => beneath.goOn(input)),
+  }
+  if (e.resume !== undefined) return answerResume($, e, run, { agentId: e.resume.agentId, holds, steps })
   if (sending === undefined) return answerUnsent($, e, run, { holds, steps })
   // The spawn writes under its own signal: the call's may be aborted while the agent starts all the same.
   const scope = { ...sending.scope, signal: run.signal }

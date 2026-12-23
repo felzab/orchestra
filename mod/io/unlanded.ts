@@ -1,5 +1,5 @@
 // The work of agents that is neither landed nor discarded.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { isUnderWay } from '../core/forecast.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, workFile, workFolder } from '../core/paths.ts'
@@ -138,7 +138,7 @@ export async function unlandedWork($: EngineInterface, scope: Scope, work: strin
 }
 
 /** The commit that the order of the agent of this name in the work's folder has it read, or `null` where none can be read. */
-async function commitToRead($: EngineInterface, folder: string, name: string): Promise<string | null> {
+export async function commitToRead($: EngineInterface, folder: string, name: string): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
   return order.kind === 'found' ? (readFacts(order.value, name)?.commit ?? null) : null
 }
@@ -178,8 +178,13 @@ async function readDiscarded($: EngineInterface, folder: string) {
 }
 
 /** The lines git printed. Where it refuses, its words are thrown. */
-export async function askGit($: EngineInterface, folder: string, args: readonly string[]): Promise<readonly string[]> {
-  const answer = await git($, folder, args)
+export async function askGit(
+  $: EngineInterface,
+  folder: string,
+  args: readonly string[],
+  init: Omit<ProcessRunInit, 'cwd'> = {},
+): Promise<readonly string[]> {
+  const answer = await git($, folder, args, init)
   if (answer === 'missing') throw new Error(answer)
   if (answer.exitCode !== 0) throw new Error(answer.stderr.trim())
   return answer.stdout.split('\n').filter((line) => line !== '')
