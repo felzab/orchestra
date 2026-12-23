@@ -39,6 +39,12 @@ const lineAt = (work: string, minutes: number): Files => ({
   [`${data}/${work}/log/0001.jsonl`]: `${JSON.stringify({ at: minutesAgo(minutes), kind: 'opened', session: `${work}-1`, conversation: 'other' })}\n`,
 })
 
+/** An entry that was open when this work ended. */
+const leftBy = (work: string): string => {
+  const entry = { id: 'L-1', at: recorded.createdAt, kind: 'step', text: 'Renew the certificate.', holder: 'person' }
+  return JSON.stringify({ ...entry, work, movedAt: recorded.createdAt })
+}
+
 interface Computer {
   readonly files?: Files
   readonly links?: Readonly<Record<string, string>>
@@ -102,6 +108,7 @@ function everything(): Files {
       session: 'shop-1',
       conversation: 'other',
     }),
+    'waiting/<workspace>/<work>-<id>.json': leftBy('shop'),
     '<work>/work.json': workOf('shop')[`${data}/shop/work.json`] ?? '',
     '<work>/agents/<NAME>.json': Object.values(agentOf('shop', 'reported'))[0] ?? '',
     '<work>/log/<k>.jsonl': Object.values(lineAt('shop', 1))[0] ?? '',
@@ -144,12 +151,14 @@ test('each name orchestra keeps is on the list, and each answer deletes what it 
     ...everything(),
     ...workOf('till', { workspace: '/till', end: { at: recorded.createdAt, how: 'done' } }),
     [`${data}/held/till.json`]: holding('till'),
+    [`${data}/waiting/workspace/till-L-1.json`]: leftBy('till'),
     ...lineNoted,
     '/mine/b.txt': 'mine',
   }
   const settings = [`${data}/my-settings.json`, `${data}/policies/id.json`, `${data}/policies/other.txt`]
+  const beside = ['held/workspace.json', 'started/agentId.json', 'waiting/workspace/shop-id.json']
   const isOfShop = (path: string): boolean =>
-    path.includes('/orchestra/shop/') || [`${data}/held/workspace.json`, `${data}/started/agentId.json`].includes(path)
+    path.includes('/orchestra/shop/') || beside.some((name) => path === `${data}/${name}`)
   const cases = [
     [{}, answers.works, (path: string) => settings.includes(path)],
     [{}, answers.worksAndSettings, () => false],
