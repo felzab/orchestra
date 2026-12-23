@@ -1,11 +1,12 @@
 // What is due at the end of a turn of the main conversation, and the one line that names it.
 import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
+import { savingsTexts } from '../text/savings.ts'
 import { coveredTexts } from '../text/covered.ts'
 import type { Gap } from './covered.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
-import { type SavingsLook, savingsDue } from './savings.ts'
+import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import {
   type Helper,
@@ -17,16 +18,19 @@ import {
   type Session,
   type Work,
 } from './records.ts'
+import { findWaste, type WasteSign } from './waste.ts'
 
 /** What was read of the work. What could not be read is missing here, and the rest is named all the same. */
 export interface DueFacts {
   /** `null` where its record could not be read. */
-  readonly work: Pick<Work, 'kind' | 'sessions'> | null
+  readonly work: Pick<Work, 'name' | 'kind' | 'sessions'> | null
   readonly session: Session
   readonly isWeekHeld: boolean
   readonly isAway: boolean
   readonly plan: Plan | null
   readonly helpers: readonly Helper[]
+  /** Whether a record of an agent or an order could not be read, so that nobody can tell which readings there were. */
+  readonly isShut: boolean
   /** The names of the agents that run. */
   readonly running: readonly string[]
   /** The names of the files in `reports/`. */
@@ -66,7 +70,8 @@ const mark = 'due '
 
 /**
  * The line, or `null` where nothing is due that `told` does not hold, what `told` is from then on, the entries to be
- * closed, and what a look at the plan for savings found, which the caller notes. A thing that is not due now, or is
+ * closed, and what a look at the plan for savings and for signs of waste found, which the caller notes: a sign that is
+ * named only once the line went in, since the log then keeps it from being named again. A thing that is not due now, or is
  * silent, leaves `told`, so that it is named once it is due again. A dispatch
  * with `reset` or `go-on` that no start closes is closed at the end of a turn after the one that named it: a line that did not go in
  * is named again, and an entry closed with it would be lost. An action stays open until the coordinator settles it.
@@ -79,6 +84,7 @@ export function nameDue(
   readonly told: readonly string[]
   readonly closes: readonly string[]
   readonly savings: SavingsLook | null
+  readonly waste: readonly WasteSign[]
 } {
   const entries = findCome(facts)
   const { reports, accepted, sentBack, ready } = findSteps(facts)
@@ -93,7 +99,13 @@ export function nameDue(
     .map(({ id }) => id)
   // One thing, since the sentence counts them: one that did not fit into a dialog is named again with those that are left.
   const unasked = open.length === 0 ? [] : [{ key: `unasked ${open.join(' ')}` }]
-  const savings = savingsDue(facts)
+  const isLooked = !facts.isShut && facts.session.stoppedAt === null
+  const waste = isLooked ? findWaste(facts) : []
+  const signs = waste.flatMap((sign) => (sign.sentence === null ? [] : [{ key: `waste ${sign.job ?? sign.sign}`, sentence: sign.sentence, sign }]))
+  // One thing too: what is left of the proposals is named again once some of them were answered.
+  const proposals = isLooked ? unanswered(facts.entries, savingsReaders(facts)).map(({ id }) => id) : []
+  const proposed = proposals.length === 0 ? [] : [{ key: `proposed ${proposals.join(' ')}` }]
+  const savings = facts.isShut ? null : savingsDue(facts)
   // Its reader is an agent, so it is named only once one may start.
   const isSilent = facts.isWeekHeld || facts.session.stoppedAt !== null
   const saving =
@@ -113,8 +125,10 @@ export function nameDue(
     ...fresh(asking).map((one) => dueTexts.question(one.id, one.agent, one.hasEnded)),
     ...fresh(unasked).map(() => dueTexts.unasked(open.length)),
     ...fresh(saving).map(({ sentence }) => sentence),
+    ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
+    ...fresh(signs).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...unread, ...sentBack, ...asking, ...unasked, ...saving]
+  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...unread, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -123,6 +137,7 @@ export function nameDue(
       .filter(({ entry }) => entry.kind === 'dispatch' && !isClosedByStart(entry))
       .map(({ entry }) => entry.id),
     savings,
+    waste: [...waste.filter(({ sentence }) => sentence === null), ...fresh(signs).map(({ sign }) => sign)],
   }
 }
 
