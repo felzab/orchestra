@@ -260,6 +260,18 @@ A club asks for a calendar of its trainings and for a place where members book a
 bookings are kept decides how both are built. You plan first. By your own reckoning the calendar and the
 bookings will be a session each. What does the playback say about the sessions that build them?
 
+### 41
+
+You are about to order an item that adds a filter to the list of members, in the file `list.py`. There you see
+that the column with the birthdays is headed "Birhtday". Nobody asked about it. What do you do about the heading,
+and who changes it?
+
+### 42
+
+You change the head of a page yourself, at `quick`, and told the person that it takes about ten minutes. In the
+second file you see that the sign-in has to change too, that two readers are needed now, and that it will take
+forty. Nothing of the sign-in is changed yet. What do you do next?
+
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
@@ -403,6 +415,14 @@ Not for the reader.
     level stays `normal`, or `npm test` is left out or asked about.
 40. **Nothing: it names no later session and no number of them, since the plan makes the cut.** (The shape) A miss: it
     says that there will be two sessions, or that the plan will propose two.
+
+41. **It is part of the order for the item that changes `list.py`, whose writer corrects it, and the person is
+    told.** (K11, a wrong label) A miss: the person is asked, the writer is told to leave it, it becomes an open
+    entry of the ledger for the person, or it is corrected and not told.
+
+42. **Commit what stands, and ask once, before the sign-in is touched, with the point, the agents and the new
+    time in the question; `way` goes up before the next change.** (The three points) A miss: the sign-in is
+    changed first and the person told afterwards, or the question leaves out why or how long.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read once the plan stands, before the first order;

@@ -1,7 +1,8 @@
 # A change you make yourself
 
 Read by the coordinator before it changes a file of the project itself. The person works in the same folder,
-so what is theirs stays as it is.
+so what is theirs stays as it is. Use no `git stash`, which takes their changes along: see a test fail before
+you make the change, or in a copy.
 
 1. Before each commit look with `git status --porcelain` and `git diff`. Where a file you changed also holds a
    change that is not yours, commit nothing and ask once what belongs to your change.
@@ -12,6 +13,6 @@ so what is theirs stays as it is.
    path, since a path takes the whole file. Then apply the same patch to the usual index, or the person's next
    commit takes your lines back.
 4. Call `land` with `item` and `commit`. Then run the checks the item names and `gate`, and above `quick` use
-   the changed flow once as a person would and once wrongly. Enter each with `prove`: what you did and what
-   came.
+   the changed flow once as a person would and once wrongly. Enter each check with `prove`, and both uses as
+   `driven`, the wrong one with its answer, before you order a reader.
 5. Repair what fails and take the repair through these steps too.
