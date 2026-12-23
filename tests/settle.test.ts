@@ -54,9 +54,11 @@ function shopWith(entries: readonly object[] = [], more: Readonly<Record<string,
           requirement('REQ-2', 'sentence 1, derived: the till'),
           requirement('REQ-3', 'ruling 1'),
           requirement('REQ-4', 'the request'),
+          { ...requirement('REQ-5', 'derived: the till'), dropped: { ruling: 2 } },
+          { ...requirement('REQ-6', 'derived: the till'), notBuilt: 'AM-1' },
         ],
       }),
-      [`${shop}/rulings.jsonl`]: linesOf([ruling(1), ruling(2), ruling(3), ruling(4, { withdraws: 3 })]),
+      [`${shop}/rulings.jsonl`]: linesOf([ruling(1), ruling(2), ruling(3), ruling(4, { withdraws: 3 }), ruling(5, { replaces: 1 })]),
       ...(entries.length === 0 ? {} : { [ledger]: linesOf(entries.map(openLine)) }),
       ...more,
     },
@@ -122,6 +124,17 @@ test('a finding to be fixed ends with the next landing of its item, and one that
     ['L-4', `${workTexts.openAgain('L-1')}The till is slow.`, 'S1'],
     ['L-5', `${workTexts.openAgain('L-2')}A word is wrong.`, 'S1'],
   ])
+
+  // What is left to somebody is no work of that item any more, and what gets an item again is no longer theirs to do.
+  expect((await one.settle({ leave: [{ id: 'L-4', holder: 'shop-2' }] })).exitCode).toBe(0)
+  await closeFixed(one.$, await one.scope(), 'S1', '8a9b0c1', timeAt(now + minute))
+  const holders = async () => (await one.open()).map(({ id, holder }) => [id, holder])
+  expect(await holders()).toEqual([
+    ['L-3', 'person'],
+    ['L-4', 'shop-2'],
+  ])
+  await one.settle({ fix: [{ id: 'L-4', item: 'S1' }] })
+  expect((await holders())[1]).toEqual(['L-4', 'coordinator'])
 })
 
 test('each kind is opened with its holder, listed by status and closed, and what waits for an agent closes as moot', async () => {
@@ -144,8 +157,8 @@ test('each kind is opened with its holder, listed by status and closed, and what
   )
   expect((await one.open()).slice(3)).toMatchObject(opened)
   const listed = await one.status()
-  for (const { text: said, kind, holder } of opened) {
-    expect(listed).toContain(`"${said}" (${kind}, with: ${holder})`)
+  for (const [index, { text: said, kind, holder }] of opened.entries()) {
+    expect(listed).toContain(`- L-${String(index + 4)}: "${said}" (${kind}, with: ${holder})`)
   }
 
   const moved = { id: 'L-5', holder: 'shop-2' }
@@ -207,6 +220,11 @@ test('a call with one thing wrong in it does nothing, and names what is wrong', 
     [1, 'REQ-4', { carry: [{ requirement: 'REQ-4', holder: 'shop-2' }] }],
     // Taken back since.
     [1, 'ruling 3', { carry: [{ requirement: 'REQ-2', holder: 'shop-2', ruling: 3 }] }],
+    // The words that ask for it allow no leaving out, also under the number they got when they were widened.
+    [1, 'ruling 1', { carry: [{ requirement: 'REQ-3', holder: 'shop-2', ruling: 1 }] }],
+    [1, 'ruling 5', { carry: [{ requirement: 'REQ-3', holder: 'shop-2', ruling: 5 }] }],
+    [1, 'REQ-5', { carry: [{ requirement: 'REQ-5', holder: 'person' }] }],
+    [1, 'REQ-6', { carry: [{ requirement: 'REQ-6', holder: 'person' }] }],
     ...['shop-1', 'shop-3', 'shop-9', 'coordinator'].map(
       (holder) => [1, `"${holder}"`, { carry: [{ requirement: 'REQ-1', holder }] }] as const,
     ),
@@ -222,13 +240,14 @@ test('a call with one thing wrong in it does nothing, and names what is wrong', 
 
 test('a requirement is carried to a later session, whose own it is then, or to somebody by a step that names it', async () => {
   const one = shopWith()
-  const { exitCode } = await one.settle({
+  const { exitCode, text } = await one.settle({
     carry: [
       { requirement: 'REQ-1', holder: 'shop-2' },
       { requirement: 'REQ-2', holder: 'person', ruling: 2 },
     ],
   })
-  expect(exitCode).toBe(0)
+  // The statement stands beside the id, so that a wrong number is seen.
+  expect([exitCode, text]).toEqual([0, expect.stringContaining('REQ-1 holds.')])
   const byId = () => new Map(one.planned().requirements?.map((each) => [each.id, each]))
   expect(byId().get('REQ-1')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: null } })
   expect(byId().get('REQ-2')).toMatchObject({ session: 'shop-1', carried: { holder: 'person', ruling: 2 } })
@@ -240,12 +259,25 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   // Once more, as after a call that could not write the plan, and this time to another holder.
   one.holdFile(plan, 'EPERM', 1000)
   const again = { requirement: 'REQ-2', holder: 'https://example.org/issues/7', ruling: 2 }
-  expect((await one.settle({ carry: [again] })).exitCode).toBe(1)
-  expect(await one.open()).toMatchObject([{ ...step, holder: again.holder }])
+  const look = { kind: 'step', text: 'Look again.', holder: 'person' }
+  const half = await one.settle({ open: [look], carry: [again] })
+  expect([half.exitCode, half.text]).toEqual([1, expect.stringContaining(settleTexts.carryAlone)])
+  expect(await one.open()).toMatchObject([{ ...step, holder: again.holder }, look])
   one.holdFile(plan, 'EPERM', 0)
   expect((await one.settle({ carry: [again] })).exitCode).toBe(0)
   expect(byId().get('REQ-2')).toMatchObject({ carried: { holder: again.holder, ruling: 2 } })
-  expect(await one.open()).toHaveLength(1)
+  expect(await one.open()).toHaveLength(2)
+
+  // A session takes it after all, so nobody else is asked to see to it.
+  const back = await one.settle({
+    carry: [
+      { ...again, holder: 'shop-2' },
+      { requirement: 'REQ-3', holder: 'shop-2', ruling: 2 },
+    ],
+  })
+  expect(back.exitCode).toBe(0)
+  expect(one.closes()).toEqual([['L-1', 'moot', 'shop-2']])
+  expect(byId().get('REQ-3')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: 2 } })
 })
 
 test('between two sessions entries are opened too, and a secret in one is taken out first', async () => {

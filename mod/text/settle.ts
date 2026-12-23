@@ -32,7 +32,7 @@ export const settleFields = {
   carry: 'Requirements this session ends without, each with who holds it from now on.',
   requirement: 'an id such as REQ-7',
   carriedTo: 'A planned session that has not begun, person, or a report or party outside.',
-  ruling: "The number of the person's ruling that allows it, needed where the requirement comes from their words.",
+  ruling: "The number of the person's ruling that allows it, needed where the requirement comes from their words. It is later than those words.",
 }
 
 export const settleTexts = {
@@ -65,10 +65,17 @@ export const settleTexts = {
   noRequirement: (id: string): string => `The plan holds no requirement ${id}.`,
   needsRuling: (id: string, source: string): string =>
     `${id} comes from the person's words (${quoted(source)}), so it is carried only with the number of their ruling that allows it.`,
+  notLater: (id: string, ruling: number, source: string): string =>
+    `${id} names the ruling ${String(ruling)}, which is not later than the words it comes from (${quoted(source)}), so it cannot allow leaving it out.`,
+  isOver: (id: string): string => `${id} was dropped or is not built by an amendment, so there is nothing to carry.`,
   noRuling: (id: string, ruling: number): string =>
     `${id} names the ruling ${String(ruling)}, and none of that number stands.`,
   notAhead: (id: string, holder: string): string =>
     `${id} cannot go to ${quoted(holder)}: its holder is a planned session of this work that has not begun, the person, or a report or party outside.`,
+
+  /** Behind the sentence on `plan.json`, where the rest of the call stands in the ledger. */
+  carryAlone:
+    'The rest of the call is done, as it stands below. So do not make the whole call again: give the field carry alone once more.',
 
   // What was done
   opened: (entries: readonly { readonly id: string; readonly kind: string }[]): string =>
@@ -81,10 +88,12 @@ export const settleTexts = {
     `Left open: ${listed(entries.map(({ id, holder }) => `${id} with ${quoted(holder)}`))}.`,
   closed: (entries: readonly { readonly id: string; readonly how: string }[]): string =>
     `Closed: ${listed(entries.map(({ id, how }) => `${id} as ${how}`))}.`,
-  carried: (entries: readonly { readonly requirement: string; readonly holder: string }[]): string =>
-    `Carried: ${listed(entries.map(({ requirement, holder }) => `${requirement} to ${quoted(holder)}`))}.`,
+  carried: (
+    entries: readonly { readonly requirement: string; readonly statement: string; readonly holder: string }[],
+  ): string =>
+    `Carried: ${listed(entries.map(({ requirement: id, statement, holder }) => `${id} (${quoted(statement)}) to ${quoted(holder)}`))}.`,
   /** The text of the entry that holds a carried requirement for the person or somebody outside. */
-  step: (id: string, statement: string): string => `See to ${id}, which was not built: ${statement}`,
+  step: (id: string, statement: string): string => `Still to do, since this work did not build it: ${statement} (${id})`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

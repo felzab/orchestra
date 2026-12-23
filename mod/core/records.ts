@@ -314,10 +314,11 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt`, which `null` takes off.
+ * for `askedAt` and `item`, which `null` takes off.
  */
-export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt'>> {
+export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'item'>> {
   readonly askedAt?: string | null
+  readonly item?: string | null
   readonly id: string
   readonly at: string
   readonly event: 'change'
@@ -1257,11 +1258,13 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-/** Leaves a `null` of `askedAt` standing, by which a change takes the time off. */
+/** Leaves a `null` of `askedAt` and of `item` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
-  const isTakenOff = read.kind === 'fits' && isObject(value) && value.askedAt === null
-  return isTakenOff ? { kind: 'fits', value: { ...read.value, askedAt: null } } : read
+  if (read.kind !== 'fits' || !isObject(value)) return read
+  const askedAt = value.askedAt === null ? { askedAt: null } : {}
+  const item = value.item === null ? { item: null } : {}
+  return { kind: 'fits', value: { ...read.value, ...askedAt, ...item } }
 }
 const asLedgerClose = formOf(ledgerClose)
 
@@ -1297,8 +1300,8 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
     if (event === 'open' && !given.has(line.id)) open.set(line.id, fields as LedgerEntry)
     else if (event === 'close') open.delete(line.id)
     else if (event === 'change' && entry) {
-      const { askedAt = null, ...others } = { ...entry, ...fields, at: entry.at }
-      open.set(line.id, askedAt === null ? others : { ...others, askedAt })
+      const { askedAt = null, item = null, ...others } = { ...entry, ...fields, at: entry.at }
+      open.set(line.id, { ...others, ...(askedAt === null ? {} : { askedAt }), ...(item === null ? {} : { item }) })
     }
     if (event === 'open') given.add(line.id)
   }

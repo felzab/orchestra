@@ -229,8 +229,8 @@ interface Standing {
   readonly work: Work
   readonly entries: readonly LedgerEntry[]
   readonly plan: Plan | null
-  /** The number of each ruling that counts. */
-  readonly rulings: readonly number[]
+  /** The rulings that count. */
+  readonly rulings: ReturnType<typeof standingRulings>
   /** The triggers of the call that name an agent without an order. */
   readonly strangers: readonly string[]
 }
@@ -258,7 +258,7 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     work: work.value,
     entries: ledger.items,
     plan: plan.kind === 'found' ? plan.value : null,
-    rulings: standingRulings(rulings.items).flatMap(({ numbers }) => numbers),
+    rulings: standingRulings(rulings.items),
     strangers,
   }
   const refusals = judge(given, standing)
@@ -314,11 +314,18 @@ function judgeCarried(
   const requirement = plan?.requirements?.find((one) => one.id === id)
   if (requirement === undefined) return [settleTexts.noRequirement(id)]
   const refusals: string[] = []
+  if (requirement.dropped !== undefined || requirement.notBuilt !== undefined) refusals.push(settleTexts.isOver(id))
   // A source in another form may be the person's words too.
   const source = readSource(requirement.source)
   const isDerived = source !== null && source.sentences.length + source.rulings.length === 0
   if (ruling === undefined && !isDerived) refusals.push(settleTexts.needsRuling(id, requirement.source))
-  if (ruling !== undefined && !rulings.includes(ruling)) refusals.push(settleTexts.noRuling(id, ruling))
+  // One that was widened counts from its first number on, so that its own words, said again, allow nothing.
+  const firstOf = (number: number): number | undefined =>
+    rulings.find(({ numbers }) => numbers.includes(number))?.numbers[0]
+  const first = ruling === undefined ? undefined : firstOf(ruling)
+  if (ruling !== undefined && first === undefined) refusals.push(settleTexts.noRuling(id, ruling))
+  if (ruling !== undefined && first !== undefined && source?.rulings.some((one) => first <= (firstOf(one) ?? one)))
+    refusals.push(settleTexts.notLater(id, ruling, requirement.source))
   const isAhead =
     plan?.sessions.some(({ name, state }) => name === holder && state === 'planned') === true &&
     !work.sessions.some(({ name }) => name === holder)
@@ -339,23 +346,30 @@ async function write(
   // A requirement that no later session of this work takes outlives the work as a step alone.
   const steps: NewEntry[] = []
   const moved: { readonly id: string; readonly fields: { readonly holder: string } }[] = []
+  const over: { readonly id: string; readonly how: string; readonly evidence: string }[] = []
+  const statementOf = (requirement: string): string =>
+    standing.plan?.requirements?.find(({ id }) => id === requirement)?.statement ?? ''
   for (const { requirement, holder } of carry) {
-    if (isSessionName(standing.work.name, holder)) continue
-    const { statement = '' } = standing.plan?.requirements?.find(({ id }) => id === requirement) ?? {}
     const opened = standing.entries.find((entry) => entry.kind === 'step' && entry.requirement === requirement)
-    const told = settleTexts.step(requirement, statement)
+    if (isSessionName(standing.work.name, holder)) {
+      // Whoever was to see to it need not any more.
+      if (opened !== undefined) over.push({ id: opened.id, how: 'moot', evidence: holder })
+      continue
+    }
+    const told = settleTexts.step(requirement, statementOf(requirement))
     if (opened === undefined) steps.push({ kind: 'step', text: told, holder, requirement })
     else moved.push({ id: opened.id, fields: { holder } })
   }
   const lines = {
     open: [...open, ...steps],
     change: [
-      ...fix.map(({ id, item }) => ({ id, fields: { item } })),
+      ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator' } })),
       ...ask.map(({ id, ...question }) => ({ id, fields: { ...question, kind: 'question', holder: 'person' } })),
-      ...leave.map(({ id, holder }) => ({ id, fields: { holder } })),
+      // Else the next landing of an item it had would close it as fixed.
+      ...leave.map(({ id, holder }) => ({ id, fields: { holder, item: null } })),
       ...moved,
     ],
-    close: close.map(({ id, how, evidence = '' }) => ({ id, how, evidence })),
+    close: [...close.map(({ id, how, evidence = '' }) => ({ id, how, evidence })), ...over],
   }
   const entered = await step(settleSteps.writeLedger, () => enter($, call, lines))
   if (entered?.kind !== 'entered') return endUnwritten(entered) ?? failed(statusTexts.noWork)
@@ -366,7 +380,7 @@ async function write(
     fix.length > 0 ? settleTexts.toBeFixed(fix) : null,
     ask.length > 0 ? settleTexts.asked(ask.map(({ id }) => id)) : null,
     leave.length > 0 ? settleTexts.left(leave) : null,
-    close.length > 0 ? settleTexts.closed(close) : null,
+    lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
   ]
   if (carry.length === 0) return ran(said)
 
@@ -381,5 +395,10 @@ async function write(
     })),
   )
   const unwritten = endUnwritten(written)
-  return unwritten === null ? ran([...said, settleTexts.carried(carry)]) : failed(ran([unwritten.text, ...said]).text)
+  if (unwritten !== null) {
+    const alone = said.some((one) => one !== null) ? settleTexts.carryAlone : null
+    return failed(ran([unwritten.text, alone, ...said]).text)
+  }
+  const carried = carry.map((one) => ({ ...one, statement: statementOf(one.requirement) }))
+  return ran([...said, settleTexts.carried(carried)])
 }
