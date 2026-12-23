@@ -64,8 +64,6 @@ export async function saveProject($: EngineInterface, call: Call): Promise<Outco
   if (bar.kind === 'stops') return end('failed', bar.text)
   const before = await step(steps.commit, () => stateOf($, call.place.workspace))
   if (before.kind === 'stops') return end('failed', before.text)
-  // Staged and then changed again: the staged version stands nowhere else.
-  if (/^[MTARC][MTD]/.test(before.code)) return end('failed', texts.halfStaged)
   const written = await step(steps.write, () => write($, call, project))
   said.push(...written.said)
   if (written.fault !== null) return end('failed', written.fault)

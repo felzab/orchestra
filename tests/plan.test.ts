@@ -340,9 +340,9 @@ test('a new requirement gets the id behind the highest one and the open session,
   const whole = { ...tea, source: 'sentence 1, ruling 2, derived: the shop, part 2', needs: ['REQ-2'] }
   expect((await callPlan(folder, { requirements: [whole] })).exitCode).toBe(0)
   expect(readPlan(folder).requirements?.at(-1)).toEqual({ id: 'REQ-8', ...whole, session: 'shop-1' })
-  // What it needs is set by its id, once the other has one too.
-  expect((await callPlan(folder, { requirements: [{ id: 'REQ-2', needs: ['REQ-7'] }] })).exitCode).toBe(0)
-  expect(readPlan(folder).requirements?.[0]).toEqual(row(2, { ...coffee, session: 'shop-1', needs: ['REQ-7'] }))
+  // What it needs is set by its id, once the other has one too. Two that need each other are built in one session.
+  expect((await callPlan(folder, { requirements: [{ id: 'REQ-2', needs: ['REQ-8'] }] })).exitCode).toBe(0)
+  expect(readPlan(folder).requirements?.[0]).toEqual(row(2, { ...coffee, session: 'shop-1', needs: ['REQ-8'] }))
   expect((await callPlan(folder, { requirements: [{ ...tea, id: 'REQ-2' }] })).exitCode).toBe(2)
 
   const planning = { ...sessionOf(1, null), name: 'shop-plan' }
@@ -382,7 +382,7 @@ test('a call with one thing wrong is refused by name and changes no file', async
     [{ requirements: [{ ...tea, needs: ['REQ-9'] }] }, '"requirements[0].needs" names "REQ-9"'],
     // An id that this very call gives is known to nobody yet.
     [{ requirements: [tea, { ...tea, needs: ['REQ-5'] }] }, '"requirements[1].needs" names "REQ-5"'],
-    [{ requirements: [{ id: 'REQ-3', needs: ['REQ-4'] }] }, 'REQ-3, REQ-4, REQ-3'],
+    [{ requirements: [{ id: 'REQ-3', needs: ['REQ-4'] }] }, 'REQ-3 needs REQ-4'],
     [{ items: [item({ requirements: [{ ...requirement, source: 'request, sentence 1' }] })] }, 'requirements[0].source'],
     [{ requirements: [tea], items: [{ id: 'S1', after: ['S3'] }] }, '"items[0].after"', 'S1, S3, S2, S1'],
     [{ items: [{ id: 'S1', after: ['S1'] }] }, 'S1, S1'],
@@ -425,23 +425,17 @@ test('a call with one thing wrong is refused by name and changes no file', async
 })
 
 test('a call is judged by the plan it leaves, in whatever order its entries stand', async () => {
-  const turned = [
-    { id: 'REQ-3', needs: ['REQ-4'] },
-    { id: 'REQ-4', needs: [] },
-  ]
   const planning = { ...sessionOf(1, null), name: 'shop-plan' }
   const files = {
     [workPath]: JSON.stringify({ ...recorded, kind: 'plan', sessions: [planning] }),
     [planPath]: JSON.stringify({
-      ...{ format: 1, sessions: [planned('shop-1', 'planned')], items: [] },
-      requirements: [row(3), row(4, { ...coffee, needs: ['REQ-3'] })],
+      ...{ format: 1, sessions: [planned('shop-1', 'planned')], items: [], requirements: [] },
     }),
   }
   const instead: readonly JsonObject[] = [{ builds: 'All of it.' }, { name: 'shop-1', state: 'dropped' }]
   for (const isTurned of [false, true]) {
     const inOrder = <T>(list: readonly T[]): readonly T[] => (isTurned ? [...list].reverse() : list)
     const folder = folderOf(files)
-    expect(await callPlan(folder, { requirements: inOrder(turned) })).toMatchObject({ exitCode: 0 })
     expect(await callPlan(folder, { sessions: inOrder(instead) })).toMatchObject({ exitCode: 0 })
   }
 })

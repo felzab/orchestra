@@ -13,6 +13,7 @@ import {
   pageSchema,
 } from '../core/page-input.ts'
 import { sessionCacheFolder } from '../core/paths.ts'
+import { isForPerson } from '../core/questions.ts'
 import type { Call, JsonObject, Operation, Outcome, Passable } from '../core/types.ts'
 import { addRound, findPage, keepLink } from '../io/asked.ts'
 import { readAway } from '../io/away.ts'
@@ -114,7 +115,7 @@ async function judgeEntries(
   const { items: entries, unreadable } = await readOpen($, call)
   const [shut] = unreadable
   if (shut !== undefined) return endUnreadable(shut)
-  const open = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person').map(({ id }) => id)
+  const open = entries.filter(isForPerson).map(({ id }) => id)
   return named.flatMap((entry, at) => {
     if (entry === undefined) return []
     const place = `items[${String(at)}]`
