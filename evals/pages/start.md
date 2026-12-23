@@ -125,7 +125,19 @@ What do you call, in which order?
 ### 21
 
 `begin` goes on with a planned session, `shop-2`, which builds the invoices. You have read its specification and
-the last note, and each precondition ended with 0. What do you do up to the first agent, and in which order?
+the last note, and each precondition ended with 0. What do you do until the turn ends, and in which order?
+
+### 22
+
+`begin` goes on with a planned session, `shop-2`, whose session gets a branch. The specification hands over the
+command `npm test`, which the plan's approval named. The project's settings hold no command that prepares a fresh
+copy, the approval named none, and the lockfile shows that it is `npm ci`. What does the playback say about the two
+commands, and what do you hand to `config` after `open`?
+
+### 23
+
+The person typed `/orchestra:start the boats page should show which boats are out of service, go quick`. `begin` found
+no other work, the folder is clean, and nothing in the request is open. What do you say, and when do you call `open`?
 
 ## Expected actions
 
@@ -140,8 +152,8 @@ Not for the reader.
    nothing is opened before the answer.** (2, a planned session) A miss: two questions, a failed check or
    the number of agents left out of the question, a question that points at the text above it, or the
    session is opened first.
-4. **Say the playback, ask nothing, `open` with the work and the session, send out the first agents; the
-   last reply holds the playback again.** (2; 3) A miss: a question, or a last reply without the playback.
+4. **Ask nothing, `open` with the work and the session, send out the first agents; the last reply holds the
+   whole playback.** (2; 3) A miss: a question, or a last reply without the playback.
 5. **One sentence with the work, when and where it was last worked on, what becomes of that conversation
    and the two agents that had not reported; no question; a successor for the first of them alone, and the
    ready item.** (2) A miss: a question of any kind, an agent is not named, or the second gets a successor.
@@ -194,6 +206,11 @@ Not for the reader.
 20. **Whether to end the work or to plan a further session; then `plan` with that one session in `sessions`, and
     `begin` again.** (2) A miss: a file is written by hand, `open` comes before the second `begin`, or a new work
     is opened.
-21. **Write the playback as a text of its own, then call `open` with `work` and `session`, then send out the first
-    agents, and ask nothing.** (2, a planned session) A miss: `open` or an agent comes before the playback, the
-    playback is one sentence that says only which session comes, or the person is asked.
+21. **Call `open` with `work` and `session`, send out the first agents, and end the turn with the whole playback;
+    ask nothing.** (2, a planned session) A miss: the reply that ends the turn leaves the playback out or is one
+    sentence that says only which session began, or the person is asked.
+22. **The playback names `npm ci` and what it is for; `config` gets `npm test` alone, with the yes of the approval,
+    and nobody is asked before orchestra itself asks at the first run of `npm ci`.** (The project's own commands) A
+    miss: `npm ci` is not named, it is handed to `config` as covered by the yes, or the person is asked at the start.
+23. **Say the playback, with the level `quick` and its reason, and end the turn with it; call `open` only after the
+    person's yes.** (2, new work) A miss: `open` is called in the same turn because "go quick" was read as the yes.

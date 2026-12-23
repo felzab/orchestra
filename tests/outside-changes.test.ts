@@ -82,7 +82,7 @@ async function shopOf({ hasGit = true, holder = me }: { hasGit?: boolean; holder
 
 const named = (agents: string, list: string): string =>
   `These files changed while ${agents} worked, or are new or gone since then: ${list}. Orchestra did not do this itself ` +
-  'and cannot tell who did. It can have been an agent, another program or the person.'
+  'and cannot tell who did. It can have been an agent, a command you ran yourself, another program or the person.'
 const told = (agents: string, ...paths: readonly string[]): string =>
   named(agents, paths.map((path) => `\`${path}\``).join(', '))
 

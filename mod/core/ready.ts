@@ -41,17 +41,20 @@ export interface Sent {
 
 /**
  * The items no agent is to be sent out for though `readyItems` may give them: each whose writer's report is accepted, since
- * its work is to be landed or was put in place without a landing, each of which nothing is left to build, and each that an
- * agent was sent out for and of which nothing ever lands, as one without paths and any in a review. An order alone is no
- * such agent: it may never have gone out.
+ * its work is to be landed or was put in place without a landing, each study whose report is accepted, each of which
+ * nothing is left to build, and each that an agent was sent out for and of which nothing ever lands, as one without paths
+ * and any in a review. An order alone is no such agent: it may never have gone out.
  */
 export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
   const { kind, sessions } = sent.work
   const begun = sessions.map(({ name }) => name)
   const isRead = ({ id, paths }: PlannedItem): boolean =>
     (paths.length === 0 || kind === 'review') && sent.helpers.some(({ item }) => item === id)
+  // A study made for an item that holds a requirement leaves that still to be built.
+  const isStudied = ({ id, requirements }: PlannedItem): boolean =>
+    requirements.length === 0 && acceptedOf(id, sent, isStudy) !== null
   const isIdle = (item: PlannedItem): boolean =>
-    acceptedOf(item.id, sent) !== null || isRead(item) || hasNothingLeft(item, plan, begun)
+    acceptedOf(item.id, sent) !== null || isStudied(item) || isRead(item) || hasNothingLeft(item, plan, begun)
   return new Set((plan.items ?? []).filter(isIdle).map(({ id }) => id))
 }
 
@@ -71,22 +74,26 @@ export const isElsewhere = (
 ): boolean =>
   dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))
 
+const isWriter = ({ type }: Helper): boolean => type === 'orchestra:writer'
+const isStudy = ({ job }: Helper): boolean => job === 'research'
+
 /**
- * The writer of this item whose report is accepted, with that report's round. `null` where the last one judged was sent
- * back, and where its agent began another round since or its work landed or was given up: after a landing that was undone
- * the item is to be built anew.
+ * The writer of this item whose report is accepted, or another agent that `isMeant` names, with that report's round. `null`
+ * where the last one judged was sent back, and where its agent began another round since or its work landed or was given
+ * up: after a landing that was undone the item is to be built anew.
  */
 export function acceptedOf(
   item: string,
   { helpers, log }: Pick<Sent, 'helpers' | 'log'>,
+  isMeant = isWriter,
 ): { readonly agent: Helper; readonly round: number } | null {
-  const writers = helpers.filter((one) => one.item === item && one.type === 'orchestra:writer')
-  const last = log.findLastIndex((line) => isOfKind(line, 'judged') && writers.some(({ name }) => name === line.agent))
+  const meant = helpers.filter((one) => one.item === item && isMeant(one))
+  const last = log.findLastIndex((line) => isOfKind(line, 'judged') && meant.some(({ name }) => name === line.agent))
   const judged = log[last]
   if (judged === undefined || !isOfKind(judged, 'judged') || judged.verdict !== 'accepted') return null
   const isEnd = (later: LogLine): boolean =>
     (isOfKind(later, 'landed') || isOfKind(later, 'discarded')) && later.agent === judged.agent
-  const agent = writers.find(({ name }) => name === judged.agent)
+  const agent = meant.find(({ name }) => name === judged.agent)
   if (agent === undefined || (agent.rounds ?? 1) > judged.round || log.slice(last + 1).some(isEnd)) return null
   return { agent, round: judged.round }
 }

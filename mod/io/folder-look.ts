@@ -83,8 +83,9 @@ async function noteRefused($: EngineInterface, folder: string): Promise<Notes> {
 
 async function noteUncommitted($: EngineInterface, folder: string): Promise<Notes> {
   // Without `-z` git writes a name with a space or a letter outside ASCII in quotes, and without `-unormal` a setting of
-  // the person's can leave the new files out.
-  const answer = await git($, folder, ['status', '--porcelain', '-z', '-unormal'])
+  // the person's can leave the new files out. A project further down is a link to one of its commits here, so what is
+  // changed inside it is no file of this folder's to commit. Once it stands at another commit, that is.
+  const answer = await git($, folder, ['status', '--porcelain', '-z', '-unormal', '--ignore-submodules=dirty'])
   // One that is longer than a call gives back ends in the middle of a path.
   if (answer === 'missing' || answer.exitCode !== 0 || answer.isCut) {
     throw new Error(answer === 'missing' ? answer : answer.stderr)

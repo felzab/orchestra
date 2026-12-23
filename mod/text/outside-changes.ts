@@ -14,7 +14,8 @@ export const outsideChangesTexts = {
     const more = left > 0 ? `, and ${String(left)} more, which \`status\` lists` : ''
     return (
       `These files ${whileWorked(agents)}, or are new or gone since then: ${listed(paths.slice(0, mostTold))}${more}. ` +
-      'Orchestra did not do this itself and cannot tell who did. It can have been an agent, another program or the person.'
+      'Orchestra did not do this itself and cannot tell who did. It can have been an agent, a command you ran ' +
+      'yourself, another program or the person.'
     )
   },
 

@@ -82,6 +82,18 @@ test('with git begin says in a sentence what is not committed, each file by its 
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })
 
+test('a project further down is no uncommitted file for what is changed in it, and is one once it moved to another commit', async () => {
+  const { $, files, made } = inProject(makeCaller())
+  files.set('/shop/parts/inner/.git', 'gitdir: elsewhere')
+  for (const [state, notes] of [
+    ['changed', []],
+    ['moved', [{ kind: 'uncommitted', paths: ['parts/inner'] }]],
+  ] as const) {
+    made.submodules.set('/shop/parts/inner', state)
+    expect([state, (await look($)).notes]).toEqual([state, notes])
+  }
+})
+
 test('without git the look names each repository further down, past a folder nobody may list', async () => {
   const files = {
     '/shop/one/two/.git/HEAD': '',
