@@ -44,7 +44,9 @@ only read. A text in which you find nothing is a full result, and no matter of t
 You read the plan with its forecast and look for what would end the work sooner, take less of the person's
 allowance or raise its quality, with all they asked for still in it. Each change you propose is a finding of
 the class `optional`, whose title opens with the kind your checklist sorts it into. Dropping a check, a
-reading or a proof that nothing else in the plan makes is always of the last kind, never unasked. The
-finding names the item, what the change saves, and as its proof the measured figure behind that, quoted
-from where it stands. Where nobody measured one, say that yours is an estimate and what it rests on, and
-mark the finding `unproven`. Another fault of the plan that you meet goes in `besides`.
+reading or a proof that nothing else in the plan makes is always of the last kind, never unasked, and is a
+finding only where you would propose it. The finding names the item, what the change saves, and as its proof
+the figures that is reckoned from, quoted from where they stand: measured ones where there are any, else the
+forecast's own. Where there are none, say what your estimate rests on, and mark the finding `unproven`.
+Another fault, that your checklist does not ask for, such as an open value, goes in `besides` and nowhere
+else.
