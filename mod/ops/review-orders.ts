@@ -17,8 +17,9 @@ import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession } from '../io/holder.ts'
+import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, removeFile } from '../io/store.ts'
-import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
+import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../text/review-orders.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, lookAtReaders } from './review-end.ts'
@@ -442,6 +443,11 @@ async function makeCopy(
   stage: SessionStage,
   { target, kept, own }: { readonly target: Target; readonly kept: SessionStage | null; readonly own: string },
 ): Promise<string | null> {
+  if (kept !== null && stage.commit === null) {
+    // The files of the result may have changed since, and no copy that stands is written again.
+    const [shut] = await removeFolder($, `${own}/tree`)
+    if (shut !== undefined) return nameFile(shut)
+  }
   if (kept !== null && stage.commit !== null) {
     // These two are written once, for the commit of that moment and the files of that part.
     for (const file of ['change.diff', 'messages.txt']) {

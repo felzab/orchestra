@@ -801,6 +801,10 @@ test('a result in no commit is read from copies, by who fits its files, and the 
     const [last, order] = shop.orders().at(-1) ?? ['', null]
     expect([name, order?.checklists.includes('sources'), order?.commit, [...(order?.reads ?? [])].sort()]).toEqual([name, true, null, [page, draft, file].sort()])
     for (const part of [readerTexts.copies(tree), 'no file bears the name: docs/gone.md']) expect(shop.textOf(last)).toContain(part)
+    // Where the result was put right before anybody has gone out, the copy holds it as it is now.
+    shop.files.set(`/shop/${file}`, 'Better tea.\n')
+    await shop.review({ stage: 'whole' })
+    expect([name, shop.files.get(`${tree}/${file}`)]).toEqual([name, 'Better tea.\n'])
     expect([...shop.files.keys()].filter((path) => path.startsWith(tree)).sort()).toEqual([`${tree}${page}`, `${tree}/${draft}`, `${tree}/${file}`].sort())
   }
 })
