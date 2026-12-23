@@ -30,6 +30,8 @@
   }
 }
 * { box-sizing: border-box; margin: 0; }
+/* What the page scrolls to stands clear of its top edge and of the bar at the foot. */
+html { scroll-padding: 1rem 0 6rem; }
 body {
   background: var(--ground);
   color: var(--ink);
@@ -144,6 +146,15 @@ dialog > div { width: max-content; min-width: 100%; padding: 0.5rem var(--gutter
 dialog button { position: sticky; top: 0.5rem; left: var(--gutter); margin-bottom: 0.5rem; padding: 0 1rem; border: 1px solid var(--edge); border-radius: 0.75rem; background: var(--card); }
 dialog img { display: block; outline: 1px solid var(--edge); }
 
+.bar { position: sticky; bottom: 0; border-top: 1px solid var(--edge); background: var(--card); }
+.bar > div { max-width: 77rem; margin: auto; padding: 0.625rem var(--gutter); }
+.give { display: flex; align-items: center; gap: 1rem; }
+.give button { flex: none; padding: 0 1.25rem; border-radius: 0.75rem; background: var(--accent); color: var(--card); font-size: 1rem; font-weight: 600; text-decoration: none; }
+.count { font-size: 0.875rem; color: var(--quiet); }
+.told:not(:empty), .by-hand { margin-bottom: 0.5rem; }
+.by-hand { max-height: 30vh; }
+.by-hand[hidden] { display: none; }
+
 @media (min-width: 64rem) {
   :root { --gutter: 2rem; --gap: 1rem; }
   main { padding-top: 3rem; }
@@ -186,6 +197,7 @@ function save(item, mark) {
   try {
     localStorage.setItem(key, JSON.stringify({ ...readStored(), [item.number]: saved[item.number] }))
   } catch {}
+  tellCount()
 }
 
 /**
@@ -294,11 +306,116 @@ function showItem(item, level) {
   return fieldset
 }
 
+/** What the block says of an item. A note of spaces alone is none, and a draft that was emptied is a change without a wording. */
+function answerOf(item) {
+  const { pick, text = '', note = '' } = saved[item.number] ?? {}
+  return { pick, text: pick === 'change' && text.trim() !== '' ? text : '', note: note.trim() }
+}
+
+/** The answers as plain text, the form `answers` reads. */
+function writeBlock() {
+  const inOneLine = (text) => text.replaceAll('\\', '\\\\').replaceAll('\n', '\\n')
+  const lines = [`orchestra answers ${data.page} round ${data.round}`]
+  let runStart = null
+  for (const item of data.items) {
+    const { number } = item
+    const { pick, text, note } = answerOf(item)
+    if (!pick && !note) {
+      if (runStart === null) lines.push(`${number} as recommended`)
+      else lines[lines.length - 1] = `${runStart} to ${number} as recommended`
+      runStart ??= number
+      continue
+    }
+    runStart = null
+    if (text) lines.push(`${number} text: ${inOneLine(text)}`)
+    const answer = text || !pick ? 'note' : pick
+    if (note) lines.push(`${number} ${answer}: ${inOneLine(note)}`)
+    else if (!text) lines.push(`${number} ${answer}`)
+  }
+  return lines.join('\n')
+}
+
+const isUnmarked = (item) => !answerOf(item).pick && !answerOf(item).note
+const isOpen = (item) => item.recommended === undefined && isUnmarked(item)
+
+/** Counts anew after each change. What the button did before then no longer holds. */
+function tellCount() {
+  const count = (word, test) => words[word].replace('{n}', data.items.filter(test).length)
+  const counts = [count('marked', (item) => answerOf(item).pick), count('recommendedCount', isUnmarked)]
+  bar.count.textContent = data.items.some(isOpen) ? count('needsAnswer', isOpen) : counts.join(', ')
+  tell('')
+}
+
+/** Says what the button did, and shows the block where the person has to copy it. */
+function tell(text, block = '') {
+  bar.told.textContent = text
+  bar.byHand.value = block
+  bar.byHand.hidden = block === ''
+}
+
+// The page's runtime on claude.ai, which a local file does not have. It can take a minute to say that it has no comments.
+let comments = null
+let canSend = false
+
+const nameButton = () => (bar.button.textContent = canSend ? words.send : words.copy)
+
+async function askRuntime() {
+  canSend = false
+  nameButton()
+  try {
+    comments ??= await window.claude?.use('comments')
+    canSend = (await comments?.canSendToClaude()) === 'available'
+  } catch {}
+  nameButton()
+}
+
+async function copy(block, told) {
+  try {
+    await navigator.clipboard.writeText(block)
+    tell(told)
+  } catch {
+    tell(words.copyByHand, block)
+    bar.byHand.select()
+  }
+}
+
+async function giveBack() {
+  const open = data.items.findIndex(isOpen)
+  if (open !== -1) {
+    const group = main.querySelectorAll('.item')[open]
+    group.scrollIntoView()
+    group.querySelector('input').focus({ preventScroll: true, focusVisible: true })
+    return
+  }
+  const block = writeBlock()
+  // The most a comment may hold.
+  const isTooLong = new TextEncoder().encode(block).length > 4096
+  if (!canSend || isTooLong) return copy(block, canSend ? words.tooLong : words.copied)
+  // The first sending waits until the person has allowed it. A second tap meanwhile copies and sends nothing twice.
+  canSend = false
+  try {
+    const anchor = await comments.anchorFor(main.querySelector('h1'))
+    await comments.sendToClaude({ anchor, text: block })
+    canSend = true
+    tell(words.sent)
+  } catch {
+    nameButton()
+    await copy(block, words.copied)
+  }
+}
+
 document.documentElement.lang = data.language ?? 'en'
 document.title = data.title
 const main = document.querySelector('main')
 const full = make('dialog', {})
-main.after(full)
+const bar = {
+  told: make('p', { className: 'told', role: 'status' }),
+  byHand: make('textarea', { className: 'by-hand', readOnly: true, ariaLabel: words.copyByHand }),
+  button: make('button', { onclick: giveBack }),
+  count: make('p', { className: 'count' }),
+}
+const give = make('div', { className: 'give' }, bar.button, bar.count)
+main.after(make('footer', { className: 'bar' }, make('div', {}, bar.told, bar.byHand, give)), full)
 main.append(make('h1', {}, data.title))
 let heading
 for (const item of data.items) {
@@ -311,6 +428,9 @@ for (const option of main.querySelectorAll('.options > :has(:checked)')) {
   const row = option.parentElement
   row.scrollLeft = option.offsetLeft - row.firstElementChild.offsetLeft
 }
+tellCount()
+askRuntime()
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && askRuntime())
 addEventListener('load', tellSizes)
 addEventListener('resize', tellSizes)
 </script>

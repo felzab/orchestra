@@ -107,7 +107,8 @@ function readWords(check, data) {
   const given = new Set()
   JSON.stringify(data, (_, value) => (typeof value === 'string' && given.add(tidy(value)), value))
   const counts = Object.values(data.words).filter((word) => word.includes('{n}'))
-  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z])$/.test(text) || counts.some((word) => word === text.replace(/\d+/, '{n}'))
+  const isCount = (text) => counts.includes(text.replace(/\d+/, '{n}'))
+  const isGiven = (text) => given.has(text) || /^(\d+|[A-Z])$/.test(text) || text.split(', ').every(isCount)
 
   const texts = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
