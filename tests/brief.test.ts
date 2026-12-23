@@ -404,7 +404,7 @@ test("a reader's order is written under the name given, with the checklists of i
   expect(heldBy('S1-REVIEW-CODE-4')).toEqual(['whole', ['contract.md', 'logic.md', 'security.md', 'words.md']])
 })
 
-test("whoever takes up a reading gets its stage, its commit, what it reads and what it answers and holds, as the first order had it", async () => {
+test("whoever takes up a reading gets its stage, its commit, what it reads and what it answers and holds, and is sent to the first order for its questions", async () => {
   const lines = ['REQ-7', 'REQ-8'].map((id) => ({ ...requirement, id }))
   const before = await renderOrder(
     {
@@ -419,21 +419,24 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     [],
   )
   const files = {
-    [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements: lines, items: [till] }),
+    [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements: lines, items: [till, design] }),
     [`${shop}/agents/S1-REVIEW-CODE.json`]: recordOf('ended', false, 'S1-REVIEW-CODE'),
     [briefFile(shop, 'S1-REVIEW-CODE')]: before,
   }
-  const read = async (job: string, name: string) => {
+  const read = async (item: string, job: string, name: string) => {
     const folder = earlierOf('ended', files)
-    expect((await callBrief(folder, { item: 'S1', job, after: 'S1-REVIEW-CODE' })).exitCode).toBe(0)
-    return readFacts(folder.files.get(briefFile(shop, name)) ?? '', name)
+    expect((await callBrief(folder, { item, job, after: 'S1-REVIEW-CODE' })).exitCode).toBe(0)
+    const order = folder.files.get(briefFile(shop, name)) ?? ''
+    return { ...readFacts(order, name), isSent: order.includes(briefTexts.sameReading) }
   }
-  expect(await read('review-code', 'S1-REVIEW-CODE-2')).toMatchObject({
+  expect(await read('S1', 'review-code', 'S1-REVIEW-CODE-2')).toMatchObject({
     ...{ succeeds: 'S1-REVIEW-CODE', stage: { stage: 'slice', number: 3 }, commit: 'abc', reads: ['docs/a.md'] },
-    ...{ requirements: ['REQ-8'], holds: ['REQ-7'], checklists: ['/a.md'] },
+    ...{ requirements: ['REQ-8'], holds: ['REQ-7'], checklists: ['/a.md'], isSent: true },
   })
-  // An agent on another job does not read in its place.
-  expect(await read('fix', 'S1-FIX')).toMatchObject({ stage: null, commit: null, reads: [], requirements: ['REQ-7'] })
+  // An agent on another job or another item does not read in its place.
+  const none = { stage: null, commit: null, reads: [], isSent: false }
+  expect(await read('S1', 'fix', 'S1-FIX')).toMatchObject({ ...none, requirements: ['REQ-7'] })
+  expect(await read('S2', 'review-code', 'S2-REVIEW-CODE')).toMatchObject({ ...none, requirements: [], checklists: [] })
 })
 
 // The findings

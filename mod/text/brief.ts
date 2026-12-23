@@ -19,6 +19,10 @@ export const briefTexts = {
   /** Each later merge, of a forerunner's branch after a newer one's. */
   mergeThen: (branch: string) => `Then run \`git merge ${branch}\`.`,
   takeUp: (name: string) => `You take up the work of the agent ${name}, which no longer runs. What it left:`,
+  /** Behind what a reader left, for whoever reads the same in its place. */
+  sameReading:
+    'You make the same reading. Its order names the tree and the files to read and asks questions that this one does not ' +
+    'repeat: read it first, and answer them in your report as if they stood here.',
   earlierOrder: (path: string) => `Its order: \`${path}\``,
   earlierReport: (round: number, path: string) => `Its report of round ${String(round)}: \`${path}\``,
   earlierMessages: (path: string) => `Its messages: \`${path}\``,

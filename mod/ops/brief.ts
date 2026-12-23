@@ -518,7 +518,9 @@ export async function writeBrief(
   const root = $.plugin.root
   const gathered = await step(briefSteps.gather, () => gather($, call, { item, job, session, history, isPlanSession }, paths, folder))
   const before = earlier === null ? null : await readBefore(facts, earlier.name)
-  const taken = reading === undefined && before?.job === job ? readingOf(before) : undefined
+  // For another item it is an order of its own.
+  const isSame = before?.job === job && before.item === item.id
+  const taken = reading === undefined && isSame ? readingOf(before) : undefined
   const { perspectives, checklists: planned = fields.checklists } = reading?.reader ?? {}
   // Whoever takes up a reading holds what the agent before had to hold.
   const found: Awaited<ReturnType<typeof checklistsOf>> =
@@ -608,7 +610,7 @@ async function readBefore({ orders }: RefusalFacts, name: string): Promise<Order
 
 /** The reading an order was for, so that the report of whoever takes it up counts for the same one. */
 function readingOf({ stage, commit, reads, requirements, holds }: OrderFacts): Order['reading'] {
-  return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds } }
+  return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds }, isTakenUp: true }
 }
 
 /**
