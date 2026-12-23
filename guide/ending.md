@@ -28,6 +28,12 @@ Do these in this order.
    own with no pull request open or due: whether to take it into the main version on this computer now. Say
    first that it is not in there yet and the next work begins without it, only then "merge".
 
+## The checks of a push
+
+An answer that names no check yet is no result: ask again. Read a failed job with
+`gh run view --log-failed <run>`, whose number stands in the check's link and in `gh run list`, and repair
+what it shows before you call `end`.
+
 ## Calling `end`
 
 Call it when the work is done, and check nothing twice: it looks itself for gaps in the plan and for
