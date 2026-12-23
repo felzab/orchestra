@@ -356,8 +356,9 @@ const count = (word, test) => words[word].replace('{n}', data.items.filter(test)
 
 /** Counts anew after each change. What the button did before then no longer holds. */
 function tellCount() {
-  const counts = [count('marked', (item) => !isUnmarked(item)), count('recommendedCount', isUnmarked)]
-  bar.count.textContent = data.items.some(isOpen) ? '' : counts.join(', ')
+  const standing = count('recommendedCount', (item) => isUnmarked(item) && !isOpen(item))
+  const marked = count('marked', (item) => !isUnmarked(item))
+  bar.count.textContent = data.items.some(isOpen) ? standing : `${marked}, ${standing}`
   nameButton()
   tell('')
 }
