@@ -7,7 +7,7 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `usageStopPercent`, `continueAfterReset`, `faultReports`, `thoroughness`, `reviewFixRounds`
+Nothing acts yet on `usageStopPercent`, `continueAfterReset`, `faultReports`, `reviewFixRounds`
 and `fixFindings`: they are kept and shown. The others act.
 
 ## The settings
@@ -53,6 +53,13 @@ and `fixFindings`: they are kept and shown. The others act.
 | `tree.setup` | The command that makes an agent's fresh copy of the project able to run the project's tests, such as an install | a command | none | `project` |
 
 ## Changing a value of yours
+
+`/orchestra:setup` opens a short window with up to three questions: when to stop for the week, whether reports of
+faults go out, and where pages go. Your first `/orchestra:start` opens it once by itself. Type the command whenever you
+want to see it again, also while orchestra works: the answers in force are marked "(now)", and the reply lists every
+other value. A question is left out where it cannot apply: the first where your account shows no weekly limit, the
+second without GitHub's program `gh`, and the third where this conversation can publish no page. Behind the command you
+can also say what you want, as in `/orchestra:setup keep working files for 30 days`, and no window opens.
 
 Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 
