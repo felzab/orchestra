@@ -626,6 +626,30 @@ const following: readonly Step[] = [
 
 const place = '.claude/worktrees/agent'
 
+/** Several commits taken back together, whose one commit follows apart, and what a conflict on the way leaves. */
+const undoing: readonly Step[] = [
+  ...['one\ntwo\nthree\n', 'ONE\ntwo\nthree\n', 'ONE\ntwo\nTHREE\n'].flatMap((text, index) => [
+    write(shop, 'till.txt', text),
+    ...(index === 2 ? [write(shop, 'new.txt', 'new\n')] : []),
+    call(shop, 'add', '-A'),
+    call(shop, 'commit', '-m', `till ${String(index)}`),
+  ]),
+  call(shop, 'revert', '--no-commit', 'HEAD', 'HEAD~1'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  refuse('pre-commit', 'not asked'),
+  call(shop, 'commit', '--no-verify', '-m', 'both\n\nWith a body.'),
+  read(shop, 'log', '-1', '--format=%B'),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'REVERT_HEAD'),
+  // One of them took another one back, and goes with it.
+  call(shop, 'revert', '--no-commit', 'HEAD', 'HEAD~1'),
+  call(shop, 'commit', '--no-verify', '--allow-empty', '-m', 'none'),
+  write(shop, 'till.txt', 'uno\ntwo\nthree\n'),
+  call(shop, 'add', '-A'),
+  refuse('pre-commit', null),
+  call(shop, 'commit', '-m', 'later'),
+  call(shop, 'revert', '--no-commit', 'HEAD~3', 'HEAD~4'),
+]
+
 /** A worktree that is locked, lost its `.git`, was deleted, or lacks a file. */
 const losing: readonly Step[] = [
   ...forked,
@@ -911,7 +935,7 @@ function compare(steps: readonly Step[]): void {
   }
 }
 
-const parts = { steps, overwriting, opening, locking, naming, comparing, following, losing, reading }
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading }
 for (const [name, part] of Object.entries(parts)) {
   test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
     compare(part)

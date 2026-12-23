@@ -564,6 +564,27 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   }
 
   /**
+   * Takes these commits back one behind the other, into the index and onto the disk, as `revert --no-commit` does: no
+   * commit is made, and at a conflict it stops where it is.
+   */
+  const revertInto = (at: Checkout, names: readonly string[]): GitAnswer => {
+    if (at.open !== null || statusOf(at, true).length > 0) {
+      throw new Error('The made-up git takes commits back without a commit in a clean checkout alone.')
+    }
+    for (const name of names) {
+      const commit = commits.get(resolve(name, at) ?? '')
+      if (commit === undefined) return fatal(`bad revision '${name}'`)
+      if (commit.parents.length > 1) return fatal(`commit ${commit.id} is a merge but no -m option was given.`)
+      const { files: result, unmerged } = mergeTrees(commit.tree, at.index, treeOf(commit.parents[0] ?? null))
+      lay(at, at.index, result)
+      for (const path of unmerged.keys()) at.index.delete(path)
+      at.open = { kind: 'revert', commit: commit.id, message: `Revert "${commit.message}"`, unmerged }
+      if (unmerged.size > 0) return ended(1, printed([...unmerged.keys()].map((path) => `CONFLICT in ${path}`)))
+    }
+    return ok()
+  }
+
+  /**
    * Moves the checkout on to a commit that comes after its own, as `merge --ff-only` does. It neither stashes nor resets, so
    * a change stays wherever the commit brings nothing. Where a file is held the others are written, and nothing else moves.
    */
@@ -1233,9 +1254,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return bringIn(at, 'cherry-pick', [treeOf(commit.parents[0] ?? null), tree], { message, commit: id })
     },
     revert: (at, args) => {
-      allow('revert', args, ['--no-edit', '-m', '--abort'], args.includes('--abort') ? 0 : 1, ['-m'])
+      const isKept = args.includes('--no-commit')
+      const most = args.includes('--abort') ? 0 : isKept ? Infinity : 1
+      allow('revert', args, ['--no-edit', '-m', '--abort', '--no-commit'], most, ['-m'])
       if (args.includes('--abort')) return abort(at, 'revert')
       if (at.open !== null && at.open.unmerged.size > 0) return fatal('revert failed')
+      if (isKept) return revertInto(at, wordsOf(args, ['-m']))
       const [name = ''] = wordsOf(args, ['-m'])
       const commit = commits.get(resolve(name, at) ?? '')
       if (commit === undefined) return fatal(`bad revision '${name}'`)

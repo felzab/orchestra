@@ -335,6 +335,66 @@ test('the model is the one the agent runs on, and the effort is named only where
   expect(lines.join('\n')).not.toContain('high')
 })
 
+test('each item of the plan has its state, and of a hundred requirements the coordinator reads those that need something', async () => {
+  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test' }
+  const ids = Array.from({ length: 100 }, (_, index) => `REQ-${String(index + 1)}`)
+  const proven = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2', landing: 'b2' }]
+  const item = (id: string, requirements: readonly string[], more: object = {}) => ({
+    ...{ id, title: `Part ${id}`, paths: [], requirements, premises: [], ...more },
+  })
+  const plan = {
+    format: 1,
+    sessions: [],
+    // The first is built and not proven, the second got other words since, and the third waits to be built.
+    requirements: [
+      ...ids.map((id, index) => ({ id, ...words, ...(index < 3 ? {} : { evidence: proven }) })),
+      { id: 'REQ-101', ...words, carried: { holder: 'cart-2', ruling: null } },
+      { id: 'REQ-102', ...words, dropped: { ruling: 1 } },
+      { id: 'REQ-103', ...words, evidence: [{ ...proven[0], landing: null }] },
+    ],
+    items: [
+      item('S1', ids.filter((id) => id !== 'REQ-3'), { landed: 'b2' }),
+      item('S2', ['REQ-3']),
+      item('S3', [], { dropped: 'Not wanted' }),
+      // Nobody built what was passed on or left out.
+      item('S4', ['REQ-101']),
+      item('S5', ['REQ-102']),
+      item('S6', ['REQ-102', 'REQ-103']),
+    ],
+  }
+  const amended = {
+    ...{ id: 'AM-1', at: today, reason: 'It was wrong.', evidence: 'pnpm test', decidedBy: 'coordinator' },
+    changes: [{ requirement: 'REQ-2', planned: { statement: 'It adds.', proof: 'A test' }, built: { statement: 'It adds up.', proof: 'A test' } }],
+    ...{ specificationLines: [], costOfReversal: 'Nothing.' },
+  }
+  const engine = makeStatus({
+    ...oneOfEach,
+    [`${data}/cart/plan.json`]: JSON.stringify(plan),
+    [`${data}/cart/amendments.jsonl`]: `${JSON.stringify(amended)}\n`,
+  })
+  const items = [
+    'The parts of the plan:',
+    '- S1 "Part S1": merged in Git as b2',
+    '- S2 "Part S2": open',
+    '- S3 "Part S3": given up: Not wanted',
+    '- S4 "Part S4": open',
+    '- S5 "Part S5": nothing left to do here',
+    '- S6 "Part S6": done',
+    'The requirements: 1 built and not shown to hold; 2 still open; 98 shown to hold; 1 passed on; 1 given up on your word.',
+  ]
+  const read = async (caller: Caller): Promise<readonly string[]> => {
+    const lines = (await call(engine, 'status', caller)).text.split('\n')
+    return lines.slice(lines.indexOf('The parts of the plan:')).filter((line) => items.includes(line) || line.startsWith('- REQ-'))
+  }
+  expect(await read('coordinator')).toEqual([
+    ...items,
+    '- REQ-1 "It adds up.": built and not shown to hold · S1 · cart-1',
+    '- REQ-2 "It adds up.": still open · S1 · cart-1',
+  ])
+  const all = [...ids, 'REQ-101', 'REQ-102', 'REQ-103']
+  expect((await read('person')).slice(items.length).map((line) => line.split(' ')[1])).toEqual(all)
+})
+
 test('a path that a writer holds is nothing that waits, so a claim leaves what is printed as it was', async () => {
   const path = `${data}/cart/ledger/0001.jsonl`
   const printedWith = (kind: string) => {
@@ -351,7 +411,7 @@ test('a trigger this release does not know stands in quotes', async () => {
   const held = { ...entry('Held'), id: 'L-2', kind: 'dispatch', agent: 'S4-BUILD', trigger: 'later' }
   expect(await agentLines(makeAgents({ [path]: `${JSON.stringify(held)}\n` }, []))).toEqual([
     statusTexts.agentsHeading,
-    '- S4-BUILD waits to start, until "later"',
+    '- L-2: S4-BUILD waits to start, until "later"',
   ])
 })
 
@@ -417,18 +477,18 @@ test('a dispatch and a message that wait are named with what they wait for, in t
   const text = await printStatus(engine)
   expect(await agentLines(engine)).toEqual([
     statusTexts.agentsHeading,
-    '- S4-BUILD waits to start, until a place among the agents at work is free',
-    '- A message to S1-BUILD waits, until you go on',
-    "- S5-FIX waits to start, until S4-BUILD's work is merged",
-    '- S6-BUILD waits to start, until you go on',
+    '- L-2: S4-BUILD waits to start, until a place among the agents at work is free',
+    '- L-3: A message to S1-BUILD waits, until you go on',
+    "- L-4: S5-FIX waits to start, until S4-BUILD's work is merged",
+    '- L-5: S6-BUILD waits to start, until you go on',
   ])
   expect(text).not.toContain('Held ')
   expect(text).toContain('delete the folder')
   // Once the stop is lifted, what it held waits for nobody but the coordinator.
   expect((await agentLines(makeAgents(files, []))).slice(2)).toEqual([
-    '- A message to S1-BUILD waits to be sent again, since your stop was lifted',
-    "- S5-FIX waits to start, until S4-BUILD's work is merged",
-    '- S6-BUILD waits to be started again, since your stop was lifted',
+    '- L-3: A message to S1-BUILD waits to be sent again, since your stop was lifted',
+    "- L-4: S5-FIX waits to start, until S4-BUILD's work is merged",
+    '- L-5: S6-BUILD waits to be started again, since your stop was lifted',
   ])
 })
 

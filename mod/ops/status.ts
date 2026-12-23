@@ -17,6 +17,7 @@ import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
+import { tableSection } from './plan-show.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
 import { unlandedSection } from './unlanded-section.ts'
@@ -52,6 +53,8 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
     unlandedSection($, allWorks, settings),
     changedSection($, works),
     branchSection($, allWorks),
+    // It may hold a hundred lines, so what waits for the person stands before it.
+    tableSection($),
     { name: 'stored yeses', lines: (scope) => describePolicies($, scope) },
     health($, works, settings),
   ]

@@ -858,9 +858,14 @@ async function noteResume(
     await closeWaiting($, scope, { work, name, kind: 'message' })
   }
   const logged =
-    resumed.as === 'sendBack' && record.kind === 'written'
-      ? await logLine($, scope, 'sentBack', { agent: name, round: resumed.round })
-      : null
+    record.kind !== 'written'
+      ? null
+      : resumed.as === 'sendBack'
+        ? await logLine($, scope, 'sentBack', { agent: name, round: resumed.round })
+        : resumed.as === 'message'
+          ? // `land` reads from it when the agent's last round began.
+            await logLine($, scope, 'messaged', { agent: name, round: resumed.round + 1 })
+          : null
   failOn([record, ...(logged === null ? [] : [logged])])
 }
 

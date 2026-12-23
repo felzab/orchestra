@@ -1,7 +1,7 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
 import { asOneLine, onOneLine } from '../core/order.ts'
-import type { LedgerEntry, Policy, WaitingEntry } from '../core/records.ts'
+import type { LedgerEntry, PlannedItem, Policy, WaitingEntry } from '../core/records.ts'
 import type { Unreadable } from '../core/types.ts'
 import { inConversation, moment } from './holder.ts'
 import { statePage, workTexts } from './work.ts'
@@ -73,6 +73,20 @@ export const statusTexts = {
     return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
   },
 
+  // The plan of the work at hand
+  itemsHeading: 'The parts of the plan:',
+  item: ({ id, title, landed, dropped }: PlannedItem, progress: 'done' | 'open' | 'empty'): string => {
+    const state =
+      landed !== undefined
+        ? `merged in Git as ${landed.slice(0, 12)}`
+        : dropped !== undefined
+          ? `given up: ${asOneLine(dropped)}`
+          : progress === 'empty'
+            ? 'nothing left to do here'
+            : progress
+    return `- ${id} ${quoted(title)}: ${state}`
+  },
+
   // The agents of the work at hand
   agentsHeading: 'Agents of this work:',
   running: ({ name, job, model, effort, quiet }: Running): string =>
@@ -80,14 +94,14 @@ export const statusTexts = {
     (model === null ? '' : ` on ${model}`) +
     (effort === null ? '' : ` at effort ${effort}`) +
     `, at work${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
-  waitsToStart: (name: string | null, trigger: string | null): string =>
-    `- ${name ?? 'An agent without a name'} waits to start${until(trigger)}`,
-  messageWaits: (name: string | null, trigger: string | null): string =>
-    `- A message to ${name ?? 'an agent without a name'} waits${until(trigger)}`,
-  startsAgain: (name: string | null): string =>
-    `- ${name ?? 'An agent without a name'} waits to be started again, since your stop was lifted`,
-  sentAgain: (name: string | null): string =>
-    `- A message to ${name ?? 'an agent without a name'} waits to be sent again, since your stop was lifted`,
+  waitsToStart: (id: string, name: string | null, trigger: string | null): string =>
+    `- ${id}: ${name ?? 'An agent without a name'} waits to start${until(trigger)}`,
+  messageWaits: (id: string, name: string | null, trigger: string | null): string =>
+    `- ${id}: A message to ${name ?? 'an agent without a name'} waits${until(trigger)}`,
+  startsAgain: (id: string, name: string | null): string =>
+    `- ${id}: ${name ?? 'An agent without a name'} waits to be started again, since your stop was lifted`,
+  sentAgain: (id: string, name: string | null): string =>
+    `- ${id}: A message to ${name ?? 'an agent without a name'} waits to be sent again, since your stop was lifted`,
   stoppedAgent: (name: string, job: string | null, successor: string | null): string =>
     `- ${name}${inBrackets(job)} was stopped before it reported` +
     (successor === null ? '' : `; ${successor} takes its work up`),
