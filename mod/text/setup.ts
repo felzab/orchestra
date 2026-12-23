@@ -79,7 +79,7 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string>> = {
   fixFindings: said({
     'in-session': 'Problems found: fixed in the same session',
     ask: 'Problems found: the important ones are fixed, and you are asked about the rest',
-    'important-only': 'Problems found: the important ones are fixed, and the rest stays on the list',
+    'important-only': 'Problems found: the important ones are fixed, and the rest is written down for later',
   }),
   strongestModelFor: said({
     nothing: 'Strongest model used for: nothing',
@@ -88,8 +88,8 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string>> = {
   }),
   agentModel: (value) => `Agents run on: ${raised(plain(value))}`,
   searchTimeLimitSeconds: (value) => `Searches are stopped after: ${plain(value)} seconds`,
-  keepWorkingFilesDays: (value) => `Working files are kept for: ${plain(value)} days`,
-  base: (value) => `Sessions start from the branch: ${value === null ? 'none is known' : asOneLine(plain(value))}`,
+  keepWorkingFilesDays: (value) => `Working files, and Git branches with discarded work, are kept for: ${plain(value)} days`,
+  base: (value) => `Sessions start from the Git branch: ${value === null ? 'none is known' : asOneLine(plain(value))}`,
   gate: ofCommands("The project's own check"),
   'land.steps': ofCommands("Run before an agent's work is merged"),
   'tree.setup': ofCommands('Prepares a fresh copy of the project'),
@@ -97,9 +97,9 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string>> = {
 
 const isUsed = (percent: number): string => `New work stops once ${String(percent)} % is used.`
 
-/** The questions with the answer in force marked. */
-const questions: Readonly<Record<AskedName, (inForce: JsonValue) => SetUpQuestion>> = {
-  usageStopPercent: (inForce) => {
+/** The questions with the person's own value marked. */
+const questions: Readonly<Record<AskedName, (own: JsonValue) => SetUpQuestion>> = {
+  usageStopPercent: (own) => {
     const offered = [
       { label: '95 %, fits Ultra', description: "New work stops once 95 % of the week's allowance is used.", value: 95 },
       { label: '90 %, fits Max', description: isUsed(90), value: 90 },
@@ -109,18 +109,18 @@ const questions: Readonly<Record<AskedName, (inForce: JsonValue) => SetUpQuestio
         value: 80,
       },
     ]
-    const other = { label: `${plain(inForce)} %`, description: isUsed(Number(inForce)), value: Number(inForce) }
-    const isOffered = offered.some(({ value }) => value === inForce)
+    const other = { label: `${plain(own)} %`, description: isUsed(Number(own)), value: Number(own) }
+    const isOffered = offered.some(({ value }) => value === own)
     return {
       header: 'Week',
       question:
         "The weekly stop. Orchestra can work for hours and use up your week's allowance. So it stops starting new work a " +
         'little before the allowance is used up, and lets what is running finish. On a smaller plan it has to stop ' +
         "earlier. At how much of the week's allowance should it stop? You can also type a number of your own, such as 98.",
-      options: marked(isOffered ? offered : [...offered, other], inForce),
+      options: marked(isOffered ? offered : [...offered, other], own),
     }
   },
-  faultReports: (inForce) => ({
+  faultReports: (own) => ({
     header: 'Faults',
     question:
       'Fault reports. Sometimes a part of orchestra breaks, mostly after an update of Claude Code. May orchestra then ' +
@@ -136,10 +136,10 @@ const questions: Readonly<Record<AskedName, (inForce: JsonValue) => SetUpQuestio
         },
         { label: 'Never', description: 'The report stays on this computer.', value: 'never' },
       ],
-      inForce,
+      own,
     ),
   }),
-  publishPages: (inForce) => ({
+  publishPages: (own) => ({
     header: 'Pages',
     question:
       'Pages. Some things are easier to judge by looking than by reading, for example two versions of a screen. ' +
@@ -160,13 +160,13 @@ const questions: Readonly<Record<AskedName, (inForce: JsonValue) => SetUpQuestio
           value: 'never',
         },
       ],
-      inForce,
+      own,
     ),
   }),
 }
 
-const marked = (options: SetUpQuestion['options'], inForce: JsonValue): SetUpQuestion['options'] =>
-  options.map((option) => (option.value === inForce ? { ...option, label: `${option.label}${now}` } : option))
+const marked = (options: SetUpQuestion['options'], own: JsonValue): SetUpQuestion['options'] =>
+  options.map((option) => (option.value === own ? { ...option, label: `${option.label}${now}` } : option))
 
 /** What holds, as one sentence, or nothing where nothing was asked. */
 const sentence = (opening: string, parts: readonly string[]): string => {
@@ -181,6 +181,11 @@ export const setUpTexts = {
   noLimit: 'I cannot read a limit on this account, so nothing stops by itself.',
   isSetUp: 'Orchestra is set up.',
   answered: (parts: readonly string[]): string => sentence('', parts),
+  /** For an answer that a ruling with this reach comes before. */
+  outranked: (chosen: string, reach: 'session' | 'work', inForce: string): string =>
+    `Your choice is saved: ${chosen}. It counts once what you said for this ${reach} alone has ended; until then ${inForce}.`,
+  /** The person sees it beside the reply, since the model need not tell what it saved. */
+  saved: (parts: readonly string[]): string => `Saved from the set-up window: ${joined(parts)}.`,
   closed: (parts: readonly string[], isChosen: boolean): string =>
     `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ` +
     '`/orchestra:setup` changes that.',
@@ -189,12 +194,14 @@ export const setUpTexts = {
   lines,
   /** In place of the weekly stop's line where the account has no weekly figure. It names no share, since none counts. */
   noStop: 'Weekly stop: none, since no limit can be read on this account',
-  inOwnWords: 'Say it in your own words, for example "keep working files for 30 days".',
+  inOwnWords:
+    'To change a setting, type `/orchestra:setup` and your wish behind it, in any conversation, for example ' +
+    '`/orchestra:setup keep working files for 30 days`. In a conversation where orchestra works, just say it.',
 
   // For the coordinator
   due:
-    'The set-up is due, since the person has not seen its window on this computer yet. When its turn among your ' +
-    'questions comes, call `config` with "setup" at "questions".',
+    'The set-up is due, since the person has not seen its window on this computer yet. Put it before you ' +
+    'call `open` or send out an agent, also where you ask nothing else: call `config` with "setup" at "questions".',
   onceMore: "The share of the week's allowance is not known yet. Call `config` once more in the same way, and it is.",
   put:
     'Put these questions unchanged into one dialog of the ask tool, with no other question beside them. In a chat held in ' +

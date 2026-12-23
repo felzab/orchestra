@@ -6,7 +6,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
 import { setUpTexts as texts } from '../mod/text/setup.ts'
-import { callOf, data, makeCaller, run, worked } from './caller.ts'
+import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
 
 const mine = `${data}/my-settings.json`
 const projects = '/shop/.claude/orchestra/config.json'
@@ -222,7 +222,7 @@ test('answers nobody typed are refused with the way to save them, and the answer
   expect(open.state.get('setUpOpen')).toBe(false)
   // The person sees what was saved, though the model may not tell.
   expect(open.logged.map(({ text }) => text)).toEqual([
-    configFileTexts.byClaude('usageStopPercent: was 80 (default), is now 97 (person)'),
+    "Saved from the set-up window: new work stops once 97 % of the week's allowance is used.",
   ])
 })
 
@@ -268,26 +268,38 @@ test('the reply names what was asked with the value in force, and nothing else',
   }
 })
 
-test('an answer that a word for this session outranks is saved, and the reply says what counts', async () => {
-  const ruling = {
-    number: 1,
-    at: '2026-01-02T03:04:05+00:00',
-    session: 'shop-1',
-    question: null,
-    options: [],
-    recommended: null,
-    answer: 'Run to the limit this time.',
-    reach: 'session',
-    source: 'chat',
-    withdraws: null,
-    sets: { usageStopPercent: 100 },
+test('a word for this session or work is no setting: the window marks the own value, and the reply says until when it counts', async () => {
+  const withWord = (reach: 'session' | 'work', stored?: JsonObject) => {
+    const ruling = {
+      number: 1,
+      at: '2026-01-02T03:04:05+00:00',
+      session: 'shop-1',
+      question: null,
+      options: [],
+      recommended: null,
+      answer: 'Run to the limit this time.',
+      reach,
+      source: 'chat',
+      withdraws: null,
+      sets: { usageStopPercent: 100 },
+    }
+    const files = { ...worked(me).files, [`${data}/shop/rulings.jsonl`]: `${JSON.stringify(ruling)}\n` }
+    return sit({ files, plan: 'max_20x', gh: false, pages: false, ...(stored === undefined ? {} : { stored }) })
   }
-  const desk = sit({
-    files: { ...worked('this-conversation').files, [`${data}/shop/rulings.jsonl`]: `${JSON.stringify(ruling)}\n` },
-  })
-  const { text } = await save(desk, { usageStopPercent: 90 })
-  expect(kept(desk)).toEqual({ usageStopPercent: 90 })
-  expect(text).toContain('is now 90 (person), but 100 (session) comes first and stays in force')
+  const window = await ask(withWord('session'))
+  expect(markedIn(window)).toEqual([['Week', '95 %, fits Ultra (now)']])
+  expect(dialogIn(window)[0]?.options).toHaveLength(3)
+  expect(window.text).toContain("Nothing was changed: new work stops once 100 % of the week's allowance is used.")
+  expect(markedIn(await ask(withWord('work', { usageStopPercent: 98 })))).toEqual([['Week', '98 % (now)']])
+
+  for (const reach of ['session', 'work'] as const) {
+    const desk = withWord(reach)
+    const { text } = await save(desk, { usageStopPercent: 90 })
+    expect(kept(desk)).toEqual({ usageStopPercent: 90 })
+    expect(text.split('\n\n')).toContain(
+      `Your choice is saved: new work stops once 90 % of the week's allowance is used. It counts once what you said for this ${reach} alone has ended; until then new work stops once 100 % of the week's allowance is used.`,
+    )
+  }
 })
 
 // The list
@@ -311,17 +323,19 @@ test('every entry stands in the window or in the list, under its heading, and th
     '- Searches are stopped after: 120 seconds',
     '',
     '**What is kept**',
-    '- Working files are kept for: 7 days',
+    '- Working files, and Git branches with discarded work, are kept for: 7 days',
     '',
   ]
   const ofProject = (gate: string) => [
     '**This project**',
-    '- Sessions start from the branch: none is known',
+    '- Sessions start from the Git branch: none is known',
     `- The project's own check: ${gate}`,
     "- Run before an agent's work is merged: none",
     '- Prepares a fresh copy of the project: none',
   ]
   const unset = [texts.inOwnWords, '', texts.ifFound, ...ofProject('none')]
+  // The plan another test left is forgotten by a window of this one.
+  await ask(sit())
   const { text } = await ask(sit({ isUntyped: true }))
   expect(listIn({ text, exitCode: 0 }).split('\n')).toEqual([...everything, ...unset])
   const entries = Object.keys(configSchema.properties).length
@@ -355,7 +369,7 @@ test('every entry stands in the window or in the list, under its heading, and th
 
 test('a start the person typed says that the set-up is due while their file is missing, and the window then opens', async () => {
   // Going on with a work takes the folder, which uses the typed start up.
-  const waiting = worked('this-conversation').files ?? {}
+  const waiting = worked(me).files ?? {}
   const cases: readonly (readonly [string, Has, JsonObject, boolean])[] = [
     ['new work', {}, { new: true }, true],
     ['a work that is gone on with', { files: waiting }, {}, true],
@@ -367,6 +381,10 @@ test('a start the person typed says that the set-up is due while their file is m
     if (has.isUntyped !== true) desk.state.set('typedStart', typed('start'))
     const { text } = await call(desk, 'begin', input)
     expect([name, text.includes(texts.due)]).toEqual([name, isDue])
+    // Each call that changes the work takes the folder once more, and the window may come behind one.
+    if (has.files !== undefined) {
+      expect((await call(desk, 'note', { kind: 'most-important', text: 'The till is old.' })).exitCode).toBe(0)
+    }
     expect([name, dialogIn(await ask(desk)).length]).toEqual([name, has.isUntyped === true ? 0 : 3])
     // It does not come back.
     if (isDue) expect([name, (await call(desk, 'begin', input)).text.includes(texts.due)]).toEqual([name, false])

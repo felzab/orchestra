@@ -1,5 +1,5 @@
-// The headings of the settings, in the list of the set-up and in docs/configuration.md. They stand apart from the other
-// texts of the set-up, so that a check can read them without Claude Code's declarations.
+// The headings of the settings, in the list of the set-up and in docs/configuration.md. checks/schema.check.ts compares the
+// two. They stand apart from the other texts of the set-up, which need Claude Code's declarations, and a check has none.
 import type { configSchema, EntryName } from '../core/config.ts'
 
 export type Group = (typeof configSchema)['properties'][EntryName]['x-group']

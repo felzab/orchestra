@@ -10,8 +10,9 @@ import { askCredits } from '../io/extra-usage.ts'
 import { logLine } from '../io/log.ts'
 import { readTier } from '../io/plan-tier.ts'
 import { readUsage, type Week } from '../io/usage.ts'
-import { endUnwritten, ran, refuse } from '../io/work.ts'
+import { endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { configFileTexts } from '../text/config-file.ts'
+import { ruleSteps } from '../text/rule.ts'
 import { type Group, groupHeadings } from '../text/config-setup.ts'
 import { type AskedName, setUpTexts as texts } from '../text/setup.ts'
 
@@ -38,7 +39,8 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   if (asked.length === 0) return ran([texts.noWindow, ...noLimit, ...list])
   // Their answers are settings and no rulings of a work. The first dialog that is drawn ends this.
   await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, true)
-  const questions = asked.map((name) => ({ name, ...texts.questions[name](settings.inForce[name].value) }))
+  // The window changes what the person set, and a word for this session or work alone is none of that.
+  const questions = asked.map((name) => ({ name, ...texts.questions[name](settings.byFile.person[name].value) }))
   const forTool = questions.map(({ header, question, options }) => ({
     header,
     question,
@@ -66,22 +68,20 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
   // `config` hands the set-up over before it looks who may change a value of the person's.
   if (!call.isTyped) return refuse(call.caller === 'person' ? configFileTexts.notByScript : texts.notSaved)
   const answers = (call.input.answers ?? {}) as Readonly<Partial<Record<AskedName, JsonValue>>>
-  const before = await readSettings($, call, null, answers.usageStopPercent !== undefined)
   const unsaved = endUnwritten(await changeSettings($, call, 'person', answers, { isAnswered: true }))
   if (unsaved !== null) return unsaved
 
+  const chosen = entryNames.filter((name): name is AskedName => name in answers)
+  const chosenIs = (name: AskedName): string => texts.holds[name](answers[name] ?? null)
+  // Right behind the write, before anything else can break or be stopped.
+  if (chosen.length > 0 && call.caller === 'coordinator') $.ui.log(texts.saved(chosen.map(chosenIs)))
+
   const after = await readSettings($, call)
-  const outranked: string[] = []
-  for (const name of entryNames.filter((one): one is AskedName => one in answers)) {
-    const old = before.byFile.person[name]
-    const value = answers[name] ?? null
-    const line = configFileTexts.changed(name, old, { value, source: 'person' })
-    // The model need not tell what it saved, so the person sees each change, as with every change it makes by `config`.
-    const isNew = old.source !== 'person' || !isSame(old.value, value)
-    if (isNew && call.caller === 'coordinator') $.ui.log(configFileTexts.byClaude(line))
-    const inForce = after.inForce[name]
-    if (inForce.source !== 'person') outranked.push(`${line}${configFileTexts.outranked(inForce)}`)
-  }
+  const outranked = chosen.flatMap((name) => {
+    const { value, source } = after.inForce[name]
+    if ((source !== 'session' && source !== 'work') || isSame(value, answers[name])) return []
+    return [texts.outranked(chosenIs(name), source, texts.holds[name](value))]
+  })
   // It writes nothing where another conversation holds the folder.
   const unlogged =
     Object.keys(answers).length === 0 ? null : endUnwritten(await logLine($, call, 'configured', { set: answers }))
@@ -96,7 +96,7 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
       texts.answered(holdsOf(after, asked)),
     ].join(' '),
     ...outranked,
-    answers.usageStopPercent === 100 ? await askCredits($, call) : null,
+    answers.usageStopPercent === 100 ? await step(ruleSteps.askCredits, () => askCredits($, call)) : null,
     ...listOf(after, asked, week),
     unlogged?.text ?? null,
   ])
@@ -124,12 +124,12 @@ async function findGh($: EngineInterface, { signal }: Call): Promise<boolean> {
   }
 }
 
-/** The settings, with the plan asked for anew where the weekly stop rests on it: the account may be another by now. */
+/** The settings, with the plan asked for anew where the person stored no weekly stop: the account may be another by now. */
 async function readAnew($: EngineInterface, call: Call): Promise<Settings> {
   const settings = await readSettings($, call)
-  if (settings.inForce.usageStopPercent.source !== 'default') return settings
+  if (settings.byFile.person.usageStopPercent.source !== 'default') return settings
   await readTier($, true)
-  return readSettings($, call)
+  return readSettings($, call, null, true)
 }
 
 const holdsOf = ({ inForce }: Settings, asked: readonly AskedName[]): readonly string[] =>
