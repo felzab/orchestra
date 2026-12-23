@@ -16,7 +16,7 @@
     "continueAfterReset": {
       "type": "boolean",
       "default": false,
-      "description": "Whether work that was held at the weekly stop goes on by itself after the weekly reset, where that is at most 24 hours away, the computer is on and the conversation still open; with `false` it waits for you.",
+      "description": "Whether work that was held at the weekly stop goes on by itself after the weekly reset; with `false` it waits for you.",
       "x-owner": "person",
       "x-group": "week"
     },
