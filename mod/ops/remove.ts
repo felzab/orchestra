@@ -6,6 +6,7 @@
 // conversation holds its folder.
 import type { EngineInterface } from 'claude-code'
 import { ownFolders } from '../core/files.ts'
+import { isUnderWay } from '../core/forecast.ts'
 import {
   agentsFolder,
   heldFolder,
@@ -18,7 +19,7 @@ import {
 } from '../core/paths.ts'
 import { asHeld, asHelper, asLogLine, asStarted, asWaitingEntry } from '../core/records.ts'
 import type { Call, Form, JsonObject, Operation, Outcome, Roots, Scope, Unreadable } from '../core/types.ts'
-import { isUnderWay, runs } from '../io/agents.ts'
+import { runs } from '../io/agents.ts'
 import { setUpBefore } from '../io/home-branch.ts'
 import { askWhole } from '../io/long-question.ts'
 import { removeFolder } from '../io/remove-folder.ts'

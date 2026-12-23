@@ -1,11 +1,12 @@
 // What becomes of the agents' trees as a session ends: which go, which are given up, and which stay and are named.
 import type { EngineInterface } from 'claude-code'
+import { isUnderWay } from '../core/forecast.ts'
 import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { briefFile, logFolder } from '../core/paths.ts'
 import { asLogLine, type Helper, isOfKind, type LogLine } from '../core/records.ts'
 import type { AgentTree, Call, EndFacts } from '../core/types.ts'
-import { hasEnded, isUnderWay } from '../io/agents.ts'
+import { hasEnded } from '../io/agents.ts'
 import { findGivenUp } from '../io/keep-work.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { readLines, readText } from '../io/store.ts'

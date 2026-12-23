@@ -186,8 +186,6 @@ export async function runs($: EngineInterface, { agentId = null }: Helper): Prom
   return listed !== undefined && !hasEnded(listed.status)
 }
 
-export { isUnderWay }
-
 /** Orchestra's type that Claude Code's name of an agent's type gives, as `writer` for `orchestra:writer`, or `null`. */
 export function ownTypeOf(type: unknown): AgentType | null {
   return jobs.map(typeOf).find((one) => type === `orchestra:${one}`) ?? null

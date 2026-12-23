@@ -11,6 +11,7 @@ import {
   typePage,
 } from '../core/holder.ts'
 import { type FaultPlace, StepFailed } from '../core/fault.ts'
+import { isUnderWay } from '../core/forecast.ts'
 import { agentsFolder, heldFile, logFolder, workFile, workFolder } from '../core/paths.ts'
 import { asHeld, asHelper, asLogLine, asWork, type Held, type Session, type Work } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
@@ -19,7 +20,7 @@ import { setOffered } from '../events/offer.ts'
 import { dispatchSteps } from '../text/dispatch.ts'
 import { holderStrings } from '../text/holder.ts'
 import { takeoverStrings } from '../text/takeover.ts'
-import { isUnderWay, recordFile, runs } from './agents.ts'
+import { recordFile, runs } from './agents.ts'
 import { recordFault, showFault } from './fault.ts'
 import { changeJson, readEntries, readJson, readLines, writeJson } from './store.ts'
 
