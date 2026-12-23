@@ -535,6 +535,14 @@ test('a review is cut into parts that are read and used as the items of a work a
   expect((await shop.review({ stage: 'exercise', span: { range } })).exitCode).toBe(0)
   // What a person sees is tried out by its look and by keyboard.
   expect(shop.orders().map(([, one]) => [one.job, one.checklists])).toEqual([['exercise', ['accessibility', 'visual']]])
+  // A part that was read again meanwhile keeps nobody from what a reader of the whole left.
+  shop.send(first, { unread: [{ what: 'src/1.ts', left: 'all of it' }] })
+  shop.git('/shop', 'switch', 'feature')
+  shop.commit('/shop', { 'src/2.ts': 'd\n' })
+  shop.git('/shop', 'switch', 'shop-1')
+  await cut('src/2.ts')
+  expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
+  expect(shop.stages().find(({ stage }) => stage === 'whole')?.further?.map(({ of }) => of)).toEqual([first])
 })
 
 test('in each state of a stage a call leads on, and leaves nothing unread without a word', async () => {
