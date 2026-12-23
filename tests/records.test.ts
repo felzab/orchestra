@@ -223,6 +223,7 @@ const helper: Required<Helper> = {
   created: ['/shop/.claude/worktrees/agent-a1'],
   succeeds: 'S4-BUILD',
   isSentBack: false,
+  isCompacted: false,
   stepsBegan: at,
   landCommits: ['0123abc'],
   keptAt: at,
