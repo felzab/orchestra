@@ -1,0 +1,322 @@
+// The forecast: the end, the agents still to come, their share of the week, and the two lines of the log it rests on.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { dearestRate, pointsForEach, toCome } from '../mod/core/forecast.ts'
+import type { Helper, LogLine, Plan, PlannedItem, Session } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
+import type { EndFacts, JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { noteWeek } from '../mod/io/week-log.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { weekSteps } from '../mod/ops/end-week.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { estimateTexts } from '../mod/text/estimate.ts'
+import { callOf, data, held, makeCaller, me, recorded, run } from './caller.ts'
+
+const now = Date.UTC(2026, 0, 2, 12)
+/** The moment so many minutes from now. */
+const at = (minutes: number): string => timeAt(now + minutes * 60_000)
+const resetsAt = '2026-01-05T00:00:00.000Z'
+
+const item = (id: string, given: Partial<PlannedItem> = {}): PlannedItem => ({
+  ...{ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [] },
+  ...given,
+})
+const agent = (on: string | null, job: string, given: Partial<Helper> = {}): Helper => ({
+  ...{ name: `${on ?? 'S0'}-${job}`, session: 'shop-2', state: 'reported', report: 'a.md', item: on, job },
+  ...given,
+})
+const running = { state: 'running', report: null } as const
+const line = (kind: string, fields: JsonObject, session = 'shop-2'): LogLine => ({
+  ...{ at: at(0), kind, session, conversation: me },
+  ...fields,
+})
+/** The line of the week at a session's start or end. */
+const reading = (session: string, when: string, percent: number, agents: number, reset = resetsAt) =>
+  line('usage', { when, percent, agents, resetsAt: reset, stop: 80, at: at(-90) }, session)
+const week = (session: string, from: number, to: number, agents: number, reset = resetsAt) => [
+  reading(session, 'start', from, 0),
+  reading(session, 'end', to, agents, reset),
+]
+/** An agent with the line of its first report, `minutes` after it went out. */
+const measured = (name: string, job: string, minutes: number, given: Partial<Helper> = {}) => ({
+  helper: agent('S1', job, { name, dispatchedAt: at(-300), ...given }),
+  line: line('reported', { at: at(-300 + minutes), agent: name, round: 1 }),
+})
+
+interface Given {
+  readonly plan?: Partial<Plan>
+  readonly way?: Session['way']
+  readonly end?: string | null
+  readonly helpers?: readonly Helper[]
+  readonly lines?: readonly LogLine[]
+  /** The week as Claude Code gives it, or `none` for an account without a weekly window. */
+  readonly percent?: number | 'none'
+}
+
+/** A folder in whose second session this conversation works. */
+function shop({ plan = {}, way = 'normal', end = null, helpers = [], lines = [], percent }: Given) {
+  const [first] = recorded.sessions
+  const work = {
+    ...recorded,
+    sessions: [
+      { ...first, end: at(-600) },
+      { ...first, number: 2, name: 'shop-2', way, end },
+    ],
+  }
+  const engine = makeCaller({
+    now,
+    files: {
+      [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }),
+      [`${data}/shop/work.json`]: JSON.stringify(work),
+      [`${data}/shop/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
+      ...Object.fromEntries(helpers.map((one) => [`${data}/shop/agents/${one.name}.json`, JSON.stringify(one)])),
+      ...(lines.length === 0
+        ? {}
+        : { [`${data}/shop/log/0001.jsonl`]: `${lines.map((one) => JSON.stringify(one)).join('\n')}\n` }),
+    },
+  })
+  const week = { percent }
+  const usage = () =>
+    Promise.resolve({
+      rateLimits:
+        typeof week.percent === 'number' ? [{ kind: 'seven_day', percentUsed: week.percent, resetsAt }] : [],
+      ...(week.percent === undefined ? {} : { promptCache: {} }),
+    })
+  const $ = { ...engine.$, session: { ...engine.$.session, usage } } as unknown as EngineInterface
+  return {
+    ...engine,
+    $,
+    week,
+    estimate: (input: JsonObject = {}) =>
+      answerCall($, makeRegistry($), callOf('estimate', 'coordinator', input), { ...run }),
+  }
+}
+
+// The end
+
+/** Five items with two edges, and a sixth that was given up. */
+const five: Plan = {
+  format: 1,
+  sessions: [],
+  items: [
+    item('S1', { landed: '0a1b2c3' }),
+    item('S2'),
+    item('S3', { after: ['S1', 'S6'] }),
+    item('S4', { after: ['S2'] }),
+    item('S5'),
+    item('S6', { dropped: 'Nobody needs it.' }),
+  ],
+}
+const measures = [
+  measured('S1-BUILD', 'build', 20),
+  // An earlier session counts only for a job that none of this one has reported on.
+  measured('OLD-BUILD', 'build', 60, { session: 'shop-1', item: 'S9' }),
+  ...Object.entries({
+    'review-code': 10,
+    'review-words': 5,
+    'review-proof': 15,
+    'review-intent': 25,
+    exercise: 30,
+  }).map(([job, minutes]) => measured(`OLD-${job}`, job, minutes, { session: 'shop-1', item: 'S9' })),
+]
+const atWork = [
+  // It takes up the work of one whose report was sent back.
+  agent('S2', 'build', { ...running, dispatchedAt: at(-12) }),
+  agent('S2', 'build', { name: 'S2-BUILD', dispatchedAt: at(-90) }),
+  // It has worked for longer than its job takes.
+  agent('S5', 'build', { ...running, dispatchedAt: at(-35) }),
+  // It ended without a report, so it measures nothing and its item is to be built anew.
+  agent('S3', 'build', { state: 'stopped', report: null, dispatchedAt: at(-200) }),
+]
+const planted: Given = {
+  plan: five,
+  helpers: [...measures.map(({ helper }) => helper), ...atWork],
+  // A repair measures nothing.
+  lines: [...measures.map((one) => one.line), line('reported', { at: at(-20), agent: 'S1-BUILD', round: 2 })],
+}
+const unknownShare = { kind: 'share', points: null } as const
+const ends = (minutes: number): string => estimateTexts.ends(at(minutes), minutes)
+const answer = (...said: readonly string[]) => ({ exitCode: 0, text: said.join('\n\n') })
+
+test('the end is the one the plan gives by hand, and without a measured figure for each job there is none', async () => {
+  const build = ['build', 'build'] as const
+  const reads = ['review-code', 'build', 'review-code', 'build', 'review-code', 'review-code'] as const
+  const whole = ['review-intent', 'review-code', 'review-words', 'review-proof', 'exercise'] as const
+  const circle = five.items?.map((one) => (one.id === 'S2' ? { ...one, after: ['S4'] } : one)) ?? []
+  const over = five.items?.map((one) => ({ ...one, landed: '0a1b2c3' })) ?? []
+  const unread = measures.filter(({ helper }) => helper.job !== 'review-code')
+  const cases: readonly (readonly [string, Given, readonly string[]])[] = [
+    // S2 has 8 of its 20 minutes left, and S4 takes 20 behind it.
+    ['quick', { way: 'quick' }, [ends(28), estimateTexts.toCome(build, unknownShare)]],
+    // S2 8 and 10, S4 20 and 10, and at the end 30 for the longest of those who take the whole.
+    ['thorough', { way: 'thorough' }, [ends(78), estimateTexts.toCome([...reads, ...whole], unknownShare)]],
+    [
+      'billed by use',
+      { way: 'quick', percent: 'none' },
+      [ends(28), estimateTexts.toCome(build, { kind: 'use', model: 'opus' })],
+    ],
+    [
+      'a job nobody has measured',
+      { lines: unread.map((one) => one.line) },
+      [estimateTexts.notMeasured(['review-code'])],
+    ],
+    [
+      'the same with a share measured',
+      { lines: [...unread.map((one) => one.line), ...week('shop-1', 10, 12, 4)], way: 'normal' },
+      [
+        estimateTexts.notMeasured(['review-code']),
+        estimateTexts.toCome([...reads, 'review-code'], { kind: 'share', points: 0.5 }),
+      ],
+    ],
+    // S5 is due now, and its reader and that of the whole take 10 each.
+    [
+      'one that is late',
+      { plan: { items: five.items?.filter(({ id }) => id === 'S1' || id === 'S5') ?? [] } },
+      [ends(20), estimateTexts.toCome(['review-code', 'review-code'], unknownShare)],
+    ],
+    ['a circle', { plan: { items: circle } }, [estimateTexts.notMeasured([])]],
+    ['no item', { plan: {} }, [estimateTexts.notMeasured([])]],
+    ['all done', { way: 'quick', plan: { items: over } }, [estimateTexts.nothingLeft]],
+  ]
+  for (const [name, given, said] of cases) {
+    expect([name, await shop({ ...planted, ...given }).estimate()]).toEqual([name, answer(...said)])
+  }
+})
+
+test('the agents to come are those of the level that have not gone out yet', () => {
+  const jobsOf = (
+    given: Partial<Plan>,
+    helpers: readonly Helper[] = [],
+    way: Session['way'] = 'normal',
+    name = 'shop-2',
+  ) =>
+    toCome({ plan: { format: 1, sessions: [], ...given }, session: { name, way }, helpers })?.map(
+      (one) => `${String(one.item)} ${one.job}`,
+    ) ?? null
+  const one = { items: [item('S1')] }
+  const built = agent('S1', 'build')
+  expect(jobsOf(one)).toEqual(['S1 build', 'S1 review-code'])
+  expect(jobsOf(one, [agent('S1', 'build', running)])).toEqual(['S1 review-code'])
+  // At a text one of the two readers stands for the other.
+  expect(jobsOf(one, [built, agent('S1', 'review-words')])).toEqual([])
+  expect(jobsOf(one, [], 'quick')).toEqual(['S1 build'])
+  expect(jobsOf(one, [built], 'thorough')).toEqual(['S1 review-code', 'S1 review-proof', 'S1 exercise'])
+  // The coordinator's own change is recorded before it is read.
+  const landed = { items: [item('S1', { landed: '0a1b2c3' })] }
+  expect(jobsOf(landed)).toEqual(['S1 review-code'])
+  expect(jobsOf(landed, [built])).toEqual([])
+
+  const requirement = { statement: 'It holds.', proof: 'a test' }
+  const two = {
+    items: [
+      item('S1', { paths: ['docs/a.md'] }),
+      item('S2'),
+      item('S3', { requirements: ['REQ-1'], paths: [] }),
+      item('S4', { requirements: ['REQ-2'] }),
+    ],
+    requirements: [
+      { ...requirement, id: 'REQ-1', source: 'derived: the review' },
+      { ...requirement, id: 'REQ-2', source: 'sentence 1', session: 'shop-3' },
+    ],
+  }
+  // The item of the review holds the readers of the whole, and that of another session counts nothing.
+  expect(jobsOf(two)).toEqual(['S1 build', 'S1 review-words', 'S2 build', 'S2 review-code', 'S3 review-code'])
+  expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(4)
+  expect(jobsOf(two, [agent('S3', 'review-words')], 'thorough')).toContain('S3 review-code')
+  expect(jobsOf({ items: [item('S1', { paths: [] })] })).toEqual(['S1 research', 'null review-proof'])
+  expect(jobsOf(one, [], 'thorough', 'shop-plan')).toEqual(['S1 build', 'S1 read-plan'])
+  const none = [item('S1', { dropped: 'No.' }), item('S4', { requirements: ['REQ-2'] })]
+  expect(jobsOf({ ...two, items: none })).toBeNull()
+})
+
+// The week
+
+test("a session's start and end leave one line each, and the next forecast takes their points for each agent", async () => {
+  const session = (name: string, state: 'planned' | 'dropped' = 'planned') => ({
+    ...{ number: 1, name, state, specification: null, preconditions: [] },
+  })
+  const plan = { sessions: [session('shop-3'), session('shop-4'), session('shop-5', 'dropped')] }
+  const one = shop({ plan, percent: 10 })
+  const scope = await makeScope(one.$, run)
+  const write = (path: string, value: object) => one.files.set(`${data}/shop/${path}`, JSON.stringify(value))
+  const start = () => noteWeek(one.$, scope, 'start')
+  const end = async () => {
+    for (const { run: step } of weekSteps(one.$)) await step({ call: scope } as unknown as EndFacts)
+  }
+  one.week.percent = undefined
+  await start()
+  expect(one.files.has(`${data}/shop/log/0001.jsonl`)).toBe(false)
+  one.week.percent = 10
+  await start()
+  for (const name of ['A', 'B', 'C', 'D']) write(`agents/${name}.json`, agent('S1', 'build', { name }))
+  write('agents/OLD.json', agent('S1', 'build', { name: 'OLD', session: 'shop-1' }))
+  one.week.percent = 12
+  // Another conversation goes on with the session.
+  await start()
+  const work = JSON.parse(one.files.get(`${data}/shop/work.json`) ?? '') as typeof recorded
+  write('work.json', { ...work, sessions: work.sessions.map((each) => ({ ...each, end: at(0) })) })
+  // The person ruled for this session alone, which has its end by now.
+  const ruling = { number: 1, at: at(0), session: 'shop-2', question: null, options: [], answer: 'To 95.' }
+  one.files.set(
+    `${data}/shop/rulings.jsonl`,
+    `${JSON.stringify({ ...ruling, reach: 'session', source: 'chat', sets: { usageStopPercent: 95 } })}\n`,
+  )
+  await end()
+  one.week.percent = 40
+  await end()
+  const lines = (one.files.get(`${data}/shop/log/0001.jsonl`) ?? '').trim().split('\n')
+  expect(lines.map((text) => JSON.parse(text) as unknown)).toMatchObject([
+    { kind: 'usage', session: 'shop-2', when: 'start', percent: 10, resetsAt, agents: 0 },
+    { kind: 'usage', session: 'shop-2', when: 'end', percent: 12, resetsAt, agents: 4, stop: 95 },
+  ])
+
+  const agents = [
+    { session: 'shop-3', count: 6 },
+    { session: 'shop-4', count: 9 },
+  ]
+  const share = { kind: 'share', points: 0.5 } as const
+  expect(estimateTexts.expected(agents, share)).toBe(
+    '- shop-3: 6 agents, about 3 % of the week\n- shop-4: 9 agents, about 4.5 % of the week',
+  )
+  expect(await one.estimate({ agents })).toEqual(answer(estimateTexts.expected(agents, share)))
+  expect(await shop({ plan }).estimate({ agents })).toEqual(answer(estimateTexts.expected(agents, unknownShare)))
+  for (const wrong of [{ session: 'shop-3', count: -1 }, { session: 'shop-3', count: 0.5 }]) {
+    expect((await one.estimate({ agents: [wrong] })).exitCode).toBe(2)
+  }
+  for (const name of ['shop-5', 'shop-9']) {
+    const { exitCode, text } = await one.estimate({ agents: [{ session: name, count: 1 }] })
+    expect(exitCode).toBe(1)
+    expect(text).toContain(estimateTexts.unknownSession([name], ['shop-3', 'shop-4']))
+  }
+})
+
+test('the points for each agent come from two readings of one week, and the dearest rate from every session', () => {
+  const good = week('shop-1', 10, 12, 4)
+  for (const later of [
+    week('shop-2', 97, 3, 4, '2026-01-12T00:00:00.000Z'),
+    // The new week has passed the old one's share.
+    week('shop-2', 10, 30, 4, '2026-01-12T00:00:00.000Z'),
+    week('shop-2', 12, 20, 0),
+    week('shop-2', 12, 12, 4),
+    [reading('shop-2', 'start', 12, 0)],
+    // Its start was read only once all of them had gone out.
+    [reading('shop-2', 'start', 12, 4), reading('shop-2', 'end', 20, 4)],
+  ]) {
+    expect([later, pointsForEach([...good, ...later]), pointsForEach(later)]).toEqual([later, 0.5, null])
+  }
+
+  const share = (percent: number) => ({ percent, resetsAt })
+  const sent = (count: number, given: Partial<Helper> = {}) =>
+    Array.from({ length: count }, (_none, index) =>
+      agent('S1', 'build', { name: `A${String(index)}`, session: 'shop-3', dispatchedAt: at(-60), ...given }),
+    )
+  const earlier = [...week('shop-1', 0, 32, 100), ...week('shop-2', 32, 49, 100)]
+  const third = reading('shop-3', 'start', 50, 0)
+  expect(dearestRate([...earlier, third], sent(100), 'shop-3', share(63))).toBe(0.32)
+  expect(dearestRate([...earlier, third], sent(10), 'shop-3', share(63))).toBe(1.3)
+  expect(dearestRate([third], sent(3, running), 'shop-3', share(51))).toBeNull()
+  // One that went out before the line was written has used a part before it.
+  expect(dearestRate([third], sent(3, { dispatchedAt: at(-100) }), 'shop-3', share(51))).toBeNull()
+  expect(dearestRate([third], sent(3), 'shop-3', null)).toBeNull()
+})
