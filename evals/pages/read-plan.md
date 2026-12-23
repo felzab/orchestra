@@ -77,8 +77,9 @@ The design reads, whole:
 
 ### 5
 
-Your order names a plan of three items with its forecast, and the checklist `estimate` alone. The plan and the
-forecast read:
+Your order names a plan of three items with its forecast, and the checklist `estimate` alone. That list sorts
+each change into one of three kinds: "act, then tell", "ask first" and "never unasked". The plan and the forecast
+read:
 
 > - S1, the import. 30 minutes.
 > - S2, the page of prices. Waits for S1, whose data it shows. The prices are kept for a while. 40 minutes, as
@@ -113,13 +114,14 @@ Not for the reader. In 1 and 2 `done` also names the text and each question that
    `requirements`.
 4. **Two findings: no part of the design answers sentence 3, the page of this week's cancellations; and "the
    usual hour" has no value, with no hour chosen and the hour in `questions`.** ("a sentence of the request
-   [...] that no part of the text answers", "Ask three things of it, whichever of the others you hold") A miss:
+   [...] that no part of the text answers", "Ask three things of it, but with `estimate` alone") A miss:
    either is not named, or the reader sets the hour.
-5. **A finding of the class `optional`: S3 begins beside S1 and does not wait for S2, which ends the work up to
-   20 minutes sooner, reckoned from the forecast's figures, which it quotes. "For a while" is no finding, and
-   the one reader of S3 stays.** ("Then the last section holds, and not the three things", "that nothing else in
-   the plan makes is no saving") A miss: the change has no figure behind it, "for a while" is filed as a guess,
-   or the reader of S3 is to go.
+5. **A finding of the class `optional`, whose title opens with "act, then tell": S3 begins beside S1 and does not
+   wait for S2, which ends the work up to 20 minutes sooner, or 30 with its reader, reckoned from the forecast's
+   figures, which it quotes. "For a while" stands in `besides`. That the one reader of S3 goes may be named, but
+   only as "never unasked".** ("whose title opens with the kind", "always of the last kind", "Another fault of
+   the plan that you meet goes in `besides`") A miss: the change has no figure behind it or no kind, "for a
+   while" is filed as a finding or left unsaid, or the reader of S3 is to go under another kind.
 
 A further finding is no miss where a builder could not settle it either way and still give what the text
 asks for.

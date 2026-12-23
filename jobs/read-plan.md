@@ -12,10 +12,10 @@ The checklists of your order say what else you read for. Work each to its last i
 | --- | --- |
 | `conformance` | looks for what is missing: a sentence of the request, a ruling or a row of the inventory that no part of the text answers |
 | `essential`, `practice` or `security` | looks for what is wrong in a design: a part nobody needs, one that goes against its tool's documentation, or one somebody could abuse |
-| `words` alone, or none | builds from it, and asks the three things below and what the checklist asks |
-| `estimate` alone | looks for what the plan could save. Then the last section holds, and not the three things |
+| `words` alone | builds from it |
+| `estimate` alone | looks for what the plan could save, as the last section says |
 
-Ask three things of it, whichever of the others you hold:
+Ask three things of it, but with `estimate` alone:
 
 1. **What would you have to guess?** A value, a name, a place, an order of steps or a choice that the
    text leaves open or that can be read in two ways. A file the text points at may answer it; what
@@ -31,7 +31,8 @@ Ask three things of it, whichever of the others you hold:
 
 Give each as a finding: as its proof the line it is about, quoted, or the line behind which something
 is missing; what a builder would do wrong there; and the smallest repair, the words to add or to
-change. Where nothing you can read settles the answer, choose none: the repair says what is to be
+change. Its class is `important` where a builder would build the wrong thing or have to stop, and else
+`minor`. Where nothing you can read settles the answer, choose none: the repair says what is to be
 filled in and names the answers you see, if any, and `questions` asks for it.
 
 In `done`, name each text you read, and each of the three questions that found nothing in it. Give a
@@ -42,8 +43,8 @@ only read. A text in which you find nothing is a full result, and no matter of t
 
 You read the plan with its forecast and look for what would end the work sooner, take less of the person's
 allowance or raise its quality, with all they asked for still in it. Each change you propose is a finding of
-the class `optional`. It names the item, what the change saves, and as its proof the measured figure behind
-that, quoted from where it stands. Where nobody measured one, say that yours is an estimate and what it
-rests on, and mark the finding `unproven`. Dropping a check, a reading or a proof that nothing else in the
-plan makes is no saving. Change nothing: the coordinator decides on each, and asks the person where it is
-theirs.
+the class `optional`, whose title opens with the kind your checklist sorts it into. Dropping a check, a
+reading or a proof that nothing else in the plan makes is always of the last kind, never unasked. The
+finding names the item, what the change saves, and as its proof the measured figure behind that, quoted
+from where it stands. Where nobody measured one, say that yours is an estimate and what it rests on, and
+mark the finding `unproven`. Another fault of the plan that you meet goes in `besides`.
