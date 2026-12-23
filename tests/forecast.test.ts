@@ -187,9 +187,10 @@ test('the end is the one the plan gives by hand, and without a measured figure f
       [estimateTexts.notMeasured(['review-code'])],
     ],
     [
-      'the same with a share measured',
-      { lines: [...unread.map((one) => one.line), ...week('shop-1', 10, 12, 4)], way: 'normal' },
+      "the same with a share measured, while the person's stop stands",
+      { stoppedAt: at(-5), lines: [...unread.map((one) => one.line), ...week('shop-1', 10, 12, 4)], way: 'normal' },
       [
+        estimateTexts.noEndNow(true),
         estimateTexts.notMeasured(['review-code']),
         estimateTexts.toCome([...reads, 'review-code'], { kind: 'share', points: 0.5 }),
       ],

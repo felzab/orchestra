@@ -59,9 +59,10 @@ export const startViewTexts = {
   unjudged: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
     `These agents have reported, and nobody has judged their reports yet: ${byAgent(agents)}. Judge each before ` +
     'anything goes out for its item.',
-  /** Those whose start waits for the week or for a free place. */
+  /** Those whose start waits for the week or for a free place, or since the person's stop, which may be lifted by now. */
   held: (agents: readonly Pick<Helper, 'name' | 'item'>[]): string =>
-    `Held back until new agents may start: ${byAgent(agents)}. Orchestra names each once it may go out.`,
+    `These agents wait to go out: ${byAgent(agents)}. Where this answer says to make one of these calls again, make it now. ` +
+    'Otherwise orchestra names each once it may go out.',
   ready: (item: Item): string => `Next item that is ready: ${named(item)}.`,
   noneReady:
     'No item is ready: each that is left waits for another one, or an agent works on it or its paths, or nothing of it is ' +

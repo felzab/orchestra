@@ -257,7 +257,8 @@ test('of a session that stopped the view says what landed, what is left, who lef
     'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
     'Landed: S1 "the S1".',
     'These agents have reported, and their work has not landed: S2-BUILD (S2).',
-    'Held back until new agents may start: S7-BUILD (S7). Orchestra names each once it may go out.',
+    'These agents wait to go out: S7-BUILD (S7). Where this answer says to make one of these calls again, make it now. ' +
+      'Otherwise orchestra names each once it may go out.',
     'Next item that is ready: S9 "the S9".',
   ])
 
