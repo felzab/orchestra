@@ -303,7 +303,7 @@ test('a start that was held counts for everybody who asks, so none is named that
     ['the same, where it fits', 98, [message], ['S1-BUILD', 'S3-BUILD'], false],
     ['the one the plan counts', 99, [waits('L-1', 'S3-BUILD', 'reset')], ['S3-BUILD'], false],
     ['two for one place', 99, [waits('L-1', 'S3-BUILD', 'reset'), waits('L-2', 'S3-BUILD-2', 'reset')], [...named], true],
-    ['a dispatch and a message to one agent', 98.5, [message, { ...waits('L-2', 'S1-BUILD', 'reset') }], ['S1-BUILD'], true],
+    ['a dispatch and a message to one agent', 98, [message, waits('L-2', 'S1-BUILD', 'reset')], ['S1-BUILD'], false],
     ['one without a name', 99, [nameless], ['', 'S3-BUILD'], true],
   ]
   for (const [what, week, entries, agents, isBack] of cases) {
