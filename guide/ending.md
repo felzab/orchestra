@@ -6,7 +6,7 @@ Where the person says that the work itself ends here, go straight to the last se
 
 ## Before you call `end`
 
-Do these in this order: once `end` has returned the handback, you ask nothing more and begin nothing.
+Do these in this order.
 
 1. **File what the next session needs.** Where one is planned, see that `note` holds the one thing it
    must know, as `most-important`. The note holds only what no file says.
@@ -55,8 +55,9 @@ To merge a branch for them, run `git switch --no-overwrite-ignore --detach <bran
 worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then
 `git merge <branch>`. Where one refuses, stop and tell them what Git said. Where the second refuses,
 `git switch -` takes the folder back to its branch. Where the merge stops at a conflict, take it back with
-`git merge --abort` and tell them which files met. A merge alone silently overwrites a file that Git ignores,
-such as a `.env` with their own values; the first switch refuses there.
+`git merge --abort`, go back with `git switch --no-overwrite-ignore <the branch you came from>`, and tell
+them which files met. A merge alone silently overwrites a file that Git ignores, such as a `.env` with their
+own values; the first switch refuses there.
 
 If the handback did not reach them, they get it again by typing `/orchestra:do end`.
 
