@@ -77,7 +77,7 @@ export async function landDirect($: EngineInterface, call: Call): Promise<Outcom
   const touched = change.flatMap((one) => one.paths)
   const stepped = await step(landDirectSteps.runSteps, () => runStepsHere($, call, { work, session, paths: touched }))
   if (stepped.kind === 'stops') return failed([...said, stepped.text])
-  return ran([...said, stepped.steps.length === 0 ? null : landTexts.steps(stepped.steps)])
+  return ran([...said, stepped.steps.length === 0 ? null : landTexts.steps(stepped.steps), ...stepped.said])
 }
 
 /** Finds the commit among those that may be recorded, or says what it is instead. Nothing is changed. */

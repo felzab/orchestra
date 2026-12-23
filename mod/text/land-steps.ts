@@ -44,6 +44,9 @@ export const landStepsTexts = {
   changedHere: (paths: readonly string[]): string =>
     `Since it began, Git reports these files as changed too: ${listed(paths)}. If they belong to your change, commit them ` +
     'by their paths and call "land" with that commit.',
+  leftHere: (paths: readonly string[]): string =>
+    `Changes that are in no Git commit yet stand in these files of your change: ${listed(paths)}. If they belong to it, ` +
+    'commit them by their paths and call "land" with that commit. If they are the person\'s, leave them.',
   notRunHere: (command: string, why: Exclude<Approval, 'allowed'>): string =>
     `${notAllowed(command, why)} Your change stays recorded.`,
   noneHere: 'Your change stays recorded. Once the file can be read, the same call runs the steps.',

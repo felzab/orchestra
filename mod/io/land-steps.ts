@@ -116,7 +116,8 @@ async function readSteps(
 /**
  * Runs each step whose patterns match one of these paths in the session's checkout, where the coordinator's own change
  * stands. No commit is made there: it ends at the first step that changes a file, fails or may not run, and names each
- * file that git reports since and did not before. One with a change that was in no commit yet is left as it is, unnamed.
+ * file that git reports since and did not before. One with a change that was in no commit yet is left as it is, unnamed;
+ * only where all have passed is a file of the change named that is in no commit, since a step cut off can have left it.
  */
 export async function runStepsHere(
   $: EngineInterface,
@@ -146,7 +147,9 @@ export async function runStepsHere(
     }
     steps.push({ command, exitCode })
   }
-  return { kind: 'goes', said: [], steps }
+  const left = steps.length === 0 ? [] : (await readChanges($, folder)).filter(({ path }) => paths.includes(path))
+  const said = left.length === 0 ? [] : [landStepsTexts.leftHere(left.map(({ path }) => path))]
+  return { kind: 'goes', said, steps }
 }
 
 /** Changes the agent's record, and gives why that was not done, or `null`. */

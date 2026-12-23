@@ -218,6 +218,12 @@ test("the project's steps run here on the paths of all its commits, up to one th
   const { exitCode, text } = await own(commit({ 'src/till.ts': 'made\n', 'list.txt': 'made\n' }))
   expect([exitCode, ran.splice(0)]).toEqual([0, ['list', 'last']])
   expect(text).toContain('list: exit code 0')
+  // A file of the change itself that is in no commit is named, whoever changed it, and the steps have passed all the same.
+  files.set('/shop/a.txt', 'left\n')
+  const left = await own(tip())
+  expect([left.exitCode, ran.splice(0)]).toEqual([0, ['list', 'last']])
+  expect(left.text).toMatch(/in no Git commit.*: `a\.txt`\./)
+  files.set('/shop/a.txt', 'A\n')
 
   does = () => 3
   const failed = await own(tip())
