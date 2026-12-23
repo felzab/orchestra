@@ -32,6 +32,7 @@ import { begin } from './begin.ts'
 import { claimRefusal } from './brief-claims.ts'
 import { findingsPart } from './brief-findings.ts'
 import { gitRefusal, gitSincePart } from './brief-git.ts'
+import { lessonsPart } from './brief-lessons.ts'
 import { savingsPart } from './brief-savings.ts'
 import { brief, pathRefusal, successorRefusal } from './brief.ts'
 import { config } from './config.ts'
@@ -121,7 +122,7 @@ function holds(): readonly Hold[] {
 
 /** What every order meeting a part's condition holds besides. */
 function briefParts($: EngineInterface): readonly BriefPart[] {
-  return [gitSincePart($), findingsPart($), savingsPart($), ...readerParts($)]
+  return [gitSincePart($), findingsPart($), savingsPart($), lessonsPart($), ...readerParts($)]
 }
 
 /** The reasons for which `brief` refuses an order. */

@@ -2,6 +2,7 @@
 // from these entries, and the handback names what was done unasked and by hand.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
+import { jobs } from '../core/jobs.ts'
 import { standingNotes } from '../core/noted.ts'
 import { logFolder, workFile, workFolder } from '../core/paths.ts'
 import { asLogLine, asWork, isOfKind, type LogFields } from '../core/records.ts'
@@ -29,7 +30,7 @@ const detailsOf: Readonly<Record<NoteKind, readonly DetailField[]>> = {
 }
 export const detailFields: readonly DetailField[] = Object.values(detailsOf).flat()
 
-type Given = { readonly kind: NoteKind; readonly text: string; readonly replaces?: number } & {
+type Given = Pick<LogFields<'noted'>, 'text' | 'job' | 'replaces'> & { readonly kind: NoteKind } & {
   readonly [K in DetailField]?: string
 }
 
@@ -45,6 +46,7 @@ export function note($: EngineInterface): Operation {
         ...Object.fromEntries(
           detailFields.map((field) => [field, { ...line, description: noteTexts.details[field] }]),
         ),
+        job: { enum: jobs, description: noteTexts.job },
         replaces: { type: 'integer', minimum: 1, description: noteTexts.replaces },
       },
       required: ['kind', 'text'],
@@ -62,7 +64,7 @@ export function note($: EngineInterface): Operation {
   }
 }
 
-/** Each detail the kind lacks and each it does not take, or `null`. */
+/** Each detail the kind lacks and each it does not take, or `null`. A mishap may name its job. */
 function findWrongDetails(input: JsonObject): string | null {
   const kind = input.kind as NoteKind
   const wrong = detailFields.flatMap((field) => {
@@ -70,6 +72,7 @@ function findWrongDetails(input: JsonObject): string | null {
     if (isNeeded === (input[field] !== undefined)) return []
     return [isNeeded ? noteTexts.missing(kind, field) : noteTexts.foreign(kind, field)]
   })
+  if (input.job !== undefined && kind !== 'mishap') wrong.push(noteTexts.foreign(kind, 'job'))
   return wrong.length === 0 ? null : wrong.join('; ')
 }
 

@@ -8,6 +8,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { noteParts } from '../mod/ops/end-note.ts'
 import { end } from '../mod/ops/end.ts'
 import { note } from '../mod/ops/note.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { noteTexts } from '../mod/text/note.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -23,7 +24,7 @@ function project({ isLast = false, ...change }: Partial<Work['sessions'][0]> & {
   const mine = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }], ...change })
   const plan = JSON.stringify({ format: 1, sessions: isLast ? [] : [next] })
   const engine = inProject(makeCaller({ files: { ...mine.files, [`${shop}/plan.json`]: plan } }))
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const $ = { ...engine.$, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   const { files } = engine
   const call = (name: string, input: JsonObject = {}): Promise<Answer> =>
     answerCall($, { operations: [note($), end($, noteParts($))], holds: [] }, callOf(name, 'coordinator', input), {
@@ -33,6 +34,15 @@ function project({ isLast = false, ...change }: Partial<Work['sessions'][0]> & {
     files,
     note: (kind: string, text: string, more: JsonObject = {}) => call('note', { kind, text, ...more }),
     end: () => call('end'),
+    /** The order an agent with this job gets for the one item of the plan. */
+    order: async (job: string): Promise<string> => {
+      const item = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: [], premises: [] }
+      files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [next], requirements: [], items: [item] }))
+      const before = new Set(files.keys())
+      const { exitCode, text } = await answerCall($, makeRegistry($), callOf('brief', 'coordinator', { item: 'S1', job }), run)
+      if (exitCode !== 0) throw new Error(text)
+      return [...files].find(([path]) => path.startsWith(`${shop}/briefs/`) && !before.has(path))?.[1] ?? ''
+    },
     noted: () =>
       parseLines(log, files.get(log) ?? '', asLogLine, Infinity).items.filter(({ kind }) => kind === 'noted'),
   }
@@ -47,7 +57,7 @@ test('each kind is filed with its fields under the next number, and an entry wit
   const key = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
   const filed: readonly (readonly [string, JsonObject])[] = [
     ['most-important', {}],
-    ['mishap', mishap],
+    ['mishap', { ...mishap, job: 'build' }],
     ['rejected', rejected],
     ['by-hand', {}],
     ['unasked', {}],
@@ -68,6 +78,8 @@ test('each kind is filed with its fields under the next number, and an entry wit
     ['mishap', { mechanism: 'Two at once.', cost: 'An hour.' }, noteTexts.missing('mishap', 'rule')],
     ['rejected', { reason: 'It needs a server.' }, noteTexts.missing('rejected', 'reopenedBy')],
     ['unasked', { cost: 'An hour.' }, noteTexts.foreign('unasked', 'cost')],
+    ['unasked', { job: 'build' }, noteTexts.foreign('unasked', 'job')],
+    ['mishap', { ...mishap, job: 'builder' }, '"job" takes '],
     ['lesson', {}, '"kind" takes most-important, mishap, rejected, by-hand, unasked or savings'],
   ]
   for (const [kind, more, why] of refused) {
@@ -98,6 +110,22 @@ test('the numbers go on over the work, and only an entry of this session that st
     [3, 'Two.'],
     [4, 'Three.'],
   ])
+})
+
+test('a mishap that names a job stands in each later order for it in this session, the newest five at most', async () => {
+  const { note, order, files } = project()
+  const file = (rule: string, more: JsonObject) => note('mishap', 'It broke.', { ...mishap, rule, ...more })
+  const earlier = { at: recorded.createdAt, kind: 'noted', session: 'shop-0', conversation: me, number: 1, note: 'mishap' }
+  files.set(log, `${JSON.stringify({ ...earlier, text: 'It broke.', ...mishap, rule: 'Of an earlier session.', job: 'build' })}\n`)
+  expect(await order('build')).not.toContain(noteTexts.lessons([]))
+  for (const rule of ['One.', 'Two.', 'Three.', 'Four.', 'Five.']) await file(rule, { job: 'build' })
+  await file('For readers.', { job: 'review-code' })
+  await file('For nobody.', {})
+  expect(await order('build')).toContain(`\n\n${noteTexts.lessons(['One.', 'Two.', 'Three.', 'Four.', 'Five.'])}\n\n`)
+  expect(await order('review-code')).toContain(`\n\n${noteTexts.lessons(['For readers.'])}\n\n`)
+  await file('Six.', { job: 'build' })
+  await file('Five, and in time.', { job: 'build', replaces: 6 })
+  expect(await order('build')).toContain(`\n\n${noteTexts.lessons(['Two.', 'Three.', 'Four.', 'Six.', 'Five, and in time.'])}\n\n`)
 })
 
 test('nothing is noted once the session has ended, nor where a line of the log cannot be read', async () => {
