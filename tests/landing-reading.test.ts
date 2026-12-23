@@ -170,7 +170,7 @@ test('the last round of fixes ends where the settings say, and the person is ask
 })
 
 test('each answer of the person is followed, whichever way the next fix would begin and however often it is asked', async () => {
-  const question = [texts.asks('S1', 'The till', 2), texts.still, '- The sum is off (L-1)'].join('\n')
+  const question = [texts.asks('S1', 'The till', 2), texts.still, '- The sum is off (L-1)', texts.means].join('\n')
   const once = await mended(2, [texts.another, texts.accept])
   expect([await refuses(once), await holds(once), once.asked]).toEqual([null, null, [question]])
   await mendOnce(once, 'another')

@@ -120,17 +120,16 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   const waiting = matchQuestion(stand.entries, head)
   if (waiting !== null) return texts.unanswered(id, waiting.id)
   const lines = open.map(({ text }) => `- ${asOneLine(text)}`)
-  const whole = [head, texts.still, ...lines].join('\n')
+  const whole = [head, texts.still, ...lines, texts.means].join('\n')
   const short = (shown: number): string =>
-    [head, texts.still, ...lines.slice(0, shown), texts.above(lines.length - shown)].join('\n')
+    [head, texts.still, ...lines.slice(0, shown), texts.above(lines.length - shown), texts.means].join('\n')
   const options = [texts.another, texts.accept]
   const asked = await askWhole($, { whole, list: lines.join('\n'), count: lines.length, short }, options)
   const question = { question: whole, options, recommended: null, note: null }
   const words = asked.kind === 'answered' ? asked.words.trim() : ''
   if (words === '') {
     // One that never opened, as while the person is away, is put to them later.
-    const left = { ...question, meanings: texts.means }
-    const kept = asked.kind === 'notOpened' ? await holdForPerson($, scope, left) : await leaveUnanswered($, scope, left)
+    const kept = asked.kind === 'notOpened' ? await holdForPerson($, scope, question) : await leaveUnanswered($, scope, question)
     return texts.unanswered(id, kept?.kind === 'opened' ? kept.id : null)
   }
   const recorded = await recordRulings($, scope, [asDialogRuling({ ...question, answer: words })])

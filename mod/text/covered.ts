@@ -50,8 +50,6 @@ export const coveredTexts = {
     `Nobody read what was changed outside every item: ${listed(paths)}. Record a change of your own with \`land\`, or call ` +
     '`review` with the stage `whole`.',
   noPart: 'No part of what is to be reviewed was read yet. Call `review` with the stage `slice` and the range in "span".',
-  notCut: (item: string): string =>
-    `${item} was not read yet. Call \`review\` with the stage \`slice\` and its files in "span".`,
   openAtEnd: (ids: readonly string[]): string =>
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
@@ -89,6 +87,7 @@ export const coveredTexts = {
   still: 'Still open:',
   /** In place of the entries that do not fit into the dialog. */
   above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
+  /** Below what is open, since the dialog has no place for what an answer means. */
   means:
     'Another round: Claude has it mended and looked at once more. Accept what is left: it stays as it is, noted as open, and ' +
     'the work goes on.',
