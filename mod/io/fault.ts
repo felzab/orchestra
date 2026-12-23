@@ -175,13 +175,18 @@ async function describeReport(
   if (isShown || isReportTaken) return null
   isReportTaken = true
   await $.state.set({ plugin: 'orchestra', key: 'reportShown' }, true)
-  const path = issueFile(scope.place.roots, report.signature)
-  await orNull(() => changeJson($, scope, path, asIssue, () => ({ isShown: true })))
+  await keepShown($, scope, report.signature)
   const text = issueText('fault', sectionsOf(report))
   const canReport = `${issueTexts.canReport} ${issueTexts.opens('report', text.isFilled)}`
   // This conversation shows no other, so nothing about its last line may keep it back.
   const last = (await orNull(() => describeUpdate($, scope, report))) ?? issueTexts.look(false)
   return linesOf(text, [faultTexts.broke(operation, isAnswered), canReport], last)
+}
+
+/** Notes that the person has the whole report. Where that fails, a later conversation shows it once more. */
+export async function keepShown($: EngineInterface, scope: Scope, signature: string): Promise<void> {
+  const path = issueFile(scope.place.roots, signature)
+  await orNull(() => changeJson($, scope, path, asIssue, () => ({ isShown: true })))
 }
 
 function unsaved(place: FaultPlace): Told {

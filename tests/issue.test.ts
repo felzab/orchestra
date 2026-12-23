@@ -251,8 +251,11 @@ test('a conversation shows one whole report, also of two faults at once, and a l
   const first = shownIn(desk)
   expect([first.filter(isLink).length, sentences(first).length]).toEqual([1, 2])
 
+  // The person asks for one of the two that were held back, and so has seen it.
+  const [, signature = ''] = /fault ([0-9a-f]{12})/.exec(sentences(first)[0] ?? '') ?? []
+  await issue(desk, { kind: 'fault', signature })
   // Each later conversation meets all three.
-  for (const reports of [1, 1, 0]) {
+  for (const reports of [1, 0]) {
     beginAnew(desk)
     const before = shownIn(desk).length
     for (const error of errors) await meet(desk, error)

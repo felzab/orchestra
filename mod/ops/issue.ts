@@ -4,7 +4,7 @@ import { type IssueKind, type IssueText, issueText, linesOf, sectionsOf, without
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
-import { readVersions } from '../io/fault.ts'
+import { keepShown, readVersions } from '../io/fault.ts'
 import { describeLook } from '../io/newer-release.ts'
 import { readHome, readJson } from '../io/store.ts'
 import { endUnreadable, ran, step } from '../io/work.ts'
@@ -69,7 +69,9 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     const found = await step(steps.readFault, () => readJson($, issueFile(call.place.roots, signature), asIssue))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     if (found.kind === 'missing') return { kind: 'failed', text: texts.noFault(signature) }
-    return give($, call, 'report', issueText(kind, sectionsOf(found.value.report)), null, null)
+    const given = await give($, call, 'report', issueText(kind, sectionsOf(found.value.report)), null, null)
+    await keepShown($, call, signature)
+    return given
   }
 
   const { value, fields, fault } = await step(steps.maskTexts, () => maskValue($, call, call.input, ''))
