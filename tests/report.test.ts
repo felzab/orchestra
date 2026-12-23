@@ -1,12 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { reportFile, reportPage } from '../mod/core/paths.ts'
+import { briefFile, reportFile, reportPage } from '../mod/core/paths.ts'
 import type { GivenReport } from '../mod/core/records.ts'
 import { renderReport } from '../mod/core/report.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { commandStrings } from '../mod/text/commands.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { reportSteps, reportTexts } from '../mod/text/report.ts'
@@ -19,21 +20,14 @@ const shop = `${data}/shop`
 const agentId = 'a0000000000000001'
 const record = `${shop}/agents/S1-BUILD.json`
 
-/** The plan's S1 names REQ-3 and REQ-4, and REQ-5 belongs to another item. */
-const plan = {
-  format: 1,
-  sessions: [],
-  requirements: ['REQ-3', 'REQ-4', 'REQ-5'].map((id) => ({
-    id,
-    statement: 'It holds.',
-    source: 'ruling 1',
-    proof: 'a test',
-  })),
-  items: [
-    { id: 'S1', title: 'The cart', paths: ['src/cart.ts'], requirements: ['REQ-3', 'REQ-4'], premises: [] },
-    { id: 'S2', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-5'], premises: [] },
-  ],
-}
+const orderPath = briefFile(shop, 'S1-BUILD')
+/** The agent's order, which names these requirements. */
+const orderOn = (...ids: readonly string[]): string =>
+  [
+    `${briefTexts.agent('S1-BUILD')}\n${briefTexts.job('build')}`,
+    `## ${briefTexts.requirements}`,
+    ids.map((id) => `- ${briefTexts.requirement(id, 'It holds.', 'ruling 1', 'a test')}`).join('\n'),
+  ].join('\n\n')
 
 /**
  * A work in which this conversation holds the session that sent out S1-BUILD, of the type given, now in its round 2.
@@ -54,7 +48,7 @@ function folderOf(type = 'orchestra:writer'): Engine {
   const engine = makeCaller({
     files: {
       ...worked(me).files,
-      [`${shop}/plan.json`]: JSON.stringify(plan),
+      [orderPath]: orderOn('REQ-3', 'REQ-4'),
       [`${data}/started/${agentId}.json`]: JSON.stringify(index),
       [record]: JSON.stringify(helper),
     },
@@ -122,11 +116,29 @@ test('a call from the coordinator, or from an agent the index does not hold, is 
   expect(reportsIn(folder)).toEqual([])
 })
 
-test("a reviewer's report without a writer's two fields is stored, where it has no item and so names no requirement", async () => {
+test('a requirement the plan moved since is answered as the order names it, and without an order the verdicts are taken as given', async () => {
+  const folder = folderOf()
+  const item = { title: 'The cart', paths: [], premises: [] }
+  const requirement = { statement: 'It holds.', source: 'ruling 1', proof: 'a test' }
+  const plan = {
+    format: 1,
+    sessions: [],
+    requirements: ['REQ-3', 'REQ-4'].map((id) => ({ ...requirement, id })),
+    items: [
+      { ...item, id: 'S1', requirements: ['REQ-3'] },
+      { ...item, id: 'S2', requirements: ['REQ-4'] },
+    ],
+  }
+  folder.files.set(`${shop}/plan.json`, JSON.stringify(plan))
+  expect((await callReport(folder, given)).exitCode).toBe(0)
+  folder.files.delete(orderPath)
+  expect((await callReport(folder, given)).exitCode).toBe(0)
+})
+
+test("a reviewer's report without a writer's two fields is stored, where its order names no requirement", async () => {
   const plain = { ...without('notTested', 'riskiestLine'), requirements: [] }
   const reviewer = folderOf('orchestra:reviewer')
-  const helper = JSON.parse(reviewer.files.get(record) ?? '{}') as JsonObject
-  reviewer.files.set(record, JSON.stringify({ ...helper, item: null }))
+  reviewer.files.set(orderPath, orderOn())
   expect((await callReport(reviewer, plain)).exitCode).toBe(0)
   expect(JSON.parse(reviewer.files.get(data2) ?? '')).toEqual(storedOf(plain))
 })

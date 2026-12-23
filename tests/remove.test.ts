@@ -451,7 +451,7 @@ test('a removal that a held file cut short keeps the records of the work, and th
     ...workOf('shop'),
     ...ofAgents,
     ...workOf('till'),
-    [`${data}/shop/plan.md`]: 'plan',
+    [`${data}/shop/request.md`]: '1. Sell tea.',
     [`${data}/issues/a.json`]: '{}',
     [held]: holding('shop'),
   }
@@ -459,7 +459,7 @@ test('a removal that a held file cut short keeps the records of the work, and th
   const records = [`${data}/shop/work.json`, ...Object.keys(ofAgents)]
   // The path that cannot be removed, and the files that stand afterwards.
   const cases: readonly (readonly [string, readonly string[]])[] = [
-    [`${data}/shop/plan.md`, [`${data}/shop/plan.md`, ...records]],
+    [`${data}/shop/request.md`, [`${data}/shop/request.md`, ...records]],
     [
       `${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`,
       [`${cache}/shop/shop-1/scratch/S1-BUILD/notes.txt`, ...records],

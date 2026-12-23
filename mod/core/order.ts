@@ -74,8 +74,14 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
       listOf(
         order.requirements
           .filter(({ id }) => item.requirements.includes(id))
-          .map(({ id, statement, source, proof }) =>
-            briefTexts.requirement(id, oneLine(statement), oneLine(source), oneLine(proof)),
+          .map(({ id, statement, source, kind, proof }) =>
+            briefTexts.requirement(
+              id,
+              oneLine(statement),
+              oneLine(source),
+              // As a line of a specification has it. A plan of an earlier orchestra names no kind.
+              oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
+            ),
           ),
       ),
     ),
@@ -166,6 +172,8 @@ export interface OrderFacts {
   readonly isStrongest: boolean
   /** The paths the order lists under its heading, the item's and the call's own. */
   readonly paths: readonly string[]
+  /** The ids of the requirements the order lists under theirs. */
+  readonly requirements: readonly string[]
 }
 
 /**
@@ -186,19 +194,29 @@ export function readFacts(order: string, name: string): OrderFacts | null {
       .find((one) => one.startsWith(opening))
       ?.slice(opening.length)
       .split(between)[0] ?? null
-  return { job: job.job, item, succeeds: succeedsIn(order), isStrongest: asksStrongest(order), paths: pathsIn(order) }
+  return {
+    job: job.job,
+    item,
+    succeeds: succeedsIn(order),
+    isStrongest: asksStrongest(order),
+    paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
+    requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
+  }
 }
 
-/** The paths listed under their heading. Notes cannot open such a heading, since `renderOrder` indents their lines. */
-function pathsIn(order: string): readonly string[] {
-  const heading = `## ${briefTexts.paths}\n\n`
+/**
+ * What the pattern finds in each line under a heading of the order. Notes cannot open such a heading, since `renderOrder`
+ * indents their lines.
+ */
+function listedIn(order: string, title: string, pattern: RegExp): readonly string[] {
+  const heading = `## ${title}\n\n`
   const start = order.indexOf(`\n${heading}`)
   if (start === -1) return []
   const body = order.slice(start + heading.length + 1).split('\n\n')[0] ?? ''
   return body
     .split('\n')
-    .map((line) => /^- `(.*)`$/.exec(line)?.[1])
-    .filter((path) => path !== undefined)
+    .map((line) => pattern.exec(line)?.[1])
+    .filter((found) => found !== undefined)
 }
 
 /**

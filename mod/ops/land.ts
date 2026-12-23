@@ -1,8 +1,9 @@
 // Brings an agent's work from its tree onto the session's branch, as one commit that `undo` takes back.
 import type { EngineInterface } from 'claude-code'
+import { isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
 import { logFolder, planFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, isOfKind, type Helper } from '../core/records.ts'
 import type {
   AgentTree,
   Call,
@@ -462,17 +463,6 @@ function noteLanded($: EngineInterface, scope: Scope, path: string, id: string, 
     if (!items.some((item) => item.id === id && item.landed !== commit)) return null
     return { items: items.map((item) => (item.id === id ? { ...item, landed: commit } : item)) }
   })
-}
-
-/** Whether the item names this path or a folder above it. */
-function isDeclared({ paths }: PlannedItem, path: string): boolean {
-  const plain = (one: string): string =>
-    one
-      .replaceAll('\\', '/')
-      .split('/')
-      .filter((part) => part !== '' && part !== '.')
-      .join('/')
-  return paths.map(plain).some((declared) => declared === '' || path === declared || path.startsWith(`${declared}/`))
 }
 
 /** Each path that differs between two commits, both of a moved file, by its name as it is. */
