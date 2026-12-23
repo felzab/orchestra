@@ -24,8 +24,10 @@ import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
 import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { estimateAtEnd } from '../ops/estimate.ts'
 import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, markReportFault } from '../ops/report.ts'
+import { estimateSteps } from '../text/estimate.ts'
 import { endSteps, endTexts } from '../text/report.ts'
 import { makeScope, scopeFor } from './session.ts'
 
@@ -122,7 +124,7 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
  * The one way an end that was not sent back goes: it writes the record, and gives `text` with what follows it, which is
  * nothing where another conversation took the folder. Where a session is open and no stop of the person's stands, that is
  * that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
- * `/orchestra:switch`, what `whileStopped` gives; and last what changed outside the agents' places while they worked. The
+ * `/orchestra:switch`, what `whileStopped` gives; the session's end where it has moved; and last what changed outside the agents' places while they worked. The
  * last end after a switch notifies the person too. It throws nothing.
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {
@@ -134,13 +136,14 @@ async function closeEnd($: EngineInterface, ending: Ending, change: Change, said
   const { stands, lines, isLast } = await whileStopped($, ending)
   const own = stands === false && isContinued ? `${text} ${endTexts.continues}` : text
   const waiting = stands === false ? await waitingLine($, ending) : null
+  const end = stands === false ? await orFault($, ending, estimateSteps.nameEnd, () => estimateAtEnd($, scope)) : null
   // The person is notified by the program itself, and what comes of it changes nothing: the reply tells them too.
   if (isLast === true) {
     await $.tool
       .call({ tool: 'PushNotification', message: endTexts.canChangeNow, status: 'proactive' })
       .catch(() => null)
   }
-  return { text: [own, ...lines, ...[waiting, changes].filter((line) => line !== null)].join('\n') }
+  return { text: [own, ...lines, ...[waiting, end, changes].filter((line) => line !== null)].join('\n') }
 }
 
 /** What the step gives, or `null` where it breaks, which is one fault and costs the end nothing else. */

@@ -94,6 +94,8 @@ declare module 'claude-code' {
        * then, or once the person has written a message since.
        */
       waitsForPerson: number | null
+      /** The end the coordinator was last told, by which an agent's end tells whether it has moved. */
+      saidEnd: string
       /**
        * Whether Claude Code has brought a prompt of this conversation to `classic.UserPromptSubmit`. Where its built-in guard
        * loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's (docs/platform.md, D2).

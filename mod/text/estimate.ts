@@ -1,6 +1,9 @@
 // What the coordinator or the person reads of a forecast.
 import type { Job } from '../core/jobs.ts'
+import type { Likely, Parts, Reach, WeekNeed } from '../core/likely.ts'
+import { timeAt } from '../core/time.ts'
 import { listed } from './stop.ts'
+import { momentOf } from './week-stop.ts'
 
 /** What the agents on each job do, as several of them do it. One of them takes an s behind the first word. */
 const does: Readonly<Record<Job, string>> = {
@@ -24,8 +27,8 @@ export const doing = (job: string, count: number): string => {
   return count === 1 ? words.replace(/^have/, 'has').replace(/^(?!has)\w+/, '$&s') : words
 }
 
-/** Those of the agents nobody has a time for, as `the one that reads the texts and the 2 that build`. */
-const without = (jobs: readonly string[]): string =>
+/** The agents nobody has a time for, as `the one that reads the texts and the 2 that build`. */
+const unmeasuredOnes = (jobs: readonly string[]): string =>
   listed(
     [...new Set(jobs)].map((job) => {
       const count = jobs.filter((one) => one === job).length
@@ -40,10 +43,47 @@ const figure = (points: number, decimals: number): string => String(Number(point
 /** How the week's share of so many agents is named. `points` are those measured for each. */
 const share = (count: number, points: number): string => `about ${figure(count * points, 1)} % of the week`
 
-const span = (minutes: number): string => {
-  if (minutes < 60) return minutes === 1 ? '1 minute' : `${String(minutes)} minutes`
-  const rest = minutes % 60
-  return `${String(Math.floor(minutes / 60))} h${rest === 0 ? '' : ` ${String(rest)} min`}`
+/** A figure of the week that nobody measured to a tenth, once it is large. */
+const percent = (points: number): string => figure(points, points < 10 ? 1 : 0)
+
+/** A time as somebody says it: to five minutes, from an hour on to half an hour, and from ten hours on to an hour. */
+const amountOf = (minutes: number): readonly [string, string] => {
+  if (minutes < 57.5) return [String(Math.max(5, Math.round(minutes / 5) * 5)), 'minutes']
+  const hours = minutes < 600 ? Math.round(minutes / 30) / 2 : Math.round(minutes / 60)
+  return [String(hours), hours === 1 ? 'hour' : 'hours']
+}
+const span = (minutes: number): string => amountOf(minutes).join(' ')
+/** The range behind a likely time, as `; it can take between 7 and 20 hours`, or nothing where both are told alike. */
+const orBetween = (from: number, to: number): string => {
+  const [least, unit] = amountOf(from)
+  const [most, other] = amountOf(to)
+  if (span(from) === span(to)) return ''
+  return `; it can take between ${least}${unit === 'minutes' && other !== 'minutes' ? ' minutes' : ''} and ${most} ${other}`
+}
+/** A likely share with the range behind it, `more` following the first figure. */
+const shareWithin = (from: number, likely: number, to: number, more = ''): string =>
+  `about ${percent(likely)} %${more}${percent(from) === percent(to) ? '' : `, perhaps ${percent(from)} to ${percent(to)} %`}`
+
+/** The moment on this computer's clock to five minutes, as `today around 18:00`. `now` is in milliseconds. */
+const momentIn = (minutes: number, now: number): string => {
+  const end = Math.round((now + minutes * 60_000) / 300_000) * 300_000
+  const at = timeAt(end)
+  const day = at.slice(0, 10)
+  const days = [0, 1].map((ahead) => timeAt(now + ahead * 86_400_000).slice(0, 10))
+  const time = ` around ${at.slice(11, 16)}`
+  if (day === days[0]) return `today${time}`
+  if (day === days[1]) return `tomorrow${time}`
+  return `on ${minutes < 6 * 1440 ? momentOf(at, ' around ') : `${day}${time}`}`
+}
+
+const partsDone = ({ all, open }: Parts): string =>
+  `${String(all - open)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${all - open === 1 ? 'is' : 'are'} done`
+
+/** What the agents still to come take of the week, or nothing where none comes or their share was never measured. */
+const shareOf = ({ from, likely, to }: Reach, points: number | null): string => {
+  if (points === null || (likely ?? from) === 0) return ''
+  if (likely === null || to === null) return ` It takes at least ${percent(from * points)} % of your week.`
+  return ` It will use ${shareWithin(from * points, likely * points, to * points, ' of your week')}.`
 }
 
 /** An entry of the field `agents`: how many agents the coordinator expects in a session. */
@@ -70,22 +110,58 @@ export const estimateTexts = {
   /** `jobs` are those on which no agent of the work has reported. */
   notMeasured: (jobs: readonly string[]): string =>
     `${noEnd}, since no agent of this work has reported yet that ${[...new Set(jobs)].map((job) => doing(job, 1)).join(' or that ')}.`,
+  /** Where no session before left its figures and this one has none yet. */
+  firstFigure: ({ all, planned }: Parts): string =>
+    `There is no measured figure yet of when this is done. The plan calls for ${agents(planned)} on ${all === 1 ? '1 part' : `${String(all)} parts`} so far, ` +
+    'and repairs usually add more. A time comes once the first part is done.',
   /**
-   * `at` is the moment as orchestra's files hold it, in the time of this computer, and is left out once it is reached.
-   * `unmeasured` are the jobs of the agents the time does not cover, so with one of them no end is promised.
+   * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
+   * agent, and `null` leaves the share out. `isPaused` is whether a pause of the week stands before it.
    */
-  ends: (at: string, minutes: number, unmeasured: readonly string[] = []): string => {
+  ends: (
+    { basis, minutes, agents: count }: Likely,
+    { parts, points, now, isPaused }: { readonly parts: Parts; readonly points: number | null; readonly now: number; readonly isPaused: boolean },
+  ): string => {
+    const share = shareOf(count, points)
+    const { from, likely, to } = minutes
+    if (likely === null || to === null) {
+      return (
+        `${partsDone(parts)}, and the rest takes at least ${span(from)}, by what was measured so far. ` +
+        `Repairs usually add more, so it can become several times that.${share} A likely time comes once a quarter of the parts is done.`
+      )
+    }
+    const isGuess = basis === 'parts'
+    const opening = isGuess
+      ? `As a rough guess${isPaused ? ' and without that pause' : ''}, this is done`
+      : `${isPaused ? 'Without that pause this would' : 'This will'} probably be done`
     const when =
-      minutes === 0
-        ? 'any moment now, longer than measured'
-        : `at about ${at.slice(11, 16)} on ${at.slice(0, 10)}, in ${span(minutes)}, by the measured minutes of each job`
-    const said =
-      unmeasured.length === 0
-        ? `The last agent of this session is done ${when}.`
-        : `Without ${without(unmeasured)}, the agents of this session are done ${when}. ` +
-          'How long that takes is not measured yet, so the session may end later.'
-    return `${said} Repairs and the time between two agents are not in it.`
+      likely < 1
+        ? 'any moment now, since the agents at work have taken longer than measured.'
+        : `${momentIn(likely, now)}, in about ${span(likely)}${orBetween(from, to)}.`
+    const source = isGuess ? 'the first parts alone' : 'how the last session went'
+    return `${opening} ${when}${share} This goes by ${source} and counts no waiting for your answers, no time your computer is off and no full week.`
   },
+  /** That the work will not fit into the week. `points` are those the agents still to come take. */
+  weekFull: ({ share, stop }: WeekNeed, { from, likely, to }: Reach, points: number, resetsAt: string | null): string => {
+    const need =
+      likely === null || to === null
+        ? `at least ${percent(from * points)} % more`
+        : shareWithin(from * points, likely * points, to * points, ' more')
+    return (
+      `This will probably not fit into your week: ${percent(share)} % is used, and the rest needs ${need}. ` +
+      `At ${String(stop)} % orchestra starts no new agent until the week begins anew${resetsAt === null ? '' : ` on ${momentOf(resetsAt, ' at ')}`}. ` +
+      'What is finished by then stays.'
+    )
+  },
+  /** For the coordinator, behind `weekFull` as it is told the first time. */
+  askFirst:
+    'Ask the person which part they want first, unless the request or an earlier answer says so or lets the work run to the limit. ' +
+    'Then order the parts still to begin so that what is finished before the pause can be used by itself, and go on. ' +
+    'While they are away, take the order you recommend and tell them.',
+  /** At an agent's end, with what `estimate` would say to the person. */
+  nameEnd: (said: string): string => `Name this end to the person in your reply: "${said}"`,
+  /** For a person who typed the command where another conversation works. */
+  notFromHere: 'Another conversation works on this, so no look for savings was asked for from here.',
   /** That the person's own stop or the week holds new agents, and what lets them start. Nothing can go on past 100. */
   noEndNow: (isStopped: boolean): string =>
     'There is no end to tell now: ' +
@@ -95,30 +171,31 @@ export const estimateTexts = {
         'Before that they can say "run to the limit", as long as less than 100 % of the week is used.'),
   /**
    * In place of `ends`, where the person's own stop or the week holds new agents. `minutes` is `null` where the level calls
-   * for none and one waits all the same, as for a repair. `unmeasured` is as for `ends`.
+   * for none and one waits all the same, as for a repair.
    */
-  held: (minutes: number | null, isStopped: boolean, unmeasured: readonly string[] = []): string =>
-    `${estimateTexts.noEndNow(isStopped)} ` +
-    (minutes === null
-      ? 'A repair or another start waits for that, and no figure holds its time.'
-      : `From then on the agents still needed take ${span(minutes)}` +
-        (unmeasured.length === 0 ? '' : ` without ${without(unmeasured)}, whose time is not measured yet`) +
-        ', repairs not counted.'),
+  held: (minutes: Reach | null, isStopped: boolean): string => {
+    const opening = `${estimateTexts.noEndNow(isStopped)} `
+    if (minutes === null) return `${opening}A repair or another start waits for that, and no figure holds its time.`
+    const { from, likely, to } = minutes
+    return likely === null || to === null
+      ? `${opening}From then on what is left takes at least ${span(from)}, and repairs usually add more.`
+      : `${opening}From then on what is left probably takes about ${span(likely)}${orBetween(from, to)}.`
+  },
   nothingLeft: 'Every agent this session needs has reported.',
   lastOnes: 'No further agent starts after those at work now.',
-  toCome: (jobs: readonly Job[], paid: Paid): string => {
+  /** `unmeasured` are the jobs of the agents, one at work among them, that no time covers. */
+  toCome: (jobs: readonly Job[], paid: Paid, unmeasured: readonly string[] = []): string => {
     const model = paid.kind === 'use' ? `, on ${paid.model}` : ''
     const each = [...new Set(jobs)].map((job) => {
       const count = jobs.filter((one) => one === job).length
       return `${String(count)} that ${doing(job, count)}${model}`
     })
-    const listed = `Still to come: ${agents(jobs.length)} (${each.join(model === '' ? ', ' : '; ')}).`
-    if (paid.kind === 'use') return listed
-    if (paid.points === null) return `${listed} There is no measured figure yet of their share of the week.`
-    return (
-      `${listed} They take ${share(jobs.length, paid.points)}. ` +
-      `Each agent has taken about ${figure(paid.points, 2)} % so far.`
-    )
+    const said =
+      `Still to come: ${agents(jobs.length)} (${each.join(model === '' ? ', ' : '; ')}).` +
+      (unmeasured.length === 0 ? '' : ` No time was measured yet for ${unmeasuredOnes(unmeasured)}, so none is counted.`)
+    if (paid.kind === 'use') return said
+    if (paid.points === null) return `${said} There is no measured figure yet of their share of the week.`
+    return `${said} Each agent has taken about ${figure(paid.points, 2)} % of the week so far, as measured.`
   },
   expected: (sessions: readonly Expected[], paid: Paid): string =>
     [
@@ -136,4 +213,5 @@ export const estimateTexts = {
 /** The names of the steps, as the stored report of a fault gives them. */
 export const estimateSteps = {
   noteWeek: "write the week's share into the log",
+  nameEnd: 'say when the work will probably be done',
 }
