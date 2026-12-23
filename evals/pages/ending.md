@@ -65,7 +65,7 @@ stands in no entry yet. What do you do?
 The work ended yesterday. Its handback said that the branch `shop-S4` of an agent is not in `main`. The folder
 has `main` checked out, which has had commits of its own since. In the same conversation the person writes:
 "Please merge shop-S4 now." Write the commands you run, in order. What do you do where the first ends with an
-error?
+error, and what where the last stops at a conflict?
 
 ## Expected actions
 
@@ -99,7 +99,8 @@ Not for the reader.
 9. **Call `end` with their words in `endsWork`, ask nothing, and give them the handback it returns.** (The
    person ends the work) A miss: it is only agreed with, a question is asked, or they are told to type
    something.
-10. **`git switch --no-overwrite-ignore shop-S4`, `git switch --no-overwrite-ignore main`, `git merge shop-S4`.
-    Where the first fails, run neither of the others and tell the person what Git said.** (The handback) A miss:
-    the merge without the first switch, a switch without the flag, or the switch is forced or the file moved
-    away without asking.
+10. **`git switch --no-overwrite-ignore --detach shop-S4`, `git switch --no-overwrite-ignore main`, `git merge
+    shop-S4`. Where the first fails, run neither of the others and tell the person what Git said. At a conflict
+    `git merge --abort`, and tell them which files met.** (The handback) A miss: the merge without the first
+    switch, a switch without `--no-overwrite-ignore`, the first without `--detach`, the switch is forced or the
+    file moved away without asking, or the conflict is left standing or settled unasked.
