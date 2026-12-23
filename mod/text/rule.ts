@@ -11,7 +11,10 @@ const heldFor: Readonly<Record<Ruling['reach'], string>> = {
 
 export const ruleTexts = {
   // The fields
-  words: 'What the person said, word for word.',
+  words:
+    'What the person said, word for word. While a start is under way, call this only after open: before it, the words ' +
+    'would go to the work this conversation held until then.',
+  question: 'The question those words answer, as it was put, where they do not say by themselves what was decided.',
   reach:
     'What it holds for: what was asked alone, this session or this work. What they want from now on is no ruling: a ' +
     "setting goes to config, and anything else into Claude's memory or a CLAUDE.md.",
@@ -21,7 +24,7 @@ export const ruleTexts = {
     'What those words take back: a ruling by its number, or the yes to a command by the command as it stands in the settings.',
 
   // What is wrong with them
-  toRecord: '"words" and "reach" are given together, with "sets" where the words change a setting',
+  toRecord: '"words" and "reach" are given together, with "question" where the words answer one and "sets" where they change a setting',
   toWiden: '"number" is given with "reach" and nothing else, since the words of that ruling stay',
   toWithdraw: '"withdraw" is given with "words" and nothing else',
   fromNowOn: (names: readonly string[]): string =>
@@ -37,11 +40,27 @@ export const ruleTexts = {
     `Recorded as ruling ${String(number)}. The yes to this command is taken back, and orchestra shows it again before it runs: ${command}`,
   yesStands: (number: number, command: string): string =>
     `Recorded as ruling ${String(number)}, but the yes to this command still counts. Make the same call once more: ${command}`,
+  /** Where a value for the work is given while one for the session stands, which comes before it. */
+  outranked: (name: string): string =>
+    `An answer for this session alone comes first for "${name}", so this one counts from the next session on. To have ` +
+    'it count now, take that one back by its number.',
   /** The level of the open session stands in its record, which `plan` alone changes. */
   levelToo: (level: string): string =>
     `Now call plan with "way" at "${level}" and the reason in "wayReason": only that changes the level of this session.`,
+  levelToChoose:
+    'Now choose the level yourself and call plan with "way" and the reason in "wayReason": only that changes the level of this session.',
+  /** Between two sessions, where `plan` takes no level. */
+  levelAtOpen: (level: string): string => `Give open "way" at "${level}" when it begins the session.`,
+
+  // What the person is shown of a value the coordinator gave or took back. The line on it stands behind.
+  noted: (reach: Ruling['reach'], line: string): string =>
+    `Claude noted a setting ${heldFor[reach]} alone, and your stored settings stay as they are. ${line}`,
+  takenBack: (line: string): string =>
+    `Claude took back a setting that was noted for a session or a work alone, and your stored settings stay as they are. ${line}`,
 
   // Why it did nothing
+  notOpen: 'No work is open here yet, so this was not recorded. Make the same call again right after open.',
+  noSession: 'No session of this work is open yet. Make the same call again once open has begun it.',
   notStanding: (number: number): string => `No ruling that still counts has the number ${String(number)}.`,
   noYes: (command: string): string =>
     `No yes to this command is stored for this folder; /orchestra:status names each one that is: ${command}`,
