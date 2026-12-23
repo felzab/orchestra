@@ -160,6 +160,9 @@ anew from [the example](#workworkjson):
 
 ### The project's folder was moved or renamed
 
+Open the new folder and type `/orchestra:start`: it asks whether this folder is one of a work whose folder is gone,
+and your yes changes all that follows. By hand:
+
 Several works can belong to one folder, so look into the `work.json` of every work. Where `workspace` is
 the old path or begins with it, as that of a worktree inside the project does, write the new one in its
 place, spelled as [`work.json` is damaged](#workjson-is-damaged) says. Do the same with `target` in each file

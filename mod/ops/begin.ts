@@ -3,11 +3,12 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { byHandFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { asPlan, asWork, type PlannedSession, readByHand, type Work } from '../core/records.ts'
-import type { Call, Gathered, JsonObject, Operation, Outcome, Unreadable } from '../core/types.ts'
+import type { Call, Gathered, JsonObject, Operation, Outcome, Section, Unreadable } from '../core/types.ts'
 import { endAway } from '../events/away.ts'
 import { findUnreadable } from '../io/health.ts'
 import { look, readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
+import { bringHere, findMoved, isGone, lastDayOf } from '../io/moved-folder.ts'
 import { seeToBranch } from '../io/own-changes.ts'
 import { readJson, readText } from '../io/store.ts'
 import { sweep } from '../io/sweep.ts'
@@ -25,6 +26,7 @@ import {
 } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { findBothWorks, findShut, hasEndedHere } from '../io/works.ts'
+import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
 import { printSections, tellFault } from './sections.ts'
@@ -46,7 +48,7 @@ export function begin($: EngineInterface): Operation {
     input: {
       type: 'object',
       properties: {
-        work: { type: 'string', description: 'The work to go on with, where several wait.' },
+        work: { type: 'string', description: 'The work to go on with, where several wait or its folder was moved here.' },
         new: { type: 'boolean', description: 'True for a new work.' },
       },
       additionalProperties: false,
@@ -57,6 +59,7 @@ export function begin($: EngineInterface): Operation {
     handler: (call) => runBegin($, call),
     byHand: [
       `Find the work whose work.json in the data root names this folder and has no end. ${statePage} says at its top where the data root lies.`,
+      movedFolderTexts.byHand,
       `Read ${heldByHand}. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.`,
       `Write this conversation into that file: ${mineByHand}. In agents/ set state to stopped for each agent that is recorded as running and runs no more.`,
       'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
@@ -100,15 +103,16 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   const isUntyped = call.caller === 'coordinator' && !call.isTyped && origin !== null && !isFromPerson(origin)
   const found: Findings = { ...both, ended, isUntyped }
 
-  /** The answer where no work is gone on with. */
-  const show = async (before: readonly string[]): Promise<ReturnType<typeof ran>> => {
+  /** The answer where no work is gone on with. `first` stand before the other sections. */
+  const show = async (before: readonly string[], first: readonly Section[] = []): Promise<ReturnType<typeof ran>> => {
     // Side by side, so that a file that does not come back costs the wait of one.
     const [states, files] = await Promise.all([
       Promise.all(waiting.map((work) => readState($, call, work))),
       findUnreadable($, call, both.here),
     ])
     const view: View = { states, ended, goesOn: false, isUntyped, byHand: null, unreadable: files }
-    return ran([...before, await printSections($, call, 'begin', [...parts($, view), ...startParts($, view)])])
+    const sections = [...first, ...parts($, view), ...startParts($, view)]
+    return ran([...before, await printSections($, call, 'begin', sections)])
   }
   if (isNew) {
     const settled = await settleFolder($, call, { kind: 'new' })
@@ -119,8 +123,10 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
   }
 
   if (name !== undefined) {
-    return waiting.some((work) => work.name === name)
-      ? goOn($, call, name, found)
+    if (waiting.some((work) => work.name === name)) return goOn($, call, name, found)
+    const moved = both.all.items.find((work) => work.name === name && work.end === null)
+    return moved !== undefined && (await isGone($, moved.workspace))
+      ? takeMoved($, call, moved, both.all)
       : refuse(whyNotWaiting(call, name, waiting, unreadable))
   }
   // Who works in the folder already is not asked which of its works they mean.
@@ -138,14 +144,40 @@ async function runBegin($: EngineInterface, call: Call): Promise<Outcome> {
     return goOn($, call, first.name, found)
   }
   const swept = await sweepUp($, call)
-  const shown = await show([
-    standingShut !== null
-      ? statusTexts.workNotKnown(standingShut)
-      : first === undefined
-        ? workTexts.noneWaits
-        : workTexts.severalWait,
-  ])
+  const shown = await show(
+    [
+      standingShut !== null
+        ? statusTexts.workNotKnown(standingShut)
+        : first === undefined
+          ? workTexts.noneWaits
+          : workTexts.severalWait,
+    ],
+    standingShut === null && first === undefined ? [offerMoved($, both.all.items)] : [],
+  )
   return { ...ran([shown.text, ...swept]), kind: standingShut === null ? 'ran' : 'failed' }
+}
+
+/** The works whose folder is gone, one of which may be this one. */
+function offerMoved($: EngineInterface, works: readonly Work[]): Section {
+  return {
+    name: 'works whose folder is gone',
+    lines: async (scope) => {
+      const moved = await findMoved($, scope, works)
+      if (moved.length === 0) return []
+      return [movedFolderTexts.offer, ...moved.map((work) => movedFolderTexts.moved(work, lastDayOf(work)))]
+    },
+  }
+}
+
+/** Brings a work whose folder is gone, and every other one of that folder, to this one, and goes on with it. */
+async function takeMoved($: EngineInterface, call: Call, work: Work, all: Gathered<Work>): Promise<Outcome> {
+  // Asked before anything is written. A yes is kept, so nobody is asked twice.
+  const settled = await settleFolder($, call, { kind: 'named', work: work.name })
+  if (settled.kind !== 'free') return endUnsettled(settled)
+  const fault = await step(movedFolderSteps.bring, () => bringHere($, call, work, all))
+  if (fault !== null) return { kind: 'failed', text: ran([fault, movedFolderTexts.cutShort(work.name)]).text }
+  // It waits here from now on, as its record says.
+  return runBegin($, call)
 }
 
 /** Deletes what ended sessions left, and gives the sentences on it. */
