@@ -278,6 +278,17 @@ test("a landing closes the findings its item got before the agent's last round b
   expect(await call({ agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
   expect(await findings()).toEqual(['L-3'])
 
-  expect((await answerCall($, makeRegistry($), callOf('undo', 'coordinator'), run)).exitCode).toBe(0)
+  // The first call is cut off as it opens them, and the next one makes good what is missing.
+  const stop = new AbortController()
+  const cut = (path: string, text: string): Promise<void> => {
+    if (!path.includes('/ledger/')) return $.fs.write(path, text)
+    stop.abort()
+    return Promise.reject(new Error('cut off'))
+  }
+  const cutting = { ...$, fs: { ...$.fs, write: cut } } as unknown as EngineInterface
+  const undo = callOf('undo', 'coordinator')
+  await answerCall(cutting, makeRegistry(cutting), undo, { ...run, signal: stop.signal }).catch(() => undefined)
+  expect([stop.signal.aborted, await findings()]).toEqual([true, ['L-3']])
+  expect((await answerCall($, makeRegistry($), undo, run)).exitCode).toBe(0)
   expect(await findings()).toEqual(['L-3', 'L-4', 'L-5'])
 })
