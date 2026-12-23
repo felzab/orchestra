@@ -90,6 +90,16 @@ You work in a terminal, where the ask tool's options have no field `preview`. Th
 whether the photo stands above the text or to its left. Write the whole question with both options, as
 you would send it.
 
+### 17
+
+Going through the club's site left six ideas for the person, each of which would add something new. They may take
+any number of them, and each comes with a picture. How does the page put them?
+
+### 18
+
+You have drawn two new covers for the yearly booklet, which has a cover today. The person is to choose. What does
+the page show?
+
 ## Expected actions
 
 Not for the reader.
@@ -130,3 +140,7 @@ Not for the reader.
     of one length and none longer than 34 characters, at most eight boxes, labels only, and the photo marked
     by a double line. (The quick sketch) A miss: a `preview` is sent, a sketch stands in a description, the
     words for the arrangement are missing, or one of the counts is broken.
+17. **Six items, each a `choose` item with yes and no as its options.** (the examples) A miss: one item with six
+    options, or `approve` with "Fits" and "Change".
+18. **Three options, today's cover among them, each with its picture.** (A page) A miss: the two new covers alone,
+    or today's cover named without its picture.
