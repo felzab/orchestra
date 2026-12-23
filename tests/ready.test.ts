@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Job } from '../mod/core/jobs.ts'
-import { readyItems } from '../mod/core/ready.ts'
-import type { Helper, Plan, PlannedItem } from '../mod/core/records.ts'
+import { acceptedOf, idleItems, readyItems } from '../mod/core/ready.ts'
+import type { Helper, LogLine, Plan, PlannedItem } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findOrdered } from '../mod/io/agents.ts'
 import { unlandedAgents } from '../mod/io/unlanded-agents.ts'
@@ -40,6 +40,22 @@ test('an item is ready once what it waits for is over, while no agent has it and
   expect(ready([])).toEqual(['S3', 'S9', 'S10'])
   expect(ready(['docs/state.md', 'src/S3.ts'])).toEqual(['S10'])
   expect(readyItems({ format: 1, sessions: [] }, [], [])).toEqual([])
+})
+
+test('an item is idle once its study is accepted, but for one with a requirement to build, and a study takes no landing away', () => {
+  const plan: Plan = { format: 1, sessions: [], items: [item('S1'), item('S2'), item('S3', { requirements: ['REQ-1'] })] }
+  const at = '2026-01-02T03:04:05+01:00'
+  const judged = (agent: string, verdict: 'accepted' | 'sent-back'): LogLine => ({
+    ...{ at, kind: 'judged', session: 'shop-1', conversation: me, agent, round: 1, verdict, reason: null },
+  })
+  const study = (id: string) => helper(`${id}-RESEARCH`, { item: id, type: 'orchestra:runner', job: 'research' })
+  const writer = helper('S3-BUILD', { item: 'S3', type: 'orchestra:writer', job: 'build' })
+  const helpers = [study('S1'), study('S2'), study('S3')]
+  const log = [judged('S1-RESEARCH', 'accepted'), judged('S2-RESEARCH', 'sent-back'), judged('S3-RESEARCH', 'accepted')]
+  expect([...idleItems(plan, { work: { kind: 'plan', sessions: [] }, helpers, log })]).toEqual(['S1'])
+  // The study was judged after the writer.
+  const built = { helpers: [...helpers, writer], log: [judged('S3-BUILD', 'accepted'), ...log] }
+  expect(acceptedOf('S3', built)?.agent).toBe(writer)
 })
 
 test('an agent keeps its item until its work has landed or was given up, and one that left nothing keeps none', async () => {
