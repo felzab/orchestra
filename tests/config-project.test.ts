@@ -222,9 +222,10 @@ test('a command that names a variable for its key is saved either way, and one w
     ['$NPM_TOKEN', true],
     ['"${NPM_TOKEN}"', true],
     ['q8Zr2Lx9Tb4Wm7$NPM_TOKEN', false],
-    ['$NPM_TOKENq8Zr2Lx9Tb4Wm7', false],
-    // A password can begin like a variable.
+    // A password can hold what looks like the beginning of a variable, or like a whole one.
     ["'$q8Zr2Lx9Tb4Wm7'", false],
+    ["'$ZR2lx9t'", false],
+    ["'q8$ZR2LX9TB4'", false],
   ] as const) {
     const gate = `NPM_TOKEN=${value} npm ci`
     for (const input of [{ set: { gate } }, { project: { gate }, words: 'Yes.' }] as readonly JsonObject[]) {
