@@ -1,44 +1,59 @@
 // Which browser is taken, and how it is started.
 import { expect, test } from 'claude-code/testing'
-import { browserFlags, browserPlaces } from '../mod/core/browser.ts'
+import { browserFlags } from '../mod/core/browser.ts'
+import { findBrowser } from '../mod/io/render.ts'
+import { makeEngine } from './engine.ts'
 
-test('Windows takes Edge, its copy in EdgeCore, then Chrome, and the others Chrome, Chromium, then Edge', () => {
-  for (const [system, folders, places] of [
+test('of the browsers that are there the first of its system is taken, of two versions the newest', async () => {
+  const windows = {
+    USERPROFILE: 'C:\\Users\\ada',
+    ProgramFiles: 'C:\\Program Files',
+    'ProgramFiles(x86)': 'C:\\x86',
+    LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local',
+  }
+  const unix = { HOME: '/home/ada', PATH: '/usr/local/bin:/usr/bin' }
+  for (const [platform, env, places] of [
     [
       'windows',
-      ['C:/Program Files', 'D:/x86'],
+      windows,
       [
-        'Edge C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-        'Edge D:/x86/Microsoft/Edge/Application/msedge.exe',
-        'Edge C:/Program Files/Microsoft/EdgeCore/*/msedge.exe',
-        'Edge D:/x86/Microsoft/EdgeCore/*/msedge.exe',
-        'Chrome C:/Program Files/Google/Chrome/Application/chrome.exe',
-        'Chrome D:/x86/Google/Chrome/Application/chrome.exe',
+        ['Edge', 'C:/x86/Microsoft/Edge/Application/msedge.exe'],
+        ['Edge', 'C:/x86/Microsoft/EdgeCore/159.0.4402.78/msedge.exe'],
+        ['Edge', 'C:/x86/Microsoft/EdgeCore/99.0.1150.30/msedge.exe'],
+        ['Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'],
+        ['Chrome', 'C:/Users/ada/AppData/Local/Google/Chrome/Application/chrome.exe'],
       ],
     ],
     [
       'macos',
-      ['/Applications'],
+      unix,
       [
-        'Chrome /Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        'Chromium /Applications/Chromium.app/Contents/MacOS/Chromium',
-        'Edge /Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        ['Chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
+        ['Chrome', '/home/ada/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
+        ['Chromium', '/Applications/Chromium.app/Contents/MacOS/Chromium'],
+        ['Edge', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'],
       ],
     ],
     [
       'linux',
-      ['/usr/bin'],
+      unix,
       [
-        'Chrome /usr/bin/google-chrome',
-        'Chrome /usr/bin/google-chrome-stable',
-        'Chromium /usr/bin/chromium',
-        'Chromium /usr/bin/chromium-browser',
-        'Edge /usr/bin/microsoft-edge',
-        'Edge /usr/bin/microsoft-edge-stable',
+        ['Chrome', '/usr/bin/google-chrome'],
+        ['Chrome', '/usr/local/bin/google-chrome-stable'],
+        ['Chromium', '/usr/bin/chromium'],
+        ['Edge', '/usr/bin/microsoft-edge'],
       ],
     ],
   ] as const) {
-    expect(browserPlaces(system, folders).map(({ name, path }) => `${name} ${path}`)).toEqual(places)
+    // Case by case with the earlier ones missing, down to none.
+    for (let first = 0; first <= places.length; first += 1) {
+      const there = places.slice(first)
+      const files = Object.fromEntries(there.map(([, path]) => [path, '']))
+      const found = await findBrowser(makeEngine({ platform, env, files }).$)
+      const taken = found.kind === 'found' ? [found.browser.name, found.browser.path] : found.names
+      const names = platform === 'windows' ? ['Edge', 'Chrome'] : ['Chrome', 'Chromium', 'Edge']
+      expect(taken).toEqual(there[0] ?? names)
+    }
   }
 })
 
