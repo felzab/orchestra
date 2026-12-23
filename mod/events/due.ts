@@ -1,19 +1,20 @@
 // What is due once a turn of the main conversation has ended.
 import type { EngineInterface } from 'claude-code'
-import { type DueFacts, nameDue } from '../core/due.ts'
+import { type DueFacts, findSteps, nameDue } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
-import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, openEntries } from '../core/records.ts'
+import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, isOfKind, openEntries } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders } from '../io/agents.ts'
 import { readAway } from '../io/away.ts'
 import type { Live } from '../io/holder.ts'
-import { enter, givenItems } from '../io/ledger.ts'
+import { enter } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { isWeekHeld } from '../io/week-held.ts'
-import { dueTexts, unlandedStep } from '../text/due.ts'
+import { lookAhead } from '../ops/landing-reading.ts'
+import { dueTexts, landingStep, unlandedStep } from '../text/due.ts'
 import { askPart } from './turn.ts'
 
 const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
@@ -28,7 +29,7 @@ const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
 export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<string | null> {
   const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
   const { value: told = [] } = await $.state.get(toldDue)
-  const named = nameDue({ ...facts, isWeekHeld: isHeld }, told)
+  const named = nameDue({ ...facts, ...(await readLandings($, scope, live, facts)), isWeekHeld: isHeld }, told)
   // One that could not be closed stays open and in `toldDue`, so the next end tries again.
   const close = named.closes.map((id) => ({ id, how: 'named', evidence: dueTexts.named }))
   if (close.length > 0) await enter($, scope, { close }, live.work)
@@ -38,6 +39,21 @@ export async function dueLine($: EngineInterface, scope: Scope, live: Live): Pro
   }
   await $.state.set(toldDue, [...named.told])
   return named.line
+}
+
+/** What the line needs besides of the accepted work that waits for its landing, and of what the coordinator made itself. */
+async function readLandings(
+  $: EngineInterface,
+  scope: Scope,
+  { folder, session }: Live,
+  facts: Omit<DueFacts, 'isWeekHeld'>,
+): Promise<Pick<DueFacts, 'landings' | 'own'>> {
+  const { accepted } = findSteps({ ...facts, isWeekHeld: false })
+  const isOwnAsked =
+    session.way !== 'quick' && facts.log?.some((line) => isOfKind(line, 'landed') && line.agent === null) === true
+  if (session.stoppedAt !== null || (accepted.length === 0 && !isOwnAsked)) return {}
+  const ask = { event: 'turn.complete', signal: scope.signal }
+  return (await askPart($, ask, landingStep, () => lookAhead($, scope, folder, accepted, isOwnAsked))) ?? { landings: null }
 }
 
 /** Reads what decides what is due, but whether the week holds, which `mod/io/week-held.ts` says. */
@@ -78,7 +94,6 @@ export async function readDue(
     filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
     unlanded: isWhole ? (unlanded?.items ?? null) : null,
     entries: openEntries(ledger.items),
-    given: givenItems(ledger.items),
     log: log.unreadable.some(isCut) ? null : log.items,
     orders: orders.items.flatMap(({ name, text }) => {
       const facts = readFacts(text, name)

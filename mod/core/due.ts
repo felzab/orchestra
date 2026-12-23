@@ -1,9 +1,12 @@
 // What is due at the end of a turn of the main conversation, and the one line that names it.
 import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
+import { coveredTexts } from '../text/covered.ts'
+import type { Gap } from './covered.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue } from './savings.ts'
+import { isForPerson } from './questions.ts'
 import {
   type Helper,
   isOfKind,
@@ -32,11 +35,25 @@ export interface DueFacts {
   readonly unlanded: readonly Helper[] | null
   /** The open entries of the ledger. */
   readonly entries: readonly LedgerEntry[]
-  /** The item each of them holds and since when, as `givenItems` in `mod/io/ledger.ts` gives them. */
-  readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }>
   /** `null` where a part of it could not be read, since what was judged is then unknown. */
   readonly log: readonly LogLine[] | null
   readonly orders: readonly (Pick<OrderFacts, 'item' | 'succeeds' | 'checklists'> & { readonly name: string })[]
+  /**
+   * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
+   * where it could not be told, so that no landing is named then.
+   */
+  readonly landings?: ReadonlyMap<string, LandingStand> | null
+  /** The changes the coordinator made and recorded itself that nobody read yet, with the commit of the last one. */
+  readonly own?: readonly { readonly gap: Gap; readonly by: string }[]
+}
+
+/** What the landing of an item's accepted work would be refused for, by the checks of the landing itself. */
+export interface LandingStand {
+  readonly gap: Gap | null
+  /** The important findings on it that are open. */
+  readonly holding: readonly LedgerEntry[]
+  /** The sentence of any other check, or of one that could not be asked. */
+  readonly reason: string | null
 }
 
 /** One thing that is due. `key` holds its state, so that a thing whose state has changed is another one. */
@@ -65,6 +82,7 @@ export function nameDue(
 } {
   const entries = findCome(facts)
   const { reports, accepted, sentBack, ready } = findSteps(facts)
+  const unread = findUnreadOwn(facts, reports)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
     .filter(({ holder }) => holder === 'coordinator')
@@ -90,13 +108,13 @@ export function nameDue(
     ...fresh(reports).map(({ name, round }) => dueTexts.unjudged(name, round)),
     ...fresh(entries).map(({ entry, why }) => dueTexts.entry(entry.id, why, asOneLine(entry.text))),
     ...(begin.length === 0 ? [] : [dueTexts.ready(begin)]),
-    ...fresh(accepted).map(({ sentence }) => sentence),
+    ...fresh([...accepted, ...unread]).map(({ sentence }) => sentence),
     ...fresh(sentBack).map(({ item, name }) => dueTexts.sentBack(item, name)),
     ...fresh(asking).map((one) => dueTexts.question(one.id, one.agent, one.hasEnded)),
     ...fresh(unasked).map(() => dueTexts.unasked(open.length)),
     ...fresh(saving).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...sentBack, ...asking, ...unasked, ...saving]
+  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...unread, ...sentBack, ...asking, ...unasked, ...saving]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -170,13 +188,18 @@ function findCome(facts: DueFacts) {
   })
 }
 
-function whyCome({ kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
-  const { isWeekHeld, running, plan, helpers } = facts
+function whyCome({ kind, trigger = '', agent: held = '' }: LedgerEntry, facts: DueFacts): string | null {
+  const { isWeekHeld, running, plan, helpers, orders, entries } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
   if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
   // Where an agent runs, the text at its end names what waits for a free place.
   if (trigger === 'slot') return isWeekHeld || running.length > 0 ? null : dueTexts.slotFree
+  if (trigger === 'rounds') {
+    const item = [...helpers, ...orders].find(({ name }) => name === held)?.item ?? ''
+    const isAsked = entries.some((entry) => isForPerson(entry) && entry.text.includes(coveredTexts.mended(item)))
+    return isAsked || isWeekHeld ? null : dueTexts.roundsAnswered
+  }
   // `landed:<agent>` on a dispatch or a message is the hold of a landing that runs.
   if (kind !== 'action') return null
   const [event, name = ''] = trigger.split(':')
@@ -232,7 +255,7 @@ function readJudgements({ helpers, log }: DueFacts): readonly Judgement[] {
  * at work on the item and what its readers reported is judged, and a report that was sent back until an agent has taken it
  * up. While the person's stop stands all are silent. `reports` are the unjudged ones.
  */
-function findJudged(facts: DueFacts, reports: readonly { readonly item: string | null }[]) {
+function findJudged(facts: DueFacts, reports: ReturnType<typeof findUnjudged>) {
   const { session, plan, helpers, running, unlanded, entries, orders, log } = facts
   const judged = session.stoppedAt === null ? readJudgements(facts) : []
   const open = (plan?.items ?? []).filter(({ dropped }) => dropped === undefined)
@@ -268,40 +291,68 @@ function findJudged(facts: DueFacts, reports: readonly { readonly item: string |
       orders.some((order) => order.succeeds === name && isOut(order.name)) ||
       waits(name, 'message')
     if (isTakenUp || unlanded?.some((one) => one.name === name) !== true) return []
-    const step = landingOf(id, work, facts)
-    return step === null ? [] : [step]
+    const step = landingOf(id, work, facts, reports)
+    return step === null ? [] : [{ ...step, item: id, name }]
   })
   return { accepted, sentBack }
 }
 
 /**
- * What is to be done with the accepted work of an item: it is merged, or first something is settled that keeps it back. That
- * is each important finding of the item's agents, an id not met among them, that is the coordinator's still and that this
- * landing would not close as fixed. `null` where only the person's answer to one is waited for, which is named by itself.
+ * What is to be done with the accepted work of an item: it is merged, or first something is done that keeps it back, by what
+ * the landing itself would say. `null` where only the person's answer is waited for, which is named by itself, or a reader
+ * who is at it.
  */
-function landingOf(item: string, { agent, round }: NonNullable<ReturnType<typeof acceptedOf>>, facts: DueFacts) {
-  const { helpers, entries, given, log } = facts
+function landingOf(
+  item: string,
+  { agent, round }: NonNullable<ReturnType<typeof acceptedOf>>,
+  facts: DueFacts,
+  reports: ReturnType<typeof findUnjudged>,
+) {
+  if (facts.landings === null) return null
   const { name } = agent
-  const again = log?.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === round)
-  const begun = Date.parse(again?.at ?? agent.dispatchedAt ?? '')
-  const agents = helpers.filter((one) => one.item === item).map((one) => one.name)
-  const isGiven = ({ id }: LedgerEntry): boolean => {
-    const to = given.get(id)
-    return to !== undefined && (to.item !== item || Date.parse(to.at) < begun)
-  }
-  const open = entries.filter(
-    (entry) => entry.class === 'important' && agents.includes(entry.from?.split(' ')[0] ?? '') && !isGiven(entry),
-  )
-  const ids = open.filter(({ kind, holder }) => kind === 'finding' && holder === 'coordinator').map(({ id }) => id)
+  const { gap = null, holding = [], reason = null } = facts.landings?.get(item) ?? {}
   const state = `${item} ${name} ${String(round)}`
+  const isOut = gap !== null && isBeingRead(gap, facts, reports)
+  // It was mended already, so its reader says next whether what was found is gone.
+  if (gap?.kind === 'changed') return isOut ? null : unreadStep(gap, name, state)
+  const ids = holding.filter(({ holder }) => holder !== 'person').map(({ id }) => id)
   if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids) }
-  if (open.some(({ kind }) => kind === 'question')) return null
+  if (gap !== null) return isOut ? null : unreadStep(gap, name, state)
+  if (holding.length > 0) return null
+  if (reason !== null) return { key: `held ${state} ${reason}`, sentence: dueTexts.heldBack(item, reason) }
   // The program files the last text of an agent that ended without the call.
   const isText = agent.state === 'ended'
   return {
     key: `accepted ${state}`,
     sentence: isText ? dueTexts.acceptedText(item, name, round) : dueTexts.accepted(item, name),
   }
+}
+
+/** The changes of the coordinator's own that wait for a reader, while nobody is at them. */
+function findUnreadOwn(facts: DueFacts, reports: ReturnType<typeof findUnjudged>) {
+  if (facts.session.stoppedAt !== null) return []
+  return (facts.own ?? []).flatMap(({ gap, by }) =>
+    isBeingRead(gap, facts, reports) || reports.some(({ item }) => item === gap.item) ? [] : [unreadStep(gap, by, `${gap.item ?? ''} ${by}`)],
+  )
+}
+
+const unreadStep = (gap: Gap, by: string, state: string) => ({
+  key: `unread ${state} ${gap.kind} ${gap.kind === 'waits' ? gap.names.join(' ') : ''}`,
+  sentence: coveredTexts.gap(gap, { by }),
+})
+
+/**
+ * Whether an agent is at the reading that is missing, or its report is to be judged, or its start waits, each of which is
+ * named by itself. Whoever found a fault on the item may be a reader of all of the session.
+ */
+function isBeingRead(gap: Gap, { helpers, running, entries }: DueFacts, reports: ReturnType<typeof findUnjudged>): boolean {
+  const readers = [
+    ...(gap.kind === 'waits' ? gap.names : []),
+    ...helpers.filter((one) => one.item === gap.item).map(({ name }) => name),
+    ...entries.filter(({ item }) => item !== undefined && item === gap.item).map(({ from = '' }) => from.split(' ')[0] ?? ''),
+  ]
+  const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message').map(({ agent }) => agent)
+  return readers.some((name) => running.includes(name) || starts.includes(name) || reports.some((one) => one.name === name))
 }
 
 /**
