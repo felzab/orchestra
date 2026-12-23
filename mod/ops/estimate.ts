@@ -86,19 +86,20 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   }
 
   const session = findOpenSession(work.value)
-  if (session === null) return ran([estimateTexts.notMeasured([])])
+  if (session === null) return ran([estimateTexts.noSession])
   const helpers = agents.items.map(({ value }) => value)
   const now = await $.clock.now()
   const forecast = forecastOf(
-    { plan: planned, session, helpers },
+    { kind: work.value.kind, plan: planned, session, helpers },
     minutesByJob(helpers, lines, session.name),
     now,
   )
-  if (forecast === null) return ran([estimateTexts.notMeasured([])])
-  const { toCome, isDone, minutes, unmeasured } = forecast
+  if (forecast === null) return ran([estimateTexts.noItem])
+  const { toCome, isDone, isCircle, minutes, unmeasured } = forecast
   const unit = await paid()
   const count = toCome.length === 0 ? estimateTexts.lastOnes : estimateTexts.toCome(toCome, unit)
   if (isDone) return ran([estimateTexts.nothingLeft])
+  if (isCircle) return ran([estimateTexts.inCircle])
   if (minutes === null) {
     // Where nothing at all was measured, no count stands beside the sentence, or it would read as one.
     const isMeasured = unit.kind === 'share' && unit.points !== null

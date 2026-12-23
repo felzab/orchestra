@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { dearestRate, pointsForEach, toCome } from '../mod/core/forecast.ts'
-import type { Helper, LogLine, Plan, PlannedItem, Session } from '../mod/core/records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { EndFacts, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -45,6 +45,7 @@ const measured = (name: string, job: string, minutes: number, given: Partial<Hel
 })
 
 interface Given {
+  readonly kind?: Work['kind']
   readonly plan?: Partial<Plan>
   readonly way?: Session['way']
   readonly end?: string | null
@@ -55,10 +56,11 @@ interface Given {
 }
 
 /** A folder in whose second session this conversation works. */
-function shop({ plan = {}, way = 'normal', end = null, helpers = [], lines = [], percent }: Given) {
+function shop({ kind = 'build', plan = {}, way = 'normal', end = null, helpers = [], lines = [], percent }: Given) {
   const [first] = recorded.sessions
   const work = {
     ...recorded,
+    kind,
     sessions: [
       { ...first, end: at(-600) },
       { ...first, number: 2, name: 'shop-2', way, end },
@@ -108,8 +110,9 @@ const five: Plan = {
     item('S6', { dropped: 'Nobody needs it.' }),
   ],
 }
+const built = measured('S1-BUILD', 'build', 20)
 const measures = [
-  measured('S1-BUILD', 'build', 20),
+  built,
   // An earlier session counts only for a job that none of this one has reported on.
   measured('OLD-BUILD', 'build', 60, { session: 'shop-1', item: 'S9' }),
   ...Object.entries({
@@ -129,12 +132,12 @@ const atWork = [
   // It ended without a report, so it measures nothing and its item is to be built anew.
   agent('S3', 'build', { state: 'stopped', report: null, dispatchedAt: at(-200) }),
 ]
-const planted: Given = {
+const planted = {
   plan: five,
   helpers: [...measures.map(({ helper }) => helper), ...atWork],
   // A repair measures nothing.
   lines: [...measures.map((one) => one.line), line('reported', { at: at(-20), agent: 'S1-BUILD', round: 2 })],
-}
+} satisfies Given
 const unknownShare = { kind: 'share', points: null } as const
 const ends = (minutes: number): string => estimateTexts.ends(at(minutes), minutes)
 const answer = (...said: readonly string[]) => ({ exitCode: 0, text: said.join('\n\n') })
@@ -144,7 +147,12 @@ test('the end is the one the plan gives by hand, and without a measured figure f
   const reads = ['review-code', 'build', 'review-code', 'build', 'review-code', 'review-code'] as const
   const whole = ['review-intent', 'review-code', 'review-words', 'review-proof', 'exercise'] as const
   const circle = five.items?.map((one) => (one.id === 'S2' ? { ...one, after: ['S4'] } : one)) ?? []
-  const over = five.items?.map((one) => ({ ...one, landed: '0a1b2c3' })) ?? []
+  const landed = five.items?.map((one) => ({ ...one, landed: '0a1b2c3' })) ?? []
+  const reported = measures.map(({ helper }) => helper)
+  const over = { way: 'quick', plan: { items: landed }, helpers: reported } as const
+  const repair = agent('S1', 'fix', { ...running, name: 'S1-FIX', dispatchedAt: at(-3) })
+  const measuredRepair = measured('OLD-FIX', 'fix', 12, { session: 'shop-1', item: 'S9' })
+  const words = measured('OLD-WORDS', 'review-words', 5, { session: 'shop-1', item: 'S9' })
   const unread = measures.filter(({ helper }) => helper.job !== 'review-code')
   const cases: readonly (readonly [string, Given, readonly string[]])[] = [
     // S2 has 8 of its 20 minutes left, and S4 takes 20 behind it.
@@ -175,9 +183,39 @@ test('the end is the one the plan gives by hand, and without a measured figure f
       { plan: { items: five.items?.filter(({ id }) => id === 'S1' || id === 'S5') ?? [] } },
       [ends(20), estimateTexts.toCome(['review-code', 'review-code'], unknownShare)],
     ],
-    ['a circle', { plan: { items: circle } }, [estimateTexts.notMeasured([])]],
-    ['no item', { plan: {} }, [estimateTexts.notMeasured([])]],
-    ['all done', { way: 'quick', plan: { items: over } }, [estimateTexts.nothingLeft]],
+    [
+      'a review',
+      { ...over, kind: 'review', way: 'normal', plan: { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] } },
+      [ends(20), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare)],
+    ],
+    ['a circle', { plan: { items: circle } }, [estimateTexts.inCircle]],
+    ['no item', { plan: {} }, [estimateTexts.noItem]],
+    ['all done', over, [estimateTexts.nothingLeft]],
+    // Every item landed and was read, and what was found is being repaired.
+    [
+      'a repair at work',
+      {
+        ...over,
+        helpers: [...reported, repair, measuredRepair.helper],
+        lines: [...planted.lines, measuredRepair.line],
+      },
+      [ends(9), estimateTexts.lastOnes],
+    ],
+    [
+      'a repair nobody has measured',
+      { ...over, helpers: [...reported, repair] },
+      [estimateTexts.notMeasured(['fix'])],
+    ],
+    // One reader stands for the other, and only the other was measured.
+    [
+      'a reader of the other kind',
+      {
+        plan: { items: [item('S1', { paths: ['docs/a.md'] })] },
+        helpers: [built.helper, words.helper, agent('S1', 'review-code', { ...running, dispatchedAt: at(-1) })],
+        lines: [built.line, words.line],
+      },
+      [estimateTexts.notMeasured(['review-code'])],
+    ],
   ]
   for (const [name, given, said] of cases) {
     expect([name, await shop({ ...planted, ...given }).estimate()]).toEqual([name, answer(...said)])
@@ -189,9 +227,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
     given: Partial<Plan>,
     helpers: readonly Helper[] = [],
     way: Session['way'] = 'normal',
-    name = 'shop-2',
+    { name = 'shop-2', kind = 'build' }: { readonly name?: string; readonly kind?: Work['kind'] } = {},
   ) =>
-    toCome({ plan: { format: 1, sessions: [], ...given }, session: { name, way }, helpers })?.map(
+    toCome({ kind, plan: { format: 1, sessions: [], ...given }, session: { name, way }, helpers })?.map(
       (one) => `${String(one.item)} ${one.job}`,
     ) ?? null
   const one = { items: [item('S1')] }
@@ -225,9 +263,63 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(4)
   expect(jobsOf(two, [agent('S3', 'review-words')], 'thorough')).toContain('S3 review-code')
   expect(jobsOf({ items: [item('S1', { paths: [] })] })).toEqual(['S1 research', 'null review-proof'])
-  expect(jobsOf(one, [], 'thorough', 'shop-plan')).toEqual(['S1 build', 'S1 read-plan'])
+  // The review of an earlier session has an item of its own, and one that was given up lends the whole no reader.
+  const later = {
+    items: [
+      item('S9', { requirements: ['REQ-9'], paths: [] }),
+      item('S8', { dropped: 'Nobody needs it.' }),
+      ...two.items,
+    ],
+    requirements: [
+      { ...requirement, id: 'REQ-9', source: 'derived: the review', session: 'shop-1' },
+      ...two.requirements,
+    ],
+  }
+  expect(jobsOf(later, [agent('S8', 'review-code')])).toEqual(jobsOf(two))
+
+  // Whatever its job, an agent on an item without paths does that item.
+  expect(jobsOf({ items: [item('S1', { paths: [] })] }, [agent('S1', 'measure')])).toEqual(['null review-proof'])
+  const parts = { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] }
+  const review = { kind: 'review' } as const
+  expect(jobsOf(parts, [], 'normal', review)).toEqual(['S1 review-code', 'S2 review-code', 'null review-code'])
+  const read = [agent('S1', 'review-code'), agent('S2', 'review-code')]
+  expect(jobsOf(parts, read, 'normal', review)).toEqual(['null review-code'])
   const none = [item('S1', { dropped: 'No.' }), item('S4', { requirements: ['REQ-2'] })]
   expect(jobsOf({ ...two, items: none })).toBeNull()
+})
+
+test('a plan session calls for the readers its page names, whichever item they go out from', () => {
+  const document = (id: string, path: string) => item(id, { paths: [`/data/shop/${path}`] })
+  const items = [
+    document('S1', 'design/inventory.md'),
+    document('S2', 'design/directions.md'),
+    document('S3', 'design/design.md'),
+    document('S4', 'design/requirements.md'),
+    document('S5', 'specs/shop-1.md'),
+    item('S6', { paths: [] }),
+  ]
+  const written = items.map(({ id }) => agent(id, id === 'S6' ? 'research' : 'build'))
+  const jobsOf = (way: Session['way'], helpers: readonly Helper[]) =>
+    toCome({
+      kind: 'plan',
+      plan: { format: 1, sessions: [], items: [...items, item('S7', { paths: [] })] },
+      session: { name: 'shop-plan', way },
+      helpers: helpers.map((one) => ({ ...one, session: 'shop-plan' })),
+    })?.map((one) => `${String(one.item)} ${one.job}`)
+  const own = agent('S7', 'read-plan')
+  expect(jobsOf('quick', written)).toEqual(['S7 research'])
+  expect(jobsOf('normal', written)).toEqual(['S3 read-plan', 'S5 read-plan', 'S7 research'])
+  // The design was read from an item of the reader's own.
+  expect(jobsOf('normal', [...written, own])).toEqual(['S5 read-plan'])
+  expect(jobsOf('normal', [...written, agent('S5', 'read-plan')])).toEqual(['S3 read-plan', 'S7 research'])
+  // One of the directions, two of the design and two of it once it is final; the study filled the inventory's place.
+  const five = Array.from({ length: 5 }, () => 'S3 read-plan')
+  expect(jobsOf('thorough', written)).toEqual([...five, 'S5 read-plan', 'S7 research'])
+  expect(jobsOf('thorough', written.slice(0, -1))?.[0]).toBe('S1 research')
+  const two = ['A', 'B'].map((name) => agent('S3', 'read-plan', { name }))
+  expect(jobsOf('thorough', [...written, agent('S2', 'read-plan'), ...two])).toEqual([
+    ...['S3 read-plan', 'S3 read-plan', 'S5 read-plan', 'S7 research'],
+  ])
 })
 
 // The week

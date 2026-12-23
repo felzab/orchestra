@@ -1,6 +1,6 @@
 // When a session will be done, which agents it still takes and what they take of the week, from measured figures alone.
 import type { Job } from './jobs.ts'
-import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session } from './records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Work } from './records.ts'
 import { readSource } from './sources.ts'
 
 /** An agent the level of a session calls for. */
@@ -12,6 +12,7 @@ export interface CalledFor {
 
 /** What `toCome` and `forecastOf` look at. `helpers` are the records of all agents of the work. */
 export interface Stand {
+  readonly kind: Work['kind']
   readonly plan: Plan | null
   readonly session: Pick<Session, 'name' | 'way'>
   readonly helpers: readonly Helper[]
@@ -32,7 +33,8 @@ interface Place extends CalledFor {
 interface Row {
   readonly item: PlannedItem
   readonly build: readonly Place[]
-  readonly readers: readonly Place[]
+  /** Those of one list go out together, and each list behind the one before it. */
+  readonly readers: readonly (readonly Place[])[]
 }
 
 interface Places {
@@ -41,80 +43,142 @@ interface Places {
   readonly whole: readonly Place[]
 }
 
-const areTexts = (paths: readonly string[]): boolean => paths.every((path) => /\.(?:mdx?|txt)$/iu.test(path))
+const areTexts = (paths: readonly string[]): boolean =>
+  paths.length > 0 && paths.every((path) => /\.(?:mdx?|txt)$/iu.test(path))
 
 /** The two jobs of which `guide/review.md` gives an item one, by what its paths are. */
-const oneOfTwo: readonly Job[] = ['review-code', 'review-words']
+const oneOfTwo: readonly string[] = ['review-code', 'review-words']
 
 const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
 
-/** Who does one of these jobs: an agent at work on it, or else one that reported. One that ended without does not. */
-function doerOf(agents: readonly Helper[], jobs: readonly string[]): Helper | null {
-  const given = agents.filter(({ job }) => jobs.includes(job ?? ''))
-  return given.find(isUnderWay) ?? given.find(({ report }) => report !== null) ?? null
-}
+/** Who does a task: an agent at work on it, or else one that reported. One that ended without a report does not. */
+const doerOf = (agents: readonly Helper[]): Helper | null =>
+  agents.find(isUnderWay) ?? agents.find(({ report }) => report !== null) ?? null
 
 /**
- * The agents that `guide/review.md` has at the level of this session, with those of the plan session by
- * `guide/planning.md`, or `null` where the session has no item. It counts one agent where the page leaves the number to
- * what is found, as for each flow, and leaves out the stage that ends a work of several sessions. The plan does not say
- * which change the coordinator makes itself, so an item counts an agent that builds it until it has landed without one.
+ * The agents this session's level calls for, or `null` where the session has no item. Where the page that names them
+ * leaves their number to what the coordinator finds, one agent counts, as for the flows, or none, as for the stage that
+ * ends a work of several sessions.
  */
-function placesOf({ plan, session, helpers }: Stand): Places | null {
-  const { items = [], requirements = [] } = plan ?? {}
+function placesOf(stand: Stand): Places | null {
+  const { items = [], requirements = [] } = stand.plan ?? {}
+  const { name } = stand.session
   const known = new Map(requirements.map((one) => [one.id, one]))
-  const standing = items.filter(({ dropped }) => dropped === undefined)
-  // Orders about no single item go on an item of the review's own.
+  // Orders about no single item go on an item of the review's own, which each session has for itself.
   const isReview = (item: PlannedItem): boolean =>
     item.requirements.some((id) => readSource(known.get(id)?.source ?? '')?.derived === 'the review')
   const isOwn = (item: PlannedItem): boolean => {
     const owners = item.requirements.flatMap((id) => known.get(id)?.session ?? [])
-    return owners.length === 0 || owners.includes(session.name)
+    return item.dropped === undefined && (owners.length === 0 || owners.includes(name))
   }
-  const own = standing.filter((item) => isOwn(item) && !isReview(item))
+  const own = items.filter((item) => isOwn(item) && !isReview(item))
   if (own.length === 0) return null
+  if (name.endsWith('-plan')) return { rows: rowsOfPlanning(stand, own), whole: [] }
 
-  const isPlanSession = session.name.endsWith('-plan')
-  const isQuick = session.way === 'quick'
+  const singles = new Set(items.filter((item) => !isReview(item)).map(({ id }) => id))
+  const ofWhole = stand.helpers.filter((one) => one.session === name && !singles.has(one.item ?? ''))
+  const review = items.find((item) => isReview(item) && isOwn(item))?.id ?? null
+  return placesOfBuilding(stand, own, { item: review, agents: ofWhole })
+}
+
+/**
+ * By `guide/review.md`. The plan does not say which change the coordinator makes itself, so an item counts an agent
+ * that builds it until it has landed without one. In a review of something that exists nothing is built.
+ */
+function placesOfBuilding(
+  { kind, session, helpers }: Stand,
+  own: readonly PlannedItem[],
+  review: { readonly item: string | null; readonly agents: readonly Helper[] },
+): Places {
+  const isBuilt = kind !== 'review'
   const isThorough = session.way === 'thorough'
-  const changing = own.filter(({ paths }) => paths.length > 0)
+  const read = session.way === 'quick' ? [] : own.filter(({ paths }) => !isBuilt || paths.length > 0)
   /** With one item there is no whole beside it, so its own readers take that too. */
-  const isSingle = own.length === 1 && changing.length === 1
-
-  const readersOf = ({ paths }: PlannedItem): readonly Job[] => {
-    if (isQuick || paths.length === 0) return []
-    if (isPlanSession) return ['read-plan']
-    const reading = areTexts(paths) ? 'review-words' : 'review-code'
-    return isThorough && isSingle ? [reading, 'review-proof', 'exercise'] : [reading]
-  }
-  const readersOfWhole = (): readonly Job[] => {
-    if (isQuick || isPlanSession || isSingle) return []
-    if (isThorough) return ['review-intent', 'review-code', 'review-words', 'review-proof', 'exercise']
-    return [changing.length === 0 ? 'review-proof' : 'review-code']
-  }
+  const isSingle = own.length === 1 && read.length === 1
 
   const rows = own.map((item): Row => {
-    const agents = helpers.filter((one) => one.item === item.id)
-    const placeOf = (job: Job): Place => ({
-      item: item.id,
+    const { id, paths, landed } = item
+    const agents = helpers.filter((one) => one.item === id)
+    const placeOf = (job: Job, jobs: readonly string[] = [job]): Place => ({
+      item: id,
       job,
-      agent: doerOf(agents, oneOfTwo.includes(job) ? oneOfTwo : [job]),
+      agent: doerOf(agents.filter((one) => jobs.includes(one.job ?? ''))),
     })
-    const wasBuilt = agents.some(({ job }) => job === 'build' || job === 'fix')
-    const readers = readersOf(item).map(placeOf)
-    const builder = item.paths.length === 0 ? 'research' : 'build'
-    if (item.landed === undefined) return { item, build: [placeOf(builder)], readers }
+    const reader = placeOf(areTexts(paths) ? 'review-words' : 'review-code', oneOfTwo)
+    const readers = isThorough && isSingle ? [reader, placeOf('review-proof'), placeOf('exercise')] : [reader]
     // A writer's work lands once it was read. The coordinator's own change is recorded first and read then.
-    return { item, build: [], readers: wasBuilt ? [] : readers }
+    const wasRead = landed !== undefined && agents.some(({ job }) => job === 'build' || job === 'fix')
+    const builder = paths.length > 0 ? placeOf('build') : studyOf(id, helpers)
+    return {
+      item,
+      build: isBuilt && landed === undefined ? [builder] : [],
+      readers: read.includes(item) && !wasRead ? [readers] : [],
+    }
   })
-  const ids = new Set(own.map(({ id }) => id))
-  const ofWhole = helpers.filter((one) => one.session === session.name && !ids.has(one.item ?? ''))
-  const item = standing.find(isReview)?.id ?? null
-  return { rows, whole: readersOfWhole().map((job) => ({ item, job, agent: doerOf(ofWhole, [job]) })) }
+  const readersOfWhole = (): readonly Job[] => {
+    if (session.way === 'quick' || isSingle) return []
+    if (isThorough) return ['review-intent', 'review-code', 'review-words', 'review-proof', 'exercise']
+    return [read.length === 0 ? 'review-proof' : 'review-code']
+  }
+  const whole = readersOfWhole().map((job) => ({
+    item: review.item,
+    job,
+    agent: doerOf(review.agents.filter((one) => one.job === job)),
+  }))
+  return { rows, whole }
+}
+
+/** An item without paths goes out with the job that fits it, so whoever works on it does it. */
+const studyOf = (item: string, helpers: readonly Helper[]): Place => ({
+  item,
+  job: 'research',
+  agent: doerOf(helpers.filter((one) => one.item === item)),
+})
+
+/**
+ * By `guide/planning.md`, whose steps call for these readers: of the design one, or at `thorough` one of the directions
+ * before it, two of the draft and two once it is final, and of each specification one. At `thorough` a runner besides
+ * lists what the inventory may lack. A reader goes out from its document's item or from one of its own,
+ * which has no path.
+ */
+function rowsOfPlanning({ session, helpers }: Stand, own: readonly PlannedItem[]): readonly Row[] {
+  const isThorough = session.way === 'thorough'
+  const isOne = ({ paths }: PlannedItem, name: RegExp): boolean => paths.some((path) => name.test(path))
+  const isDesign = (item: PlannedItem): boolean =>
+    isOne(item, /(?:^|\/)design\//u) && !isOne(item, /(?:^|\/)design\/(?:inventory|requirements)\.md$/u)
+  const designs = own.filter(isDesign)
+  const stagesOf = (item: PlannedItem): readonly (readonly Job[])[] => {
+    if (session.way === 'quick') return []
+    if (isOne(item, /(?:^|\/)specs\//u)) return [['read-plan']]
+    if (isThorough && isOne(item, /(?:^|\/)design\/inventory\.md$/u)) return [['research']]
+    // The design is read as one, in however many documents it stands.
+    if (item !== designs.at(-1)) return []
+    return isThorough ? [['read-plan'], ['read-plan', 'read-plan'], ['read-plan', 'read-plan']] : [['read-plan']]
+  }
+
+  const pathless = own.filter(({ paths }) => paths.length === 0)
+  const taken = new Set<Helper>()
+  /** The next agent of this job on the document's own item, or else on one without a path, that no other place has. */
+  const take = (documents: readonly PlannedItem[], job: Job): Helper | null => {
+    const on = (some: readonly PlannedItem[]): Helper | null =>
+      doerOf(helpers.filter((one) => one.job === job && !taken.has(one) && some.some(({ id }) => id === one.item)))
+    const agent = on(documents) ?? on(pathless)
+    if (agent !== null) taken.add(agent)
+    return agent
+  }
+  return own.map((item): Row => {
+    const { id } = item
+    const agents = helpers.filter((one) => one.item === id)
+    const writer: Place = { item: id, job: 'build', agent: doerOf(agents.filter(({ job }) => job === 'build')) }
+    const readers = stagesOf(item).map((jobs) =>
+      jobs.map((job): Place => ({ item: id, job, agent: take(isDesign(item) ? designs : [item], job) })),
+    )
+    return { item, build: [pathless.includes(item) ? studyOf(id, helpers) : writer], readers }
+  })
 }
 
 const allOf = ({ rows, whole }: Places): readonly Place[] => [
-  ...rows.flatMap(({ build, readers }) => [...build, ...readers]),
+  ...rows.flatMap(({ build, readers }) => [...build, ...readers.flat()]),
   ...whole,
 ]
 const isMissing = ({ agent }: Place): boolean => agent === null
@@ -169,10 +233,12 @@ export interface Forecast {
   readonly toCome: readonly Job[]
   /** Whether none of them is left and none is at work. */
   readonly isDone: boolean
+  /** Whether items wait for each other, so that no end can be told. */
+  readonly isCircle: boolean
   /** Until the last of these agents and of those at work is done, or `null` where it was not measured. */
   readonly minutes: number | null
   /** The jobs of these agents that nobody has measured yet. */
-  readonly unmeasured: readonly Job[]
+  readonly unmeasured: readonly string[]
 }
 
 /**
@@ -183,10 +249,15 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   const places = placesOf(stand)
   if (places === null) return null
   const all = allOf(places)
-  const unmeasured = new Set<Job>()
-  const left = ({ job, agent }: Place): number => {
+  // One that repairs, or runs a proof, is called for by no level, and the session is not done before it.
+  const beside = stand.helpers.filter(
+    (one) => one.session === stand.session.name && isUnderWay(one) && !all.some(({ agent }) => agent === one),
+  )
+  const unmeasured = new Set<string>()
+  const left = ({ job: planned, agent }: Pick<Place, 'job' | 'agent'>): number => {
     if (agent !== null && !isUnderWay(agent)) return 0
-    const whole = minutes.get(agent?.job ?? job)
+    const job = agent?.job ?? planned
+    const whole = minutes.get(job)
     if (whole === undefined) unmeasured.add(job)
     return (whole ?? 0) - (agent?.dispatchedAt === undefined ? 0 : minutesFrom(agent.dispatchedAt, now))
   }
@@ -201,14 +272,17 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
     if (known !== undefined) return known
     ends.set(row.item.id, Infinity)
     const before = (row.item.after ?? []).flatMap((id) => rows.get(id) ?? [])
-    const end = longest(before.map(endOf)) + longest(row.build.map(left)) + longest(row.readers.map(left))
+    const readers = row.readers.reduce((sum, stage) => sum + longest(stage.map(left)), 0)
+    const end = longest(before.map(endOf)) + longest(row.build.map(left)) + readers
     ends.set(row.item.id, end)
     return end
   }
-  const end = longest(places.rows.map(endOf)) + longest(places.whole.map(left))
+  const called = longest(places.rows.map(endOf)) + longest(places.whole.map(left))
+  const end = longest([called, ...beside.map((agent) => left({ job: 'fix', agent }))])
   return {
     toCome: all.filter(isMissing).map(({ job }) => job),
-    isDone: all.every(({ agent }) => agent !== null && !isUnderWay(agent)),
+    isDone: beside.length === 0 && all.every(({ agent }) => agent !== null && !isUnderWay(agent)),
+    isCircle: end === Infinity,
     minutes: unmeasured.size > 0 || end === Infinity ? null : end,
     unmeasured: [...unmeasured],
   }
