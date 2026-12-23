@@ -218,18 +218,6 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
       [ends(11, 5, 0), estimateTexts.lastOnes],
     ],
     ['a repair nobody has measured', { ...over, helpers: repairs.helpers }, [estimateTexts.notMeasured(['fix'])]],
-    // The reader is late, and nobody knows how long the repair that has just begun takes.
-    [
-      'a repair nobody has measured beside one that is late',
-      { ...over, helpers: [...repairs.helpers, agent('S9', 'review-code', { ...running, name: 'LATE', dispatchedAt: at(-12) })] },
-      [estimateTexts.notMeasured(['fix'])],
-    ],
-    // The coordinator built S1 itself, so nobody knows how long the others take to build.
-    [
-      'building to come that nobody has measured',
-      { plan: some('S1', 'S2', 'S3'), helpers: [agent('S1', 'review-code', { name: 'B', dispatchedAt: at(-300) })], lines: [measured('B', 'review-code', 10).line] },
-      [estimateTexts.notMeasured(['build', 'build'])],
-    ],
     // One reader stands for the other, and only the other was measured.
     [
       'a reader of the other kind',

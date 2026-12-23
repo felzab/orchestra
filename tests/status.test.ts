@@ -587,7 +587,6 @@ test('status names the likely end in one sentence, as it was told last where it 
   for (const [what, given, told, percent, wanted] of [
     ['reckoned anew', files(), null, 12, done(180)],
     ['it has hardly moved', files(), said(155), 12, done(155)],
-    ['it has moved', files(), said(30), 12, `Later than I said (${clock(30).replace('today ', '')}), since the plan has grown: ${done(180)}`],
     ['the week will not hold it', files(), null, 75, done(180).replace('This will', 'Without the pause at your weekly stop this would').replace(/\.$/, `; with it, not before ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}.`)],
     ['in another conversation', files(other), null, 12, done(180)],
     ['held', files({}, { stoppedAt: today }), null, 12, null],

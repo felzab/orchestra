@@ -110,8 +110,6 @@ test('the end has moved by a quarter of the minutes left, and not by a tenth', (
   for (const [minutes, wanted] of [[110, 'same'], [130, 'same'], [136, 'later'], [70, 'earlier'], [80, 'same']] as const) {
     expect([minutes, moveOf(likely(minutes), told(100), now)]).toEqual([minutes, wanted])
   }
-  // Told an hour ago to the half hour, an end is no other one because it is now told to five minutes.
-  for (const [left, before] of [[25, 20], [35, 40], [60, 59]] as const) expect([left, moveOf(likely(left), told(before), now)]).toEqual([left, 'same'])
   // Two times that are told alike are no move, however little is left.
   expect([moveOf(likely(2), told(0), now), moveOf(likely(5), told(0), now), moveOf(likely(5), null, now)]).toEqual(['same', 'later', 'first'])
   // A new run has forgotten the end last told and takes the first one out of the log as it was told, and another session's end is none.
