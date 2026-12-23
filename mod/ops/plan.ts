@@ -204,7 +204,9 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     from === undefined || file === null || file.fields.length === 0 ? null : planTexts.stillIn(from),
     masked.fault ?? file?.fault ?? null,
   ]
-  const { sentences, rulings } = await step(planSteps.readNumbers, () => readNumbers($, folder))
+  const [sentences, rulings] = await step(planSteps.readNumbers, () =>
+    Promise.all([readSentences($, folder), readRulings($, folder)]),
+  )
 
   // Asked anew at each try of the write, from the plan as it stands then.
   let made = { refusal: '' } as ReturnType<typeof changePlan>
@@ -364,30 +366,26 @@ function writeIds(
   })
 }
 
-export async function readNumbers(
+/** The numbers of the sentences of the request. */
+export async function readSentences(
   $: EngineInterface,
   folder: string,
-): Promise<{ readonly sentences: Numbers & { readonly isMissing: boolean }; readonly rulings: Numbers }> {
+): Promise<Numbers & { readonly isMissing: boolean }> {
   const path = requestFile(folder)
-  const [request, { items, unreadable }] = await Promise.all([
-    readText($, path),
-    readLines($, rulingsFile(folder), asRuling),
-  ])
+  const request = await readText($, path)
   const words = request.kind === 'found' ? request.value : ''
-  const [shut] = unreadable
   return {
-    sentences: {
-      known: [...words.matchAll(/^(\d+)\. /gm)].map(([, number]) => Number(number)),
-      shut:
-        request.kind === 'found'
-          ? null
-          : request.kind === 'missing'
-            ? planTexts.noRequest(path)
-            : nameFile(request.file),
-      isMissing: request.kind === 'missing',
-    },
-    rulings: { known: items.map(({ number }) => number), shut: shut === undefined ? null : nameFile(shut) },
+    known: [...words.matchAll(/^(\d+)\. /gm)].map(([, number]) => Number(number)),
+    shut:
+      request.kind === 'found' ? null : request.kind === 'missing' ? planTexts.noRequest(path) : nameFile(request.file),
+    isMissing: request.kind === 'missing',
   }
+}
+
+async function readRulings($: EngineInterface, folder: string): Promise<Numbers> {
+  const { items, unreadable } = await readLines($, rulingsFile(folder), asRuling)
+  const [shut] = unreadable
+  return { known: items.map(({ number }) => number), shut: shut === undefined ? null : nameFile(shut) }
 }
 
 // The paths of an item, which `brief` judges as it writes the order
