@@ -4,6 +4,7 @@ import type { Amendment, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import { endWaitingTexts } from './end-waiting.ts'
 import { listed } from './stop.ts'
+import type { Left } from './unlanded-section.ts'
 
 /** A text of the plan or the ledger as one sentence of its own. */
 const sentence = (text: string): string => {
@@ -174,13 +175,29 @@ export const handbackTexts = {
   notLookedAt: (agent: string, page: string): string =>
     `- The agent ${agent} filed a report that nobody read before the work ended: \`${page}\`. To hear what it says, tell ` +
     'Claude to read it.',
-  /** `line` is the entry of `status`, whose heading there says that it is an agent's. */
-  agent: (line: string): string => `${line.replace(/^- /, '- The agent ')}.`,
+  /**
+   * What an agent left that is in no landing. `title` is that of its item, or `null` where the plan holds none. How old it
+   * is stands nowhere, since the person may read this days later.
+   */
+  agent: (
+    { agent, tree, branch, commit, isUncommitted }: Omit<Left, 'age'>,
+    title: string | null,
+    isLeftOut: boolean,
+  ): string => {
+    const held = [
+      ...(commit === null ? [] : [`Git commit ${commit.slice(0, 7)}`]),
+      ...(isUncommitted ? ['changes in no Git commit yet'] : []),
+    ].join(' and ')
+    const where = `${held}, ${tree ?? `on the Git branch ${branch ?? ''}`}`
+    if (title === null) return `- The agent ${asOneLine(agent)} left work that is not merged (${where}).`
+    const what = `Work on "${withoutStop(title)}"${isLeftOut ? ', which was left out of the plan,' : ''}`
+    return `- ${what} is not merged (agent ${asOneLine(agent)}, ${where}).`
+  },
   unknownWork: "- Git could not say whether an agent's work is still unmerged.",
   /** What the next start does with a tree or a branch that stays, or that the person said to keep it. */
   stays: (isKept: boolean): string =>
     isKept
-      ? 'It stays, as you said.'
+      ? 'It stays, as you said. Once you no longer need it, tell Claude to remove it.'
       : 'It stays, and the next `/orchestra:start` in this folder asks what is to become of it.',
   /** Once the work has ended, only Git still takes in what the branch holds. */
   branch: (branch: string, hasCommit: boolean): string =>

@@ -1,11 +1,10 @@
 // The parts of the handback, the reply that closes a session: five that stand together, three that stand where they have
 // something to name, and last how the next session begins. After a small work one paragraph stands in the place of the five.
 import type { EngineInterface } from 'claude-code'
-import { minutesBetween } from '../core/holder.ts'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
 import { agentsFolder, amendmentsFile, reportPage } from '../core/paths.ts'
-import { asAmendment, asHelper, isOfKind, type Plan } from '../core/records.ts'
+import { asAmendment, asHelper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Call, EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -16,7 +15,6 @@ import { nameFile } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { handbackSteps, handbackTexts } from '../text/handback.ts'
-import { unlandedTexts } from '../text/unlanded-section.ts'
 import { agentKinds } from './agents-section.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { readTable } from './plan-show.ts'
@@ -302,14 +300,20 @@ async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string
   return part(headings.left, lines.length === 0 ? [none] : lines)
 }
 
+/** Whether nothing of what the item was to meet is wanted any more. */
+function isLeftOut({ requirements }: PlannedItem, plan: Plan | null): boolean {
+  const isOut = (id: string): boolean =>
+    plan?.requirements?.some((one) => one.id === id && (one.dropped !== undefined || one.notBuilt !== undefined)) === true
+  return requirements.length > 0 && requirements.every(isOut)
+}
+
 async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
-  const [ledger, unlanded, agents, unread, now] = await Promise.all([
+  const [ledger, unlanded, agents, unread] = await Promise.all([
     readOpen($, call, work.name),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),
-    $.clock.now(),
   ])
   const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true
   const entries = ledger.items
@@ -327,11 +331,12 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
   const carried = (await judge($, facts))
     .filter(({ requirement, state }) => state === 'carried' && isSession(requirement.carried?.holder))
     .map(({ requirement: { statement, carried: to } }) => handbackTexts.held(statement, to?.holder ?? '', true))
-  const trees = unlanded?.map(({ at, ...one }) => {
-    const isKept = agents.items.some(({ value }) => value.name === one.agent && value.keptAt !== undefined)
+  const trees = unlanded?.map((one) => {
+    const record = agents.items.find(({ value }) => value.name === one.agent)?.value
+    const item = plan?.items?.find(({ id }) => id === record?.item)
     return [
-      handbackTexts.agent(unlandedTexts.line({ ...one, age: at === null ? null : minutesBetween(Date.parse(at), now) })),
-      handbackTexts.stays(isKept),
+      handbackTexts.agent(one, item?.title ?? null, item !== undefined && isLeftOut(item, plan)),
+      handbackTexts.stays(record?.keptAt !== undefined),
       ...(next === null && one.branch !== null ? [handbackTexts.branch(one.branch, one.commit !== null)] : []),
     ].join(' ')
   })
