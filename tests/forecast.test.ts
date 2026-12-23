@@ -51,13 +51,20 @@ interface Given {
   readonly stoppedAt?: string | null
   readonly helpers?: readonly Helper[]
   readonly lines?: readonly LogLine[]
+  /** What the one open entry of the ledger waits for: the message that sends a writer back. */
+  readonly waitsFor?: string
   /** The week as Claude Code gives it, or `none` for an account without a weekly window. */
   readonly percent?: number | 'none'
 }
 
+const back = (trigger: string) => ({
+  ...{ id: 'L-1', at: at(0), event: 'open', kind: 'message', text: 'Send it back.', holder: 'coordinator' },
+  ...{ trigger, agent: 'S1-BUILD' },
+})
+
 /** A folder in whose second session this conversation works. */
 function shop(given: Given) {
-  const { kind = 'build', plan = {}, way = 'normal', end = null, stoppedAt = null, helpers = [], lines = [], percent } = given
+  const { kind = 'build', plan = {}, way = 'normal', end = null, stoppedAt = null, helpers = [], lines = [], percent, waitsFor } = given
   const [first] = recorded.sessions
   const work = {
     ...recorded,
@@ -77,6 +84,7 @@ function shop(given: Given) {
       ...(lines.length === 0
         ? {}
         : { [`${data}/shop/log/0001.jsonl`]: `${lines.map((one) => JSON.stringify(one)).join('\n')}\n` }),
+      ...(waitsFor === undefined ? {} : { [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify(back(waitsFor))}\n` }),
     },
   })
   const week = { percent }
@@ -170,7 +178,7 @@ test('the end is the one the plan gives by hand, and without a measured figure f
         [
           `held by ${JSON.stringify(hold)}`,
           { ...hold, way: 'quick' },
-          [estimateTexts.held(28), estimateTexts.toCome(build, unknownShare)],
+          [estimateTexts.held(28, 'stoppedAt' in hold), estimateTexts.toCome(build, unknownShare)],
         ] as const,
     ),
     [
@@ -199,6 +207,15 @@ test('the end is the one the plan gives by hand, and without a measured figure f
     ],
     ['no item', { plan: {} }, [estimateTexts.noItem]],
     ['all done', over, [estimateTexts.nothingLeft]],
+    // The level calls for no repair, and one waits all the same.
+    ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, false)]],
+    ["a repair the person's stop holds", { ...over, stoppedAt: at(-5), waitsFor: 'go-on' }, [estimateTexts.held(null, true)]],
+    [
+      'the same with an agent at work',
+      { ...over, percent: 96, waitsFor: 'reset', helpers: [...reported, repair, measuredRepair.helper], lines: [...planted.lines, measuredRepair.line] },
+      [estimateTexts.held(null, false)],
+    ],
+    ['a repair nothing holds any more', { ...over, percent: 3, waitsFor: 'reset' }, [estimateTexts.nothingLeft]],
     // Every item landed and was read, and what was found is being repaired. The week lets that end.
     [
       'a repair at work',
