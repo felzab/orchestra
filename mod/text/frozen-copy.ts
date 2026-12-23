@@ -30,6 +30,10 @@ export const frozenTexts = {
   closed: (name: string, tree: string | null): string =>
     `${frozenTexts.closedName(name)} ` +
     (tree === null ? 'There was no copy of the project to remove.' : `The copy of the project at ${tree} is removed.`),
+  /** Beside `closed`. */
+  nobodyWent: (name: string): string => `Nobody had gone out for the stage ${name}, so its orders were taken back, and nobody has read it.`,
+  /** The evidence with which a start that was held back closes in the ledger. */
+  orderGone: 'Its order was taken back before it could start.',
   staysOpen: (name: string, whys: readonly string[]): string =>
     `The stage ${name} stays open, and nothing of it was removed. ${whys.join(' ')}`,
   notReported: (names: readonly string[]): string =>
@@ -59,8 +63,9 @@ export const frozenTexts = {
   readBefore: (commit: string): string =>
     `It has read the Git commit ${commit} already, with all that belongs to this fix. There is nothing new to read.`,
   noFindings: (stage: string): string =>
-    `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask. A commit of your own has ` +
-    'to be recorded with "land" first, for the item the finding was given to.',
+    `No finding of a reader at the stage "${stage}" waits for this fix, so there is nobody to ask. Where the reader has read ` +
+    'this fix already, nothing is left to do. Where it is a commit of your own that is not recorded yet, record it with ' +
+    '"land" first, for the item the finding was given to.',
   /** Before the copy of the project moves on under readers. */
   stillRead: (name: string, readers: readonly string[]): string =>
     `The copy of the project of the stage ${name} cannot move on to the fix, since these have not reported yet: ${listed(readers)}. ` +
@@ -68,6 +73,12 @@ export const frozenTexts = {
   finderReads: (readers: readonly string[]): string =>
     `Not reported yet: ${listed(readers)}. A reader takes one fix at a time, so nothing was prepared. Make the same call once ` +
     'the report is there.',
+  /** What `override` passes. `commit` is where the copy stands, for a fix that was prepared before. */
+  otherFix: (name: string, commit: string, readers: readonly string[]): string =>
+    `The copy of the project of the stage ${name} stands at the Git commit ${commit}, for an earlier fix that these have not ` +
+    `reported on yet: ${listed(readers)}. A second fix would move that copy on under them, so nothing was changed. Send the ` +
+    `message for the earlier fix if you have not: \`review\` with "fix" as "${commit}" gives it again. Then make this call ` +
+    'once each has reported. Only where that message was never sent and is not needed any more, "override" passes this.',
   send: (reader: string, message: string): string =>
     `Send ${reader} this message as it stands, and prepare no other fix for it before it has reported:\n\n${message}`,
   openAgain: (name: string): string =>
@@ -77,6 +88,7 @@ export const frozenTexts = {
 /** Each step, as the log and the stored report of a fault name it. */
 export const stageSteps = {
   look: 'see who still reads',
+  clear: 'take back orders nobody went out with',
   remove: 'remove the copy the readers read',
   record: 'note in the record what became of the stage',
   findFix: 'find the fix and what it mends',

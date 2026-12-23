@@ -2,7 +2,8 @@
 import type { EngineInterface } from 'claude-code'
 import { isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
-import { logFolder, planFile } from '../core/paths.ts'
+import { readFacts } from '../core/order.ts'
+import { briefFile, logFolder, planFile } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type LogLine } from '../core/records.ts'
 import type {
   AgentTree,
@@ -30,7 +31,7 @@ import { closeFixed } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
-import { reach, readJson, readLines } from '../io/store.ts'
+import { reach, readJson, readLines, readText } from '../io/store.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
 import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { landAgainTexts } from '../text/land-again.ts'
@@ -451,7 +452,7 @@ async function settle(
       ? []
       : await step(landSteps.record, async () => [
           await noteLanded($, scope, planFile(folder), item.id, () => commit),
-          begun === null ? null : await closeFixed($, scope, item.id, commit, begun),
+          begun === null ? null : await closeFixed($, scope, item.id, commit, begun, await namedBy($, folder, name)),
         ])
   const unplanned = unwritten.flatMap((written) => endUnwritten(written)?.text ?? [])
   await step(landSteps.record, () => steps.endClaims(scope, { work, name, why: 'landed' }))
@@ -472,6 +473,14 @@ async function settle(
     ...new Set([unlogged?.text ?? null, ...unplanned]),
   ])
   return unlogged === null && unplanned.length === 0 ? told : failed(told.text)
+}
+
+/** The ids of the findings the agent's order names, or none. */
+async function namedBy($: EngineInterface, folder: string, name: string): Promise<readonly string[]> {
+  const order = await readText($, briefFile(folder, name))
+  // Else findings of another cause would close with this one.
+  if (order.kind === 'unreadable') throw new Error(nameFile(order.file))
+  return order.kind === 'found' ? (readFacts(order.value, name)?.findings ?? []) : []
 }
 
 /**

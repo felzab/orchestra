@@ -340,6 +340,22 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(4)
   expect(jobsOf(two, [agent('S3', 'review-words')], 'thorough', inStage)).toContain('S3 review-code')
   expect(jobsOf({ items: [item('S1', { paths: [] })] })).toEqual(['S1 research', 'null review-proof'])
+  // Once its orders stand they are counted, each with whoever took it up. Four were foretold, and one item got two readers.
+  const orders = ['S3-REVIEW-INTENT', 'S3-REVIEW-WORDS', 'S3-REVIEW-PROOF-2']
+  const pairOf = { ...stageOf('slice', 'S2'), readers: ['S2-REVIEW-CODE', 'S2-REVIEW-CODE-2'] }
+  const ordered = { stages: [pairOf, { ...stageOf('whole', 'S3'), readers: orders }] }
+  const heir = agent('S3', 'review-intent', { name: 'S3-REVIEW-INTENT-2', succeeds: 'S3-REVIEW-INTENT' })
+  const gone = agent('S3', 'review-intent', { name: 'S3-REVIEW-INTENT', state: 'stopped', report: null })
+  const ofStages = (helpers: readonly Helper[]) => jobsOf(two, helpers, 'thorough', ordered)?.filter((one) => /^S[23] review/.test(one))
+  const both = ['S2 review-code', 'S2 review-code']
+  expect(jobsOf(two, [], 'thorough', inStage)?.filter((one) => one.startsWith('S3'))).toHaveLength(4)
+  expect(ofStages([])).toEqual([...both, 'S3 review-intent', 'S3 review-words', 'S3 review-proof'])
+  expect(ofStages([gone])).toEqual([...both, 'S3 review-intent', 'S3 review-words', 'S3 review-proof'])
+  expect(ofStages([gone, heir])).toEqual([...both, 'S3 review-words', 'S3 review-proof'])
+  // What a reader of `normal` read is read anew once the level is raised.
+  const low = { stages: [{ ...stageOf('whole', 'S3'), readers: ['S3-REVIEW-CODE'] }] }
+  const reader = agent('S3', 'review-code', { name: 'S3-REVIEW-CODE' })
+  expect(jobsOf(two, [reader], 'thorough', low)?.filter((one) => one.startsWith('S3'))).toHaveLength(4)
   // The stage of an earlier session has an item of its own, and one that was given up lends the whole no reader.
   const later = {
     ...two,

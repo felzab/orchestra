@@ -11,7 +11,7 @@ export const opening = 'Orchestra wrote this for Claude, not the person, who nee
 export const dueTexts = {
   opening: 'Due now:',
   unjudged: (name: string, round: number): string => `Judge the report of ${name}, round ${String(round)}.`,
-  /** An entry of the ledger whose trigger has come. `why` is one of the seven below, and `text` stands on one line. */
+  /** An entry of the ledger whose trigger has come. `why` is one of the eight below, and `text` stands on one line. */
   entry: (id: string, why: string, text: string): string => `${id} waits no longer, since ${why}: ${closed(text)}`,
   landed: (item: string): string => `the work of ${item} is merged with Git`,
   /** `reason` stands on one line. */
@@ -20,14 +20,17 @@ export const dueTexts = {
   unreported: (name: string): string => `${name} has ended without a report`,
   weekFree: "the week's usage lets new agents start again",
   wentOn: 'the person went on after their stop',
+  roundsAnswered: 'the person has answered whether another round of fixes begins',
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
     `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or leave it where it waits for something, and write the person nothing about it. Where a page waits for the person's answers, give its link or its file again in your reply.`,
   accepted: (item: string, name: string): string =>
-    `${item} waits to be merged with Git: the report of ${name} is accepted, so land it by calling land with the agent ${name}, or send out its reader first where the level asks for one.`,
+    `${item} waits to be merged with Git: the report of ${name} is accepted, so land it by calling land with the agent ${name}.`,
   /** For a writer that ended without a report, whose last text was filed in its place. */
   acceptedText: (item: string, name: string, round: number): string =>
     `${item} is not merged with Git yet: ${name} filed no report, so only its last text says what it built. Read reports/${name}.${String(round)}.md in the work's folder and check each requirement of ${item} against the work, then land it by calling land with the agent ${name}, or send ${name} a message.`,
+  /** `reason` is a sentence of a check of the landing. */
+  heldBack: (item: string, reason: string): string => `${item} is not to be merged with Git yet. ${closed(reason)}`,
   /** `ids` are the entries of the important findings, an unmet requirement among them. */
   kept: (item: string, name: string, ids: readonly string[]): string =>
     `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. Say with settle what becomes of each, or send ${name} a message.`,
@@ -46,3 +49,6 @@ export const dueTexts = {
 
 /** The step in which git is asked which agents still have their item, as a fault names it. */
 export const unlandedStep = "find the agents' work that has not landed"
+
+/** The step in which it is asked what would keep accepted work from landing. */
+export const landingStep = 'see what keeps accepted work from being merged'
