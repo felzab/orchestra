@@ -22,7 +22,7 @@ import {
 } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
-import { findWaiting, stillOpen } from '../io/asked.ts'
+import { findWaiting, stillOpen, type WaitingPage } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
 import { health } from '../io/health.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
@@ -117,8 +117,9 @@ async function describeHere(
       ? statusTexts.weekHolds(week.share, week.stop, week.resetsAt)
       : null
   const isPlain = scope.caller === 'person'
+  const isAlone = (await works).items.every((one) => one.name === name)
   return [
-    ...(isPlain ? [...(await openPlainly($, scope, work.value, { title, isThisOne, holds })), ''] : []),
+    ...(isPlain ? [...(await openPlainly($, scope, work.value, { title, isThisOne, isAlone, holds })), ''] : []),
     statusTexts.workHeading,
     `- ${describeWork(await readState($, scope, work.value), scope)}`,
     statusTexts.worksHere(title, isThisOne),
@@ -128,20 +129,31 @@ async function describeHere(
   ]
 }
 
+/** What a typed `status` opens with needs beside the work. `isAlone` is whether no other work stands in the folder. */
+interface Around {
+  readonly title: string | null
+  readonly isThisOne: boolean
+  readonly isAlone: boolean
+  readonly holds: string | null
+}
+
 /** What the person who typed the command reads first, with what waits for them before all else. */
 async function openPlainly(
   $: EngineInterface,
   scope: Call,
   work: Work,
-  { title, isThisOne, holds }: { readonly title: string | null; readonly isThisOne: boolean; readonly holds: string | null },
+  { title, isThisOne, isAlone, holds }: Around,
 ): Promise<readonly string[]> {
   const [waits, agents] = await Promise.all([
-    findForPerson($, scope, work),
+    findForPerson($, scope, work, isThisOne),
     isThisOne ? findJobs($, scope, work.name) : null,
   ])
   const { page, questions, steps } = waits
   const said = [
-    statusTexts.waitsForYou({ questions, steps, isWhole: waits.isWhole, isBesidePage: page !== null }),
+    statusTexts.waitsForYou({
+      ...{ questions, steps, isWhole: waits.isWhole, isBesidePage: page !== null },
+      work: isAlone ? null : work.name,
+    }),
     agents === null ? statusTexts.atWorkThere(work.name, title) : statusTexts.atWork(agents.jobs, agents.isWhole),
     waits.isWhole && agents?.isWhole !== false ? null : statusTexts.notAllRead,
     holds,
@@ -157,21 +169,24 @@ async function findJobs($: EngineInterface, { place }: Scope, work: string) {
 }
 
 /**
- * What of this work and of those that have ended waits for the person: the page, as its own line, and how many questions
+ * What of this work and of those that have ended waits for the person: the page, on lines of its own, and how many questions
  * and how much else beside it. `isWhole` is whether all of it could be read; a section below names what could not.
  */
-async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
+async function findForPerson($: EngineInterface, { place }: Scope, work: Work, isHere: boolean) {
   const folder = workFolder(place.roots, work.name)
-  // The page of a session that has ended waits on, as `begin` has it.
-  const session = findOpenSession(work) ?? work.sessions.at(-1)
   const [ledger, left, asked] = await Promise.all([
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLeft($, place).catch(() => null),
-    session === undefined ? null : findWaiting($, folder, session.name),
+    // The page of a session that has ended waits on. The open session is the newest.
+    findWaiting($, folder, work.sessions.toReversed().map(({ name }) => name)),
   ])
   const open = openEntries(ledger.items)
-  const page = asked?.page ?? null
-  const onPage = page === null ? [] : stillOpen(page, { items: open, unreadable: ledger.unreadable })
+  const openOn = (one: WaitingPage) => stillOpen(one, { items: open, unreadable: ledger.unreadable })
+  const page = asked.items.find((one) => openOn(one).length > 0)
+  const onPage = page === undefined ? [] : openOn(page)
+  // A later round that was not published leaves the link at an earlier one, and no file says so.
+  const file =
+    page === undefined || (page.link !== null && page.round === 1) ? null : await findPageFile($, place, work.name, page)
   const own = [...open.filter(({ id }) => !onPage.some(({ entry }) => entry === id)), ...(left?.items ?? [])].filter(
     ({ holder }) => holder === 'person',
   )
@@ -179,22 +194,27 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
   const unread = [ledger, left, asked].flatMap((one) => one?.unreadable ?? [])
   return {
     page:
-      page === null || session === undefined || onPage.length === 0
+      page === undefined
         ? null
-        : statusTexts.pageWaits(onPage.length, page.link ?? (await findPageFile($, place, work.name, session.name, page))),
+        : statusTexts.pageWaits(onPage.length, page.link, file, {
+            isHere,
+            isOfEarlier: page.session !== work.sessions.at(-1)?.name,
+            isWhole: ledger.unreadable.length === 0,
+            // Without an entry orchestra does not know of an answer in the chat.
+            mayBeAnswered: onPage.some(({ entry }) => typeof entry !== 'string'),
+          }),
     questions,
     steps: own.length - questions,
     isWhole: left !== null && unread.length === 0,
   }
 }
 
-/** The file of a page without an address, or `null` where another conversation built it in a folder of its own. */
+/** The file of a page, or `null` where another conversation built it in a folder of its own. */
 async function findPageFile(
   $: EngineInterface,
   { roots }: Scope['place'],
   work: string,
-  session: string,
-  { page, round }: { readonly page: string; readonly round: number },
+  { page, session, round }: WaitingPage,
 ): Promise<string | null> {
   const path = `${await findPagesFolder($, sessionCacheFolder(roots, work, session))}/${page}-${String(round)}.html`
   return (await $.fs.exists(path)) ? path : null

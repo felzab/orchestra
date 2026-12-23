@@ -198,7 +198,7 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
       if (isPutOff && isAsked && hasBegun(work, from)) draft.faults.push(planTexts.carriedBySettle(id, from))
     }
   }
-  if (later.length > 0) draft.said.push(planTexts.addedLater(later))
+  if (later.length > 0) draft.said.push(planTexts.addedLater(later, building !== undefined))
   if (moved.length > 0) draft.said.push(planTexts.sessionLeft(moved))
 }
 

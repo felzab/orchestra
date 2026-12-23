@@ -492,6 +492,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
           { kind: 'question', text: 'Which currency?' },
           { id: 'L-2', kind: 'step', text: 'Set up a printer' },
           { id: 'L-3', kind: 'finding', text: 'The sum is off', holder: 'coordinator', item: 'S2' },
+          { id: 'L-4', kind: 'upstream', text: 'The printer fails', holder: 'the printer project' },
         ),
       ),
       [
@@ -500,8 +501,9 @@ test('the person who typed it reads first what waits for them and what goes on, 
         [
           'Waiting in this folder:',
           '- "Which currency?" (question, waits for you)',
-          '- "Set up a printer" (step, waits for you)',
-          '- "The sum is off" (finding, Claude has it, a part of the plan fixes it)',
+          '- "Set up a printer" (to do, waits for you)',
+          '- "The sum is off" (something found, Claude has it, a part of the plan fixes it)',
+          '- "The printer fails" (a fault in a program this project uses, with: the printer project)',
         ].join('\n'),
         thePlan,
       ],
@@ -527,6 +529,16 @@ test('the person who typed it reads first what waits for them and what goes on, 
         thePlan,
       ],
     ],
+    [
+      'another work waits in the folder',
+      typeStatus({ [`${data}/menu/work.json`]: work('menu', session('menu-1')) }),
+      [
+        idle.replace('question', 'question of the work "cart"'),
+        theWork,
+        'Waiting in this folder:\n- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
+        thePlan,
+      ],
+    ],
     ['no session here', call(makeStatus(), 'status').then(({ text }) => text), [statusTexts.noWork]],
   ]
   for (const [what, text, blocks] of cases) expect([what, await text]).toEqual([what, blocks.join('\n\n')])
@@ -539,27 +551,56 @@ test('a page that waits for answers is named first, with how many of its questio
   const link = 'https://claude.ai/artifact/cart'
   const file = '/home/ada/.cache/orchestra/cart/cart-1/pages/ab12-2.html'
   const items = [{ question: 'Which colour?' }, { question: 'Which size?' }, { question: 'Which currency?', entry: 'L-1' }]
-  const asked = (address: string | null, asks: readonly object[], state = 'waiting'): Files => {
+  const asked = (address: string | null, asks: readonly object[], state = 'waiting', page = 'ab12', its = 'cart-1'): Files => {
     const rounds = [{ round: 1, at: today, state: 'replaced', items }, { round: 2, at: today, state, items: asks }]
-    return { [`${data}/cart/asked/ab12.json`]: JSON.stringify({ format: 1, page: 'ab12', session: 'cart-1', link: address, rounds }) }
+    return { [`${data}/cart/asked/${page}.json`]: JSON.stringify({ format: 1, page, session: its, link: address, rounds }) }
   }
+  const ended = { end: today }
   const question = { kind: 'question', text: 'Which currency?' }
   const onlyWork = 'No agent is at work now.'
+  const it = 'If you have already answered it in the chat, leave the page as it is.'
+  const them = `${it.replace('it', 'them')}\nIf you have answered only some of them there, tell Claude the others there too.`
   for (const [what, files, says] of [
-    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page: ${link}\n${onlyWork}`],
+    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page: ${link}\n${them}\n${onlyWork}`],
     [
       'beside another question',
       { ...asked(link, items), ...inLedger(question, { ...question, id: 'L-2' }) },
-      `3 questions wait for you on this page: ${link}\n1 question waits for you as well. ${onlyWork}`,
+      `3 questions wait for you on this page: ${link}\n${them}\n1 question waits for you as well. ${onlyWork}`,
     ],
-    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page: ${link}\n${onlyWork}`],
-    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page: ${file}\n${onlyWork}`],
+    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page: ${link}\n${them}\n${onlyWork}`],
+    [
+      'one that an answer in the chat would have closed',
+      { ...asked(link, items.slice(2)), ...inLedger(question) },
+      `1 question waits for you on this page: ${link}\n${onlyWork}`,
+    ],
+    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page: ${file}\n${it}\n${onlyWork}`],
+    [
+      'a link that may show an earlier round',
+      { ...asked(link, items.slice(0, 1)), [file]: '<html>' },
+      `1 question waits for you on this page: ${link}\nIf it shows older questions, open this file on your computer instead: ${file}\n${it}\n${onlyWork}`,
+    ],
     [
       'a file nobody finds',
       asked(null, items.slice(0, 1)),
-      `1 question waits for you on a page. If you no longer find it, ask Claude for it.\n${onlyWork}`,
+      `1 question waits for you on a page. If you no longer find it, ask Claude for it.\n${it}\n${onlyWork}`,
     ],
     ['each question answered in the chat', asked(link, items.slice(2)), idle],
+    [
+      'the newest of the earlier sessions, where nothing is open on that of this one',
+      {
+        [`${data}/cart/work.json`]: work('cart', session('cart-1', ended), session('cart-2', ended), session('cart-3')),
+        ...asked(link, items),
+        ...asked(null, items.slice(0, 1), 'waiting', 'cd34', 'cart-2'),
+        ...asked(link, items.slice(2), 'waiting', 'ef56', 'cart-3'),
+        '/home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html': '<html>',
+      },
+      `1 question from an earlier session waits for you on this page: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html\n${it}\n${onlyWork}`,
+    ],
+    [
+      'a part of the ledger that cannot be read',
+      { ...asked(link, items.slice(2)), [`${data}/cart/ledger/0001.jsonl`]: '{"cut\n' },
+      `Up to 1 question waits for you on this page: ${link}\nWhether anything else waits for you is not known. ${onlyWork} Something could not be read, and a line below says what.`,
+    ],
     // The session has one page alone, so what else cannot be read there hides none.
     ['an answered page', { ...asked(link, items, 'answered'), [`${data}/cart/asked/cd34.json`]: '{"cut' }, idle],
   ] as const) {
@@ -603,13 +644,18 @@ test('that no question waits or no agent works is said only where every file was
 test('an id that orchestra puts behind a text is not shown to the person', async () => {
   const step = { kind: 'step', text: 'Still to do, since this work did not build it: It prints. (REQ-7)', requirement: 'REQ-7' }
   const text = await typeStatus({
-    ...inLedger(step, { kind: 'step', id: 'L-2', text: 'Ask the shop (Main Street)' }),
+    ...inLedger(
+      step,
+      { kind: 'step', id: 'L-2', text: 'Ask the shop about print ()' },
+      { kind: 'finding', id: 'L-3', text: 'Not yet met as planned: REQ-7', requirement: 'REQ-7', holder: 'coordinator' },
+    ),
     [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify({ ...entry(''), ...step, work: 'old', movedAt: today }),
   })
   expect(text.split('\n\n')[2]?.split('\n').slice(1)).toEqual([
-    '- "Still to do, since this work did not build it: It prints." (step, waits for you)',
-    '- "Ask the shop (Main Street)" (step, waits for you)',
-    '- "Still to do, since this work did not build it: It prints." (step, waits for you, left by the work old)',
+    '- "Still to do, since this work did not build it: It prints." (to do, waits for you)',
+    '- "Ask the shop about print ()" (to do, waits for you)',
+    '- "Not yet met as planned" (something found, Claude has it)',
+    '- "Still to do, since this work did not build it: It prints." (to do, waits for you, left by the work old)',
   ])
 })
 
@@ -637,12 +683,12 @@ test('a long statement is cut, and what a later session builds is told as that, 
       '- "The till can do 3.": for the later session "cart-3", which has not begun',
     ].join('\n'),
   )
-  expect(await read(...[2, 3, 4, 5].map((id) => requirement(id, 'cart-2')), requirement(6, 'cart-3'), requirement(7, 'cart-3'))).toBe(
+  expect(await read(...[2, 3, 4, 5, 6].map((id) => requirement(id, 'cart-2')), requirement(7, 'cart-3'))).toBe(
     [
       'The requirements: 1 still open; 6 for a later session.',
       own,
-      '- 4 for the later session "cart-2", which has not begun: "It builds the printer."',
-      '- 2 for the later session "cart-3", which has not begun',
+      '- 5 requirements for the later session "cart-2", which has not begun: "It builds the printer."',
+      '- 1 requirement for the later session "cart-3", which has not begun',
     ].join('\n'),
   )
 })
@@ -849,17 +895,22 @@ test('what the person reads of agents that ended or wait, of another conversatio
   ])
   const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
   const allowed = { id: 'a', words: 'Yes', question: 'make test', argument: null, work: 'old', at: longAgo }
+  const items = [{ question: 'Which colour?' }]
   const beside = await typeStatus({
+    [`${data}/cart/asked/ab12.json`]: JSON.stringify({
+      ...{ format: 1, page: 'ab12', session: 'cart-1', link: null },
+      rounds: [{ round: 1, at: today, state: 'waiting', items }],
+    }),
     [`${data}/held/${key}.json`]: holder('other', 'Cart 2'),
     [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify(left),
     [`${data}/policies/a.json`]: JSON.stringify({ ...allowed, workspace: '/shop' }),
     [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
   })
   expect(beside).toStartWith(
-    '1 thing to do waits for you. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.\n\n',
+    '1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.\n\n',
   )
   for (const line of [
-    '- "Ask for the logo" (action, waits for you, left by the work old)',
+    '- "Ask for the logo" (to do, waits for you, left by the work old)',
     '- "Yes" (2026-01-02, in the work old, for this folder), for the command "make test"',
     '- "Yes" (2026-01-02, in the work old, for another folder), for the command "make test"',
   ]) {
