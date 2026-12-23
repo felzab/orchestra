@@ -35,7 +35,7 @@ const until = (trigger: string | null): string => {
   if (trigger === null) return ''
   if (trigger === 'slot') return ', until a place among the agents at work is free'
   if (trigger === 'go-on') return ', until you go on'
-  if (trigger === 'reset') return ', until your usage limit resets'
+  if (trigger === 'reset') return ', held at your weekly stop'
   const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
   if (event === 'landed') return `, until ${name}'s work is merged`
   if (event === 'reported') return `, until ${name} has reported`
@@ -55,6 +55,12 @@ export const statusTexts = {
     `- Conversation that works here: ${isThisOne ? 'this one' : `${inConversation(title)}. To go on in this one, type /orchestra:start.`}`,
   /** That the person's stop stands. */
   stopStands: '- Nothing new starts until you go on: type /orchestra:start.',
+  /** That the week holds new agents back: at the stop, or once it has begun anew. Nothing can go on past 100. */
+  weekHolds: (share: number, stop: number): string => {
+    if (share < stop) return '- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.'
+    const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
+    return `- New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${way}`
+  },
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
   holdsUnchecked:
     '- The rules do not refuse in this session; each refusal is only a line in the log. Type /orchestra:do unchecked state=off to let them refuse again.',
