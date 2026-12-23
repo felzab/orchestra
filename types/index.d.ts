@@ -34,6 +34,8 @@ declare module 'claude-code' {
       /** The work this conversation holds or held, `null` for none. */
       heldWork: string | null
       typedStart: TypedStart | null
+      /** The kind of the origin with which `/orchestra:start` last ran in this conversation: the person's or a script's. */
+      startOrigin: string
       folderYes: FolderYes | null
       /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
       passOnce: string | null
