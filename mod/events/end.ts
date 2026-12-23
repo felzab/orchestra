@@ -20,6 +20,7 @@ import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { nameChanges } from '../io/outside-changes.ts'
 import { changeJson, readJson, writeJson, writeText } from '../io/store.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { nameFile } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { stopWords } from '../ops/registry.ts'
@@ -309,7 +310,7 @@ async function lastEventOf($: EngineInterface, agentId: string): Promise<{ reado
 
 /**
  * The line that names every dispatch that waits for a free place among the agents that run at once, in the order in which
- * they came, so the one that has waited longest first, or `null` where none waits. It ends the text of the end itself,
+ * they came, so the one that has waited longest first, or `null` where none waits or the week holds new agents. It ends the text of the end itself,
  * since Claude Code takes no prompt from within it. A ledger that cannot be read costs the line alone, as one fault. It
  * throws nothing.
  */
@@ -325,7 +326,7 @@ function waitingLine($: EngineInterface, ending: Ending): Promise<string | null>
     const waiting = items.flatMap(({ kind, trigger, agent, id }) =>
       kind === 'dispatch' && trigger === 'slot' && agent !== undefined ? [{ agent, id }] : [],
     )
-    return waiting.length === 0 ? null : endTexts.slotFree(waiting)
+    return waiting.length === 0 || (await isWeekHeld($, scope)) ? null : endTexts.slotFree(waiting)
   })
 }
 
