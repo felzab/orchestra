@@ -1529,9 +1529,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
           'The made-up git gives "--raw" of two commits alone, with "--no-renames", "--no-abbrev" and "-z".',
         )
       }
-      const lost = names.find((name) => resolve(name, at) === null)
+      const trees = names.map((name) => treeNamed(name, at))
+      const lost = names[trees.indexOf(null)]
       if (lost !== undefined) return fatal(`ambiguous argument '${lost}'`)
-      const [was, second] = names.map((name) => treeOf(resolve(name, at)))
+      const [was, second] = trees
       // With one commit the other side is the disk, in what the index holds.
       const { own } = diskOf(at)
       const now = second ?? new Map([...own].filter(([path]) => at.index.has(path)))
