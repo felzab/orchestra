@@ -119,3 +119,8 @@ jobs:
         run: bash scripts/drive.sh "$RUNNER_TEMP/doctor" doctor
       - name: doctor names a cache folder it cannot write into and ends with 1
         run: bash scripts/drive.sh "$RUNNER_TEMP/blocked" blocked
+      # The runners bring Chrome or Edge. Both steps end with an error where no browser is found.
+      - name: render takes a picture of a page at two widths
+        run: bash scripts/drive.sh "$RUNNER_TEMP/render" render
+      - name: The page of questions works in a browser at five widths
+        run: node scripts/page-test.ts
