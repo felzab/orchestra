@@ -113,6 +113,25 @@ const addNote = (old: string | undefined, words: string): string =>
   old === undefined ? words : `\n${old}\n`.includes(`\n${words}\n`) ? old : `${old}\n${words}`
 
 /**
+ * Notes that these entries were put to the person now, and that `unasked` no longer count as put. `show` alone calls it. It
+ * asks for no entry whether it is open, since a change opens none that is closed.
+ */
+export async function markAsked(
+  $: EngineInterface,
+  scope: Scope,
+  asked: readonly string[],
+  unasked: readonly string[],
+): Promise<Written | null> {
+  const now = timeAt(await $.clock.now())
+  const change = [
+    ...asked.map((id) => ({ id, fields: { askedAt: now } })),
+    ...unasked.map((id) => ({ id, fields: { askedAt: null } })),
+  ]
+  const entered = await enter($, scope, { change })
+  return entered?.kind === 'entered' ? { kind: 'written' } : entered
+}
+
+/**
  * Closes the entries of questions the person has answered, each with the number of its ruling as evidence, in one write:
  * all of them or none.
  */
