@@ -172,6 +172,9 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
   const openOn = (one: WaitingPage) => stillOpen(one, { items: open, unreadable: ledger.unreadable })
   const page = asked.items.find((one) => openOn(one).length > 0)
   const onPage = page === undefined ? [] : openOn(page)
+  // A later round that was not published leaves the link at an earlier one, and no file says so.
+  const file =
+    page === undefined || (page.link !== null && page.round === 1) ? null : await findPageFile($, place, work.name, page)
   const own = [...open.filter(({ id }) => !onPage.some(({ entry }) => entry === id)), ...(left?.items ?? [])].filter(
     ({ holder }) => holder === 'person',
   )
@@ -181,7 +184,7 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
     page:
       page === undefined
         ? null
-        : statusTexts.pageWaits(onPage.length, page.link ?? (await findPageFile($, place, work.name, page)), {
+        : statusTexts.pageWaits(onPage.length, page.link, file, {
             isWhole: ledger.unreadable.length === 0,
             // Without an entry orchestra does not know of an answer in the chat.
             mayBeAnswered: onPage.some(({ entry }) => typeof entry !== 'string'),
@@ -192,7 +195,7 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work) {
   }
 }
 
-/** The file of a page without an address, or `null` where another conversation built it in a folder of its own. */
+/** The file of a page, or `null` where another conversation built it in a folder of its own. */
 async function findPageFile(
   $: EngineInterface,
   { roots }: Scope['place'],

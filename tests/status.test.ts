@@ -563,6 +563,11 @@ test('a page that waits for answers is named first, with how many of its questio
     ],
     ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page: ${file}\n${it}\n${onlyWork}`],
     [
+      'a link that may show an earlier round',
+      { ...asked(link, items.slice(0, 1)), [file]: '<html>' },
+      `1 question waits for you on this page: ${link}\nIf it shows older questions, open this file instead: ${file}\n${it}\n${onlyWork}`,
+    ],
+    [
       'a file nobody finds',
       asked(null, items.slice(0, 1)),
       `1 question waits for you on a page. If you no longer find it, ask Claude for it.\n${it}\n${onlyWork}`,

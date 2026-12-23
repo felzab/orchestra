@@ -75,17 +75,21 @@ const leftWords = ({ kind, text, holder, work, note }: WaitingEntry): string => 
 export const statusTexts = {
   // What the person who typed the command reads first
   /**
-   * A page with questions, on lines of its own. `place` is its address or its file, `null` where neither is known. `isWhole`
-   * is whether each answer in the chat that orchestra has could be read, and `mayBeAnswered` whether one could be unknown to it.
+   * A page with questions, on lines of its own. `link` is its address, and `file` its file where that is needed, each `null`
+   * where it is not known. `isWhole` is whether each answer in the chat that orchestra has could be read, and
+   * `mayBeAnswered` whether one could be unknown to it.
    */
   pageWaits: (
     count: number,
-    place: string | null,
+    link: string | null,
+    file: string | null,
     { isWhole, mayBeAnswered }: { readonly isWhole: boolean; readonly mayBeAnswered: boolean },
   ): string => {
     const waits = `${isWhole ? '' : 'Up to '}${String(count)} ${count === 1 ? 'question waits' : 'questions wait'} for you on`
+    const place = link ?? file
     return [
       place === null ? `${waits} a page. If you no longer find it, ask Claude for it.` : `${waits} this page: ${place}`,
+      ...(link === null || file === null ? [] : [`If it shows older questions, open this file instead: ${file}`]),
       ...(mayBeAnswered ? [`If you have already answered ${count === 1 ? 'it' : 'them'} in the chat, leave the page as it is.`] : []),
     ].join('\n')
   },
