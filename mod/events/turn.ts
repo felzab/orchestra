@@ -7,6 +7,7 @@ import { recordFault, showFault } from '../io/fault.ts'
 import { noteTurn } from '../io/holder.ts'
 import { takeNote } from '../io/tree-fallback.ts'
 import type { Run } from '../ops/do.ts'
+import { awayTexts } from '../text/away.ts'
 import { takeBlock } from './answers.ts'
 import { endAway } from './away.ts'
 import { stepBack, workToLose } from './holder.ts'
@@ -62,7 +63,7 @@ export async function takePrompt($: EngineInterface, e: PromptSubmitInput, run: 
   if (text === null && line === null) return null
   return {
     ...(text === null ? {} : { text }),
-    ...(line === null ? {} : { context: [...(e.context ?? []), line] }),
+    ...(line === null ? {} : { context: [...(e.context ?? []), awayTexts.forClaude(line)] }),
   }
 }
 
