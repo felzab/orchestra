@@ -9,6 +9,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { itemPart } from '../mod/ops/undo-parts.ts'
 import { undo } from '../mod/ops/undo.ts'
+import { undoTexts } from '../mod/text/undo.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, held, inProject, makeCaller, me, run, worked } from './caller.ts'
 
@@ -457,6 +458,24 @@ test('with only a later commit of the person in the way no landing is named besi
   commit({ 'a.txt': '1\ntill\nmine\n' })
   const { exitCode, text } = await undo()
   expect([exitCode, text.includes('Later landings')]).toEqual([1, false])
+})
+
+test("a person's own unsaved change in the way is named to them before Git's words, and stays", async () => {
+  const { undo, land, files, state } = shop()
+  const landing = land('S1-BUILD', { 'a.txt': '1\ntill\n3\n' })
+  files.set('/shop/a.txt', '1\ntill\nmine\n')
+  files.set('/shop/b.txt', 'unsaved\n')
+  const before = state()
+  const called = await undo()
+  const own = undoTexts.ownChange(['a.txt'])
+  // To Claude the change is not its own.
+  expect([called.exitCode, called.text.includes(own)]).toEqual([1, false])
+  const typed = await undo(undefined, 'person')
+  const not = `The work of S1-BUILD, landed as ${landing}, was not taken back.\n\n`
+  expect(typed.text).toBe(
+    `${called.text.replace(not, `${not}${own}\n\n`)}\n\nYou can tell Claude to put this right and then to take the work back.`,
+  )
+  expect(state()).toEqual(before)
 })
 
 test('with another branch than the open session has checked out nothing is taken back', async () => {

@@ -7,6 +7,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { answersTexts } from '../mod/text/answers.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { folderTexts } from '../mod/text/folder.ts'
@@ -84,6 +85,29 @@ test('a plan session that is taken up names the page with its steps, and one tha
     const work = recordOf({ kind, sessions: [session({ name: 'shop-plan' })] })
     const { text } = await begin(engineOf({ [`${shop}/work.json`]: work }))
     expect([kind, text.includes(startViewTexts.plans('/plugin/guide/planning.md'))]).toEqual([kind, kind === 'plan'])
+  }
+})
+
+test('a page that waits for answers is named behind the questions to the person', async () => {
+  const items = [{ number: 1, question: 'Which colour?', kind: 'approve', entry: 'L-1' }]
+  const asked = { format: 1, page: 'k3f2', session: 'shop-1', link: null, rounds: [{ round: 1, at, state: 'waiting', items }] }
+  const path = `${shop}/asked/k3f2.json`
+  // While its session is open, and once that has ended and another one is planned.
+  for (const end of [null, at]) {
+    const { text } = await begin(
+      engineOf({
+        [`${shop}/work.json`]: recordOf({ sessions: [session({ ...(end === null ? {} : inOther), end })] }),
+        [`${shop}/plan.json`]: planOf([planned()]),
+        [`${shop}/ledger/0001.jsonl`]: ledgerOf([{ kind: 'question', text: 'Which colour?', holder: 'person' }]),
+        [path]: JSON.stringify(asked),
+      }),
+    )
+    expect([end, viewIn(text)]).toEqual([
+      end,
+      expect.stringContaining(
+        `- L-1 (question): "Which colour?"\n${answersTexts.waits({ page: 'k3f2', round: 1, count: 1, link: null, path })}`,
+      ),
+    ])
   }
 })
 

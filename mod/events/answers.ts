@@ -14,9 +14,15 @@ import { makeScope } from './session.ts'
 /**
  * Records the block a message of the person's holds and gives the text that goes on in its place, with the person's own
  * words behind it, or `null` where it holds none. Behind a page's comment Claude Code orders the model to change the page
- * and to answer there, so the text stands in the place of the whole message.
+ * and to answer there, so the text stands in the place of the whole message, also where the recording breaks. `attempt` is
+ * `askPart` for this step.
  */
-export async function takeBlock($: EngineInterface, e: PromptSubmitInput, run: Run): Promise<string | null> {
+export async function takeBlock(
+  $: EngineInterface,
+  e: PromptSubmitInput,
+  run: Run,
+  attempt: (part: () => Promise<string>) => Promise<string | null>,
+): Promise<string | null> {
   const block = findBlock(e.text)
   if (block === null) return null
   const { page, round, words } = block
@@ -31,14 +37,19 @@ export async function takeBlock($: EngineInterface, e: PromptSubmitInput, run: R
   // A conversation that never held a work is told so without a look at the disk.
   const { value: heldWork = null } = await $.state.get({ plugin: 'orchestra', key: 'heldWork' })
   if (heldWork === null) return withBlock(null, [answersTexts.noWork])
-  const scope = await makeScope($, run)
-  run.know(scope)
-  const standing = await look($, scope)
-  if (standing.kind === 'replaced') {
-    const { by } = standing
-    return withBlock(scope, [by === null ? answersTexts.noWork : answersTexts.takenOver(by.title)])
-  }
-  const { kind, text } = await recordAnswers($, scope, block)
-  const said = [text, answersTexts.ending]
-  return kind === 'ran' ? inPlace(said) : withBlock(scope, said)
+  const known: { scope: Scope | null } = { scope: null }
+  const taken = await attempt(async () => {
+    const scope = await makeScope($, run)
+    known.scope = scope
+    run.know(scope)
+    const standing = await look($, scope)
+    if (standing.kind === 'replaced') {
+      const { by } = standing
+      return withBlock(scope, [by === null ? answersTexts.noWork : answersTexts.takenOver(by.title)])
+    }
+    const { kind, text, isOver } = await recordAnswers($, scope, block)
+    const said = [text, isOver === true ? answersTexts.endingOver : answersTexts.ending]
+    return kind === 'ran' ? inPlace(said) : withBlock(scope, said)
+  })
+  return taken ?? withBlock(known.scope, [answersTexts.broke, answersTexts.ending])
 }

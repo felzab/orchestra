@@ -59,16 +59,22 @@ export function findBlock(message: string): Block | null {
   return readBlock(text) ?? (pastes.length === 0 ? findBelow(text) : null)
 }
 
+/** A block's first line behind words on the same line, as where they were typed before a paste too short for a frame. */
+const behindWords = /^(.*\s)(orchestra answers [a-z0-9]{4} round [1-9]\d*)$/
+
 /**
- * The block below words of the person's. It has to be whole, with nothing behind it, so that a message that only quotes
- * one goes on as it came.
+ * The block below words of the person's, or behind them on its first line. It has to be whole, with nothing behind it, so
+ * that a message that only quotes one goes on as it came.
  */
 function findBelow(text: string): Block | null {
   const lines = text.split('\n')
-  const first = lines.findIndex((line) => opening.test(line.trim()))
-  const block = first < 0 ? null : readBlock(lines.slice(first).join('\n'))
+  const alone = lines.findIndex((line) => opening.test(line.trim()))
+  const first = alone < 0 ? lines.findIndex((line) => behindWords.test(line.trim())) : alone
+  const line = lines[first]?.trim() ?? ''
+  const [, before = '', start = line] = behindWords.exec(line) ?? []
+  const block = readBlock([start, ...lines.slice(first + 1)].join('\n'))
   if (block === null || block.words !== '' || block.lines.length === 0 || block.lines.includes(null)) return null
-  return { ...block, words: lines.slice(0, first).join('\n').trim() }
+  return { ...block, words: [...lines.slice(0, first), before].join('\n').trim() }
 }
 
 /** Reads a bare block, or the one in a page's comment. What stands behind the last line with a form is the person's words. */

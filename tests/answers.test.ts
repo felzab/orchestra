@@ -5,6 +5,7 @@ import type { Ruling } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { readForPerson } from '../mod/io/questions.ts'
+import { leaveOpen, waitingPlace } from '../mod/io/waiting.ts'
 import { recordAnswers } from '../mod/ops/answers.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -73,16 +74,18 @@ const linesOf = (text: string): readonly string[] => text.split('\n').filter((li
 
 const brief = ({ item, answer, marked, note, replaces }: Ruling) => [item, answer, marked, note, replaces]
 
-test('a page of 18 items with two marks gives 18 rulings and a line for each in its order', async () => {
+test('a page of 18 items with two marks gives 18 rulings and a line for each in its order, with its ruling', async () => {
   const kinds = Array.from({ length: 18 }, (_, index) => (index % 2 === 0 ? choose : approve))
   const desk = deskOf([asks(...kinds)])
+  // So that no ruling has the number of its item.
+  await desk.call('rule', { words: 'Make it calm.', reach: 'work' })
   const wording = 'Grüße, “quoted” & <plain>'
   const { text, exitCode } = await desk.send(1, '1 B', '2 as recommended', '3 as recommended', `4 text: ${wording}`, '5 to 18 as recommended')
   expect(exitCode).toBe(0)
-  const { at: when, ...first } = desk.stored()[0] ?? { at: '' }
+  const { at: when, ...first } = desk.stored()[1] ?? { at: '' }
   expect(when).not.toBe('')
   expect(first).toEqual({
-    number: 1,
+    number: 2,
     session: 'shop-1',
     question: 'Question 1?',
     options: ['Round', 'Square'],
@@ -100,15 +103,17 @@ test('a page of 18 items with two marks gives 18 rulings and a line for each in 
     marked: true,
   })
   const answers = kinds.map((_, index) => ({ 0: 'Square', 3: wording })[index] ?? (index % 2 === 0 ? 'Round' : 'fits'))
-  expect(desk.stored().map(brief)).toEqual(
+  expect(desk.stored().slice(1).map(brief)).toEqual(
     answers.map((answer, index) => [index + 1, answer, index === 0 || index === 3, null, null]),
   )
   expect(linesOf(text)).toEqual(
     answers.map((answer, index) => {
       const said = answersTexts.answered(answer, index === 0 || index === 3)
-      return answersTexts.item(index + 1, `Question ${String(index + 1)}?`, said, null, false)
+      const item = { number: index + 1, question: `Question ${String(index + 1)}?`, ruling: index + 2 }
+      return answersTexts.item(item, said, null, false)
     }),
   )
+  expect(text).toEndWith(`\n\n${answersTexts.reach}`)
   expect(desk.states()).toEqual(['answered'])
 })
 
@@ -155,7 +160,9 @@ test('a block with one line that does not fit is refused whole, and each such li
   expect(desk.stored().map(brief)).toEqual([[1, 'Square', true, null, null]])
   expect((await desk.open()).map((one) => one.text)).toEqual(['Question 2?', 'Question 3?', 'Question 4?'])
   expect(linesOf(text).slice(1)).toEqual(
-    [2, 3, 4].map((number) => answersTexts.item(number, `Question ${String(number)}?`, answersTexts.missing, null, false)),
+    [2, 3, 4].map((number) =>
+      answersTexts.item({ number, question: `Question ${String(number)}?`, ruling: null }, answersTexts.missing, null, false),
+    ),
   )
 })
 
@@ -225,6 +232,16 @@ test('a block of an older round is taken but for what a later round asks anew, a
   const again = deskOf([asks({ ...choose, entry: 'L-1' }), asks({ ...choose, question: 'In other words?', entry: 'L-1' })], ['L-1'])
   await again.send(1, '1 B')
   expect([again.stored(), (await again.open()).length]).toEqual([[], 1])
+
+  // The answer closed the entry, so the next page asks the question under another one or none, and may show a note below it.
+  const changes = deskOf([asks({ ...approve, entry: 'L-1' })], ['L-1'])
+  await changes.send(1, '1 change')
+  const page = JSON.parse(changes.files.get(asked) ?? '') as { rounds: readonly JsonObject[] }
+  const next = { round: 2, at, state: 'waiting', items: asks({ ...approve, question: 'Question 1?\nYou said: shorter.' }) }
+  changes.files.set(asked, JSON.stringify({ ...page, rounds: [...page.rounds, next] }))
+  const late = await changes.send(1, '1 fits')
+  expect(changes.stored().map(brief)).toEqual([[1, 'change', true, null, null]])
+  expect(late.text).toContain(answersTexts.anew(1, 2, 'fits'))
 })
 
 test('an answered question is closed by its ruling, and one with a note alone stays open and holds the note', async () => {
@@ -233,7 +250,10 @@ test('an answered question is closed by its ruling, and one with a note alone st
   for (const count of [2, 2]) {
     const { text, exitCode } = await desk.send(1, ...lines)
     expect([exitCode, desk.stored().length]).toEqual([0, count])
-    expect(linesOf(text)[2]).toBe(answersTexts.item(3, 'Question 3?', answersTexts.open, 'does this\nadd work?', false))
+    // Behind the number of each item stands that of its ruling, also where the block comes again.
+    expect(text).toContain('1. "Question 1?" (ruling 1): "Square", marked.\n2. "Question 2?" (ruling 2): ')
+    const third = { number: 3, question: 'Question 3?', ruling: null }
+    expect(linesOf(text)[2]).toBe(answersTexts.item(third, answersTexts.open, 'does this\nadd work?', false))
     expect(await desk.open()).toMatchObject([
       { id: 'L-3', text: 'L-3?', options: ['Round', 'Square'], recommended: 'Round', note: 'does this\nadd work?' },
       { id: 'L-4', text: 'Question 4?', note: 'why?' },
@@ -262,6 +282,34 @@ test('two items in the same words share a question, which is closed once both ar
     [[1, 'fits', true, null, null], [2, 'fits', false, null, null]],
     [],
   ])
+})
+
+test("once the work has ended, an answered question leaves the project's list too, and a note alone stands in it", async () => {
+  const items = asks({ ...choose, entry: 'L-1' }, { ...approve, entry: 'L-2' }, choose)
+  const desk = deskOf([items], ['L-1', 'L-2'])
+  const { $, files } = desk
+  const list = await waitingPlace($, (await makeScope($, run)).place)
+  await leaveOpen($, await makeScope($, run), 'shop', await desk.open())
+  const record = `${data}/shop/work.json`
+  files.set(record, (files.get(record) ?? '').replace('"end":null', `"end":{"at":"${at}","how":"done"}`))
+  const listed = () =>
+    [...files]
+      .filter(([path]) => path.startsWith(list))
+      .map(([path, text]) => [path.slice(list.length + 1), (JSON.parse(text) as { note?: string }).note])
+
+  const { text, exitCode } = await desk.send(1, '1 B', '2 note: why?', '3 note: how?')
+  expect([exitCode, desk.stored().map(brief)]).toEqual([0, [[1, 'Square', true, null, null]]])
+  // No ruling of an ended work can be widened.
+  expect(text).not.toContain(answersTexts.reach)
+  expect(listed()).toEqual([['shop-L-2.json', 'why?'], ['shop-L-3.json', 'how?']])
+
+  // The ledger is written first, so a call that is cut off leaves the file, which the same block once more takes away.
+  const [path, held] = [...files].find(([one]) => one.endsWith('/shop-L-2.json')) ?? ['', '']
+  for (const time of ['at first', 'once more']) {
+    expect([time, (await desk.send(1, '1 B', '2 fits', '3 A')).exitCode]).toEqual([time, 0])
+    expect([time, listed(), await desk.open(), desk.stored().length]).toEqual([time, [], [], 3])
+    files.set(path, held)
+  }
 })
 
 test('a damaged line of the ledger settles no question', async () => {

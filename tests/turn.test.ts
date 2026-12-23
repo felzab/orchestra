@@ -65,7 +65,7 @@ test('one message answers a page and ends being away, and what it answered count
   const changed = await takePrompt($, e, run)
   const back = { questions: 1, asksLater: false, prompts: [], morePrompts: 0, landed: [], isCut: false }
   expect(changed?.context).toEqual([awayTexts.forClaude(awayTexts.back(back))])
-  expect(changed?.text).toContain('1. "L-1?": "fits", marked.')
+  expect(changed?.text).toContain('1. "L-1?" (ruling 1): "fits", marked.')
 })
 
 test("where the look at the folder breaks, the person's prompt still lets new work go out, and it is one fault", async () => {

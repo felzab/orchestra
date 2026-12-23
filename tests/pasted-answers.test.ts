@@ -75,8 +75,9 @@ async function submit(
   change: Partial<PromptSubmitInput> = {},
   state: Readonly<Record<string, unknown>> = { heldWork: 'shop' },
   given: Given = worked(me),
+  asked = page,
 ) {
-  const engine = makeCaller({ files: { ...given.files, [`${data}/shop/asked/k3f2.json`]: page } })
+  const engine = makeCaller({ files: { ...given.files, [`${data}/shop/asked/k3f2.json`]: asked } })
   for (const [name, value] of Object.entries(state)) engine.state.set(name, value)
   const shown: unknown[] = []
   let touches = 0
@@ -109,7 +110,16 @@ test("the person's block is recorded however it comes, and one text without Clau
   expect(first.stored).toHaveLength(18)
   expect(first.stored[4]).toMatchObject({ item: 5, answer: wording, marked: true })
   expect(first.text).toStartWith(`${answersTexts.opening('k3f2', 2)}\n\n1. `)
-  expect(first.text).toEndWith(`\n${answersTexts.item(18, 'Question 18?', answersTexts.answered('fits', false), null, false)}\n\n${answersTexts.ending}`)
+  const last = answersTexts.item({ number: 18, question: 'Question 18?', ruling: 18 }, answersTexts.answered('fits', false), null, false)
+  expect(first.text).toEndWith(`\n${last}\n\n${answersTexts.reach}\n\n${answersTexts.ending}`)
+
+  // The work has ended, so there is none to go on with, and no ruling of it that can be widened.
+  const record = `${data}/shop/work.json`
+  const { files = {} } = worked(me)
+  const over = (files[record] ?? '').replace('"end":null', `"end":{"at":"${at}","how":"done"}`)
+  const late = await submit(block, {}, { heldWork: 'shop' }, { files: { ...files, [record]: over } })
+  const said = first.text?.replace(`\n\n${answersTexts.reach}`, '').replace(answersTexts.ending, answersTexts.endingOver)
+  expect([late.text, late.stored.length, late.faults]).toEqual([said, 18, []])
 
   const quick = 'and please be quick'
   const turnId = '00000000-0000-4000-8000-000000000045'
@@ -118,6 +128,7 @@ test("the person's block is recorded however it comes, and one text without Clau
     ['the phone', block, { origin: { kind: 'bridge' } }, ''],
     ['a paste', pasted(block), {}, ''],
     ['a paste with words behind', pasted(block, `\n ${quick}`), {}, `\n\n${quick}`],
+    ['words typed in front of a short paste', `${quick} ${block}`, {}, `\n\n${quick}`],
     ['words typed below, while a turn runs', `${block}\n${quick}`, { turnId }, `\n\n${quick}`],
     // The session has ended, and the conversation still holds the folder.
     ['after the end', block, {}, '', at],
@@ -172,4 +183,16 @@ test('what was not recorded stands behind the text without its secrets, with the
   const damaged = await submit(block, {}, { heldWork: 'shop' }, { files: { ...worked(me).files, [path]: '' } })
   expect(damaged.text).toContain(`"answers" with these same answers.\n\n${answersTexts.ending}\n\n${answersTexts.asSent(block)}`)
   expect([damaged.text?.includes(path), damaged.stored]).toEqual([true, []])
+})
+
+test("where recording breaks on something unforeseen, the answers go on without Claude Code's orders, and it is one fault", async () => {
+  const open = { id: 'L-1', at, event: 'open', kind: 'question', text: 'Which?', holder: 'person' }
+  const files = { ...worked(me).files, [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify(open)}\n` }
+  // An item without its question, as by a change made by hand: no form of the file says what an item holds.
+  const broken = page.replace('"question":"Question 1?",', '')
+  const { text, stored, faults } = await submit(commented(block), {}, { heldWork: 'shop' }, { files }, broken)
+  expect(text).toBe(
+    [answersTexts.opening('k3f2', 2), answersTexts.broke, answersTexts.ending, answersTexts.asSent(block)].join('\n\n'),
+  )
+  expect([stored, faults.length]).toEqual([[], 1])
 })

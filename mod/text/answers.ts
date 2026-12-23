@@ -8,6 +8,14 @@ const quoted = (text: string): string => JSON.stringify(text)
 
 const sentence = (text: string): string => (text === '' ? '' : ` ${text}`)
 
+interface Waiting {
+  readonly page: string
+  readonly round: number
+  readonly count: number
+  readonly link: string | null
+  readonly path: string
+}
+
 export const answersTexts = {
   block:
     'The whole message with the answers from a page, as the person sent it: the lines from "orchestra answers <page> ' +
@@ -15,8 +23,14 @@ export const answersTexts = {
   noBlock: '"block" holds no answers from a page: their first line reads "orchestra answers <page> round <round>"',
 
   // One line for each item, in the page's order. `said` is one of the clauses below.
-  item: (number: number, question: string, said: string, note: string | null, isMasked: boolean): string =>
-    `${String(number)}. ${quoted(question)}: ${said}.` +
+  // The ruling's number stands before the clause: behind one that ends with an earlier answer it would seem to be of that.
+  item: (
+    { number, question, ruling }: { readonly number: number; readonly question: string; readonly ruling: number | null },
+    said: string,
+    note: string | null,
+    isMasked: boolean,
+  ): string =>
+    `${String(number)}. ${quoted(question)}${ruling === null ? '' : ` (ruling ${String(ruling)})`}: ${said}.` +
     sentence(note === null ? '' : `Note: ${quoted(note)}.`) +
     sentence(isMasked ? 'Part of this looked like a secret and was not kept.' : ''),
   answered: (answer: string, isMarked: boolean): string => `${quoted(answer)}, ${isMarked ? 'marked' : 'as recommended'}`,
@@ -33,6 +47,24 @@ export const answersTexts = {
   builtAfter: (later: number): string =>
     `; round ${String(later)} was built after that page, so look whether something there rests on the earlier answer`,
 
+  /** Behind the items, where one has a ruling and the work goes on. */
+  reach:
+    "Each holds for its question alone. Where one holds for longer, call rule with its ruling's number and the reach.",
+
+  /**
+   * Of a page that was given out and is not answered yet, for a conversation that may not know of it. `count` is of its
+   * questions that are still open, and `path` is the file that holds what it asked.
+   */
+  waits: ({ page, round, count, link, path }: Waiting): string =>
+    `Page ${page}, round ${String(round)}, with ${String(count)} question${count === 1 ? '' : 's'} still open, waits for ` +
+    `the person's answers${link === null ? '' : `: ${link}`}. ` +
+    (link === null
+      ? "Its file was named in the reply that built it. Where they cannot find it, call show again with a title, the page's " +
+        `language and the same items, which stand in ${path}, without their "number" and "sha256". `
+      : '') +
+    'Ask none of its questions in a dialog and build no further page until it is answered, unless they ask for one. ' +
+    'Where rulings.jsonl holds their answer to it in their own words, it waits no more: go on from those.',
+
   // Why nothing was recorded
   noPage: (page: string): string =>
     `Nothing was recorded: the work in this folder asked nothing on a page "${page}".`,
@@ -44,6 +76,10 @@ export const answersTexts = {
   /** `why` is one of the four on a file below. */
   tryAgain: (why: string): string =>
     `Nothing was recorded. ${why} Tell the person so, and once that is put right, call the operation "answers" with these same answers.`,
+  /** Something nobody foresaw, which can have come before the answers were written or behind it. */
+  broke:
+    'Something in orchestra broke while it recorded these answers, so some of them may not be recorded. Tell the person ' +
+    'so, and call the operation "answers" with these same answers, which records what is missing and nothing twice.',
   /** The rulings stand, and a write behind them did not go through. */
   unfinished: (why: string): string =>
     `The answers are recorded, but the questions they answer may still stand open. ${why} Once that is put right, ` +
@@ -60,6 +96,11 @@ export const answersTexts = {
   // What the program puts in the place of the message
   opening: (page: string, round: number): string => `Answers to page ${page}, round ${String(round)}.`,
   ending: 'Reply here from this, and go on with the work. Do not change the page and do not write in its thread.',
+  /** The same once the work has ended. */
+  endingOver:
+    'Reply here from this. The work has ended, and a new one does not see these answers. So say what they change, and ' +
+    'that the person types /orchestra:start in this conversation for the work on it, or says these answers again in ' +
+    'another one. Do not change the page and do not write in its thread.',
   noWork:
     'Nothing was recorded, since this conversation holds no work of orchestra. The answers belong to the work in the ' +
     'folder the page was made in. Tell the person to type /orchestra:start here, and then to send the same answers once ' +

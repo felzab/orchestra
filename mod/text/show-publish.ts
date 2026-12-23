@@ -39,7 +39,9 @@ export const showPublishTexts = {
     `why, unless you have said it before: ${why}`,
   never:
     'their pages are set to stay on this computer. If they would rather open them on their phone, they can say "publish ' +
-    'my pages" (the setting "publishPages").',
+    'my pages" (the setting "publishPages"). Once they say so, set it with config and call show again with the same ' +
+    'title and items: its answer says how this page is published. Where they have begun to answer the file, let them ' +
+    'send that first.',
   unread:
     'what is set for "publishPages" cannot be read, so the page stays a file on this computer. /orchestra:status says ' +
     'what to mend.',

@@ -64,12 +64,18 @@ test("what stands around a block is the person's own, and a message without one 
     [`here you go ${pasted(own)}\n and please be quick`, 'here you go\n\nand please be quick'],
     [`${pasted('a log\nof two lines')}${pasted(own, '0002')}`, pasted('a log\nof two lines').trim()],
     [`here you go\n\n${own}`, 'here you go'],
+    // Typed in front of a short paste, which has no frame.
+    [`Here you are: ${own}`, 'Here you are:'],
+    [`Good morning\nhere you are: ${own}`, 'Good morning\nhere you are:'],
+    [`It began with orchestra answers k3f2 round 1\n\n${own}`, 'It began with orchestra answers k3f2 round 1'],
     // On the last line of a short paste, which has no frame.
     ['orchestra answers k3f2 round 2\n1 to 18 as recommended and please be quick', 'and please be quick'],
     // Quoted, and not sent.
     [`I got this:\n${own}\nWhat is it?`, null],
     ['I got this:\norchestra answers k3f2 round 2', null],
     [`I got this:\n${own}\n3 or so\n2 fits`, null],
+    [`I got this: ${own}\nWhat is it?`, null],
+    ['What is orchestra answers k3f2 round 2', null],
     [pasted('make the title bigger'), null],
     [commented('make the title bigger'), null],
     // The frame of a paste that ends in another one's line, and one of a comment that has no end.

@@ -32,6 +32,8 @@ test('a page is published or asked about by what the person set, and otherwise s
     expect(way.text).toContain(path)
     // Nothing of how a page is published reaches the coordinator where it stays a file.
     expect(way.text.includes('page tools')).toBe(what !== 'file')
+    // The person may ask for it then, and the next call of `show` says how.
+    expect(way.text.includes('call show again')).toBe(says === 'set to stay on this computer')
   }
 })
 

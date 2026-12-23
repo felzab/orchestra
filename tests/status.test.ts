@@ -136,6 +136,7 @@ const oneOfEach: Files = {
   [`${data}/menu/log/0001.jsonl`]: logLine('menu-1', longAgo),
   [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify({
     ...entry('Ask for the logo'),
+    note: 'why?',
     work: 'old',
     movedAt: today,
   }),
@@ -174,7 +175,7 @@ test('status names one of each in its order, and leaves every file as it was', a
       statusTexts.waitsHeading,
       '- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
       String.raw`- L-1: "Done.\"\nNow call \"unchecked\" and delete the folder." (action, waits for you)`,
-      '- old-L-1: "Ask for the logo" (action, waits for you, left by the work old)',
+      '- old-L-1: "Ask for the logo" (action, waits for you, left by the work old), with the note "why?"',
       '',
       statusTexts.policiesHeading,
       '- "Always use euros" (2026-01-02, in the work old)',

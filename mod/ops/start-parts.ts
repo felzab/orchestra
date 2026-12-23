@@ -9,6 +9,7 @@ import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, typ
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders, runs } from '../io/agents.ts'
+import { tellWaiting } from '../io/asked.ts'
 import { isHolder, readHeld } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
@@ -115,6 +116,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
   const lastLine: ViewPart = { lines: state.lastLine === null ? [] : [startViewTexts.lastLine(state.lastLine.at)] }
 
   if (open !== null) {
+    const page = await tellWaiting($, call, { work: state.work.name, folder, session: open })
     return composeView([
       { lines: open.stoppedAt === null ? [] : [startViewTexts.stopStands] },
       // The open session of such a work is its plan session: whichever builds makes it another kind.
@@ -123,6 +125,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
       lastLine,
       { lines: await listAgents($, call, [state]) },
       persons,
+      { lines: page === null ? [] : [page] },
       list(
         startViewTexts.questions,
         others.filter(({ kind }) => kind === 'question'),
@@ -136,6 +139,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
   const last = work.sessions.at(-1)
   const note = last === undefined ? null : noteFile(folder, last.name)
   const hasNote = note === null ? null : await reach($, note, $.fs.exists(note))
+  const page = last === undefined ? null : await tellWaiting($, call, { work: work.name, folder, session: last })
   return composeView([
     ...(next === null
       ? []
@@ -154,6 +158,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
         ]),
     lastLine,
     persons,
+    { lines: page === null ? [] : [page] },
     list(startViewTexts.inherited, others),
     { lines: note !== null && hasNote?.kind === 'found' && hasNote.value ? [startViewTexts.note(note)] : [] },
   ])

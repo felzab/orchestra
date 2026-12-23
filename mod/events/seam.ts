@@ -6,10 +6,12 @@ import { ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
 import { asHelper } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { findRunning, findStarted, recordFile } from '../io/agents.ts'
+import { tellWaiting } from '../io/asked.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { changeJson } from '../io/store.ts'
 import { isOwnWindow } from '../io/window.ts'
+import { ran } from '../io/work.ts'
 import type { Run } from '../ops/do.ts'
 import { findUnread } from '../ops/end-waiting.ts'
 import { endSteps } from '../text/report.ts'
@@ -53,7 +55,7 @@ async function compact($: EngineInterface, scope: Scope, live: Live, turns: numb
     const before = timesTold
     await $.command.run({ command: 'compact' })
     // Claude Code's built-in guard passes over the hook on `session.compact` on a company's login: docs/platform.md, D2.
-    if (timesTold === before && !(await isFull($, live))) await tellPages($, live)
+    if (timesTold === before && !(await isFull($, live))) await tellPages($, scope, live)
   })
 }
 
@@ -109,14 +111,21 @@ async function tellCoordinator($: EngineInterface, run: Run): Promise<void> {
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
-  if (live !== null) await tellPages($, live)
+  if (live !== null) await tellPages($, scope, live)
 }
 
-/** Names the pages in a row of the conversation, the one on planning too while the work plans. */
-async function tellPages($: EngineInterface, { folder, kind }: Live): Promise<void> {
+/**
+ * Names the pages in a row of the conversation, the one on planning too while the work plans, and behind them the page
+ * that waits for the person's answers.
+ */
+async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<void> {
+  const { folder, kind } = live
   const names = ['coordinator', 'goals', 'method', 'traps', ...(kind === 'plan' ? ['planning'] : [])]
   const pages = names.map((page) => `${$.plugin.root}/guide/${page}.md`)
-  const text = seamTexts.readAgain(pages, rulingsFile(folder), ledgerFolder(folder))
+  const { text } = ran([
+    seamTexts.readAgain(pages, rulingsFile(folder), ledgerFolder(folder)),
+    await tellWaiting($, scope, live),
+  ])
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
   timesTold += 1
 }
