@@ -335,3 +335,17 @@ test("where a successor holds nothing in the end, the paths go back to the earli
     expect([how, await claimsIn(shop)]).toEqual([how, ['src/a.ts S1-BUILD']])
   }
 })
+
+test('work the person keeps holds no path, that of an earlier agent and of its successor', async () => {
+  const kept = { state: 'ended', keptAt: recorded.createdAt } as const
+  const shop = shopOf({
+    a1: { runs: false, record: kept },
+    a2: { runs: false, record: { ...kept, succeeds: 'S1-BUILD' } },
+  })
+  await write(shop, 'a1', first)
+  await leaveIn(shop, 'a1', true)
+  const scope = await makeScope(shop.$, run)
+  await takeClaims(shop.$, scope, { work: 'shop', name: 'S2-BUILD', succeeds: 'S1-BUILD' })
+  await endClaims(shop.$, scope, { work: 'shop', name: 'S2-BUILD', why: 'kept' })
+  expect(await claimsIn(shop)).toEqual([])
+})
