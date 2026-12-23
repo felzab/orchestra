@@ -80,11 +80,11 @@ export function config($: EngineInterface): Operation {
   }
 }
 
-/** A weekly stop of 100, set here or in the set-up window, is followed by the question about usage credits, as with `rule`. */
+/** A weekly stop of 100 is followed by the question about usage credits, as with `rule`. The set-up window asks by itself. */
 async function runAndAsk($: EngineInterface, call: Call): Promise<Outcome> {
   const outcome = await runConfig($, call)
-  const { set, answers } = call.input as { readonly set?: JsonObject; readonly answers?: JsonObject }
-  if (outcome.kind !== 'ran' || (set ?? answers)?.usageStopPercent !== 100) return outcome
+  const { set } = call.input as { readonly set?: JsonObject }
+  if (outcome.kind !== 'ran' || set?.usageStopPercent !== 100) return outcome
   const credits = await askCredits($, call)
   return credits === null ? outcome : { ...outcome, text: `${outcome.text}\n${credits}` }
 }
