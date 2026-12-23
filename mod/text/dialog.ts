@@ -1,0 +1,49 @@
+import { secretStrings } from './secrets.ts'
+
+const named = (numbers: readonly number[]): string =>
+  numbers
+    .map((number) => `ruling ${String(number)}`)
+    .join(', ')
+    .replace(/, (?=[^,]*$)/, ' and ')
+
+/** The numbers, and what they are for: a dialog's answer holds for its question alone until `rule` widens it. */
+const recordedAs = (numbers: readonly number[]): string =>
+  numbers.length === 1
+    ? `as ${named(numbers)}, for its question alone. Where it holds for longer, call rule with that number and the reach.`
+    : `in their order, as ${named(numbers)}, each for its question alone. Where one holds for longer, call rule with its number and the reach.`
+
+/** What the model reads beside the result of a dialog, or in the answer of `open`. */
+export const dialogTexts = {
+  recorded: (numbers: readonly number[]): string =>
+    `Orchestra recorded ${numbers.length === 1 ? 'this answer' : 'these answers,'} ${recordedAs(numbers)}`,
+  unrecorded:
+    "Orchestra could not record what the person answered here, so it does not stand in the work's record: record each answer with the operation rule, in the person's own words, and close with settle, by the number rule gives, each open question it answers.",
+  /**
+   * The ledger then still shows an answered question as open, or lacks one that was left open. `numbers` are those of the
+   * rulings this dialog gave.
+   */
+  questions: (numbers: readonly number[]): string =>
+    "Orchestra could not bring the work's open questions up to date with this dialog. " +
+    (numbers.length === 0
+      ? ''
+      : `Where a question that was answered here still stands open, close it with the operation settle, by the number of its ruling: ${named(numbers)}, in the order of the answers. `) +
+    'Put each one the person left open to them again later.',
+  /** The model alone reads what stands beside a result, so it is asked to pass the sentence on. */
+  notKept: `Tell the person this of their answer in the dialog: ${secretStrings.notKept}`,
+
+  // Of what was answered before `open`
+  keptRecorded: (numbers: readonly number[]): string =>
+    `Orchestra recorded what the person answered before the work was open, ${recordedAs(numbers)}`,
+  keptUnwritten:
+    "What the person answered before the work was open does not stand in the work's record yet. Make the same call of open again, which writes it down.",
+  /** Where the session goes on with a work that stood already, nobody can tell whether the answers were meant for it. */
+  keptApart: (questions: readonly string[]): string =>
+    `What the person answered to these questions after they typed start stands in no record, since this work was there before: ${questions.map((question) => JSON.stringify(question)).join(', ')}. Record with the operation rule, in the person's own words, what of it belongs to this work.`,
+}
+
+/** The names of the steps, as the record of a fault gives them. */
+export const dialogSteps = {
+  take: 'take what came of the dialog',
+  record: 'record what the person answered in the dialog',
+  questions: 'bring the open questions up to date with the dialog',
+}
