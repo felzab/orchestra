@@ -26,10 +26,15 @@ export const endTexts = {
   stays: (agent: string | null, why: string): string =>
     `A copy of the project that ${agent === null ? 'an agent' : `the agent ${agent}`} worked in is still on this computer, ` +
     `whole or in part. If you need nothing from it, tell Claude to remove it. ${why}`,
-  /** Of an agent that was stopped, or was not seen to end. `tree` is the path of its copy of the project. */
+  /**
+   * Of an agent that was stopped, ended with an error or was not seen to end. `tree` is the path of its copy of the project,
+   * in which Git names nothing: https://code.claude.com/docs/en/worktrees, "Clean up subagent and background session
+   * worktrees".
+   */
   stopped: (agent: string, tree: string): string =>
-    `The agent ${agent} was stopped, or broke off, before it was done. Its copy of the project stays at ${tree}. If you ` +
-    'do not need it, tell Claude to remove it.',
+    `The agent ${agent} was stopped, or broke off, before it was done. Its copy of the project stays at ${tree}. ` +
+    'Claude Code may delete it after some weeks. Tell Claude to keep it if you want it for longer, or to remove it if ' +
+    'you do not need it.',
   /** Of an agent whose work the person said to keep. `tree` is `null` where its copy is gone and the branch alone is left. */
   kept: (agent: string, branch: string, tree: string | null): string =>
     `What the agent ${agent} left stays, as you said, ` +

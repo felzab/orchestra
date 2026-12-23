@@ -48,6 +48,7 @@ test("the unused tree of an agent of orchestra's stays while a session is live",
 test('the tree of an agent that was stopped or is under way stays after the end too, and so does one nobody can read about', async () => {
   for (const [what, files] of [
     ['stopped', agentFiles('a7', 'S1-BUILD', { state: 'stopped' })],
+    ['failed', agentFiles('a7', 'S1-BUILD', { state: 'failed' })],
     ['under way', own],
     ['no record to read', { [`${data}/shop/agents/S1-BUILD.json`]: 'torn' }],
     ['no entry to read', { [`${data}/started/a7.json`]: 'torn' }],
