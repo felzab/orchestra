@@ -391,7 +391,11 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
 }
 
 /** Whether somebody still has to build a requirement here. One that was carried is open again once its session began. */
-function isOpen({ requirements }: Draft, { sessions }: Work, id: string): boolean {
+export function isOpen(
+  { requirements }: Pick<Draft, 'requirements'>,
+  { sessions }: Pick<Work, 'sessions'>,
+  id: string,
+): boolean {
   const { dropped, notBuilt, carried } = requirements.find((one) => one.id === id) ?? {}
   const isElsewhere = carried !== undefined && !sessions.some(({ name }) => name === carried.holder)
   return dropped === undefined && notBuilt === undefined && !isElsewhere

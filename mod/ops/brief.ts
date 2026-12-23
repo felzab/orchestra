@@ -24,7 +24,9 @@ import {
   workFolder,
 } from '../core/paths.ts'
 import { admittedPlaces } from '../core/places.ts'
+import { isOpen } from '../core/plan-change.ts'
 import { promptFiles } from '../core/prompt.ts'
+import { hasNothingLeft } from '../core/ready.ts'
 import {
   asHelper,
   asPlan,
@@ -264,6 +266,8 @@ async function readCall($: EngineInterface, call: Call): Promise<Read> {
   const item = plan.kind === 'found' ? plan.value.items?.find((one) => one.id === id) : undefined
   if (item === undefined) return end(refuse(briefCallTexts.unknownItem(id)))
   if (item.dropped !== undefined) return end(refuse(briefCallTexts.itemDropped(id, item.dropped)))
+  const begun = work.value.sessions.map(({ name: one }) => one)
+  if (plan.kind === 'found' && hasNothingLeft(item, plan.value, begun)) return end(refuse(briefCallTexts.nothingLeft(id)))
   // Judged here and not among the reasons, so that neither override nor an unchecked session passes it.
   const { after: named } = fields
   const orders = once(() => readOrders($, folder))
@@ -488,7 +492,7 @@ export async function writeBrief(
       scratch: scratchFolder(sessionCacheFolder(call.place.roots, name, session.name), agent),
       session: gathered.info,
     }),
-    requirements,
+    requirements: requirements.filter(({ id }) => isOpen({ requirements }, work, id)),
     workFolder: gathered.workFolder,
     treeSetup: gathered.treeSetup,
     earlier,

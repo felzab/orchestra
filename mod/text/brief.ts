@@ -69,6 +69,9 @@ export const briefCallTexts = {
   itemDropped: (item: string, reason: string): string =>
     `The item ${item} was given up, with the reason ${quoted(reason)}, so nobody is sent out for it. /orchestra:do plan ` +
     'adds a new one.',
+  nothingLeft: (item: string): string =>
+    `Each requirement of the item ${item} was given up, is not built or was carried to somebody else, so nobody is sent ` +
+    'out for it. /orchestra:do plan gives the item up, or gives it another requirement.',
   /** `name` is the caller's `after`. */
   unknownAfter: (name: string, work: string): string =>
     `No agent of the work "${work}" bears the name ${quoted(name)}, so "after" names nobody whose work could be taken ` +

@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { renderOrder, type Order } from '../mod/core/order.ts'
+import { readFacts, renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
 import type { PlannedItem, Session } from '../mod/core/records.ts'
@@ -177,6 +177,32 @@ test('a job, an item or a session that is not there is refused, and no order is 
   const over = folderOf({ files: worked(me, ended).files })
   expect((await callBrief(over, { item: 'S1', job: 'build' })).exitCode).toBe(1)
   expect([...briefed(folder), ...briefed(over)]).toEqual([])
+})
+
+test('an order holds the requirements somebody still has to build here, and an item with none left gets no order', async () => {
+  const line = (id: string, more: object) => ({ ...requirement, id, ...more })
+  const gone = [
+    line('REQ-1', { dropped: { ruling: 1 } }),
+    line('REQ-2', { notBuilt: 'AM-1' }),
+    line('REQ-3', { carried: { holder: 'shop-2', ruling: null } }),
+  ]
+  // One that was carried to a session is that session's own once it began.
+  const open = [requirement, line('REQ-4', { carried: { holder: 'shop-1', ruling: null } })]
+  const folderWith = (requirements: readonly { id: string }[]) => {
+    const items = [{ ...till, requirements: requirements.map(({ id }) => id) }]
+    const plan = JSON.stringify({ format: 1, sessions: [], requirements, items })
+    return folderOf({ files: { [`${shop}/plan.json`]: plan } })
+  }
+  const some = folderWith([...gone, ...open])
+  expect((await callBrief(some, { item: 'S1', job: 'build' })).exitCode).toBe(0)
+  const order = some.files.get(briefFile(shop, 'S1-BUILD')) ?? ''
+  expect(readFacts(order, 'S1-BUILD')?.requirements).toEqual(['REQ-7', 'REQ-4'])
+  const none = folderWith(gone)
+  passBoth(none)
+  const { exitCode, text } = await callBrief(none, { item: 'S1', job: 'build' })
+  expect([exitCode, briefed(none)]).toEqual([1, []])
+  expect(text).toContain('/orchestra:do plan')
+  expect(text).not.toContain('override')
 })
 
 // The refusals

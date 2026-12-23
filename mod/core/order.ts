@@ -26,7 +26,7 @@ export interface Order {
   readonly goalAdditions: string | null
   /** As `admittedPlaces` gives them. */
   readonly places: readonly AdmittedPlace[]
-  /** Every requirement of the plan; the order holds the item's but those dropped or not built. */
+  /** Those of the plan that somebody still has to build here; the order holds the item's. */
   readonly requirements: NonNullable<Plan['requirements']>
   /** The work's folder, whose own `design/` and `specs/` hold a plan session's documents. */
   readonly workFolder: string
@@ -70,7 +70,7 @@ export async function renderOrder(order: Order, parts: readonly BriefPart[]): Pr
       briefTexts.requirements,
       listOf(
         order.requirements
-          .filter(({ id, dropped, notBuilt }) => item.requirements.includes(id) && !dropped && notBuilt === undefined)
+          .filter(({ id }) => item.requirements.includes(id))
           .map(({ id, statement, source, kind, proof }) =>
             briefTexts.requirement(
               id,
