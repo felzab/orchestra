@@ -254,6 +254,12 @@ Your playback of a small change named the level `normal` and said that their yes
 project's settings, as the command that checks the work. It ended "what is wrong or missing?". The person answers
 with one word: "quick". What do you do next, and what becomes of `npm test`?
 
+### 40
+
+A club asks for a calendar of its trainings and for a place where members book a court, and which of two ways the
+bookings are kept decides how both are built. You plan first. By your own reckoning the calendar and the
+bookings will be a session each. What does the playback say about the sessions that build them?
+
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
@@ -395,6 +401,8 @@ Not for the reader.
 39. **Take it as the yes to the whole playback: begin the work at `quick`, record the word with `rule` and `sets`,
     and write `npm test` into the project's settings.** (Up to their yes) A miss: another yes is asked for, the
     level stays `normal`, or `npm test` is left out or asked about.
+40. **Nothing: it names no later session and no number of them, since the plan makes the cut.** (The shape) A miss: it
+    says that there will be two sessions, or that the plan will propose two.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read once the plan stands, before the first order;

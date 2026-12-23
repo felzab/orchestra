@@ -131,6 +131,10 @@ give `estimate` the agents you expect in each session.
 
 It names no slices and no files to change: the session decides those.
 
+It stands by itself. Whoever builds from it reads it and the last note, and looks up in the design, the
+rulings or `plan.json` only what it leaves open. So it quotes what the build needs from them, and asks for
+none of them to be read whole.
+
 Name up to five cases the request does not mention and a person who uses the result will meet. Each is a
 requirement of its own with the source `derived: <the case>`, and with a test only where C13 of `code.md`
 asks for one. Take them up with `from` and give them to the session.
