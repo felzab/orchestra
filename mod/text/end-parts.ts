@@ -14,6 +14,9 @@ export const endPartTexts = {
   stay: 'Go on working, and keep it open until I say so',
 
   // Why it does not end
+  notJudged: (session: string, agents: readonly string[]): string =>
+    `The session ${session} stays open, since what these agents reported was not judged yet: ${listed(agents)}. Call ` +
+    '`judge` on each, say with `settle` what becomes of what it found, and then call `end` again.',
   stays:
     'Nothing was ended, as the person said, and nothing was changed. The agents go on. Call end again only once the ' +
     'person says so.',
@@ -27,3 +30,4 @@ export const endPartTexts = {
 
 /** The name of the step, as the log and the stored report of a fault give it. */
 export const askAboutAgents = 'ask what becomes of the agents that run'
+export const askAboutReports = 'see that each report was judged'

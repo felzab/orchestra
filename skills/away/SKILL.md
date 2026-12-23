@@ -16,7 +16,9 @@ $ARGUMENTS
 1. Call `away` with `state` at `on`. In `words` pass what they typed, unchanged, or `/orchestra:away`
    where they typed nothing. Where it answers that nothing was changed or that there is nothing to hold,
    tell the person that in place of step 4.
-2. Where their words also ask for something, do it as you would after any message of theirs.
+2. Where their words also ask for something, do it as you would after any message of theirs. Where that
+   opens a work or a session, call `away` again right after `open`, with the same words: what it answers
+   then is what you tell them in step 4.
 3. Judge each report that has come in and send out all work that is ready, so that it goes on without
    them.
 4. End the turn with a reply that tells them what `away` has you tell them, in the language you speak

@@ -322,15 +322,19 @@ test('with three waiting, each end names all three in the order they came, and t
   expect(folder.submitted).toEqual([])
 })
 
-test('while the stop stands an end names no waiting dispatch, and a ledger that cannot be read costs the line alone', async () => {
-  const stopped = folderOf({
-    files: {
-      ...worked(me, { stoppedAt: '2026-01-02T03:10:00+00:00' }).files,
-      [ledger]: `${waitingEntry('L-1', 'S2-BUILD')}\n`,
-    },
-  })
-  const { result } = await end(stopped.$, endOf('failed'))
-  expect(result.text).not.toContain('S2-BUILD')
+test('while the stop stands or the week holds, an end names no waiting dispatch, and a ledger that cannot be read costs the line alone', async () => {
+  const waits = { [ledger]: `${waitingEntry('L-1', 'S2-BUILD')}\n` }
+  const cases = [
+    ['nothing holds', {}, 79, true],
+    ["the person's stop", worked(me, { stoppedAt: '2026-01-02T03:10:00+00:00' }).files, 79, false],
+    ['the week', {}, 80, false],
+  ] as const
+  for (const [what, files, percentUsed, isNamed] of cases) {
+    const { $ } = folderOf({ files: { ...files, ...waits } })
+    const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
+    const { result } = await end({ ...$, session: { ...$.session, usage } } as unknown as EngineInterface, endOf('failed'))
+    expect([what, result.text?.includes('S2-BUILD')]).toEqual([what, isNamed])
+  }
   const unread = folderOf({ files: { [ledger]: '{\n' } })
   const broken = await end(unread.$, endOf('failed'))
   expect(broken.result).toEqual({ text: `${endTexts.failed('S1-BUILD')} ${endTexts.continues}` })

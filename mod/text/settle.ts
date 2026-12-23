@@ -82,7 +82,8 @@ export const settleTexts = {
     `Opened: ${listed(entries.map(({ id, kind }) => `${id} (${kind})`))}.`,
   toBeFixed: (entries: readonly { readonly id: string; readonly item: string }[]): string =>
     `Given to the item that fixes it: ${listed(entries.map(({ id, item }) => `${id} to ${item}`))}. Each stays open and ` +
-    "closes by itself at that item's next landing whose work begins after now.",
+    "closes by itself at that item's next landing whose work begins after now. That landing closes all of them, so give a " +
+    'finding that gets a commit of its own only right before that commit.',
   asked: (ids: readonly string[]): string => `Now a question to the person: ${listed(ids)}.`,
   left: (entries: readonly { readonly id: string; readonly holder: string }[]): string =>
     `Left open: ${listed(entries.map(({ id, holder }) => `${id} with ${quoted(holder)}`))}.`,

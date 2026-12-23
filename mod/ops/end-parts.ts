@@ -3,12 +3,13 @@ import type { EngineInterface } from 'claude-code'
 import type { EndFacts, EndPart, EndStep } from '../core/types.ts'
 import { findRunning, stopRunning } from '../io/agents.ts'
 import { nameFile, ran } from '../io/work.ts'
-import { askAboutAgents, endPartTexts } from '../text/end-parts.ts'
+import { askAboutAgents, askAboutReports, endPartTexts } from '../text/end-parts.ts'
 import { endTexts } from '../text/end.ts'
 import { stopTexts } from '../text/stop.ts'
 import { noteParts } from './end-note.ts'
 import { planParts } from './end-plan.ts'
 import { readingParts } from './end-reading.ts'
+import { findUnread } from './end-waiting.ts'
 import { weekStopParts } from './end-week-stop.ts'
 import { weekSteps } from './end-week.ts'
 import { windowSteps } from './end-window.ts'
@@ -16,12 +17,14 @@ import { handbackParts } from './handback.ts'
 
 /**
  * Bars and questions are asked in this order. The agents come behind what only reads, so that none is stopped for an end
- * that is declined anyway, and before the note and its reader, who is an agent too.
+ * that is declined anyway, and before the note and its reader, who is an agent too. The reports come behind the agents,
+ * since one may be filed while the person thinks about the question.
  */
 export function endParts($: EngineInterface): readonly EndPart[] {
   return [
     ...planParts($),
     ...agentParts($),
+    { kind: 'bar', name: askAboutReports, ask: (facts) => askReports($, facts) },
     ...noteParts($),
     ...readingParts($),
     ...handbackParts($),
@@ -67,4 +70,13 @@ async function stopAgents($: EngineInterface, { folder, work, session }: EndFact
     ...unreadable.map(nameFile),
     endPartTexts.notAllStopped(session.name),
   ]).text
+}
+
+/** Behind a recorded end nobody can judge any more, so then it keeps nothing open. */
+async function askReports($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {
+  if (session.end !== null) return null
+  const { items, unreadable } = await findUnread($, { folder, work: work.name, session })
+  const [shut] = unreadable
+  if (shut !== undefined) return nameFile(shut)
+  return items.length === 0 ? null : endPartTexts.notJudged(session.name, items.map(({ name }) => name))
 }

@@ -64,7 +64,7 @@ export function begin($: EngineInterface): Operation {
       `Read ${heldByHand}. It may name another conversation whose session has no end. If its log was written in the last five minutes, or in the last hour while an agent is running, say which one it is and ask before going on, unless the session's stoppedAt is set and no agent is recorded as running.`,
       `Write this conversation into that file: ${mineByHand}. In agents/ set state to stopped for each agent that is recorded as running and runs no more.`,
       'Where the open session in work.json has a branch and this folder is no linked worktree, check that branch out with git switch --no-overwrite-ignore --no-guess <branch>. Where Git refuses, change nothing and tell the person what it said.',
-      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on or slot.',
+      'Where the person typed /orchestra:start and the open session of work.json has a stoppedAt, set it to null, and name each open entry of the ledger whose trigger is go-on, slot or, where the week lets new agents start, reset.',
       'Where the person typed /orchestra:start and work.json has the field away, take that field out.',
       "Read work.json, plan.json, the open entries in ledger/ and the last note in notes/ in the work's folder, and say what waits for the person.",
       'Where a session in work.json that has an end names this conversation, begin no planned one here: a new conversation in this folder does, or this one after /clear.',
@@ -187,7 +187,7 @@ async function takeMoved($: EngineInterface, call: Call, work: Work, all: Gather
 
 /** Deletes what ended sessions left, and gives the sentences on it. */
 function sweepUp($: EngineInterface, call: Call): Promise<readonly string[]> {
-  return follow($, call, workSteps.sweep, () => sweep($, call))
+  return follow($, call, workSteps.sweep, () => sweep($, call, true))
 }
 
 /**

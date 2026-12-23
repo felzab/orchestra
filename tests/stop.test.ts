@@ -528,6 +528,22 @@ test('a typed start lifts the stop where begin takes the folder, from another co
   }
 })
 
+test('what waited for a free place or for the week is named as the stop is lifted only where the week lets it start', async () => {
+  for (const [percentUsed, named] of [
+    [12, ['L-1', 'L-2', 'L-3', 'L-4']],
+    [96, ['L-1', 'L-3']],
+  ] as const) {
+    const folder = stoppedIn(me)
+    const reset = { id: 'L-4', at: timeAt(now), event: 'open', kind: 'dispatch', text: 'Make it.', holder: 'coordinator' }
+    const line = JSON.stringify({ ...reset, trigger: 'reset', agent: 'S4-BUILD' })
+    folder.files.set(ledger, `${folder.files.get(ledger) ?? ''}${line}\n`)
+    const usage = () => Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed }] })
+    const $ = { ...folder.$, session: { ...folder.$.session, usage } } as unknown as EngineInterface
+    const { text } = await stopWith({ $ }, { goOn: true })
+    expect([percentUsed, [...text.matchAll(/^- (L-\d):/gm)].map(([, id]) => id)]).toEqual([percentUsed, named])
+  }
+})
+
 test('a sweep that breaks leaves the rest of the answer of begin standing, and is told as one fault', async () => {
   const folder = stoppedIn(me)
   const ended = recorded.sessions.map((one) => ({ ...one, name: 'till-1', end: '2020-01-02T03:04:05+00:00' }))
