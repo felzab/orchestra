@@ -90,7 +90,11 @@ async function runDoctor($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /** The line that names a checklist some orders leave out, and why. */
-function lineOf({ path, why, value }: Unread): string {
+function lineOf(one: Unread): string {
+  return `${reasonFor(one)}${one.isShippedKept === true ? ` ${statusTexts.shippedKept}` : ''}`
+}
+
+function reasonFor({ path, why, value }: Unread): string {
   switch (why) {
     case 'noHeader':
       return statusTexts.noHeader(path)
@@ -102,6 +106,8 @@ function lineOf({ path, why, value }: Unread): string {
       return statusTexts.unreadGlobs(path, value)
     case 'onlyExcluded':
       return statusTexts.onlyExcluded(path, value)
+    case 'onlyDeclared':
+      return statusTexts.onlyDeclared(path)
     case 'noPerspective':
       return statusTexts.noPerspective(path)
     case 'strangePerspective':

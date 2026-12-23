@@ -284,7 +284,9 @@ export const statusTexts = {
   notRun: 'The other steps were not run, since each begins with this one.',
 
   // Checklists that orders leave out, though their header was meant to say where they hold and who reads by them
-  unreadChecklists: 'These checklists are missing from orders, since their header cannot be used or they cannot be read:',
+  unreadChecklists:
+    'Some or all orders leave these checklists out, since the lines at the top of the file cannot be used, or the file cannot ' +
+    'be read:',
   readChecklists: (words: readonly string[], readers: readonly string[]): string =>
     "Read the header of each checklist in the plugin's checklists/ and the project's .claude/orchestra/checklists/, " +
     `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each whose ` +
@@ -299,11 +301,17 @@ export const statusTexts = {
   unreadGlobs: (path: string, globs: string): string =>
     `- ${asOneLine(path)}: applies gives ${quoted(globs)}, and each glob there that names paths to take holds { or [, which a ` +
     'glob here may not hold, so it matches no path.',
+  onlyDeclared: (path: string): string =>
+    `- ${asOneLine(path)}: applies reads "declared", which waits for a file of the project's, and this is that file. Give the ` +
+    'paths here, such as applies: ["src/**"].',
+  /** Behind the reason, for a file by which the project says where a checklist of orchestra's holds. */
+  shippedKept: "Until then orchestra's own checklist of that name holds where it did before.",
   noPerspective: (path: string): string =>
-    `- ${asOneLine(path)}: its header has no field perspective, which says who reads by it, so no reader is given it.`,
+    `- ${asOneLine(path)}: the lines at its top have no "perspective:", which says who reviews by it, so no agent that ` +
+    'reviews gets it. Add one, such as perspective: [code].',
   strangePerspective: (path: string, value: string, readers: readonly string[]): string =>
-    `- ${asOneLine(path)}: perspective reads ${quoted(value)}, which is no list of the words ${readers.join(', ')}, so no ` +
-    'reader is given it.',
+    `- ${asOneLine(path)}: its "perspective:" says ${quoted(value)}. It takes only these words: ${readers.join(', ')}. ` +
+    'Until then no agent that reviews gets this checklist.',
   checklistUnreadable: (path: string, reason: string): string =>
     `- ${asOneLine(path)}: it could not be read, and no order is written while it cannot: ${asOneLine(reason)}.`,
   onlyExcluded: (path: string, globs: string): string =>

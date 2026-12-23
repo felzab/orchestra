@@ -105,6 +105,11 @@ test('each checklist whose header names no path or no reader is named with why, 
     '/plugin/checklists/cost.md': headed('applies: declared'),
     // It declares the plugin's own, which names its reader.
     [`${project}/cost.md`]: '---\napplies: ["src/**"]\n---\n',
+    // These two leave the plugin's as it was.
+    '/plugin/checklists/data.md': headed('applies: always'),
+    '/plugin/checklists/accessibility.md': headed('applies: declared'),
+    [`${project}/data.md`]: '---\napplies: ["src/**/*.{ts,tsx}"]\n---\n',
+    [`${project}/accessibility.md`]: '---\napplies: declared\n---\n',
     [`${project}/nobody.md`]: '---\napplies: always\n---\n',
     [`${project}/typo.md`]: '---\napplies: always\nperspective:\n  - code\n  - wrods\n---\n',
     '/plugin/checklists/logic.md': headed('applies: [src/**, docs/**]'),
@@ -125,9 +130,11 @@ test('each checklist whose header names no path or no reader is named with why, 
   expect(answer.exitCode).toBe(0)
   expect(testLines(answer).map((line) => line.startsWith('- passed: '))).toEqual(steps.map(() => true))
   expect(checklistLines(answer)).toEqual([
+    `${statusTexts.onlyDeclared(`${project}/accessibility.md`)} ${statusTexts.shippedKept}`,
     statusTexts.noHeader(`${project}/bare.md`),
     statusTexts.noApplies(`${project}/blank.md`),
     statusTexts.unreadGlobs(`${project}/braces.md`, 'src/**/*.{ts,tsx}'),
+    `${statusTexts.unreadGlobs(`${project}/data.md`, 'src/**/*.{ts,tsx}')} ${statusTexts.shippedKept}`,
     statusTexts.noGlob(`${project}/empty.md`, '[]', appliesWords),
     statusTexts.onlyExcluded(`${project}/excluded.md`, '!a/**'),
     statusTexts.noPerspective(`${project}/nobody.md`),

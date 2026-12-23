@@ -3,7 +3,6 @@
 import type { EngineInterface } from 'claude-code'
 import { isMatched, isReadable } from '../core/globs.ts'
 import type { Job } from '../core/jobs.ts'
-import { guidePages } from '../core/pages.ts'
 import type { ChecklistRule, Gathered } from '../core/types.ts'
 import { reach, readText } from './store.ts'
 
@@ -62,31 +61,22 @@ const matchesGlob = ({ applies }: Checklist, facts: Facts): boolean =>
   applies.kind === 'globs' && isMatched(applies.globs, pathsRead(facts))
 
 /** Whether the order of a job that reads names the checklist. */
-function isHeld(one: Checklist, facts: Facts): boolean {
-  const { job, checklists: named } = facts
+function isHeld(one: Settled, facts: Facts): boolean {
   if (one.applies.kind === 'none' || one.perspective === null) return false
   // What the reader of a plan reads is no path of the item, so what the coordinator names decides alone.
-  if (job === 'read-plan') return (named ?? ['words']).includes(one.name)
-  return (named === undefined ? isOfReader(one, facts) : named.includes(one.name)) && holds(one, facts)
+  if (facts.job === 'read-plan') return (facts.checklists ?? ['words']).includes(one.name)
+  return isAsked(one, facts) && holds(one, facts)
 }
 
-/** What the Code reader of the whole change holds: each item was read by the others before. */
-const ofTheWhole = ['contract', 'data', 'security']
-
-/** Whether a reader holds the checklist by its perspective. The one reader of a slice of code and text has both. */
-function isOfReader({ name, perspective }: Checklist, facts: Facts): boolean {
-  const { job, stage } = facts
-  const own = readingJobs[job]
-  if (stage === 'whole' && own === 'code') return ofTheWhole.includes(name)
-  const isForBoth = stage === 'slice' && (own === 'code' || own === 'words') && isMixed(pathsRead(facts))
-  const asked = isForBoth ? ['code', 'words'] : [own]
-  return perspective?.some((one) => asked.includes(one)) === true
-}
-
-/** Whether the paths hold both code and text for readers, for which a writer gets both pages of the guide. */
-const isMixed = (paths: readonly string[]): boolean => {
-  const pages = guidePages('', { job: 'build', paths, isPlanSession: false })
-  return ['code', 'writing'].every((page) => pages.includes(`/guide/${page}.md`))
+/**
+ * Whether the reader is one of those the checklist is for. Names take the plugin's own whoever carries it, since a reader's
+ * plan divides them, and hold back none of the project's own that no plan can know.
+ */
+function isAsked({ name, perspective, origin }: Settled, facts: Facts): boolean {
+  const { job, checklists: named, perspectives: asked = [readingJobs[job]] } = facts
+  const isForIt = perspective?.some((one) => asked.some((other) => other === one)) === true
+  if (named === undefined) return isForIt
+  return origin === 'plugin' ? named.includes(name) : isForIt && (origin === 'project' || named.includes(name))
 }
 
 /** Whether `applies` holds for what is read. */
@@ -104,7 +94,7 @@ function holds(one: Checklist, facts: Facts): boolean {
       return work.kind === 'research'
     case 'face':
       return isFace
-    // The project has no file by which it would declare it.
+    // No file of the project's says where it holds.
     case 'declared':
       return false
   }
@@ -119,28 +109,36 @@ function holds(one: Checklist, facts: Facts): boolean {
 export async function unreadChecklists($: EngineInterface, workspace: string): Promise<readonly Unread[]> {
   const { shipped, own, unreadable } = await checklistsIn($, workspace)
   const unread = unreadable.map(({ path, reason }): Unread => ({ path, why: 'unreadable', value: reason }))
-  const declaring = own.filter((one) => shipped.some((other) => declares(one, other)))
   return [...shipped, ...own]
     .flatMap((one): Unread[] => {
       const { path, applies, perspective, perspectiveRead } = one
+      const isDeclaring = own.includes(one) && shipped.some((other) => declares(one, other))
       const named: Unread[] =
-        perspective !== null || declaring.includes(one)
+        perspective !== null || isDeclaring
           ? []
           : [{ path, why: perspectiveRead === null ? 'noPerspective' : 'strangePerspective', value: perspectiveRead ?? '' }]
-      if (applies.kind === 'none') return [{ path, ...applies }, ...(applies.why === 'noHeader' ? [] : named)]
-      if (applies.kind === 'word') return named
-      const kept = applies.globs.filter((glob) => !glob.startsWith('!'))
-      if (kept.some(isReadable)) return named
-      const why = kept.length === 0 ? 'onlyExcluded' : 'unreadGlobs'
-      return [{ path, why, value: applies.globs.join(', ') }, ...named]
+      const at = isDeclaring ? { path, isShippedKept: true } : { path }
+      if (applies.kind === 'none') return [{ ...at, ...applies }, ...(applies.why === 'noHeader' ? [] : named)]
+      // The plugin's own wait for a file of the project's, which can wait for none itself.
+      if (applies.kind === 'word')
+        return applies.word === 'declared' && own.includes(one) ? [{ ...at, why: 'onlyDeclared', value: '' }, ...named] : named
+      if (isUsable(applies)) return named
+      const why = applies.globs.every((glob) => glob.startsWith('!')) ? 'onlyExcluded' : 'unreadGlobs'
+      return [{ ...at, why, value: applies.globs.join(', ') }, ...named]
     })
     .concat(unread)
 }
 
+/** Whether `applies` says where a checklist holds: a word but `declared`, or a glob for paths to take that can be read. */
+const isUsable = (applies: Applies): boolean =>
+  applies.kind === 'word'
+    ? applies.word !== 'declared'
+    : applies.kind === 'globs' && applies.globs.some((glob) => !glob.startsWith('!') && isReadable(glob))
+
 /**
  * A checklist whose header gives nothing, with why: no header; no `applies`, a value there that is no glob and no word,
- * globs that each hold `{` or `[`, or globs that each stand behind `!`; no `perspective`, or a value there that is not of
- * its words alone; or a file or a folder that could not be read.
+ * globs that each hold `{` or `[`, globs that each stand behind `!`, or `declared` in a file of the project's; no
+ * `perspective`, or a value there that is not of its words alone; or a file or a folder that could not be read.
  */
 export interface Unread {
   readonly path: string
@@ -150,11 +148,14 @@ export interface Unread {
     | 'noGlob'
     | 'unreadGlobs'
     | 'onlyExcluded'
+    | 'onlyDeclared'
     | 'noPerspective'
     | 'strangePerspective'
     | 'unreadable'
   /** The field's value as it stands on its line, the globs it gives for the next two, why it could not be read, or `''`. */
   readonly value: string
+  /** Set where the file says where a checklist of the plugin's holds, which then holds where it did before. */
+  readonly isShippedKept?: boolean
 }
 
 /** What the header field `applies` gives. */
@@ -188,18 +189,44 @@ interface Checklist {
 const declares = (own: Checklist, { name, applies }: Checklist): boolean =>
   own.name === name && (name === 'data' || (applies.kind === 'word' && applies.word === 'declared'))
 
+/** A checklist as an order chooses it: the plugin's, one of the project's own, or one of these under a name of the plugin's. */
+interface Settled extends Checklist {
+  readonly origin: 'plugin' | 'project' | 'namesake'
+}
+
 /**
  * The checklists as an order chooses among them: the plugin's, each with the `applies` of the file by which the project
- * declares it, and with that file in its place where it has items of its own, and then the project's own.
+ * declares it, where that can be used, and with that file in its place where it has items of its own; and then the
+ * project's own.
  */
-function settled(shipped: readonly Checklist[], own: readonly Checklist[]): readonly Checklist[] {
-  const declared = shipped.map((one) => {
+function settled(shipped: readonly Checklist[], own: readonly Checklist[]): readonly Settled[] {
+  const declared = shipped.map((one): Settled => {
     const by = own.find((other) => declares(other, one))
-    if (by === undefined) return one
-    const { path } = by.hasItems ? by : one
-    return { ...one, path, applies: by.applies, perspective: by.perspective ?? one.perspective }
+    const path = by?.hasItems === true ? by.path : one.path
+    return { ...one, path, applies: by !== undefined && isUsable(by.applies) ? by.applies : one.applies, origin: 'plugin' }
   })
-  return [...declared, ...own.filter((one) => !shipped.some((other) => declares(one, other)))]
+  const others = own
+    .filter((one) => !shipped.some((other) => declares(one, other)))
+    .map((one): Settled => ({ ...one, origin: shipped.some(({ name }) => name === one.name) ? 'namesake' : 'project' }))
+  return [...declared, ...others]
+}
+
+/** The names under which a reader can be given a checklist, each once, by which a call names one. */
+export async function namesOfChecklists($: EngineInterface, workspace: string): Promise<readonly string[]> {
+  const { shipped, own } = await checklistsIn($, workspace)
+  const usable = settled(shipped, own).filter(({ applies, perspective }) => applies.kind !== 'none' && perspective !== null)
+  return [...new Set(usable.map(({ name }) => name))].sort()
+}
+
+/**
+ * Those of the paths that the project's own `data` list names by its globs: where it says that its stored data is written,
+ * which puts an item at the high tier. Without such a file there are none.
+ */
+export async function dataPaths($: EngineInterface, workspace: string, paths: readonly string[]): Promise<Gathered<string>> {
+  const { own, unreadable } = await checklistsIn($, workspace)
+  const applies = own.find(({ name }) => name === 'data')?.applies
+  const globs = applies?.kind === 'globs' ? applies.globs : []
+  return { items: paths.filter((path) => isMatched(globs, [path])), unreadable }
 }
 
 /**

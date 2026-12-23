@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { ChecklistRule } from '../mod/core/types.ts'
-import { appliesRule, checklistsOf } from '../mod/io/checklists.ts'
+import { appliesRule, checklistsOf, dataPaths } from '../mod/io/checklists.ts'
 import { makeCaller, recorded } from './caller.ts'
 
 const root = '/plugin'
@@ -119,11 +119,13 @@ test('an order names the checklists of its reader that hold for what is read, an
     [{ job: 'review-proof', paths: ['src/a.ts'] }, ['operations', 'tests']],
     [{ job: 'review-proof', ...research, paths: ['a.md'] }, ['operations', 'sources', 'tests']],
     [{ job: 'exercise', ...face }, ['accessibility', 'visual']],
-    [{ job: 'review-code', stage: 'slice' }, ['contract', 'data', 'logic', 'security', 'words', 'own/copy']],
-    [{ job: 'review-code', stage: 'slice', paths: ['src/a.ts'] }, ['contract', 'data', 'logic', 'security']],
-    [{ job: 'review-code', stage: 'whole' }, ['contract', 'data', 'security']],
-    // What a reader's plan names counts in place of the perspective, and only where it applies.
-    [{ job: 'review-proof', checklists: ['logic', 'cost', 'visual'] }, ['cost', 'logic']],
+    // A reader's plan says whose lists it holds.
+    [{ perspectives: ['code', 'words'] }, ['contract', 'data', 'logic', 'security', 'words', 'own/copy']],
+    // One it names stands whoever carries it, where it applies, and beside these the project's own that no plan can know.
+    [
+      { job: 'review-proof', perspectives: ['proof', 'words'], checklists: ['logic', 'cost', 'visual'] },
+      ['cost', 'logic', 'own/copy'],
+    ],
   ] as const) {
     expect([given, await heldBy(given)]).toEqual([given, [...names]])
   }
@@ -135,8 +137,36 @@ test("a project's file narrows data to its globs for every job, and one with ite
     const holds = async (path: string) => (await heldBy({ job, paths: [path], item: itemOn(path) }, data)).includes('data')
     expect([job, await holds('src/a.ts'), await holds('src/gen/a.ts')]).toEqual([job, true, false])
   }
-  const cost = { [`${project}/cost.md`]: headed('["src/hot/**"]', '', '\n1. How long does it take?\n') }
+  const items = '\n1. How long does it take?\n'
+  const cost = { [`${project}/cost.md`]: headed('["src/hot/**"]', '', items) }
   expect(await heldBy({ job: 'review-proof' }, cost)).toEqual(['own/cost', 'operations', 'tests'])
+  // A mistake in it, or a reader it names, takes the plugin's from nobody, and its items stand all the same.
+  for (const applies of ['["src/**/*.{ts,tsx}"]', '["!src/gen/**"]', 'declared', 'nowhere']) {
+    const broken = { [`${project}/data.md`]: headed(applies, 'perspective: [words]\n', items) }
+    expect([applies, await heldBy({}, broken)]).toEqual([applies, ['contract', 'own/data', 'logic', 'security']])
+  }
+})
+
+test("a list of the project's own under a name of the plugin's is held where that name is, by its own reader alone", async () => {
+  const own = (reader: string) => ({ [`${project}/security.md`]: headed('always', `perspective: [${reader}]\n`) })
+  const names = ['contract', 'security']
+  expect(await heldBy({ checklists: names }, own('code'))).toEqual(['contract', 'security', 'own/security'])
+  expect(await heldBy({ checklists: names }, own('words'))).toEqual(['contract', 'security'])
+  expect(await heldBy({ checklists: ['contract'] }, own('code'))).toEqual(['contract'])
+})
+
+test("the paths of stored data are those that the globs of the project's own list name, and none without it", async () => {
+  const paths = ['src/a.ts', 'src/gen/a.ts', 'docs/a.md']
+  for (const [applies, named] of [
+    ['["src/**", "!src/gen/**"]', ['src/a.ts']],
+    ['always', []],
+    [null, []],
+  ] as const) {
+    const own: Record<string, string> = applies === null ? {} : { [`${project}/data.md`]: headed(applies) }
+    const { $ } = makeCaller({ files: { ...files, ...own } })
+    const found = await dataPaths({ ...$, plugin: { root } } as unknown as EngineInterface, '/shop', paths)
+    expect([applies, found]).toEqual([applies, { items: named, unreadable: [] }])
+  }
 })
 
 test("an order names each checklist once: the plugin's, the project's, and then those another rule adds", async () => {
