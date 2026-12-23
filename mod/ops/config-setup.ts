@@ -1,7 +1,8 @@
 // The set-up: which questions its dialogs ask, and what the reply after them says.
 //
 // The call that gives out the questions makes the person's file, since in a terminal a dialog closed with Escape ends the
-// turn and no later call would. By that file the next start knows that the questions were seen.
+// turn and no later call would. By that file the next start knows that the questions were seen. For the same reason the
+// answers of a first dialog are saved before the second is given out: closing that one loses none of them.
 import type { EngineInterface } from 'claude-code'
 import { configSchema } from '../core/config.ts'
 import type { Call, JsonValue, Outcome } from '../core/types.ts'
@@ -22,7 +23,7 @@ const publishTool = 'mcp__claude-artifacts__publish_files'
 /** How many questions the ask tool takes in one dialog. */
 const inOneDialog = 4
 
-/** With `questions` the questions of the set-up that apply, and with `done` its `answers` saved. */
+/** With `questions` the first dialog of the set-up, and with `done` its `answers` saved and the second, where there is one. */
 export function answerSetUp($: EngineInterface, call: Call): Promise<Outcome> {
   return call.input.setup === 'done' ? saveAnswers($, call) : giveQuestions($, call)
 }
@@ -38,10 +39,27 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
 
   const isChosen = asked.some((name) => settings.inForce[name].source !== 'default')
   const noLimit = week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []
-  const list = listOf(settings, asked, week)
+  const hasRest = asked.length > inOneDialog
+  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, hasRest)
+  return ran([
+    ...(await putDialog($, settings, asked.slice(0, inOneDialog), week)),
+    hasRest ? texts.isFirst : null,
+    texts.ifClosed,
+    [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
+    ...listOf(settings, asked, week),
+  ])
+}
+
+/** What has the model put these questions into one dialog and hand the answers back. */
+async function putDialog(
+  $: EngineInterface,
+  { byFile }: Settings,
+  names: readonly AskedName[],
+  week: Week,
+): Promise<readonly string[]> {
   const used = week.kind === 'read' ? week.percent : null
   // The set-up changes what the person set, and a word for this session or work alone is none of that.
-  const questions = asked.map((name) => ({ name, ...texts.questions[name](settings.byFile.person[name].value, used) }))
+  const questions = names.map((name) => ({ name, ...texts.questions[name](byFile.person[name].value, used) }))
   const forTool = questions.map(({ header, question, options }) => ({
     header,
     question,
@@ -55,19 +73,9 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
       options.map(({ value }) => value),
     ),
   )
-  const [first, second] = [forTool.slice(0, inOneDialog), forTool.slice(inOneDialog)]
-  const isOne = second.length === 0
-  // Their answers are settings and no rulings of a work, for as many dialogs as are drawn.
-  await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, isOne ? 1 : 2)
-  return ran([
-    [isOne ? texts.put : texts.putFirst, JSON.stringify(first)].join('\n'),
-    ...(isOne ? [] : [[texts.putSecond, JSON.stringify(second)].join('\n')]),
-    [texts.save, ...values].join('\n'),
-    ...(isOne ? [] : [texts.saveBoth, texts.ifSecondClosed]),
-    isOne ? texts.ifClosed : texts.ifFirstClosed,
-    [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
-    ...list,
-  ])
+  // Their answers are settings and no rulings of a work. The first dialog that is drawn ends this.
+  await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, true)
+  return [[texts.put, JSON.stringify(forTool)].join('\n'), [texts.save, ...values].join('\n')]
 }
 
 async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
@@ -84,26 +92,41 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
   if (chosen.length > 0 && call.caller === 'coordinator') $.ui.log(texts.saved(chosen.map(chosenIs)))
 
   const after = await readSettings($, call)
-  const outranked = chosen.flatMap((name) => {
-    const { value, source } = after.inForce[name]
-    if ((source !== 'session' && source !== 'work') || isSame(value, answers[name])) return []
-    return [texts.outranked(chosenIs(name), source, texts.holds[name](value))]
-  })
   // It writes nothing where another conversation holds the folder.
   const unlogged =
     Object.keys(answers).length === 0 ? null : endUnwritten(await logLine($, call, 'configured', { set: answers }))
 
   const week = await readUsage($)
   const asked = await findAsked($, call, week)
+  // Of the answers to an earlier dialog too, since the reply comes once.
+  const outranked = asked.flatMap((name) => {
+    const [own, { value, source }] = [after.byFile.person[name], after.inForce[name]]
+    if (own.source === 'default' || (source !== 'session' && source !== 'work') || isSame(value, own.value)) return []
+    return [texts.outranked(texts.holds[name](own.value), source, texts.holds[name](value))]
+  })
+  const credits =
+    answers.usageStopPercent === 100 ? await step(ruleSteps.askCredits, () => askCredits($, call)) : null
+  const { value: hasRest = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpRest' })
+  await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, false)
+  const rest = hasRest ? asked.slice(inOneDialog) : []
+  const opening =
+    rest.length === 0
+      ? [texts.say]
+      : [
+          texts.isSecond,
+          ...(await putDialog($, after, rest, week)),
+          credits === null ? null : texts.sayLater(credits),
+          texts.ifClosed,
+        ]
   const { text } = ran([
-    texts.say,
+    ...opening,
     [
       texts.isSetUp,
       ...(week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []),
       texts.answered(holdsOf(after, asked)),
     ].join(' '),
     ...outranked,
-    answers.usageStopPercent === 100 ? await step(ruleSteps.askCredits, () => askCredits($, call)) : null,
+    rest.length === 0 ? credits : null,
     ...listOf(after, asked, week),
     unlogged?.text ?? null,
   ])

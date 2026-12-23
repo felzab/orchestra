@@ -68,15 +68,14 @@ async function takeDialog(
   result: ToolCallResult,
   run: Run,
 ): Promise<readonly string[]> {
-  const { value: ofSetUp = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpOpen' })
+  const { value: isSetUp = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpOpen' })
   const isStarting = await countsAsTyped($, null, 'begin')
-  if (ofSetUp === false && !isStarting && (await workToLose($)) === null) return []
+  if (!isSetUp && !isStarting && (await workToLose($)) === null) return []
   const dialog = readDialog(e, result)
   if (dialog === null) return []
-  if (ofSetUp !== false) {
-    // The one after its last is the work's, and so is the next one after a dialog the person closed.
-    const isOver = result.isError === true || ofSetUp <= 1
-    if (dialog.wasDrawn) await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, isOver ? false : ofSetUp - 1)
+  if (isSetUp) {
+    // Its questions fit one dialog, so the next one of the same turn is the work's.
+    if (dialog.wasDrawn) await $.state.set({ plugin: 'orchestra', key: 'setUpOpen' }, false)
     return []
   }
   const scope = await makeScope($, run)

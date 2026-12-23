@@ -318,28 +318,21 @@ export const setUpTexts = {
   put:
     'Put these questions unchanged into one dialog of the ask tool, with no other question beside them. In a chat held in ' +
     'another language translate them, and keep the order of the answers:',
-  /** In its place where there are more questions than one dialog takes. */
-  putFirst:
-    'These questions come in two dialogs of the ask tool, since one takes four at most. Put them unchanged, with no ' +
-    'other question beside them. In a chat held in another language translate them, and keep the order of the answers. ' +
-    'The first dialog:',
-  putSecond: 'The second dialog, right after the first was answered, with nothing in between:',
   save:
     'Hand what the person chose to `config` with "setup" at "done" and "answers". Leave out what they did not answer. ' +
     'The values, in the order of the answers:',
   values: (header: string, name: AskedName, values: readonly JsonValue[]): string =>
     `- ${header}: "${name}" is ${values.map((value) => JSON.stringify(value)).join(', ')}` +
     (name === 'usageStopPercent' ? ', or the whole number from 1 to 100 that they typed' : ''),
-  saveBoth: 'Make that call once, after the second dialog, with the answers of both.',
-  ifSecondClosed:
-    'Where they close the second dialog, the answers of the first still count: make that call with them alone. Where ' +
-    'closing it ended your turn, call `config` with "set" and these answers first thing in your next turn.',
+  /** Behind the first dialog, where one does not take every question. */
+  isFirst:
+    'More questions apply than one dialog takes. So make that call right after the dialog, also where they answered none: ' +
+    'it saves these answers and gives you a second dialog with the other questions.',
+  isSecond: 'The answers of the first dialog are saved. The other questions follow at once, before anything else.',
+  /** For what the person has to hear of the first dialog's answers, whatever comes of the second. */
+  sayLater: (words: string): string => `Say this too in your reply after the second dialog, answered or closed: ${words}`,
   ifClosed:
     'Where they close the window, call nothing and do not put it again. Say this in your next reply, the list with it:',
-  /** In its place where there are two dialogs. */
-  ifFirstClosed:
-    'Where they close the first dialog, the set-up is over: do not open the second, call nothing and put neither again. ' +
-    'Say this in your next reply, the list with it:',
   say: 'Say this in your reply, the list with it:',
   ifFound:
     'Where you found a command in this conversation that checks this project or prepares a fresh copy of it, put this ' +

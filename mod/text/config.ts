@@ -7,7 +7,7 @@ export const configTexts = {
   set: `The names and their new values, such as {"keepWorkingFilesDays": 30}; null gives a default back. ${configPage} says what each is for. Say in your reply what each value was and what it is now.`,
   setup: 'For the set-up: questions gives what to ask the person, and done saves their answers.',
   answers:
-    'With setup at done, what the person chose in the one or two dialogs, by the names and values of "set"; leave out what they did ' +
+    'With setup at done, what the person chose in the dialog just answered, by the names and values of "set"; leave out what they did ' +
     'not answer.',
   project:
     "The project's commands the person has said yes to, each as it was named to them, in the entries gate, land.steps and " +

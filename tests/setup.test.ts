@@ -5,6 +5,7 @@ import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { configFileTexts } from '../mod/text/config-file.ts'
+import { extraUsageTexts } from '../mod/text/extra-usage.ts'
 import { setUpTexts as texts } from '../mod/text/setup.ts'
 import { callOf, data, makeCaller, me, run, worked } from './caller.ts'
 
@@ -82,6 +83,12 @@ const dialogsIn = ({ text }: Answer): readonly (readonly Question[])[] =>
     .filter((line) => line.startsWith('['))
     .map((line) => JSON.parse(line) as Question[])
 const dialogIn = (answer: Answer): readonly Question[] => dialogsIn(answer).flat()
+/** What each dialog of the set-up came with, where the person sends each off without an answer. */
+async function askAll(desk: Desk): Promise<readonly Answer[]> {
+  const given: Answer[] = []
+  for (let next = await ask(desk); dialogsIn(next).length > 0; next = await save(desk)) given.push(next)
+  return given
+}
 const markedIn = (answer: Answer) =>
   dialogIn(answer).map(({ header, options }) => [
     header,
@@ -94,9 +101,9 @@ const listIn = ({ text }: Answer) => text.slice(text.indexOf('**'))
 // The window
 
 test('the set-up holds six questions in these words, and the call says what each answer is worth', async () => {
-  const answer = await ask(sit())
-  expect(answer.exitCode).toBe(0)
-  expect(dialogIn(answer)).toEqual([
+  const answers = await askAll(sit())
+  expect(answers.map(({ exitCode }) => exitCode)).toEqual([0, 0])
+  expect(answers.flatMap(dialogIn)).toEqual([
     {
       header: 'Week',
       question:
@@ -216,7 +223,7 @@ test('the set-up holds six questions in these words, and the call says what each
     '- Faults: "faultReports" is "show-first", "never"',
     '- Pages: "publishPages" is "always", "ask", "never"',
   ]) {
-    expect(answer.text.split('\n')).toContain(line)
+    expect(answers.flatMap(({ text }) => text.split('\n'))).toContain(line)
   }
 })
 
@@ -263,30 +270,42 @@ test('the value in force is marked, and a question that does not apply is left o
   ]
   for (const [has, sizes, marks] of cases) {
     const desk = sit(has)
-    const answer = await ask(desk)
-    expect([has, answer.exitCode, markedIn(answer)]).toEqual([has, 0, marks])
-    expect([has, dialogsIn(answer).map(({ length }) => length)]).toEqual([has, sizes])
-    // The answers given in so many dialogs are no rulings.
-    expect([has, desk.state.get('setUpOpen') ?? false]).toEqual([has, sizes.length === 0 ? false : sizes.length])
-    // Called again while one is still to come, it gives them all out anew.
-    if (sizes.length === 2) {
-      desk.state.set('setUpOpen', 1)
-      await ask(desk)
-      expect([has, desk.state.get('setUpOpen')]).toEqual([has, 2])
-    }
+    const answers = await askAll(desk)
+    expect([has, answers.every(({ exitCode }) => exitCode === 0), answers.flatMap(markedIn)]).toEqual([has, true, marks])
+    expect([has, answers.map((answer) => dialogIn(answer).length)]).toEqual([has, sizes])
+    expect([has, answers.map(({ text }) => text.includes(texts.isFirst))]).toEqual([has, sizes.map((_, at) => at < sizes.length - 1)])
   }
 })
 
-test('two dialogs come with what to do where either is closed, and one alone speaks of no second', async () => {
-  const two = (await ask(sit())).text.split('\n')
-  const one = (await ask(sit({ week: 'none' }))).text.split('\n')
-  const ofTwo = [texts.putFirst, texts.putSecond, texts.saveBoth, texts.ifSecondClosed, texts.ifFirstClosed]
-  expect(ofTwo.map((line) => two.includes(line))).toEqual([true, true, true, true, true])
-  expect(ofTwo.map((line) => one.includes(line))).toEqual([false, false, false, false, false])
-  expect([texts.put, texts.ifClosed].map((line) => [one.includes(line), two.includes(line)])).toEqual([
-    [true, false],
-    [true, false],
-  ])
+test('the first dialog is saved before the second is given out, and the reply comes once, for both', async () => {
+  const first = { usageStopPercent: 90, continueAfterReset: true, thoroughness: 'normal', agentModel: 'sonnet' }
+  const second = { faultReports: 'never', publishPages: 'ask' }
+  const desk = sit()
+  expect(dialogIn(await ask(desk))).toHaveLength(4)
+  // The answers given while this stands are no rulings. The dialog that is drawn ends it.
+  expect(desk.state.get('setUpOpen')).toBe(true)
+  desk.state.set('setUpOpen', false)
+
+  const between = await save(desk, first)
+  expect(kept(desk)).toEqual(first)
+  expect(markedIn(between).map(([header]) => header)).toEqual(['Faults', 'Pages'])
+  expect(desk.state.get('setUpOpen')).toBe(true)
+  // Closed, the second leaves this to say, which holds the answers of the first, and no call is due.
+  const holds =
+    "Orchestra is set up. New work stops once 90 % of the week's allowance is used, work held back by the weekly stop goes on by itself after the reset, work is checked normally, agents run on Sonnet, faults are shown to you before anything is sent and pages stay files."
+  const parts = between.text.split('\n\n')
+  expect([parts[0], parts[parts.indexOf(texts.ifClosed) + 1]]).toEqual([texts.isSecond, holds])
+  expect([parts.includes(texts.say), listIn(between).includes(texts.inOwnWords)]).toEqual([false, true])
+
+  const last = await save(desk, second)
+  expect(kept(desk)).toEqual({ ...first, ...second })
+  expect([dialogsIn(last).length, last.text.split('\n\n')[0], desk.state.get('setUpOpen')]).toEqual([0, texts.say, false])
+  expect(last.text).toContain('agents run on Sonnet, reports of faults stay on this computer and you are asked about each page.')
+
+  // Typed again behind a first dialog, the set-up begins anew.
+  await ask(desk)
+  await save(desk)
+  expect([dialogIn(await ask(desk)).length, dialogIn(await save(desk)).length]).toEqual([4, 2])
 })
 
 test('the stop says how much of the week is used, and an answer at or below that says what it would mean', async () => {
@@ -332,7 +351,7 @@ test('the file stands once the questions were given out and holds what was answe
     ['to be called once more', { week: 'early' }, ask, null],
     ['asked by nobody', { isUntyped: true }, ask, null],
     ['the questions beside a stored value', { stored: stop98 }, ask, stop98],
-    ['those of both dialogs in one call', {}, (desk) => save(desk, all), all],
+    ['all six', {}, (desk) => save(desk, all), all],
     ['one of six', {}, (desk) => save(desk, { faultReports: 'never' }), { faultReports: 'never' }],
     ['none', {}, (desk) => save(desk), {}],
     ['none beside a stored value', { stored: stop98 }, (desk) => save(desk), stop98],
@@ -357,7 +376,7 @@ test('answers nobody typed are refused with the way to save them, and the answer
   const open = sit()
   await ask(open)
   await save(open, answers)
-  expect(open.state.get('setUpOpen')).toBe(false)
+  expect(open.state.get('setUpRest')).toBe(false)
   // The person sees what was saved, though the model may not tell.
   expect(open.logged.map(({ text }) => text)).toEqual([
     "Saved from the set-up: new work stops once 97 % of the week's allowance is used.",
@@ -435,6 +454,15 @@ test('a word for this session or work is no setting: the window marks the own va
   expect(dialogIn(window)[0]?.options).toHaveLength(3)
   expect(window.text).toContain("Nothing was changed: new work stops once 100 % of the week's allowance is used, ")
   expect(markedIn(await ask(withWord('work', { usageStopPercent: 98 })))[0]).toEqual(['Week', '98 % (now)'])
+
+  // With a second dialog the reply comes after it, and still says so of an answer to the first.
+  const two = sit({ files: Object.fromEntries(withWord('work').files) })
+  await ask(two)
+  const between = await save(two, { usageStopPercent: 100 })
+  expect(between.text.split('\n\n')).toContain(texts.sayLater(extraUsageTexts.unread))
+  await ask(two)
+  await save(two, { usageStopPercent: 90 })
+  expect((await save(two, { faultReports: 'never' })).text).toContain('Your choice is saved: new work stops once 90 %')
 
   for (const reach of ['session', 'work'] as const) {
     const desk = withWord(reach)
@@ -539,7 +567,7 @@ test('a start the person typed says that the set-up is due while their file is m
     if (has.files !== undefined) {
       expect((await call(desk, 'note', { kind: 'most-important', text: 'The till is old.' })).exitCode).toBe(0)
     }
-    expect([name, dialogIn(await ask(desk)).length]).toEqual([name, has.isUntyped === true ? 0 : 6])
+    expect([name, dialogIn(await ask(desk)).length]).toEqual([name, has.isUntyped === true ? 0 : 4])
     // It does not come back.
     if (isDue) expect([name, (await call(desk, 'begin', input)).text.includes(texts.due)]).toEqual([name, false])
   }
