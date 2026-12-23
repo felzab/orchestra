@@ -286,7 +286,10 @@ test('a planned session does not begin in the conversation that holds a whole on
     expect([name, text === says, exitCode]).toEqual([name, isElsewhere, isElsewhere ? 1 : 0])
     // Said before the person chooses the next session, so that they know what it takes.
     expect([name, text.includes('the next one needs a new conversation')]).toEqual([name, name === 'none is planned'])
-    if (isElsewhere) expect(folder.steps).toEqual([])
+    if (!isElsewhere) continue
+    expect(folder.steps).toEqual([])
+    // Nothing in this conversation takes the folder back from the one that begins the session.
+    expect(folder.state.get('typedStart')).toBeNull()
   }
 })
 

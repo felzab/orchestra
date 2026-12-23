@@ -223,7 +223,12 @@ async function goOn(
   const isFull = hasEndedHere(all.items, call.place.conversation)
   if (known !== undefined && findOpenSession(known) === null && isFull) {
     const { next } = await readState($, call, known)
-    if (next !== null) return { kind: 'failed', text: workTexts.beginsElsewhere(next.name) }
+    if (next !== null) {
+      // The start is used up, as where the folder is taken: one that still counted would take it back unasked from the
+      // conversation that begins the session.
+      await $.state.set({ plugin: 'orchestra', key: 'typedStart' }, null)
+      return { kind: 'failed', text: workTexts.beginsElsewhere(next.name) }
+    }
   }
   const settled = await settleFolder($, call, { kind: 'named', work: name })
   if (settled.kind !== 'free') return endUnsettled(settled)
