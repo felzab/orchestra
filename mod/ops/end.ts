@@ -111,12 +111,12 @@ async function runEnd(
   /** What stands in front of the handback. */
   const said: (string | null)[] = [words?.isMasked === true ? secretStrings.notKept : null, words?.fault ?? null]
   const unlogged: string[] = []
-  const note = async (name: string, words?: string): Promise<void> => {
-    // A file that another program holds is waited for, so it is not tried at each step.
+  /** Writes down what the person said. */
+  const note = async (name: string, words: string): Promise<void> => {
+    // A file that another program holds is waited for, so it is not tried for each answer.
     if (unlogged.length > 0) return
-    const fields = { step: name, ...(words === undefined ? {} : { words }) }
     const told = await tried($, call, endSteps.note, async () => [
-      endUnwritten(await logLine($, call, 'ending', fields, open.work))?.text ?? null,
+      endUnwritten(await logLine($, call, 'ending', { step: name, words }, open.work))?.text ?? null,
     ])
     unlogged.push(...told.filter((one) => one !== null))
   }
@@ -140,8 +140,10 @@ async function runEnd(
     if (part.kind === 'section' || (part.kind === 'bar' && words !== null)) continue
     const { why, answer } = await step(part.name, () => ask($, part, facts))
     // An answer that stopped agents counts for a later call too, also where it did not stop them all.
-    if (answer !== undefined) answers.push(answer)
-    if (why === null || answer !== undefined) await note(part.name, answer)
+    if (answer !== undefined) {
+      answers.push(answer)
+      await note(part.name, answer)
+    }
     if (why !== null) bars.push(why)
   }
   if (bars.length > 0) return failed(ran([...bars, ...said, ...unlogged]).text)
@@ -164,7 +166,6 @@ async function runEnd(
   const stop = (why: string): Outcome =>
     failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)
   said.push(...cleared.said)
-  await note(endSteps.clear)
 
   // Before the end of the work is recorded, since nobody would call again for what is missing in the list.
   if (next === null) {
@@ -175,9 +176,10 @@ async function runEnd(
       return [text]
     }
     said.push(...(await tried($, call, endWaitingStep, leave)))
-    if (list.isWhole) await note(endWaitingStep)
-    else if (isAgain) said.push(endTexts.listStillNotWhole)
-    else return stop(endTexts.listNotWhole(session.name))
+    if (!list.isWhole) {
+      if (!isAgain) return stop(endTexts.listNotWhole(session.name))
+      said.push(endTexts.listStillNotWhole)
+    }
   }
   if (!isAgain) {
     const at = timeAt(await $.clock.now())
@@ -193,7 +195,6 @@ async function runEnd(
       ),
     )
     if (unended !== null) return stop(endTexts.notEnded(session.name, unended.text))
-    await note(endSteps.record)
   }
 
   const isStopped = words !== null || work.end?.how === 'stopped'
@@ -201,7 +202,6 @@ async function runEnd(
   if (why !== null) said.push(endTexts.notInPlan(why))
   // It deletes the session's own branch too, where that is merged.
   said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
-  await note(endSteps.sweep)
   const ended = isStopped ? endTexts.workEnded(name) : endTexts.ended(session.name)
   const tell = async (): Promise<readonly string[]> => {
     await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
@@ -221,11 +221,9 @@ async function runEnd(
     }
     handback.push(...(await tried($, call, part.name, write)))
   }
-  await note(endSteps.handback)
   // One after another, since a step may rest on what the one before it wrote.
   for (const { name, run } of steps) {
     handback.push(...(await tried($, call, name, async () => [await run(facts)])))
-    await note(name)
   }
   return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...handback]).text }
 }

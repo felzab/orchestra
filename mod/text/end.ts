@@ -45,17 +45,14 @@ export const endTexts = {
   listStillNotWhole: 'Type `/orchestra:do end` once more: it adds what is missing in the list.',
 }
 
-/** The names of the steps, as the log and the stored report of a fault give them. */
+/** The names of the steps, as the stored report of a fault gives them. The log gives `endsWork` beside the person's words. */
 export const endSteps = {
   maskWords: "take secrets out of the person's words",
-  note: "write a step of the end into the work's log",
+  note: "write the person's words into the work's log",
   endsWork: "end the work on the person's word",
-  clear: "remove the agents' trees that hold nothing",
   giveUp: "keep what an agent left and remove the agent's tree",
-  record: 'record the end',
   sweep: "delete the old working files and the session's merged Git branch",
   tell: 'tell the person who is away',
-  handback: 'put the handback together',
 }
 
 /** Why a runner's work is given up, as the log then holds it. */
