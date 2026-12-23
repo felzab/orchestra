@@ -1,6 +1,14 @@
 // Which items of the plan an agent can be sent out for now.
 import { isDeclared } from './declared.ts'
-import { type Helper, isOfKind, type LogLine, type Plan, type PlannedItem } from './records.ts'
+import {
+  type Helper,
+  isOfKind,
+  type LogLine,
+  type Plan,
+  type PlannedItem,
+  type PlannedRequirement,
+  type Work,
+} from './records.ts'
 
 /**
  * The items that can begin, in the plan's order: each that has neither landed nor was given up, whose every item in
@@ -23,9 +31,10 @@ export function readyItems(plan: Plan, helpers: readonly Helper[], claimed: read
   )
 }
 
-/** What is known of the agents of a work. */
+/** What is known of a work and its agents. */
 export interface Sent {
-  /** The record of each. */
+  readonly work: Pick<Work, 'kind' | 'sessions'>
+  /** The record of each agent. */
   readonly helpers: readonly Helper[]
   readonly log: readonly LogLine[]
   /** The orders written for them. */
@@ -34,13 +43,28 @@ export interface Sent {
 
 /**
  * The items no agent is to be sent out for though `readyItems` may give them: each whose writer's report is accepted, since
- * its work is to be landed or was put in place without a landing, and each without paths that an order names, since nothing
- * of it ever lands.
+ * its work is to be landed or was put in place without a landing, each of which nothing is left to build, and each that an
+ * order names and of which nothing ever lands, as one without paths and any in a review.
  */
-export function idleItems({ items = [] }: Plan, sent: Sent): ReadonlySet<string> {
-  const isOrdered = (id: string): boolean => sent.orders.some(({ item }) => item === id)
-  const isIdle = ({ id, paths }: PlannedItem): boolean => isAccepted(id, sent) || (paths.length === 0 && isOrdered(id))
-  return new Set(items.filter(isIdle).map(({ id }) => id))
+export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
+  const { kind, sessions } = sent.work
+  const begun = sessions.map(({ name }) => name)
+  const isRead = ({ id, paths }: PlannedItem): boolean =>
+    (paths.length === 0 || kind === 'review') && sent.orders.some(({ item }) => item === id)
+  const isIdle = (item: PlannedItem): boolean =>
+    isAccepted(item.id, sent) || isRead(item) || hasNothingLeft(item, plan, begun)
+  return new Set((plan.items ?? []).filter(isIdle).map(({ id }) => id))
+}
+
+/**
+ * Whether the item holds requirements and each was dropped, is not built or was carried to somebody else. `begun` are the
+ * names of the sessions that have begun, since such a one owes what was carried to it.
+ */
+function hasNothingLeft({ requirements: ids }: PlannedItem, { requirements = [] }: Plan, begun: readonly string[]): boolean {
+  const held = requirements.filter(({ id }) => ids.includes(id))
+  const isElsewhere = ({ dropped, notBuilt, carried }: PlannedRequirement): boolean =>
+    dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))
+  return held.length > 0 && held.every(isElsewhere)
 }
 
 /**
