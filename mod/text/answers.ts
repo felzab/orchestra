@@ -8,6 +8,14 @@ const quoted = (text: string): string => JSON.stringify(text)
 
 const sentence = (text: string): string => (text === '' ? '' : ` ${text}`)
 
+interface Waiting {
+  readonly page: string
+  readonly round: number
+  readonly count: number
+  readonly link: string | null
+  readonly path: string
+}
+
 export const answersTexts = {
   block:
     'The whole message with the answers from a page, as the person sent it: the lines from "orchestra answers <page> ' +
@@ -42,6 +50,19 @@ export const answersTexts = {
   /** Behind the items, where one has a ruling. */
   reach:
     "Each holds for its question alone. Where one holds for longer, call rule with its ruling's number and the reach.",
+
+  /**
+   * Of a page that was given out and is not answered yet, for a conversation that may not know of it. `count` is of its
+   * questions that are still open, and `path` is the file that holds what it asked.
+   */
+  waits: ({ page, round, count, link, path }: Waiting): string =>
+    `Page ${page}, round ${String(round)}, with ${String(count)} question${count === 1 ? '' : 's'} still open, waits for ` +
+    `the person's answers${link === null ? '' : `: ${link}`}. ` +
+    (link === null
+      ? 'Its file was named in the reply that built it. Where they cannot find it, call show again with the same items, ' +
+        `which stand in ${path}. `
+      : '') +
+    'Ask none of its questions in a dialog and build no further page until it is answered, unless they ask for one.',
 
   // Why nothing was recorded
   noPage: (page: string): string =>

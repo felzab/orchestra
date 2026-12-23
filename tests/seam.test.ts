@@ -6,6 +6,7 @@ import { answerCompact, compactAtSeam } from '../mod/events/seam.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
+import { answersTexts } from '../mod/text/answers.ts'
 import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -186,6 +187,36 @@ test('while a work plans, the page on planning is among those to read again', as
     one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
     expect([kind, await one.endAt(301_000), one.said.rows]).toEqual([kind, 1, 1])
     expect([kind, one.said.text.includes('/plugin/guide/planning.md')]).toEqual([kind, kind === 'plan'])
+  }
+})
+
+test('a page that waits for answers is named after a compaction, as long as one of its questions is open', async () => {
+  const items = ['L-1', 'L-2'].map((entry, index) => ({ number: index + 1, question: `${entry}?`, kind: 'approve', entry }))
+  const line = (id: string, event: 'open' | 'close') => {
+    const about = event === 'open' ? { kind: 'question', text: `${id}?`, holder: 'person' } : { how: 'answered', evidence: 'ruling 1' }
+    return `${JSON.stringify({ id, at, event, ...about })}\n`
+  }
+  const path = `${shop}/asked/k3f2.json`
+  const link = 'https://claude.ai/artifact/shop'
+  const about = { page: 'k3f2', round: 2, path }
+  const rows: readonly (readonly [string, string, string | null, readonly string[], string | null])[] = [
+    ['a published page', 'waiting', link, [], answersTexts.waits({ ...about, count: 2, link })],
+    ['a file, with one answered in the chat since', 'waiting', null, ['L-1'], answersTexts.waits({ ...about, count: 1, link: null })],
+    ['each answered in the chat since', 'waiting', link, ['L-1', 'L-2'], null],
+    ['an answered page', 'answered', link, [], null],
+  ]
+  for (const [what, state, address, closed, says] of rows) {
+    const rounds = [{ round: 1, at, state: 'replaced', items }, { round: 2, at, state, items }]
+    const one = await sessionWith(own, {
+      [path]: JSON.stringify({ format: 1, page: 'k3f2', session: 'shop-1', link: address, rounds }),
+      // The page of an earlier session.
+      [`${shop}/asked/aaaa.json`]: JSON.stringify({ format: 1, page: 'aaaa', session: 'shop-0', link, rounds: [{ round: 1, at, state: 'waiting', items }] }),
+      [`${shop}/ledger/0001.jsonl`]: [...items.map(({ entry }) => line(entry, 'open')), ...closed.map((id) => line(id, 'close'))].join(''),
+    })
+    one.said.compact = () => Promise.resolve({ tokens: (one.said.tokens = 3_000) })
+    await one.endAt(301_000)
+    const text = (JSON.parse(one.said.text) as { message: { content: { text: string }[] } }).message.content[0]?.text ?? ''
+    expect([what, text.split('\n\n').slice(1)]).toEqual([what, says === null ? [] : [says]])
   }
 })
 

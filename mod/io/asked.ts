@@ -4,7 +4,9 @@ import { askedFile, askedFolder } from '../core/paths.ts'
 import { asAsked } from '../core/records.ts'
 import { randomHex, timeAt } from '../core/time.ts'
 import type { JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
+import { answersTexts } from '../text/answers.ts'
 import type { Live } from './holder.ts'
+import { readOpen } from './ledger.ts'
 import { changeJson, readEntries, readJson } from './store.ts'
 
 /** The session's one page, as its next round finds it. */
@@ -44,6 +46,27 @@ export async function findPage(
   do page = randomHex().slice(0, 4)
   while (items.some(({ id }) => id === page))
   return { kind: 'next', page, round: 1, link: null, unanswered: [] }
+}
+
+/**
+ * What is said of the session's page that waits for the person's answers, or `null` where none does. A question of it that
+ * was answered elsewhere since, as in the chat, waits no more, though the round itself stands as waiting until the next.
+ */
+export async function tellWaiting(
+  $: EngineInterface,
+  scope: Scope,
+  { work, folder, session }: Pick<Live, 'work' | 'folder' | 'session'>,
+): Promise<string | null> {
+  const { items } = await readEntries($, askedFolder(folder), asAsked)
+  const { page = '', link = null, rounds = [] } = items.find(({ value }) => value.session === session.name)?.value ?? {}
+  const own = rounds.find(({ state }) => state === 'waiting')
+  if (own === undefined) return null
+  const { items: open, unreadable } = await readOpen($, scope, work)
+  // What could not be read may hold an entry that is open.
+  const isOpen = ({ entry }: JsonObject): boolean =>
+    typeof entry !== 'string' || unreadable.length > 0 || open.some(({ id }) => id === entry)
+  const count = own.items.filter(isOpen).length
+  return count === 0 ? null : answersTexts.waits({ page, round: own.round, count, link, path: askedFile(folder, page) })
 }
 
 /** Adds the round that waits from now on. One that waited until now is `replaced`. */
