@@ -1075,13 +1075,22 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         paths.filter((path) => names.some((name) => isBelow(path, name))).map((path) => ({ path, line: path })),
       )
     },
-    commit: (at, args) => {
+    // "commit -- <path>" takes the paths as they stand on the disk, and what else is staged stays staged.
+    commit: (at, given, stdin, folder, isLiteral) => {
+      const { before: args, paths } = pathsOf(given, stdin)
       const messages = ['-m', '-am', '-C']
       allow('commit', args, [...messages, '--no-edit', '--allow-empty', '--no-verify'], 0, messages)
       if (messages.filter((option) => args.includes(option)).length > 1) {
         throw new Error('The made-up git takes the message of a commit from one place.')
       }
       const isAll = args.includes('-am')
+      if (paths !== null && (args[0] !== '-m' || args.length > 2 || at.open !== null)) {
+        throw new Error('The made-up git does not know a commit of paths but by "-m" alone and with nothing left open.')
+      }
+      const names = (paths ?? []).map((path) => nameOf(at, folder, path, isLiteral))
+      const isNamed = (path: string): boolean => names.some((name) => isBelow(path, name))
+      const strange = names.find((name) => ![...at.index.keys()].some((path) => isBelow(path, name)))
+      if (strange !== undefined) return ended(1, '', `error: pathspec '${strange}' did not match any file(s)\n`)
       if (at.open !== null && at.open.unmerged.size > 0 && !isAll) {
         return fatal('Exiting because of an unresolved conflict.')
       }
@@ -1089,7 +1098,15 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const conflicts = new Map(at.open?.unmerged)
       if (isAll) stage(at, (path) => before.has(path) || at.open?.unmerged.has(path) === true)
       const head = headOf(at)
-      if (at.open === null && !args.includes('--allow-empty') && same(treeOf(head), at.index)) {
+      const { own } = diskOf(at)
+      const tree =
+        paths === null
+          ? at.index
+          : new Map([
+              ...[...treeOf(head)].filter(([path]) => !isNamed(path)),
+              ...[...own].filter(([path]) => isNamed(path) && at.index.has(path)),
+            ])
+      if (at.open === null && !args.includes('--allow-empty') && same(treeOf(head), tree)) {
         return ended(1, 'nothing to commit\n')
       }
       const kept = commits.get(resolve(valueOf(args, '-C') ?? '', at) ?? '')?.message
@@ -1111,10 +1128,11 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         at,
         commitTree(
           [head, at.open?.kind === 'merge' ? at.open.commit : null].filter((one) => one !== null),
-          at.index,
+          tree,
           message,
         ),
       )
+      if (paths !== null) stage(at, isNamed)
       at.open = null
       return ok()
     },
