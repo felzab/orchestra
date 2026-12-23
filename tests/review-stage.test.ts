@@ -167,7 +167,7 @@ test('a stage closes once each reader was judged and what one left was given to 
 
 test('of several stages each that can be closed is, one that git keeps stays, and a second call finds none', async () => {
   const shop = project({
-    stages: [{}, { number: 2, tree: null }, { number: 3, readers: ['R9'], tree: 'copy' }, { stage: 'slice', tree: null }],
+    stages: [{}, { number: 2, tree: null }, { number: 3, readers: ['R1', 'R9'], tree: 'copy' }, { stage: 'slice', tree: null }],
   })
   shop.git('/shop', 'worktree', 'lock', '--reason', 'my notes', tree)
   const first = await shop.review(closing)

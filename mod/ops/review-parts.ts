@@ -1,7 +1,7 @@
 // What the order of a reader holds beside its requirement lines and its checklists: where it reads, what its writer says, what
 // it is asked, and for the one who holds the intent what was asked, planned and decided.
 import type { EngineInterface } from 'claude-code'
-import { lineOf, onOneLine } from '../core/order.ts'
+import { onOneLine } from '../core/order.ts'
 import { guidePages } from '../core/pages.ts'
 import { agentsFolder, amendmentsFile, byHandFile, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { tableOf } from '../core/requirement-table.ts'
@@ -13,7 +13,6 @@ import {
   asRuling,
   asWork,
   type Plan,
-  type Session,
 } from '../core/records.ts'
 import { fenceOf } from '../core/report.ts'
 import { typeOf, type Job } from '../core/jobs.ts'
@@ -22,7 +21,7 @@ import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/ty
 import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { questionTexts, readerTexts as texts } from '../text/review-orders.ts'
 import { tableTexts } from '../text/requirement-table.ts'
-import { lastReport } from './review-span.ts'
+import { lastReport, wasRead } from './review-span.ts'
 
 /** What a part throws where a file it needs cannot be read, which ends the call that names the file and is no fault. */
 export class PartShut extends Error {
@@ -85,7 +84,7 @@ async function readPlan($: EngineInterface, folder: string): Promise<Plan> {
   return plan.kind === 'found' ? plan.value : { format: 1, sessions: [] }
 }
 
-async function describeSpan($: EngineInterface, { job, session, folder, scope, reading }: Facts): Promise<string> {
+async function describeSpan($: EngineInterface, { job, folder, scope, reading }: Facts): Promise<string> {
   const { stage, commit, tree, paths, reader, folder: own } = reading
   const { flows, items, files, checklists, carries } = reader
   const { workspace } = scope.place
@@ -93,7 +92,8 @@ async function describeSpan($: EngineInterface, { job, session, folder, scope, r
   const pages = guidePages($.plugin.root, { job: job as Job, paths, isPlanSession: false, stage })
   const held = pages.filter((page) => /\/(?:code|writing)\.md$/.test(page))
   const rules = carries.includes('projectRules') ? await whereItStands($, `${workspace}/REVIEW.md`) : null
-  const readings = stage === 'whole' ? await findReadings($, folder, session, items) : []
+  const readings = stage === 'whole' && commit !== null ? await findReadings($, folder, items) : { pages: [], unread: [] }
+  const readsLines = job === 'review-code' || job === 'review-words'
   // What the readers of the items held against the rest stands in the order of the whole for these files alone.
   const isBeside = files.length > 0 && job === 'review-code'
   const forFiles = isBeside ? ['logic', 'words'].filter((one) => checklists?.includes(one)) : []
@@ -114,7 +114,8 @@ async function describeSpan($: EngineInterface, { job, session, folder, scope, r
       ...(items.length === 0 ? [] : [texts.items(items.map((id) => `${id} ${onOneLine(titles.get(id) ?? '')}`))]),
       ...(files.length === 0 ? [] : [texts.files(files.map(oneWord))]),
       ...(forFiles.length === 0 ? [] : [texts.forFiles(forFiles)]),
-      ...(readings.length === 0 ? [] : [texts.readings(readings)]),
+      ...(readings.pages.length === 0 ? [] : [texts.readings(readings.pages)]),
+      ...(readsLines && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
     ]),
   ])
 }
@@ -122,15 +123,14 @@ async function describeSpan($: EngineInterface, { job, session, folder, scope, r
 /** A path cannot hold a line break in the order. */
 const oneWord = (path: string): string => path.replace(/\s*[\r\n]+\s*/g, ' ')
 
-/** The pages of the last reports of those who read these items by themselves, or took such a reading up. */
-async function findReadings($: EngineInterface, folder: string, { stages = [] }: Session, items: readonly string[]) {
-  const names = stages.filter(({ stage, item }) => stage === 'slice' && items.includes(item)).flatMap(({ readers }) => readers)
-  if (names.length === 0) return []
-  const agents = unshut(await readEntries($, agentsFolder(folder), asHelper)).map(({ value }) => value)
-  const all = agents.map(({ name, succeeds = null }) => ({ name, succeeds }))
-  return agents.flatMap(({ name, rounds = 1, report }) =>
-    report !== null && lineOf(all, name).some((one) => names.includes(one)) ? [reportPage(folder, name, rounds)] : [],
-  )
+/** The pages of the last reports of those who read these items by themselves, and the items that nobody has read so. */
+async function findReadings($: EngineInterface, folder: string, items: readonly string[]) {
+  const helpers = unshut(await readEntries($, agentsFolder(folder), asHelper)).map(({ value }) => value)
+  const readers = helpers.filter(({ item, job, report }) => items.includes(item ?? '') && job?.startsWith('review-') === true && report !== null)
+  return {
+    pages: readers.map(({ name, rounds = 1 }) => reportPage(folder, name, rounds)),
+    unread: items.filter((id) => !wasRead({ helpers }, id)),
+  }
 }
 
 async function describeWriter($: EngineInterface, { folder, item, reading }: Facts): Promise<string> {

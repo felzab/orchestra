@@ -1,16 +1,18 @@
 // Closes a stage of the review: what its readers read goes once each of them has been judged.
 import type { EngineInterface } from 'claude-code'
 import { findUnjudged } from '../core/due.ts'
-import { agentsFolder, logFolder, reportFile, reportsFolder } from '../core/paths.ts'
+import { readFacts } from '../core/order.ts'
+import { agentsFolder, briefFile, logFolder, reportFile, reportsFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asReport, type SessionStage } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Outcome, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders, recordFile } from '../io/agents.ts'
 import { changeStage, folderOf, nameOf } from '../io/frozen-copy.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
+import { closeEntry, readOpen } from '../io/ledger.ts'
 import { removeTree } from '../io/remove-tree.ts'
-import { reach, readEntries, readJson, readLines } from '../io/store.ts'
-import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
+import { reach, readEntries, readJson, readLines, removeFile } from '../io/store.ts'
+import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 
 export async function endStage($: EngineInterface, call: Call): Promise<Outcome> {
@@ -25,8 +27,12 @@ export async function endStage($: EngineInterface, call: Call): Promise<Outcome>
   let isLeft = false
   for (const stage of open) {
     const name = nameOf(stage)
-    const whys = await step(stageSteps.look, () => whyOpen($, call, live, stage))
-    if (whys.length > 0) {
+    const { whys, isUnsent } = await step(stageSteps.look, () => whyOpen($, call, live, stage))
+    if (isUnsent) {
+      const left = await step(stageSteps.clear, () => clearOrders($, call, live.folder, stage, []))
+      if (left !== null) return left
+      said.push(texts.nobodyWent(name))
+    } else if (whys.length > 0) {
       said.push(texts.staysOpen(name, whys))
       isLeft = true
       continue
@@ -57,18 +63,54 @@ async function whyOpen(
   call: Call,
   live: Live,
   stage: SessionStage,
-): Promise<readonly string[]> {
-  const { out, unjudged, unreadable, chains } = await lookAtReaders($, live, stage)
-  if (unreadable.length > 0) return unreadable.map(nameFile)
-  const isAsked = live.session.way === 'thorough' || stage.stage === 'final'
+): Promise<{ readonly whys: readonly string[]; readonly isUnsent: boolean }> {
+  const { out, unjudged, unreadable, chains, hasBegun } = await lookAtReaders($, live, stage)
+  if (unreadable.length > 0) return { whys: unreadable.map(nameFile), isUnsent: false }
+  if (!hasBegun) return { whys: [], isUnsent: true }
+  // A later stage of the kind reads all of it anew, what this one left among it.
+  const isNewest = live.session.stages?.findLast((one) => one.stage === stage.stage)?.number === stage.number
+  const isAsked = isNewest && (live.session.way === 'thorough' || stage.stage === 'final')
   const unread = isAsked ? await findUnread($, live.folder, stage, chains) : { items: [], unreadable: [] }
   call.signal.throwIfAborted()
-  return [
+  const whys = [
     ...(out.length === 0 ? [] : [texts.notReported(out)]),
     ...(unjudged.length === 0 ? [] : [texts.notJudged(unjudged)]),
     ...(unread.items.length === 0 ? [] : [texts.notRead(stage.stage, unread.items)]),
     ...unread.unreadable.map(nameFile),
   ]
+  return { whys, isUnsent: false }
+}
+
+/** Takes back each order of this stage that nobody went out with, but for these names. It gives why it could not, or `null`. */
+export async function clearOrders(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  { item, stage, number }: Pick<SessionStage, 'item' | 'stage' | 'number'>,
+  keeps: readonly string[],
+): Promise<Outcome | null> {
+  const [{ items, unreadable }, records] = await Promise.all([readOrders($, folder), readEntries($, agentsFolder(folder), asHelper)])
+  const helpers = records.items.map(({ value }) => value)
+  const [shut] = [...unreadable, ...records.unreadable]
+  const gone: string[] = []
+  if (shut !== undefined) return endUnreadable(shut)
+  for (const { name, text } of items) {
+    const facts = readFacts(text, name)
+    if (facts?.item !== item || facts.stage?.stage !== stage || facts.stage.number !== number) continue
+    // `review` writes no order for who takes a reading up, so that one stands for a reader who broke off.
+    if (facts.succeeds !== null) continue
+    if (keeps.includes(name) || helpers.some((one) => one.name === name)) continue
+    const unwritten = endUnwritten(await removeFile($, call, briefFile(folder, name)))
+    if (unwritten !== null) return unwritten
+    gone.push(name)
+  }
+  // A start of one of them that is held back would be named once it may go on, and there is no order for it any more.
+  const held = (await readOpen($, call)).items.filter(({ kind, agent = '' }) => kind === 'dispatch' && gone.includes(agent))
+  for (const { id } of held) {
+    const unwritten = endUnwritten((await closeEntry($, call, id, 'withdrawn', texts.orderGone)) ?? { kind: 'stopped' })
+    if (unwritten !== null) return unwritten
+  }
+  return null
 }
 
 /** Who reads at a stage, and how far each has come. */
@@ -79,6 +121,8 @@ interface Readers {
   readonly out: readonly string[]
   /** Those whose newest report was not judged. */
   readonly unjudged: readonly string[]
+  /** Whether anybody has gone out for the stage. */
+  readonly hasBegun: boolean
   /** What could not be read of them. */
   readonly unreadable: readonly Unreadable[]
 }
@@ -115,6 +159,7 @@ export async function lookAtReaders(
   const waits = chains.map((chain) => chain.at(-1) ?? '').filter((name) => !hasBegun(name))
   return {
     chains,
+    hasBegun: [...all].some((name) => hasBegun(name) || atWork.includes(name)),
     out: [...new Set([...[...all].filter((name) => atWork.includes(name)), ...waits])],
     // A line of the log that cannot be read may be a judgement: then its report counts as not judged, and is judged again.
     unjudged: findUnjudged({

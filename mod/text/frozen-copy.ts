@@ -30,6 +30,10 @@ export const frozenTexts = {
   closed: (name: string, tree: string | null): string =>
     `${frozenTexts.closedName(name)} ` +
     (tree === null ? 'There was no copy of the project to remove.' : `The copy of the project at ${tree} is removed.`),
+  /** Beside `closed`. */
+  nobodyWent: (name: string): string => `Nobody had gone out for the stage ${name}, so its orders were taken back, and nobody has read it.`,
+  /** The evidence with which a start that was held back closes in the ledger. */
+  orderGone: 'Its order was taken back before it could start.',
   staysOpen: (name: string, whys: readonly string[]): string =>
     `The stage ${name} stays open, and nothing of it was removed. ${whys.join(' ')}`,
   notReported: (names: readonly string[]): string =>
@@ -84,6 +88,7 @@ export const frozenTexts = {
 /** Each step, as the log and the stored report of a fault name it. */
 export const stageSteps = {
   look: 'see who still reads',
+  clear: 'take back orders nobody went out with',
   remove: 'remove the copy the readers read',
   record: 'note in the record what became of the stage',
   findFix: 'find the fix and what it mends',

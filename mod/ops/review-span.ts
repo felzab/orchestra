@@ -26,6 +26,7 @@ import { settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { commitAt, git, isIn } from '../io/git.ts'
 import type { Live } from '../io/holder.ts'
+import { readOpen } from '../io/ledger.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { endUnreadable, nameFile } from '../io/work.ts'
@@ -43,6 +44,8 @@ export interface Stand {
   readonly plan: Plan
   readonly helpers: readonly Helper[]
   readonly log: readonly LogLine[]
+  /** The names of the agents whose start is held back. */
+  readonly held: readonly string[]
 }
 
 /** What is read, and what `planReaders` is asked with. */
@@ -64,6 +67,8 @@ export interface Target
   readonly checks?: { readonly of: string; readonly ran: Checks | null }
   /** The ids of the items that are not built yet. */
   readonly ahead: readonly string[]
+  /** What landed behind the commit that is read. */
+  readonly later: readonly string[]
 }
 
 type Checks = readonly { readonly check: string; readonly exitCode: number }[]
@@ -84,16 +89,17 @@ export const askedIn = ({ input }: Call): Asked => input as unknown as Asked
 /** What every target but one of an item alone has in common. */
 const nothing = {
   ...{ item: null, items: [], changed: [], outside: [], changedLines: 0, writersTree: null, only: [] },
-  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], ahead: [] },
+  ...{ pathsOf: new Map<string, readonly string[]>(), results: [], lost: [], ahead: [], later: [] },
 } satisfies Partial<Target>
 
-export async function readStand($: EngineInterface, live: Live): Promise<Stand | Outcome> {
+export async function readStand($: EngineInterface, call: Call, live: Live): Promise<Stand | Outcome> {
   const { folder } = live
-  const [work, plan, agents, log] = await Promise.all([
+  const [work, plan, agents, log, open] = await Promise.all([
     readJson($, workFile(folder), asWork),
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
+    readOpen($, call),
   ])
   const shut = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
   const [first] = [...shut, ...agents.unreadable, ...log.unreadable]
@@ -102,6 +108,7 @@ export async function readStand($: EngineInterface, live: Live): Promise<Stand |
   return {
     ...{ live, work: work.value, helpers: agents.items.map(({ value }) => value), log: log.items },
     plan: plan.kind === 'found' ? plan.value : { format: 1, sessions: [] },
+    held: open.items.flatMap(({ kind, agent }) => (kind === 'dispatch' && agent !== undefined ? [agent] : [])),
   }
 }
 
@@ -135,6 +142,10 @@ const landedHere = ({ log, live }: Stand): readonly (Landed & { readonly item: s
     one.item !== null && one.session === live.session.name && isStanding(undos, one.commit) ? [{ ...one, item: one.item }] : [],
   )
 }
+
+/** Whether anybody has read this item by itself. */
+export const wasRead = ({ helpers }: Pick<Stand, 'helpers'>, id: string): boolean =>
+  helpers.some((one) => one.item === id && one.job?.startsWith('review-') === true && one.report !== null)
 
 /** The report of an agent's last round, or `null` where it has none. */
 export async function lastReport($: EngineInterface, folder: string, { name, rounds = 1 }: Helper): Promise<Report | null> {
@@ -180,8 +191,7 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
 
   // A writer's work was read before it landed, so of what has landed only the coordinator's own is read alone, but where
   // nobody has read the item, as at a level that sends out no reader and was raised since.
-  const wasRead = helpers.some((one) => one.item === id && one.job?.startsWith('review-') === true && one.report !== null)
-  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || !wasRead || one.agent === null))
+  const landings = landedHere(stand).filter((one) => one.item === id && (stage === 'exercise' || one.agent === null || !wasRead(stand, id)))
   const commits = await newestFirst($, workspace, landings.map(({ commit }) => commit))
   const oldest = commits.at(-1)
   if (oldest === undefined) return texts.nothingOf(id)
@@ -210,7 +220,11 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   const commit = kept?.commit ?? (await commitAt($, workspace, `refs/heads/${branch}`))
   if (commit === null) throw new Error(`git knows no branch ${branch}`)
   const landings: (Landed & { readonly item: string })[] = []
-  for (const one of landedHere(stand)) if (kept === null || (await isIn($, workspace, one.commit, commit))) landings.push(one)
+  const later = new Set<string>()
+  for (const one of landedHere(stand)) {
+    if (kept === null || (await isIn($, workspace, one.commit, commit))) landings.push(one)
+    else later.add(one.item)
+  }
   const { paths: changed, changedLines } = await spanOf($, workspace, { base: beganAt, commit })
   const pathsOf = new Map(
     [...new Set(landings.map(({ item }) => item))].map((id) => {
@@ -229,7 +243,7 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   const settings = settingsPath(call, 'project').slice(workspace.length + 1)
   return {
     ...{ ...nothing, on: { paths: [] }, items, commit, base: beganAt, tree: 'worktree', changed, changedLines, pathsOf },
-    ...{ outside: outside.every((path) => path === settings) ? [] : outside, isInCommit: true, isOnePart },
+    ...{ outside: outside.every((path) => path === settings) ? [] : outside, isInCommit: true, isOnePart, later: [...later] },
     ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(stand, one)).map(({ id }) => id),
   }
 }

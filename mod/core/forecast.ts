@@ -55,6 +55,10 @@ export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched'
 const doerOf = (agents: readonly Helper[]): Helper | null =>
   agents.find(isUnderWay) ?? agents.find(({ report }) => report !== null) ?? null
 
+/** The job of the agent an order of this item's is for, by the name `nextName` gave it, or `null`. */
+export const jobOf = (item: string, name: string): Job | null =>
+  jobs.find((one) => name.replace(/-\d+$/, '') === `${item}-${one.toUpperCase()}`) ?? null
+
 /**
  * The agents this session's level calls for, or `null` where the session has no item. The stage that ends a work of several
  * sessions is not among them.
@@ -114,8 +118,8 @@ function placesOfBuilding({ kind, session, helpers }: Stand, plan: Plan, own: re
     if (standing === undefined) return null
     const { item, readers } = standing
     const places = readers.flatMap((name): readonly Place[] => {
-      const job = jobs.find((one) => name.replace(/-\d+$/, '') === `${item}-${one.toUpperCase()}`)
-      if (job === undefined) return []
+      const job = jobOf(item, name)
+      if (job === null) return []
       const agent = doerOf(helpers.filter((one) => lineOf(line, one.name).includes(name)))
       if (agent !== null) taken.add(agent)
       return [{ item, job, agent }]
@@ -152,9 +156,13 @@ function placesOfBuilding({ kind, session, helpers }: Stand, plan: Plan, own: re
 
   const ofWhole = helpers.filter((one) => one.session === session.name && !singles.has(one.item ?? ''))
   const placesAt = (stage: Stage): readonly Place[] => {
+    const orders = planReaders({ ...asked, stage })
     const standing = standingAt(stage, (one) => !singles.has(one))
-    if (standing !== null && standing.places.length > 0) return standing.places
-    return placesFor(standing?.item ?? null, ofWhole, planReaders({ ...asked, stage }))
+    const holdsIntent = (some: readonly { readonly job: Job }[]): boolean => some.some(({ job }) => job === 'review-intent')
+    // What was read before the level was raised is read anew.
+    const isLow = standing !== null && holdsIntent(orders) && !holdsIntent(standing.places)
+    if (standing !== null && standing.places.length > 0 && !isLow) return standing.places
+    return placesFor(standing?.item ?? null, ofWhole, orders)
   }
   return { rows, whole: [...placesAt('whole'), ...placesAt('exercise')] }
 }

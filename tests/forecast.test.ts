@@ -352,6 +352,10 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(ofStages([])).toEqual([...both, 'S3 review-intent', 'S3 review-words', 'S3 review-proof'])
   expect(ofStages([gone])).toEqual([...both, 'S3 review-intent', 'S3 review-words', 'S3 review-proof'])
   expect(ofStages([gone, heir])).toEqual([...both, 'S3 review-words', 'S3 review-proof'])
+  // What a reader of `normal` read is read anew once the level is raised.
+  const low = { stages: [{ ...stageOf('whole', 'S3'), readers: ['S3-REVIEW-CODE'] }] }
+  const reader = agent('S3', 'review-code', { name: 'S3-REVIEW-CODE' })
+  expect(jobsOf(two, [reader], 'thorough', low)?.filter((one) => one.startsWith('S3'))).toHaveLength(4)
   // The stage of an earlier session has an item of its own, and one that was given up lends the whole no reader.
   const later = {
     ...two,

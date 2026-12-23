@@ -46,7 +46,10 @@ export const readerTexts = {
   forFiles: (checklists: readonly string[]): string =>
     `Work ${inBackticks(checklists)} on these files alone, since the readers of the items held the rest against it.`,
   readings: (pages: readonly string[]): string =>
-    `Each item was read line by line before, and nobody asks you to do that again. The reports: ${inBackticks(pages)}`,
+    `These readers went through their items line by line before, and nobody asks you to do that again. Their reports: ${inBackticks(pages)}`,
+
+  unreadItems: (items: readonly string[]): string =>
+    `Nobody has read these items by themselves, so read them line by line: ${listed(items)}`,
 
   writer: 'What its writer says of it',
   riskiest: (words: string): string => `The line it trusts least: ${words}`,
@@ -108,6 +111,10 @@ export const reviewAnswers = {
   oneRead:
     'The work has one item, whose readers saw all of it, and no commit outside it changed a file. So no order was written, ' +
     'and nobody has to read it once more.',
+  oneUnread: (id: string, isReview: boolean): string =>
+    isReview
+      ? `The change was given out as the one part ${id}, and no reader of it has reported yet. No order was written.`
+      : `The work has the one item ${id}, and nobody has read it yet. No order was written. Call the stage "slice" with "item" as "${id}".`,
   oneUsed: (id: string): string =>
     `The work has the one item ${id}, which is tried out by itself: call this stage with "item" as "${id}". No order was written.`,
   nothingLanded: 'No item has landed in this session, so there is nothing to read together. No order was written.',
@@ -140,11 +147,12 @@ export const reviewAnswers = {
   /** Whom a stage waits for, each group only where there is somebody in it. */
   awaited: (
     stage: string,
-    { unsent, atWork, silent }: Readonly<Record<'unsent' | 'atWork' | 'silent', readonly string[]>>,
+    { unsent, held, atWork, silent }: Readonly<Record<'unsent' | 'held' | 'atWork' | 'silent', readonly string[]>>,
   ): string =>
     [
       `The stage ${stage} waits for these:`,
       ...(unsent.length === 0 ? [] : [`- Not sent out yet, though the order stands: ${listed(unsent)}.`]),
+      ...(held.length === 0 ? [] : [`- Held back, and named to you once they may start: ${listed(held)}.`]),
       ...(atWork.length === 0 ? [] : [`- At work: ${listed(atWork)}.`]),
       ...(silent.length === 0
         ? []
@@ -153,6 +161,13 @@ export const reviewAnswers = {
               'with "after".',
           ]),
     ].join('\n'),
+  unneeded: (stage: string): string =>
+    `Nobody has gone out for the stage ${stage} yet. Where nobody is to read there any more, close it with "end", which ` +
+    'takes its orders back.',
+  /** Behind the commit that a stage reads, which stays from the moment somebody reads there. */
+  later: (stage: string, items: readonly string[]): string =>
+    `Landed after the commit that the stage ${stage} reads, and so in none of its orders: ${listed(items)}. Once its readers ` +
+    'have reported and been judged, close it with "end" and make this call again, which reads all of it as it stands then.',
   nothingLeft: (stage: string): string =>
     `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
     'report is judged, close the stage with "end".',
