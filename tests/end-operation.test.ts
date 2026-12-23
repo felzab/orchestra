@@ -9,6 +9,7 @@ import { endParts } from '../mod/ops/end-parts.ts'
 import { end } from '../mod/ops/end.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { endReason, endTexts } from '../mod/text/end.ts'
+import { askAboutAgents, endPartTexts } from '../mod/text/end-parts.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
 import { branchTexts } from '../mod/text/merged-branch.ts'
 import {
@@ -402,6 +403,41 @@ test('what a runner left stands on its branch, with the end of the session as th
   ])
   expect(one.does('/shop', 'diff', '--name-only', 'shop-1', branch)).toBe('found.txt')
   expect(one.standsAt(treeOf('a8'))).toBe(false)
+})
+
+test('what the person said to keep of a runner stays at every later end, and a copy with nothing in it goes', async () => {
+  const noted = Date.parse(recorded.createdAt)
+  const kept = new Date(noted + 60_000).toISOString()
+  /** The work was given up at this moment, and its copy was still there. */
+  const giveUpAt = (one: Shop, at: string): void => {
+    one.append('discarded', { at, agent: name, branches: [{ branch, tip: one.commit() }], reason: 'Another way.' })
+  }
+  const stands = [true, true]
+  const cases: readonly (readonly [string, Partial<Helper>, (one: Shop) => void, readonly boolean[]])[] = [
+    ['a file', { keptAt: kept }, (one) => one.write('found.txt'), stands],
+    ['nothing', { keptAt: kept }, () => undefined, [false, false]],
+    ['given up, and then kept', { keptAt: kept }, (one) => {
+      giveUpAt(one, recorded.createdAt)
+    }, stands],
+    ['kept, and then given up', { keptAt: recorded.createdAt }, (one) => {
+      giveUpAt(one, kept)
+    }, [false, true]],
+    // The question had said that what it wrote stays, and no start has asked about it yet.
+    ['stopped for the end of an earlier session', { session: 'shop-0', state: 'stopped' }, (one) => {
+      one.append('ending', { session: 'shop-0', step: askAboutAgents, words: endPartTexts.stop })
+      one.write('found.txt')
+    }, stands],
+  ]
+  for (const [state, change, prepare, stay] of cases) {
+    const one = shop()
+    withAgent(one, 'proof', [])
+    one.record('a7', name, change)
+    prepare(one)
+    const before = one.discarded().length
+    const { text, exitCode } = await one.call()
+    expect([state, exitCode, one.standsAt(tree), one.git.commitOf(branch) !== null]).toEqual([state, 0, ...stay])
+    expect([state, one.discarded().length, text.includes(name)]).toEqual([state, before, stay[0]])
+  }
 })
 
 test('agents whose tree and branch went long ago cost no look at the trees, of which each takes a second', async () => {

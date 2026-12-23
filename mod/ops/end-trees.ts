@@ -9,6 +9,7 @@ import { hasEnded, isUnderWay } from '../io/agents.ts'
 import { findGivenUp } from '../io/keep-work.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { readLines, readText } from '../io/store.ts'
+import { isKeptSince } from '../io/sweep.ts'
 import { step } from '../io/work.ts'
 import { listBranches } from '../io/workspace.ts'
 import { askAboutAgents, endPartTexts } from '../text/end-parts.ts'
@@ -47,8 +48,8 @@ interface Left {
 }
 
 /**
- * The ids of the session's agents that the person stopped to end it. The log holds that answer, in this call and in a
- * later one that reaches the end. An agent that was done before the answer came has a record that says so, while the
+ * The ids of the agents that the person stopped to end their session, this one or an earlier one of the work. The log
+ * holds that answer, in this call and in a later one that reaches the end. An agent that was done before the answer came has a record that says so, while the
  * record of a stopped one may be written only after this call. `answers` are those of this call, which a log that is held
  * does not get.
  */
@@ -59,13 +60,11 @@ export function findStopped(
   answers: readonly string[],
 ): ReadonlySet<string> {
   const isAnswer = (line: LogLine): boolean =>
-    isOfKind(line, 'ending') &&
-    line.session === session &&
-    line.step === askAboutAgents &&
-    line.words === endPartTexts.stop
-  const isAnswered = answers.includes(endPartTexts.stop) || lines.some(isAnswer)
-  const stopped = records.filter((one) => one.session === session && (one.state === 'stopped' || isUnderWay(one)))
-  return new Set(isAnswered ? stopped.flatMap(({ agentId = null }) => (agentId === null ? [] : [agentId])) : [])
+    isOfKind(line, 'ending') && line.step === askAboutAgents && line.words === endPartTexts.stop
+  const ended = new Set(lines.filter(isAnswer).map((line) => line.session))
+  if (answers.includes(endPartTexts.stop)) ended.add(session)
+  const stopped = records.filter((one) => ended.has(one.session) && (one.state === 'stopped' || isUnderWay(one)))
+  return new Set(stopped.flatMap(({ agentId = null }) => (agentId === null ? [] : [agentId])))
 }
 
 /** What became of the trees: sentences for the front of the answer, and one for each tree that stays. */
@@ -76,8 +75,8 @@ interface ClearedTrees {
 
 /**
  * Removes each tree that holds nothing, gives up what a runner left that was to change nothing, and says what stays. An
- * agent whose record names no tree, as after a kill during its set-up, has it by the log. One that was stopped for this
- * end keeps its tree as it is.
+ * agent whose record names no tree, as after a kill during its set-up, has it by the log. One that was stopped for an
+ * end keeps its tree as it is, and nothing the person said to keep is given up.
  */
 export async function clearTrees(
   $: EngineInterface,
@@ -113,7 +112,12 @@ export async function clearTrees(
   for (const { tree, agent } of await findStanding($, call.place.workspace, [...recorded, ...logged])) {
     // A branch that was kept then stays for its days, and nobody has to hear of it again.
     const givenUp =
-      agent === null ? null : await findGivenUp($, call, tree, { name: agent.name, lines })
+      agent === null
+        ? null
+        : await findGivenUp($, call, tree, {
+            name: agent.name,
+            lines: lines.filter(({ at }) => !isKeptSince(agent, at)),
+          })
     if (agent !== null && givenUp === null && stopped.has(tree.agentId) && (await $.fs.exists(tree.path))) {
       stays.push({ agent: agent.name, text: endTexts.stopped(agent.name, tree.path) })
       continue
@@ -124,7 +128,8 @@ export async function clearTrees(
     call.signal.throwIfAborted()
     if (removed.kind === 'removed') continue
     // A removal that had begun, now or in an earlier call, found nothing in the tree, so there is nothing to give up.
-    if (agent === null || removed.isBegun || !(await changesNothing($, open.folder, agent.name))) {
+    const mayGiveUp = agent !== null && agent.keptAt === undefined && !removed.isBegun
+    if (!mayGiveUp || !(await changesNothing($, open.folder, agent.name))) {
       stays.push({ agent: agent?.name ?? null, text: endTexts.stays(agent?.name ?? null, removed.why) })
       continue
     }
