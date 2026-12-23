@@ -47,8 +47,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
 - **A planned session.** Read its specification and the last note, and run the command of each
   precondition in your own shell, each in a call of its own. One that fails, that a rule of the person's
   refuses or that did not run has failed.
-  - *Every check holds:* the typed command was the yes. Say the playback, ask nothing, call `open` with
-    `work` and `session`, and send out the first agents.
+  - *Every check holds:* the typed command was the yes. Write the playback as a text of its own, ask nothing,
+    then call `open` with `work` and `session`, and send out the first agents.
   - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,
     never two. It holds by itself what the session builds, how many agents you expect, each check that
     failed, and what each answer does. Open the session only on an answer that says so. Where the session

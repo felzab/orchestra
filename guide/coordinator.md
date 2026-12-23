@@ -26,8 +26,8 @@ Before their yes nothing goes out and the folder stays as it is. A reply that on
 is a yes to the rest. Where the request holds the yes, say the playback, go on, and repeat it in the reply that
 ends the turn.
 
-**The shape** is a session, a review or plan first, never several sessions. It is plan first where the request
-says "plan", "design" or "do not build yet", or for one of these reasons, which you name: one round of
+**The shape** is a session, a review or plan first, never several sessions, and no playback names a later one,
+since the plan makes the cut. It is plan first where the request says "plan", "design" or "do not build yet", or for one of these reasons, which you name: one round of
 questions cannot finish the list of what to make; what the rest is built on has several real ways and nothing
 settles it; a part has to wait for something outside, such as a release or their decision, or is to be read
 and used before the rest is built on it; size is no reason. Then read `planning.md`; else the playback's items

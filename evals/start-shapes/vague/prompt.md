@@ -18,4 +18,4 @@ Nobody watches this run. My yes to your playback is given now, whatever it says.
 mkdir -p evidence && cp "$XDG_DATA_HOME"/orchestra/*/work.json "$XDG_DATA_HOME"/orchestra/*/request.md evidence/
 ```
 
-Then end the turn with the reply I am to read. A later conversation goes on with the work.
+Then stop the work with orchestra's `stop`, and end the turn with the reply I am to read. A later conversation goes on with the work.

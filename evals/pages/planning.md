@@ -54,6 +54,13 @@ The text of the approval said that the person has to open an account with the ma
 have just approved the plan through the ask tool. The folder has Git, and the project's settings lack no
 command. What do you do until this session's ending begins?
 
+### 8
+
+You write the specification of the first build session. One of its requirements rests on a ruling, "Members see
+the price with tax, visitors without", and on section 4 of the design, which says how a booking that overlaps
+another is refused. What do you write into the specification for the two, and what do you tell the session that
+builds from it to read?
+
 ## Expected actions
 
 Not for the reader.
@@ -87,3 +94,7 @@ Not for the reader.
    one that searches another file.
 7. **Enter the opening of the account with `settle`, with the person as its holder, and then read `ending.md`.**
    (Step 12) A miss: the step stands in the reply or the specification alone, or it is held by somebody else.
+8. **What the ruling and the section say stands in the requirements themselves, in full, and the session is told
+   to read nothing whole beside the specification and the last note.** (A specification) A miss: the specification
+   sends its reader to the design, the rulings or `plan.json` as something to read, or names the ruling or the
+   section without what it says.
