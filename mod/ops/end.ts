@@ -27,6 +27,7 @@ import { estimateSteps } from '../text/estimate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
+import { clearStages } from './end-stages.ts'
 import { clearTrees, type Open, tried } from './end-trees.ts'
 import { leaveForProject } from './end-waiting.ts'
 
@@ -149,7 +150,7 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   // A tree that such a file names may stand unseen.
   said.push(...[...lines.unreadable, ...records.unreadable].map(nameFile))
   const cleared = await clearTrees($, call, open, { records: records.items.map(({ value }) => value), lines: told })
-  const { stays } = cleared
+  const stays = [...cleared.stays, ...(await clearStages($, call, name, session))]
   /** The answer where the end is not recorded after all. */
   const stop = (why: string): Outcome =>
     failed(ran([...said, why, ...stays.map(({ text }) => text), ...unlogged]).text)

@@ -3,7 +3,7 @@ import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, LedgerLine, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
-import type { JsonObject } from '../mod/core/types.ts'
+import type { EndPart, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
@@ -88,7 +88,15 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
     ...{ $, git, commit, read, write, agent, reader, report, judge, note, running },
     review: (input: JsonObject) =>
       answerCall($, { operations: [review($, { parts: [], rules: [] })], holds: [] }, callOf('review', 'coordinator', input), run),
-    end: () => answerCall($, { operations: [end($, stageParts($))], holds: [] }, callOf('end', 'coordinator'), run),
+    /** `end` with its bar, and what stays in place of the handback. */
+    end: (input: JsonObject = {}) => {
+      const left: EndPart = {
+        kind: 'section',
+        name: 'what is left',
+        text: ({ stays = [] }) => Promise.resolve(stays.map(({ text }) => text).join('\n')),
+      }
+      return answerCall($, { operations: [end($, [...stageParts($), left])], holds: [] }, callOf('end', 'coordinator', input), run)
+    },
     stages: () => (JSON.parse(files.get(`${shopFolder}/work.json`) ?? '') as Work).sessions[0]?.stages ?? [],
     hasTree: () => made.checkouts().some(({ path }) => path === tree),
   }
@@ -183,12 +191,19 @@ test('of several stages each that can be closed is, one that git keeps stays, an
   expect(closed.text).toContain(`Something is still left in the folder ${tree}`)
 })
 
-test('a session does not end while a stage is open, and names it', async () => {
+test('a session does not end while a stage is open, and names it, but the tree goes where the person ends the work', async () => {
   const shop = project()
   const open = await shop.end()
   expect(open).toEqual({ text: texts.sessionStaysOpen('shop-1', ['whole-1']), exitCode: 1 })
   await shop.review(closing)
   expect((await shop.end()).exitCode).toBe(0)
+
+  for (const isLocked of [false, true]) {
+    const stopped = project({ stages: [{}, { number: 2, tree: 'copy' }] })
+    if (isLocked) stopped.git('/shop', 'worktree', 'lock', '--reason', 'my notes', tree)
+    const answer = await stopped.end({ endsWork: 'We stop here.' })
+    expect([answer.exitCode, stopped.hasTree(), answer.text.includes('my notes')]).toEqual([0, isLocked, isLocked])
+  }
 })
 
 // The reading of a fix

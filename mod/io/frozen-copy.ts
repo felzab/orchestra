@@ -41,8 +41,11 @@ export async function spanOf(
 export const nameOf = ({ stage, number }: Pick<SessionStage, 'stage' | 'number'>): string => `${stage}-${String(number)}`
 
 /** The folder of a stage of the session. */
-export const folderOf = ({ place }: Scope, { work, session }: Live, { stage, number }: SessionStage): string =>
-  reviewFolder(sessionCacheFolder(place.roots, work, session.name), stage, number)
+export const folderOf = (
+  { place }: Scope,
+  { work, session }: Pick<Live, 'work' | 'session'>,
+  { stage, number }: SessionStage,
+): string => reviewFolder(sessionCacheFolder(place.roots, work, session.name), stage, number)
 
 /** Changes what the session's record holds of a stage. `change` is called anew at each try, so it answers from `old` alone. */
 export function changeStage(
@@ -150,9 +153,9 @@ export async function writeDiff(
   if (unopened !== null) return unopened.text
   // A name outside ASCII stands as it is, and no program of the person's shows the change its own way.
   const options = ['--no-ext-diff', '--no-textconv', `--output=${unfinished}`]
+  // Of several commits `git show` closes the file behind the first before 2.39, and one walk over all of them does not.
   const asked =
     'commits' in change
-  // Of several commits `git show` closes the file behind the first before 2.39, and one walk over all of them does not.
       ? ['log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', ...options, ...change.commits]
       : ['diff', ...options, change.base, change.commit, ...behindDashes(change.paths ?? [])]
   const args = ['-c', 'core.quotePath=false', '--literal-pathspecs', ...asked]
