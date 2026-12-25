@@ -176,17 +176,20 @@ export async function isSameReading(
     if (isOfItem && (kind === 'review' || commit === null || later.commit === null)) return true
     // A part of a review that was cut anew takes in what others held.
     if ((!isOfItem && kind !== 'review') || commit === null || later.commit === null) return false
-    if (!(await isIn($, workspace, commit, later.commit, 'no'))) return false
+    const held = readsOf({ readers }, orders)
+    const isBecome = base !== null && later.base !== null && (await hasBecome($, workspace, session, { base, commit, paths: held }, { base: later.base, commit: later.commit }))
+    if (!isBecome && !(await isIn($, workspace, commit, later.commit, 'no'))) return false
     if (later.base !== null && (await isIn($, workspace, commit, later.base, 'no'))) return false
     const given = readsOf(later, orders)
-    const missing = readsOf({ readers }, orders).filter((path) => !given.includes(path))
+    const missing = held.filter((path) => !given.includes(path))
     return missing.length === 0 || (await changedPaths($, workspace, base ?? commit, later.commit, missing)).length === 0
   }
   if (commit === null || base === null || later.base === null || later.commit === null) return true
   if (await isOfRange($, workspace, { commit }, { base: later.base, commit: later.commit })) return true
   // In a review two changes can begin at one commit.
   if (kind !== 'review') return later.base === base
-  return (await isIn($, workspace, base, later.base, 'no')) && (await isRewritten($, workspace, session, commit))
+  const paths = await changedPaths($, workspace, base, commit)
+  return hasBecome($, workspace, session, { base, commit, paths }, { base: later.base, commit: later.commit })
 }
 
 /** The files that the orders of a stage gave its readers. */
@@ -308,6 +311,25 @@ async function isRewritten($: EngineInterface, workspace: string, { branch, bega
   return listed.stdout.split('\n').every((ref) => ref === '' || isOwn(ref))
 }
 
+/**
+ * Whether this range is what its author made of a change whose files were read before and that no branch holds any more. A
+ * range that changes none of them is another change.
+ */
+async function hasBecome(
+  $: EngineInterface,
+  workspace: string,
+  session: Session,
+  { base, commit, paths }: Pick<Range, 'base' | 'commit'> & { readonly paths: readonly string[] },
+  range: Pick<Range, 'base' | 'commit'>,
+): Promise<boolean> {
+  if (paths.length === 0) return false
+  if (!(await changedPaths($, workspace, range.base, range.commit)).some((path) => paths.includes(path))) return false
+  // What it held already before is no newer state of it.
+  if (await isIn($, workspace, range.commit, commit, 'no')) return false
+  if (!(await isIn($, workspace, base, range.base, 'no')) || (await isRepairOf($, workspace, session, range.commit))) return false
+  return isRewritten($, workspace, session, commit)
+}
+
 /** Whether a commit was made in this session, as a repair of what is reviewed, and so is none of its author's. */
 async function isRepairOf($: EngineInterface, workspace: string, { branch, beganAt }: Session, commit: string): Promise<boolean> {
   if (branch === null || beganAt === undefined || (await isIn($, workspace, commit, beganAt, 'no'))) return false
@@ -328,10 +350,7 @@ export async function partsIn(
   const isBefore = async ({ paths }: PlannedItem, { base, commit }: SessionStage): Promise<boolean> =>
     base !== null &&
     commit !== null &&
-    (await isIn($, workspace, base, range.base, 'no')) &&
-    (await changedPaths($, workspace, range.base, range.commit)).some((path) => paths.includes(path)) &&
-    !(await isRepairOf($, workspace, session, range.commit)) &&
-    (await isRewritten($, workspace, session, commit))
+    (await hasBecome($, workspace, session, { base, commit, paths }, range))
   const found: { part: PlannedItem; cut: SessionStage | undefined }[] = []
   for (const part of plan.items ?? []) {
     if (part.stage !== 'slice' || part.dropped !== undefined) continue
@@ -341,20 +360,34 @@ export async function partsIn(
   return found
 }
 
-/** The ranges the session reviewed, by the stages that read their parts, the newest first. */
+/** The ranges the session reviewed, by the stages that read their parts: the newest first, each before an older state of the same change. */
 export async function findRanges($: EngineInterface, scope: Scope, stand: Pick<Stand, 'plan' | 'session'>): Promise<readonly Range[]> {
-  const ranges: Range[] = []
+  const { workspace } = scope.place
+  const all: Pick<Range, 'base' | 'commit'>[] = []
   for (const { base, commit } of (stand.session.stages ?? []).toReversed()) {
-    if (base === null || commit === null) continue
+    if (base !== null && commit !== null && !all.some((one) => one.base === base && one.commit === commit)) all.push({ base, commit })
+  }
+  // A newer state of the same change goes first. The order of the stages does not tell: `end` can have named an old range
+  // before anybody asked for the new one, and orders nobody went out with move on to a newer commit.
+  const old: typeof all = []
+  for (const one of all) {
+    const others = all.filter(({ commit }) => commit !== one.commit)
+    const paths = (await isRewritten($, workspace, stand.session, one.commit)) ? await changedPaths($, workspace, one.base, one.commit) : []
+    let isOld = false
+    for (const other of others) isOld ||= (await isOfRange($, workspace, one, other)) || (await hasBecome($, workspace, stand.session, { ...one, paths }, other))
+    if (isOld) old.push(one)
+  }
+  const ranges: Range[] = []
+  for (const { base, commit } of [...all.filter((one) => !old.includes(one)), ...old]) {
     const parts = (await partsIn($, scope, stand, { base, commit })).filter(({ cut }) => cut !== undefined).map(({ part }) => part)
     const isKnown = ({ id }: PlannedItem): boolean => ranges.some((one) => one.parts.some((part) => part.id === id))
     if (parts.every(isKnown)) continue
     // Of a change that was rewritten the newer range stands for all, also for a part whose files are in it no more.
     let isReplaced = false
-    if (ranges.length > 0 && (await isRewritten($, scope.place.workspace, stand.session, commit))) {
+    if (ranges.length > 0 && (await isRewritten($, workspace, stand.session, commit))) {
       for (const one of stand.session.stages ?? []) {
         const isTaken = one.stage === 'slice' && ranges.some((newer) => newer.parts.some(({ id }) => id === one.item))
-        isReplaced ||= isTaken && (await isOfRange($, scope.place.workspace, one, { base, commit }))
+        isReplaced ||= isTaken && (await isOfRange($, workspace, one, { base, commit }))
       }
     }
     if (!isReplaced) ranges.push({ base, commit, parts })

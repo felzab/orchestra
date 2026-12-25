@@ -101,8 +101,7 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
   if (isRepair && isReadAgain) return null
 
   const slices = ordered.filter(({ stage }) => stage.stage === 'slice' && [item, ...parts].includes(stage.item))
-  const isRead = (one: Ordered): boolean => one.readers.length - lacking(one, readings).length >= needed
-  const read = slices.filter(isRead)
+  const read = slices.filter((one) => isReadBy(needed, one, readings))
   const newest = slices.at(-1)
   if (read.length === 0 && !(tips === null && isReadAgain)) {
     // Whoever found the fault reads the repair, so nobody new is ordered for it but where a reading of it has begun.
@@ -123,6 +122,10 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
   const uses = ordered.filter(({ stage }) => stage.stage === 'exercise' && stage.item === item)
   return uses.some((one) => lacking(one, readings).length === 0) ? null : gapOf(uses.at(-1), 1, readings, { item, stage: 'exercise' })
 }
+
+/** Whether as many of its readers as this have read all of it. */
+export const isReadBy = (needed: number, one: Ordered, readings: readonly Reading[]): boolean =>
+  one.readers.length - lacking(one, readings).length >= needed
 
 /** Whether a report of one of its readers is still to come. A stage that was closed gets none any more. */
 const isWaiting = (one: Ordered, readings: readonly Reading[]): boolean =>

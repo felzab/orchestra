@@ -1,6 +1,6 @@
 // What has to be read before a session ends, and what nobody read.
 import type { EngineInterface } from 'claude-code'
-import { findGap, findStage, type Gap, isLetStand, type Ordered, type Reading } from '../core/covered.ts'
+import { findGap, findStage, isReadBy, type Gap, isLetStand, type Ordered, type Reading } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
@@ -195,8 +195,8 @@ async function findUnreadParts(
       // Whether one tried it out is asked over all of it.
       const missed = findGap({ item: part.id, tips: null, trees: new Map(), isRepair: false, ...needs, isUsed: false }, stand)
       const own = { ...span, ...(isOnePart || paths.length === 0 ? {} : { paths }) }
-      const last = findStage('slice', [], { readings, ordered: ordered.filter(({ stage }) => stage.stage === 'slice' && stage.item === part.id) })
-      const read = 'read' in last ? last.read : undefined
+      const isReadOf = (one: Ordered): boolean => one.stage.stage === 'slice' && one.stage.item === part.id && isReadBy(needs.needed, one, readings)
+      const read = ordered.findLast(isReadOf)?.stage
       const moved = await movedSince($, scope, stand, { part, cut: read }, range)
       // A part that was cut anew can hold more files than whoever read it was given.
       const given = read === undefined ? [] : readsOf(read, orders)

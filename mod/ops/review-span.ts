@@ -1,6 +1,7 @@
 // What a call of `review` has read: the branch of a writer, a change of the coordinator's own, what the session changed, a
 // range of commits that stands already, or files in no commit.
 import type { EngineInterface } from 'claude-code'
+import { isDeclared } from '../core/declared.ts'
 import { findJob } from '../core/jobs.ts'
 import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
@@ -451,8 +452,9 @@ async function ofRange(
       if (both.length > 0) replaced.push(part)
     }
     const isOnePart = paths.length === all.paths.length
-    // It stands for each item of the plan whose paths it holds, and the whole range for all of them.
-    const named = isOnePart ? partsOf(plan, live.kind).filter((one) => !isStage(one)).flatMap((one) => one.paths) : only
+    // It stands for each item of the plan whose paths it holds, and the whole range for each that it changes a file of.
+    const isTouched = (one: PlannedItem): boolean => !isStage(one) && all.paths.some((path) => isDeclared(one, path))
+    const named = isOnePart ? partsOf(plan, live.kind).filter(isTouched).flatMap((one) => one.paths) : only
     // A part that is read anew stays what it was said to be.
     const isFace = face ?? replaced.some((one) => one.face === true)
     const on = flows ?? replaced.flatMap((one) => one.flows ?? [])
