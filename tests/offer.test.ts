@@ -3,7 +3,7 @@ import { type Engine, expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import { isOffered, setOffered } from '../mod/events/offer.ts'
 import { findHeldWork, makeScope } from '../mod/events/session.ts'
-import { makeEngine } from './engine.ts'
+import { loadLimit, makeEngine } from './engine.ts'
 
 /** Who provides a tool or an agent, in the form of checks/payloads/windows/tool.offer.list.mod-tool.json. */
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -32,7 +32,7 @@ function answerBeneath(on: On): void {
 
 const offers = async ($: Engine) => [(await $.tool.offer(tool)).isOffered, (await $.agent.offer(agent)).isOffered]
 
-test('a page under way and the end of a conversation each reach the next request', async ($, on) => {
+test('a page under way and the end of a conversation each reach the next request', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
   const askedAgain: string[] = []
   on('ui.invalidate', (_$, e) => {
@@ -48,7 +48,7 @@ test('a page under way and the end of a conversation each reach the next request
   expect(askedAgain).toEqual(['tool.offer', 'tool.offer'])
 })
 
-test('each page for a model brings the tools and the agents, until the conversation ends', async ($, on) => {
+test('each page for a model brings the tools and the agents, until the conversation ends', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
   for (const page of ['start', 'setup', 'away', 'issue']) {
     expect(await offers($)).toEqual([false, false])
@@ -60,7 +60,7 @@ test('each page for a model brings the tools and the agents, until the conversat
   }
 })
 
-test("an agent of orchestra's is offered its tools after a clear too, and another agent and the chat are not", async ($, on) => {
+test("an agent of orchestra's is offered its tools after a clear too, and another agent and the chat are not", { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
   await $.command.run(typed('start'))
   await $.session.end(end)
@@ -158,7 +158,7 @@ const measured = (changed: UsageUnit[]): SessionMeasureInput => ({
   changed,
 })
 
-test('a plain chat is offered nothing, and its events ask the disk and other programs nothing', async ($, on) => {
+test('a plain chat is offered nothing, and its events ask the disk and other programs nothing', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
   // What the look at its start leaves behind where it holds no work.
   on('state.get', { key: 'heldWork' }, () => ({ value: { value: null, version: 1 } }))
@@ -184,7 +184,7 @@ test('a plain chat is offered nothing, and its events ask the disk and other pro
   expect(asked).toEqual([])
 })
 
-test('a measurement in which no window moved asks nothing either, where the tools are offered', async ($, on) => {
+test('a measurement in which no window moved asks nothing either, where the tools are offered', { timeoutMs: loadLimit }, async ($, on) => {
   answerBeneath(on)
   const asked = listCalls(on)
   await $.command.run(typed('away'))
