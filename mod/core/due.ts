@@ -9,7 +9,7 @@ import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
-import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
+import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import {
   type Helper,
@@ -160,7 +160,7 @@ export function nameDue(
   const waste = isLooked ? findWaste(facts) : []
   const signs = waste.flatMap((sign) => (sign.sentence === null ? [] : [{ key: `waste ${sign.job ?? sign.sign}`, sentence: sign.sentence, sign }]))
   // One thing too: what is left of the proposals is named again once some of them were answered.
-  const proposals = isLooked ? unanswered(facts.entries, savingsReaders(facts)).map(({ id }) => id) : []
+  const proposals = isLooked ? unanswered(facts.entries).map(({ id }) => id) : []
   const proposed = proposals.length === 0 ? [] : [{ key: `proposed ${proposals.join(' ')}` }]
   // Its reader goes out beside the agents that build, so not before the reading that comes ahead of them.
   const savings = facts.isShut || reading !== null ? null : savingsDue(facts)

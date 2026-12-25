@@ -32,7 +32,7 @@ import {
   type Work,
 } from '../core/records.ts'
 import { type TableRow, tableOf } from '../core/requirement-table.ts'
-import { savingsDue, savingsReaders, unanswered } from '../core/savings.ts'
+import { savingsDue, unanswered } from '../core/savings.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { findWaste } from '../core/waste.ts'
 import { readDue } from '../events/due.ts'
@@ -124,7 +124,7 @@ async function lookForReadings(
   const facts = { work, session, plan, helpers, orders: read, log: log.items }
   const signs = findWaste(facts)
   for (const { sign, job, parts } of signs) await logLine($, call, 'waste', { sign, job, parts }, work.name)
-  const proposed = unanswered(ledger.items, savingsReaders({ session, helpers, orders: read })).map(({ id }) => id)
+  const proposed = unanswered(ledger.items).map(({ id }) => id)
   const said = [...named, ...signs.flatMap(({ sentence }) => sentence ?? [])]
   if (proposed.length > 0) said.push(savingsTexts.unanswered(proposed))
   const at = { folder, work, session }

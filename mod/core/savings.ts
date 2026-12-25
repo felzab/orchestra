@@ -112,7 +112,10 @@ export function savingsReaders({ session, helpers, orders }: {
 /** The item in the order of whoever reads a session's plan for savings, which stands in no plan. */
 export const savingsItem = (session: string): string => `${session}-SAVINGS`
 
-/** Whether the entry is what such a reader proposed, by the name its order gave it. What else it found is no proposal. */
+/**
+ * Whether the entry is what such a reader proposed, by the name its order gave it. By `jobs/read-plan.md` each proposal is
+ * of the class `optional`, and what else it found is of another.
+ */
 export const isSavingsProposal = ({ class: weight, from = '' }: LedgerEntry): boolean =>
   weight === 'optional' && /^\S+-SAVINGS-READ-PLAN(?:-\d+)? /.test(from)
 
@@ -120,22 +123,15 @@ export const isSavingsProposal = ({ class: weight, from = '' }: LedgerEntry): bo
 export const isSavingsOrder = (checklists: readonly string[]): boolean =>
   checklists.length === 1 && checklists[0]?.endsWith(`/${savingsChecklist}.md`) === true
 
-/**
- * What such readers proposed that nobody has answered yet. A question put to the person is an answer, and so is the item
- * that builds it.
- */
-export const unanswered = (entries: readonly LedgerEntry[], readers: readonly Helper[]): readonly LedgerEntry[] =>
-  entries.filter((entry) => entry.holder === 'coordinator' && entry.item === undefined && isProposal(entry, readers))
-
-/** By `jobs/read-plan.md` each proposal is of the class `optional`, and what else such a reader found is of another. */
-const isProposal = ({ kind, class: weight, from = '' }: LedgerEntry, readers: readonly Helper[]): boolean =>
-  kind === 'finding' && weight === 'optional' && readers.some(({ name }) => from.startsWith(`${name} `))
+/** The proposals nobody has answered yet. A question put to the person is an answer, and so is the item that builds it. */
+export const unanswered = (entries: readonly LedgerEntry[]): readonly LedgerEntry[] =>
+  entries.filter((entry) => entry.holder === 'coordinator' && entry.item === undefined && isSavingsProposal(entry))
 
 /** Each proposal of such readers with what became of it, as the ledger has it. */
 export function proposalsIn(lines: readonly LedgerLine[], readers: readonly Helper[]) {
   const open = new Map(openEntries(lines).map((entry) => [entry.id, entry]))
   return lines.flatMap((line) => {
-    if (line.event !== 'open' || !isProposal(line, readers)) return []
+    if (line.event !== 'open' || !isSavingsProposal(line) || !readers.some(({ name }) => line.from?.startsWith(`${name} `))) return []
     const closed = lines.findLast((one) => one.id === line.id && one.event === 'close')
     return [{ text: line.text, open: open.get(line.id) ?? null, closed: closed?.event === 'close' ? closed : null }]
   })
