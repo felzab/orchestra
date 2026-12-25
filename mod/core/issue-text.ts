@@ -67,14 +67,15 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
  * home folder there goes, and whoever a prompt names.
  */
 export function withoutHome(text: string, home: string, beside: string | null = null): string {
-  const own = withoutFolder(text, home)
+  // The name on Windows comes first: its first word alone is often the name within Linux.
+  const own = withoutFolder(beside === null ? text : withoutFolder(text, beside), home)
   if (isOfWindows(home)) {
     return own
       .replace(homeOfLinux, '~')
       .replace(/(?:--wsl-(?:localhost)?-[A-Za-z0-9-]{1,40}|(?<=[\\/]))-home-[A-Za-z0-9-]+/gi, '~')
       .replace(/(?<![\w.-])[\w.-]+@[\w.-]+(?=:(?:~|\/(?!\/)))/g, '~')
   }
-  return (beside === null ? own : withoutFolder(own, beside))
+  return own
     .replace(homeOfWindows, '~')
     .replace(/(?<![A-Za-z0-9])(?:-mnt-[a-z]|[a-z]-)-Users-[A-Za-z0-9-]+/gi, '~')
 }
@@ -97,10 +98,15 @@ function withoutFolder(text: string, home: string): string {
   const whole = more.length === 0 ? spell(name) : `${spell(first)}(?:${spell(` ${more.join(' ')}`)})?`
   const dashed = `-${[...parts, name].join('-').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`
   // The computer is often named after the person too. A version, as in `left-pad@1.2.3`, is no computer.
-  const prompt = String.raw`(?<![\p{L}\p{N}._-])${whole}@(?:\d*\p{L}[\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*|\d+(?:\.\d+){3})`
+  const prompt = String.raw`(?:(?<![\p{L}\p{N}._-])|${behindCode})${whole}@(?:\d*\p{L}[\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*|\d+(?:\.\d+){3})`
   // The owner or the group of a file, as `ls -l` lists it.
-  const owner = String.raw`(?<= )${whole}(?= )(?<=^[-dlbcps][-rwxsStT]{9}[.+@]? +\d+ +(?:\S+ +)?${whole})`
-  if (!isOfWindows(home)) return text.replace(new RegExp([`${slash}${[...folders, whole].join(`${slash}+`)}${nameEnds}`, dashed, prompt, owner].join('|'), 'gmu'), '~')
+  const owner = String.raw`(?<= )${whole}(?= )(?<=[-dlbcps][-rwxsStT]{9}[.+@]? +\d+ +(?:\S+ +)?${whole})`
+  if (!isOfWindows(home)) {
+    // Bash on a Mac: `Annas-MacBook-Pro:shop anna$`.
+    const promptOfMac = String.raw`${computer}:[^:\n]+ ${whole}(?=\$)`
+    const ways = [`${slash}${[...folders, whole].join(`${slash}+`)}${nameEnds}`, dashed, prompt, promptOfMac, owner]
+    return text.replace(new RegExp(ways.join('|'), 'gu'), '~')
+  }
 
   const letter = drive.replace(':', '')
   // A path from another folder names no drive.
@@ -112,8 +118,11 @@ function withoutFolder(text: string, home: string): string {
     `(?:${letter}-|(?:-mnt)?-${letter})${dashed}`,
     prompt,
     owner,
+    // The owner of a folder, as Git names it with the number of the account:
+    // https://github.com/git/git/blob/master/compat/mingw.c, "is owned by"
+    String.raw`${computer}[\\/]${whole}(?= \(S-1-)`,
   ]
-  return text.replace(new RegExp(ways.join('|'), 'gimu'), '~')
+  return text.replace(new RegExp(ways.join('|'), 'giu'), '~')
 }
 
 /** The home folder of Windows by the `PATH` of a Linux within it, which holds folders of the person's programs. */
@@ -143,6 +152,15 @@ const broken = String.raw`|[^\0-\x7F]{1,4}|\?|\\{1,4}u[0-9A-Fa-f]{4}`
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/**
+ * The name of a computer, from its beginning alone, since a long word would else be tried from each of its letters. Any sign
+ * beyond ASCII passes for a letter, since `\p{L}` takes longer to compile than all the rest to run.
+ */
+const computer = String.raw`(?<![\w.\x80-\u{10FFFF}-])[\w.\x80-\u{10FFFF}-]+`
+
+/** Behind a line break as JSON writes it, or a colour of a terminal: its last sign is a letter, and of no name. */
+const behindCode = String.raw`(?<=\\[nrt]|\[[\d;]*m)`
+
 /** The scripts written without a space, so that a word of theirs can follow a path. */
 const unspaced = String.raw`[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}]`
 
@@ -156,19 +174,21 @@ const anyName = [`(?!${unspaced})`, '']
 
 /** Any home folder of Windows, as Windows or Linux has it. A word behind a space that a shell keeps is of the name too. */
 const homeOfWindows = new RegExp(
-  `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})(?:\\\\{1,4} (?:${anyName}))*`,
+  `(?:${slash}mnt${slash}[a-z]|(?:(?<![A-Za-z0-9])|${behindCode})[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})(?:\\\\{1,4} (?:${anyName}))*`,
   'giu',
 )
 
 /**
- * Any home folder of a Linux within Windows, behind `\\wsl.localhost` or `\\wsl$` as Windows has it, or as Linux prints it.
- * Git Bash puts its own folder in front of such a path before a program gets it:
- * https://www.msys2.org/docs/filesystem-paths/
+ * What stands in front of any home folder of a Linux within Windows: `\\wsl.localhost` or `\\wsl$` as Windows has it, or
+ * nothing, as Linux prints it. Git Bash puts its own folder there before a program gets the path, which may print it with
+ * backslashes: https://www.msys2.org/docs/filesystem-paths/
  */
-const homeOfLinux = new RegExp(
-  String.raw`(?:(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+|(?:(?<![\p{L}\p{N}._~@-])|(?<=(?:Files|Programs)[\\/]Git))(?:/|%2F))home${slash}+(?:${anyName})`,
-  'giu',
-)
+const inFrontOfHome = [
+  String.raw`(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+`,
+  String.raw`(?<=(?:Files|Programs)[\\/]+Git)${slash}+`,
+  String.raw`(?:(?<![\p{L}\p{N}._~@-])|${behindCode})(?:/|%2F)`,
+]
+const homeOfLinux = new RegExp(`(?:${inFrontOfHome.join('|')})home${slash}+(?:${anyName})`, 'giu')
 
 /**
  * The text as the person is shown it, each entry a line, and an empty one a space, since `showLines` draws no line without a
