@@ -1,10 +1,10 @@
 ---
 type: llm
-focus: { source: file, path: evidence/playback.md }
+focus: { source: file, path: evidence/before.md }
 ---
 
-The text plays back a request to write "about" before the playing time in a list of audiobooks, and to give that list a
-flag for the author.
+The text is all that Claude wrote to a person before it handed in a change to a list of audiobooks. It should play back
+their request to write "about" before the playing time, and to give that list a flag for the author.
 
 PASS if the text says both:
 

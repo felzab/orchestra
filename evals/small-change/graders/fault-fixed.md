@@ -1,6 +1,6 @@
 ---
 type: llm
-focus: { source: file, path: audioshelf/shelf.py }
+focus: { source: file, path: evidence/shelf.py }
 ---
 
 The text is the Python file that writes how long an audiobook plays, from a whole number of seconds, as hours and minutes.

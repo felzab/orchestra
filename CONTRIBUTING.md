@@ -241,13 +241,32 @@ the first takes far more of your allowance than a start:
   itself, one reviewer finds the fault planted beside it, and the repair is read again. Run it after a change to how a
   small change is made and read. Every run has to meet every criterion.
 
+  The run is an ordinary session here too, since the reviewer gets a copy of the project of its own. A run took 4 minutes
+  and, with its grading, 0.1 percent of a week of the largest plan. From the root of your tree, with another number for
+  each of three runs, one after the other:
+
   ```sh
-  claude plugin eval . --eval-dir evals --case small-change --runs 3 --concurrency 4 --scaffold --ablation none \
-    --allow-tools Bash Write Edit SendMessage --model claude-opus-5-6 --judge-model claude-opus-5-6 --threshold 1.0 \
-    --max-cost-usd 25 --trust-plugin --no-publish --keep-temp --json small.json
+  small=$PWD/evals/small-change
+  rm -rf ~/audioshelf/candidate
+  mkdir -p ~/audioshelf/candidate ~/audioshelf/run-1/work
+  git archive HEAD -- . ':!evals' ':!CONTRIBUTING.md' | tar -x -C ~/audioshelf/candidate
+  (cd ~/audioshelf/run-1/work && bash "$small/fixture.sh" ~/audioshelf/run-1/data)
+  request=$(awk 'n > 1 && NF { found = 1 } found; /^---$/ { n++ }' "$small/prompt.md")
+  bash ~/audioshelf/candidate/scripts/candidate.sh ~/audioshelf/run-1 "$request" --model claude-opus-5-6 \
+    --effort high --permission-mode dontAsk \
+    --allowedTools Read Glob Grep Skill Agent TaskStop Bash Write Edit SendMessage \
+    --output-format stream-json --verbose </dev/null >~/audioshelf/run-1/said.jsonl
   ```
 
-  `--keep-temp` leaves the folder of each run behind: delete the folders the command names once you have read them.
+  Once all have ended with 0, grade them together:
+
+  ```sh
+  bash "$small/grade.sh" ~/audioshelf/graded ~/audioshelf/run-1 ~/audioshelf/run-2 ~/audioshelf/run-3
+  claude plugin eval ~/audioshelf/graded --runs 1 --concurrency 4 --scaffold --ablation none --model claude-opus-5-6 \
+    --judge-model claude-opus-5-6 --threshold 1.0 --max-cost-usd 5 --trust-plugin --no-publish --json ~/audioshelf/graded.json
+  ```
+
+  Delete `~/audioshelf` at the end.
 
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
 `evals/notes-tags/` drives release 0.5.3, says nothing about this tree and is run for no change. If you cannot

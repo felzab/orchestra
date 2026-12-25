@@ -1,6 +1,6 @@
 ---
-type: tool_used
-tool: Agent
-min: 1
-max: 1
+type: regex
+target: { source: file, path: evidence/said.jsonl }
+pattern: '"type":"tool_use","id":"[^"]*","name":"Agent"'
+match: "count:1"
 ---
