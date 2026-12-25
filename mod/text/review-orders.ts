@@ -10,7 +10,7 @@ export const questionTexts = {
   evidence: '"Would the named evidence fail without the change?"',
   spareTest:
     '"Which test here holds nothing of its own, because another test, the types or the tool itself holds it already?" ' +
-    'File one finding for each such test, and name in it what holds the same thing.',
+    'File one finding of the class `minor` for each such test, and name in it what holds the same thing.',
   shown:
     '"Read each sentence the change shows a person, as somebody who writes no code, or gives a model: is it true in every ' +
     'state that shows it, and do they learn what happened and what they can do?"',

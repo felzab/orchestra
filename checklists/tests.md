@@ -27,7 +27,8 @@ added behaviour?
 14. Which of the test files the change touches takes the most seconds, by the runner's own report, and what
     would be lost by cutting it? (G2)
 
-Each case to remove or to merge is a finding of its own, which names what holds the same.
+Each case to remove or to merge is a finding of its own, of the class `minor`, which names what holds the
+same.
 
 Not its business: whether the tested behaviour is right (`logic`, `data`, `security`, `contract`), a
 test's helper or fixture (`essential`).
