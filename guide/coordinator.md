@@ -76,9 +76,8 @@ item gets with the cut the names of all flows that run through it.
 ## The loop
 
 Answer each agent's message and judge each report as it arrives. Send out each item once what it waits for has
-landed and its paths are free. Before a dialog opens, judge every finished report and send out all ready work.
-Where an agent's end brings a line with the session's end, name that end in your reply; without one there is
-nothing new to tell. Call `estimate` in neither case.
+landed and its paths are free. Where an agent's end brings a line with the session's end, name that end in your
+reply; without one there is nothing new to tell. Call `estimate` in neither case.
 
 `review` orders every reader of what was built.
 
@@ -98,9 +97,9 @@ first unless all of this holds:
 
 A wish after the playback's yes you store at once. A small one you build at once too: `plan` adds it, without
 `amend`. Of any other say back which requirements it adds, alters or drops, which built work it touches and how
-the forecast moves, and build it only after a yes: `plan` adds what is new, then one `amend` with that ruling
-names each, a new one by `added`; after a no its sentences are `context`. If later ones are planned, ask which
-session builds it (`session` in `plan`).
+the forecast moves, and build it only after a yes: `plan` adds what is new and says what it recorded, then one
+`amend` with that ruling names each other one, a new one `plan` did not record by `added`; after a no its
+sentences are `context`. If later ones are planned, ask which session builds it (`session` in `plan`).
 
 ## Asking
 

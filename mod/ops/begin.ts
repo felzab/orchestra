@@ -28,6 +28,7 @@ import { maskWords } from '../io/words.ts'
 import { findBothWorks, findShut, hasEndedHere } from '../io/works.ts'
 import { awayTexts } from '../text/away.ts'
 import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
+import { startViewTexts } from '../text/start-view.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
 import { browserSection } from './render.ts'
@@ -297,7 +298,12 @@ async function goOn(
       ...startParts($, view),
       ...(open === null ? [browserSection($)] : []),
     ]),
-    others.length === 0 ? null : workTexts.waitToo(name, others),
+    others.length === 0
+      ? null
+      : [
+          workTexts.waitToo(name, others),
+          ...others.map((other) => startViewTexts.filesOf(other, workFolder(call.place.roots, other))),
+        ].join('\n'),
     byHand.fault,
     lifted?.text ?? null,
     ...prepared,

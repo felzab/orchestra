@@ -89,6 +89,8 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     const before = said === undefined ? '' : 'Later than I said (around 14:30), since the plan has grown: '
     expect([said, text.includes(`${opening}${before}This will probably be done today around 15:30`)]).toEqual([said, wanted])
     expect([said, text.includes(opening)]).toEqual([said, wanted])
+    // Whose use a share of the week is stands with it wherever one is named.
+    for (const words of ['% of your week', 'The share of the week is measured on the whole account']) expect([said, words, text.includes(words)]).toEqual([said, words, wanted])
     expect([said, one.state.get('saidEnd')]).toMatchObject([said, { end: at(wanted ? 210 : said) }])
     // The count is noted either way, and the end only where it is told.
     expect([said, logged(one).filter((kind) => kind === 'counted').length]).toEqual([said, 2])
@@ -103,7 +105,7 @@ test("an agent's end names the session's end where it has moved by a quarter, an
 test('the last end says that nobody is planned any more, and one that leaves agents out names them', async () => {
   // S2 is at work for longer than its job takes, or for 60 more of its 100 minutes, and nobody has read yet.
   const reader = { items: ['S2'], way: 'normal' } as const
-  expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it can take longer."')
+  expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it can take longer. The share of the week is measured')
   expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
   // A time that was told and holds no more is taken back once.
   const gone = shop({ ...reader, late: 130, said: 300 })

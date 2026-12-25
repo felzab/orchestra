@@ -51,7 +51,7 @@ repair stands in place, since nothing lands here.
    `thorough` two at once, one for what is wrong and one for what is missing, and both read the fixes. If
    findings stay open after `reviewFixRounds` rounds, ask the person.
 6. **The person's decisions.** *From* the design's open choices. *Makes* rulings, in batches by subject.
-   Widen each that shapes the work, from step 1 on, to `work` with `rule`, or step 7 does not see it.
+   Widen each that shapes the work, from step 1 on, to `work` with `rule`.
    *Check:* a pick goes into the design. An answer that rejects what a part rests on sends that part back
    to step 5, to a new writer who gets the needs and not the old part; only it is read again, above
    `quick` by a reader.

@@ -1,9 +1,10 @@
-// Holds the headers of the three agent definitions. Claude Code says nothing where a header lacks a field, and the
-// agent then runs on the session's model or with tools it must not have.
+// Holds the headers of the three agent definitions, and that each job has its page. Claude Code says nothing where a header
+// lacks a field, and the agent then runs on the session's model or with tools it must not have.
 
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { jobs } from '../mod/core/jobs.ts'
 import { readHeader } from './header.ts'
 
 const folder = new URL('../agents/', import.meta.url)
@@ -41,6 +42,11 @@ for (const name of names) {
     assert.doesNotMatch(readDefinition(name), /\bguide\/|\b[\w-]+\.md\b/)
   })
 }
+
+test('each job has its page and no other file stands beside them', () => {
+  // An order names the page without a look.
+  assert.deepEqual(readdirSync(new URL('../jobs/', import.meta.url)).sort(), jobs.map((job) => `${job}.md`).sort())
+})
 
 test('the writer inherits every tool but Agent', () => {
   const header = readHeader(readDefinition('writer'))

@@ -21,6 +21,7 @@ import { typeOf, type Job } from '../core/jobs.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/types.ts'
 import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
+import { finalTexts } from '../text/final.ts'
 import { questionTexts, readerTexts as texts } from '../text/review-orders.ts'
 import { tableTexts } from '../text/requirement-table.ts'
 import { lastReport, readersOf } from './review-span.ts'
@@ -186,7 +187,7 @@ function describePublished(root: string, { reading: { reader, folder } }: Facts)
   ])
 }
 
-async function describeIntent($: EngineInterface, { job, session, folder }: Facts): Promise<string> {
+async function describeIntent($: EngineInterface, { job, session, folder, reading }: Facts): Promise<string> {
   const [plan, work, filedAmendments, filedRulings, request, byHand] = await Promise.all([
     readPlan($, folder),
     readJson($, workFile(folder), asWork),
@@ -198,8 +199,12 @@ async function describeIntent($: EngineInterface, { job, session, folder }: Fact
   for (const one of [work, request]) if (one.kind === 'unreadable') throw new PartShut(one.file)
   const [amendments, rulings] = [unshut(filedAmendments), unshut(filedRulings)]
   const rows = work.kind === 'found' ? tableOf({ plan, work: work.value, amendments, rulings }) : []
-  const own = amendments.filter(({ at }) => Date.parse(at) >= Date.parse(session.start))
-  const standing = standingRulings(rulings).filter(({ ruling }) => ruling.reach === 'work' || ruling.session === session.name)
+  // The last reading holds the whole work against all that was decided in it, in whichever session.
+  const isFinal = reading.stage === 'final'
+  const own = amendments.filter(({ at }) => isFinal || Date.parse(at) >= Date.parse(session.start))
+  const standing = standingRulings(rulings).filter(
+    ({ ruling }) => isFinal || ruling.reach === 'work' || ruling.session === session.name,
+  )
   // The Intent reader has the goals among its pages.
   const goals = job === 'review-intent' ? [] : [texts.goals(`${$.plugin.root}/guide/goals.md`)]
   const files = [...goals, ...(byHand === null ? [] : [texts.byHand(byHand)])]
@@ -207,7 +212,9 @@ async function describeIntent($: EngineInterface, { job, session, folder }: Fact
     ...(files.length === 0 ? [] : [listOf(files)]),
     ...(request.kind === 'found' ? [texts.request, fenced(request.value)] : []),
     ...(rows.length === 0 ? [] : [`${texts.table(planFile(folder))}\n${rows.map(tableTexts.row).join('\n')}`]),
-    own.length === 0 ? texts.noAmendment : `${texts.amendments}\n${listOf(own.map(describeAmendment))}`,
+    own.length === 0
+      ? (isFinal ? finalTexts : texts).noAmendment
+      : `${(isFinal ? finalTexts : texts).amendments}\n${listOf(own.map(describeAmendment))}`,
     ...(standing.length === 0
       ? []
       : [
