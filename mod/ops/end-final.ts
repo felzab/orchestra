@@ -107,16 +107,18 @@ export async function describeFigures($: EngineInterface, facts: EndFacts): Prom
   const work = session.end === null ? await readJson($, workFile(folder), asWork) : null
   const recorded = work?.kind === 'found' ? work.value.sessions.find(({ name }) => name === session.name)?.end : session.end
   const ended = recorded ?? timeAt(await $.clock.now())
-  const share = await shareOf($, lines.filter((line) => line.kind === 'usage' && line.session === session.name))
+  const usage = lines.filter((line) => line.kind === 'usage' && line.session === session.name)
+  // At a later call the week has gone on without the session.
+  const now = session.end === null ? await readUsage($) : null
+  const share = shareOf(usage, now?.kind === 'read' ? now : undefined)
   call.signal.throwIfAborted()
   return part(texts.figures, [`${texts.share(share)} ${texts.end(told?.end ?? null, ended)}`])
 }
 
-/** The points of the week between the session's start and its end, which is noted only behind this part. */
-async function shareOf($: EngineInterface, usage: EndFacts['lines']): Promise<number | null> {
+/** The points of the week between the session's start and its end, which is noted only behind this part and is `now` till then. */
+function shareOf(usage: EndFacts['lines'], now: { readonly percent: number; readonly resetsAt: string | null } | undefined): number | null {
   const [start, noted] = ['start', 'end'].map((when) => usage.find((line) => line.when === when))
-  const now = noted === undefined ? await readUsage($) : null
-  const end = now?.kind === 'read' ? now : noted
+  const end = noted ?? now
   if (typeof start?.percent !== 'number' || typeof end?.percent !== 'number') return null
   const isOneWeek = typeof start.resetsAt === 'string' && start.resetsAt === end.resetsAt && end.percent >= start.percent
   return isOneWeek ? Math.round(end.percent - start.percent) : null

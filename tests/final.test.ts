@@ -344,3 +344,20 @@ test('the figures of a session are its share of the week and its first forecast,
   const untold = project()
   expect(await describeFigures(untold.$, await untold.facts())).toContain('The first forecast of its end against its real end: not measured.')
 })
+
+test('an end whose share of the week was not read stays without one, however often it is called again', async () => {
+  const shop = project({ ways: ['normal'] })
+  const resetsAt = '2026-03-15T12:00:00+00:00'
+  shop.note('usage', 'shop-1', { when: 'start', percent: 40, resetsAt, agents: 0, stop: 80 })
+  const week = { percent: null as number | null }
+  const usage = () => Promise.resolve({ rateLimits: week.percent === null ? [] : [{ kind: 'seven_day', percentUsed: week.percent, resetsAt }] })
+  const $ = { ...shop.$, session: { ...shop.$.session, usage } } as unknown as EngineInterface
+  const end = (input: JsonObject = {}) => answerCall($, makeRegistry($), callOf('end', 'coordinator', input), run)
+  const first = await end({ endsWork: 'Stop here.' })
+  expect([first.exitCode, first.text]).toEqual([0, expect.stringContaining(texts.share(null))])
+  // The week has gone on, and the third call would read what the second one noted.
+  for (const percent of [60, 70]) {
+    week.percent = percent
+    expect((await end()).text).toContain(texts.share(null))
+  }
+})

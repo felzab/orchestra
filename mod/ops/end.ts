@@ -218,7 +218,8 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
     await takeWindowBack($)
     return []
   }
-  handback.push(...(await tried($, call, estimateSteps.noteWeek, share)))
+  // At a later call the week has gone on without the session.
+  if (session.end === null) handback.push(...(await tried($, call, estimateSteps.noteWeek, share)))
   handback.push(...(await tried($, call, endSteps.unsetWindow, unset)))
   return { kind: 'ran', text: ran([outcome.isTold ? null : ended, ...said, ...unlogged, ...handback]).text }
 }
