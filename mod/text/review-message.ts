@@ -41,6 +41,7 @@ export const fixMessageTexts = {
   forLook: 'Work those on the look and on `accessibility` only where the fix changes what a person sees.',
   /** For the coordinator, before the message, where the reader has no shell. */
   noShell: (reader: string, files: readonly string[]): string =>
-    `${reader} has no program for ${files.join(', ')}, which this fix changed, and cannot see whether the fault there is gone. ` +
-    'Order an agent with the job `check-finding` for that, which has a shell.',
+    `${reader} has no program for ${files.join(', ')}, which this fix changed. Where what it found is about one of them, open that ` +
+    'yourself with a program at the commit of the fix, and only where the fault is gone close the finding with `settle` as ' +
+    '`fixed`, with that commit.',
 }

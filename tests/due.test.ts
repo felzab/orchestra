@@ -64,7 +64,7 @@ const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sess
 const nothing: DueFacts = {
   work: { name: 'shop', kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: null, helpers: [], running: [], filed: [] },
-  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], isShut: false },
+  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], asked: [], isShut: false },
 }
 const nameIn = (facts: Partial<DueFacts>, told: readonly string[] = []) => nameDue({ ...nothing, ...facts }, told)
 const said = (sentences: readonly string[]): string | null =>
@@ -449,6 +449,9 @@ test('each thing is named once, and again once its own state has changed', () =>
     // Not all fitted into one dialog.
     ['one was answered', { entries: [question('L-2')] }, [dueTexts.unasked(1)]],
     ['the one that is left', { entries: [question('L-2')] }, []],
+    // On another round of fixes, of two findings one of which is closed by now.
+    ['another one, about what still stands', { entries: [question('L-3', { about: ['L-5', 'L-6'] }), entry('L-5', 'finding')] }, [dueTexts.unasked(1)]],
+    ['one about what is gone', { entries: [question('L-4', { about: ['L-5'] })] }, []],
   ]
   let told: readonly string[] = ['what the text on the week noted']
   for (const [what, facts, sentences] of ends) {

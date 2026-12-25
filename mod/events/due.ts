@@ -1,6 +1,6 @@
 // What is due once a turn of the main conversation has ended.
 import type { EngineInterface } from 'claude-code'
-import { type DueFacts, findSteps, findWaiting, nameDue, type Waiting } from '../core/due.ts'
+import { askedPoints, type DueFacts, findSteps, findWaiting, nameDue, type Waiting } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, isOfKind, openEntries } from '../core/records.ts'
@@ -142,5 +142,6 @@ export async function readDue(
       return facts === null ? [] : [{ ...facts, name }]
     }),
     takenBack: orders.items.filter(({ name, text }) => readFacts(text, name) === null).map(({ name }) => name),
+    asked: askedPoints(ledger.items),
   }
 }

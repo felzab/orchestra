@@ -24,7 +24,10 @@ export const settleFields = {
   leaves:
     'The one of the options by which a fault stays as it is. Where the person takes it, the finding stays open with them by itself. Left out for a saving.',
   fix: 'Findings that are fixed in this session, each with the item that fixes it.',
-  ask: 'Findings that are put to the person. Each becomes a question to them under its own id.',
+  weigh:
+    'Findings that matter more than their class says, or that have no class, each with the one it has from now on. Whoever found one still reads its repair. ' +
+    'None gets a lower class than whoever found it or an accepted check gave it, and one without a class is never made optional.',
+  ask: 'Findings that are put to the person, or questions of whoever read the requirements. Each becomes a question to them under its own id.',
   leave: 'Findings, actions, steps and upstream faults that stay open, each with who holds it from now on.',
   stays: 'Where the person said that it may stay as it is, with person as its holder: the number of that ruling.',
   close: 'Entries that are done with. Where one is refused none is closed.',
@@ -80,6 +83,13 @@ export const settleTexts = {
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
   noItem: (named: string, item: string): string => `${named} names ${item}, and the plan holds no such item.`,
   givenUp: (id: string, item: string): string => `${id} cannot be fixed by ${item}, which was given up.`,
+  /** `given` is what whoever found it or a check says, and `undefined` where nobody gave it a class. */
+  tooLow: (id: string, weight: string, given: string | undefined): string =>
+    `${id} cannot be made ${weight}: ` +
+    (given === undefined
+      ? 'nobody has given it a class yet, so it counts as a fault'
+      : `whoever found it, or an accepted check of it, calls it ${given}`) +
+    '. Only an agent on the job check-finding, or a later report of whoever found it, can say that it matters less.',
   noAgent: (trigger: string): string => `${quoted(trigger)} names no agent that has an order in this work.`,
   noRequirement: (id: string): string => `The plan holds no requirement ${id}.`,
   needsRuling: (id: string, source: string): string =>
@@ -104,6 +114,8 @@ export const settleTexts = {
     `Given to the item that fixes it: ${listed(entries.map(({ id, item }) => `${id} to ${item}`))}. Each stays open and ` +
     "closes by itself at that item's next landing whose work begins after now. That landing closes all of them, so give a " +
     'finding that gets a commit of its own only right before that commit.',
+  weighed: (entries: readonly { readonly id: string; readonly class: string }[]): string =>
+    `The ledger holds these classes now: ${listed(entries.map((one) => `${one.id} is ${one.class}`))}.`,
   asked: (ids: readonly string[]): string => `Now a question to the person: ${listed(ids)}.`,
   left: (entries: readonly { readonly id: string; readonly holder: string; readonly ruling?: number }[]): string =>
     `Left open: ${listed(entries.map(({ id, holder, ruling }) => `${id} with ${quoted(holder)}${ruling === undefined ? '' : ` by ruling ${String(ruling)}`}`))}.`,
@@ -132,8 +144,8 @@ export const settleSteps = {
 
 export const settleByHand: readonly string[] = [
   `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
-  'For each entry of the ledger, write its id with what becomes of it: the item of the plan that fixes it; or that the ' +
-    'person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
+  'For each entry of the ledger, write its id with what becomes of it: the item of the plan that fixes it; or the class it has ' +
+    'from now on, where it matters more than was said or had none; or that the person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
     'number of the ruling where the person said that it may stay; or that it is closed, as fixed, not a defect, moot or ' +
     'ruled, with the evidence. Close no claim of an agent on a file, and close a finding that is not optional as not a ' +
     'defect only where an accepted report of an agent on the job check-finding calls it refuted or corrects its class to optional.',

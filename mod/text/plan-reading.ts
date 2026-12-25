@@ -8,18 +8,29 @@ const leaveOut = 'Where that is not worth it here, take its order back with disc
 export const planReadingTexts = {
   due:
     "Before anybody builds, somebody fresh reads the requirements for what a builder would have to guess. Call plan-show, which writes the reader's order, make " +
-    `the call it gives, and send out nobody else before its report is judged. ${leaveOut}`,
+    `the call it gives, and send out nobody else before its report is judged and what it found is settled. ${leaveOut}`,
   /** `name` is of a reader that was cut off, died or ended without a report. */
   brokeOff: (name: string): string =>
     `Nobody builds yet, since ${name} ended without a report on the requirements. Call plan-show, which writes the order of a new reader, and make the call it gives. ${leaveOut}`,
   sentBack: (name: string): string =>
     `Nobody builds yet, since the report of ${name} on the requirements was sent back. Send ${name} a message, or call plan-show, which writes the order of a new reader.`,
-  /** `ids` are the entries of what the reader found. */
+  /** `ids` are the entries of what the reader found and asked. */
   points: (ids: readonly string[]): string =>
-    `${listed(ids)} ${ids.length === 1 ? 'names' : 'name'} what is open in the requirements, and nobody builds before each is settled. ` +
-    'Put it right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
+    `Nobody builds yet, since ${listed(ids)} ${ids.length === 1 ? 'is an open point' : 'are open points'} on the requirements. ` +
+    'Put each right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
+    "Of a line from the person's own words amend changes the proof alone, so add with plan one that says what it leaves open. " +
+    'A point that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
-    'What only the person can decide becomes a question to them, by the field "ask" of settle.',
+    'What only the person can decide becomes a question to them, by the field "ask" of settle: a part that holds a requirement it names then waits for the answer, which goes into its lines first, and the others can begin.',
+  /** `items` are the parts whose question to the person is open. */
+  waitsForAnswer: (items: readonly string[]): string =>
+    `${listed(items)} ${items.length === 1 ? 'waits' : 'wait'} for the person's answer to what they are asked about the requirements.`,
+  /** Why `brief` writes no order for a part. `ids` are the open questions. */
+  notAnswered: (item: string, ids: readonly string[]): string =>
+    `${item} waits for the person's answer to ${listed(ids)}, which can change what ${item} has to meet. Go on with the parts that do not wait for it, and put it to the person with the ask tool where they have not been asked yet.`,
+  /** Of an accepted report that is the last text alone, of which nothing stands in the ledger. */
+  asText:
+    'Nobody builds before you have read it: send the agent a message to file its report, or settle each gap the text names first, with plan, amend or a question to the person.',
 
   /** The `Agent` call follows it. */
   goesOut:
@@ -40,24 +51,30 @@ export const requirementsOrder = {
   aim: 'What to look for',
   questions: [
     'Nothing of this work is built yet. The agents that build it get the lines of their own part and can ask nobody, so read all of them first as the one who builds, ' +
-      'and then as the one who asked for it. Each checklist you hold asks here about these lines, since there is no result yet. Three things count:',
+      'and then as the one who asked for it. Each checklist you hold asks here about these lines: pass over an item about a page, a commit or an amendment that does not exist yet. ' +
+      'Ask the three things of your page, and look above all at these:',
     [
-      '- What would a builder have to guess, or could read in two ways?',
-      '- Which two lines cannot both hold, also one of a part and one of another, or a line and what the person said?',
-      '- Which state does no line name, such as nothing there yet, a wrong entry, a step that fails halfway, or the same thing done twice?',
+      '- The lines of each part beside those of the others, and all of them beside what the person said and noted.',
+      '- Each premise, at the source it names.',
+      '- Each state that no line names, such as nothing there yet, a wrong entry, a step that fails halfway, or the same thing done twice.',
+      '- What the person will judge by seeing or reading it, such as a look or the form of a report, that no line settles and no part shows them as a draft before the rest is built on it.',
     ].join('\n'),
+    'A point that only the person can settle is one finding, with the answers you see in its repair, and does not stand in `questions` again. Name in the place of each finding, by its id, ' +
+      'every requirement whose words its answer could change, and no other: the parts that hold one of these wait for the answer.',
   ].join('\n\n'),
   words: "The person's words",
   /** `path` is the file of the request, whose text follows in a block. */
   asSaid: (path: string): string => `As \`${path}\` holds them.`,
   answers: 'What they decided since',
-  /** `question` is `null` where they said it unasked. */
-  answer: (number: number, question: string | null, answer: string): string =>
-    question === null ? `- Ruling ${String(number)}: ${answer}` : `- Ruling ${String(number)}, asked "${question}": ${answer}`,
+  /** `question` is `null` where they said it unasked, and `note` where they wrote nothing beside it. */
+  answer: (number: number, question: string | null, answer: string, note: string | null): string =>
+    `- Ruling ${String(number)}${question === null ? '' : `, asked "${question}"`}: ${answer}${note === null ? '' : ` · their note: ${note}`}`,
   parts: 'The parts and their requirements',
   /** `plan` is the file of the plan. */
   asOf: (plan: string): string =>
     `As they stood when this order was written. \`${plan}\` holds the plan as it stands now. You read these lines and give no verdict on them.`,
+  /** `premise` is worded as in the order of who builds the part. */
+  premise: (premise: string): string => `- Premise: ${premise}`,
   unplaced: '### On no part yet',
 }
 

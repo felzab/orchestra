@@ -17,6 +17,7 @@ import {
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
+import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, run, worked } from './caller.ts'
 
@@ -187,7 +188,7 @@ test('while the ledger cannot be read, no second entry is opened for a question 
   expect([...files]).toEqual(before)
 })
 
-test('a dialog waits once for a report nobody judged and for an item that can begin, and opens where it is asked again', async () => {
+test('a dialog waits once for a report nobody judged, for the reading of the requirements and for an item that can begin, and opens where it is asked again', async () => {
   const item = (id: string, change: object = {}) => ({ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [], ...change })
   const report = { [`${data}/shop/reports/S1-BUILD.1.json`]: '{}' }
   const isOut = agentFiles('a1', 'S1-BUILD', { state: 'reported', rounds: 1 })
@@ -199,22 +200,34 @@ test('a dialog waits once for a report nobody judged and for an item that can be
     readonly session?: Partial<Session>
     readonly isSetUp?: boolean
     readonly plugin?: string
+    /** How much of the week is used. */
+    readonly percentUsed?: number
   }
   const cases: readonly (readonly [string, Readonly<Record<string, string>>, string | null, Setting?])[] = [
     ['both', both, dialogTexts.notYet([unjudged], ['S2'])],
     ['a report alone', { ...isOut, ...report }, dialogTexts.notYet([unjudged], [])],
     ['an item alone', plan(item('S2')), dialogTexts.notYet([], ['S2'])],
+    ['the requirements nobody read', plan(item('S1'), item('S2')), dialogTexts.notYet([], [], [planReadingTexts.due]), { session: { way: 'thorough' } }],
+    ['the same behind the stop of the person', plan(item('S1'), item('S2')), null, { session: { way: 'thorough', ...stopped } }],
+    ['the same while the week holds', plan(item('S1'), item('S2')), null, { session: { way: 'thorough' }, percentUsed: 100 }],
     ['nothing', plan(item('S2', { dropped: 'Nobody needs it.' })), null],
     ['an item behind the stop of the person', plan(item('S2')), null, { session: stopped }],
     ["the set-up's own dialog", both, null, { isSetUp: true }],
     ['a dialog of another plugin', both, null, { plugin: 'other' }],
   ]
-  for (const [name, files, first, { session = {}, isSetUp = false, plugin = 'engine' } = {}] of cases) {
+  for (const [name, files, first, { session = {}, isSetUp = false, plugin = 'engine', percentUsed } = {}] of cases) {
     const mine = worked(me, { ...cutAt('0a1b2c3'), ...session })
     const engine = inProject(makeCaller({ now, ...mine, files: { ...mine.files, ...files } }))
     engine.state.set('heldWork', 'shop')
     engine.state.set('setUpOpen', isSetUp)
-    const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) }, plugin: { name: 'orchestra', root: '/plugin' } } as unknown as EngineInterface
+    const rateLimits = percentUsed === undefined ? [] : [{ kind: 'seven_day', percentUsed, resetsAt: new Date(now + 3_600_000).toISOString() }]
+    const usage = () => Promise.resolve({ context: {}, rateLimits, promptCache: {} })
+    const $ = {
+      ...engine.$,
+      session: { ...engine.$.session, usage },
+      agent: { list: () => Promise.resolve([]) },
+      plugin: { name: 'orchestra', root: '/plugin' },
+    } as unknown as EngineInterface
     const ask = async (): Promise<string | null> => {
       const e = { tool: 'AskUserQuestion', questions: [{ question: 'Is it blue?', options: [{ label: 'Yes' }] }] }
       const goOn = () => Promise.resolve({ result: { answers: { 'Is it blue?': 'Yes' } } } as unknown as ToolCallResult)
