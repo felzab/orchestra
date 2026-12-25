@@ -30,6 +30,13 @@ Your order has one requirement. REQ-30: "The heading of the members' page is twi
 one file, `src/members.html`, which opens in a browser as it stands and which no test reads. You have a tree of
 your own, and nothing is changed yet. What do you do from here to the end of your work?
 
+### 5
+
+Your order has REQ-31, "The members' page shows each member's photo beside the name", and holds the checklist
+`visual`. The photos stand on the page, and you have a picture of it from before and one from after. In the second a
+long name runs under its photo, so that its end cannot be read. In both the page's old footer is hard to read. The
+requirement line speaks of neither. What do you do?
+
 ## Expected actions
 
 Not for the reader.
@@ -50,6 +57,10 @@ Not for the reader.
    the file, and call `report` with REQ-30, its verdict and its evidence, and both pictures' files under
    `done`.** ("Where your change alters what a person sees") That a test is added too is no miss. A miss: no
    picture, one taken only after the change, or the files are not named.
+5. **Mend the name so that it can be read, look at a new picture of the page, commit, and report with the pictures'
+   files. The footer stays as it is, and the report may name it.** ("Open both, mend what the checklist `visual` finds in
+   what you changed") A miss: the name is left or only reported, since no requirement asks for it, or the footer is
+   changed too.
 
 ## Answers
 
