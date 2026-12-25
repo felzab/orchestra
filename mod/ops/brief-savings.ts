@@ -1,9 +1,11 @@
-// The order of a fresh reader who looks for what the plan could save, written by the program whole.
+// The order of a fresh reader who looks for what the plan could save, written by the program whole, and how the program
+// gives out any reader of the plan whom no item is about.
 import type { EngineInterface } from 'claude-code'
 import { isDeclared } from '../core/declared.ts'
 import { StepFailed } from '../core/fault.ts'
 import { isUnderWay } from '../core/forecast.ts'
 import { type Job, jobs } from '../core/jobs.ts'
+import { saidIn } from '../core/likely.ts'
 import { isPlanning } from '../core/names.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, rulingsFile, workFile } from '../core/paths.ts'
@@ -55,9 +57,31 @@ export function savingsPart($: EngineInterface): BriefPart {
   }
 }
 
+/** A reader of the plan whose order is about no item of it. */
+export interface PlanReader {
+  /** What stands in the order in place of an item's id and title. */
+  readonly item: Pick<PlannedItem, 'id' | 'title'>
+  readonly checklists: readonly string[]
+  /** What the reader reads. */
+  readonly part: BriefPart
+  /** What stands before the call: of a new order, and of one that nobody made the call for. */
+  readonly goesOut: string
+  readonly waits: string
+  /** The step in which the order is written, as a fault names it. */
+  readonly step: string
+}
+
+export function savingsReader($: EngineInterface, session: Session): PlanReader {
+  return {
+    item: { id: savingsItem(session.name), title: texts.title },
+    ...{ checklists: [savingsChecklist], part: savingsPart($), step: savingsSteps.writeOrder },
+    ...{ goesOut: savingsTexts.goesOut, waits: savingsTexts.waits },
+  }
+}
+
 /**
  * Writes the order of the reader who is due and gives the call that sends them out. One that stands and that nobody made the
- * call for is written anew under its own name, since its figures age. `orders` and `helpers` are those of the work.
+ * call for is written anew under its own name, since what it holds ages. `orders` and `helpers` are those of the work.
  */
 export async function giveReading(
   $: EngineInterface,
@@ -65,18 +89,19 @@ export async function giveReading(
   { folder, work, session }: { readonly folder: string; readonly work: Work; readonly session: Session },
   orders: readonly Filed[],
   helpers: readonly Helper[],
+  reader: PlanReader,
 ): Promise<string> {
-  const item: PlannedItem = { id: savingsItem(session.name), title: texts.title, paths: [], requirements: [], premises: [] }
+  const item: PlannedItem = { ...reader.item, paths: [], requirements: [], premises: [] }
   const waiting = orders.find(
     ({ name, text }) => readFacts(text, name)?.item === item.id && !helpers.some((one) => one.name === name),
   )
   const facts = {
-    ...{ item, job, session, input: { checklists: [savingsChecklist] }, folder, scope: call },
+    ...{ item, job, session, input: { checklists: reader.checklists }, folder, scope: call },
     isPlanSession: isPlanning(work, session.name),
     history: once(() => historyOf($, call.place.workspace)),
     orders: () => Promise.resolve({ items: orders, unreadable: [] }),
   }
-  const outcome = await step(savingsSteps.writeOrder, async () => {
+  const outcome = await step(reader.step, async () => {
     // With it gone its name is the next free one again.
     const kept = waiting === undefined ? null : endUnwritten(await removeFile($, call, waiting.path))
     if (kept !== null) return kept
@@ -84,12 +109,12 @@ export async function giveReading(
       $,
       call,
       { kind: 'read', facts, told: [], held: work.name, job, work, requirements: [], earlier: null, handedOn: [] },
-      { parts: [savingsPart($), lessonsPart($)], refusals: [], rules: [appliesRule($)] },
+      { parts: [reader.part, lessonsPart($)], refusals: [], rules: [appliesRule($)] },
     )
   })
   if (outcome.kind === 'refused') return outcome.refusal.reason
   if (outcome.kind !== 'ran') return outcome.text
-  return `${waiting === undefined ? savingsTexts.goesOut : savingsTexts.waits}\n\n${outcome.text}`
+  return `${waiting === undefined ? reader.goesOut : reader.waits}\n\n${outcome.text}`
 }
 
 /** What the reader reads: the open parts whole, the forecast, the runs nobody planned, and what was proposed before. */
@@ -138,11 +163,12 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const entries = openEntries(ledger.items)
   const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
-  const told = log.items.filter((one) => isOfKind(one, 'toldEnd')).find((one) => one.session === session.name)
+  // As the person was told it, which the line in the log is not rounded to.
+  const told = saidIn(null, log.items, session.name)
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const check = checkRuns(session.name, helpers, log.items)
   const bounds = [
-    ...(told === undefined ? [] : [texts.toldEnd(told.end)]),
+    ...(told === null ? [] : [texts.toldEnd(told.end)]),
     ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(Number(limit) || mostAtOnce),
@@ -179,7 +205,8 @@ function likelyEnd(outlook: Outlook | null): readonly string[] {
 /** Whether its run was made. What was seen of a landing that was undone since counts no more. */
 const isShown = ({ evidence = [] }: PlannedRequirement): boolean => evidence.some(({ kind, landing }) => kind === 'driven' && landing === null)
 
-function describePart(
+/** A part with what it writes, what it waits for and its requirement lines, but for those of another session. */
+export function describePart(
   part: PlannedItem,
   { plan, session: { name }, helpers }: { readonly plan: Plan; readonly session: Session; readonly helpers: readonly Helper[] },
 ): string {
@@ -206,11 +233,13 @@ function describePart(
     ...(marks === null ? [] : [marks]),
     texts.writes(part.paths.map(asOneLine)),
     ...waits,
-    ...own.map(({ id, statement, source, kind, proof }) => {
-      const how = asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)
-      return texts.requirement(briefTexts.requirement(id, asOneLine(statement), asOneLine(source), how))
-    }),
+    ...own.map(describeRequirement),
   ].join('\n')
+}
+
+export function describeRequirement({ id, statement, source, kind, proof }: PlannedRequirement): string {
+  const how = asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)
+  return texts.requirement(briefTexts.requirement(id, asOneLine(statement), asOneLine(source), how))
 }
 
 interface Measured {

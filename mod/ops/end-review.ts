@@ -19,6 +19,7 @@ import {
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
+import { isAskedPoint } from '../core/plan-reading.ts'
 import { isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import { isFinding, isForPerson } from '../core/questions.ts'
 import { hasNothingLeft, isOfSession } from '../core/ready.ts'
@@ -91,7 +92,9 @@ async function whysOfReading($: EngineInterface, scope: Scope, stand: Stand): Pr
 async function whysOfFindings($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
   // In a review the findings are the result, and all that is written repairs one of them.
   const isReview = stand.work.kind === 'review'
-  const open = isReview ? [] : stand.entries.filter((entry) => entry.class === 'important' && !isLetStand(entry)).map(({ id }) => id)
+  // One of the requirements that the person was asked about is no fault of anything built, and nobody can mend it.
+  const isOpen = (entry: LedgerEntry): boolean => entry.class === 'important' && !isLetStand(entry) && !isAskedPoint(entry)
+  const open = isReview ? [] : stand.entries.filter(isOpen).map(({ id }) => id)
   const isFixer = ({ job, type }: Helper): boolean => job === 'fix' || (isReview && type === 'orchestra:writer')
   const fixers = stand.helpers.filter(isFixer).map(({ name }) => name)
   const unlanded = fixers.length === 0 ? [] : await unlandedWork($, scope, stand.work.name)

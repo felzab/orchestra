@@ -220,7 +220,7 @@ test('plan-show writes the order of the reader whole and gives its call until th
   const question = { at: at(5), event: 'open', kind: 'question', holder: 'person', id: 'L-9', text: 'Which till?' }
   const { files, planShow, linesOf, isHeld, wait } = shopOf({
     ...{ plan, helpers, share: 41 },
-    log: [...log, line('toldEnd', 1, { end: '2026-01-02T13:00:00+00:00' }), line('toldEnd', 2, { end: '2026-01-02T15:00:00+00:00' })],
+    log: [...log, line('toldEnd', 1, { end: at(612) }), line('toldEnd', 2, { end: '2026-01-02T15:00:00+00:00' })],
     files: { [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify(question)}\n` },
   })
 
@@ -293,7 +293,7 @@ Repairs, the time between two agents and any job without minutes below are not i
 - review-words: 1 to come.
 - review-intent: 3 to come.
 
-The end first told for this session: about 13:00 on 2026-01-02. 41 % of the week is used, and from 80 % on no new agent starts. \
+The end first told for this session: about ${at(600).slice(11, 16)} on ${at(600).slice(0, 10)}. 41 % of the week is used, and from 80 % on no new agent starts. \
 At most 64 agents run at once.
 
 What waits for the person:
@@ -425,7 +425,8 @@ test('beside the end first told the order names the likely one now, and what tha
   const items = (plan.items ?? []).map((one) => (one.id === 'S2' ? { ...one, after: ['S1'] } : one))
   const given = { plan: { ...plan, items }, helpers: [...old, agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 })] }
   const said = (minutes: number): string => `about ${at(minutes).slice(11, 16)} on ${at(minutes).slice(0, 10)}`
-  const told = `The end first told for this session: ${said(200)}. `
+  // The person heard it to the half hour.
+  const told = `The end first told for this session: ${said(210)}. `
   const likely = `The likely end now, with the usual repairs: ${said(360)}, without the jobs that have no minutes`
   const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
     ['open', { log }, `${told}${likely}. At most`],

@@ -109,7 +109,11 @@ export async function answerMessage<E extends ToolCallInput>(
     const opened = await openQuestion($, scope, sender, text)
     const unrecorded = opened === null || opened.kind === 'opened' ? null : endUnwritten(opened)
     if (opened !== null && opened.kind !== 'opened') missed.written(messageSteps.question, opened)
-    const noted = unrecorded === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(unrecorded.text)}` }
+    const added = [
+      ...(unrecorded === null ? [] : [messageTexts.unrecorded(unrecorded.text)]),
+      ...(opened?.kind === 'opened' ? [messageTexts.entered(opened.id, sender.name)] : []),
+    ]
+    const noted = added.length === 0 ? e : { ...e, message: [text, ...added].join('\n\n') }
     const answer = await run.goOn(noted)
     const reason = undelivered(answer)
     if (reason !== null) {
@@ -138,7 +142,9 @@ export async function answerMessage<E extends ToolCallInput>(
     // The program words the message that asks for the reading of a fix, and that answers nothing.
     if (fixReadingOf(text) !== null) return missed.answer(answer)
     const answered = { how: 'answered', evidence: messageTexts.answered(at) }
-    const closed = await closeQuestions($, scope, receiver, open.items, answered)
+    const named = text.toLowerCase()
+    const settled = open.items.filter((id) => !named.includes(messageTexts.staysOpen(id).toLowerCase()))
+    const closed = await closeQuestions($, scope, receiver, settled, answered)
     missed.written(messageSteps.close, closed)
   } else {
     const line = undeliveredLine(at, reason)

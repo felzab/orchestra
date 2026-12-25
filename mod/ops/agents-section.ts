@@ -7,7 +7,7 @@ import { modelOf } from '../core/model.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, planFile, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asPlan, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
-import { savingsItem } from '../core/savings.ts'
+import { isPlanShows } from '../core/plan-reading.ts'
 import type { Call, Gathered, Section } from '../core/types.ts'
 import { hasEnded, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
@@ -69,7 +69,7 @@ async function describeAgents(
     const successor = taker !== null && isPlain ? statusTexts.anotherAgent : taker
     const isAtWork = await runs($, record)
     // A new order takes the place of one that was cut off, and `plan-show` and the end of a turn name it while it is due.
-    if (!isAtWork && record.item === savingsItem(record.session)) continue
+    if (!isAtWork && isPlanShows(record)) continue
     if (isAtWork) {
       const [last, listed] = await Promise.all([lastHeard($, record), $.agent.list()])
       const { model = null, effort = null } = record
