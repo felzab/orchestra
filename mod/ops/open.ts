@@ -469,7 +469,7 @@ async function openPlanned(
   // The reason stands nowhere where the session was open before, nor do words that were there already.
   const isMasked = (masked.isMasked && !now.isOpen) || (words?.isMasked === true && (added !== null || unadded !== null))
   const ofWords = [
-    words === null || unadded !== null ? null : sayAdded(path, added),
+    words === null ? null : unadded === null ? sayAdded(path, added) : workTexts.wordsLost,
     isMasked ? secretStrings.notKept : null,
     words?.fault ?? masked.fault,
   ]

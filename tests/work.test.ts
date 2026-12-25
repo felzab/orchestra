@@ -555,6 +555,13 @@ test('a planned session takes new words of the person without their secrets, and
   )
   expect([...folder.files]).toEqual(files)
 
+  // The session is open though its words did not go in, so the answer says that they are missing.
+  const shut = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
+  shut.holdFile(path, 'EPERM', 1000)
+  const lost = await call(shut, 'open', input)
+  expect([lost.exitCode, shut.files.get(path)]).toEqual([1, '1. Make a shop.\n'])
+  expect(lost.text).toContain([storeTexts.held(path), workTexts.wordsLost, secretStrings.notKept].join('\n\n'))
+
   // One that another conversation holds is asked for first, and nobody answers here.
   const held = inProject(folderOf({ ...stopped(1), [path]: '1. Make a shop.\n' }))
   const refused = await call(held, 'open', { ...input, session: 'shop-1' })
@@ -604,7 +611,7 @@ test('a session that cannot be opened is refused with the reason, and no file ch
   ]
   for (const [given, input, reason] of cases) {
     const folder = folderOf({ ...given })
-    const answer = await call(folder, 'open', input)
+    const answer = await call(folder, 'open', { ...input, request: ['It sells coffee.'] })
     expect(answer.exitCode).toBe(1)
     expect(answer.text).toContain(reason)
     // The dispatch notes the refusal in the log where this conversation holds the folder.

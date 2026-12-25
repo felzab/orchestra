@@ -169,6 +169,7 @@ export const workTexts = {
     first === last
       ? `Sentence ${String(first)} was added to the request of the work, in ${path}.`
       : `Sentences ${String(first)} to ${String(last)} were added to the request of the work, in ${path}.`,
+  wordsLost: 'The new words of the person were not kept. Make the same call again, with them in it.',
   wordsThere:
     'The request ends with these words already, so nothing was added. If they are meant as a new ' +
     'instruction, word it differently.',
