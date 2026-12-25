@@ -11,7 +11,7 @@ import { changeStage, folderOf, nameOf } from '../io/frozen-copy.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { isIn } from '../io/git.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
-import { findRanges, isOfRange, isSameReading, rangeOf, withSpan } from '../io/readings.ts'
+import { findRanges, isOfRange, isSameReading, rangeOf, readRange, withSpan } from '../io/readings.ts'
 import { removeTree } from '../io/remove-tree.ts'
 import { reach, readEntries, readJson, readLines, removeFile } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
@@ -125,11 +125,22 @@ export async function leftUnread(
   const unread = await findUnread($, folder, stage, chains)
   if (unread.items.length === 0) return unread
   if (kind === 'build' && stage.stage !== 'final' && (await isGone($, call, live, stage))) return nothing
+  if (stage.stage === 'whole' && kind === 'review' && (await isOnePartNow($, call, live, stage))) return nothing
   if (stage.stage !== 'slice') return unread
   const before = all.slice(0, at).findLast((one) => one.stage === 'slice' && one.item === stage.item && one.commit === stage.commit)
   if (before === undefined) return unread
   const left = await findUnread($, folder, before, before.readers.map((name) => [name]))
   return left.items.length > 0 ? nothing : unread
+}
+
+/** Whether the range of this stage was cut anew as one part, whose readers have seen all of it, so that no whole is read. */
+async function isOnePartNow($: EngineInterface, call: Call, { folder, session }: Live, stage: SessionStage): Promise<boolean> {
+  const plan = await readJson($, planFile(folder), asPlan)
+  if (plan.kind !== 'found') return false
+  for (const range of await findRanges($, call, { plan: plan.value, session })) {
+    if (await isOfRange($, call.place.workspace, stage, range)) return (await readRange($, call, range)).isOnePart
+  }
+  return false
 }
 
 /**
