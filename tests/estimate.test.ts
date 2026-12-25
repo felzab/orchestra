@@ -154,6 +154,7 @@ const planted = {
 const unknownShare = { kind: 'share', points: null } as const
 const byWeek = { kind: 'week', resetsAt: monday, goesOn: false } as const
 const byPerson = { kind: 'stopped' } as const
+const noPause = { isAhead: false, move: null, resetsAt: null }
 /** Behind who is still to come, where nobody has measured what they take of the week. */
 const { weekUnknown } = estimateTexts
 /** Twice the counted figure, with the half and the one and a half times of it. */
@@ -161,7 +162,7 @@ const twice = (count: number): Reach => ({ from: count, likely: 2 * count, to: 3
 const ends = (minutes: number, all = 5, open = 4): string =>
   estimateTexts.ends(
     { basis: 'last', minutes: twice(minutes), agents: twice(0) },
-    { parts: { all, open, toBegin: open, planned: 0, isBegun: true }, points: null, now, end: toldAt(now + 2 * minutes * 60_000, 2 * minutes), pause: null },
+    { parts: { all, open, toBegin: open, planned: 0, isBegun: true }, points: null, now, end: toldAt(now + 2 * minutes * 60_000, 2 * minutes), pause: noPause },
   )
 
 test('the end is twice the one the plan gives by hand, over the jobs that were measured', async () => {
@@ -302,7 +303,8 @@ test('an end told with a pause is no end to be late for, and that the pause will
   // As above, 33 % of the week are likely to be used, and 49 at the most.
   const olds = [measured('OLD-1', 'build', 60, old), measured('OLD-2', 'review-code', 20, old), ...[3, 4, 5].map((n) => measured(`OLD-${String(n)}`, 'exercise', 9, old))]
   const counted = line('counted', { at: at(-301), minutes: 5, agents: 1, parts: 9 }, 'shop-1')
-  const begin = (percent: number) => shop({ ...first(0, []), helpers: olds.map(({ helper }) => helper), lines: [...week, counted, ...olds.map((one) => one.line)], percent })
+  const begin = (percent: number, given: Given = {}) => shop({ ...first(0, []), helpers: olds.map(({ helper }) => helper), lines: [...week, counted, ...olds.map((one) => one.line)], percent, ...given })
+  const answerOf = async (one: ReturnType<typeof shop>, place: 'estimate' | 'status', caller: Caller = 'coordinator') => (await answerCall(one.$, makeRegistry(one.$), callOf(place, caller), run)).text
   const named = (said: string): string => estimateTexts.nameEnd(said).slice(0, -1)
   const paused = 'The end last told stands: around 20:30, without the pause at the weekly stop.'
   const fits = 'This will probably be done before your week runs full after all: today around 20:30'
@@ -312,6 +314,10 @@ test('an end told with a pause is no end to be late for, and that the pause will
   // It is likely to fit, and it need not.
   one.seen.percent = 40
   expect(await one.notice()).toBe(paused)
+  // Whoever asks meanwhile reads of the same pause.
+  const without = 'Without the pause at your weekly stop this would probably be done today around 20:30'
+  expect(await answerOf(one, 'status')).toContain(`- ${without}; with it, not before Monday at 04:00.`)
+  expect(await one.estimate()).toStartWith(`${without}, in about 8.5 hours; it can take between 4 and 13 hours. With it, not before Monday at 04:00.`)
   // The log holds it too, for a conversation that was closed and opened again.
   one.state.clear()
   expect(await one.notice()).toBe(paused)
@@ -342,6 +348,46 @@ test('an end told with a pause is no end to be late for, and that the pause will
     await after.$.clock.sleep(3 * 86_400_000)
     Object.assign(after.seen, { percent: 3, resetsAt: at(10 * 1440) })
     expect(await after.notice()).toStartWith(named(`${wanted} probably be done today around 20:30`))
+  }
+
+  // The week begins anew before the end that was told, so the pause has been once it has.
+  const early = begin(69, { resetsAt: at(480) })
+  expect(await early.notice()).toContain('Without the pause at your weekly stop this would probably be done today around 20:30')
+  await early.$.clock.sleep(490 * 60_000)
+  Object.assign(early.seen, { percent: 2, resetsAt: at(480 + 7 * 1440) })
+  const text = await answerOf(early, 'status')
+  expect(text).toContain(`- ${estimateTexts.nameEnd('This will probably be done tomorrow around 04:30.')}\n`)
+  expect(await early.notice()).toBe('The end last told stands: tomorrow around 04:30.')
+  // The new week can run full as well, which is news once more.
+  early.seen.percent = 69
+  expect([await early.notice(), await early.notice()].map((text) => text?.includes('will probably not fit into your week'))).toEqual([true, false])
+
+  // In the same week a told end that has passed is late where no pause came, and not where the person let the work run on
+  // from the stop.
+  for (const [percent, stop, isLate] of [[72, 80, true], [82, 100, false]] as const) {
+    const past = begin(69)
+    await past.notice()
+    await past.$.clock.sleep(600 * 60_000)
+    past.seen.percent = percent
+    past.files.set(rulingsPath, stopAt(stop))
+    expect([percent, (await past.notice())?.includes('Later than I said (around 20:30): ')]).toEqual([percent, isLate])
+  }
+})
+
+test('where no pause can come any more, no answer names the one that was told', async () => {
+  const olds = [measured('OLD-1', 'build', 60, old), measured('OLD-2', 'exercise', 9, old)]
+  const given = {
+    ...{ plan: { items: [item('S1')] }, helpers: olds.map(({ helper }) => helper) },
+    lines: [...week, line('counted', { at: at(-301), minutes: 5, agents: 1, parts: 9 }, 'shop-1'), ...olds.map((one) => one.line)],
+  }
+  // What is left fits above the stop, or extra usage carries it past the limit.
+  for (const more of [{ percent: 81, change: { way: 'quick' } }, { percent: 95, stop: 100, change: { way: 'quick', mayUseCredits: true } }] as const) {
+    const one = shop({ ...given, ...more })
+    one.state.set('saidEnd', { session: 'shop-2', end: at(180), parts: 1, isLeast: false, hasPause: true, at: at(-60) })
+    expect(await one.notice()).toBe('The end last told stands: around 15:00.')
+    const status = (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
+    expect(status).toContain('\n- This will probably be done today around 15:00.\n')
+    expect(await one.estimate()).toStartWith('This will probably be done today around 15:00, in about 3 hours')
   }
 })
 
@@ -533,7 +579,7 @@ test('a time is told as somebody says it', () => {
   const said = (from: number, likely: number, to: number): string => {
     const agents = { from: 0, likely: 0, to: 0 }
     const parts = { all: 6, open: 6, toBegin: 6, planned: 6, isBegun: true }
-    return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, end: toldAt(now + likely * 60_000, likely), pause: null }).split(' Based on')[0] ?? ''
+    return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, end: toldAt(now + likely * 60_000, likely), pause: noPause }).split(' Based on')[0] ?? ''
   }
   const done = 'This will probably be done'
   expect([said(0, 0, 0), said(1, 2, 3), said(23, 46, 69), said(500, 1000, 1500), said(1500, 3000, 4500), said(5000, 10_000, 15_000)]).toEqual([

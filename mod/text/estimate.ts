@@ -1,7 +1,7 @@
 // What the coordinator or the person reads of a forecast.
 import type { Job } from '../core/jobs.ts'
 import type { SaidEnd } from '../../types/index.d.ts'
-import type { Likely, Move, Parts, Reach, WeekNeed } from '../core/likely.ts'
+import type { Likely, Move, Parts, PauseStand, Reach, WeekNeed } from '../core/likely.ts'
 import { timeAt } from '../core/time.ts'
 import { listed } from './stop.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
@@ -78,31 +78,26 @@ const dayOf = (at: string, now: number): string => {
 const sameDay = (at: string, now: number): string => dayOf(at, now).replace(/^today /, '')
 
 /**
- * That it is done so many minutes from now, without a full stop. `end` is that moment as it is told. `isFreed` says that a
- * pause was told before it and will probably not come.
+ * That it is done so many minutes from now, without a full stop. `end` is that moment as it is told.
  */
-const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: number, isPaused: boolean, isFreed: boolean): string => {
+const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: number, { isAhead: isPaused, move }: PauseStand): string => {
   const opening =
     basis !== 'last'
       ? `As a rough guess${isPaused ? ' and without the pause at your weekly stop' : ''}, this is done`
       : `${isPaused ? 'Without the pause at your weekly stop this would' : 'This will'} probably be done`
   if (minutes < 1) return `${opening} any moment now; it has already taken longer than usual`
   // So close to it a time of the clock would be past before it is read.
-  return `${opening}${isFreed ? ' before your week runs full after all:' : ''} ${minutes < 5 ? `in about ${span(minutes)}` : dayOf(end, now)}`
+  return `${opening}${move === 'goes' ? ' before your week runs full after all:' : ''} ${minutes < 5 ? `in about ${span(minutes)}` : dayOf(end, now)}`
 }
 
-/** The pause at the weekly stop, with the moment the week begins anew. `isNamed` is whether the end with it is to be named. */
-export interface Pause {
-  readonly resetsAt: string | null
-  readonly isNamed: boolean
-}
+/** The pause at the weekly stop, with the moment the week begins anew. */
+export type Pause = PauseStand & { readonly resetsAt: string | null }
 /**
- * What the pause makes of the end, behind `opening`, or nothing where that is not to be said. Where the week begins anew
- * before that end, its moment would read as an earlier one.
+ * What the pause makes of the end, behind `opening`, or nothing where none lies ahead. Where the week begins anew before
+ * that end, its moment would read as an earlier one.
  */
-const withPause = (pause: Pause | null, end: string, opening: string): string => {
-  if (pause === null || !pause.isNamed) return ''
-  const { resetsAt } = pause
+const withPause = ({ isAhead, resetsAt }: Pause, end: string, opening: string): string => {
+  if (!isAhead) return ''
   const isBehind = resetsAt !== null && Date.parse(resetsAt) > Date.parse(end)
   return `${opening}${isBehind ? `not before ${momentOf(resetsAt, ' at ')}` : 'later'}.`
 }
@@ -195,17 +190,18 @@ export const estimateTexts = {
     (all === 1 ? '' : ` A time can come once the first part ${open < all ? 'has been read' : 'is done'}.`),
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
-   * agent, and `null` leaves the share out. `end` is the moment it is told as. `pause` is given where the weekly stop will come before it.
+   * agent, and `null` leaves the share out. `end` is the moment it is told as. `isPauseNamed` says whether the end with
+   * the pause is to be named, which what is said of the week does itself.
    */
   ends: (
     { basis, minutes, agents: count }: Likely,
-    { parts, points, now, end, pause, isFreed = false }: {
+    { parts, points, now, end, pause, isPauseNamed = true }: {
       readonly parts: Parts
       readonly points: number | null
       readonly now: number
       readonly end: string | null
-      readonly pause: Pause | null
-      readonly isFreed?: boolean
+      readonly pause: Pause
+      readonly isPauseNamed?: boolean
     },
   ): string => {
     const share = shareOf(count, points)
@@ -220,23 +216,22 @@ export const estimateTexts = {
     const range = likely < 1 ? '' : `${likely < 5 ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
     const soFar = 'the measured times of the agents so far'
     const source = { count: soFar, parts: soFar, last: 'how an earlier session went', work: 'how an earlier work of this project went' }[basis]
-    return `${doneIn(basis, likely, end, now, pause !== null, isFreed)}${range}.${withPause(pause, end, ' With it, ')}${share} Based on ${source}. ${notIn}`
+    return `${doneIn(basis, likely, end, now, pause)}${range}.${isPauseNamed ? withPause(pause, end, ' With it, ') : ''}${share} Based on ${source}. ${notIn}`
   },
   /** The first sentence of `ends` alone, for `status`, with how many agents that end leaves out. */
   end: (
     basis: Likely['basis'],
-    { minutes, end, now, pause, isFreed, unmeasured }: {
+    { minutes, end, now, pause, unmeasured }: {
       readonly minutes: number
       readonly end: string
       readonly now: number
-      readonly pause: Pause | null
-      readonly isFreed: boolean
+      readonly pause: Pause
       readonly unmeasured: readonly string[]
     },
   ): string => {
     const count = unmeasured.length
     const later = count === 0 ? '' : `, or later, since ${agents(count)} ${count === 1 ? 'is' : 'are'} not counted yet`
-    return `${doneIn(basis, minutes, end, now, pause !== null, isFreed)}${later}${withPause(pause, end, '; with it, ') || '.'}`
+    return `${doneIn(basis, minutes, end, now, pause)}${later}${withPause(pause, end, '; with it, ') || '.'}`
   },
   noEndYet: 'When this is done is not known yet.',
   /** In front of `ends`, how it differs from the end last told, or nothing where it does not. */

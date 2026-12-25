@@ -7,9 +7,11 @@ import {
   endIn,
   factorsOf,
   firstOf,
-  hadPause,
+  fullIn,
+  hasPaused,
   inTheirRounds,
   isDue,
+  isSameStop,
   isTooMuch,
   type Likely,
   likelyOf,
@@ -17,8 +19,9 @@ import {
   moveOf,
   type Parts,
   partsIn,
+  type PauseStand,
+  pauseOf,
   saidIn,
-  wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
 import type { LastWork, SaidEnd } from '../../types/index.d.ts'
@@ -112,16 +115,18 @@ export interface Outlook {
   readonly isHeld: boolean
   /** Whether the person has heard that no further agent is planned, and nothing was planned or told since. */
   readonly isLeftHeard: boolean
-  /** The end last told in this session, and how this one differs from it. */
+  /**
+   * The end last told in this session, and how this one differs from it. One told with a pause at the weekly stop named no
+   * moment behind it, so once that pause has been it counts as taken back.
+   */
   readonly said: SaidEnd | null
   readonly move: Move
-  /** What is new of the pause at the weekly stop beside the end last told: that one comes, or that it probably will not. */
-  readonly pauseMove: 'comes' | 'goes' | null
+  /** The pause at the weekly stop, from which every place that names the end takes its words. */
+  readonly pause: PauseStand & { readonly resetsAt: string | null }
   /** That the work takes the week past the stop, or `null` where it fits or that is not known. */
   readonly tooMuch: {
     readonly need: WeekNeed
     readonly points: number
-    readonly resetsAt: string | null
     /** Whether the work then goes on by itself, as the person set it and as the time of the reset lets it. */
     readonly goesOn: boolean
     readonly wasTold: boolean
@@ -179,7 +184,11 @@ export async function readOutlook(
     ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
   const { value: left = null } = await $.state.get({ plugin: 'orchestra', key: 'saidNothingLeft' })
-  const said = saidIn(kept, lines.toReversed(), session.name, scope.place.conversation)
+  const told = saidIn(kept, lines.toReversed(), session.name, scope.place.conversation)
+  const lastFull = fullIn(lines, session.name)
+  const hasExtra = session.mayUseCredits === true
+  const isOver = told !== null && hasPaused(told, stand === null ? null : { ...stand, hasExtra }, lastFull, now)
+  const said = isOver ? { ...told, isLeast: true, hasPause: false } : told
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
   const stands = wasNamed && !isDue(said, now, least)
@@ -214,29 +223,25 @@ export async function readOutlook(
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move, isLeftHeard: left?.session === session.name && left.planned >= parts.planned },
   }
-  if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null, pauseMove: null }
+  const resetsAt = stand?.resetsAt ?? null
+  if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null, pause: { ...pauseOf(said, null, null), resetsAt } }
   const { points } = rate
   const need: WeekNeed = {
     share: stand.share,
     stop: stand.stop,
     need: (likely.agents.likely ?? likely.agents.from) * points,
-    within: endIn(likely) < 1 || stand.resetsAt === null ? 1 : Math.min(1, (Date.parse(stand.resetsAt) - now) / 60_000 / endIn(likely)),
-    hasExtra: session.mayUseCredits === true,
+    within: endIn(likely) < 1 || resetsAt === null ? 1 : Math.min(1, (Date.parse(resetsAt) - now) / 60_000 / endIn(likely)),
+    hasExtra,
   }
-  if (!isTooMuch(need)) {
-    // A pause that was told goes only where the far end of the range fits as well, or it would go and come back. Above the
-    // stop and with extra usage the week is no longer what decides.
-    const most = likely.agents.to
-    const isFit = most !== null && !isTooMuch({ ...need, need: most * points }) && need.share < need.stop && !(need.stop === 100 && need.hasExtra)
-    return { ...outlook, tooMuch: null, pauseMove: isFit && end !== null && hadPause(said, now) ? 'goes' : null }
-  }
-  const { resetsAt } = stand
+  const most = likely.agents.to
+  const pause = { ...pauseOf(said, need, most === null ? null : most * points), resetsAt }
+  if (!isTooMuch(need)) return { ...outlook, tooMuch: null, pause }
   // It goes on by itself where the reset lies at most a day ahead as the work pauses, which is before the whole need is met.
   const pausesAt = now + ((endIn(likely) * (stand.stop - stand.share)) / need.need) * 60_000
   const goesOn = stand.continueAfterReset && resetsAt !== null && Date.parse(resetsAt) - pausesAt <= 24 * 60 * 60_000
-  const comes = said?.hasPause === false && !said.isLeast
-  const full = { need, points, resetsAt, goesOn, wasTold: wasTold(need, lines, session.name) && !comes }
-  return { ...outlook, tooMuch: full, pauseMove: comes ? 'comes' : null }
+  // What was told of a week that is over says nothing of this one.
+  const isHeard = !isOver && lastFull !== null && isSameStop(lastFull, need) && pause.move !== 'comes'
+  return { ...outlook, tooMuch: { need, points, goesOn, wasTold: isHeard }, pause }
 }
 
 /**
@@ -326,7 +331,7 @@ export async function keepSaid(
   $: EngineInterface,
   scope: Scope,
   { work }: Records,
-  { session, now, forecast, parts, likely, end, said, move, isHeld, tooMuch, pauseMove }: Outlook,
+  { session, now, forecast, parts, likely, end, said, move, isHeld, pause }: Outlook,
 ): Promise<void> {
   const key = { plugin: 'orchestra', key: 'saidEnd' } as const
   const nothingLeft = { plugin: 'orchestra', key: 'saidNothingLeft' } as const
@@ -342,7 +347,7 @@ export async function keepSaid(
   // An end told again goes with the parts it was first told for.
   const toldFor = move === 'same' && said?.end === end ? said.parts : parts.all
   const kept: SaidEnd = { session: session.name, end: end ?? least, parts: toldFor, isLeast: end === null, at: timeAt(now) }
-  const hasPause = tooMuch !== null || (hadPause(said, now) && pauseMove !== 'goes')
+  const hasPause = pause.isAhead
   const isAnyMoment = endIn(likely) < 1
   await $.state.set(key, { ...kept, isAnyMoment, hasPause })
   const isNew = move !== 'same' || isAnyMoment !== (said?.isAnyMoment === true) || hasPause !== (said?.hasPause === true)

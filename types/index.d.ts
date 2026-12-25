@@ -41,7 +41,7 @@ export interface SaidEnd {
   at?: string
   /** Whether it was told as due any moment, which is news once. */
   isAnyMoment?: boolean
-  /** Whether the person heard that the work pauses at the weekly stop before it, and not since that it will probably not. */
+  /** Whether it was told as the end without a pause at the weekly stop, which then lay ahead. */
   hasPause?: boolean
 }
 

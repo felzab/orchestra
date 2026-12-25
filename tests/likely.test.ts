@@ -1,6 +1,6 @@
 // The likely end, reckoned by hand: what the session before took, how it is held, and what a first session may say.
 import { expect, test } from 'claude-code/testing'
-import { type Asked, asTold, endIn, factorsOf, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn, wasTold } from '../mod/core/likely.ts'
+import { type Asked, asTold, endIn, factorsOf, fullIn, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn } from '../mod/core/likely.ts'
 import { forecastOf, minutesByJob } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, PlannedItem } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -221,7 +221,7 @@ test('what the week holds is reckoned up to its new beginning, and told once in 
   const need = { share: 69, stop: 80, need: 33, within: 1, hasExtra: false }
   expect([isTooMuch(need), isTooMuch({ ...need, within: 60 / 500 })]).toEqual([true, false])
   const lines = [line('weekFull', 'before', -900, { stop: 80, hasExtra: false })]
-  expect([wasTold(need, lines, 'before'), wasTold(need, lines, 'now')]).toEqual([true, false])
+  expect([fullIn(lines, 'before'), fullIn(lines, 'now')]).toMatchObject([{ stop: 80, hasExtra: false }, null])
 })
 
 test('a night in a round makes no job long, and a round that a message began is not counted from the first', () => {
