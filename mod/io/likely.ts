@@ -1,7 +1,7 @@
 // What the likely end is reckoned from, the work's earlier sessions among it, and what the log keeps of what was told.
 import type { EngineInterface } from 'claude-code'
 import { type AskedPoint, askedPoints } from '../core/due.ts'
-import { type Forecast, forecastOf, minutesByJob, pointsForEach } from '../core/forecast.ts'
+import { type Forecast, forecastOf, minutesByJob, mostAtOnce, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import {
   asTold,
@@ -160,6 +160,10 @@ export async function readRate($: EngineInterface, scope: Scope, { work, lines }
   return points === null ? null : { points, isOfOtherWork: own === null }
 }
 
+/** How many agents Claude Code runs at once, as the person set it. */
+export const readAtOnce = async ($: EngineInterface): Promise<number> =>
+  Number(await $.env.get('CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS')) || mostAtOnce
+
 /** `null` where the session has no item. */
 export async function readOutlook(
   $: EngineInterface,
@@ -174,7 +178,8 @@ export async function readOutlook(
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
   const ownMinutes = minutesByJob(helpers, lines, session.name)
-  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now)
+  const atOnce = await readAtOnce($)
+  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now, atOnce)
   const own = forecastBy(ownMinutes)
   if (own === null || parts === null) return null
   const last = ownFactors !== null && own.unmeasured.length === 0 ? null : await readLastWork($, scope, work)

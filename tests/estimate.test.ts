@@ -63,6 +63,8 @@ interface Given {
   readonly goesOn?: boolean
   /** Whose the folder is. */
   readonly holder?: string
+  /** How many agents the person lets run at once. */
+  readonly atOnce?: number
 }
 
 const back = (trigger: string) => ({
@@ -75,11 +77,12 @@ const stopAt = (stop: number, goesOn = false): string =>
   `${JSON.stringify({ ...ruling, sets: { usageStopPercent: stop, continueAfterReset: goesOn } })}\n`
 
 /** A folder in whose second session a conversation works. Only at `thorough` is the whole work read once more behind it. */
-function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = [], percent, waitsFor, stop = 80, goesOn = false, holder = me, resetsAt = monday }: Given) {
+function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = [], percent, waitsFor, stop = 80, goesOn = false, holder = me, resetsAt = monday, atOnce }: Given) {
   const [first] = recorded.sessions
   const second = { number: 2, name: 'shop-2', branch: 'shop-2', way: 'normal', end: null, ...change }
   const engine = makeCaller({
     now,
+    ...(atOnce === undefined ? {} : { env: { HOME: '/home/ada', CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: String(atOnce) } }),
     files: {
       [held]: JSON.stringify({ conversation: holder, title: null, work: 'shop' }),
       [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, kind, sessions: [{ ...first, way: 'normal', end: at(-600) }, { ...first, ...second }] }),
@@ -187,6 +190,8 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
   const cases: readonly (readonly [string, Given, readonly string[]])[] = [
     // S2 has 8 of its 20 minutes left, and S4 takes 20 behind it.
     ['quick', { change: quick }, [ends(28), estimateTexts.toCome(build, unknownShare), weekUnknown]],
+    // One after the other, S3 takes 20 beside them.
+    ['one agent at a time', { change: quick, atOnce: 1 }, [ends(48), estimateTexts.toCome(build, unknownShare), weekUnknown]],
     // S2 8 and 10, S4 20 and 10, and at the end 30 for the longest of those who take the whole. Beside them two read the
     // whole work once more, for 25.
     ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole, 'review-intent', 'review-intent'], unknownShare), weekUnknown]],
