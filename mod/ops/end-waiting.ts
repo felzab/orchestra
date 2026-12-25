@@ -12,13 +12,15 @@ import { reach, readEntries, readLines } from '../io/store.ts'
 import { leaveOpen } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
+import { isSavingsProposal } from './agents-section.ts'
 
 /**
  * Whether an entry is still owed once its work has ended. A claim, a call held back, an action and an agent's question
- * all wait for agents of that work; what an agent did not land is named by `unlandedWork` itself.
+ * all wait for agents of that work; what an agent did not land is named by `unlandedWork` itself. A saving was proposed for
+ * a plan that is over.
  */
 export const outlives = (entry: LedgerEntry): boolean =>
-  ['finding', 'step', 'upstream'].includes(entry.kind) || isForPerson(entry)
+  !isSavingsProposal(entry) && (['finding', 'step', 'upstream'].includes(entry.kind) || isForPerson(entry))
 
 /** What the list took over: the sentence on it, and whether nothing is missing there. */
 interface LeftForProject {
