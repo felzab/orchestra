@@ -160,17 +160,19 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
 test('each question of a report stands in the ledger as one sent by message does, and none is entered twice', async () => {
   const { judge, lines, report, write } = makeShop()
   const question = (text: string) => ({ event: 'open', kind: 'question', text, holder: 'coordinator', agent: name })
-  // It asked the first by message, which was answered since.
-  write({ ...question('Is it blue?'), id: 'L-1', at: recorded.createdAt })
-  write({ id: 'L-1', at: recorded.createdAt, event: 'close', how: 'answered', evidence: 'A message.' })
+  // It asked two by message. The first was answered since, and the second never arrived.
+  for (const [id, text, how] of [['L-1', 'Is it blue?', 'answered'], ['L-2', 'Is it cold?', 'not sent']] as const) {
+    write({ ...question(text), id, at: recorded.createdAt })
+    write({ id, at: recorded.createdAt, event: 'close', how, evidence: 'A message.' })
+  }
   report({ questions: ['Is it round?'] })
   report({ findings: [finding('Slow')], questions: ['Is it blue?', 'Is it cold?', 'Is it cheap?'] }, 2)
   const { text } = await judge()
-  expect(text.split('\n').slice(-1)).toEqual([judgeTexts.asks(['L-3', 'L-4'])])
+  expect(text.split('\n').slice(-1)).toEqual([judgeTexts.asks(['L-4', 'L-5'])])
   const entered = lines()
-  expect(entered.slice(3)).toMatchObject([
-    { ...question('Is it cold?'), id: 'L-3' },
-    { ...question('Is it cheap?'), id: 'L-4' },
+  expect(entered.slice(5)).toMatchObject([
+    { ...question('Is it cold?'), id: 'L-4' },
+    { ...question('Is it cheap?'), id: 'L-5' },
   ])
   expect((await judge()).exitCode).toBe(0)
   expect(lines()).toEqual(entered)

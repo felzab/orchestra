@@ -270,11 +270,15 @@ function entriesOf(
 
 /**
  * The questions of the report as entries, as `openQuestion` in `mod/io/messages.ts` enters one that comes by message, but
- * each that was ever entered for this agent. Those of an earlier round were answered by the message that began this one.
+ * each that was ever entered for this agent and reached the coordinator. Those of an earlier round were answered by the
+ * message that began this one.
  */
 function questionsOf({ questions }: GivenReport, { name }: Helper, lines: readonly LedgerLine[]): readonly NewEntry[] {
+  const unsent = lines.flatMap((line) => (line.event === 'close' && line.how === 'not sent' ? [line.id] : []))
   const known = lines.flatMap((line) =>
-    line.event === 'open' && line.kind === 'question' && line.agent === name ? [line.text] : [],
+    line.event === 'open' && line.kind === 'question' && line.agent === name && !unsent.includes(line.id)
+      ? [line.text]
+      : [],
   )
   return questions
     .filter((text) => !known.some((one) => isSameQuestion(one, text)))
