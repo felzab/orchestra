@@ -30,7 +30,7 @@ export interface SavingsLook {
   readonly sentence: string | null
 }
 
-export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'orders' | 'log'>
+export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'orders' | 'log' | 'checklist'>
 
 /** The one checklist a reader of a plan for savings holds, and no other reader of a plan. */
 export const savingsChecklist = 'estimate'
@@ -43,16 +43,23 @@ const growth = 1.5
 /**
  * `null` where nothing is due and nothing is to be noted. One that became due stands until a reader has reported, so one
  * that died has read nothing, and but for a typed one while enough parts are open. A growth is counted from the last one,
- * or from the agents that were planned as the first writer went out.
+ * or from the agents that were planned as the first writer went out. At `normal` the coordinator looks itself, once before
+ * the first writer goes out.
  */
 export function savingsDue(facts: SavingsFacts): SavingsLook | null {
-  const stand = facts.session.way === 'thorough' ? standOf(facts) : null
+  const { session, checklist } = facts
+  const stand = session.way === 'quick' ? null : standOf(facts)
   if (stand === null) return null
   const { agents, open, last } = stand
   const look = (why: SavingsLook['why'], count = agents, isNoted = false): SavingsLook => ({
     ...{ key: `${why} ${String(count)}`, why, agents: count, isNoted },
     sentence: why === 'firstWriter' ? null : why === 'typed' ? savingsTexts.dueTyped : savingsTexts.due,
   })
+  if (session.way === 'normal') {
+    if (open < fewestParts || hasWriter(facts)) return null
+    const sentence = checklist === undefined ? null : savingsTexts.lookYourself(checklist)
+    return { ...look('plan', last?.agents, last !== null), sentence }
+  }
   if (last === null) {
     if (open >= fewestParts) return look('plan')
     return hasWriter(facts) ? look('firstWriter') : null

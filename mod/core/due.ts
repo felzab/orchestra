@@ -79,6 +79,8 @@ export interface DueFacts {
   readonly takenBack: readonly string[]
   /** As `askedPoints` gives them. */
   readonly asked: readonly AskedPoint[]
+  /** The path of the checklist for savings. Missing where nobody sends the coordinator itself through it. */
+  readonly checklist?: string
   /**
    * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
    * where it could not be told, so that no landing is named then.

@@ -1,5 +1,5 @@
 // When the plan is read for savings, and what the reader's order holds.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, TurnCompleteInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { toCome } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedRequirement, Session, Work } from '../mod/core/records.ts'
@@ -7,6 +7,7 @@ import { type SavingsFacts, savingsDue, savingsTyped } from '../mod/core/savings
 import { timeAt } from '../mod/core/time.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { weekHold } from '../mod/ops/week-hold.ts'
@@ -69,13 +70,13 @@ function factsOf({ parts = 4, agents, way = 'thorough', helpers = [], checklist 
   const others = agents === undefined ? 0 : agents - called - (helpers.length - readers)
   if (others < 0) throw new Error(`${String(called)} agents are called for already`)
   return {
-    ...{ work: planning, session: { ...session, way }, plan, log },
+    ...{ work: planning, session: { ...session, way }, plan, log, checklist: checklistPath },
     helpers: [...helpers, ...upTo(others).map((number) => agent(`S9-MEASURE-${String(number)}`, 'measure'))],
     orders: [{ name: reader, item: null, succeeds: null, job: 'read-plan' as const, paths: [], checklists: [`/plugin/checklists/${checklist}.md`] }],
   }
 }
 
-test('a reading is due before the first writer in a plan of four parts, at each growth by half and as typed, and never beside another', () => {
+test('a reading is due before the first writer in a plan of four parts, at each growth by half and as typed, never beside another, and at normal as a look of its own', () => {
   const savings = (why: string, agents: number, minutes = 0) => line('savings', minutes, { why, agents })
   const read = agent(reader, 'read-plan', { dispatchedAt: at(1) })
   const report = (minutes: number) => line('reported', minutes, { agent: reader, round: 1 })
@@ -89,7 +90,6 @@ test('a reading is due before the first writer in a plan of four parts, at each 
   const cases: readonly (readonly [string, Case, readonly [string, number?, boolean?] | null])[] = [
     ['four parts', { agents: 8 }, ['plan', 8]],
     ['three parts', { parts: 3 }, null],
-    ['four at normal', { way: 'normal' }, null],
     ['four at quick', { way: 'quick' }, null],
     ['a log that cannot be read', { log: null }, null],
     ['nobody went out yet', { agents: 9, log: [savings('plan', 8)] }, ['plan', 8, true]],
@@ -120,6 +120,18 @@ test('a reading is due before the first writer in a plan of four parts, at each 
     const look = { key: `${String(why)} ${String(agents)}`, why, agents, isNoted, sentence }
     expect([name, found]).toEqual([name, expected === null ? null : look])
   }
+  // At normal the coordinator looks itself, and what was noted keeps the key, so that a plan that grows names it no second time.
+  const itself = { key: 'plan 4', why: 'plan', agents: 4, sentence: savingsTexts.lookYourself(checklistPath) }
+  const normal: readonly (readonly [string, Case, object | null])[] = [
+    ['four parts', {}, { ...itself, isNoted: false }],
+    ['grown since', { parts: 9, log: [savings('plan', 4)] }, { ...itself, isNoted: true }],
+    ['three parts', { parts: 3 }, null],
+    ['a writer is out', { helpers: [writer] }, null],
+  ]
+  for (const [name, given, look] of normal) expect([name, savingsDue(factsOf({ ...given, way: 'normal' }))]).toEqual([name, look])
+  // Who gives the call of an agent names no checklist, so at normal nobody goes out.
+  expect(savingsDue({ ...factsOf({ way: 'normal' }), checklist: undefined })?.sentence).toBeNull()
+
   const typed = [{ agents: 9 }, { agents: 9, way: 'normal' as const }, { agents: 9, helpers: running }]
   expect(typed.map((given) => savingsTyped(factsOf(given)))).toEqual([{ who: 'reader', noted: { why: 'typed', agents: 9 } }, { who: 'coordinator' }, { who: 'running' }])
 })
@@ -170,6 +182,11 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
     },
     wait: (minutes: number) => $.clock.sleep(minutes * 60_000),
     planShow: () => answerCall($, makeRegistry($), callOf('plan-show', 'coordinator'), run),
+    /** What ends a turn that Claude answered, whose text goes in behind it. */
+    endTurn: async () => {
+      await noteTurnEnd($, { reason: 'answer' } as TurnCompleteInput, run)
+      await $.clock.sleep(1)
+    },
     /** What the command answers. What it submits goes in once its handler is over. */
     type: async (command: 'estimate' | 'status') => {
       const typed = { command: `orchestra:${command}`, args: '', origin: { kind: 'composer' } } as const
@@ -516,4 +533,17 @@ test('the typed estimate makes a reading due in the conversation that holds the 
   const asked = shopOf({ plan: planOf(3) })
   const { text } = await asked.type('status')
   expect([Object.values(lookTexts).filter((one) => text?.includes(one)), asked.submitted, asked.linesOf('savings')]).toEqual([[], [], []])
+})
+
+test('at normal the end of a turn names the checklist once, for Claude itself, and plan-show sends nobody out for it', async () => {
+  const { endTurn, submitted, planShow, files } = shopOf({ way: 'normal' })
+  const says = savingsTexts.lookYourself(checklistPath)
+  await endTurn()
+  await endTurn()
+  expect(submitted.filter((one) => one.includes(says))).toHaveLength(1)
+  expect((await planShow()).text).not.toContain('"name"')
+  expect([...files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([])
+  const quick = shopOf({ way: 'quick' })
+  await quick.endTurn()
+  expect(quick.submitted.join()).not.toContain(checklistPath)
 })

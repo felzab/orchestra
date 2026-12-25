@@ -137,6 +137,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   }
   const $ = {
     ...whole,
+    plugin: { root: '/plugin' },
     agent: { list: () => Promise.resolve([]) },
     prompt: { submit },
     // The context is small, so nothing is compacted.
