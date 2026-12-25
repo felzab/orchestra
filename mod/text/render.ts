@@ -1,4 +1,5 @@
 // What `render` answers.
+import type { Scheme } from '../core/browser.ts'
 
 interface Size {
   readonly width: number
@@ -32,7 +33,12 @@ export const renderTexts = {
     `The browser with which \`render\` takes pictures of a page here is ${name}, at ${path}. Look for no other.`,
   noneHere: (names: readonly string[]): string =>
     `This computer has no browser with which \`render\` takes pictures of a page. Looked for: ${names.join(', ')}.`,
-  taken: (path: string, size: Size): string => `- ${path}: ${pixels(size)}`,
+  /** `scheme` is the look that was asked for and that the browser gives. */
+  taken: (path: string, size: Size, scheme?: Scheme): string =>
+    `- ${path}: ${pixels(size)}${scheme === undefined ? '' : `, the page asked for its ${scheme} look`}`,
+  noScheme: (browser: string, path: string, scheme: Scheme): string =>
+    `${browser}, at ${path}, did not show a test page in its ${scheme} look when asked for that, so no picture was taken. It may ` +
+    'be too old. Without "scheme" the same call shows the page in the look this computer is set to.',
   late: (width: number, browser: string): string =>
     `- No picture at width ${String(width)}: ${browser} had not finished after 20 seconds and was ended. That happens ` +
     'with a page whose script never ends, or that keeps a request to its server open, and also while this computer is ' +
@@ -57,5 +63,6 @@ export const renderSteps = {
   findFolder: 'find the folder for the pictures',
   findView: 'look at the file to be rendered',
   findBrowser: 'look for a browser',
+  tryScheme: 'see whether the browser gives the look that is asked for',
   render: 'render the page',
 }
