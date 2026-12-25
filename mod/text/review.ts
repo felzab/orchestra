@@ -48,7 +48,8 @@ export const reviewTexts = {
   range:
     'The commits of the change, as Git takes a range, such as main..feature. Give the same one at each stage. Name the branch ' +
     'that holds the change, and fetch one you have no branch of into a new one first: only by its branch is a change that its ' +
-    'author amended or rebased known as the one that was read.',
+    'author amended or rebased known as the one that was read. Where the author changed it since, bring that branch and, with ' +
+    '`git fetch`, the one of the remote up to date first.',
   paths:
     'For `slice` alone: the files of this part, each from the project\'s folder. Cut a range by its files into parts, ' +
     'each the files of one thing that works alone, whatever its number of lines. A file that several of them share goes ' +
