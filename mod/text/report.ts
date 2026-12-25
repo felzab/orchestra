@@ -184,7 +184,7 @@ export const endTexts = {
       `${name} has filed its report. Status: ${statusWords[status]}.`,
       `Summary: ${summary}`,
       `Findings: ${String(counts.important)} important, ${String(counts.minor)} minor, ${String(counts.optional)} optional.`,
-      hasQuestions ? 'It asks questions, which the page lists.' : 'It asks no questions.',
+      hasQuestions ? 'It asks questions, which `judge` gives.' : 'It asks no questions.',
       `The report's page stands at ${page}.`,
     ].join('\n'),
   /**

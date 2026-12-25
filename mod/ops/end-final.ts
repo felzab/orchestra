@@ -109,14 +109,19 @@ const wishesIn = (request: string, plan: Plan | null): readonly { readonly numbe
     .map(([, digits, sentence = '']) => ({ number: Number(digits), sentence: sentence.trim() }))
     .filter(({ number }) => plan?.context?.includes(number) !== true)
 
-/** How many read all of the work once more at the end of this session, or 0, also where a file of it cannot be read. */
+/**
+ * How many read all of the work once more at the end of this session, or 0, also where a file of it cannot be read. One who
+ * read only what another of them had left is none of these.
+ */
 export async function countLastReaders($: EngineInterface, { folder, session }: EndFacts): Promise<number> {
   if (session.stages?.some(({ stage }) => stage === 'final') !== true) return 0
   try {
     const { readings, ordered, session: read } = await readStand($, folder)
     const isOwn = ({ stage }: Ordered): boolean => stage.stage === 'final' && read.stages?.includes(stage) === true
     const found = findStage('final', [], { readings, ordered: ordered.filter(isOwn) })
-    return 'read' in found ? found.read.readers.length : 0
+    if (!('read' in found)) return 0
+    const { readers, further = [] } = found.read
+    return readers.length - further.length
   } catch (error) {
     if (error instanceof FileShut) return 0
     throw error
