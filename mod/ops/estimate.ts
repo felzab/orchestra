@@ -118,7 +118,7 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
 function noTime(outlook: Outlook): string {
   const before = movedBy(outlook)
   const { hasFigures, forecast, parts } = outlook
-  return `${before}${hasFigures ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts)}`
+  return `${before}${hasFigures ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts, before !== '')}`
 }
 
 /** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */

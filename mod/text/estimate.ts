@@ -151,10 +151,14 @@ export const estimateTexts = {
     const why = `${unmeasuredOnes(jobs)} still ${jobs.length === 1 ? 'has' : 'have'} to finish, and nobody has measured how long that takes.`
     return isGone ? `${why} So I cannot give a new one yet. That alone holds nothing up.` : `${noEnd}: ${why}`
   },
-  /** Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes before it is done. */
-  firstFigure: ({ all, planned }: Parts): string =>
-    `There is no measured figure yet of when this is done. The plan calls for ${agents(planned)} on ${all === 1 ? '1 part' : `${String(all)} parts`} so far, ` +
-    `and repairs usually add more.${all === 1 ? '' : ' A time can come once the first part is done.'}`,
+  /**
+   * Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes
+   * before it is done. Where parts are done, nobody has read one. `isGone` is as `notMeasured` takes it.
+   */
+  firstFigure: ({ all, open, planned }: Parts, isGone = false): string =>
+    `${isGone ? 'I cannot give a new one yet.' : 'There is no measured figure yet of when this is done.'} ` +
+    `The plan calls for ${agents(planned)} on ${all === 1 ? '1 part' : `${String(all)} parts`} so far, and repairs usually add more.` +
+    (all === 1 ? '' : ` A time can come once the first part ${open < all ? 'has been read' : 'is done'}.`),
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
    * agent, and `null` leaves the share out. `end` is the moment it is told as. `pause` is given where the weekly stop will come before it.

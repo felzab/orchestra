@@ -634,7 +634,11 @@ test('a told time goes at once where a build nobody measured comes in, and stand
   expect(answer).toContain('Not counted yet: 3 agents that read the code, so it can take longer.')
   // The builder has fifteen minutes left, which says nothing of the readers.
   expect(await raised(90).estimate()).toStartWith('As a rough guess, this is done today around 13:30')
-  expect(await raised(10).notice()).toStartWith(estimateTexts.nameEnd('The time I said (around 12:10) no longer holds: There is no measured figure yet').slice(0, -1))
+  // One part is done, so what a time waits for is that somebody reads one.
+  const planned = 'The plan calls for 5 agents on 2 parts so far, and repairs usually add more. A time can come once the first part has been read.'
+  expect(await raised(10).notice()).toBe(estimateTexts.nameEnd(`The time I said (around 12:10) no longer holds: I cannot give a new one yet. ${planned}`))
+  const byHand = shop({ plan: { items: [item('S1', landed), item('S2')] } })
+  expect((await byHand.estimate()).split('\n\n')[0]).toBe(`There is no measured figure yet of when this is done. ${planned}`)
 })
 
 test('a told time stands where nothing counted is left, though an earlier one was told first', async () => {
