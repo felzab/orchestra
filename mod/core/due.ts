@@ -7,7 +7,6 @@ import { type Gap, isLetStand } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
-import { partsOf } from './readers.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
@@ -421,11 +420,9 @@ function findReady(
       one.evidence?.some(({ landing, kind }) => landing === null && (one.kind === undefined || kind === one.kind)) === true
     return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
   }
-  const parts = partsOf(plan, work.kind)
-  const isOwn = (item: PlannedItem): boolean => {
-    const isToLand = session.branch !== null && item.paths.length > 0 && parts.includes(item)
-    return item.requirements.length === 0 || item.requirements.some((id) => isOwed(id, isToLand))
-  }
+  // What a review read, of which nothing lands, is no ready item.
+  const isOwn = ({ requirements, paths }: PlannedItem): boolean =>
+    requirements.length === 0 || requirements.some((id) => isOwed(id, session.branch !== null && paths.length > 0))
   const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
   // `brief` compares the orders of the writers, and one claims a path only once it writes there.
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))

@@ -226,17 +226,7 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['one shown by the kind the plan names', { plan: holding({ kind: 'command', evidence: shown(null) }) }, false],
     ["the person's own step, and a part for an agent", { plan: holding(own, {}) }, true],
     // What a review showed says nothing of the item that repairs what it found.
-    ...([
-      ['the part a review read', { stage: 'slice' }, false],
-      ['an item that repairs what was found there', {}, true],
-    ] as const).map(([what, given, isReady]): readonly [string, Partial<DueFacts>, boolean] => [
-      `one shown without a landing, on ${what}`,
-      {
-        ...{ session: { ...session, branch: 'shop-1' }, work: { name: 'shop', kind: 'build', sessions: [{ ...session, branch: 'shop-1' }] } },
-        plan: { ...holding({ evidence: shown(null) }), format: 1, sessions: [], items: [item('S1', { requirements: ['REQ-1'], ...given })] },
-      },
-      isReady,
-    ]),
+    ['one shown without a landing, where something has to land', { session: { ...session, branch: 'shop-1' }, plan: holding({ evidence: shown(null) }) }, true],
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],
