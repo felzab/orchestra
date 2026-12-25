@@ -3,8 +3,8 @@
 //
 // Two things hold in every walk. It ends: no call that an answer names is refused, and no answer comes a second time with
 // nothing changed. And each line that stands in the result was seen by somebody who did not write it, or stands in the
-// handback as unread, or was let through by the person. The walk knows both from its own steps: each change is one line of
-// its own in a file, and a reader has seen the lines that its order or its message put before it.
+// handback as unread. The walk knows both from its own steps: each change is one line of its own in a file, and a reader has
+// seen the lines that its order or its message put before it.
 import type { EngineInterface } from 'claude-code'
 import { readFacts } from '../mod/core/order.ts'
 import { findOpenSession } from '../mod/core/holder.ts'
@@ -14,6 +14,7 @@ import type { Answer, EndFacts, JsonObject } from '../mod/core/types.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { agentFiles, cutAt } from './caller.ts'
 import { planned, reviewed, shop } from './reviewed.ts'
 
@@ -61,7 +62,7 @@ const kinds = {
     ...['obey', 'obey', 'plan', 'session'],
   ],
   review: ['cut', 'cut', 'cut', 'goesOn', 'whole', 'whole', 'exercise', 'other', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
-  question: ['answer', 'answer', 'write', 'whole', 'whole', 'mendAnswer', 'level', 'close', 'report', 'obey', 'plan'],
+  question: ['answer', 'answer', 'write', 'write', 'whole', 'whole', 'mendAnswer', 'mendAnswer', 'level', 'close', 'report', 'obey', 'plan'],
 } as const
 type Kind = (typeof kinds)[keyof typeof kinds][number]
 
@@ -75,6 +76,8 @@ interface Walk {
   readonly work: keyof typeof kinds
   readonly way: 'quick' | 'normal' | 'thorough'
   readonly items: number
+  /** Whether now and then a reader's report is sent back, and a finding is mended without being given to an item. */
+  readonly isRough: boolean
   readonly steps: readonly Step[]
 }
 
@@ -83,7 +86,7 @@ function drawWalk(seed: number): Walk {
   const one = <T>(all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
   const work = one(['build', 'build', 'build', 'review', 'question'] as const)
   const steps = Array.from({ length: 2 + Math.floor(next() * 12) }, () => ({ kind: one<Kind>(kinds[work]), draw: Math.floor(next() * 2 ** 31) }))
-  return { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), steps }
+  return { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, steps }
 }
 
 type Rule = 'refused' | 'circle' | 'endless' | 'unread' | 'broken'
@@ -104,7 +107,8 @@ interface Edit {
   readonly item: string | null
   /** The commit that brought it, `null` where the result is in none. */
   readonly commit: string | null
-  isLetThrough: boolean
+  /** Whether the handback of an earlier session named it as unread. */
+  isNamed: boolean
   readonly seenBy: string[]
 }
 
@@ -118,7 +122,7 @@ interface Branch {
 
 type Session = Awaited<ReturnType<typeof play>>
 
-const most = { ends: 30, tries: 5 }
+const most = { ends: 30, tries: 8 }
 
 /** A session of `reviewed` with what a person, a coordinator and its agents do in it. */
 async function play(walk: Walk, told: string[]) {
@@ -187,7 +191,7 @@ async function play(walk: Walk, told: string[]) {
       const path = pick(paths) ?? ''
       files.set(`/shop/${path}`, `${files.get(`/shop/${path}`) ?? ''}${line}\n`)
       made.changedAt.set(`/shop/${path}`, Date.parse(made.now()))
-      const written: Edit = { line, path, item, commit: null, isLetThrough: false, seenBy: [] }
+      const written: Edit = { line, path, item, commit: null, isNamed: false, seenBy: [] }
       edits.push(written)
       say(`${about}: ${line} in ${path}`)
       return written
@@ -203,7 +207,7 @@ async function play(walk: Walk, told: string[]) {
     }
     const path = pick(paths.filter(isFree)) ?? `src/${item ?? 'else'}/${line}.ts`
     const before = files.get(`${at}/${path}`) ?? ''
-    const written: Edit = { line, path, item, commit: made.commit(at, path, `${before}${line}\n`), isLetThrough: false, seenBy: [] }
+    const written: Edit = { line, path, item, commit: made.commit(at, path, `${before}${line}\n`), isNamed: false, seenBy: [] }
     edits.push(written)
     say(`${about}: ${line} in ${path}`)
     return written
@@ -243,10 +247,39 @@ async function play(walk: Walk, told: string[]) {
     record(name, { rounds: round, state: 'running' })
     made.append('log/0001.jsonl', { at: made.now(), kind: 'messaged', session: session().name, conversation: 'this-conversation', agent: name, round })
   }
+  /** The lines that each agent has read since it was judged last. */
+  const unjudged = new Map<string, readonly Edit[]>()
+  const sees = (name: string, seen: readonly Edit[]): void => {
+    for (const one of seen) one.seenBy.push(name)
+    unjudged.set(name, [...(unjudged.get(name) ?? []), ...seen])
+  }
+  /** The lines of a fix that an agent read in a round that was sent back. */
+  const reread = new Map<string, readonly Edit[]>()
+  /** How often a rough walk still does what is rare, so that it comes to its end. */
+  const rare = { left: 3 }
+  const isRare = (): boolean => {
+    if (!walk.isRough || rare.left === 0 || !chance(0.25)) return false
+    rare.left -= 1
+    return true
+  }
+  const sentBack = new Set<string>()
+  /** Whether the report of an agent may be sent back: that of a reader, whom somebody else can stand in for. */
+  const mayGoBack = (name: string): boolean => {
+    const stage = stages().find(({ readers }) => readers.includes(originOf(name)))
+    return stage !== undefined && stage.stage !== 'slice'
+  }
   const judge = async (name: string): Promise<void> => {
     const before = ledgerIds()
-    const { exitCode, text } = await call('judge', { agent: name, verdict: 'accepted' })
+    const isBack = mayGoBack(name) && isRare()
+    const { exitCode, text } = await call('judge', isBack ? { agent: name, verdict: 'sent-back', reason: 'Look once more.' } : { agent: name, verdict: 'accepted' })
     if (exitCode !== 0) throw new Error(text)
+    // Such a report says nothing, so nobody has read what it is about, but for a fix that its reader answers for later on.
+    const own = unjudged.get(name) ?? []
+    unjudged.delete(name)
+    if (isBack) for (const { seenBy } of own) seenBy.splice(seenBy.lastIndexOf(name), 1)
+    if (isBack && reread.has(name)) reread.set(name, [...(reread.get(name) ?? []), ...own])
+    else reread.delete(name)
+    sentBack[isBack ? 'add' : 'delete'](name)
     for (const entry of await made.entries()) {
       if (before.includes(entry.id) || entry.class === undefined) continue
       const line = /^(?:.*: )?(e\d+) is wrong/.exec(entry.text)?.[1]
@@ -316,7 +349,7 @@ async function play(walk: Walk, told: string[]) {
     const wrong = kind === 'finds' ? pick(seen) : undefined
     const what = left === undefined ? '' : left.item !== null && chance(0.5) ? left.item : left.path
     const isLeft = (one: Edit): boolean => left !== undefined && (one.item === what || one.path === what)
-    for (const one of seen) if (!isLeft(one)) one.seenBy.push(name)
+    sees(name, seen.filter((one) => !isLeft(one)))
     say(`${name} reads ${seen.map(({ line }) => line).join(' ') || 'nothing of its own'}${wrong === undefined ? '' : `, ${wrong.line} is wrong`}${left === undefined ? '' : `, leaves ${what}`}`)
     const { stage: at } = first ?? {}
     await file(name, {
@@ -337,7 +370,8 @@ async function play(walk: Walk, told: string[]) {
   const answers = async (name: string, fix: { readonly commit?: string; readonly entries: readonly string[] }, seen: readonly Edit[], isCalm: boolean): Promise<void> => {
     message(name)
     await pass()
-    for (const one of seen) one.seenBy.push(name)
+    sees(name, [...seen, ...(reread.get(name) ?? [])])
+    reread.set(name, [])
     const isOpen = isCalm ? luck.left > 0 && chance(0.15) : chance(0.3)
     if (isOpen && isCalm) luck.left -= 1
     say(`${name} reads the fix ${seen.map(({ line }) => line).join(' ')} for ${fix.entries.join(' ')} as ${isOpen ? 'open' : 'closed'}`)
@@ -358,6 +392,7 @@ async function play(walk: Walk, told: string[]) {
     const own = recordOf(name)
     if (own === null || own.state === 'running') return reads(name, true)
     const { rounds: round = 1 } = own
+    if (sentBack.has(name)) return reads(name, true)
     if (names('reports').includes(`${name}.${String(round)}`)) return judge(name)
     if (chance(0.5)) return reads(name, true)
     const facts = readFacts(orderOf(name), name)
@@ -434,7 +469,7 @@ async function play(walk: Walk, told: string[]) {
     let item = entry.item ?? wrong?.item ?? null
     if (item !== null && plan().items?.find(({ id }) => id === item)?.stage !== undefined) item = null
     item ??= addItem([wrong?.path ?? 'src/else.ts'], `derived: ${entry.id}`)
-    if (entry.item !== item) {
+    if (entry.item !== item && !(walk.isRough && chance(0.4))) {
       const { exitCode, text } = await call('settle', { fix: [{ id: entry.id, item }] })
       if (exitCode !== 0) throw new Error(text)
       await pass()
@@ -636,7 +671,10 @@ async function play(walk: Walk, told: string[]) {
     const handback = (await describeUnread($, factsOfEnd())) ?? ''
     if (handback !== '') say(`handback: ${handback.replaceAll('\n', ' ')}`)
     const titleOf = (id: string | null): string => plan().items?.find((one) => one.id === id)?.title ?? '\0'
-    const isTold = ({ item, path }: Edit): boolean => handback.includes(titleOf(item)) || handback.includes(path)
+    // That nobody has tried an item out says nothing of who read it.
+    const { notRead, notReadLast, notToItsEnd } = coveredTexts
+    const isTold = ({ item, path }: Edit): boolean =>
+      [notRead(titleOf(item)), notReadLast(titleOf(item)), notToItsEnd(titleOf(item), 'all of it'), path].some((words) => handback.includes(words))
     const inResult = (one: Edit): boolean => {
       if (isReview && one.commit !== null) {
         const { commit } = one
@@ -647,17 +685,17 @@ async function play(walk: Walk, told: string[]) {
       }
       return (files.get(`/shop/${one.path}`) ?? '').split('\n').includes(one.line)
     }
-    const unseen = edits.filter((one) => inResult(one) && one.seenBy.length === 0 && !one.isLetThrough)
+    const unseen = edits.filter((one) => inResult(one) && one.seenBy.length === 0 && !one.isNamed)
     const [first] = unseen.filter((one) => !isTold(one))
     // What the handback of a session names stays told in the next one.
-    for (const one of unseen) one.isLetThrough = true
+    for (const one of unseen) one.isNamed = true
     return first
   }
 
   return {
     ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, undone, stageOf, chance, pick, say, call, review, edit, pass, git, files },
     ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, mend, openFindings },
-    ...{ drop, message, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
+    ...{ drop, message, named, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
     draw: (seed: number): void => void (next = drawer(seed)),
   }
 }
@@ -726,7 +764,6 @@ const steps: Steps = {
     if ((await own.land(branch.name)).exitCode !== 0) {
       await own.call('override', { reason: 'The person agreed.' })
       if ((await own.land(branch.name)).exitCode !== 0) return
-      for (const one of branch.edits) one.isLetThrough = true
     }
     own.drop(branch)
   },
@@ -873,6 +910,11 @@ async function playWalk(walk: Walk): Promise<Failed | null> {
     own.draw(walk.seed)
     own.say('* the end')
     if (own.session().way === 'quick') setWay(own, 'normal')
+    await own.finish()
+    for (const branch of [...own.branches]) {
+      await own.named('land', { agent: branch.name })
+      if (own.branches.includes(branch)) own.drop(branch)
+    }
     await finishWalk(own)
     return null
   } catch (error) {
