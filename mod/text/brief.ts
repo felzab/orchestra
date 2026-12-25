@@ -175,6 +175,8 @@ export const briefCallTexts = {
   // What it answers
   /** The `Agent` call follows it, as JSON. */
   briefed: (path: string): string => `The order stands in ${path}. Make this call of the tool Agent, as it stands:`,
+  /** Behind it. `name` is the agent whose work the order takes up. */
+  notesHold: (name: string): string => `The order points to that of ${name}, whose notes hold on: do not give them again.`,
   /** How an open question of an earlier agent was closed, in its line of the ledger. */
   handedOn: "carried by the successor's order",
   /** The call's `description`, which Claude Code shows while the agent works. */
