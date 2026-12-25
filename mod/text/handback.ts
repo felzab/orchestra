@@ -170,7 +170,7 @@ export const handbackTexts = {
   nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',
   planRead: 'The plan was read by another agent, and what it found is settled or stands below as still open.',
   /** Behind it their number, or a line for each. */
-  unshown: 'Not shown to hold:',
+  unshown: 'Built, but nothing has shown yet that it works:',
   gate: ({ commit, commands, notRun = [] }: LogFields<'gateRan'>): string => {
     const said = [
       ...commands.map(({ command, exitCode }) => [command, ended(exitCode)] as const),
@@ -237,7 +237,7 @@ export const handbackTexts = {
       `- ${what} ${rated}` +
         (others === 0
           ? ':'
-          : `. The other ${others === 1 ? 'important one counts' : `${String(others)} important ones count`} just as much as these ${String(namedAtMost)}, which were only found first:`),
+          : `. Here are the ${String(namedAtMost)} that were found first; the other ${others === 1 ? 'one matters' : `${String(others)} matter`} just as much:`),
       ...named,
       ...(rest === 0 ? [] : [`  The remaining ${String(rest)} ${rest === 1 ? 'is' : 'are'} not rated important.`]),
     ].join('\n')
