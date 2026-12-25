@@ -1,16 +1,16 @@
 // The final reading of a work, and what the person reads of the whole of it.
 import type { EngineInterface } from 'claude-code'
-import { findStage, type Ordered } from '../core/covered.ts'
+import { findStage, isAccepted, type Ordered } from '../core/covered.ts'
 import { firstOf } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
-import { requestFile, workFile } from '../core/paths.ts'
-import { asWork } from '../core/records.ts'
-import type { TableRow } from '../core/requirement-table.ts'
+import { agentsFolder, requestFile, workFile } from '../core/paths.ts'
+import { asHelper, asWork } from '../core/records.ts'
+import { hasToLand, type TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { FileShut, readStand } from '../io/readings.ts'
-import { readJson, readText } from '../io/store.ts'
+import { readEntries, readJson, readText } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts } from '../text/covered.ts'
@@ -45,7 +45,7 @@ async function askFinal($: EngineInterface, { call, folder, session, next }: End
 const part = (heading: string, lines: readonly string[]): string => [`## ${heading}`, '', ...lines].join('\n')
 
 /** The part of the handback on everything the person asked for, or `null` where the work goes on. */
-export async function describeWishes($: EngineInterface, { call, folder, work, plan, next }: EndFacts): Promise<string | null> {
+export async function describeWishes($: EngineInterface, { call, folder, work, plan, next, lines: log }: EndFacts): Promise<string | null> {
   if (next !== null || builtIn(work).length < 2) return null
   const request = await readText($, requestFile(folder))
   if (request.kind === 'unreadable') return part(texts.wishes, [nameFile(request.file)])
@@ -56,9 +56,17 @@ export async function describeWishes($: EngineInterface, { call, folder, work, p
     const at = rulings.items.find((one) => one.number === number)?.at
     return at === undefined ? null : texts.leftOut(at)
   }
-  const endingOf = ({ requirement: { carried, dropped, notBuilt }, state }: TableRow): string => {
+  const { items: helpers } = await readEntries($, agentsFolder(folder), asHelper)
+  /** Whether it was made all the same: its words changed since it landed, or its result is one that never lands. */
+  const isMade = ({ requirement, item: id }: TableRow): boolean => {
+    const item = plan?.items?.find((one) => one.id === id)
+    const isTaken = ({ value: { name, item: of, rounds = 1 } }: (typeof helpers)[number]): boolean => of === id && isAccepted(name, rounds, log)
+    return item?.landed !== undefined || (item !== undefined && !hasToLand(requirement, item, work) && helpers.some(isTaken))
+  }
+  const endingOf = (row: TableRow): string => {
+    const { carried, dropped, notBuilt } = row.requirement
     const amendment = amendments.items.find(({ id }) => id === notBuilt)
-    switch (state) {
+    switch (row.state) {
       case 'proven':
         return texts.done
       case 'built':
@@ -68,9 +76,10 @@ export async function describeWishes($: EngineInterface, { call, folder, work, p
       case 'amended':
         return byRuling(amendment?.ruling) ?? (amendment === undefined ? texts.unbuilt : texts.leftOutFor(asOneLine(amendment.reason)))
       case 'carried':
-        return byRuling(carried?.ruling) ?? texts.passedOn(carried?.holder ?? '')
+        // No further session comes, so whoever put it off to one did not leave it out.
+        return row.isToSession ? texts.unbuilt : (byRuling(carried?.ruling) ?? texts.passedOn(carried?.holder ?? ''))
       case 'open':
-        return texts.unbuilt
+        return isMade(row) ? texts.unshown : texts.unbuilt
     }
   }
   const lines = [...request.value.matchAll(/^(\d+)\. (.*)$/gm)].flatMap(([, digits, sentence = '']) => {

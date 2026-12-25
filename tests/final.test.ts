@@ -252,14 +252,23 @@ test('the end of a work of several sessions names each thing asked for with what
       wants('REQ-4', 'shop-2', statement('It is grey.', 'sentence 5, ruling 1', proven)),
       wants('REQ-5', 'shop-2', statement('It is told why.', 'sentence 5', { notBuilt: 'AM-1' })),
     ],
-    items: ['1', '2', '4', '5'].map((number) => ({ ...item(`S${number}`, [`REQ-${number}`]), landed: 'x' })),
-  }
+    items: [...['1', '2', '4', '5', '7'].map((number) => ({ ...item(`S${number}`, [`REQ-${number}`]), landed: 'x' })), item('S8', ['REQ-8'], [])],
+    sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }],
+  } as const
+  const amendment = { at: later, changes: [], reason: 'Too much.', evidence: 'Seen.', decidedBy: 'coordinator', ruling: null, specificationLines: [], costOfReversal: 'None.' }
+  const words = (text: string) => ({ statement: text, proof: 'npm test REQ-7' })
   const files = {
     [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { at: later })]),
     [`${folder}/amendments.jsonl`]: linesOf([
-      { id: 'AM-1', at: later, changes: [], reason: 'Too much.', evidence: 'Seen.', decidedBy: 'coordinator', ruling: null, specificationLines: [], costOfReversal: 'None.' },
+      { ...amendment, id: 'AM-1' },
+      { ...amendment, id: 'AM-2', changes: [{ requirement: 'REQ-7', planned: words('It is blue.'), built: words('It is red.') }] },
     ]),
-    [`${folder}/request.md`]: '1. Let people "order" bread.\n2. Mail them.\n3. We bake daily.\n\n## 2026-03-01\n\n4. Maybe a points card.\n5. Only until six.\n',
+      // Put off to a session that never came, reworded behind its landing, and a study, which never lands.
+      wants('REQ-6', 'shop-3', statement('It is quick.', 'sentence 6', { carried: { holder: 'shop-3', ruling: 1 } })),
+      wants('REQ-7', 'shop-2', statement('It is red.', 'sentence 7', {})),
+      wants('REQ-8', 'shop-1', statement('It says which.', 'sentence 8', {})),
+    [`${folder}/request.md`]:
+      '1. Let people "order" bread.\n2. Mail them.\n3. We bake daily.\n\n## 2026-03-01\n\n4. Maybe a points card.\n5. Only until six.\n6. Be quick.\n7. Make it red.\n8. Which flour?\n',
   }
   for (const ways of [['thorough', 'normal'], ['normal', 'normal']] as const) {
     const shop = project({ ways, plan, files })
@@ -271,6 +280,7 @@ test('the end of a work of several sessions names each thing asked for with what
         '4. "Maybe a points card.": left out, as you decided on 12 March.',
         `5. "Only until six.": done (It is grey); left out: Too much (It is told why).`,
         `\n${texts.sayWhere}`,
+    shop.report('S8-RESEARCH', {}, { job: 'research', item: 'S8', session: 'shop-1' })
       ].join('\n'),
     )
   }
@@ -278,6 +288,9 @@ test('the end of a work of several sessions names each thing asked for with what
   const going = project({ plan, files })
   expect(await describeWishes(going.$, await going.facts({ next }))).toBe(null)
   // Only Claude is told to say where each thing is.
+        '6. "Be quick.": left out, since the work ended before it was built.',
+        '7. "Make it red.": built, but nobody could show yet that it works.',
+        '8. "Which flour?": built, but nobody could show yet that it works.',
   const typed = await going.facts()
   expect(await describeWishes(going.$, { ...typed, call: { ...typed.call, caller: 'person' } })).not.toContain(texts.sayWhere)
   const alone = project({ ways: ['normal'], isPlanned: true, plan, files })
