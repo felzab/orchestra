@@ -180,7 +180,7 @@ const rows: readonly Row[] = [
   ['gh pr edit 4 --body "See $TEXT"', null, unread],
   ["gh pr edit $PR --body 'See $TEXT'", null, null],
   ['gh pr close 4 -c "$(cat <<EOF\nSee $TEXT\nEOF\n)"', null, unread],
-  ['gh pr create "${GIVEN[@]}"', null, unread],
+  ['gh pr create $GIVEN', null, unread],
   ['gh pr comment 4 "${GIVEN[@]}"', null, unread],
   ['gh pr close "${GIVEN[@]}"', null, unread],
   ['gh pr merge 4 --squash $GIVEN', null, unread],
