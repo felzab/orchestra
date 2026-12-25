@@ -58,7 +58,7 @@ export const proveTexts = {
     `The commit ${short(commit)} does not hold ${short(landing)}, with which ${item} was merged. Run the proof on that ` +
     'commit or a later one of the branch.',
   noReport: (name: string): string => `No agent ${quoted(name)} has filed a report in this work.`,
-  /** Of the newest report of the agent. */
+  /** Of the agent's newest report that answers it. */
   notShown: (name: string, id: string, verdict: keyof typeof verdictWords): string =>
     `The report of ${name} calls ${id} "${verdictWords[verdict]}", so it does not show that ${id} holds.`,
   noRuling: (what: string): string =>

@@ -80,13 +80,17 @@ function shop(change: Partial<Session> = {}) {
   })
   files.set(`${folder}/rulings.jsonl`, [ruling(1, null), ruling(2, null), ruling(3, 2)].map((one) => `${JSON.stringify(one)}\n`).join(''))
   files.set(`${folder}/reports/S1-READ.2.json`, '{}')
-  const report = (name: string, verdict: string): string => {
+  const report = (name: string, verdict: string | null): string => {
     const [agent, round] = name.split('.')
     const none = { done: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-    const requirements = [{ id: 'REQ-1', verdict, evidence: 'It needs a printer.' }]
+    const requirements = verdict === null ? [] : [{ id: 'REQ-1', verdict, evidence: 'It needs a printer.' }]
     return JSON.stringify({ name: agent, round: Number(round), at: recorded.createdAt, status: 'done', summary: 'Read.', requirements, ...none })
   }
-  for (const [name, verdict] of [['S3-READ.1', 'not-seen'], ['S4-READ.9', 'not-seen'], ['S4-READ.10', 'met']] as const) {
+  const said = [
+    ...([['S3-READ.1', 'not-seen'], ['S4-READ.9', 'not-seen'], ['S4-READ.10', 'met']] as const),
+    ...([['S5-READ.1', 'not-seen'], ['S5-READ.2', null], ['S6-READ.1', 'not-met'], ['S6-READ.2', null], ['S7-READ.1', 'not-met']] as const),
+  ] as const
+  for (const [name, verdict] of said) {
     files.set(`${folder}/reports/${name}.json`, report(name, verdict))
   }
   return {
@@ -149,6 +153,9 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
     ['one nobody filed', read('S2-READ'), proveTexts.noReport('S2-READ')],
     ['one that says nobody could see it', read('S3-READ'), proveTexts.notShown('S3-READ', 'REQ-1', 'not-seen')],
     ['one that said so and has seen it since', read('S4-READ'), null],
+    ['one that said so and then read a fix', read('S5-READ'), proveTexts.notShown('S5-READ', 'REQ-1', 'not-seen')],
+    ['one that called it unmet and then read the fix', read('S6-READ'), null],
+    ['one that calls it unmet', read('S7-READ'), proveTexts.notShown('S7-READ', 'REQ-1', 'not-met')],
     ['a decision that stands', seen('ruling 1'), null],
     ['one that was taken back', seen('ruling 2'), proveTexts.noRuling('ruling 2')],
     ['one that is not there', seen('ruling 9'), proveTexts.noRuling('ruling 9')],

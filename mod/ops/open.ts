@@ -207,7 +207,8 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (unsaved?.kind === 'refused') return unsaved
   const workspace = await setUp($, call, name, judged, unsaved)
   const followed = unsaved === null ? await followOpened($, call) : []
-  const playback = (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
+  // `end` asks for none where a turn had ended before, so then it is said here.
+  const playback = !hasReplied && (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,

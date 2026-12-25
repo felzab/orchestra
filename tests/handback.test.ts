@@ -799,6 +799,7 @@ test('the turns that end while a work is open take the playback from nobody, who
     ['typed', 'composer', 0, workTexts.sayPlayback, handbackTexts.playback(false)],
     ['by a script, whose reader gets the last reply alone', 'sdk', 0, workTexts.playbackLast, handbackTexts.playback(true)],
     ['typed, and the playback waited for a yes', 'composer', 1, workTexts.sayPlayback, undefined],
+    ['by a script, and a turn had ended before', 'sdk', 1, workTexts.sayPlayback, undefined],
   ] as const
   for (const [name, kind, before, says, asks] of cases) {
     const engine = makeCaller({ files: { [`${data}/barn/work.json`]: earlier, '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' } })
