@@ -11,7 +11,7 @@ import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { builtIn, whyNoFinal } from '../io/last-reading.ts'
 import { readOpen } from '../io/ledger.ts'
-import { FileShut, filesAt, readStand } from '../io/readings.ts'
+import { FileShut, filesAt, handedOver, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readText } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile } from '../io/work.ts'
@@ -52,7 +52,7 @@ const part = (heading: string, lines: readonly string[]): string => [`## ${headi
  */
 export async function findMade(
   $: EngineInterface,
-  { call: { place }, work, plan, lines }: EndFacts,
+  { call: { place }, folder, work, plan, lines }: EndFacts,
   helpers: readonly Helper[],
   row: TableRow,
 ): Promise<{ readonly how: 'built' | 'studied'; readonly at: number } | null> {
@@ -77,10 +77,23 @@ export async function findMade(
     // Claude's own stands where the plan says, and nobody reports on it.
     const since = Date.parse(work.createdAt)
     const files = (await Promise.all(paths.map((path) => filesAt($, place.workspace, path, since)))).flat()
-    written.push(...files.flatMap(({ path, at }) => (at === null || (at < since && paths.includes(path)) ? [] : [Math.max(at, since)])))
+    const isOld = files.some(({ at }) => at !== null && at < since)
+    // One with an older date can have been copied in or have stood there before, and only what a reader was given is known.
+    const isGiven = isOld ? await whatWasRead($, folder) : () => false
+    written.push(...files.flatMap(({ path, at }) => (at === null || (at < since && !isGiven(path)) ? [] : [Math.max(at, since)])))
   }
   if (written.length > 0) return { how: 'built', at: Math.max(...written) }
   return paths.length === 0 && taken.length > 0 ? { how: 'studied', at: 0 } : null
+}
+
+/** As `handedOver` tells it. Behind a file that cannot be read, which another part of the handback names, nobody was given anything. */
+async function whatWasRead($: EngineInterface, folder: string): Promise<(path: string) => boolean> {
+  try {
+    return handedOver(await readStand($, folder))
+  } catch (error) {
+    if (error instanceof FileShut) return () => false
+    throw error
+  }
 }
 
 /** The sentences of the request that ask for something, by their numbers. */

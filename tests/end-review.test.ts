@@ -303,6 +303,7 @@ test('where nothing is built neither the check nor a landing is asked for, and i
         for (const item of ['S1', 'S2']) {
           await made.build(`${item}-LOOK`, { type: 'orchestra:reviewer', job: 'research', item })
           made.commit('/shop', `src/${item}.ts`)
+          made.changedAt.set(`/shop/src/${item}.ts`, Date.parse(made.now()))
         }
         await made.read(['W1'], tip(made), whole)
         await made.find('L-1', 'W1', { stage: 'whole', item: undefined, class: 'minor' })

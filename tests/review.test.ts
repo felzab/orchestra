@@ -573,8 +573,8 @@ test('a part of a review is read again where its author changed it since, whatev
 
 const featureAt = '/shop/.claude/worktrees/feature'
 
-/** A review of the branch `feature`, whose two files were read in a part each, and nobody has read the whole. */
-async function readInParts(way: Given['way']) {
+/** A review of the branch `feature`, whose two files, or these of them, were read in a part each, and nobody has read the whole. */
+async function readInParts(way: Given['way'], parts: readonly string[] = ['src/1.ts', 'src/2.ts']) {
   const shop = project({ kind: 'review', items: [], way })
   shop.git('/shop', 'worktree', 'add', '-b', 'feature', featureAt)
   const old = shop.commit(featureAt, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
@@ -583,11 +583,11 @@ async function readInParts(way: Given['way']) {
   const work = (): Work => JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
   shop.write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, beganAt: old })) })
   /** Each reader of the newest stage reports, and the stage is closed. */
-  const report = async (more: object = {}): Promise<Awaited<ReturnType<typeof shop.review>>> => {
+  const report = async (more: object = {}, verdict = 'accepted'): Promise<Awaited<ReturnType<typeof shop.review>>> => {
     const stage = shop.stages().at(-1)?.stage ?? ''
     for (const [reader] of shop.orders()) {
       shop.send(reader, more)
-      shop.note('judged', { agent: reader, round: 1, verdict: 'accepted', reason: null })
+      shop.note('judged', { agent: reader, round: 1, verdict, reason: null })
     }
     return shop.review({ stage, end: true })
   }
@@ -595,7 +595,7 @@ async function readInParts(way: Given['way']) {
     await shop.review({ stage: 'slice', span: { range, paths: [path] } })
     await report()
   }
-  for (const path of ['src/1.ts', 'src/2.ts']) await read('main..feature', path)
+  for (const path of parts) await read('main..feature', path)
   shop.made.clock.now += 60_000
   const factsOf = async (): Promise<EndFacts> =>
     ({ call: await makeScope(shop.$, run), folder, work: work(), session: work().sessions[0], plan: shop.plan() }) as unknown as EndFacts
@@ -650,6 +650,29 @@ test('what a review was told of the newer state of a change holds once Git no lo
     expect(span.range).toBe(`${shop.made.commitOf('main')?.slice(0, 12) ?? ''}..${commits.new}`)
     expect((await shop.review({ stage: 'whole', span })).exitCode).toBe(0)
     expect(shop.stages().at(-1)?.further?.length).toBe(4)
+  }
+})
+
+test('the order of the whole links the states of a change where it names one part, and where every part was read anew', async () => {
+  // One part, beside a file that nobody was given.
+  const alone = await readInParts('normal', ['src/1.ts'])
+  // Whoever read the whole of the old state was sent back, and both parts change.
+  const anew = await readInParts('normal')
+  const whole = { stage: 'whole', span: { range: 'main..feature' } }
+  await anew.shop.review(whole)
+  await anew.report({}, 'sent-back')
+  for (const [{ shop, report, read, asked }, changes] of [
+    [alone, { 'src/2.ts': 'c\n' }],
+    [anew, { 'src/1.ts': 'c\n', 'src/2.ts': 'c\n' }],
+  ] as const) {
+    for (const [path, text] of Object.entries(changes)) shop.files.set(`${featureAt}/${path}`, text)
+    shop.git(featureAt, 'add', '--', ...Object.keys(changes))
+    shop.git(featureAt, 'commit', '--amend', '--no-edit')
+    if (shop === anew.shop) for (const path of Object.keys(changes)) await read('main..feature', path)
+    expect((await shop.review(whole)).exitCode).toBe(0)
+    loseBranch(shop)
+    await report()
+    expect(await asked()).toEqual([])
   }
 })
 

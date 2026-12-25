@@ -5,6 +5,7 @@ import {
   type FindingFacts,
   type Gap,
   isAccepted,
+  isReadBy,
   type ItemAsked,
   type Ordered,
   type Reading,
@@ -45,6 +46,7 @@ import {
   type Work,
 } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
+import { readerTexts } from '../text/review-orders.ts'
 import { type Filed, readOrders } from './agents.ts'
 import { changedPaths, treeAt } from './changed-count.ts'
 import { dataPaths } from './checklists.ts'
@@ -381,8 +383,8 @@ function wasHandedOn({ session: { stages = [] }, orders = [] }: Told, commit: st
   return stages.some((whole, at) => {
     if (whole.stage === 'slice' || whole.commit !== later) return false
     const texts = orders.flatMap(({ name, text }) => (whole.readers.includes(name) ? [text] : []))
-    const cuts = new Map(stages.slice(0, at).flatMap((one) => (one.stage === 'slice' ? [[one.item, one.commit] as const] : [])))
-    return [...cuts].some(([id, cutAt]) => cutAt === commit && texts.some((text) => new RegExp(`^(?:Item of the plan:| {2}-) ${id} "`, 'm').test(text)))
+    const cuts = stages.slice(0, at).filter((one) => one.stage === 'slice' && one.commit === commit)
+    return cuts.some(({ item }) => texts.some((text) => new RegExp(`^(?:- Item of the plan:| {2}-) ${item} "`, 'm').test(text)))
   })
 }
 
@@ -529,31 +531,53 @@ export async function withSpan(
 // A result in no commit
 
 /**
+ * Whether a file was handed to somebody who read the whole of a result, by the orders of each such reading that came to its
+ * end: as a copy, or by its name where it may be private and was not copied. Whoever tries the result out, or reads what
+ * somebody left, has the file named too and is not asked to read it.
+ */
+export function handedOver({ ordered, readings, orders }: Pick<Stand, 'ordered' | 'readings' | 'orders'>): (path: string) => boolean {
+  const names = ordered
+    .filter((one) => ['whole', 'final'].includes(one.stage.stage) && isReadBy(one.readers.length, one, readings))
+    .flatMap(({ stage: { readers, further = [] } }) => readers.filter((reader) => !further.some(({ name }) => name === reader)))
+  const [, notCopied = ''] = readerTexts.results({ results: [], left: ['\0'], lost: [] }).split('\n')
+  const [opening = '', closing = ''] = notCopied.split('\0')
+  const given = orders.flatMap(({ name, text }) => {
+    if (!names.includes(name)) return []
+    const line = text.split('\n').find((one) => one.trimStart().startsWith(opening))?.trimStart()
+    return [...(readFacts(text, name)?.reads ?? []), ...(line?.slice(opening.length, -closing.length).split(', ') ?? [])]
+  })
+  const known = new Set(given.map(fold))
+  return (path) => known.has(fold(path))
+}
+
+/** The plan can spell a name in other letters than the disk, from which an order takes it. */
+const fold = (path: string): string => path.normalize().toLowerCase()
+
+/**
  * The items whose result is there though it is in no commit, each with when it was made first and when it changed last. Their
  * paths are the files: for a folder those in it that are of this session, as `filesAt` tells.
  */
 export async function findResults(
   $: EngineInterface,
   { place: { workspace } }: Scope,
-  { plan, work, session, helpers, log, orders }: Stand,
+  stand: Stand,
 ): Promise<readonly { readonly item: PlannedItem; readonly first: number; readonly last: number }[]> {
+  const { plan, work, session, helpers, log } = stand
   const found: { item: PlannedItem; first: number; last: number }[] = []
   const begun = work.sessions.map(({ name }) => name)
   const since = Date.parse(session.start)
-  const given = orders.flatMap(({ name, text }) => ((readFacts(text, name)?.stage ?? null) === null ? [] : [text.toLowerCase()]))
-  // Nothing says when a file with an older date came into a folder, so it counts as new until an order of a reader names it.
-  const timeOf = (item: PlannedItem, { path, at }: FileAt): number | null =>
-    at === null || at >= since || item.paths.includes(path) || given.some((text) => text.includes(path.toLowerCase())) ? at : Number.MAX_SAFE_INTEGER
+  const isGiven = handedOver(stand)
+  // Nothing says when a file with an older date came there, so it counts as changed until somebody has read it.
+  const changedAt = ({ path, at }: FileAt): number | null => (at === null || at >= since || isGiven(path) ? at : Number.MAX_SAFE_INTEGER)
   for (const item of partsOf(plan, work.kind).filter((one) => !isStage(one) && !hasNothingLeft(one, plan, begun))) {
     const own = helpers.filter((one) => one.item === item.id && one.session === session.name)
     const reports = acceptedOf(own, log)
     const isWaiting = own.length > 0 && !own.some(({ name }) => log.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === name)?.verdict === 'accepted')
     if (isWaiting) continue
     const files = (await Promise.all(item.paths.map((path) => filesAt($, workspace, path, since)))).flat()
-    const written = files.flatMap((file) => timeOf(item, file) ?? [])
-    const [first = Math.min(...written)] = reports
+    const [first = Math.min(...files.flatMap(({ at }) => at ?? []))] = reports
     // The coordinator's own stands where the plan says, and nobody reports on it.
-    if (Number.isFinite(first)) found.push({ item: { ...item, paths: files.map(({ path }) => path) }, first, last: Math.max(first, ...reports, ...written) })
+    if (Number.isFinite(first)) found.push({ item: { ...item, paths: files.map(({ path }) => path) }, first, last: Math.max(first, ...reports, ...files.flatMap((file) => changedAt(file) ?? [])) })
   }
   return found
 }
@@ -564,26 +588,31 @@ interface FileAt {
   readonly at: number | null
 }
 
-/** What a program writes for itself, such as the `.DS_Store` that a Mac leaves in each folder it shows. */
-const isOfProgram = (name: string): boolean => name.startsWith('.') || name === 'node_modules' || name === '__pycache__'
+/**
+ * What a program writes for itself, such as the `.DS_Store` that a Mac leaves in each folder it shows, and the file beside a
+ * document that is open in Word or Excel: https://support.microsoft.com/en-us/kb/313472.
+ */
+const isOfProgram = (name: string): boolean => name.startsWith('.') || name.startsWith('~$') || name === 'node_modules' || name === '__pycache__'
 
 /**
  * The file that a path names, or each in a folder that changed since then or that Git does not hold, since a picture that was
  * copied in can keep the date it had before.
  */
 export async function filesAt($: EngineInterface, workspace: string, path: string, since: number): Promise<readonly FileAt[]> {
-  const stat = await $.fs.stat(`${workspace}/${path}`).catch(() => null)
-  if (stat?.kind !== 'dir') return [{ path, at: stat?.kind === 'file' ? stat.mtimeMs : null }]
-  const top = path.replaceAll('\\', '/').replace(/\/$/, '')
-  const listed = await git($, workspace, ['--literal-pathspecs', 'ls-files', '--others', '--exclude-standard', '-z', '--', top])
+  // As Git and an order name it. The project's own folder is the empty name.
+  const top = path.replaceAll('\\', '/').replace(/\/$/, '').replace(/^\.(?:\/|$)/, '')
+  const at = (own: string): string => (own === '' ? workspace : `${workspace}/${own}`)
+  const stat = await $.fs.stat(at(top)).catch(() => null)
+  if (stat?.kind !== 'dir') return [{ path: top, at: stat?.kind === 'file' ? stat.mtimeMs : null }]
+  const listed = await git($, workspace, ['--literal-pathspecs', 'ls-files', '--others', '--exclude-standard', '-z', '--', top === '' ? '.' : top])
   // A folder without Git has no such list.
   const added = new Set(listed === 'missing' || listed.exitCode !== 0 ? [] : listed.stdout.split('\0'))
   const found: FileAt[] = []
   for (let level: readonly string[] = [top]; level.length > 0; ) {
     const lists = await takeInGroups(level, async (folder) => {
-      const inside = await reach($, `${workspace}/${folder}`, $.fs.list(`${workspace}/${folder}`))
+      const inside = await reach($, at(folder), $.fs.list(at(folder)))
       if (inside.kind === 'unreadable') throw new FileShut(inside.file)
-      return (inside.kind === 'found' ? inside.value : []).flatMap((one) => (one.isLink || isOfProgram(one.name) ? [] : [{ ...one, path: `${folder}/${one.name}` }]))
+      return (inside.kind === 'found' ? inside.value : []).flatMap((one) => (one.isLink || isOfProgram(one.name) ? [] : [{ ...one, path: folder === '' ? one.name : `${folder}/${one.name}` }]))
     })
     const all = lists.flat()
     found.push(...all.flatMap(({ kind, mtimeMs, path: own }) => (kind === 'file' && (mtimeMs >= since || added.has(own)) ? [{ path: own, at: mtimeMs }] : [])))
