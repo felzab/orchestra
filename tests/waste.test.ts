@@ -64,7 +64,7 @@ test('a job is named once five of its agents took twice what they took before an
     readonly parts?: number
     readonly before?: ReturnType<typeof agents>
     readonly noted?: readonly LogLine[]
-    /** The minutes of the last one, where it took others. */
+    /** How many waited a night. */
     readonly late?: number
     /** The name of the session before. */
     readonly previous?: string
@@ -87,7 +87,7 @@ test('a job is named once five of its agents took twice what they took before an
     'no use before': { before: agents('shop-1', 'build', 3, 10), now: [20, 9], said: minutes },
     'no agent before': { before: agents('shop-1', 'research', 3, 10, 1), said: null },
     'two agents before': { before: agents('shop-1', 'build', 2, 10, 1), said: null },
-    'one of five that waited a night': { now: [10, 1], late: 500, said: null },
+    'three of five that waited a night': { now: [10, 1], late: 3, said: null },
     'before a session that planned': { before: agents('shop-plan', 'build', 3, 10, 1), previous: 'shop-plan', said: null },
     'another effort before': { before: agents('shop-1', 'build', 3, 10, 1, { effort: 'low' }), said: null },
     'another model before': { before: agents('shop-1', 'build', 3, 10, 1, { model: 'haiku' }), said: null },
@@ -98,7 +98,7 @@ test('a job is named once five of its agents took twice what they took before an
   for (const [name, one] of Object.entries(cases)) {
     const { job = 'build', reported = 5, now = [20, 1], parts = 10, before = agents('shop-1', job, 3, 10, 1), noted = [], previous = 'shop-1' } = one
     const here = agents('shop-2', job, reported, ...now)
-    const ends = here.log.map((given, index) => (one.late !== undefined && index === reported - 1 ? { ...given, at: at(one.late) } : given))
+    const ends = here.log.map((given, index) => (index < (one.late ?? 0) ? { ...given, at: at(500) } : given))
     const facts = {
       ...{ work: { ...work, sessions: [{ ...first, name: previous }, session] }, session, plan: planOf(parts), helpers: [...before.helpers, ...here.helpers] },
       log: [...before.log, ...ends, looked(parts), ...noted],

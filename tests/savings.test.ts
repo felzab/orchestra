@@ -377,7 +377,7 @@ test('the order compares what is alike, and one agent that waited, one figure or
     ]
     return shopOf({ plan: { ...plan, items }, helpers: [...own, old], ...given, log })
   }
-  const said = 'For each merged part it worked on 40 minutes'
+  const said = 'For each merged part it worked on 35 minutes'
   const usage = (when: string, percent: number, agents: number) =>
     line('usage', 0, { session: 'shop-1', when, percent, agents, resetsAt: '2026-01-01T00:00:00+00:00' })
   const cases: readonly (readonly [string, ReturnType<typeof shopWith>, string])[] = [

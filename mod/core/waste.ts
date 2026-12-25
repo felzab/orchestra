@@ -1,7 +1,7 @@
 // The signs that a session takes more than it needs, from figures the program took itself.
 import { wasteTexts } from '../text/savings.ts'
 import type { DueFacts } from './due.ts'
-import { toCome } from './forecast.ts'
+import { longestRound, toCome } from './forecast.ts'
 import type { Job } from './jobs.ts'
 import { isPlanning } from './names.ts'
 import { comesFromLedger, partsOf } from './readers.ts'
@@ -87,11 +87,13 @@ const begunAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatched
 /** Whether two agents ran on the same model with the same effort, without which neither figure compares. */
 export const isAlike = (one: Helper, other: Helper): boolean => one.model === other.model && one.effort === other.effort
 
-/** The minutes from the start of each to its first report, where the log holds it. A later round is a repair. */
+/** The minutes from the start of each to its first report, where the log holds it and no night. A later round is a repair. */
 export function minutesOf(some: readonly Helper[], log: readonly LogLine[]): readonly number[] {
   return some.flatMap((one) => {
     const report = log.find(({ kind, agent, round }) => kind === 'reported' && agent === one.name && round === 1)
-    return report === undefined || one.dispatchedAt === undefined ? [] : [(Date.parse(report.at) - begunAt(one)) / 60_000]
+    if (report === undefined || one.dispatchedAt === undefined) return []
+    const minutes = (Date.parse(report.at) - begunAt(one)) / 60_000
+    return minutes > longestRound ? [] : [minutes]
   })
 }
 

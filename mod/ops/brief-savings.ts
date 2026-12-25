@@ -227,7 +227,7 @@ function forecastLines({ work, plan, session, helpers, lines, forecast }: Measur
     const parts = new Set(landed.flatMap(({ item }) => (plan.items?.find(({ id }) => id === item)?.landed === undefined ? [] : [item])))
     const done = helpers.filter((one) => one.session === name && one.job === asked && one.report !== null)
     const teams = [...parts].map((part) => done.filter(({ item }) => item === part)).filter((team) => team.length > 0)
-    /** Of the parts of which each agent has its figure, since one without would look cheap. One that waited a night decides nothing. */
+    /** Of the parts of which each agent has its figure, since one without would look cheap. */
     const forPart = (figuresOf: (team: readonly Helper[]) => readonly number[]): number | null => {
       const sums = teams.flatMap((team) => {
         const figures = figuresOf(team)
