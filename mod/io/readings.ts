@@ -383,8 +383,8 @@ function wasHandedOn({ session: { stages = [] }, orders = [] }: Told, commit: st
   return stages.some((whole, at) => {
     if (whole.stage === 'slice' || whole.commit !== later) return false
     const texts = orders.flatMap(({ name, text }) => (whole.readers.includes(name) ? [text] : []))
-    const cuts = new Map(stages.slice(0, at).flatMap((one) => (one.stage === 'slice' ? [[one.item, one.commit] as const] : [])))
-    return [...cuts].some(([id, cutAt]) => cutAt === commit && texts.some((text) => new RegExp(`^(?:Item of the plan:| {2}-) ${id} "`, 'm').test(text)))
+    const cuts = stages.slice(0, at).filter((one) => one.stage === 'slice' && one.commit === commit)
+    return cuts.some(({ item }) => texts.some((text) => new RegExp(`^(?:- Item of the plan:| {2}-) ${item} "`, 'm').test(text)))
   })
 }
 
