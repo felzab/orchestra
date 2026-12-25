@@ -438,6 +438,26 @@ test('beside the end first told the order names the likely one now, and what tha
     expect([name, order]).toEqual([name, expect.stringContaining(says)])
     expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 199 minutes')])
   }
+
+  // In a first session the time is a rough one, by the project's last work or by the agents of this one.
+  const [one] = work.sessions
+  const past = (text: LogLine | Helper): string => JSON.stringify({ ...text, session: 'old-1' })
+  const files = {
+    [`${data}/old/work.json`]: JSON.stringify({ ...work, name: 'old', sessions: [{ ...one, name: 'old-1' }], end: { at: at(-600), how: 'done' } }),
+    ...Object.fromEntries(old.map((builder) => [`${data}/old/agents/${builder.name}.json`, past(builder)])),
+    [`${data}/old/log/0001.jsonl`]: log.slice(0, 3).map((entry) => `${past(entry)}\n`).join(''),
+  }
+  // A quarter of the parts has landed, before which no time is told by these alone.
+  const begun = {
+    plan: { ...planOf(8), items: (planOf(8).items ?? []).map((part, index) => (index < 2 ? { ...part, landed: 'abc' } : part)) },
+    helpers: [agent('S1-BUILD', 'build'), agent('S1-REVIEW-CODE', 'review-code')],
+    log: ['S1-BUILD', 'S1-REVIEW-CODE'].map((name) => line('reported', 20, { agent: name, round: 1 })),
+  }
+  for (const [who, state] of [["the project's last work", { files }], ['the agents so far', begun]] as const) {
+    const rough = shopOf(state)
+    await rough.planShow()
+    expect(rough.files.get(`${shop}/briefs/${reader}.md`)).toContain(`The likely end now, a rough guess by the times of ${who}: about `)
+  }
 })
 
 test("the order says how long the project's own check took first and takes now, with the agents at work at both", async () => {
@@ -457,7 +477,7 @@ test("the order says how long the project's own check took first and takes now, 
     [
       'two that passed',
       [gate(5, 50, {}, 'shop-1'), gate(6, 2, { command: 'pnpm run types' }), gate(8, 300, { exitCode: 1 }), gate(10, 61.4), gate(24, 70), gate(40, 180), gate(42, 3, { command: 'pnpm run types' }), gate(45, 400, { command: 'pnpm test' })],
-      `${opening} The project's own check \`pnpm run gate\` took 61 seconds when it first ran in this session, with 2 agents at work, and 180 seconds the last time, with 3 at work.\n`,
+      `${opening} The project's own check \`pnpm run gate\` took 61 seconds the first time it passed in this session, with 2 agents at work, and 180 seconds the last time, with 3 at work.\n`,
     ],
     ['one that passed', [gate(8, 300, { exitCode: 1 }), gate(10, 60)], `${opening}\n`],
   ]

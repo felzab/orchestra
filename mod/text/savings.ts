@@ -1,4 +1,5 @@
 // What the coordinator reads of a session that takes more than it needs, and what a reader of its plan for savings gets.
+import type { Likely } from '../core/likely.ts'
 import { listed } from './stop.ts'
 
 const times = (ratio: number, what: string): string => `${ratio.toFixed(1)} times the ${what}`
@@ -125,10 +126,15 @@ export const savingsOrder = {
     'and what waits for it?',
   /** `at` is the time as orchestra's files hold it. */
   toldEnd: (at: string): string => `The end first told for this session: about ${clock(at)}.`,
-  /** `at` is as `estimate` tells it. */
-  likelyEnd: (at: string, { isPartial, isPaused }: { readonly isPartial: boolean; readonly isPaused: boolean }): string => {
+  /** `at` is as `estimate` tells it, and so is which time is a rough guess. */
+  likelyEnd: (
+    at: string,
+    { basis, isPartial, isPaused }: { readonly basis: Likely['basis']; readonly isPartial: boolean; readonly isPaused: boolean },
+  ): string => {
+    const guess = 'a rough guess by the times of the agents so far'
+    const how = { count: guess, parts: guess, last: 'with the usual repairs', work: "a rough guess by the times of the project's last work" }[basis]
     const without = [isPartial ? 'without the jobs that have no minutes' : [], isPaused ? 'without the pause at the weekly stop' : []].flat()
-    return `The likely end now, with the usual repairs: about ${clock(at)}${without.length === 0 ? '' : `, ${without.join(' and ')}`}.`
+    return `The likely end now, ${how}: about ${clock(at)}${without.length === 0 ? '' : `, ${without.join(' and ')}`}.`
   },
   /** `isHeld` is false above the stop where what is left fits. */
   week: ({ share, stop, isHeld }: { readonly share: number; readonly stop: number; readonly isHeld: boolean }): string =>
@@ -138,7 +144,7 @@ export const savingsOrder = {
   atOnce: (most: number): string => `At most ${String(most)} agents run at once.`,
   /** Two runs of one command of the project's own check that passed, with the agents at work meanwhile. */
   check: (command: string, first: CheckRun, last: CheckRun): string =>
-    `The project's own check \`${command}\` took ${count(Math.round(first.seconds), 'second', 'seconds')} when it first ran in this session, ` +
+    `The project's own check \`${command}\` took ${count(Math.round(first.seconds), 'second', 'seconds')} the first time it passed in this session, ` +
     `with ${count(first.agents, 'agent', 'agents')} at work, and ${count(Math.round(last.seconds), 'second', 'seconds')} the last time, with ${String(last.agents)} at work.`,
   /** Each question stands on one line. */
   questions: (texts: readonly string[]): string => ['What waits for the person:', ...texts.map((text) => `- ${text}`)].join('\n'),
