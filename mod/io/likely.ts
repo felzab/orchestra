@@ -192,11 +192,11 @@ export async function readOutlook(
 }
 
 /**
- * What the newest ended work of the project measured, of those that measured a job. One of the same kind comes before any
- * other, since a review measures no build, and among those of the same kind one that left a factor before one that did not, as
- * after a single agent. Where none left one, the minutes go by a fixed one. The state keeps it, so that the works are looked
- * through once in a conversation. It holds results and no records, since agents of two works can have one name. A work of
- * which a file cannot be read is passed over.
+ * What the newest ended work of the project measured, of those that measured a job. One that measured what the open work is
+ * about comes before any other, since one the coordinator built itself measures no build. Then comes one of the same kind,
+ * and then one that left a factor, which none does after a single agent. Where none left one, the minutes go by a fixed one.
+ * The state keeps it, so that the works are looked through once in a conversation. It holds results and no records, since
+ * agents of two works can have one name. A work of which a file cannot be read is passed over.
  */
 async function readLastWork($: EngineInterface, { place }: Scope, { name: open, kind, workspace }: Work): Promise<LastWork> {
   const key = { plugin: 'orchestra', key: 'reckonedBy' } as const
@@ -207,11 +207,15 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
   const ended = (await findAllWorks($, place.roots)).items.flatMap((one) =>
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
-  let measured: LastWork | null = null
-  let spare: LastWork | null = null
+  const isMain = (job: string): boolean => (kind === 'build' ? job === 'build' : kind !== 'review' || job.startsWith('review-'))
+  let found: LastWork = { ...own, factors: null, minutes: {} }
+  /** How well it fits, where what it measured counts for more than its kind, and its kind for more than a factor. */
+  let fit = -1
   const isAlike = (one: Pick<Work, 'kind'>): number => (one.kind === kind ? 1 : 0)
-  for (const { name, kind: its, sessions } of ended.sort((one, other) => isAlike(other) - isAlike(one) || other.endedAt - one.endedAt)) {
-    if (spare !== null && its !== kind) break
+  for (const one of ended.sort((some, other) => isAlike(other) - isAlike(some) || other.endedAt - some.endedAt)) {
+    const { name, sessions } = one
+    // Those of the same kind stand in front, so no later one can fit better.
+    if (fit >= 5 + 2 * isAlike(one)) break
     const folder = workFolder(place.roots, name)
     const [agents, log] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, logFolder(folder), asLogLine)])
     if (agents.unreadable.length + log.unreadable.length > 0) continue
@@ -219,13 +223,11 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     const minutes = Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? ''))
     if (Object.keys(minutes).length === 0) continue
     const factors = factorsOf(sessions, helpers, log.items)
-    if (factors !== null) {
-      measured = { ...own, factors, minutes }
-      break
-    }
-    spare ??= { ...own, factors: { minutes: null, agents: null }, minutes }
+    const its = 4 * Number(Object.keys(minutes).some(isMain)) + 2 * isAlike(one) + Number(factors !== null)
+    if (its <= fit) continue
+    fit = its
+    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes }
   }
-  const found = measured ?? spare ?? { ...own, factors: null, minutes: {} }
   await $.state.set(key, found)
   return found
 }
