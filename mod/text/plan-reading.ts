@@ -22,6 +22,8 @@ export const planReadingTexts = {
     'A point that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
     'What only the person can decide becomes a question to them, by the field "ask" of settle: a part that holds a requirement it names then waits for the answer, which goes into its lines first, and the others can begin.',
+  /** Why `brief` writes no order to build where no other sentence names the step, as while the reader is at work. */
+  notOver: 'Nobody builds yet, since the reading of the requirements is not over. Judge its report first, as soon as it is there.',
   /** `items` are the parts whose question to the person is open. */
   waitsForAnswer: (items: readonly string[]): string =>
     `${listed(items)} ${items.length === 1 ? 'waits' : 'wait'} for the person's answer to what they are asked about the requirements.`,
