@@ -7,7 +7,6 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-
 ## The settings
 
 ### The week
@@ -205,10 +204,10 @@ These refusals can be passed:
 - a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
 - a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
   every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
-  `git checkout -f`, `git clean` and a forced push do;
+  `git checkout -f`, `git clean` and a forced push do, or that sets them aside with `git stash`, which every copy shares;
 - the landing of an agent's work that nobody has read as it is now, or on which an important finding is open;
-- a reading of work on which the project's own check or one of its writer's has not passed, or of a change of Claude's own
-  that Claude has not used yet;
+- sending an agent to read work while the project's own check, or a check that the work's agent ran, has not passed, or to
+  read a change that Claude made itself and has not tried out yet;
 - the reading of a repair of Claude's own while somebody still has to read the repair before it;
 - a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
