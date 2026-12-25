@@ -21,7 +21,7 @@ import { makeScope } from './session.ts'
 
 /** How many different refused prompts are named as the person is back. The rest is a number. */
 const named = 10
-/** How much is kept of what a refused call was about, such as a mail with its whole text. */
+/** How much is kept of what a call was about that a person was to allow, such as a mail with its whole text. */
 const longest = 500
 
 /**
@@ -126,10 +126,21 @@ function countPrompts(lines: readonly LogLine[]): readonly RefusedPrompt[] {
   return [...found.values()].sort((one, other) => other.count - one.count)
 }
 
+/** What an agent asked the person to allow, and when. */
+interface Asked {
+  readonly at: number
+  readonly tool: string
+  readonly about: string
+}
+
+/** By agent of orchestra's, the last prompt that went on to the person. The look for agents that give no sign reads it. */
+export const lastPrompts = new Map<string, Asked>()
+
 /**
  * The refusal of a permission prompt that would wait for nobody, or `null` where it opens. Claude Code raises the event
  * exactly where it is about to ask a person, in every permission mode (docs/platform.md, "The event right before a person
- * is asked"), so what it decides by itself never comes here. The log keeps the call for the person's return.
+ * is asked"), so what it decides by itself never comes here. The log keeps the call for the person's return, and
+ * `lastPrompts` one of an agent's that opens.
  */
 export async function holdPrompt(
   $: EngineInterface,
@@ -147,12 +158,18 @@ export async function holdPrompt(
   const isAway = isHeld
     ? (await readAway($, scope)) !== null
     : agent !== null && (await isAwayFor($, scope, agent))
-  if (!isAway) return null
+  if (!isAway && (agentId === undefined || agent === null)) return null
+  const at = await $.clock.now()
   const { value } = await maskValue($, scope, aboutOf(input), '')
-  const about = typeof value === 'string' ? value : JSON.stringify(value)
+  const whole = typeof value === 'string' ? value : JSON.stringify(value)
+  const about = whole.length > longest ? `${whole.slice(0, longest)}…` : whole
+  if (!isAway) {
+    if (agentId !== undefined) lastPrompts.set(agentId, { at, tool, about })
+    return null
+  }
   const fields = {
     tool,
-    about: about.length > longest ? `${about.slice(0, longest)}…` : about,
+    about,
     // Its id where it is none of orchestra's.
     agent: agent?.name ?? agentId ?? null,
   }
