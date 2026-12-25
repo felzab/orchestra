@@ -206,6 +206,30 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   }
   // Where the line is left out, the end last told stays the one a later move is measured by.
   if (!isTold) return hasEnd && end !== null ? estimateTexts.stands(said, now) : null
+  return nameNew($, scope, records, outlook, likely)
+}
+
+/**
+ * What the answer of `brief` adds for the coordinator, who reads it just before the agent goes out: the end, where none was
+ * told in this session yet, and that the week does not hold the work, with the question of what comes first, where nobody was
+ * told that. So the person knows both before the first agent is at work, where an earlier session or the project's last work
+ * measured something. `null` where neither is so, and nothing is noted then, since a count without minutes would leave the
+ * next session no factor.
+ */
+export async function estimateAtOrder($: EngineInterface, scope: Scope): Promise<string | null> {
+  const own = await readOwn($, scope)
+  if (own === null) return null
+  const { records, outlook } = own
+  const { likely, end, isHeld, tooMuch, said } = outlook
+  const isNew = (said === null && end !== null) || (tooMuch !== null && !tooMuch.wasTold)
+  if (likely === null || isHeld || !isNew) return null
+  await noteTold($, scope, records, outlook)
+  return nameNew($, scope, records, outlook, likely)
+}
+
+/** Hands the coordinator what is new of the end for the person, and keeps it as told. */
+async function nameNew($: EngineInterface, scope: Scope, records: Records, outlook: Outlook, likely: Likely): Promise<string> {
+  const { forecast, move } = outlook
   await keepSaid($, scope, records, outlook)
   const paid = await readPaid($, scope, records)
   const points = paid.kind === 'share' ? paid.points : null

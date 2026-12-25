@@ -13,7 +13,7 @@ import { endInOneLine, estimateAtEnd } from '../mod/ops/estimate.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { callOf, data, held, logged, makeCaller, me, recorded, run } from './caller.ts'
+import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
 
 /** Noon of a Friday on the clock of the computer that runs this. */
 const now = new Date(2026, 0, 2, 12).getTime()
@@ -466,6 +466,62 @@ test("a work's first session says by the project's last work whether the week ho
   for (const percent of ['none', 81] as const) expect([percent, (await begin({ percent }, {}).estimate()).includes(unknown)]).toEqual([percent, false])
   // The stop goes by what this work measured alone, so seven agents of a hundredth of a point each are held all the same.
   expect(await begin({ percent: 81 }, { took: 0.02 }).estimate()).toStartWith('There is no end to tell now: the weekly stop holds new agents back.')
+})
+
+test('the first order of a session names its end and what the week does not hold, once and before anybody goes out', async () => {
+  const items = ['S1', 'S2', 'S3'].map((id) => item(id))
+  const begin = (given: Given, ...works: readonly Ended[]) => {
+    const one = shop({ plan: { items }, ...given })
+    for (const [path, text] of works.flatMap((work, index) => endedWork(`old-${String(index)}`, work))) one.files.set(path, text)
+    const project = inProject(one)
+    project.made.run('/shop', ['switch', '-c', 'shop-2'])
+    const $ = { ...project.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
+    const order = async (on: string, over: object = {}) => {
+      const own = { ...$, ...over }
+      const { exitCode, text } = await answerCall(own, makeRegistry(own), callOf('brief', 'coordinator', { item: on, job: 'build' }), run)
+      expect([on, exitCode, text.includes(`"name": "${on}-BUILD"`) ? "" : text]).toEqual([on, 0, ""])
+      return text
+    }
+    return { ...one, order }
+  }
+  const opening = estimateTexts.nameEnd('').slice(0, -1)
+  const linesOf = ({ files }: ReturnType<typeof shop>): readonly LogLine[] =>
+    (files.get(`${data}/shop/log/0001.jsonl`) ?? '').split('\n').flatMap((text) => (text === '' ? [] : [JSON.parse(text) as LogLine]))
+  const told = (one: ReturnType<typeof shop>) => linesOf(one).map(({ kind }) => kind).filter((kind) => ['counted', 'toldEnd', 'weekFull'].includes(kind))
+
+  const one = begin({ percent: 79 }, { took: 2 })
+  const first = await one.order('S1')
+  expect(first).toContain(`${opening}This will probably not fit into your week: 79 % is used, and the rest needs about 7 % more`)
+  expect(first).toContain('As a rough guess and without the pause at your weekly stop, this is done today around 14:00')
+  expect(first).toContain(estimateTexts.askFirst)
+  expect(told(one)).toEqual(['counted', 'weekFull', 'toldEnd'])
+  expect(saidIn(null, linesOf(one), 'shop-2')).toMatchObject({ end: at(120), parts: 3, hasPause: true })
+  expect(await one.order('S2')).not.toContain(opening)
+  expect(await one.estimate()).toStartWith('As a rough guess and without the pause at your weekly stop, this is done today around 14:00')
+
+  // Where the week holds the work there is nothing to ask, and with one part neither.
+  const fits = await begin({ percent: 20 }, { took: 2 }).order('S1')
+  expect([fits.includes(`${opening}As a rough guess, this is done today around 14:00`), fits.includes(estimateTexts.askFirst)]).toEqual([true, false])
+  const single = await begin({ percent: 79, plan: { items: items.slice(0, 1) } }, { took: 4 }).order('S1')
+  expect([single.includes('will probably not fit into your week'), single.includes(estimateTexts.askFirst)]).toEqual([true, false])
+
+  // Who typed for the end before has read it. What comes first nobody has asked them.
+  for (const [percent, wanted] of [[20, false], [79, true]] as const) {
+    const typed = begin({ percent }, { took: 2 })
+    await typed.estimate('person')
+    const text = await typed.order('S1')
+    expect([percent, text.includes(opening), text.includes(estimateTexts.askFirst)]).toEqual([percent, wanted, wanted])
+  }
+
+  // Nothing was measured, so nothing is said, nor noted as what this session first counted.
+  const none = begin({ percent: 79 })
+  expect(await none.order('S1')).not.toContain(opening)
+  expect(told(none)).toEqual([])
+
+  // The order stands whatever becomes of the end, or the same call made again would send out a second agent.
+  const broken = begin({ percent: 79 }, { took: 2 })
+  const set = (key: { key: string }, value: unknown) => (key.key === 'saidEnd' ? Promise.reject(new Error('planted')) : (broken.$.state.set as (...all: unknown[]) => Promise<unknown>)(key, value))
+  expect(await broken.order('S1', { state: { ...broken.$.state, set } })).not.toContain(opening)
 })
 
 test('a time is told as somebody says it', () => {
