@@ -2,12 +2,13 @@
 // range of commits that stands already, or files in no commit.
 import type { EngineInterface } from 'claude-code'
 import { isDeclared } from '../core/declared.ts'
-import { findJob } from '../core/jobs.ts'
+import { isWriter } from '../core/jobs.ts'
 import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { liesIn } from '../core/places.ts'
 import { reportFile, reportPage } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
+import { isOfSession } from '../core/ready.ts'
 import {
   asReport,
   type Helper,
@@ -137,10 +138,6 @@ export async function isMeant($: EngineInterface, call: Call, { live }: Stand, s
   return ends?.base != null && (await isOfRange($, call.place.workspace, stage, { base: ends.base, commit: ends.tip }))
 }
 
-const isWriter = ({ job }: Helper): boolean => {
-  const found = findJob(job ?? '')
-  return found.kind === 'job' && found.type === 'writer'
-}
 const isBuilt = ({ live }: Stand, { paths }: PlannedItem): boolean =>
   live.kind === 'build' && live.session.branch !== null && paths.length > 0
 
@@ -200,7 +197,7 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   const landings = isUse ? landedHere(stand).filter((one) => one.item === id) : await landingsToRead($, call, stand, item)
   const own = { ...nothing, on: item, item: read, items: [read], isInCommit: true, isOnePart: isOneOfOnePart(plan, item, live.kind) }
 
-  const writers = helpers.filter((one) => one.item === id && isWriter(one))
+  const writers = helpers.filter((one) => one.item === id && isWriter(one.job ?? ''))
   const open = writers.length === 0 ? [] : await unlandedWork($, call, live.work)
   const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
   const leftOf = new Map(open.map((one) => [one.agent, one]))
@@ -296,14 +293,8 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
     studies: parts
       .filter((one) => !isBuilt(stand, one))
       .flatMap(({ id }) => acceptedOn(stand, id).map(({ name, round }) => reportPage(live.folder, name, round))),
-    ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(stand, one)).map(({ id }) => id),
+    ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(plan, one, live.session.name)).map(({ id }) => id),
   }
-}
-
-/** Whether the item is this session's: one of its requirements is, or none names a session. */
-function isOfSession({ plan, live }: Stand, { requirements }: PlannedItem): boolean {
-  const owners = (plan.requirements ?? []).filter(({ id }) => requirements.includes(id)).flatMap(({ session }) => session ?? [])
-  return owners.length === 0 || owners.includes(live.session.name)
 }
 
 /** A path as a report can name one, in the letters of any language: in backticks, where a line may follow, or as a word. */

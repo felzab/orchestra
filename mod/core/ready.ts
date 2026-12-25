@@ -71,6 +71,12 @@ export function hasNothingLeft({ requirements: ids }: PlannedItem, { requirement
   return held.length > 0 && held.every((one) => isElsewhere(one, begun))
 }
 
+/** Whether the item is this session's: one of its requirements is, or none names a session. */
+export function isOfSession({ requirements = [] }: Plan, item: PlannedItem, session: string): boolean {
+  const owners = requirements.filter(({ id }) => item.requirements.includes(id)).flatMap((one) => one.session ?? [])
+  return owners.length === 0 || owners.includes(session)
+}
+
 /** Whether nobody has to build this requirement here any more. `begun` is as `hasNothingLeft` takes it. */
 export const isElsewhere = (
   { dropped, notBuilt, carried }: PlannedRequirement,

@@ -3,7 +3,7 @@ import { savingsTexts } from '../text/savings.ts'
 import type { DueFacts } from './due.ts'
 import { isUnderWay, toCome } from './forecast.ts'
 import { partsOf } from './readers.ts'
-import { hasNothingLeft, idleItems, type Sent } from './ready.ts'
+import { hasNothingLeft, idleItems, isOfSession, type Sent } from './ready.ts'
 import {
   type Helper,
   isOfKind,
@@ -87,11 +87,7 @@ function standOf(facts: SavingsFacts) {
 
 /** The parts of the plan this session builds. One that names no session is everybody's. */
 export function partsOfSession(plan: Plan, kind: Work['kind'], session: string): readonly PlannedItem[] {
-  const owners = new Map((plan.requirements ?? []).map((one) => [one.id, one.session]))
-  return partsOf(plan, kind).filter(({ requirements }) => {
-    const named = requirements.flatMap((id) => owners.get(id) ?? [])
-    return named.length === 0 || named.includes(session)
-  })
+  return partsOf(plan, kind).filter((one) => isOfSession(plan, one, session))
 }
 
 /** Those of them somebody still has to go out for. Of a document, a study and a review nothing ever lands. */
