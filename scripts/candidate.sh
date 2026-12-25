@@ -33,6 +33,8 @@ fi
 unset CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENTRYPOINT CLAUDE_AGENT_SDK_VERSION
 unset CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL CLAUDE_CODE_SIMPLE
 export DISABLE_AUTOUPDATER=1 XDG_DATA_HOME="$folder/data" XDG_CACHE_HOME="$folder/cache"
+# Without this Claude Code stops every agent still at work ten minutes after the last turn, and ends with 0.
+export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS="${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-0}"
 
 # Without this the run reads the instructions of whoever starts it, in their home folder and in each folder above.
 above=$folder/work excluded=

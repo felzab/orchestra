@@ -7,7 +7,7 @@ import { timeAt } from '../core/time.ts'
 import type { AgentTree, Call, Operation, Outcome, Phase, Scope } from '../core/types.ts'
 import { findStarted, isName, recordFile, runs } from '../io/agents.ts'
 import { endClaims } from '../io/claims.ts'
-import { commitAt } from '../io/git.ts'
+import { ask } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { keepWork, type Kept } from '../io/keep-work.ts'
 import { lineInto, logLine } from '../io/log.ts'
@@ -18,7 +18,7 @@ import { maskWords } from '../io/words.ts'
 import { discardSteps, discardTexts } from '../text/discard.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
-import { commitsBehind, reopenClosed } from './undo-findings.ts'
+import { reopenClosed } from './undo-findings.ts'
 import { landingsIn } from './undo-parts.ts'
 
 export function discard($: EngineInterface): Operation {
@@ -212,19 +212,11 @@ async function reopenGivenUp(
   const branch = record.kind === 'found' ? (record.value.sessions.at(-1)?.branch ?? null) : null
   // Once the session's branch is merged and gone, what is checked out holds what landed.
   const base = (branch === null ? null : await tipOf($, workspace, branch)) ?? 'HEAD'
-  const lost = new Set<string>()
-  for (const { tip } of branches) for (const one of await commitsBehind($, workspace, base, tip)) lost.add(one)
-  const asked = new Set<string>()
-  // The newest holds those before it, so mostly one is asked.
-  for (const { commit } of landingsIn(log.items).toReversed()) {
-    if (lost.size === 0) break
-    if (asked.has(commit) || (await commitAt($, workspace, `${commit}^{commit}`)) === null) continue
-    for (const one of [commit, ...(await commitsBehind($, workspace, base, commit))]) {
-      asked.add(one)
-      lost.delete(one)
-    }
-  }
-  return reopenClosed($, scope, work, [...lost])
+  const tips = branches.map(({ tip }) => tip)
+  const landed = new Set(landingsIn(log.items).map(({ commit }) => `^${commit}`))
+  // A landing that Git does not know any more is passed over: git-rev-list, "--ignore-missing".
+  const lost = await ask($, workspace, ['rev-list', '--ignore-missing', ...tips, `^${base}`, ...landed])
+  return reopenClosed($, scope, work, lost.split('\n').filter((one) => one !== ''))
 }
 
 /** The tree the agent's record names, or `null` where it never had one. */

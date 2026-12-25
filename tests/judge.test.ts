@@ -17,6 +17,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
+import { savingsTexts } from '../mod/text/savings.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { agentFiles, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -150,10 +151,31 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     judgeTexts.fixOrTurnDown,
     '- L-4, optional: A longer name (src/cart.ts :: total)',
     judgeTexts.besides(['L-5']),
-    judgeTexts.untried(2, reportPage(shop, name, 1)),
+    judgeTexts.untried([{ count: 2, page: reportPage(shop, name, 1) }], true),
     judgeTexts.compacted(name),
   ])
   expect(judgedIn(made)).toMatchObject([{ agent: name, round: 1, verdict: 'accepted', reason: null }])
+})
+
+test('each question of a report stands in the ledger as one sent by message does, and none is entered twice', async () => {
+  const { judge, lines, report, write } = makeShop()
+  const question = (text: string) => ({ event: 'open', kind: 'question', text, holder: 'coordinator', agent: name })
+  // It asked two by message. The first was answered since, and the second never arrived.
+  for (const [id, text, how] of [['L-1', 'Is it blue?', 'answered'], ['L-2', 'Is it cold?', 'not sent']] as const) {
+    write({ ...question(text), id, at: recorded.createdAt })
+    write({ id, at: recorded.createdAt, event: 'close', how, evidence: 'A message.' })
+  }
+  report({ questions: ['Is it round?'] })
+  report({ findings: [finding('Slow')], questions: ['Is it blue?', 'Is it cold?', 'Is it cheap?'] }, 2)
+  const { text } = await judge()
+  expect(text.split('\n').slice(-1)).toEqual([judgeTexts.asks(['L-4', 'L-5'])])
+  const entered = lines()
+  expect(entered.slice(5)).toMatchObject([
+    { ...question('Is it cold?'), id: 'L-4' },
+    { ...question('Is it cheap?'), id: 'L-5' },
+  ])
+  expect((await judge()).exitCode).toBe(0)
+  expect(lines()).toEqual(entered)
 })
 
 test('a judgement is noted with its reason and no secret, and names no landing, which the line at the end of the turn does', async () => {
@@ -165,9 +187,11 @@ test('a judgement is noted with its reason and no secret, and names no landing, 
   ]
   for (const [state, input] of cases) {
     const made = makeShop({ isCompacted: true, model: 'claude-opus-5-5' })
-    made.report({ requirements: [met] })
+    made.report({ requirements: [met], notVerified: ['A phone'] })
     const { text, exitCode } = await made.judge(input)
     expect([state, exitCode, text]).toEqual([state, 0, expect.stringContaining(judgeTexts.judged(name, 1, state === 'accepted'))])
+    // The handback goes by the accepted reports alone.
+    expect([state, text.includes('handback')]).toEqual([state, state === 'accepted'])
     expect(text).not.toMatch(/\bland\b/)
     // Any other model reads its rules again.
     expect(text).not.toContain(judgeTexts.compacted(name))
@@ -215,10 +239,25 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   const crowded = (await many.judge()).text
   expect(ids.filter((id) => !crowded.includes(`${id} (`))).toEqual([])
   expect(crowded).toContain(judgeTexts.moreWrong(2, page))
-  expect(crowded).toContain(judgeTexts.untried(1, page))
+  expect(crowded).toContain(judgeTexts.untried([{ count: 1, page }], true))
   // Those of the ids not met come first.
   const all = [['important', idsFrom(108, 3)], ['minor', idsFrom(76, 32)], ['optional', idsFrom(71, 5)]] as const
   expect(crowded).toContain(judgeTexts.leftOut(all, { page, ledger: `${shop}/ledger` }))
+})
+
+test('the proposals of who read the plan for savings are applied or put to the person, and those of another reader of it stay findings', async () => {
+  const [act, askFirst] = ['Act, then tell: one agent for two parts', 'Ask first: no second reader']
+  const route = [savingsTexts.unanswered(['L-1', 'L-2']), `- L-1, optional: ${act}`, `- L-2, optional: ${askFirst}`]
+  const plain = [judgeTexts.fixOrTurnDown, ...route.slice(1)]
+  for (const [checklist, kind, says] of [['estimate', 'build', route], ['estimate', 'review', route], ['logic', 'build', plain]] as const) {
+    const made = makeShop({ job: 'read-plan' })
+    const order = `${briefTexts.agent(name)}\n${briefTexts.job('read-plan')}\n\n## ${briefTexts.checklists}\n\n- \`/orchestra/checklists/${checklist}.md\`\n`
+    made.files.set(briefFile(shop, name), order)
+    made.files.set(`${shop}/work.json`, (made.files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, `"kind":"${kind}"`))
+    made.report({ findings: [act, askFirst].map((title) => finding(title, 'optional')) })
+    const lines = (await made.judge()).text.split('\n').slice(1)
+    expect([checklist, kind, lines]).toEqual([checklist, kind, says.map((one, at) => (at === 0 ? one : `${one} (src/cart.ts :: total)`))])
+  }
 })
 
 test('an id not met stands in the words of the plan, in one entry also once they were amended, and a review orders no repair', async () => {
@@ -391,6 +430,40 @@ test('each finding a reading leaves holds its stage, and its reading of the fix 
   expect(standing().at(-1)).toEqual(['L-5', undefined])
 })
 
+test('what a reader calls closed stays open where the fix it read was given up or taken back, and is closed where the fix stands', async () => {
+  type Shop = ReturnType<typeof makeShop>
+  const land = ({ made }: Shop): string => {
+    made.run('/shop', ['merge', '--no-ff', '-m', 'Merge the cart', branch])
+    return made.commitOf('shop-1') ?? ''
+  }
+  const givenUp = ({ made }: Shop) => ({
+    ...{ kind: 'discarded', agent: name, branches: [{ branch, tip: made.commitOf(branch) }], reason: 'Another way.' },
+  })
+  const undone = (landing: string, revert: string) => ({ kind: 'undone', landing, revert })
+  const cases: readonly (readonly [string, (shop: Shop, landing: () => string) => readonly object[], boolean])[] = [
+    ['it waits for its landing', () => [], false],
+    ['it was given up', (shop) => [givenUp(shop)], true],
+    ['what was left behind its landing was given up', (shop, landing) => [undone(landing(), 'r1'), undone('r1', 'r2'), givenUp(shop)], false],
+    ['it was taken back', (_shop, landing) => [undone(landing(), 'r1')], true],
+    ['a later change was taken back', ({ files, made }, landing) => {
+      landing()
+      files.set('/shop/own.ts', 'new\n')
+      for (const args of [['add', '-A'], ['commit', '-m', 'Another change']]) made.run('/shop', args)
+      return [undone(made.commitOf('shop-1') ?? '', 'r1')]
+    }, false],
+  ]
+  for (const [what, prepare, isOpen] of cases) {
+    const shop = makeShop()
+    shop.report({ findings: [finding('Slow')] })
+    await shop.judge()
+    const written = prepare(shop, () => land(shop)).map((one) => ({ at: recorded.createdAt, session: 'shop-1', conversation: me, ...one }))
+    shop.files.set(log, `${shop.files.get(log) ?? ''}${written.map((one) => `${JSON.stringify(one)}\n`).join('')}`)
+    shop.report({ commit: shop.made.commitOf(branch) ?? '', reread: [{ entry: 'L-1', state: 'closed', evidence: 'I read it.' }] }, 2)
+    const { text, exitCode } = await shop.judge()
+    expect([what, exitCode, openEntries(shop.lines()).length === 1, text.includes(judgeTexts.unmended(['L-1']))]).toEqual([what, 0, isOpen, isOpen])
+  }
+})
+
 test('what the reader of a fix calls open is closed by no landing, before its report or after it, and opens once', async () => {
   const made = makeShop()
   const { judge, lines, report, write } = made
@@ -445,9 +518,13 @@ test('a round that was not judged before the agent went on is taken in with the 
   const made = makeShop()
   const { judge, lines, report } = made
   const openFrom = () => openEntries(lines()).map(({ id, from }) => [id, from])
-  report({ requirements: [inPart], findings: [finding('Slow'), finding('Rounds twice')], besides: [besides] })
-  report({ requirements: [{ ...inPart, verdict: 'met' }], findings: [finding('Rounds twice')] }, 2)
+  const findings = [finding('Slow'), finding('Rounds twice')]
+  report({ requirements: [inPart], findings, besides: [besides], notVerified: ['A phone', 'A Mac'] })
+  const answers = [{ ...inPart, verdict: 'met' as const }]
+  report({ requirements: answers, findings: [finding('Rounds twice')], notVerified: ['A tablet', 'A phone'] }, 2)
   const { text } = await judge()
+  expect(text).toContain(judgeTexts.untried([{ count: 2, page: reportPage(shop, name, 2) }], true))
+  expect(text).toContain(judgeTexts.untriedBefore([{ count: 1, page: reportPage(shop, name, 1) }], true))
   // The later round answers for the requirement, and what both rounds name stands once.
   expect(openFrom()).toEqual([
     ['L-1', `${name} 2 F1`],

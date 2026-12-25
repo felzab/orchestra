@@ -1423,6 +1423,15 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       return ok(printed(ids))
     },
     revList: (at, args) => {
+      // Every commit that a name leads to and none behind a "^", where a name git does not know counts for nothing.
+      if (args.includes('--ignore-missing')) {
+        allow('rev-list', args, ['--ignore-missing'], args.length)
+        const pastsOf = (names: readonly string[]): ReadonlySet<string> =>
+          new Set(names.map((name) => resolve(name, at)).flatMap((commit) => (commit === null ? [] : pastOf(commit))))
+        const isOut = (word: string): boolean => word.startsWith('^')
+        const left = pastsOf(wordsOf(args).filter(isOut).map((word) => word.slice(1)))
+        return ok(printed([...pastsOf(wordsOf(args).filter((word) => !isOut(word)))].filter((one) => !left.has(one))))
+      }
       allow('rev-list', args, [...choosing, ...remoteIn(args)], 1)
       const [range = ''] = wordsOf(args)
       if (!range.includes('..') && !args.includes('--not')) {
