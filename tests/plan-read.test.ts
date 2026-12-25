@@ -1,10 +1,11 @@
 // The reading of the requirements before anybody builds: when it is due, what it holds back, and what its order holds.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, findWaiting, nameDue } from '../mod/core/due.ts'
 import type { Helper, LedgerEntry, LogLine, PlannedItem, Session } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { dueLine, readWaiting } from '../mod/events/due.ts'
+import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -51,7 +52,7 @@ const order = (name: string): DueFacts['orders'][number] => ({
 const two: DueFacts = {
   work: { name: 'shop', kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: planOf('S1', 'S2'), helpers: [], running: [], filed: [] },
-  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], isShut: false },
+  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], asked: [], isShut: false },
 }
 const said = (...sentences: readonly string[]): string => [dueTexts.opening, ...sentences].join(' ')
 const ready = (...ids: readonly string[]): string => said(dueTexts.ready(ids))
@@ -268,6 +269,66 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
   for (const [path, held] of written) engine.files.set(path, held)
   engine.files.set(`${shop}/request.md`, '1. Add up each sale.\n2. Take off each refund.\n3. Print it.\n')
   expect((await call('plan-show')).text).toContain(`\n\n${texts.gapsFirst} ${texts.goesOut}\n\n`)
+})
+
+test('a part waits for the answer to what the reader found of its own requirement, and no other part does', async () => {
+  const requirement = (number: number) => ({ id: `REQ-${String(number)}`, statement: `It does ${String(number)}.`, source: `sentence ${String(number)}`, proof: 'pnpm test', kind: 'test' as const, session: 'shop-1' })
+  const all = [1, 2, 3]
+  /** The work with three parts, whose reader found this and whom the person is asked about it. */
+  const askedAbout = async (symbol: string) => {
+    const made = await reviewed({
+      session: { way: 'thorough' },
+      plan: { requirements: all.map(requirement), items: all.map((number) => item(`S${String(number)}`, { requirements: [`REQ-${String(number)}`], tier: false, face: false, flows: [] })) },
+      files: { '/plugin/checklists/logic.md': '---\napplies: always\nperspective: [code]\n---\n\n1. Is it so?\n' },
+    })
+    made.state.set('heldWork', 'shop')
+    const files = agentFiles('a1', reader, { state: 'reported', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null })
+    for (const [path, held] of Object.entries(files)) made.files.set(path, held)
+    const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+    const found = { title: 'Two readings', class: 'important', place: { path: 'plan.json', symbol }, harm: 'It guesses, also in REQ-1.', likelihood: 'high', repair: 'Say it.', proof: 'REQ-3 says so too.' }
+    made.write(`reports/${reader}.1.json`, { name: reader, round: 1, at, status: 'done', summary: 'One.', ...lists, findings: [found] })
+    expect((await made.call('judge', { agent: reader, verdict: 'accepted' })).exitCode).toBe(0)
+    const question = { text: 'Which of the two?', options: ['This', 'That'], recommended: 'This' }
+    expect((await made.call('settle', { ask: [{ id: 'L-1', ...question }] })).exitCode).toBe(0)
+    /** The items called ready as a turn ends, and those `brief` writes an order for, each of which goes again. */
+    const canBegin = async () => {
+      const live = await findLiveSession(made.$, made.scope)
+      if (live === null) throw new Error('no live session')
+      made.state.set('toldDue', [])
+      const { line } = await dueLine(made.$, made.scope, live)
+      const before = new Map(made.files)
+      const refused: string[] = []
+      for (const { id } of all.map((number) => ({ id: `S${String(number)}` }))) {
+        const { exitCode, text } = await made.call('brief', { item: id, job: 'build' })
+        if (exitCode !== 0) refused.push(text)
+        made.files.clear()
+        for (const [path, held] of before) made.files.set(path, held)
+      }
+      return { line, refused }
+    }
+    const answer = async (): Promise<void> => {
+      const e = { tool: 'AskUserQuestion', questions: [{ question: question.text, options: question.options.map((label) => ({ label })) }] }
+      const goOn = () => Promise.resolve({ result: { answers: { [question.text]: 'That' } } } as unknown as ToolCallResult)
+      made.state.set('toldDue', ['S1', 'S2', 'S3'].map((id) => `ask shop ready ${id}`))
+      const { deny } = await answerAsk(made.$, e as unknown as ToolCallInput, { ...run, goOn }, { plugin: 'engine' })
+      expect(deny).toBeUndefined()
+    }
+    return { ...made, canBegin, answer }
+  }
+
+  const second = await askedAbout('REQ-2, its proof')
+  const held = { line: said(dueTexts.ready(['S1', 'S3']), dueTexts.unasked(1)), refused: [expect.stringContaining(texts.notAnswered('S2', ['L-1']))] }
+  expect(await second.canBegin()).toEqual(held)
+  // As over a night in which they are away, when no question is put to them.
+  const work = second.files.get(`${data}/shop/work.json`) ?? ''
+  second.files.set(`${data}/shop/work.json`, JSON.stringify({ ...(JSON.parse(work) as object), away: { since: at } }))
+  expect(await second.canBegin()).toEqual({ ...held, line: ready('S1', 'S3') })
+  second.files.set(`${data}/shop/work.json`, work)
+  await second.answer()
+  expect(await second.canBegin()).toEqual({ line: ready('S1', 'S2', 'S3'), refused: [] })
+
+  const none = await askedAbout('the whole of it')
+  expect(await none.canBegin()).toEqual({ line: said(dueTexts.ready(['S1', 'S2', 'S3']), dueTexts.unasked(1)), refused: [] })
 })
 
 test('a point the person was asked about keeps no session open, and one on what was built does', async () => {

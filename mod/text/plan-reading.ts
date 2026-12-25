@@ -20,7 +20,13 @@ export const planReadingTexts = {
     'Put each right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
     'One that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
-    'What only the person can decide becomes a question to them, by the field "ask" of settle.',
+    'What only the person can decide becomes a question to them, by the field "ask" of settle: a part that holds a requirement it names then waits for the answer, which goes into its lines first, and the others can begin.',
+  /** `items` are the parts whose question to the person is open. */
+  waitsForAnswer: (items: readonly string[]): string =>
+    `${listed(items)} ${items.length === 1 ? 'waits' : 'wait'} for the person's answer to what they are asked about the requirements.`,
+  /** Why `brief` writes no order for a part. `ids` are the open questions. */
+  notAnswered: (item: string, ids: readonly string[]): string =>
+    `${item} waits for the person's answer to ${listed(ids)}, which can change what ${item} has to meet. Go on with the parts that do not wait for it, and put it to the person with the ask tool where they have not been asked yet.`,
   /** Of an accepted report that is the last text alone, of which nothing stands in the ledger. */
   asText:
     'Nobody builds before you have read it: send the agent a message to file its report, or settle each gap the text names first, with plan, amend or a question to the person.',

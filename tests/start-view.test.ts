@@ -56,7 +56,7 @@ const planOf = (sessions: readonly PlannedSession[], items: readonly Partial<Pla
   })
 
 /** The ledger's lines, each an open entry with the next number. */
-const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string; ruling?: number }[]): string =>
+const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string; ruling?: number; from?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 const logOf = (conversation: string): string =>
   `${JSON.stringify({ at, kind: 'opened', session: 'shop-1', conversation })}\n`
@@ -371,6 +371,11 @@ test('a session that stopped with nothing to send out says why', async () => {
     [circle, [none, startViewTexts.noneReady], { [`${shop}/work.json`]: recordOf({ sessions: [session({ way: 'normal' })] }) }],
     // Before anybody builds at `thorough`, that is not what keeps them back.
     [circle, [none, planReadingTexts.due]],
+    [
+      planOf([], [{ id: 'S1', requirements: ['REQ-1'] }]),
+      [none, planReadingTexts.waitsForAnswer(['S1'])],
+      { [`${shop}/ledger/0001.jsonl`]: ledgerOf([{ kind: 'question', text: 'Two readings (plan.json :: REQ-1)', holder: 'person', from: 'shop-1-REQUIREMENTS-READ-PLAN 1 F1' }]) },
+    ],
     // Of a review the parts are named that nobody has read, and what a stage left behind is no part of a work that builds.
     [planOf([], [{ id: 'S1', stage: 'slice' }, { id: 'S2', stage: 'slice' }]), [began, startViewTexts.unread([{ id: 'S2', title: 'the S2' }])], review],
     [planOf([], [{ id: 'S1', stage: 'whole' }]), [began]],

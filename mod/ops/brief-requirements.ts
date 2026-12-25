@@ -1,15 +1,16 @@
 // The order of the one agent who reads the requirements before anybody builds from them, written by the program whole.
 import type { EngineInterface } from 'claude-code'
+import { askedOf, askedPoints } from '../core/due.ts'
 import { StepFailed } from '../core/fault.ts'
 import { asOneLine } from '../core/order.ts'
-import { agentsFolder, planFile, requestFile, rulingsFile, workFile } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, planFile, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { requirementsItem } from '../core/plan-reading.ts'
 import { isElsewhere } from '../core/ready.ts'
-import { asHelper, asPlan, asRuling, asWork, type Session } from '../core/records.ts'
+import { asHelper, asLedgerLine, asPlan, asRuling, asWork, type Session } from '../core/records.ts'
 import { fenceOf } from '../core/report.ts'
 import { partsOfSession } from '../core/savings.ts'
 import { standingRulings } from '../core/sources.ts'
-import type { BriefPart, OrderFacts } from '../core/types.ts'
+import type { BriefPart, BriefRefusal, OrderFacts } from '../core/types.ts'
 import { readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { planReadingSteps, planReadingTexts, requirementsOrder as texts } from '../text/plan-reading.ts'
 import { describePart, describeRequirement, type PlanReader } from './brief-savings.ts'
@@ -20,6 +21,20 @@ export function requirementsReader($: EngineInterface, session: Session): PlanRe
     item: { id: requirementsItem(session.name), title: texts.title },
     ...{ checklists: ['conformance', 'words'], part, step: planReadingSteps.writeOrder },
     ...{ goesOut: planReadingTexts.goesOut, waits: planReadingTexts.waits },
+  }
+}
+
+/** Refuses an order to build a part while the person is asked about a requirement of it that the reader named. */
+export function askedRefusal($: EngineInterface): BriefRefusal {
+  return {
+    name: 'asked',
+    isPassable: true,
+    ask: async ({ item, job, folder }) => {
+      if (job !== 'build') return null
+      const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
+      const ids = askedOf(item, askedPoints(items))
+      return ids.length === 0 ? null : planReadingTexts.notAnswered(item.id, ids)
+    },
   }
 }
 
