@@ -321,7 +321,7 @@ test('a sign of waste stands beside the plan once, for the conversation that hol
   const plan = { context: [2, 3] }
   const grown = { requirements: [one, two], items: [item('S1', ['REQ-1']), item('S2', ['REQ-2'])], plan }
   for (const [holder, sentences] of [['other', []], [me, [wasteTexts.grown(1, 2, ['S2'])]]] as const) {
-    const { show, files } = shopOf({ requirements: [one], plan }, holder)
+    const { show, files } = shopOf({ requirements: [one], plan, session: { way: 'normal' } }, holder)
     const sound = await show()
     expect([holder, sound.exitCode, sound.text.endsWith(planShowTexts.noGaps)]).toEqual([holder, 0, true])
     files.set(`${shop}/plan.json`, shopOf(grown).files.get(`${shop}/plan.json`) ?? '')
