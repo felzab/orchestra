@@ -454,7 +454,7 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     const { exitCode, text } = await callBrief(folder, { item: 'S1', job: 'review-code', after: 'S1-REVIEW-CODE' })
     expect(folder.files.has(briefFile(shop, 'S1-REVIEW-CODE-2'))).toBe(exitCode === 0)
     await then?.(folder)
-    return [exitCode, text.includes(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice'))]
+    return [exitCode, text.includes(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice', 'S1'))]
   }
   expect(await over({ endedAt: at }, null)).toEqual([1, true])
   expect(await over({}, null)).toEqual([1, true])
@@ -469,7 +469,7 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     // While the stage is open, this call sends back to `brief`, so the refusal names the one that closes it first.
     const again = await review({})
     expect([again.exitCode, again.text]).toEqual([1, expect.stringContaining('`brief` with "after"')])
-    expect(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice')).toContain('`review` with `end`')
+    expect(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice', 'S1')).toContain('`review` with `end` and, for the stage `slice` or `exercise` of one item, with that `item` (S1)')
     expect((await review({ end: true })).exitCode).toBe(0)
     expect([stages().map(({ endedAt }) => endedAt !== undefined), files.has(briefFile(shop, 'S2-REVIEW-CODE'))]).toEqual([[true, false], true])
     expect((await review({})).exitCode).toBe(0)
