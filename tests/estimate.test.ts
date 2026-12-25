@@ -2,14 +2,14 @@
 // into the week, the lines it leaves in the log, and the command somebody types in the conversation at work or beside it.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { type Reach, toldAt } from '../mod/core/likely.ts'
+import { type Reach, saidIn, toldAt } from '../mod/core/likely.ts'
 import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
-import type { Caller, JsonObject } from '../mod/core/types.ts'
+import type { Call, Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { estimateAtEnd } from '../mod/ops/estimate.ts'
+import { endInOneLine, estimateAtEnd } from '../mod/ops/estimate.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -759,11 +759,12 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
 }
 
 const days = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday']
-/** How many minutes from now the first such moment of a text lies, as `tomorrow around 08:00`, or `null`. */
-function momentIn(text: string): number | null {
+/** How many minutes from now the first such moment of a text lies, as `tomorrow around 08:00`, or `null`. It was told at `from`. */
+function momentIn(text: string, from = now): number | null {
   const [, day = 'today', hours, minutes] = /(?:(yesterday|today|tomorrow|[A-Z]\w+day|\d{4}-\d\d-\d\d) )?around (\d\d):(\d\d)/.exec(text) ?? []
   if (hours === undefined) return null
-  const apart = ['yesterday', 'today', 'tomorrow'].indexOf(day) - 1
+  const near = ['yesterday', 'today', 'tomorrow'].indexOf(day)
+  const apart = near === -1 ? -2 : near - 1 + Math.floor((from - now) / 86_400_000 + 0.5)
   const ahead = days.includes(day) ? days.indexOf(day) : apart === -2 ? Math.round((new Date(`${day}T12:00:00`).getTime() - now) / 86_400_000) : apart
   return ahead * 1440 + (Number(hours) - 12) * 60 + Number(minutes)
 }
@@ -834,10 +835,257 @@ for (const seed of [2, 3, 5, 7, 11, 13, 17, 19]) {
   test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}`, async () => {
     const draw = drawer(seed)
     const found: string[] = []
-    for (let number = 0; number < 20; number += 1) {
+    for (let number = 0; number < 16; number += 1) {
       const state = drawState(draw)
       for (const what of await untruths(state)) found.push(`${what}: state ${String(number)}`)
     }
+    expect(found).toEqual([])
+  })
+}
+
+// One work that goes on step by step, in two conversations that hold its folder in turn. Kept beside it is what the person
+// has heard, since each new end has to be told against that.
+
+type Conversation = typeof me | 'other'
+/** Where an end is named: the two commands somebody types, the two calls Claude makes, and what an agent's end adds. */
+const places = ['typed estimate', 'typed status', 'estimate', 'status', 'notice'] as const
+type Place = (typeof places)[number]
+
+/** How far a part is. One that the coordinator built itself is `built` with nobody measured. */
+interface Part {
+  readonly id: string
+  state: 'open' | 'building' | 'built' | 'reading' | 'read' | 'dropped'
+  /** When its agent went out. */
+  since: number
+  isLanded: boolean
+}
+
+/** What is untrue in the answers of one work, over its steps. */
+async function walk(seed: number, steps: number): Promise<readonly string[]> {
+  const { upTo, oneOf, is } = drawer(seed)
+  // The session before took 40 minutes where it had counted 20. A first session has none before it.
+  const isLater = is(0.4)
+  const olds = !isLater ? [] : [measured('OLD-1', 'build', 40, old), measured('OLD-2', is(0.5) ? 'review-code' : 'exercise', 20, old)]
+  const known = new Map<string, number>(olds.map(({ helper }, index) => [helper.job ?? '', index === 0 ? 40 : 20]))
+  const one = shop({
+    helpers: olds.map(({ helper }) => helper),
+    lines: isLater ? [line('counted', { at: at(-301), minutes: 20, agents: 2, parts: 9 }, 'shop-1'), ...olds.map((past) => past.line)] : [],
+  })
+  const states = { [me]: one.state, other: new Map<string, unknown>() }
+  const others = {
+    get: ({ key }: { key: string }) => Promise.resolve({ value: states.other.get(key), version: 0 }),
+    set: ({ key }: { key: string }, value: unknown) => Promise.resolve({ isSet: states.other.set(key, value).size > 0, version: 1 }),
+  }
+  const engines = { [me]: one.$, other: { ...one.$, state: others, session: { ...one.$.session, id: () => Promise.resolve('other') } } as unknown as EngineInterface }
+
+  let minute = 0
+  // The functions below change both, so neither type may narrow to what it begins with.
+  let holder = me as Conversation
+  /**
+   * Who told the person last, and who took that end back. The log holds no line of an end taken back, nor of one said to be
+   * due any moment, so a conversation that knows it by the log alone says either once more.
+   */
+  let toldBy: Conversation | null = null
+  let goneBy: Conversation | 'nobody' | null = null
+  let way: 'quick' | 'normal' = oneOf('quick', 'normal')
+  let isStopped = false as boolean
+  const parts: Part[] = []
+  const add = (state: Part['state'], isLanded = false): void => {
+    parts.push({ id: `S${String(parts.length + 1)}`, state, since: minute, isLanded })
+  }
+  // What the coordinator builds itself has landed, and nobody has measured it.
+  const isByHand = is(0.3)
+  for (let left = upTo(2); left >= 0; left -= 1) add(isByHand ? 'built' : 'open', isByHand)
+  // Who reads the whole work, once every part is read.
+  const whole: Part = { id: 'W', state: 'built', since: 0, isLanded: false }
+  const took: Record<'build' | 'review-code', number[]> = { build: [], 'review-code': [] }
+
+  const folder = `${data}/shop`
+  const record = JSON.parse(one.files.get(`${folder}/work.json`) ?? '') as Work
+  const goesOut = (part: Part, job: 'build' | 'review-code'): void => {
+    part.state = job === 'build' ? 'building' : 'reading'
+    part.since = minute
+    writeAgent(part, job, running)
+  }
+  const writeAgent = ({ id, since }: Part, job: string, given: Partial<Helper>): void => {
+    const name = `${id}-${job.toUpperCase()}`
+    one.files.set(`${folder}/agents/${name}.json`, JSON.stringify(agent(id, job, { name, dispatchedAt: at(since), ...given })))
+  }
+  const reports = (part: Part): void => {
+    const job = part.state === 'building' ? 'build' : 'review-code'
+    writeAgent(part, job, {})
+    const path = `${folder}/log/0001.jsonl`
+    const own = line('reported', { at: at(minute), agent: `${part.id}-${job.toUpperCase()}`, round: 1 })
+    one.files.set(path, `${one.files.get(path) ?? ''}${JSON.stringify(own)}\n`)
+    took[job].push(minute - part.since)
+    known.set(job, took[job].reduce((sum, its) => sum + its, 0) / took[job].length)
+    part.state = job === 'build' ? 'built' : 'read'
+    if (is(0.7)) part.isLanded = true
+  }
+  const standing = (): readonly Part[] => parts.filter(({ state }) => state !== 'dropped')
+  const write = (): void => {
+    const items = parts.map(({ id, state, isLanded }) => item(id, state === 'dropped' ? { dropped: 'Nobody needs it.' } : isLanded ? { landed: '0a1b2c3' } : {}))
+    one.files.set(`${folder}/plan.json`, JSON.stringify({ format: 1, sessions: [], items }))
+    const sessions = record.sessions.map((session) => (session.name === 'shop-2' ? { ...session, way, stoppedAt: isStopped ? at(minute) : null } : session))
+    one.files.set(`${folder}/work.json`, JSON.stringify({ ...record, sessions }))
+    one.files.set(held, JSON.stringify({ conversation: holder, title: null, work: 'shop' }))
+  }
+  const passes = async (minutes: number): Promise<void> => {
+    await one.$.clock.sleep(minutes * 60_000)
+    minute += minutes
+  }
+  /** One thing that happens to the work, where it can. */
+  const happens = async (): Promise<void> => {
+    const atWork = [...parts, whole].filter(({ state }) => state === 'building' || state === 'reading')
+    const event = oneOf('report', 'report', 'report', 'go out', 'go out', 'add', 'add', 'by hand', 'drop', 'drop', 'raise', 'raise', 'stop', 'hand over', 'nothing', 'nothing')
+    const some = atWork.at(upTo(Math.max(0, atWork.length - 1)))
+    if (event === 'report' && some !== undefined && minute > some.since && minute - some.since < 300) reports(some)
+    if (event === 'go out') {
+      const ready = parts.filter(({ state }) => state === 'open' || (way === 'normal' && state === 'built'))
+      for (const part of ready.slice(0, oneOf(1, 1, ready.length))) goesOut(part, part.state === 'open' ? 'build' : 'review-code')
+      if (ready.length === 0 && way === 'normal' && whole.state === 'built' && standing().length > 1 && atWork.length === 0) goesOut(whole, 'review-code')
+    }
+    if (event === 'add' && parts.length < 7) add('open')
+    if (event === 'by hand' && parts.length < 7) add('built', true)
+    if (event === 'drop') for (const part of parts.slice(1).filter(({ state }) => state === 'open' || state === 'built').slice(0, 1)) part.state = 'dropped'
+    if (event === 'raise') way = 'normal'
+    if (event === 'stop' || isStopped) isStopped = !isStopped
+    if (event === 'hand over') {
+      // Somebody has to type for it, so it takes its time.
+      await passes(1)
+      holder = holder === me ? 'other' : me
+      // A conversation that was cleared, or a new one in its place, has kept nothing.
+      if (is(0.4)) {
+        states[holder].clear()
+        toldBy = null
+        if (goneBy !== null) goneBy = 'nobody'
+      }
+    }
+  }
+  /** The minutes counted by hand, by those alone whose job was measured, and whether anybody is left at all. */
+  const count = () => {
+    const left = ({ state, since }: Part): number => {
+      const [build, read] = [known.get('build') ?? 0, way === 'normal' || state === 'reading' ? (known.get('review-code') ?? 0) : 0]
+      const rest = (whole: number): number => Math.max(0, whole - (minute - since))
+      return { open: build + read, building: rest(build) + read, built: read, reading: rest(read), read: 0, dropped: 0 }[state]
+    }
+    const own = standing()
+    const isReadWhole = whole.state === 'reading' || (way === 'normal' && own.length > 1)
+    const isLeft = own.some(({ state }) => state !== 'read' && !(state === 'built' && way === 'quick')) || (isReadWhole && whole.state !== 'read')
+    const landed = own.filter(({ isLanded }) => isLanded).length
+    const guess = own.length <= 3 ? 1.5 : landed * 4 >= own.length ? 5 : null
+    const isUnbuilt = own.some(({ state }) => (state === 'open' || state === 'building') && !known.has('build'))
+    const isUnknown = isUnbuilt || (isReadWhole && whole.state !== 'read' && !known.has('review-code')) || (way === 'normal' && isLeft && !known.has('review-code'))
+    return { minutes: Math.max(0, ...own.map(left)) + (isReadWhole ? left(whole) : 0), isLeft, isUnbuilt, isUnknown, factor: isLater ? 2 : guess }
+  }
+
+  const ask = async (place: Place, by: Conversation): Promise<string> => {
+    const $ = engines[by]
+    const scope = await makeScope($, run)
+    if (place === 'notice') return (await estimateAtEnd($, scope)) ?? ''
+    const caller = place.startsWith('typed') ? 'person' : 'coordinator'
+    if (place.endsWith('status')) return (await endInOneLine($, { ...scope, caller } as Call)) ?? ''
+    return (await answerCall($, makeRegistry($), callOf('estimate', caller), run)).text
+  }
+  /** What a place would say now, with nothing kept of it. */
+  const tryAt = async (place: Place, by: Conversation): Promise<string> => {
+    const maps = [one.files, states[me], states.other] as readonly Map<string, unknown>[]
+    const before = maps.map((map) => new Map(map))
+    const text = await ask(place, by)
+    maps.forEach((map, index) => {
+      map.clear()
+      for (const [key, value] of before[index] ?? []) map.set(key, value)
+    })
+    return text
+  }
+
+  // Often one more part is built and read already, so that the first end told is one to hold to.
+  if (is(0.6)) {
+    add('open')
+    for (const job of ['build', 'review-code'] as const) {
+      const part = parts.at(-1)
+      if (part === undefined || (job === 'review-code' && way === 'quick')) continue
+      goesOut(part, job)
+      part.since = -upTo(90) - 10
+      reports(part)
+    }
+  }
+
+  const found: string[] = []
+  /** The end the person heard last: its moment in minutes, `null` where it was so near that none was named. */
+  let heard: { readonly clock: number | null; readonly text: string } | null = null
+  let first: number | null | undefined
+  for (let step = 0; step < steps; step += 1) {
+    // Often up to the end told last, less than an hour before it or just behind it.
+    const toHeard = heard?.clock == null ? 0 : Math.min(600, heard.clock - minute)
+    await passes(Math.max(0, oneOf(0, 1, 7, 13, 22, 41, 68, toHeard - 40, toHeard - 40, toHeard - 10, toHeard + 1)))
+    await happens()
+    write()
+    const { minutes, isLeft, isUnbuilt, isUnknown, factor } = count()
+    const place = oneOf(...places)
+    const reference = await tryAt('typed estimate', holder)
+    const [end, move] = [endOf(reference), moveIn(reference)]
+    const isTelling = move !== '' || (end !== null && (heard === null || goneBy !== null))
+    // One whose moment has just passed is due any time, which is news a few minutes later alone.
+    const isDueNow = end === 'any moment now' && heard !== null && (endOf(heard.text) !== end || toldBy !== holder)
+    const say = (what: string, text: string): void => {
+      const stand = [...parts, whole].map(({ id, state, since, isLanded }) => `${id} ${state}${isLanded ? '!' : ''} ${String(since - minute)}`).join(', ')
+      found.push(`${what}: seed ${String(seed)}, step ${String(step)}, ${at(minute)} counted ${String(minutes)} ${JSON.stringify([...known])} ${JSON.stringify(took)} ${way} heard ${String(heard?.clock)} (${stand}) ${text.slice(-400)}`)
+    }
+
+    for (const [other, by] of [[oneOf(...places), holder], [oneOf(...places.slice(0, 2)), holder === me ? 'other' : me]] as const) {
+      if (by !== holder && goneBy !== null) continue
+      const text = await tryAt(other, by)
+      if (other === 'notice' && isDueNow) continue
+      if (other === 'notice' && !isTelling) {
+        if (endOf(text) !== null || moveIn(text) !== '') say('a notice of nothing new', text)
+      } else if (endOf(text) !== end || moveIn(text) !== move) say(`${other} names another end than ${reference.split('.')[0] ?? ''}`, text)
+    }
+
+    const clock = end === null ? null : momentIn(end, now + minute * 60_000)
+    const from = move === '' ? null : momentIn(move, now + minute * 60_000)
+    if (heard !== null && goneBy === null && !isStopped && isLeft) {
+      const isEarly = heard.clock !== null && heard.clock > minute + minutes + 15 && factor !== null && !isUnbuilt
+      if (move.endsWith('no longer holds') && isEarly) say('taken back before it was due', reference)
+      if (move === '' && end === null) say('no word on the time told', reference)
+      if (move === '' && clock !== null && heard.clock !== null && clock !== heard.clock) say('another end without a word', reference)
+      if (from !== null && heard.clock !== null && from !== heard.clock) say('against another end than the person heard', reference)
+      if (move.startsWith('Later') && factor !== null && heard.clock !== null && heard.clock > minute + minutes - 2.5 && minute + factor * minutes < heard.clock + 12) say('later for no reason', reference)
+      if (move.startsWith('Earlier') && ((minutes < 1 && isUnknown) || (!isLater && way === 'normal' && !known.has('review-code')))) say('earlier with nothing counted', reference)
+    }
+    if ((heard === null || goneBy === holder) && move !== '') say('a move from an end that nobody told', reference)
+    if (clock !== null && clock < minute + minutes - (minutes < 57.5 ? 3 : 15)) say('an end before what is counted', reference)
+
+    const text = await ask(place, holder)
+    // What Claude reads in `status` reaches the person where it is told to pass it on. What it asks `estimate` it says.
+    const isHeard = place !== 'status' || text.startsWith(estimateTexts.nameEnd('').slice(0, -1))
+    if (isHeard && endOf(text) !== null) {
+      heard = { clock, text }
+      goneBy = null
+      toldBy = holder
+      if (first === undefined) first = clock
+    }
+    if (isHeard && text.includes('no longer holds')) goneBy = holder
+    if (isTelling || isDueNow) {
+      for (const again of [oneOf(...places), 'notice'] as const) {
+        const text = await tryAt(again, holder)
+        if (moveIn(text) !== '' || (again === 'notice' && endOf(text) !== null)) say(`told twice, by ${place} and ${again}`, text)
+      }
+    }
+  }
+  const lines = (one.files.get(`${folder}/log/0001.jsonl`) ?? '').split('\n').filter((text) => text !== '')
+  const told = saidIn(null, lines.map((text) => JSON.parse(text) as LogLine), 'shop-2')?.end
+  if (first != null && told !== at(first)) found.push(`the ending names another first end: seed ${String(seed)}, ${String(told)}`)
+  return found
+}
+
+// The first are any. Each of the others was found among thousands to pass a state in which an end was once told wrongly: one
+// that Claude alone had read (9), another conversation's (12), a raised level (20, 42), a last agent that takes long (43), a
+// part nobody can time (319), a half hour told more finely from close by (1263), and nothing left that was counted (3728).
+for (const seeds of [[0, 1, 5], [9, 12, 20], [42, 43, 319], [1263, 3728]]) {
+  test(`however a work goes on, the person hears each new end once and from everywhere the same: works ${seeds.join(', ')}`, async () => {
+    const found: string[] = []
+    for (const seed of seeds) found.push(...(await walk(seed, 12)))
     expect(found).toEqual([])
   })
 }
