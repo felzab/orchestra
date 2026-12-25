@@ -5,11 +5,13 @@ import { findOpenSession } from '../core/holder.ts'
 import { endIn, type Likely } from '../core/likely.ts'
 import { modelOf } from '../core/model.ts'
 import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
+import { goesOnByItself } from '../events/week-stop.ts'
 import { readSettings } from '../io/config.ts'
 import { holdsFolder, keepSaid, noteTold, type Outlook, readOutlook, readOwn, readRate, readRecords, type Records } from '../io/likely.ts'
 import { readUsage } from '../io/usage.ts'
+import { readStand } from '../io/week-held.ts'
 import { nameFile, ran, refuse } from '../io/work.ts'
-import { estimateTexts, type Expected, type Paid, shareOfAccount } from '../text/estimate.ts'
+import { estimateTexts, type Expected, type Hold, type Paid, shareOfAccount } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 
@@ -77,7 +79,17 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   if (isNoted) await noteTold($, call, records, outlook)
   // The person who typed it here has read the end too, so the next line speaks of this one.
   if (isHere) await keepSaid($, call, records, outlook)
-  return ran([...describe(outlook, await readPaid($, call, records), isNoted), ...besides])
+  const hold = await findHold($, call, outlook, isHere)
+  return ran([...describe(outlook, await readPaid($, call, records), { isAsked: isNoted, hold }), ...besides])
+}
+
+/** What holds new agents back, or `null` where nothing does. */
+async function findHold($: EngineInterface, scope: Scope, { isStopped, isHeld }: Outlook, isHere: boolean): Promise<Hold | null> {
+  if (!isHeld) return null
+  const week = isStopped ? null : await readStand($, scope)
+  if (week === null) return { kind: 'stopped' }
+  if (week.share < week.stop) return { kind: 'anew' }
+  return isHere ? { kind: 'week', resetsAt: week.resetsAt, goesOn: await goesOnByItself($, week) } : { kind: 'elsewhere' }
 }
 
 async function readPaid($: EngineInterface, scope: Scope, records: Records): Promise<Paid> {
@@ -91,16 +103,20 @@ const unknownWeek = ({ forecast, isHeld }: Outlook, paid: Paid): readonly string
   isHeld || paid.kind === 'use' || paid.points !== null || forecast.toCome.length === 0 ? [] : [estimateTexts.weekUnknown]
 
 /** The answer, a paragraph each. `isAsked` is whether it goes to the coordinator that works here. */
-function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (string | null)[] {
-  const { forecast, likely, isStopped, isHeld } = outlook
+function describe(
+  outlook: Outlook,
+  paid: Paid,
+  { isAsked, hold }: { readonly isAsked: boolean; readonly hold: Hold | null },
+): readonly (string | null)[] {
+  const { forecast, likely } = outlook
   const { toCome, isDone, unmeasured } = forecast
-  if (isHeld && toCome.length === 0) return [estimateTexts.held(null, isStopped)]
+  if (hold !== null && toCome.length === 0) return [estimateTexts.held(null, hold)]
   if (isDone) return [estimateTexts.nothingLeft]
   if (likely === null) {
     // Where nothing at all was measured, no count stands beside the sentence, or it would read as one.
     const isMeasured = paid.kind === 'share' && paid.points !== null
     return [
-      isHeld ? estimateTexts.noEndNow(isStopped) : null,
+      hold === null ? null : estimateTexts.noEndNow(hold),
       noTime(outlook),
       isMeasured && toCome.length > 0 ? estimateTexts.toCome(toCome, paid) : null,
       ...unknownWeek(outlook, paid),
@@ -110,7 +126,7 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
     toCome.length === 0
       ? [estimateTexts.lastOnes, ...estimateTexts.leftOut(unmeasured)].join(' ')
       : estimateTexts.toCome(toCome, paid, unmeasured)
-  if (isHeld) return [estimateTexts.held(likely.minutes, isStopped), count]
+  if (hold !== null) return [estimateTexts.held(likely.minutes, hold), count]
   return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count, ...unknownWeek(outlook, paid)]
 }
 

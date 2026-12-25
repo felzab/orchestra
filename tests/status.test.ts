@@ -1031,9 +1031,14 @@ test('where the week holds new agents back the work says so with the way on, and
   const resetsAt = '2026-01-06T14:00:00.000Z'
   const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
   const way = ' To go on now all the same, tell Claude "run to the limit".'
+  const byItself = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95, "continueAfterReset": true}' }
+  const soon = '2026-02-03T02:00:00.000Z'
   // `waits` is the share at which the week last held new agents.
   for (const [name, share, waits, files, line, reset] of [
     ['at the stop', 96, null, {}, `${at}${anew}${way}\n`, { resetsAt }],
+    // The timer reaches a day ahead.
+    ['where it goes on by itself', 96, null, byItself, `${at} Once the week has begun anew, on ${momentOf(soon, ' at ')}, the work goes on by itself, if this computer is on and this conversation open.${way}\n`, { resetsAt: soon }],
+    ['the same, too far ahead', 96, null, byItself, `${at}${anew}${way}\n`, { resetsAt }],
     ['at the stop, with no reset known', 96, null, {}, `${at}${way}\n`],
     ['at the limit, where nothing can go on', 100, null, {}, `${at.replace('96', '100')}${anew}\n`, { resetsAt }],
     ['after the reset', 3, 96, {}, over],

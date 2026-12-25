@@ -152,6 +152,8 @@ const planted = {
 } satisfies Given
 
 const unknownShare = { kind: 'share', points: null } as const
+const byWeek = { kind: 'week', resetsAt: monday, goesOn: false } as const
+const byPerson = { kind: 'stopped' } as const
 /** Behind who is still to come, where nobody has measured what they take of the week. */
 const { weekUnknown } = estimateTexts
 /** Twice the counted figure, with the half and the one and a half times of it. */
@@ -187,15 +189,15 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
     // whole work once more, for 25.
     ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole, 'review-intent', 'review-intent'], unknownShare), weekUnknown]],
     ['billed by use', { change: quick, percent: 'none' }, [ends(28), estimateTexts.toCome(build, { kind: 'use', model: 'opus' })]],
-    ['held by the week', { change: quick, percent: 96 }, [estimateTexts.held(twice(28), false), estimateTexts.toCome(build, unknownShare)]],
-    ['held by the person', { change: { ...quick, ...stopped } }, [estimateTexts.held(twice(28), true), estimateTexts.toCome(build, unknownShare)]],
+    ['held by the week', { change: quick, percent: 96 }, [estimateTexts.held(twice(28), byWeek), estimateTexts.toCome(build, unknownShare)]],
+    ['held by the person', { change: { ...quick, ...stopped } }, [estimateTexts.held(twice(28), byPerson), estimateTexts.toCome(build, unknownShare)]],
     ['a job nobody has measured', { lines: unread }, [ends(28), estimateTexts.toCome([...reads, 'review-code'], unknownShare, readers), weekUnknown]],
     ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build')]), weekUnknown]],
     // The minutes of S2 are those of an agent at work, which no stop holds.
     [
       'only the agent at work measured, while the stop stands',
       { change: stopped, lines: unread, plan: some('S1', 'S2') },
-      [estimateTexts.noEndNow(true), estimateTexts.notMeasured(['review-code', 'review-code'])],
+      [estimateTexts.noEndNow(byPerson), estimateTexts.notMeasured(['review-code', 'review-code'])],
     ],
     // S5 is due now, and its reader and that of the whole take 10 each. A work of two parts can take three times as long.
     ['one that is late', { plan: some('S1', 'S5') }, [ends(20, 2, 1), estimateTexts.toCome(['review-code', 'review-code'], unknownShare), weekUnknown]],
@@ -209,9 +211,9 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
     ['between two sessions', { change: { end: at(0) } }, [estimateTexts.noSession]],
     ['all done', over, [estimateTexts.nothingLeft]],
     // The level calls for no repair, and one waits all the same.
-    ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, false)]],
-    ["a repair the person's stop holds", { ...over, change: { ...quick, ...stopped }, waitsFor: 'go-on' }, [estimateTexts.held(null, true)]],
-    ['the same with an agent at work', { ...over, ...repairs, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, false)]],
+    ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, byWeek)]],
+    ["a repair the person's stop holds", { ...over, change: { ...quick, ...stopped }, waitsFor: 'go-on' }, [estimateTexts.held(null, byPerson)]],
+    ['the same with an agent at work', { ...over, ...repairs, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, byWeek)]],
     ['a repair nothing holds any more', { ...over, percent: 3, waitsFor: 'reset' }, [estimateTexts.nothingLeft]],
     // Every item landed and was read, and what was found is being repaired. The week lets that end.
     ['a repair at work', { ...over, helpers: [...repairs.helpers, repair.helper], lines: repairs.lines, percent: 96 }, [ends(9, 5, 0), estimateTexts.lastOnes]],
@@ -573,6 +575,27 @@ test('the first count stands in the log once, and each new end that was told, wh
   one.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], items: ['S1', 'S2', 'S3'].map((id, index) => item(id, index === 0 ? {} : { after: [`S${String(index)}`] })) }))
   expect((await status()).text).toContain('Later than I said (around 14:30), since the plan has grown: As a rough guess, this is done today around 16:30')
   expect(linesOf(one, 'toldEnd')).toMatchObject([{ end: at(150) }, { end: at(270), parts: 3 }])
+})
+
+test('while a stop holds the work, the answer says what lets it go on, also where that is the reset itself or a message', async () => {
+  const none = 'There is no end to tell now: '
+  const limit = ' Before that, "run to the limit" lets it go on, as long as less than 100 % of the week is used.'
+  const left = ' Once it goes on, what is left probably takes about 55 minutes; it can take between 30 minutes and 1.5 hours.'
+  const saturday = at(20 * 60)
+  const cases: readonly (readonly [string, Given, number | null, string])[] = [
+    ['at the stop', { percent: 96 }, null, `the weekly stop holds new agents back. Once the week has begun anew, on Monday at 04:00, a written message lets the work go on.${limit}`],
+    ['with the reset near, by itself', { percent: 96, goesOn: true, resetsAt: saturday }, null, `the weekly stop holds new agents back. Once the week has begun anew, on Saturday at 08:00, the work goes on by itself, if this computer is on and this conversation open.${limit}`],
+    ['with the reset more than a day away', { percent: 96, goesOn: true }, null, `the weekly stop holds new agents back. Once the week has begun anew, on Monday at 04:00, a written message lets the work go on.${limit}`],
+    ['the week begun anew', { percent: 3 }, 96, 'the week has begun anew, and what is left waits for you: write Claude a message and it goes on.'],
+    ["the person's own stop", { change: { way: 'quick', stoppedAt: at(-5) } }, null, 'the work was stopped, and no new agent starts until it is taken up again, by typing `/orchestra:start` or by saying so.'],
+    // Only the conversation at work knows whether the rest fits above the stop.
+    ['typed beside the conversation at work', { percent: 96, holder: 'other' }, null, 'whether the week lets the work go on shows in the conversation it belongs to.'],
+  ]
+  for (const [name, given, waits, says] of cases) {
+    const one = shop({ ...planted, change: { way: 'quick' }, ...given })
+    if (waits !== null) one.state.set('waitsForPerson', waits)
+    expect([name, (await one.estimate('person')).split('\n\n')[0]]).toEqual([name, `${none}${says}${left}`])
+  }
 })
 
 test('that the work does not fit is told once, and again once the stop or the extra usage has changed', async () => {

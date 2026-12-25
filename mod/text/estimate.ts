@@ -4,7 +4,7 @@ import type { SaidEnd } from '../../types/index.d.ts'
 import type { Likely, Move, Parts, Reach, WeekNeed } from '../core/likely.ts'
 import { timeAt } from '../core/time.ts'
 import { listed } from './stop.ts'
-import { momentOf } from './week-stop.ts'
+import { momentOf, onceAnew } from './week-stop.ts'
 
 /** What the agents on each job do, as several of them do it. One of them takes an s behind the first word. */
 const does: Readonly<Record<Job, string>> = {
@@ -143,6 +143,34 @@ const ofAccount = measuredOn('This')
 /** The same where sentences on the time stand between. */
 export const shareOfAccount = measuredOn('The share of the week')
 
+/**
+ * What holds new agents back: the person's own stop, the week at its stop, or the week that has begun anew and waits for a
+ * message of theirs. Of a work in another conversation nobody here knows whether it goes on above the stop.
+ */
+export type Hold =
+  | { readonly kind: 'stopped' | 'anew' | 'elsewhere' }
+  | {
+      readonly kind: 'week'
+      readonly resetsAt: string | null
+      /** Whether the work goes on by itself then. */
+      readonly goesOn: boolean
+    }
+
+const byHold = (hold: Hold): string => {
+  if (hold.kind === 'week') {
+    const goesOn = hold.goesOn ? 'the work goes on by itself, if this computer is on and this conversation open' : 'a written message lets the work go on'
+    return (
+      `the weekly stop holds new agents back. ${onceAnew(hold.resetsAt)}, ${goesOn}. ` +
+      'Before that, "run to the limit" lets it go on, as long as less than 100 % of the week is used.'
+    )
+  }
+  return {
+    stopped: 'the work was stopped, and no new agent starts until it is taken up again, by typing `/orchestra:start` or by saying so.',
+    anew: 'the week has begun anew, and what is left waits for you: write Claude a message and it goes on.',
+    elsewhere: 'whether the week lets the work go on shows in the conversation it belongs to.',
+  }[hold.kind]
+}
+
 export const estimateTexts = {
   unknownSession: (names: readonly string[], known: readonly string[]): string =>
     `The plan holds no session named ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
@@ -258,23 +286,18 @@ export const estimateTexts = {
   leftOut: (unmeasured: readonly string[]): readonly string[] =>
     unmeasured.length === 0 ? [] : [`Not counted yet: ${unmeasuredOnes(unmeasured)}, so it can take longer.`],
   /** That the person's own stop or the week holds new agents, and what lets them start. Nothing can go on past 100. */
-  noEndNow: (isStopped: boolean): string =>
-    'There is no end to tell now: ' +
-    (isStopped
-      ? 'the work was stopped, and no new agent starts until it is taken up again, by typing `/orchestra:start` or by saying so.'
-      : 'the weekly stop holds new agents back. Once the week has begun anew, a written message lets the work go on. ' +
-        'Before that, "run to the limit" does, as long as less than 100 % of the week is used.'),
+  noEndNow: (hold: Hold): string => `There is no end to tell now: ${byHold(hold)}`,
   /**
    * In place of `ends`, where the person's own stop or the week holds new agents. `minutes` is `null` where the level calls
    * for none and one waits all the same, as for a repair.
    */
-  held: (minutes: Reach | null, isStopped: boolean): string => {
-    const opening = `${estimateTexts.noEndNow(isStopped)} `
-    if (minutes === null) return `${opening}A repair or another start waits for that, and no figure holds its time.`
+  held: (minutes: Reach | null, hold: Hold): string => {
+    const opening = `${estimateTexts.noEndNow(hold)} `
+    if (minutes === null) return `${opening}A repair or another start waits, and no figure holds its time.`
     const { from, likely, to } = minutes
     return likely === null || to === null
-      ? `${opening}From then on what is left takes at least ${span(from)}, and repairs usually add more.`
-      : `${opening}From then on what is left probably takes about ${span(likely)}${orBetween(from, to)}.`
+      ? `${opening}Once it goes on, what is left takes at least ${span(from)}, and repairs usually add more.`
+      : `${opening}Once it goes on, what is left probably takes about ${span(likely)}${orBetween(from, to)}.`
   },
   nothingLeft: 'No further agent is planned; repairs, if any, and the ending are left.',
   lastOnes: 'No further agent is planned after those at work now; repairs can still follow.',
