@@ -581,6 +581,8 @@ test('a told time goes at once where a build nobody measured comes in, and stand
   const answer = await stands.estimate()
   expect(answer).toStartWith('As a rough guess, this is done today around 12:30, in about 30 minutes')
   expect(answer).toContain('Not counted yet: 3 agents that read the code, so it can take longer.')
+  // The builder has fifteen minutes left, which says nothing of the readers.
+  expect(await raised(90).estimate()).toStartWith('As a rough guess, this is done today around 13:30')
   expect(await raised(10).notice()).toStartWith(estimateTexts.nameEnd('The time I said (around 12:10) no longer holds: There is no measured figure yet').slice(0, -1))
 })
 

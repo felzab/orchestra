@@ -181,8 +181,10 @@ export async function readOutlook(
   // A time that was told goes where none can be told any more, unless a stop or the end of all is why: once it is due, or at
   // once where a build that nobody measured has come in, since it did not count that one.
   const isTold = isOpen && reckoned?.minutes.likely !== null
-  const isOwn = parts.isBegun || factors === null
-  const move = !isKnown ? (wasNamed ? 'gone' : 'same') : isTold ? 'same' : moveOf(reckoned, said, now, least, isOwn)
+  // Only the raised level left it without a reader, so what was told rests on this session, and nothing bears out an earlier end.
+  const isRaised = factors === null && !parts.isBegun
+  const moved = isKnown ? moveOf(reckoned, said, now, least, parts.isBegun || isRaised) : null
+  const move = moved === null ? (wasNamed ? 'gone' : 'same') : isTold || (isRaised && moved === 'earlier') ? 'same' : moved
   // What a stop holds is told from its end on, and as no moment.
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
