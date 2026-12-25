@@ -220,10 +220,12 @@ the first takes far more of your allowance than a start:
   (cd ~/shedbook/run-1/work && bash "$planted/fixture.sh" ~/shedbook/run-1/data)
   request=$(awk 'n > 1 && NF { found = 1 } found; /^---$/ { n++ }' "$planted/prompt.md")
   bash ~/shedbook/candidate/scripts/candidate.sh ~/shedbook/run-1 "$request" --model claude-opus-5-6 \
-    --permission-mode dontAsk --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
+    --effort high --permission-mode dontAsk \
+    --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
   ```
 
-  A run counts once it has ended with 0 and its last words are the handback. Once all are made, grade each:
+  Without `--effort high` the coordinator can run at `medium`, while the agents always run at `high`. A run counts
+  once it has ended with 0 and its last words are the handback. Once all are made, grade each:
 
   ```sh
   python3 "$planted/key/grade.py" copies ~/shedbook/run-1/work/evidence ~/shedbook/graded-1

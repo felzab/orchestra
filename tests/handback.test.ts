@@ -452,10 +452,30 @@ test('the end of a small work with nothing left is one paragraph, and any other 
 })
 
 test('what an ended work leaves is named once, with who has it, where it stands and where it is answered', async () => {
+  const report = (name: string, notVerified: readonly string[], round = 1) => {
+    const lists = { done: [], requirements: [], findings: [], questions: [], notVerified, wrongInBrief: [], besides: [] }
+    const filed = { name, round, at, status: 'done', summary: 'Done.', ...lists }
+    return { [`${shop}/reports/${name}.${String(round)}.json`]: JSON.stringify(filed) }
+  }
+  const judged = (agent: string, verdict = 'accepted', round = 1) => ({ kind: 'judged', agent, round, verdict, reason: null })
   const one = project({
     plan: { sessions: [next] },
+    // A report that was sent back after all, and one of another session. The earlier rounds of S5 and S7 were taken in with
+    // the last, the first of S6 was sent back, and both of S8 were accepted.
+    log: [
+      ...[judged('S1-BUILD'), judged('S1-BUILD'), judged('S2-BUILD'), judged('S3-BUILD'), judged('S3-BUILD', 'sent-back')],
+      { ...judged('S4-BUILD'), session: 'shop-0' },
+      ...[judged('S5-BUILD', 'accepted', 2), judged('S6-BUILD', 'sent-back'), judged('S6-BUILD', 'accepted', 2)],
+      ...[judged('S7-BUILD', 'accepted', 3), judged('S8-BUILD'), judged('S8-BUILD', 'accepted', 2)],
+    ],
     files: {
       [`${data}/barn/work.json`]: earlier,
+      ...{ ...report('S1-BUILD', ['A phone', 'A Mac']), ...report('S2-BUILD', []) },
+      ...{ ...report('S3-BUILD', ['A phone']), ...report('S4-BUILD', ['A phone']) },
+      ...{ ...report('S5-BUILD', ['A phone']), ...report('S5-BUILD', [], 2) },
+      ...{ ...report('S6-BUILD', ['A phone']), ...report('S6-BUILD', [], 2) },
+      ...{ ...report('S7-BUILD', ['A phone', 'A Mac']), ...report('S7-BUILD', ['A phone'], 2), ...report('S7-BUILD', [], 3) },
+      ...{ ...report('S8-BUILD', ['A phone']), ...report('S8-BUILD', ['A phone'], 2) },
       [`${shop}/ledger/0001.jsonl`]: jsonLines([
         entry('L-1', 'question', 'Blue or red?', 'person'),
         entry('L-2', 'step', 'Call the bank', 'person'),
@@ -481,6 +501,11 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     "- The bank opens the account. The bank has this. It is in this project's list as `shop-L-4`.",
     "- The colours are to be picked. It is in this project's list as `shop-L-5`.",
     "- The library rounds down. It is reported at https://example.org/issues/7. It is in this project's list as `shop-L-8`.",
+    handbackTexts.untried('S1-BUILD', 2, `${shop}/reports/S1-BUILD.1.md`),
+    // What the last report does not name may have been checked since, and what several name stands once.
+    handbackTexts.untriedBefore('S5-BUILD', 1, [1, 2].map((round) => `${shop}/reports/S5-BUILD.${String(round)}.md`)),
+    handbackTexts.untriedBefore('S7-BUILD', 2, [1, 2, 3].map((round) => `${shop}/reports/S7-BUILD.${String(round)}.md`)),
+    handbackTexts.untried('S8-BUILD', 1, `${shop}/reports/S8-BUILD.2.md`),
   ])
   expect(text).toStartWith('6 things are still open. ')
   for (const id of [1, 2, 3, 4, 5, 8]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)

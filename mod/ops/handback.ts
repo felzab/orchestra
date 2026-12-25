@@ -3,12 +3,12 @@
 import type { EngineInterface } from 'claude-code'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
-import { agentsFolder, amendmentsFile, reportPage } from '../core/paths.ts'
-import { asAmendment, asHelper, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
+import { agentsFolder, amendmentsFile, reportFile, reportPage } from '../core/paths.ts'
+import { asAmendment, asHelper, asReport, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Call, EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
-import { readEntries, readLines } from '../io/store.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
 import { nameFile } from '../io/work.ts'
@@ -19,6 +19,7 @@ import { agentKinds } from './agents-section.ts'
 import { describeFigures, describeWishes } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives } from './end-waiting.ts'
+import { untriedIn } from './judge.ts'
 import { readTable } from './plan-show.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
@@ -314,11 +315,12 @@ function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): b
 
 async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
-  const [ledger, unlanded, agents, unread] = await Promise.all([
+  const [ledger, unlanded, agents, unread, untried] = await Promise.all([
     readOpen($, call, work.name),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),
+    findUntried($, facts),
   ])
   const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true
   const entries = ledger.items
@@ -361,8 +363,43 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
     // Orchestra's own sentences, where Git's words or a list may stand on lines below, which belong to the same entry.
     .map(({ agent, text }) => handbackTexts.copy(itemOf(agent), text.replaceAll('\n', '\n  ')))
   const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
-  const left = [...entries, ...reports, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
+  const left = [...entries, ...reports, ...untried, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
+}
+
+/**
+ * What the agents of the session could not check, by their accepted reports: a line for what the last one of an agent
+ * names, and one for what only those before it do. A judgement takes in the rounds before it that nobody judged.
+ */
+async function findUntried($: EngineInterface, { folder, session, lines }: EndFacts): Promise<readonly string[]> {
+  // Of a report that was judged twice the later word counts.
+  const judged = new Map(
+    lines
+      .filter((one) => isOfKind(one, 'judged'))
+      .filter((one) => one.session === session.name)
+      .map((one) => [`${one.agent} ${String(one.round)}`, one]),
+  )
+  const all = [...judged.values()]
+  const said = [...new Set(all.map(({ agent }) => agent))].map(async (agent) => {
+    const own = all.filter((one) => one.agent === agent).sort((one, other) => other.round - one.round)
+    // The newest first.
+    const rounds = own.flatMap(({ round, verdict }, index) =>
+      verdict === 'accepted' ? Array.from({ length: round - (own[index + 1]?.round ?? 0) }, (_, back) => round - back) : [],
+    )
+    const read = await Promise.all(rounds.map((round) => readJson($, reportFile(folder, agent, round), asReport)))
+    const found = untriedIn(read.flatMap((one) => (one.kind === 'found' ? [one.value] : [])))
+    const pageOf = (round = 0): string => reportPage(folder, agent, round)
+    const last = found.find(({ round }) => round === rounds[0])
+    const before = found.filter((one) => one !== last)
+    const count = before.reduce((sum, one) => sum + one.count, 0)
+    const pages = [...before.map(({ round }) => round).reverse(), rounds[0]].map(pageOf)
+    return [
+      ...read.flatMap((one) => (one.kind === 'unreadable' ? [nameFile(one.file)] : [])),
+      ...(last === undefined ? [] : [handbackTexts.untried(agent, last.count, pageOf(last.round))]),
+      ...(count === 0 ? [] : [handbackTexts.untriedBefore(agent, count, pages)]),
+    ]
+  })
+  return (await Promise.all(said)).flat()
 }
 
 async function describeAmended($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {
