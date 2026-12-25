@@ -98,6 +98,8 @@ export const judgeTexts = {
     ] as const
     return lines.flatMap(([says, ids]) => (ids.length === 0 ? [] : [`${says}: ${idsOf(ids)}.`]))
   },
+  unmended: (ids: readonly string[]): string =>
+    `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks: (ids: readonly string[]): string =>
     `Questions of the agent, entered in the ledger: ${idsOf(ids)}. Answer each with a message to it, or close it with \`settle\` where it is settled.`,
   untried: (count: number, page: string): string =>

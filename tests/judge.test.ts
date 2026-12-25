@@ -410,6 +410,40 @@ test('each finding a reading leaves holds its stage, and its reading of the fix 
   expect(standing().at(-1)).toEqual(['L-5', undefined])
 })
 
+test('what a reader calls closed stays open where the fix it read was given up or taken back, and is closed where the fix stands', async () => {
+  type Shop = ReturnType<typeof makeShop>
+  const land = ({ made }: Shop): string => {
+    made.run('/shop', ['merge', '--no-ff', '-m', 'Merge the cart', branch])
+    return made.commitOf('shop-1') ?? ''
+  }
+  const givenUp = ({ made }: Shop) => ({
+    ...{ kind: 'discarded', agent: name, branches: [{ branch, tip: made.commitOf(branch) }], reason: 'Another way.' },
+  })
+  const undone = (landing: string, revert: string) => ({ kind: 'undone', landing, revert })
+  const cases: readonly (readonly [string, (shop: Shop, landing: () => string) => readonly object[], boolean])[] = [
+    ['it waits for its landing', () => [], false],
+    ['it was given up', (shop) => [givenUp(shop)], true],
+    ['what was left behind its landing was given up', (shop, landing) => [undone(landing(), 'r1'), undone('r1', 'r2'), givenUp(shop)], false],
+    ['it was taken back', (_shop, landing) => [undone(landing(), 'r1')], true],
+    ['a later change was taken back', ({ files, made }, landing) => {
+      landing()
+      files.set('/shop/own.ts', 'new\n')
+      for (const args of [['add', '-A'], ['commit', '-m', 'Another change']]) made.run('/shop', args)
+      return [undone(made.commitOf('shop-1') ?? '', 'r1')]
+    }, false],
+  ]
+  for (const [what, prepare, isOpen] of cases) {
+    const shop = makeShop()
+    shop.report({ findings: [finding('Slow')] })
+    await shop.judge()
+    const written = prepare(shop, () => land(shop)).map((one) => ({ at: recorded.createdAt, session: 'shop-1', conversation: me, ...one }))
+    shop.files.set(log, `${shop.files.get(log) ?? ''}${written.map((one) => `${JSON.stringify(one)}\n`).join('')}`)
+    shop.report({ commit: shop.made.commitOf(branch) ?? '', reread: [{ entry: 'L-1', state: 'closed', evidence: 'I read it.' }] }, 2)
+    const { text, exitCode } = await shop.judge()
+    expect([what, exitCode, openEntries(shop.lines()).length === 1, text.includes(judgeTexts.unmended(['L-1']))]).toEqual([what, 0, isOpen, isOpen])
+  }
+})
+
 test('what the reader of a fix calls open is closed by no landing, before its report or after it, and opens once', async () => {
   const made = makeShop()
   const { judge, lines, report, write } = made

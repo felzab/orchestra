@@ -25,6 +25,7 @@ import {
   isOfKind,
   type LedgerLine,
   type LedgerOpen,
+  type LogLine,
   openEntries,
   type PlannedRequirement,
   type Report,
@@ -44,6 +45,7 @@ import { reportTexts } from '../text/report.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
+import { findGone } from './undo-findings.ts'
 
 /** The most the answer holds, in bytes of UTF-8, but where the ids not met alone take more. */
 const mostBytes = 1500
@@ -89,6 +91,10 @@ interface Judged {
   readonly isReview: boolean
   /** The names of the work's sessions that have begun. */
   readonly begun: readonly string[]
+  /** The Git branch that holds what the session merged. */
+  readonly branch: string
+  /** The lines of the log that could be read. */
+  readonly lines: readonly LogLine[]
   readonly helper: Helper
   readonly round: number
   readonly report: Report
@@ -130,7 +136,11 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   if (report === undefined) return failed(texts.noReport(name, rounds))
   const isReview = record.value.kind === 'review'
   const begun = record.value.sessions.map((one) => one.name)
-  return { kind: 'found', work, folder, isReview, begun, helper: read.value, round: report.round, report, earlier }
+  const { branch } = session
+  return {
+    ...{ kind: 'found', work, folder, isReview, begun, branch: branch ?? 'HEAD', lines: log.items },
+    ...{ helper: read.value, round: report.round, report, earlier },
+  }
 }
 
 async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
@@ -141,7 +151,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const found = await step(judgeSteps.readReport, () => findReport($, call, agent))
   if (found.kind !== 'found') return found
-  const { work, folder, isReview, begun, helper, round, report, earlier } = found
+  const { work, folder, isReview, begun, branch, lines, helper, round, report, earlier } = found
   const { name } = helper
 
   const ledger = await step(judgeSteps.readLedger, () => readLines($, ledgerFolder(folder), asLedgerLine))
@@ -152,15 +162,19 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const plan = await step(judgeSteps.readReport, () => readJson($, planFile(folder), asPlan))
   const planned = plan.kind === 'found' ? (plan.value.requirements ?? []) : []
   // The agent answers each id of its order, also one that was left out of the plan since.
-  const gone = planned.filter((one) => isElsewhere(one, begun)).map(({ id }) => id)
+  const leftOut = planned.filter((one) => isElsewhere(one, begun)).map(({ id }) => id)
   const isOwed = ({ id, verdict }: GivenReport['requirements'][number]): boolean =>
-    verdict === 'met' || !gone.includes(id)
+    verdict === 'met' || !leftOut.includes(id)
   const given = 'unstructured' in report ? null : { ...report, requirements: report.requirements.filter(isOwed) }
   const own = given === null ? [] : entriesOf(given, helper, planned)
   const placed = findPlaces([...own, ...lateEntries(earlier, helper, own)], ledger.items, helper)
   const named = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
   // A claim that is sent back closes nothing.
-  const reread = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
+  const said = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
+  const read = (said?.close ?? []).map(({ evidence }) => evidence).filter((one) => one !== page)
+  const gone = await step(judgeSteps.readLedger, () => findGone($, call.place.workspace, branch, lines, read))
+  const reread = said === null ? null : { ...said, close: said.close.filter(({ evidence }) => !gone.includes(evidence)) }
+  const unmended = (said?.close ?? []).filter(({ evidence }) => gone.includes(evidence)).map(({ id }) => id)
   // What the report names as a finding too is opened by that.
   const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
   const asked = given === null ? [] : questionsOf(given, helper, ledger.items)
@@ -191,6 +205,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(reread === null
       ? []
       : texts.reread({ ...reread, again: again.map(({ of }, index) => ({ of, id: ids[index] ?? '' })) })),
+    ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
     ...(asked.length === 0 ? [] : [texts.asks(ids.slice(again.length))]),
     ...(given === null || given.notVerified.length === 0 ? [] : [texts.untried(given.notVerified.length, page)]),
