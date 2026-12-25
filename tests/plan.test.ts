@@ -698,7 +698,7 @@ test('a requirement by a ruling younger than the first item sent out is recorded
   })
   const [four = by(''), five = by(''), both = by('')] = late
   // The person reads the reason, so nothing is escaped in it.
-  const asked = 'asked "Today it prints "twice". Shall it print once?", you said "Yes to 5"'
+  const asked = 'you said "Yes to 5", asked "Today it prints "twice". Shall it print once?"'
   const whole = [
     { id: 'AM-1', ruling: 4, decidedBy: 'person', reason: 'you said "Yes to 4"', changes: [change('REQ-5', four), change('REQ-7', both)] },
     { id: 'AM-2', ruling: 5, reason: asked, changes: [change('REQ-6', five)] },
@@ -731,6 +731,21 @@ test('a requirement by a ruling younger than the first item sent out is recorded
   // Before anybody builds, and in a session that plans, it is a part of the plan itself.
   const record = JSON.parse(folder.files.get(workPath) ?? '') as Work
   const planning = { ...record, kind: 'plan', sessions: record.sessions.map((one) => ({ ...one, name: 'shop-plan' })) }
+  // It planned with the writer of a document, and the person had it build after all. The second is a builder's.
+  const turned = { ...planning, kind: 'build' }
+  const drafted = (path: string) => ({
+    ...{ [`${shop}/rulings.jsonl`]: files[`${shop}/rulings.jsonl`], [workPath]: JSON.stringify(turned) },
+    ...sent('a2', 'S1-BUILD', { dispatchedAt: day(3), session: 'shop-plan' }),
+    [planPath]: JSON.stringify({
+      ...{ format: 1, sessions: [], requirements: [] },
+      items: [{ id: 'S1', title: 'The inventory', paths: [`${shop}/design/inventory.md`, path], requirements: [], premises: [] }],
+    }),
+  })
+  for (const [path, count] of [[`${shop}/specs/shop-1.md`, 0], ['src/till.ts', 2]] as const) {
+    const other = folderOf(drafted(path))
+    expect([path, (await callPlan(other, { requirements: late })).exitCode, amended(other).length]).toEqual([path, 0, count])
+  }
+
   const damaged = '{"id": "AM-1",\n'
   for (const [name, given, left] of [
     // What was amended does not matter then, so a damaged line there holds nothing up.

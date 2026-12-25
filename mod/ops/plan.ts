@@ -316,8 +316,11 @@ async function recordAdded(
     readLines($, rulingsFile(folder), asRuling),
     readLines($, amendmentsFile(folder), asAmendment),
   ])
+  // A writer of the plan's own documents builds nothing. Their paths alone are absolute.
+  const documents = (change.fields.items ?? []).filter(({ paths }) => paths.length > 0 && paths.every(isAbsolute))
   const sent = agents.items
     .filter(({ value: { type, session } }) => type === 'orchestra:writer' && !isPlanning(work, session))
+    .filter(({ value: { item } }) => !documents.some(({ id }) => id === item))
     .map(({ value }) => Date.parse(value.dispatchedAt ?? ''))
   const first = Math.min(...sent.filter((time) => !Number.isNaN(time)))
   if (first === Infinity && agents.unreadable.length === 0) return null

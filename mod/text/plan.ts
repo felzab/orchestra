@@ -134,12 +134,12 @@ export const planTexts = {
       : ''),
   addedRecorded: ({ id, changes, ruling }: Pick<Amendment, 'id' | 'changes' | 'ruling'>): string =>
     `${id} records ${listed(changes.map(({ requirement }) => requirement))} as added on ruling ${String(ruling)}, which ` +
-    'came after the first agent went out, so the handback names it.',
+    'came after the first writer went out to build, so the handback names it.',
   /** The reason in that amendment, which the handback gives behind the word that the person decided it. */
   addedOn: (question: string | null, answer: string): string => {
     // A person reads it, so a line break becomes a space and nothing is escaped.
     const plain = (words: string): string => `"${words.replace(/\s+/g, ' ').trim()}"`
-    return `${question === null ? '' : `asked ${plain(question)}, `}you said ${plain(answer)}`
+    return `you said ${plain(answer)}${question === null ? '' : `, asked ${plain(question)}`}`
   },
   nothingBuilt: 'Nothing was built on it yet.',
   /** `place` is the entry of the call in quotes, or what `line` gives. */
@@ -171,8 +171,8 @@ export const planTexts = {
     `The plan holds the requirements, and their ids are missing in ${path}. Call plan again with "from" alone: each line ` +
     'then gets the id it has.',
   addedNotRecorded:
-    'The plan was written, but what was added to it after the first agent went out is not recorded. Name each new ' +
-    'requirement whose ruling is younger than that with `amend`, by "added" and with that ruling.',
+    'The plan was written, but what was added to it after the first writer went out to build is not recorded. Name each ' +
+    'new requirement whose ruling is younger than that with `amend`, by "added" and with that ruling.',
   wayNotWritten:
     'The plan was written, but the level this session is checked at was not changed. Call plan again with the name of the ' +
     'open session, "way" and "wayReason", and nothing else.',
@@ -198,8 +198,8 @@ const sourceForms =
 
 /** What the call says of the fields the review is divided by. */
 export const planFields = {
-  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. At the level thorough each item needs one of the two.',
-  face: 'Whether a person sees what the item changes. At the level thorough each item needs true or false.',
+  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. At the level thorough `plan-show` names each item that still needs it.',
+  face: 'Whether a person sees what the item changes, true or false. At the level thorough `plan-show` names each item that still needs it.',
   flows:
     'At the level thorough, the names of all flows that run through the item, or an empty list. A flow is one thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the money back". Adding, changing and deleting the same thing is one flow.',
   stage: 'Given as "final" for a new item on which the earlier proofs run once more at the end of a work, with no path and no requirement.',
@@ -212,7 +212,7 @@ export const planSteps = {
   readNumbers: 'read the numbers of the sentences and the rulings',
   writePlan: 'write the plan',
   writeIds: 'write the ids into the file of requirements',
-  writeAdded: 'record what was added after the first agent went out',
+  writeAdded: 'record what was added after the first writer went out to build',
   writeWay: 'write the level of the session',
   findOrders: 'look for orders that are older than the plan now',
 }
