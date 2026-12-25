@@ -35,7 +35,10 @@ export interface PlanGaps {
   readonly bare: readonly { readonly id: string; readonly unknown: readonly string[] }[]
   /** Each requirement with one it needs that belongs to a later session. */
   readonly early: readonly (readonly [string, string])[]
-  /** At the level thorough, each mark the readers are divided by, with this session's items on which it was never said. */
+  /**
+   * Each mark the readers are chosen by, with this session's items on which it was never said: at the level thorough every
+   * mark, and at normal `face` alone.
+   */
   readonly unsaid: readonly (readonly [mark: (typeof marks)[number], ids: readonly string[]])[]
 }
 
@@ -89,10 +92,13 @@ export function findGaps(facts: GapFacts): PlanGaps {
     .map(({ ruling }) => ruling)
   const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
+  const isThorough = open?.way === 'thorough'
+  // At normal the one reader of what is built takes pictures only where a person sees it.
+  const isChosenBy = isThorough || (open?.way === 'normal' && work.kind === 'build')
   // One without a path changes nothing that would be read, and in a session that plans no reader is chosen by a mark.
   const read = items.filter(
     ({ paths, requirements: held }) =>
-      open?.way === 'thorough' &&
+      isChosenBy &&
       !isPlanSession &&
       paths.length > 0 &&
       (held.length === 0 || held.some((id) => own.has(id))),
@@ -132,7 +138,7 @@ export function findGaps(facts: GapFacts): PlanGaps {
     early: laterNeeds(requirements, work).filter(([id]) => unproven.has(id)),
     // In a review nobody reads by the tier.
     unsaid: marks
-      .filter((mark) => mark !== 'tier' || work.kind !== 'review')
+      .filter((mark) => (isThorough ? mark !== 'tier' || work.kind !== 'review' : mark === 'face'))
       .map((mark) => [mark, read.filter((item) => item[mark] === undefined).map(({ id }) => id)] as const)
       .filter(([, ids]) => ids.length > 0),
   }
