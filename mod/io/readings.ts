@@ -5,6 +5,7 @@ import {
   type FindingFacts,
   type Gap,
   isAccepted,
+  isReadBy,
   type ItemAsked,
   type Ordered,
   type Reading,
@@ -45,6 +46,7 @@ import {
   type Work,
 } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
+import { readerTexts } from '../text/review-orders.ts'
 import { type Filed, readOrders } from './agents.ts'
 import { changedPaths, treeAt } from './changed-count.ts'
 import { dataPaths } from './checklists.ts'
@@ -529,31 +531,53 @@ export async function withSpan(
 // A result in no commit
 
 /**
+ * Whether a file was handed to somebody who read the whole of a result, by the orders of each such reading that came to its
+ * end: as a copy, or by its name where it may be private and was not copied. Whoever tries the result out, or reads what
+ * somebody left, has the file named too and is not asked to read it.
+ */
+export function handedOver({ ordered, readings, orders }: Pick<Stand, 'ordered' | 'readings' | 'orders'>): (path: string) => boolean {
+  const names = ordered
+    .filter((one) => ['whole', 'final'].includes(one.stage.stage) && isReadBy(one.readers.length, one, readings))
+    .flatMap(({ stage: { readers, further = [] } }) => readers.filter((reader) => !further.some(({ name }) => name === reader)))
+  const [, notCopied = ''] = readerTexts.results({ results: [], left: ['\0'], lost: [] }).split('\n')
+  const [opening = '', closing = ''] = notCopied.split('\0')
+  const given = orders.flatMap(({ name, text }) => {
+    if (!names.includes(name)) return []
+    const line = text.split('\n').find((one) => one.trimStart().startsWith(opening))?.trimStart()
+    return [...(readFacts(text, name)?.reads ?? []), ...(line?.slice(opening.length, -closing.length).split(', ') ?? [])]
+  })
+  const known = new Set(given.map(fold))
+  return (path) => known.has(fold(path))
+}
+
+/** The plan can spell a name in other letters than the disk, from which an order takes it. */
+const fold = (path: string): string => path.normalize().toLowerCase()
+
+/**
  * The items whose result is there though it is in no commit, each with when it was made first and when it changed last. Their
  * paths are the files: for a folder those in it that are of this session, as `filesAt` tells.
  */
 export async function findResults(
   $: EngineInterface,
   { place: { workspace } }: Scope,
-  { plan, work, session, helpers, log, orders }: Stand,
+  stand: Stand,
 ): Promise<readonly { readonly item: PlannedItem; readonly first: number; readonly last: number }[]> {
+  const { plan, work, session, helpers, log } = stand
   const found: { item: PlannedItem; first: number; last: number }[] = []
   const begun = work.sessions.map(({ name }) => name)
   const since = Date.parse(session.start)
-  const given = orders.flatMap(({ name, text }) => ((readFacts(text, name)?.stage ?? null) === null ? [] : [text.toLowerCase()]))
-  // Nothing says when a file with an older date came into a folder, so it counts as new until an order of a reader names it.
-  const timeOf = (item: PlannedItem, { path, at }: FileAt): number | null =>
-    at === null || at >= since || item.paths.includes(path) || given.some((text) => text.includes(path.toLowerCase())) ? at : Number.MAX_SAFE_INTEGER
+  const isGiven = handedOver(stand)
+  // Nothing says when a file with an older date came there, so it counts as changed until somebody has read it.
+  const changedAt = ({ path, at }: FileAt): number | null => (at === null || at >= since || isGiven(path) ? at : Number.MAX_SAFE_INTEGER)
   for (const item of partsOf(plan, work.kind).filter((one) => !isStage(one) && !hasNothingLeft(one, plan, begun))) {
     const own = helpers.filter((one) => one.item === item.id && one.session === session.name)
     const reports = acceptedOf(own, log)
     const isWaiting = own.length > 0 && !own.some(({ name }) => log.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === name)?.verdict === 'accepted')
     if (isWaiting) continue
     const files = (await Promise.all(item.paths.map((path) => filesAt($, workspace, path, since)))).flat()
-    const written = files.flatMap((file) => timeOf(item, file) ?? [])
-    const [first = Math.min(...written)] = reports
+    const [first = Math.min(...files.flatMap(({ at }) => at ?? []))] = reports
     // The coordinator's own stands where the plan says, and nobody reports on it.
-    if (Number.isFinite(first)) found.push({ item: { ...item, paths: files.map(({ path }) => path) }, first, last: Math.max(first, ...reports, ...written) })
+    if (Number.isFinite(first)) found.push({ item: { ...item, paths: files.map(({ path }) => path) }, first, last: Math.max(first, ...reports, ...files.flatMap((file) => changedAt(file) ?? [])) })
   }
   return found
 }

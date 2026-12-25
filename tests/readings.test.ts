@@ -33,55 +33,114 @@ test('a requirement that is moved to an item counts as read there once a reader 
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
 })
 
-test('of an item that names a folder each file of this session is read, once, and again when it changes', async () => {
-  const lists = { '/plugin/checklists/sources.md': '---\napplies: research\nperspective: [proof]\n---\n\n1. Is it so?\n' }
+/** A work whose result, the item S1, is in no commit. Its files lie in `docs/research`, where `old.md` was before. */
+async function inNoCommit(paths: readonly string[], way: 'normal' | 'thorough' = 'normal') {
+  const headerOf = (perspective: string): string => `---\napplies: always\nperspective: [${perspective}]\n---\n\n1. Is it so?\n`
+  const lists = Object.fromEntries(['intent', 'words', 'proof', 'exercise'].map((one) => [`/plugin/checklists/${one}.md`, headerOf(one)]))
+  const plan = (named: readonly string[]) => ({ items: [planned('S1', 'The tea', { paths: named })] })
   const made = await reviewed({
-    kind: 'research',
-    session: { branch: null, base: null },
-    plan: { items: [planned('S1', 'The tea', { paths: ['docs/research'] })] },
-    files: { ...lists, '/shop/docs/research/old.md': 'old\n' },
+    ...{ kind: 'research', session: { branch: null, base: null, way }, plan: plan(paths) },
+    files: { ...(lists as Record<string, string>), '/shop/docs/research/old.md': 'old\n' },
   })
   Object.assign(made.$.fs, { copy: (from: string, to: string) => Promise.resolve(void made.files.set(to, made.files.get(from) ?? '')) })
   const [part] = reviewParts(made.$)
   const session = { name: 'shop-1', end: null }
-  const ask = async () => (part?.kind === 'bar' ? part.ask({ call: made.scope, folder: shop, session } as unknown as EndFacts) : null)
-  /** The coordinator writes it itself, and beside it stands what programs write. */
-  const write = async (name: string, at?: number): Promise<void> => {
+  /** Whoever a stage orders goes out with the files the order names, and reports. */
+  const give = async (stage: string, verdict = 'accepted', more: object = {}): Promise<readonly string[]> => {
     await made.pass()
-    for (const path of [name, '.DS_Store', 'node_modules/one/index.js'].map((one) => `/shop/docs/research/${one}`)) {
-      made.files.set(path, 'Tea.\n')
-      made.changedAt.set(path, at ?? Date.parse(made.now()))
+    const { text } = await made.call('review', { stage })
+    const given = new Set<string>()
+    for (const [name] of text.matchAll(/(?<="name": ")[^"]+/g)) {
+      const path = `${shop}/briefs/${name}.md`
+      made.changedAt.set(path, Date.parse(made.now()))
+      const facts = readFacts(made.files.get(path) ?? '', name)
+      const agent = { type: 'orchestra:reviewer', job: facts?.job ?? null, item: facts?.item ?? null, tree: null, branch: null, state: 'reported', report: `${shop}/reports/${name}.1.md` } as const
+      for (const [file, record] of Object.entries(agentFiles(name.toLowerCase(), name, agent))) made.files.set(file, record)
+      const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+      made.write(`reports/${name}.1.json`, { name, round: 1, at: made.now(), status: 'done', summary: 'Done.', ...lists, ...more })
+      made.log('judged', { agent: name, round: 1, verdict, reason: null })
+      for (const one of facts?.reads ?? []) given.add(one.replace('docs/research/', ''))
     }
+    return [...given].toSorted()
   }
-  /** Whoever `review` orders for the whole reads these files, and reports. */
-  const read = async (): Promise<readonly string[]> => {
-    await made.pass()
-    const { text } = await made.call('review', { stage: 'whole' })
-    const [name = ''] = /(?<="name": ")[^"]+/.exec(text) ?? []
-    const path = `${shop}/briefs/${name}.md`
-    made.changedAt.set(path, Date.parse(made.now()))
-    const agent = { type: 'orchestra:reviewer', job: 'review-proof', item: 'S2', tree: null, branch: null, state: 'reported' } as const
-    for (const [file, record] of Object.entries(agentFiles(name.toLowerCase(), name, agent))) made.files.set(file, record)
-    const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-    made.write(`reports/${name}.1.json`, { name, round: 1, at: made.now(), status: 'done', summary: 'Done.', ...lists })
-    made.log('judged', { agent: name, round: 1, verdict: 'accepted', reason: null })
-    expect((await made.call('review', { stage: 'whole', end: true })).exitCode).toBe(0)
-    return readFacts(made.files.get(path) ?? '', name)?.reads.map((one) => one.replace('docs/research/', '')) ?? []
+  const close = async (stage: string): Promise<void> => {
+    const { exitCode, text } = await made.call('review', { stage, end: true })
+    expect([exitCode, text]).toEqual([0, expect.anything()])
   }
-  const unread = texts.stays('shop-1', [texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' })])
-  const changed = texts.stays('shop-1', [texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: '' })])
-  expect(await ask()).toBeNull()
-  await write('green/tea.md')
-  expect(await ask()).toBe(unread)
-  expect(await read()).toEqual(['green/tea.md'])
-  expect(await ask()).toBeNull()
-  await write('black.md')
-  expect(await ask()).toBe(changed)
-  expect((await read()).toSorted()).toEqual(['black.md', 'green/tea.md'])
-  expect(await ask()).toBeNull()
-  // A picture that was copied in keeps the date it had before, and Git does not hold it.
-  await write('tea.png', 0)
-  expect(await ask()).toBe(changed)
-  expect((await read()).toSorted()).toEqual(['black.md', 'green/tea.md', 'tea.png'])
-  expect(await ask()).toBeNull()
+  return {
+    ...{ give, close },
+    ask: async () => (part?.kind === 'bar' ? part.ask({ call: made.scope, folder: shop, session } as unknown as EndFacts) : null),
+    /** The coordinator writes it itself, or copies it with the date it had. */
+    write: async (name: string, at?: number): Promise<void> => {
+      await made.pass()
+      made.files.set(`/shop/docs/research/${name}`, 'Tea.\n')
+      made.changedAt.set(`/shop/docs/research/${name}`, at ?? Date.parse(made.now()))
+    },
+    plan: (named: readonly string[]): void => { made.write('plan.json', { format: 1, sessions: [], ...plan(named) }) },
+    /** All that its level asks for. */
+    read: async (): Promise<readonly string[]> => {
+      const given = await give('whole')
+      await close('whole')
+      if (way === 'thorough') {
+        await give('exercise')
+        await close('exercise')
+      }
+      return given
+    },
+  }
+}
+
+const unread = texts.stays('shop-1', [texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' })])
+const changed = texts.stays('shop-1', [texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: '' })])
+
+test('of an item that names a folder each file of this session is read, once, and again when it changes', async () => {
+  for (const path of ['docs/research']) {
+    const { ask, write, read } = await inNoCommit([path])
+    expect([path, await ask()]).toEqual([path, null])
+    await write('green/tea.md')
+    expect([path, await ask()]).toEqual([path, unread])
+    expect([path, await read()]).toEqual([path, ['green/tea.md']])
+    expect([path, await ask()]).toEqual([path, null])
+    await write('black.md')
+    // Beside it stands what programs write.
+    for (const name of ['.DS_Store', 'node_modules/one/index.js']) await write(name)
+    expect([path, await ask()]).toEqual([path, changed])
+    expect([path, await read()]).toEqual([path, ['black.md', 'green/tea.md']])
+    expect([path, await ask()]).toEqual([path, null])
+    // A picture that was copied in keeps the date it had before, and Git does not hold it.
+    await write('tea.png', 0)
+    expect([path, await ask()]).toEqual([path, changed])
+    expect([path, await read()]).toEqual([path, ['black.md', 'green/tea.md', 'tea.png']])
+    expect([path, await ask()]).toEqual([path, null])
+  }
+})
+
+test('a file that comes with an older date behind a reading is asked for until somebody has read the whole with it', async () => {
+  type Work = Awaited<ReturnType<typeof inNoCommit>>
+  const folder = 'docs/research'
+  const left = { unread: [{ what: 'S1', left: 'The end of it.' }] }
+  /** The level, what the plan names, what the first reading reports, the file, and what is done with it that reads nothing of it. */
+  const cases: readonly (readonly [string, 'normal' | 'thorough', readonly string[], object, string, (work: Work) => Promise<unknown>])[] = [
+    ['its reader was sent back', 'normal', [folder], {}, 'tea.png', async ({ give, close }) => { await give('whole', 'sent-back'); await close('whole') }],
+    ['somebody only tried the result out', 'thorough', [folder], {}, 'tea.png', ({ give }) => give('exercise')],
+    ['somebody read only what an earlier one left', 'thorough', [folder], left, 'tea.png', ({ give }) => give('whole')],
+    ['the plan names it by itself since', 'normal', [folder], {}, 'tea.png', ({ plan }) => { plan([folder, `${folder}/tea.png`]); return Promise.resolve() }],
+    ['the plan named it before it was there', 'normal', [folder, `${folder}/tea.png`], {}, 'tea.png', () => Promise.resolve()],
+    // Such a file is named to a reader and never copied.
+    ['it may be private', 'normal', [folder, `${folder}/.env`], {}, '.env', () => Promise.resolve()],
+  ]
+  for (const [name, way, paths, more, file, goesOn] of cases) {
+    const work = await inNoCommit(paths, way)
+    await work.write('green.md')
+    await work.give('whole', 'accepted', more)
+    if (more !== left) await work.close('whole')
+    if (way === 'thorough') await work.give('exercise')
+    if (more !== left) expect([name, await work.ask()]).toEqual([name, null])
+    await work.write(file, 0)
+    await goesOn(work)
+    expect([name, await work.ask()]).toEqual([name, changed])
+    if (way === 'thorough') for (const stage of ['whole', 'exercise']) await work.close(stage)
+    await work.read()
+    expect([name, await work.ask()]).toEqual([name, null])
+  }
 })
