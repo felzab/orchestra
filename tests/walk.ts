@@ -7,13 +7,14 @@
 // seen the lines that its order or its message put before it.
 import type { EngineInterface } from 'claude-code'
 import { readFacts } from '../mod/core/order.ts'
-import { findSteps } from '../mod/core/due.ts'
+import { findSteps, nameDue } from '../mod/core/due.ts'
 import { findOpenSession } from '../mod/core/holder.ts'
 import type { Helper, LedgerEntry, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { Answer, EndFacts, JsonObject } from '../mod/core/types.ts'
 import { readDue } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
+import { roundsHold } from '../mod/ops/fix-rounds.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -137,16 +138,20 @@ async function play(walk: Walk, told: string[]) {
     kind: walk.work,
     session: { way: walk.way },
     plan: { items, requirements: items.map(({ id }) => requirementOf(id)) },
-    files: checklistFiles(),
+    // The person is asked early in a rough one, since few items are mended twice.
+    files: { ...checklistFiles(), ...(walk.isRough ? { '/shop/.claude/orchestra/config.json': '{"reviewFixRounds":1}' } : {}) },
   })
   const { files, git, scope } = made
   const running: { id: string; status: string; type: string }[] = []
   /** The files that a landing which was taken back had changed. */
   const undone = new Set<string>()
   const copy = (from: string, to: string): Promise<void> => Promise.resolve(void files.set(to, files.get(from) ?? ''))
-  const $: EngineInterface = Object.assign(made.$, { agent: { list: () => Promise.resolve(running) }, fs: { ...made.$.fs, copy } })
-
   let next = drawer(walk.seed)
+  // Asked whether another round of fixes begins, the person takes either answer.
+  const { ask: goOn } = made.$.ui
+  const askPerson: typeof goOn = (question, options) =>
+    question.includes(coveredTexts.still) ? Promise.resolve(chance(0.5) ? coveredTexts.accept : coveredTexts.another) : goOn(question, options)
+  const $: EngineInterface = Object.assign(made.$, { agent: { list: () => Promise.resolve(running) }, fs: { ...made.$.fs, copy }, ui: { ...made.$.ui, ask: askPerson } })
   // A result in no commit has no branch, and a review stands on the branch it reviews.
   if (walk.work === 'question') made.raise(() => ({ branch: null, base: null }))
   const chance = (part: number): boolean => next() < part
@@ -502,6 +507,14 @@ async function play(walk: Walk, told: string[]) {
       return answers(entry.from?.split(' ')[0] ?? '', { entries: [entry.id] }, edits.filter(({ path }) => path === written.path), true)
     }
     const open = branches.findLast((one) => one.item === item)
+    // Behind the last round of fixes the person says whether another begins, and what was held is noted as it is.
+    const hold = open === undefined ? null : await roundsHold($).ask(scope, open.name)
+    if (open !== undefined && hold !== null) {
+      say(`the message to ${open.name} is held: ${hold.sentence.slice(0, 120)}`)
+      const waits = { kind: 'message', trigger: hold.trigger, agent: open.name, text: `Mend ${entry.id}.`, holder: 'coordinator' }
+      made.append('ledger/0001.jsonl', { id: `L-${String(Math.max(0, ...ledgerIds().map((id) => Number(id.slice(2)))) + 1)}`, at: made.now(), event: 'open', ...waits })
+      return
+    }
     if (open !== undefined) {
       message(open.name)
       mends.set(open.name, [...(mends.get(open.name) ?? []), entry.id])
@@ -673,11 +686,18 @@ async function play(walk: Walk, told: string[]) {
     }
     return null
   }
-  /** Orders each item that a turn's end would call ready, and takes the order back. */
-  const orderReady = async (): Promise<void> => {
+  /** Holds what a turn's end calls due against what then happens: each message it tells to send goes out, and each item it calls ready is ordered, which is taken back. */
+  const checkDue = async (): Promise<void> => {
     const live = await findLiveSession($, scope)
     if (live === null) throw new Error('no session is open')
-    const { ready } = findSteps({ ...(await readDue($, scope, live)), isWeekHeld: false })
+    const facts = { ...(await readDue($, scope, live)), isWeekHeld: false }
+    const line = nameDue(facts, []).line ?? ''
+    for (const { id, trigger, agent = '' } of facts.entries) {
+      if (trigger !== 'rounds' || !line.includes(`${id} waits no longer`)) continue
+      const hold = await roundsHold($).ask(scope, agent)
+      if (hold !== null) throw new Fault('refused', `${id} is to be sent to ${agent}: ${hold.sentence}`)
+    }
+    const { ready } = findSteps(facts)
     for (const { item } of ready) {
       const [disk, times] = [new Map(files), new Map(made.changedAt)]
       const { exitCode, text } = await made.call('brief', { item, job: 'build' })
@@ -692,6 +712,7 @@ async function play(walk: Walk, told: string[]) {
   const finish = async (isOnce = false): Promise<void> => {
     let was = { said: '', at: '' }
     for (let count = 0; count < most.ends; count += 1) {
+      if (walk.work === 'build') await checkDue()
       const said = await ask()
       say(`end: ${said ?? 'nothing keeps it open'}`)
       if (said === null) return
@@ -734,7 +755,7 @@ async function play(walk: Walk, told: string[]) {
   return {
     ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, undone, stageOf, chance, pick, say, call, review, edit, pass, git, files },
     ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, mend, openFindings },
-    ...{ drop, message, named, orderReady, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
+    ...{ drop, message, named, checkDue, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
     draw: (seed: number): void => void (next = drawer(seed)),
   }
 }
@@ -965,7 +986,7 @@ async function playWalk(walk: Walk): Promise<Failed | null> {
       own.say(`* ${kind}`)
       own.draw(draw)
       await steps[kind](own)
-      if (walk.work === 'build') await own.orderReady()
+      if (walk.work === 'build') await own.checkDue()
     }
     own.draw(walk.seed)
     own.say('* the end')

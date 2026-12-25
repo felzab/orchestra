@@ -3,7 +3,7 @@ import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { coveredTexts } from '../text/covered.ts'
-import type { Gap } from './covered.ts'
+import { type Gap, isLetStand } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
@@ -207,7 +207,7 @@ function findCome(facts: DueFacts) {
   })
 }
 
-function whyCome({ kind, trigger = '', agent: held = '' }: LedgerEntry, facts: DueFacts): string | null {
+function whyCome({ kind, trigger = '', agent: held = '', at }: LedgerEntry, facts: DueFacts): string | null {
   const { isWeekHeld, running, plan, helpers, orders, entries } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
@@ -217,7 +217,11 @@ function whyCome({ kind, trigger = '', agent: held = '' }: LedgerEntry, facts: D
   if (trigger === 'rounds') {
     const item = [...helpers, ...orders].find(({ name }) => name === held)?.item ?? ''
     const isAsked = entries.some((entry) => isForPerson(entry) && entry.text.includes(coveredTexts.mended(item)))
-    return isAsked || isWeekHeld ? null : dueTexts.roundsAnswered
+    // Where the person lets all stay that was open then, the message asks for the very fix they decided against.
+    const isLeft = entries
+      .filter((entry) => entry.kind === 'finding' && entry.class !== undefined && Date.parse(entry.at) <= Date.parse(at))
+      .some((entry) => !isLetStand(entry) && (entry.item ?? item) === item)
+    return isAsked || isWeekHeld || !isLeft ? null : dueTexts.roundsAnswered
   }
   // `landed:<agent>` on a dispatch or a message is the hold of a landing that runs.
   if (kind !== 'action') return null

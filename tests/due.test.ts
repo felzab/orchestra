@@ -298,7 +298,8 @@ test('a judged report is named until its next step has begun', () => {
     ["the coordinator's own change not read", { own: [{ gap: unread, by: '0a1b2c3' }] }, names(unread)],
     ['the same, while its reader reads it', { own: [{ gap: unread, by: '0a1b2c3' }], helpers: [reader], running: [reader.name] }, []],
     ['a fix held behind its last round, while the person is asked', { helpers: [work], entries: [held, question] }, []],
-    ['the same, once they have answered', { helpers: [work], entries: [held] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
+    ['the same, once they let all of it stay', { helpers: [work], entries: [held, { ...open, item: undefined, holder: 'person', ruling: 1 }] }, []],
+    ['the same, once they have answered', { helpers: [work], entries: [held, { ...open, item: undefined }] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
     [
       'accepted, with a message held',
       { ...accepted, entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })] },
