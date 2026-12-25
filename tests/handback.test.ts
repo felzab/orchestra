@@ -67,10 +67,10 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
   return {
     ...engine,
     end: (caller: Caller = 'coordinator', input: JsonObject = {}): Promise<Answer> =>
-      answerCall($, { operations, holds: [] }, callOf('end', caller, input), { ...run }),
+      answerCall($, { operations }, callOf('end', caller, input), { ...run }),
     /** The handback where the person ends the work here. */
     stop: async (): Promise<string> =>
-      (await answerCall($, { operations, holds: [] }, callOf('end', 'coordinator', { endsWork: 'Leave it there.' }), { ...run }))
+      (await answerCall($, { operations }, callOf('end', 'coordinator', { endsWork: 'Leave it there.' }), { ...run }))
         .text,
   }
 }

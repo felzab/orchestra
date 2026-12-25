@@ -9,7 +9,6 @@ import type {
   Caller,
   ChecklistRule,
   DispatchHold,
-  Hold,
   JsonObject,
   LandingCheck,
   Operation,
@@ -116,11 +115,6 @@ export function stopWords(): StopWords {
   return { atOnce: stopTexts.atOnce, steps: stopTexts.steps }
 }
 
-/** What is asked before an operation runs. */
-function holds(): readonly Hold[] {
-  return []
-}
-
 /** What every order meeting a part's condition holds besides. */
 function briefParts($: EngineInterface): readonly BriefPart[] {
   return [gitSincePart($), findingsPart($), savingsPart($), lessonsPart($), ...readerParts($)]
@@ -169,7 +163,8 @@ export function startSteps($: EngineInterface): StartSteps {
 /** What a call of an operation reads. */
 export interface Registry {
   readonly operations: readonly Operation[]
-  readonly holds: readonly Hold[]
+  // Nothing reads it. It goes with the last test that hands it over.
+  readonly holds?: readonly unknown[]
 }
 
 interface Lists {
@@ -182,7 +177,6 @@ interface Lists {
 export function makeRegistry($: EngineInterface): Registry & Lists {
   return {
     operations: operations($),
-    holds: holds(),
     briefRefusals: briefRefusals($),
     checklistRules: checklistRules($),
     dispatchHolds: dispatchHolds($),

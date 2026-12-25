@@ -42,7 +42,7 @@ function folderOf(
 
 /** Calls `plan` as the coordinator does. */
 const callPlan = ({ $ }: Pick<Engine, '$'>, input: JsonObject): Promise<Answer> =>
-  answerCall($, { operations: [plan($)], holds: [] }, callOf('plan', 'coordinator', input), run)
+  answerCall($, { operations: [plan($)] }, callOf('plan', 'coordinator', input), run)
 
 const readPlan = ({ files }: Pick<Engine, 'files'>): Plan & JsonObject =>
   JSON.parse(files.get(planPath) ?? 'null') as Plan & JsonObject
@@ -722,6 +722,15 @@ test('a requirement by a ruling younger than the first item sent out is recorded
   const [record5, ids] = [amendments, list].map((path) => fromFile.steps.findIndex((step) => step.endsWith(` ${path}`)))
   expect(record5).toBeGreaterThan(-1)
   expect(ids).toBeGreaterThan(record5 ?? 0)
+
+  // A writer of an earlier session went out before the person knew this plan, but not where one plan session made it all.
+  const before = { session: 'shop-0', dispatchedAt: day(3) }
+  for (const [kind, count] of [['build', 0], ['plan', 2]] as const) {
+    const later = folderOf({ ...files, ...sent('a2', 'S1-BUILD', before), ...sent('a3', 'S2-BUILD', before) })
+    later.files.set(workPath, JSON.stringify({ ...(JSON.parse(later.files.get(workPath) ?? '') as object), kind }))
+    await callPlan(later, { requirements: late })
+    expect([kind, amended(later).length]).toEqual([kind, count])
+  }
 
   // The record nobody can read may be the first writer's.
   const agent = `${shop}/agents/S1-BUILD.json`

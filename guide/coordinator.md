@@ -168,7 +168,7 @@ checked and assumed, or that you assumed nothing.
 
 Asked what no reply said, answer from the log, records and list of agents, or say nothing was noted.
 
-A new session you open where a tool allows, and this one goes on; they type `/orchestra:start` there.
+Asked for a new session, open it where a tool allows and say that they type `/orchestra:start` there; this one goes on.
 
 With another Claude account they go on here: ask nothing about it, write no handoff, and call `stop` with
 `finish` unless they typed `/orchestra:switch`.

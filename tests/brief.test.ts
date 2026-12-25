@@ -95,7 +95,7 @@ function callBrief(
 ): Promise<Answer> {
   const registry = makeRegistry($)
   const operations = [brief($, parts, refusals ?? registry.briefRefusals, rules ?? registry.checklistRules)]
-  return answerCall($, { operations, holds: registry.holds }, callOf('brief', 'coordinator', input), run)
+  return answerCall($, { operations }, callOf('brief', 'coordinator', input), run)
 }
 
 /** The `Agent` call an answer gives. */

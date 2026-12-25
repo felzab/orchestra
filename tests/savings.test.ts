@@ -155,6 +155,8 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
       [`${shop}/plan.json`]: JSON.stringify(plan),
       ...(log.length === 0 ? {} : { [`${shop}/log/0001.jsonl`]: log.map((one) => `${JSON.stringify(one)}\n`).join('') }),
       ...Object.fromEntries(helpers.map((one) => [`${shop}/agents/${one.name}.json`, JSON.stringify(one)])),
+      // The coordinator took the order back whose reader comes before every other, that of the requirements.
+      [`${shop}/briefs/shop-2-REQUIREMENTS-READ-PLAN.md`]: 'Taken back.\n',
       '/plugin/checklists/estimate.md': '---\napplies: on-request\nperspective: [plan]\n---\n\n# estimate\n',
       ...files,
     },
@@ -252,7 +254,7 @@ test('plan-show writes the order of the reader whole and gives its call until th
   const again = await planShow()
   expect(again.text).toContain(`\n\n${savingsTexts.waits}\n\n`)
   expect(again.text).toContain(`"name": "${reader}"`)
-  expect([...files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([order])
+  expect([...files.keys()].filter((path) => path.includes('/briefs/shop-2-SAVINGS'))).toEqual([order])
   expect(linesOf('savings')).toHaveLength(1)
   // Only the reader at the session's end passes the week's stop.
   expect(await isHeld(reader)).toBe(true)

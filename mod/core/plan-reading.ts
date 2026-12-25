@@ -42,40 +42,43 @@ export const isPlanPoint = ({ from = '' }: Pick<LedgerEntry, 'from'>): boolean =
 export const isAskedPoint = (entry: LedgerEntry): boolean => entry.kind === 'question' && isPlanPoint(entry)
 
 /**
- * `null` where nothing is held back: in every work but one that builds in its first session at `thorough`, with two parts
- * or more, before its first writer, also one whose start waits, and its first landing. A plan session has had its readers, so the session after it asks for none.
+ * `null` where nothing is held back: in every session but one at `thorough` with two parts or more, before its first
+ * writer, also one whose start waits, and its first landing. Each later session brings a wish of its own, but where a plan
+ * session prepared them all, its readers have read their lines.
  *
  * It stands until a report is accepted and each finding and question of it that is the coordinator's is settled or put to
- * the person, or until the order is taken back, which is how it is left out. `unjudged` are the names of the agents whose
- * report waits to be judged.
+ * the person, or until the order is taken back, which is how it is left out. The number of parts, a writer, a landing and
+ * an order that was taken back say only whether a reader is to go out: what one has found holds back through each of them.
+ * `unjudged` are the names of the agents whose report waits to be judged.
  */
 export function planReading(facts: ReadingFacts, unjudged: readonly string[]): PlanReading | null {
   const { work, session, plan, helpers, running, entries, log, orders, takenBack, isShut } = facts
   if (work === null || plan === null || log === null) return null
-  if (work.kind !== 'build' || work.sessions.length > 1 || session.way !== 'thorough') return null
+  if (work.kind !== 'build' || session.way !== 'thorough') return null
+
+  const isReader = (name = ''): boolean => name.startsWith(`${requirementsItem(session.name)}-`)
+  const waits = (key: string, sentence: string | null = null): PlanReading => ({ key, sentence, isOrderDue: false, names: [] })
+  const isStarting = ({ kind, agent }: LedgerEntry): boolean => (kind === 'dispatch' || kind === 'message') && isReader(agent)
+  // Each of these is named by itself, or comes by itself.
+  const isAtWork = running.some(isReader) || unjudged.some(isReader) || entries.some(isStarting)
+  const judged = log.filter((line) => isOfKind(line, 'judged')).filter(({ agent }) => isReader(agent))
+  const isAccepted = judged.some(({ verdict }) => verdict === 'accepted')
+  // One given to a part would keep that part from landing, so it still has to be put right in the plan. What the reader
+  // met beside its task has no class and is no point of the plan.
+  const isPoint = ({ kind, class: weight, from, agent }: LedgerEntry): boolean =>
+    (kind === 'finding' && weight !== undefined && isReader(from)) || (kind === 'question' && isReader(agent))
+  const names = entries.filter((one) => one.holder === 'coordinator' && isPoint(one)).map(({ id }) => id)
+  if (isAccepted && names.length > 0) return isAtWork ? waits('at work') : { ...waits(`points ${names.join(' ')}`, texts.points(names)), names }
+
   if (partsOfSession(plan, work.kind, session.name).length < fewestParts) return null
   const isHeldWriter = ({ name, job }: (typeof orders)[number]): boolean =>
     isWriter(job) && entries.some(({ kind, agent }) => kind === 'dispatch' && agent === name)
-  if (hasWriter(facts) || orders.some(isHeldWriter) || log.some((line) => isOfKind(line, 'landed'))) return null
-
-  const isReader = (name = ''): boolean => name.startsWith(`${requirementsItem(session.name)}-`)
+  if (hasWriter(facts) || orders.some(isHeldWriter) || log.some((line) => line.session === session.name && isOfKind(line, 'landed'))) return null
   if (takenBack.some(isReader)) return null
-  const waits = (key: string, sentence: string | null = null): PlanReading => ({ key, sentence, isOrderDue: false, names: [] })
-  const isStarting = ({ kind, agent }: LedgerEntry): boolean => (kind === 'dispatch' || kind === 'message') && isReader(agent)
   // The file that cannot be read may be the reader's, and is named by the health block.
   if (isShut) return waits('unknown')
-  // Each of these is named by itself, or comes by itself.
-  if (running.some(isReader) || unjudged.some(isReader) || entries.some(isStarting)) return waits('at work')
-
-  const judged = log.filter((line) => isOfKind(line, 'judged')).filter(({ agent }) => isReader(agent))
-  if (judged.some(({ verdict }) => verdict === 'accepted')) {
-    // One given to a part would keep that part from landing, so it still has to be put right in the plan. What the reader
-    // met beside its task has no class and is no point of the plan.
-    const isPoint = ({ kind, class: weight, from, agent }: LedgerEntry): boolean =>
-      (kind === 'finding' && weight !== undefined && isReader(from)) || (kind === 'question' && isReader(agent))
-    const names = entries.filter((one) => one.holder === 'coordinator' && isPoint(one)).map(({ id }) => id)
-    return names.length === 0 ? null : { ...waits(`points ${names.join(' ')}`, texts.points(names)), names }
-  }
+  if (isAtWork) return waits('at work')
+  if (isAccepted) return null
 
   const began = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
   const last = helpers.filter(({ name }) => isReader(name)).toSorted((one, other) => began(one) - began(other)).at(-1)

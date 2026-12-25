@@ -21,7 +21,7 @@ evidence, and order who takes its work up by `brief` with `after`.
 person's that names the file to open.
 
 **Each change they can see** is one item to approve by `show`, with its before and after, all of one wave
-together. First look at the pictures of parts built side by side together. A fix that only restores what was
+together; where you ask which look it gets, the one before is among the pictures. First look at the pictures of parts built side by side together. A fix that only restores what was
 clearly intended is told in one line, not asked about. Their "change" you open with `settle` as one
 `important` finding with its `item` and their note word for word.
 
@@ -53,7 +53,8 @@ it does not hold, they change nothing and hand it back.
   groups that `end` names, and so does what the reading of that brings. Nobody reads the third such repair.
   Only what belongs to no item gets one of its own, with a requirement such as `derived: L-7` and its proof.
 - What touches data, money, security or privacy, or gives a wrong result nobody would notice, is not small.
-  Where it has a lower class or none, give it the class `important` with `settle`.
+  Where it has a lower class or none, give it the class `important` with `settle`, unless an accepted check
+  gave the lower one.
 - What an agent met beside its task another one repairs.
 - Your own change you repair yourself, commit and record with `land`.
 - Each fix is read by whoever found the fault, by `review` with `fix`, or by its stage `slice` where no

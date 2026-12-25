@@ -320,6 +320,8 @@ async function recordAdded(
   const documents = (change.fields.items ?? []).filter(({ paths }) => paths.length > 0 && paths.every(isAbsolute))
   const sent = agents.items
     .filter(({ value: { type, session } }) => type === 'orchestra:writer' && !isPlanning(work, session))
+    // Without a plan session each session has a plan of its own, which the person knew before its own first writer.
+    .filter(({ value: { session } }) => work.kind === 'plan' || session === open.name)
     .filter(({ value: { item } }) => !documents.some(({ id }) => id === item))
     .map(({ value }) => Date.parse(value.dispatchedAt ?? ''))
   const first = Math.min(...sent.filter((time) => !Number.isNaN(time)))

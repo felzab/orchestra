@@ -63,7 +63,7 @@ function shop(files: Readonly<Record<string, string>> = {}) {
   })
   const $ = { ...engine.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
   const ask = (input: JsonObject) =>
-    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', input), run)
+    answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', input), run)
   /** The file of each page but the earlier session's. */
   const kept = () =>
     [...engine.files]
