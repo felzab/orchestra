@@ -12,7 +12,8 @@ export const endPartTexts = {
     `${agents.length === 1 ? 'this agent still runs' : 'these agents still run'}: ${listed(agents)}. ` +
     'What should Claude do? ' +
     (isNeeded
-      ? 'The session cannot end before that is done. If you want to stop all the same, tell Claude that the whole work ends here.'
+      ? `The session cannot end before that is done. If you want ${agents.length === 1 ? 'it' : 'them'} to stop all the same, type ` +
+        '/orchestra:stop: the session then stays open, and you go on whenever you like.'
       : 'If you stop an agent that has not filed its report yet, what it wrote so far stays in its own copy of the project ' +
         'and is not merged.'),
   // Each says what follows it, for one agent and for several.

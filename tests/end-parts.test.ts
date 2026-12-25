@@ -297,6 +297,8 @@ test('nobody is stopped for a session that would stay open without what they do'
     const { exitCode } = await one.end(input, parts, { engine: seen })
     expect([name, options]).toEqual([name, offered === null ? [] : [offered]])
     expect([name, one.asked.some((question) => question.includes('If you stop an agent'))]).toEqual([name, isOffered])
+    // Whoever wants the agent to stop is not sent to end all of the work for it.
+    if (offered !== null && !isOffered) expect([name, one.asked]).toEqual([name, [expect.stringMatching(/type \/orchestra:stop: (?!.*whole work)/)]])
     if (offered === null) expect([name, exitCode, one.called]).toEqual([name, 1, []])
     if (isOffered) expect([name, exitCode, one.called.some(({ tool }) => tool === 'TaskStop')]).toEqual([name, 0, true])
   }
