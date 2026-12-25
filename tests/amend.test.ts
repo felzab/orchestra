@@ -151,7 +151,7 @@ test("a line from the person's words takes a new proof without their ruling, and
   expect([order.includes(`proof: test: ${proof}`), order.includes('it did 2')]).toEqual([true, false])
 })
 
-test("a new proof of a line from the person's words goes without their ruling only where it shows no less than the old one", async () => {
+test("a new proof of a line from the person's words goes without their ruling only where it shows no less than the old one, and never in place of their own look", async () => {
   const kinds = [['test', 'command'], ['driven', 'evaluation'], ['reading', 'look']] as const
   const proof = 'no command can tell'
   for (const [was, olds] of kinds.entries()) {
@@ -160,7 +160,7 @@ test("a new proof of a line from the person's words goes without their ruling on
         for (const kind of news) {
           const folder = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: old })] }) })
           const { exitCode, text } = await callAmend(folder, [{ requirement: 'REQ-2', proof, kind }])
-          const isWeaker = is > was
+          const isWeaker = is > was || (old === 'look' && kind !== 'look')
           expect([old, kind, exitCode, text.includes(amendTexts.needsRuling('REQ-2', 'sentence 1'))]).toEqual([old, kind, isWeaker ? 1 : 0, isWeaker])
           expect([old, kind, planned(folder, 2)?.kind, entriesIn(folder).length]).toEqual([old, kind, isWeaker ? old : kind, isWeaker ? 0 : 1])
         }
