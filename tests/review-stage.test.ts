@@ -2,7 +2,7 @@
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Helper, LedgerLine, SessionStage, Work } from '../mod/core/records.ts'
+import type { Helper, LedgerLine, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { EndPart, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -83,7 +83,7 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
   agent('w1', 'S1-FIX', { item: 'S1' })
   if (ledger.length > 0) files.set(`${shopFolder}/ledger/0001.jsonl`, ledger.map((one) => `${JSON.stringify({ at, ...one })}\n`).join(''))
   const running: { id: string; status: AgentStatus; type: string }[] = []
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve(running) } } as unknown as EngineInterface
+  const $ = { ...engine.$, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve(running) } } as unknown as EngineInterface
   return {
     ...engine,
     ...{ $, git, commit, read, write, agent, reader, report, judge, note, running },
@@ -105,6 +105,28 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
 type Project = ReturnType<typeof project>
 
 const closing = { stage: 'whole', end: true } as const
+
+test('a part of a review that is read anew keeps its requirements, and takes those of a part it replaces', async () => {
+  const shop = project({ stages: [] })
+  shop.write('work.json', { ...(JSON.parse(shop.files.get(`${shopFolder}/work.json`) ?? '') as Work), kind: 'review' })
+  for (const path of ['1.txt', '2.txt']) shop.commit('/shop', path, 'one\n')
+  const read = async (...paths: readonly string[]): Promise<readonly PlannedItem[]> => {
+    const { text, exitCode } = await shop.review({ stage: 'slice', span: { range: 'main..shop-1', paths } })
+    if (exitCode !== 0) throw new Error(text)
+    return (JSON.parse(shop.files.get(`${shopFolder}/plan.json`) ?? '') as Plan).items ?? []
+  }
+  await read('1.txt')
+  const items = (await read('2.txt')).map((one, index) => ({ ...one, requirements: [`REQ-${String(index + 1)}`] }))
+  shop.write('plan.json', { format: 1, sessions: [], items })
+  shop.commit('/shop', '1.txt', 'two\n')
+  const kept = (all: readonly PlannedItem[]) => all.map(({ id, requirements, dropped }) => [id, requirements, dropped !== undefined])
+  expect(kept(await read('1.txt'))).toEqual([['S1', ['REQ-1'], false], ['S2', ['REQ-2'], false]])
+  // One that holds the files of both takes the place of one of them, and nothing stays on the one given up.
+  expect(kept(await read('1.txt', '2.txt')).sort((one, other) => Number(one[2]) - Number(other[2]))).toEqual([
+    [expect.any(String), ['REQ-1', 'REQ-2'], false],
+    [expect.any(String), [], true],
+  ])
+})
 
 test('a stage closes once each reader was judged and what one left was given to another, and says who holds it open', async () => {
   const unread = [{ what: 'S4', left: 'all of it' }]

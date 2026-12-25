@@ -476,11 +476,13 @@ async function noteItem(
   const written = await changeJson($, call, planFile(live.folder), asPlan, (old) => {
     const items = old?.items ?? []
     const highest = Math.max(0, ...items.map((one) => Number(one.id.slice(1))))
-    const item = { ...blank, ...on, id: id ?? `S${String(highest + 1)}`, title: nameOf({ stage, number }), stage }
+    // In a review its requirements were placed on the part since it was first read.
+    const requirements = [...new Set(items.filter((one) => one.id === id || replaces.includes(one.id)).flatMap((one) => one.requirements))]
+    const item = { ...blank, ...on, requirements, id: id ?? `S${String(highest + 1)}`, title: nameOf({ stage, number }), stage }
     made.item = item
     const fresh: Plan = { format: 1, sessions: [] }
     // Two parts that became one stand once.
-    const without = (one: PlannedItem): PlannedItem => (replaces.includes(one.id) ? { ...one, dropped: texts.partOf(item.id) } : one)
+    const without = (one: PlannedItem): PlannedItem => (replaces.includes(one.id) ? { ...one, requirements: [], dropped: texts.partOf(item.id) } : one)
     return { ...(old ?? fresh), items: id === undefined ? [...items, item] : items.map((one) => (one.id === id ? item : without(one))) }
   })
   return endUnwritten(written) ?? made.item ?? failed(texts.noSession)
