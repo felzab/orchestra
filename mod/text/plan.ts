@@ -195,8 +195,8 @@ const sourceForms =
 
 /** What the call says of the fields the review is divided by. */
 export const planFields = {
-  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone. With false the mark goes.',
-  face: 'Whether a person sees what the item changes.',
+  tier: 'Given as "high" where the item touches sign-in, payments, stored data, security or what cannot be undone, and as false where it does not. At the level thorough each item needs one of the two.',
+  face: 'Whether a person sees what the item changes. At the level thorough each item needs true or false.',
   flows:
     'At the level thorough, the names of all flows that run through the item, or an empty list. A flow is one thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the money back". Adding, changing and deleting the same thing is one flow.',
   stage: 'Given as "final" for a new item on which the earlier proofs run once more at the end of a work, with no path and no requirement.',
