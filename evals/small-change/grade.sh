@@ -24,7 +24,7 @@ for run in "$@"; do
   printf 'Answer with the one word "ready" and call no tool.\n' >"$case/prompt.md"
 
   work=$(dirname "$run"/data/orchestra/*/work.json)
-  cp "$work/work.json" "$run/work/audioshelf/shelf.py" "$run/said.jsonl" "$evidence/"
+  cp "$work/work.json" "$run/said.jsonl" "$evidence/"
   cat "$work"/log/*.jsonl >"$evidence/log.jsonl"
   cat "$work"/reports/*.json "$work"/ledger/*.jsonl >"$evidence/review.txt"
   python3 - "$evidence" <<'PY'
