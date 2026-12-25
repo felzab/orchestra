@@ -419,7 +419,8 @@ test('where no pause can come any more, no answer names the one that was told', 
   // What is left fits above the stop, or extra usage carries it past the limit.
   for (const more of [{ percent: 81, change: { way: 'quick' } }, { percent: 95, stop: 100, change: { way: 'quick', mayUseCredits: true } }] as const) {
     const one = shop({ ...given, ...more })
-    tells(one, { at: at(-60), end: at(180), parts: 1, as: ['paused'] })
+    // A line from before one could say several things holds a word alone.
+    tells(one, { at: at(-60), end: at(180), parts: 1, as: 'paused' })
     expect(await one.notice()).toBe('The end last told stands: around 15:00.')
     const status = (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
     expect(status).toContain('\n- This will probably be done today around 15:00.\n')
@@ -617,6 +618,13 @@ test('the first order of a session names its end and what the week does not hold
     expect(has(await single.notice())).toEqual([false, false])
     expect(has(await single.order('S3'))).toEqual([false, false])
   }
+
+  // With one part to begin the end alone holds that it was told, and what was told of a week that is over says nothing of the next.
+  const last = begin({ percent: 79, plan: { items: items.slice(0, 1) } }, { took: 4 })
+  await last.notice()
+  await last.$.clock.sleep(3 * 86_400_000)
+  Object.assign(last.seen, { resetsAt: at(10 * 1440) })
+  expect([await last.notice(), await last.notice()].map((text) => text?.includes('will probably not fit into your week'))).toEqual([true, false])
 
   // Who typed for the end before has read it. What comes first nobody has asked them.
   for (const [percent, wanted] of [[20, false], [79, true]] as const) {
