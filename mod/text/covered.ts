@@ -68,7 +68,7 @@ export const coveredTexts = {
   // Why a session stays open
   stays: (session: string, whys: readonly string[]): string =>
     [
-      `The session ${session} was not ended, since something is still to be read, mended or checked. Nothing of it has begun. ` +
+      `The session ${session} was not ended, since something is still to be read, mended or checked. Orchestra itself starts none of it. ` +
         'If you typed this yourself, tell Claude to do the following and then to end the session:',
       ...whys,
     ].join(' '),
