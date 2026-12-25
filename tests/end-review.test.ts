@@ -619,7 +619,8 @@ test('the closing message says that nobody has read the last small repairs only 
     await mendOwn(made)
     expect([stage, await isSaid(made)]).toEqual([stage, true])
     await made.read(['W2'], tip(made), { ...whole, stage })
-    expect([stage, await isSaid(made)]).toEqual([stage, false])
+    // Whoever reads the whole is told to pass over what was read by itself.
+    expect([stage, await isSaid(made)]).toEqual([stage, stage === 'whole'])
   }
 
   const later = await begin()
