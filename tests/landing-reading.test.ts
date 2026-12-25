@@ -10,6 +10,10 @@ import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
 import { faultsIn } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
+import { dueLine } from '../mod/events/due.ts'
+import type { PlannedItem } from '../mod/core/records.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
+import { dueTexts } from '../mod/text/due.ts'
 
 /** The tip of the session's branch. */
 const tipOf = ({ git }: Reviewed): string => git('/shop', 'rev-parse', 'shop-1')
@@ -150,12 +154,71 @@ test('a fault in the question whether work was read lets it land and is told onc
   expect(faultsIn(made).length).toBe(1)
 })
 
+/** What the first round of this reader found, each of class `minor`, in these files, as the ledger numbers them. */
+function placeIn(made: Reviewed, reader: string, paths: readonly string[]): void {
+  const about = { title: 'It is off', class: 'minor', harm: 'A sum is off', likelihood: 'low', repair: 'Mend it.', proof: 'node --test' }
+  const report = JSON.parse(made.files.get(`${shop}/reports/${reader}.1.json`) ?? '') as object
+  made.write(`reports/${reader}.1.json`, { ...report, findings: paths.map((path) => ({ ...about, place: { path, symbol: 'sum' } })) })
+}
+
+test('a small finding keeps work from landing only where a part that nobody has begun changes the same file', async () => {
+  const held = texts.openBelow('S1', { ids: ['L-1'], parts: ['S2'] })
+  const cases: readonly (readonly [string, string, Partial<PlannedItem>, string | null])[] = [
+    ['in a file of the next part', 'src/S2.ts', {}, held],
+    ['in a folder of it', 'src/S2.ts', { paths: ['src'] }, held],
+    ['in no file of it', 'src/S1.ts', {}, null],
+    ['of one given up', 'src/S2.ts', { dropped: 'No.' }, null],
+    ['of one that has landed', 'src/S2.ts', { landed: '0a1b2c3' }, null],
+  ]
+  for (const [name, path, more, refusal] of cases) {
+    const made = await reviewed({ plan: { items: [planned('S1', 'The till'), planned('S2', 'The drawer', more)] } })
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    placeIn(made, 'R1', [path])
+    await made.find('L-1', 'R1', { class: 'minor' })
+    await expectLanding(made, name, 'S1-BUILD', refusal)
+    expect((await made.entries()).map(({ id }) => id)).toEqual(['L-1'])
+  }
+  // Its writer has begun on what stands there now, and learns of it no more by waiting.
+  const begun = await reviewed()
+  await begun.read(['R1'], await begun.build('S1-BUILD'))
+  placeIn(begun, 'R1', ['src/S2.ts'])
+  await begun.find('L-1', 'R1', { class: 'minor' })
+  await begun.build('S2-BUILD', { item: 'S2' })
+  await expectLanding(begun, 'its writer is out', 'S1-BUILD', null)
+})
+
+test("a turn's end names the small ones before the first repair, and behind it only where a person sees the change", async () => {
+  const lineOn = async (face: boolean, isRepaired: boolean): Promise<string | null> => {
+    const made = await reviewed({ plan: { items: [planned('S1', 'The till', { face })] } })
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    await made.find('L-1', 'R1', { class: 'minor' })
+    if (isRepaired) {
+      await made.pass()
+      made.log('messaged', { agent: 'S1-BUILD', round: 2 })
+      const path = `${shop}/agents/S1-BUILD.json`
+      made.files.set(path, JSON.stringify({ ...(JSON.parse(made.files.get(path) ?? '') as object), rounds: 2 }))
+      await made.pass()
+      made.write('reports/S1-BUILD.2.json', { ...(JSON.parse(made.files.get(`${shop}/reports/S1-BUILD.1.json`) ?? '') as object), round: 2 })
+      made.log('judged', { agent: 'S1-BUILD', round: 2, verdict: 'accepted', reason: null })
+      await made.readAgain('R1', made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD'), ['L-1'], 'open')
+    }
+    const live = await findLiveSession(made.$, made.scope)
+    if (live === null) throw new Error('no session is open')
+    return (await dueLine(made.$, made.scope, live)).line
+  }
+  const small = ['S1', 'S1-BUILD', ['L-1']] as const
+  expect(await lineOn(false, false)).toContain(dueTexts.lesser(...small))
+  expect(await lineOn(false, true)).toContain(dueTexts.accepted('S1', 'S1-BUILD'))
+  expect(await lineOn(true, true)).toContain(dueTexts.seen(...small))
+})
+
 test('an important finding keeps work from landing until it is mended and read, or the person lets it stand', async () => {
   const cases: readonly (readonly [string, object, string | null])[] = [
     ['open', {}, texts.open('S1', ['L-1'])],
     ['asked and not answered', { holder: 'person' }, texts.open('S1', ['L-1'])],
     ['decided and not left so', { ruling: 1 }, texts.open('S1', ['L-1'])],
     ['let stand', { holder: 'person', ruling: 1 }, null],
+    ['a requirement that is not met', { from: 'R1 1 REQ-7', requirement: 'REQ-7' }, texts.open('S1', ['L-1'])],
     ['a minor one', { class: 'minor' }, null],
   ]
   for (const [name, fields, refusal] of cases) {
@@ -336,12 +399,10 @@ test('the last round of fixes ends where the settings say, and the person is ask
   expect(many.asked.map(listIn)).toEqual([lines])
 
   // A small one holds it only where a part nobody has begun changes the file it lies in.
-  const about = { title: 'It is off', class: 'minor', harm: 'A sum is off', likelihood: 'low', repair: 'Mend it.', proof: 'node --test' }
   for (const [path, isAsked] of [['src/S1.ts', false], ['src/S2.ts', true]] as const) {
     const small = await mended(2)
     small.give('L-1', { class: 'minor' })
-    const report = JSON.parse(small.files.get(`${shop}/reports/R1.1.json`) ?? '') as object
-    small.write('reports/R1.1.json', { ...report, findings: [{ ...about, place: { path, symbol: 'sum' } }] })
+    placeIn(small, 'R1', [path])
     expect([path, listIn((await holds(small))?.sentence)]).toEqual([path, isAsked ? ['- The sum is off (L-1) (L-1)'] : []])
   }
 

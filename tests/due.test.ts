@@ -256,7 +256,7 @@ test('a judged report is named until its next step has begun', () => {
   // What the checks of the landing say, which landing-reading.test.ts holds.
   const barred = (given: Partial<LandingStand>, more: Partial<DueFacts> = {}) => ({
     ...accepted,
-    landings: new Map([['S1', { gap: null, holding: [], lesser: [], reason: null, ...given }]]),
+    landings: new Map([['S1', { gap: null, holding: [], builtOn: null, lesser: [], isMended: false, isSeen: false, reason: null, ...given }]]),
     ...more,
   })
   const open = entry('L-4', 'finding', { class: 'important', item: 'S1', from: 'W1 1 F1' })
@@ -282,6 +282,13 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, with nothing in the way of its landing', barred({}), lands],
     ['accepted, with an important finding open', barred({ holding: [open] }), kept],
     ['accepted, with one that waits for the person alone', barred({ holding: [asked] }), []],
+    [
+      'accepted, with a small one that a part builds on',
+      barred({ holding: [small], builtOn: { ids: ['L-5'], parts: ['S2'] } }),
+      [dueTexts.kept('S1', 'S1-BUILD', ['L-5'], { ids: ['L-5'], parts: ['S2'] })],
+    ],
+    ['accepted, with a lesser one open', barred({ lesser: [small] }), [dueTexts.lesser('S1', 'S1-BUILD', ['L-5'])]],
+    ['the same behind the first repair', barred({ lesser: [small], isMended: true }), lands],
     ['accepted, with one the person holds that nobody asks', barred({ holding: [{ ...open, holder: 'person' }] }), kept],
     ['accepted, with an important finding and a lesser one open', barred({ holding: [open], lesser: [small] }), kept],
     ['accepted and not read, with a lesser one open', barred({ gap: unread, lesser: [small] }), names(unread)],
@@ -490,8 +497,8 @@ test('an important finding holds the landing of its item while it is asked about
     ['built', () => reports('S1-BUILD', 1), lands],
     ['found', () => reports('S1-REVIEW-CODE', 1, ['Rounds twice'], ['Reads badly']), kept('L-1')],
     ['given', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
-    ['repaired', () => reports('S1-BUILD', 2), said([dueTexts.lesser('S1', 'S1-BUILD', ['L-2'])])],
-    ['the smaller one turned down', () => call('settle', { close: [{ id: 'L-2', how: 'moot', evidence: 'git show HEAD:till.ts names it no more' }] }), lands],
+    // What is small waits from here on for the one repair before the end.
+    ['repaired', () => reports('S1-BUILD', 2), lands],
     ['named again', () => reports('S1-REVIEW-CODE', 2, ['Rounds twice']), kept('L-1')],
     ['given once more', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
     ['asked', () => call('settle', { ask: [{ id: 'L-1', ...question }] }), said([dueTexts.unasked(1)])],

@@ -1,5 +1,6 @@
 // What is said where something was not read yet, or stands open after its rounds of fixes.
 import type { Gap } from '../core/covered.ts'
+import type { BuiltOn } from '../core/due.ts'
 import { listed } from './stop.ts'
 
 /** What of a gap the sentence names besides: the agent or the Git commit that made the last change of the item. */
@@ -65,6 +66,13 @@ export const coveredTexts = {
     `${ids.length === 1 ? 'An important finding' : `${String(ids.length)} important findings`} on ${item} ` +
     `${ids.length === 1 ? 'is' : 'are'} open: ${listed(ids)}. Have each mended and the repair read, or ask the person whether ` +
     'it may stay, and record a yes with `settle`.',
+
+  /** Why a small finding holds its item. */
+  restsOn: ({ ids, parts }: BuiltOn): string =>
+    `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
+  openBelow: (item: string, builtOn: BuiltOn): string =>
+    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item} as well: ${coveredTexts.restsOn(builtOn)} Have ` +
+    `${builtOn.ids.length === 1 ? 'it' : 'each'} mended and the repair read, or ask the person whether it may stay, and record a yes with \`settle\`.`,
 
   // Why a session stays open
   stays: (session: string, whys: readonly string[]): string =>

@@ -1,5 +1,7 @@
 // The line the program submits at the end of a turn where something is due. The coordinator reads it as a prompt, and the
 // person sees it in the conversation, so `opening` says first who wrote it.
+import type { BuiltOn } from '../core/due.ts'
+import { coveredTexts } from './covered.ts'
 import { listed } from './stop.ts'
 
 /** What follows on the same line begins a sentence of its own. */
@@ -31,12 +33,15 @@ export const dueTexts = {
     `${item} is not merged with Git yet: ${name} filed no report, so only its last text says what it built. Read reports/${name}.${String(round)}.md in the work's folder and check each requirement of ${item} against the work, then land it by calling land with the agent ${name}, or send ${name} a message.`,
   /** `reason` is a sentence of a check of the landing. */
   heldBack: (item: string, reason: string): string => `${item} is not to be merged with Git yet. ${closed(reason)}`,
-  /** `ids` are the entries of the important findings, an unmet requirement among them. */
-  kept: (item: string, name: string, ids: readonly string[]): string =>
-    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. Say with settle what becomes of each, or send ${name} a message.`,
+  /** `ids` are the entries of the findings that hold it, an unmet requirement among them. */
+  kept: (item: string, name: string, ids: readonly string[], builtOn: BuiltOn | null = null): string =>
+    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} `}Say with settle what becomes of each, or send ${name} a message.`,
   /** The same of findings that keep no landing back. */
   lesser: (item: string, name: string, ids: readonly string[]): string =>
     `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
+  /** The same behind the first repair, on an item whose change a person sees. */
+  seen: (item: string, name: string, ids: readonly string[]): string =>
+    `${item} waits to be merged with Git, and ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} small and still open. Where the person would see ${ids.length === 1 ? 'it' : 'one of them'} in what you are about to show them, send ${name} a message to mend that first. Otherwise land it by calling land with the agent ${name}, since what is small is mended together before the end.`,
   sentBack: (item: string, name: string): string =>
     `${item} lies still: the report of ${name} was sent back and no agent has taken it up since, so send ${name} a message or call brief for a successor.`,
   question: (id: string, name: string, hasEnded = false): string =>

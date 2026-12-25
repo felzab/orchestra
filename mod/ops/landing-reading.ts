@@ -1,7 +1,7 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
 import { begunAt, findGap, findingsOn, findLeftOpen, type Gap, tipsOf } from '../core/covered.ts'
-import type { DueFacts, LandingStand } from '../core/due.ts'
+import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
 import { type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
@@ -26,7 +26,7 @@ import { findLiveSession } from '../io/holder.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
-import { letStand, mayGoOn } from './fix-rounds.ts'
+import { findHolding, type Holding, letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
 import { deniedCheck } from './landing-denied.ts'
@@ -42,13 +42,16 @@ export function unreadCheck($: EngineInterface): LandingCheck {
   })
 }
 
-/** Refuses work while an important finding on it is open that the person did not let stand. */
+/** Refuses work while a finding on it is open that holds it, and that the person did not let stand. */
 export function openFindingCheck($: EngineInterface): LandingCheck {
   return checkOf($, 'important finding open', async ({ scope, agent, item, branch }, before) => {
     if (item === null) return null
-    const left = await leftOpenOn($, scope, await letStand($, scope, before), { item, agent, branch })
-    const ids = left.filter(isImportant).map(({ id }) => id)
-    return ids.length === 0 ? null : texts.open(item.id, ids)
+    const stand = await letStand($, scope, before)
+    const holding = await findHolding($, stand, await leftOpenOn($, scope, stand, { item, agent, branch }))
+    const ids = holding.filter(({ parts }) => parts.length === 0).map(({ entry }) => entry.id)
+    const built = builtOn(holding)
+    const why = [...(ids.length === 0 ? [] : [texts.open(item.id, ids)]), ...(built === null ? [] : [texts.openBelow(item.id, built)])]
+    return why.length === 0 ? null : why.join(' ')
   })
 }
 
@@ -59,7 +62,18 @@ interface Work {
   readonly branch: string
 }
 
-const isImportant = (entry: LedgerEntry): boolean => entry.class === 'important'
+/** The small findings that hold an item, with the parts that build on what they are about, or `null` where there are none. */
+function builtOn(holding: readonly Holding[]): BuiltOn | null {
+  const small = holding.filter(({ parts }) => parts.length > 0)
+  return small.length === 0 ? null : { ids: small.map(({ entry }) => entry.id), parts: [...new Set(small.flatMap(({ parts }) => parts))] }
+}
+
+/** Whether the repair behind the item's first reading is over: a round of the agent began behind a finding that the item had. */
+function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log }: Stand): boolean {
+  const begun = begunAt(log, agent, agent.rounds ?? 1)
+  const findings = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
+  return landed !== undefined || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) < begun)
+}
 
 /** The findings that the landing of what this agent made of the item would leave open. */
 async function leftOpenOn(
@@ -146,10 +160,12 @@ export async function lookAhead(
       const work = { item, branch: agent.branch, landCommits: agent.landCommits ?? [] }
       const gap = await gapOfBranch($, scope, stand, work)
       const left = await leftOpenOn($, scope, stand, { item, agent, branch: agent.branch })
-      const holding = left.filter(isImportant)
-      const lesser = left.filter((entry) => !isImportant(entry) && entry.holder === 'coordinator')
+      const held = await findHolding($, stand, left)
+      const holding = held.map(({ entry }) => entry)
+      const lesser = left.filter((entry) => !holding.includes(entry) && entry.holder === 'coordinator')
       const isFree = gap === null && holding.length === 0
-      landings.set(id, { gap, holding, lesser, reason: isFree ? await otherReason($, scope, stand, { ...work, agent }) : null })
+      const reason = isFree ? await otherReason($, scope, stand, { ...work, agent }) : null
+      landings.set(id, { gap, holding, builtOn: builtOn(held), lesser, isMended: isMended(item, agent, stand), isSeen: item.face === true, reason })
     }
     const own = isOwnAsked ? await findUnreadItems($, scope, stand, true) : []
     const rounds: string[] = []

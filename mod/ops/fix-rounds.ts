@@ -152,7 +152,7 @@ interface Left {
 }
 
 /** The file a finding names, as its report has it, or `null` where none can be read. */
-export async function placeOf($: EngineInterface, folder: string, { from = '' }: LedgerEntry): Promise<string | null> {
+async function placeOf($: EngineInterface, folder: string, { from = '' }: LedgerEntry): Promise<string | null> {
   const [, name = '', round = '', number = ''] = /^(\S+) (\d+) F(\d+)$/.exec(from) ?? []
   if (name === '') return null
   const report = await readJson($, reportFile(folder, name, Number(round)), asReport)
@@ -161,12 +161,20 @@ export async function placeOf($: EngineInterface, folder: string, { from = '' }:
   return report.value.findings[Number(number) - 1]?.place.path.replaceAll('\\', '/').replace(/^\.\//, '') ?? null
 }
 
+/** A finding that holds its item back. `parts` are those not yet begun that build on what a small one is about. */
+export interface Holding {
+  readonly entry: LedgerEntry
+  readonly parts: readonly string[]
+}
+
 /** Those of the findings that hold their item back: an important one, as each requirement not met is, and one a part not yet begun builds on. */
-export async function findHolding($: EngineInterface, stand: Stand, entries: readonly LedgerEntry[]): Promise<readonly LedgerEntry[]> {
-  const found: LedgerEntry[] = []
+export async function findHolding($: EngineInterface, stand: Stand, entries: readonly LedgerEntry[]): Promise<readonly Holding[]> {
+  const found: Holding[] = []
   for (const entry of entries) {
-    const path = entry.class === 'important' ? null : await placeOf($, stand.folder, entry)
-    if (entry.class === 'important' || (path !== null && buildersOn(path, stand).length > 0)) found.push(entry)
+    const isImportant = entry.class === 'important'
+    const path = isImportant ? null : await placeOf($, stand.folder, entry)
+    const parts = path === null ? [] : buildersOn(path, stand)
+    if (isImportant || parts.length > 0) found.push({ entry, parts })
   }
   return found
 }
@@ -197,7 +205,7 @@ async function findOpen($: EngineInterface, stand: Stand, id: string, of: Rounds
     return entry.item === id && (ordered.length === 0 ? writers : ordered).some(({ begun }) => since < begun)
   }
   const all = findingsOn(id, stand)
-  const holding = await findHolding($, stand, all.filter((entry) => !wasHad(entry)))
+  const holding = (await findHolding($, stand, all.filter((entry) => !wasHad(entry)))).map(({ entry }) => entry)
   const isOf = (entry: LedgerEntry): boolean => roundsOf(id, entry, stand.helpers) === of
   return { open: holding.filter(isOf), rest: all.length - holding.length }
 }

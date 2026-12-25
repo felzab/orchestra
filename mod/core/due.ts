@@ -55,13 +55,25 @@ export interface DueFacts {
   readonly rounds?: readonly string[]
 }
 
+/** Small findings that hold an item, and the parts not yet begun that build on what they are about. */
+export interface BuiltOn {
+  readonly ids: readonly string[]
+  readonly parts: readonly string[]
+}
+
 /** What the landing of an item's accepted work would be refused for, by the checks of the landing itself. */
 export interface LandingStand {
   readonly gap: Gap | null
-  /** The important findings on it that are open. */
+  /** The open findings that keep it back. */
   readonly holding: readonly LedgerEntry[]
+  /** Those of them that are small, or `null` where none is. */
+  readonly builtOn: BuiltOn | null
   /** The other open ones that are the coordinator's to decide on, which hold no landing. */
   readonly lesser: readonly LedgerEntry[]
+  /** Whether the repair behind its first reading is over, behind which a small finding waits for the one before the end. */
+  readonly isMended: boolean
+  /** Whether a person sees what the item changes. */
+  readonly isSeen: boolean
   /** The sentence of any other check, or of one that could not be asked. */
   readonly reason: string | null
 }
@@ -327,20 +339,23 @@ function landingOf(
 ) {
   if (facts.landings === null) return null
   const { name } = agent
-  const { gap = null, holding = [], lesser = [], reason = null } = facts.landings?.get(item) ?? {}
+  const stand = facts.landings?.get(item)
+  const { gap = null, holding = [], lesser = [], reason = null } = stand ?? {}
   const state = `${item} ${name} ${String(round)}`
   const isOut = gap !== null && isBeingRead(gap, facts, reports)
   // It was mended already, so its reader says next whether what was found is gone.
   if (gap?.kind === 'changed') return isOut ? null : unreadStep(facts, gap, name, state)
   // One that the person holds and nobody asks them about is named here, since no other line names it.
   const ids = holding.filter((one) => !isForPerson(one)).map(({ id }) => id)
-  if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids) }
+  if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids, stand?.builtOn) }
   if (gap !== null) return isOut ? null : unreadStep(facts, gap, name, state)
   if (holding.length > 0) return null
   if (reason !== null) return { key: `held ${state} ${reason}`, sentence: dueTexts.heldBack(item, reason) }
-  // Once it has landed its writer's tree is gone, and a repair takes an agent of its own.
+  // The first repair takes in the small ones too, since its writer still knows the work. Behind it they wait for the one
+  // before the end, and only the coordinator knows which of them the person is about to see.
   const small = lesser.map(({ id }) => id)
-  if (small.length > 0) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small) }
+  if (small.length > 0 && stand?.isMended !== true) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small) }
+  if (small.length > 0 && stand?.isSeen === true) return { key: `seen ${state} ${small.join(' ')}`, sentence: dueTexts.seen(item, name, small) }
   // The program files the last text of an agent that ended without the call.
   const isText = agent.state === 'ended'
   return {
