@@ -117,7 +117,7 @@ function project({ session, work, plan, files = {}, answers = [] }: Given = {}) 
         readonly engine?: EngineInterface
       } = {},
     ): Promise<Answer> =>
-      answerCall(own, { operations: [end(own, parts)], holds: [] }, callOf('end', caller, input), { ...run }),
+      answerCall(own, { operations: [end(own, parts)] }, callOf('end', caller, input), { ...run }),
   }
 }
 
@@ -542,6 +542,6 @@ test('a typed end gives the handback of a finished work in another conversation,
     expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, code === 0])
     // What the conversation can do then is what the first one could: nothing in a work that has ended.
     const noted = callOf('note', 'coordinator', { kind: 'unasked', text: 'A line' })
-    expect((await answerCall(there, { operations: [note(there)], holds: [] }, noted, { ...run })).exitCode).toBe(1)
+    expect((await answerCall(there, { operations: [note(there)] }, noted, { ...run })).exitCode).toBe(1)
   }
 })

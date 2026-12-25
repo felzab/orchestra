@@ -86,7 +86,7 @@ function folderOf(change: Readonly<Record<string, string | null>> = {}): Engine 
 
 const why = { reason: 'The till has no drawer.', evidence: 'docs/till.md', costOfReversal: 'A day.' }
 const callAmend = ({ $ }: Pick<Engine, '$'>, changes: readonly JsonObject[], over: JsonObject = {}): Promise<Answer> =>
-  answerCall($, { operations: [amend($)], holds: [] }, callOf('amend', 'coordinator', { ...why, changes, ...over }), run)
+  answerCall($, { operations: [amend($)] }, callOf('amend', 'coordinator', { ...why, changes, ...over }), run)
 
 const planned = ({ files }: Engine, number: number): PlannedRequirement | undefined =>
   (JSON.parse(files.get(planPath) ?? '') as Plan).requirements?.find(({ id }) => id === `REQ-${String(number)}`)
@@ -293,7 +293,7 @@ test('a call that may not be made, or changes nothing, is refused by name and ch
 
   const { $ } = folderOf()
   const bare = callOf('amend', 'coordinator', { changes: one(1), evidence: why.evidence, costOfReversal: 'A day.' })
-  const answer = await answerCall($, { operations: [amend($)], holds: [] }, bare, run)
+  const answer = await answerCall($, { operations: [amend($)] }, bare, run)
   expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain(amendTexts.missing('reason'))
 

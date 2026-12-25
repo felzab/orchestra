@@ -48,7 +48,7 @@ function shop(given: Given = worked(me)) {
     },
   } as unknown as EngineInterface
   const ask = (input: JsonObject) =>
-    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', input), run)
+    answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', input), run)
   const override = (reason: string) => answerCall($, makeRegistry($), callOf('override', 'coordinator', { reason }), run)
   const pages = () => [...engine.files.keys()].filter((path) => /\/pages\/(?!decide)/.test(path))
   return { ...engine, $, ask, override, pages }

@@ -279,7 +279,7 @@ test('after a clear, a stop and going on take the folder from the conversation c
 test("a word changed in the registry's entry changes the reply of stop and of switch", async () => {
   const folder = folderOf()
   const words = { ...stopWords(), atOnce: 'Press the big red button.', steps: '1. Ring the bell.' }
-  const registry = { operations: [stop(folder.$, words)], holds: [] }
+  const registry = { operations: [stop(folder.$, words)] }
   const stopped = await answerCall(folder.$, registry, callOf('stop', 'coordinator'), run)
   expect(stopped.text).toEndWith('\n\nPress the big red button.')
   const switched = await answerCall(folder.$, registry, callOf('stop', 'person', { finish: true }), run)
