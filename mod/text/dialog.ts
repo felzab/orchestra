@@ -42,9 +42,11 @@ export const dialogTexts = {
       ? ''
       : `Where a question that was answered here still stands open, close it with the operation settle, by the number of its ruling: ${named(numbers)}, in the order of the answers. `) +
     'Put each one the person left open to them again later.',
-  /** Its entry is closed by the answer, so nothing else says any more that something is to be built. */
+  /** Its entry is closed by any answer, so nothing else says any more what is to be done, or that a fault they leave stands. */
   finding: (id: string, ruling: number): string =>
-    `${id} was a finding. Where the answer asks for something to be built, enter its requirement with \`plan\` and the source "ruling ${String(ruling)}"; where it changes or drops a requirement that stands, call \`amend\` with ruling ${String(ruling)}; otherwise name "ruling ${String(ruling)}" with \`plan\` in "context".`,
+    `${id} was a finding, which this answer closed. Where the answer asks for something to be built, enter its requirement with \`plan\` and the source "ruling ${String(ruling)}"; where it changes or drops a requirement that stands, call \`amend\` with that ruling; otherwise name "ruling ${String(ruling)}" with \`plan\` in "context". ` +
+    'Where it changes how the work is done, change the plan or the orders still to come now. Where a fault is to stay as it is, ' +
+    'open it anew with `settle`, as the finding it was and held by the person, and then name its new number in "leave" with that ruling.',
   /** The model alone reads what stands beside a result, so it is asked to pass the sentence on. */
   notKept: `Tell the person this of their answer in the dialog: ${secretStrings.notKept}`,
 

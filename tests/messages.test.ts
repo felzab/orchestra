@@ -2,6 +2,7 @@
 // that lets the message through.
 import type { AgentInfo, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { fixMessage } from '../mod/core/review-message.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { GoingOn } from '../mod/core/types.ts'
 import { answerMessage } from '../mod/events/messages.ts'
@@ -185,6 +186,14 @@ test("an agent's question to main stands in its file and opens an entry, which t
   expect(headingsOf(text)).toEqual([heading, `## ${at} · round 2 · the coordinator to CART`])
   expect(openIn(shut.files).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-4'])
   expect(shut.files.get(ledger)).toContain(messageTexts.answered(at))
+})
+
+test('the message that asks for the reading of a fix answers no question of the reader', async () => {
+  const engine = shop([listed('a1')], { [ledger]: openLine('L-1', 'question', 'CART') })
+  const message = fixMessage({ commit: 'a1b2c3', tree: '/shop/tree', diff: '/shop/diff.txt', entries: ['L-9'] })
+  await answerMessage(engine.$, send('CART', message), beneath().run, engineOrigin)
+  expect(engine.files.get(fileOf('CART'))).toContain(message)
+  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
 /** The agent CART as the conversation before a clear sent it out, and the folder's file naming a third one. */

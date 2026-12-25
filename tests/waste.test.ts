@@ -30,24 +30,26 @@ const agents = (of: string, job: string, count: number, minutes: number, use?: n
 }
 
 /** So many items, of which those in `derived` rest on nothing the person said. */
-const planOf = (count: number, { paths = ['src/a.ts'], derived = [], repairs = [], landed = [] }: {
+const planOf = (count: number, { paths = ['src/a.ts'], derived = [], repairs = [], landed = [], earlier = 0 }: {
   readonly paths?: readonly string[]
   readonly derived?: readonly number[]
   /** Those that rest on an entry of the ledger alone. */
   readonly repairs?: readonly number[]
   readonly landed?: readonly number[]
+  /** So many more landed in the session before. */
+  readonly earlier?: number
 } = {}): Plan => {
-  const numbers = Array.from({ length: count }, (_, index) => index + 1)
+  const numbers = Array.from({ length: count + earlier }, (_, index) => index + 1)
   return {
     format: 1,
     sessions: [],
     requirements: numbers.map((number) => ({
-      ...{ id: `REQ-${String(number)}`, statement: 'It adds up.', proof: 'pnpm test', session: 'shop-2' },
+      ...{ id: `REQ-${String(number)}`, statement: 'It adds up.', proof: 'pnpm test', session: number > count ? 'shop-1' : 'shop-2' },
       source: derived.includes(number) ? 'derived: the till' : repairs.includes(number) ? 'derived: L-1' : 'sentence 1, derived: the till',
     })),
     items: numbers.map((number): PlannedItem => ({
       ...{ id: `S${String(number)}`, title: 'The till', paths, requirements: [`REQ-${String(number)}`], premises: [] },
-      ...(landed.includes(number) ? { landed: 'abc' } : {}),
+      ...(number > count || landed.includes(number) ? { landed: 'abc' } : {}),
     })),
   }
 }
@@ -117,8 +119,10 @@ test('a plan that has grown by half names once the open parts that rest on nothi
     ['12 to 18', 18, [looked(8), looked(12, 'grown')], { sign: 'grown', parts: 18, sentence: wasteTexts.grown(12, 18, ['S9', 'S10']) }],
   ]
   for (const [name, parts, log, sign] of cases) {
-    const found = findWaste({ work, session, plan: planOf(parts, grown), helpers: [], log })
-    expect([name, found]).toEqual([name, sign === null ? [] : [{ job: null, ...sign }]])
+    for (const earlier of [0, 20]) {
+      const found = findWaste({ work, session, plan: planOf(parts, { ...grown, earlier }), helpers: [], log })
+      expect([name, earlier, found]).toEqual([name, earlier, sign === null ? [] : [{ job: null, ...sign }]])
+    }
   }
   const none = findWaste({ work, session, plan: planOf(12), helpers: [], log: [looked(8)] })
   expect(none).toEqual([{ sign: 'grown', job: null, parts: 12, sentence: null }])

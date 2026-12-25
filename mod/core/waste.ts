@@ -5,9 +5,9 @@ import { longestRound, toCome } from './forecast.ts'
 import type { Job } from './jobs.ts'
 import { atWork } from './likely.ts'
 import { isPlanning } from './names.ts'
-import { comesFromLedger, partsOf } from './readers.ts'
+import { comesFromLedger } from './readers.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type Session, type Work } from './records.ts'
-import { openParts } from './savings.ts'
+import { openParts, partsOfSession } from './savings.ts'
 import { readSource } from './sources.ts'
 
 /** A sign for whoever asked to note in the log, and to say where it has a sentence. */
@@ -25,14 +25,14 @@ const fewest = 5
 /** So many figures on each side, so that no single agent decides. */
 const fewestFigures = 3
 const tooMany = 2
-/** By this the parts of a plan grow before it is looked at again. */
+/** By this the parts a session builds grow before the plan is looked at again. */
 const growth = 1.5
 
 /** The signs that the log does not hold yet, each once in a session. */
 export function findWaste(facts: WasteFacts): readonly WasteSign[] {
   const { work, plan, session, helpers, log } = facts
   if (work === null || plan === null || log === null) return []
-  const parts = partsOf(plan, work.kind)
+  const parts = partsOfSession(plan, work.kind, session.name)
   if (parts.length === 0) return []
   const noted = log.filter((line) => isOfKind(line, 'waste')).filter((line) => line.session === session.name)
   const named = noted.map(({ job }) => job)
