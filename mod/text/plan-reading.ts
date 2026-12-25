@@ -50,24 +50,30 @@ export const requirementsOrder = {
   aim: 'What to look for',
   questions: [
     'Nothing of this work is built yet. The agents that build it get the lines of their own part and can ask nobody, so read all of them first as the one who builds, ' +
-      'and then as the one who asked for it. Each checklist you hold asks here about these lines, since there is no result yet. Three things count:',
+      'and then as the one who asked for it. Each checklist you hold asks here about these lines: pass over an item about a page, a commit or an amendment that does not exist yet. ' +
+      'Ask the three things of your page, and look above all at these:',
     [
-      '- What would a builder have to guess, or could read in two ways?',
-      '- Which two lines cannot both hold, also one of a part and one of another, or a line and what the person said?',
-      '- Which state does no line name, such as nothing there yet, a wrong entry, a step that fails halfway, or the same thing done twice?',
+      '- The lines of each part beside those of the others, and all of them beside what the person said and noted.',
+      '- Each premise, at the source it names.',
+      '- Each state that no line names, such as nothing there yet, a wrong entry, a step that fails halfway, or the same thing done twice.',
+      '- What the person will judge by seeing or reading it, such as a look or the form of a report, that no line settles and no part shows them as a draft before the rest is built on it.',
     ].join('\n'),
+    'A point that only the person can settle is one finding, with the answers you see in its repair, and does not stand in `questions` again. Name in the place of each finding, by its id, ' +
+      'every requirement whose words its answer could change, and no other: the parts that hold one of these wait for the answer.',
   ].join('\n\n'),
   words: "The person's words",
   /** `path` is the file of the request, whose text follows in a block. */
   asSaid: (path: string): string => `As \`${path}\` holds them.`,
   answers: 'What they decided since',
-  /** `question` is `null` where they said it unasked. */
-  answer: (number: number, question: string | null, answer: string): string =>
-    question === null ? `- Ruling ${String(number)}: ${answer}` : `- Ruling ${String(number)}, asked "${question}": ${answer}`,
+  /** `question` is `null` where they said it unasked, and `note` where they wrote nothing beside it. */
+  answer: (number: number, question: string | null, answer: string, note: string | null): string =>
+    `- Ruling ${String(number)}${question === null ? '' : `, asked "${question}"`}: ${answer}${note === null ? '' : ` · their note: ${note}`}`,
   parts: 'The parts and their requirements',
   /** `plan` is the file of the plan. */
   asOf: (plan: string): string =>
     `As they stood when this order was written. \`${plan}\` holds the plan as it stands now. You read these lines and give no verdict on them.`,
+  /** `premise` is worded as in the order of who builds the part. */
+  premise: (premise: string): string => `- Premise: ${premise}`,
   unplaced: '### On no part yet',
 }
 

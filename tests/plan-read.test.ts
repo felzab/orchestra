@@ -157,7 +157,7 @@ test('plan-show writes the order of the reader with the answers given before it,
   const plan = {
     ...{ format: 1, sessions: [] },
     requirements: [requirement(1, 'A sale is added up.', 'sentence 1, ruling 2'), requirement(2, 'A refund is taken off.', 'sentence 2')],
-    items: ['S1', 'S2'].map((id, index) => item(id, { requirements: [`REQ-${String(index + 1)}`], after: index === 0 ? [] : ['S1'], tier: false, face: false, flows: [] })),
+    items: ['S1', 'S2'].map((id, index) => item(id, { requirements: [`REQ-${String(index + 1)}`], after: index === 0 ? [] : ['S1'], tier: false, face: false, flows: [], premises: index === 0 ? [] : [{ claim: 'Each sale stands on a row of its own.', source: 'sales.csv' }] })),
   }
   const checklist = (name: string) => ({ [`/plugin/checklists/${name}.md`]: `---\napplies: always\nperspective: [plan]\n---\n\n# ${name}\n\n1. Is it so?\n` })
   const engine = makeCaller({
@@ -165,7 +165,7 @@ test('plan-show writes the order of the reader with the answers given before it,
       ...worked(me, { way: 'thorough' }).files,
       ...{ ...checklist('conformance'), ...checklist('words') },
       [`${shop}/request.md`]: '1. Add up each sale.\n2. Take off each ```refund```.\n',
-      [`${shop}/rulings.jsonl`]: `${[ruling(1, { answer: 'Euro' }), ruling(2, { replaces: 1 })].map((one) => JSON.stringify(one)).join('\n')}\n`,
+      [`${shop}/rulings.jsonl`]: `${[ruling(1, { answer: 'Euro' }), ruling(2, { replaces: 1, note: 'Pence too,\nplease.' })].map((one) => JSON.stringify(one)).join('\n')}\n`,
       [`${shop}/plan.json`]: JSON.stringify(plan),
     },
   })
@@ -211,7 +211,7 @@ As \`${shop}/request.md\` holds them.
 
 ## What they decided since
 
-- Ruling 2, asked "Which currency?": Pound
+- Ruling 2, asked "Which currency?": Pound · their note: "Pence too,\\nplease."
 
 ## The parts and their requirements
 
@@ -226,7 +226,8 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 - Writes \`src/S2.ts\`
 - Waits for S1, with no shared file
-- REQ-2 · A refund is taken off. · source: sentence 2 · proof: test: pnpm test`)
+- REQ-2 · A refund is taken off. · source: sentence 2 · proof: test: pnpm test
+- Premise: Each sale stands on a row of its own. · source: sales.csv`)
   // Passed over, or lost with a compaction, the call is given again.
   expect((await call('plan-show')).text).toContain(`\n\n${texts.waits}\n\n`)
 

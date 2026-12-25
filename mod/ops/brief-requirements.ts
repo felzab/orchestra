@@ -12,6 +12,7 @@ import { partsOfSession } from '../core/savings.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, BriefRefusal, OrderFacts } from '../core/types.ts'
 import { readEntries, readJson, readLines, readText } from '../io/store.ts'
+import { briefTexts } from '../text/brief.ts'
 import { planReadingSteps, planReadingTexts, requirementsOrder as texts } from '../text/plan-reading.ts'
 import { describePart, describeRequirement, type PlanReader } from './brief-savings.ts'
 
@@ -55,8 +56,8 @@ async function describe($: EngineInterface, { session, folder }: OrderFacts): Pr
   const unplaced = (plan.requirements ?? [])
     .filter((one) => !isElsewhere(one, [session.name]) && !parts.some(({ requirements }) => requirements.includes(one.id)))
     .map(describeRequirement)
-  const answers = standingRulings(rulings.items).map(({ ruling: { number, question, answer } }) =>
-    texts.answer(number, question === null ? null : asOneLine(question), asOneLine(answer)),
+  const answers = standingRulings(rulings.items).map(({ ruling: { number, question, answer, note } }) =>
+    texts.answer(number, question === null ? null : asOneLine(question), asOneLine(answer), note === null ? null : asOneLine(note)),
   )
   // `plan-show` names the request and a ruling that cannot be read among what is missing, above this order's call.
   const words = request.kind === 'found' ? request.value.trimEnd() : ''
@@ -69,7 +70,10 @@ async function describe($: EngineInterface, { session, folder }: OrderFacts): Pr
       texts.parts,
       [
         texts.asOf(planFile(folder)),
-        ...parts.map((part) => describePart(part, facts)),
+        ...parts.map((part) => {
+          const premises = part.premises.map(({ claim, source }) => texts.premise(briefTexts.premise(asOneLine(claim), asOneLine(source))))
+          return [describePart(part, facts), ...premises].join('\n')
+        }),
         ...(unplaced.length === 0 ? [] : [[texts.unplaced, '', ...unplaced].join('\n')]),
       ],
     ],
