@@ -578,6 +578,9 @@ test('a person who is away is told once that the week holds the work back', asyn
   const on = folderOf({ ...goes, work: { away } })
   expect([await on.holdsBack(), await on.turn(), on.pushed]).toEqual([false, expect.any(String), []])
   expect(await folderOf().holdsBack()).toBe(false)
+  // No item can begin before the requirements are read, and their reader waits for the week like any other agent.
+  const unread = folderOf({ items: [item('S1'), item('S2')], session: { way: 'thorough' } })
+  expect([await unread.holdsBack(), await unread.turn()]).toEqual([true, expect.stringContaining('the rest of the work waits')])
   // An agent the person's own stop holds waits for them and not for the week, until they lift it.
   for (const stoppedAt of [null, timeAt(now)]) {
     const one = folderOf({ entries: [waits('L-1', 'S9-BUILD', 'go-on')], session: { stoppedAt } })
