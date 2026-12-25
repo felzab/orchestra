@@ -6,9 +6,10 @@
 // fields the program does not know stay. A secret in any text the call stores is taken out before anything is compared or
 // written, since every order rendered from the plan would carry it.
 //
-// `plan.json` is written first, and behind it the file `from` and the level in `work.json`. A call that is cut off between
-// them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps the id it has
-// there, in the call and in the file.
+// `plan.json` is written first, and behind it the amendments, the file `from` and the level in `work.json`. A call that is
+// cut off between them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps
+// the id it has there, in the call and in the file, and is recorded as added where no amendment names it. A line of the
+// file that bears its id is matched no more, so the amendments come before the file.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { lineBreaks } from '../core/order.ts'
@@ -244,6 +245,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
 
   const unsaved: string[] = []
   const said = [...change.said]
+  const unrecorded = await findFault($, call, () =>
+    step(planSteps.writeAdded, () => recordAdded($, call, folder, work.value, change, said)),
+  )
+  if (unrecorded !== null) unsaved.push(unrecorded, planTexts.addedNotRecorded)
   if (from !== undefined && file !== null) {
     if (lines.length === 0) said.push(planTexts.noNewLine(from))
     else {
@@ -253,10 +258,6 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
       else unsaved.push(fault, planTexts.idsNotWritten(from))
     }
   }
-  const unrecorded = await findFault($, call, () =>
-    step(planSteps.writeAdded, () => recordAdded($, call, folder, work.value, change, said)),
-  )
-  if (unrecorded !== null) unsaved.push(unrecorded, planTexts.addedNotRecorded)
   const { way } = change
   if (way !== null) {
     const fault = await findFault($, call, () =>
@@ -295,31 +296,36 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /**
- * Records each new requirement that rests on a ruling given after the first writer went out, in one amendment for each
- * ruling, as `amend` does with "added": the plan the person knew then lacked it. What was recorded goes into `said`.
+ * Records each requirement of the call that rests on a ruling given after the first writer went out and that no amendment
+ * names, in one amendment for each ruling, as `amend` does with "added": the plan the person knew then lacked it. What was
+ * recorded goes into `said`.
  */
 async function recordAdded(
   $: EngineInterface,
   call: Call,
   folder: string,
   work: Work,
-  { added }: PlanChange,
+  change: PlanChange,
   said: string[],
 ): Promise<Written | null> {
   const open = findOpenSession(work)
-  const given = added.map((one) => ({ one, cited: readSource(one.source)?.rulings ?? [] }))
-  if (open === null || isPlanning(work, open.name) || given.every(({ cited }) => cited.length === 0)) return null
+  const cites = change.given.map((one) => ({ one, cited: readSource(one.source)?.rulings ?? [] }))
+  if (open === null || isPlanning(work, open.name) || cites.every(({ cited }) => cited.length === 0)) return null
   const [agents, rulings, amendments] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, rulingsFile(folder), asRuling),
     readLines($, amendmentsFile(folder), asAmendment),
   ])
-  const [shut] = [...rulings.unreadable, ...amendments.unreadable]
-  if (shut !== undefined) return { kind: 'unreadable', file: shut }
   const sent = agents.items
     .filter(({ value: { type, session } }) => type === 'orchestra:writer' && !isPlanning(work, session))
     .map(({ value }) => Date.parse(value.dispatchedAt ?? ''))
   const first = Math.min(...sent.filter((time) => !Number.isNaN(time)))
+  if (first === Infinity && agents.unreadable.length === 0) return null
+  // The record of an agent nobody can read may be the first writer's.
+  const [shut] = [...agents.unreadable, ...rulings.unreadable, ...amendments.unreadable]
+  if (shut !== undefined) return { kind: 'unreadable', file: shut }
+  const named = new Set(amendments.items.flatMap(({ changes }) => changes.map(({ requirement }) => requirement)))
+  const given = cites.filter(({ one }) => !named.has(one.id))
   // One that was widened is as old as its first number.
   const late = standingRulings(rulings.items).filter(({ numbers: [oldest] }) =>
     rulings.items.some(({ number, at }) => number === oldest && Date.parse(at) > first),

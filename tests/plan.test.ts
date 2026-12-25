@@ -667,7 +667,8 @@ test('a requirement by a ruling younger than the first item sent out is recorded
   // The third widens the first, and the last two were given after the first writer went out.
   const rulings = [1, 2, 3, 4, 5].map((number) => ({
     ...(JSON.parse(rulingOf(number)) as object),
-    ...{ at: day(number === 3 ? 6 : number), question: number === 5 ? 'Shall it print?' : null, replaces: number === 3 ? 1 : null },
+    ...{ at: day(number === 3 ? 6 : number), replaces: number === 3 ? 1 : null },
+    question: number === 5 ? 'Today it prints "twice".\n\nShall it print once?' : null,
     answer: `Yes to ${String(number === 3 ? 1 : number)}`,
   }))
   const sent = (id: string, name: string, change: object) => {
@@ -696,24 +697,49 @@ test('a requirement by a ruling younger than the first item sent out is recorded
     ...{ requirement: id, planned: null, built: { statement, proof: 'test: it does' }, added: true },
   })
   const [four = by(''), five = by(''), both = by('')] = late
-  expect(amended()).toMatchObject([
-    { id: 'AM-1', ruling: 4, decidedBy: 'person', reason: '"Yes to 4"', changes: [change('REQ-5', four), change('REQ-7', both)] },
-    { id: 'AM-2', ruling: 5, reason: '"Shall it print?" "Yes to 5"', changes: [change('REQ-6', five)] },
-  ])
+  // The person reads the reason, so nothing is escaped in it.
+  const asked = 'asked "Today it prints "twice". Shall it print once?", you said "Yes to 5"'
+  const whole = [
+    { id: 'AM-1', ruling: 4, decidedBy: 'person', reason: 'you said "Yes to 4"', changes: [change('REQ-5', four), change('REQ-7', both)] },
+    { id: 'AM-2', ruling: 5, reason: asked, changes: [change('REQ-6', five)] },
+  ]
+  expect(amended()).toMatchObject(whole)
   expect(text).toContain('AM-1 records REQ-5, REQ-7 as added on ruling 4')
-  // What stands already is recorded no second time.
-  await callPlan(folder, { requirements: late })
-  expect(amended()).toHaveLength(2)
+  // What is recorded already is recorded no second time, and what a call cut off behind the plan left out is made good.
+  const amendments = `${shop}/amendments.jsonl`
+  const written = folder.files.get(amendments) ?? ''
+  for (const left of [written, null, `${written.split('\n')[0] ?? ''}\n`]) {
+    if (left === null) folder.files.delete(amendments)
+    else folder.files.set(amendments, left)
+    await callPlan(folder, { requirements: late })
+    expect(amended()).toMatchObject(whole)
+  }
+  expect(readPlan(folder).requirements).toHaveLength(7)
+  // A line that bears its id is matched no more, so a call cut off before the ids stand in the file has recorded it.
+  const list = `${shop}/design/till.md`
+  const fromFile = folderOf({ ...files, [list]: '- It adds up. · source: ruling 5 · proof: test: it does\n' })
+  expect((await callPlan(fromFile, { from: 'design/till.md' })).exitCode).toBe(0)
+  const [record5, ids] = [amendments, list].map((path) => fromFile.steps.findIndex((step) => step.endsWith(` ${path}`)))
+  expect(record5).toBeGreaterThan(-1)
+  expect(ids).toBeGreaterThan(record5 ?? 0)
+
+  // The record nobody can read may be the first writer's.
+  const agent = `${shop}/agents/S1-BUILD.json`
+  const unread = await callPlan(folderOf({ ...files, [agent]: '{' }), { requirements: late })
+  expect([unread.exitCode, unread.text.includes(agent), unread.text.includes(planTexts.addedNotRecorded)]).toEqual([1, true, true])
 
   // Before anybody builds, and in a session that plans, it is a part of the plan itself.
   const record = JSON.parse(folder.files.get(workPath) ?? '') as Work
   const planning = { ...record, kind: 'plan', sessions: record.sessions.map((one) => ({ ...one, name: 'shop-plan' })) }
-  for (const [name, given] of [
-    ['nobody was sent out', { [`${shop}/rulings.jsonl`]: files[`${shop}/rulings.jsonl`] }],
-    ['it plans', { ...files, [workPath]: JSON.stringify(planning) }],
+  const damaged = '{"id": "AM-1",\n'
+  for (const [name, given, left] of [
+    // What was amended does not matter then, so a damaged line there holds nothing up.
+    ['nobody was sent out', { [`${shop}/rulings.jsonl`]: files[`${shop}/rulings.jsonl`], [amendments]: damaged }, damaged],
+    ['it plans', { ...files, [workPath]: JSON.stringify(planning) }, undefined],
   ] as const) {
     const other = folderOf(given)
-    expect([name, (await callPlan(other, { requirements: late })).exitCode, amended(other)]).toEqual([name, 0, []])
+    const { exitCode } = await callPlan(other, { requirements: late })
+    expect([name, exitCode, other.files.get(amendments)]).toEqual([name, 0, left])
   }
 })
 

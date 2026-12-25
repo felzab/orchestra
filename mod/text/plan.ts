@@ -136,8 +136,11 @@ export const planTexts = {
     `${id} records ${listed(changes.map(({ requirement }) => requirement))} as added on ruling ${String(ruling)}, which ` +
     'came after the first agent went out, so the handback names it.',
   /** The reason in that amendment, which the handback gives behind the word that the person decided it. */
-  addedOn: (question: string | null, answer: string): string =>
-    question === null ? quoted(answer) : `${quoted(question)} ${quoted(answer)}`,
+  addedOn: (question: string | null, answer: string): string => {
+    // A person reads it, so a line break becomes a space and nothing is escaped.
+    const plain = (words: string): string => `"${words.replace(/\s+/g, ' ').trim()}"`
+    return `${question === null ? '' : `asked ${plain(question)}, `}you said ${plain(answer)}`
+  },
   nothingBuilt: 'Nothing was built on it yet.',
   /** `place` is the entry of the call in quotes, or what `line` gives. */
   matched: (found: readonly { readonly id: string; readonly place: string }[]): string =>
@@ -168,8 +171,8 @@ export const planTexts = {
     `The plan holds the requirements, and their ids are missing in ${path}. Call plan again with "from" alone: each line ` +
     'then gets the id it has.',
   addedNotRecorded:
-    'The plan was written, but not that something was added to it after the first agent went out. Record it with `amend`, ' +
-    'each new requirement by "added", with the ruling that asked for it.',
+    'The plan was written, but what was added to it after the first agent went out is not recorded. Name each new ' +
+    'requirement whose ruling is younger than that with `amend`, by "added" and with that ruling.',
   wayNotWritten:
     'The plan was written, but the level this session is checked at was not changed. Call plan again with the name of the ' +
     'open session, "way" and "wayReason", and nothing else.',
