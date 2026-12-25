@@ -112,7 +112,7 @@ export async function renderOrder(
 
 /**
  * What the sessions before this one built whose proof is a command, a test's among them, so that it can be run once more on
- * the final result. `begun` are the names of the sessions that have begun. What was carried on is owed where it went.
+ * the final result. `begun` are the names of the sessions that have begun.
  */
 export const earlierProofs = (
   requirements: readonly PlannedRequirement[],
@@ -125,7 +125,6 @@ export const earlierProofs = (
       one.session !== undefined &&
       one.session !== session &&
       begun.includes(one.session) &&
-      one.carried === undefined &&
       !isElsewhere(one, begun),
   )
 

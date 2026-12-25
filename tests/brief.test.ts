@@ -468,7 +468,7 @@ test('the order of the last run holds each earlier proof that is a command, what
     line('REQ-2', { kind: 'test' }),
     line('REQ-3', { kind: 'driven' }),
     line('REQ-4', { dropped: { ruling: 1 } }),
-    line('REQ-5', { carried: { holder: 'shop-1', ruling: null } }),
+    line('REQ-5', { session: 'shop-1', carried: { holder: 'shop-1', ruling: null } }),
     line('REQ-6', { session: 'shop-1' }),
     line('REQ-7', { session: 'shop-2' }),
   ]
@@ -476,18 +476,21 @@ test('the order of the last run holds each earlier proof that is a command, what
   const folder = folderOf({
     files: {
       [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements, items: [till, last] }),
-      [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...session, name: 'shop-0', end: at }, { ...session, number: 2 }] }),
+      [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [...ended, { ...session, number: 3 }] }),
     },
   })
   expect((await callBrief(folder, { item: 'S3', job: 'proof', notes: 'Run the proof of REQ-1.' })).exitCode).toBe(0)
   const order = folder.files.get(briefFile(shop, 'S3-PROOF')) ?? ''
-  expect(readFacts(order, 'S3-PROOF')?.requirements).toEqual(['REQ-1', 'REQ-2'])
+  expect(readFacts(order, 'S3-PROOF')?.requirements).toEqual(['REQ-1', 'REQ-2', 'REQ-8'])
   // Its report answers for what stands there, so the proof stands there too.
-  expect(order.split('by test, a cup is sold').length - 1).toBe(2)
+  expect(order.split('by test, a cup is sold').length - 1).toBe(3)
 })
 
 // The findings
+    // Passed on by the first session to the second, which built it.
+    line('REQ-8', { session: 'shop-0b', carried: { holder: 'shop-0b', ruling: null } }),
 
+  const ended = ['shop-0', 'shop-0b'].map((name) => ({ ...session, name, end: at }))
 const findingLine = (id: string, more: object): string =>
   `${JSON.stringify({ id, at, event: 'open', kind: 'finding', text: `The till ${id}\n## Paths`, holder: 'coordinator', ...more })}\n`
 
