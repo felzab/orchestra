@@ -571,9 +571,91 @@ test('a part of a review is read again where its author changed it since, whatev
   expect(await moved()).toEqual([0, false])
 })
 
+const featureAt = '/shop/.claude/worktrees/feature'
+
+/** A review of the branch `feature`, whose two files were read in a part each, and nobody has read the whole. */
+async function readInParts(way: Given['way']) {
+  const shop = project({ kind: 'review', items: [], way })
+  shop.git('/shop', 'worktree', 'add', '-b', 'feature', featureAt)
+  const old = shop.commit(featureAt, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
+  // The session began on the change, so its own branch holds the old commit for good.
+  shop.git('/shop', 'merge', '--ff-only', 'feature')
+  const work = (): Work => JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
+  shop.write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, beganAt: old })) })
+  /** Each reader of the newest stage reports, and the stage is closed. */
+  const report = async (more: object = {}): Promise<Awaited<ReturnType<typeof shop.review>>> => {
+    const stage = shop.stages().at(-1)?.stage ?? ''
+    for (const [reader] of shop.orders()) {
+      shop.send(reader, more)
+      shop.note('judged', { agent: reader, round: 1, verdict: 'accepted', reason: null })
+    }
+    return shop.review({ stage, end: true })
+  }
+  const read = async (range: string, path: string): Promise<void> => {
+    await shop.review({ stage: 'slice', span: { range, paths: [path] } })
+    await report()
+  }
+  for (const path of ['src/1.ts', 'src/2.ts']) await read('main..feature', path)
+  shop.made.clock.now += 60_000
+  const factsOf = async (): Promise<EndFacts> =>
+    ({ call: await makeScope(shop.$, run), folder, work: work(), session: work().sessions[0], plan: shop.plan() }) as unknown as EndFacts
+  /** The end of each range whose whole is asked for before the session ends. */
+  const asked = async (): Promise<readonly string[]> => {
+    const [part] = reviewParts(shop.$)
+    const why = (part?.kind === 'bar' ? await part.ask(await factsOf()) : null) ?? ''
+    return [...why.matchAll(/the stage `whole` and "span" as {"range":"\w+\.\.(\w+)"}/g)].map(([, end = '']) => end)
+  }
+  return { shop, old, work, report, read, factsOf, asked }
+}
+
+/** The branch goes with its reflog, and its worktree stays on the commit. */
+function loseBranch({ git, made }: ReturnType<typeof project>): void {
+  const tip = made.commitOf('feature') ?? ''
+  git(featureAt, 'switch', '--detach', tip)
+  git('/shop', 'update-ref', '-d', 'refs/heads/feature', tip)
+}
+
+test('what a review was told of the newer state of a change holds once Git no longer shows it', async () => {
+  type Shop = ReturnType<typeof project>
+  const holdBeside = (shop: Shop, old: string): void => {
+    shop.git('/shop', 'worktree', 'add', '-b', 'beside', '/shop/.claude/worktrees/beside', old)
+  }
+  const setBack = (shop: Shop, old: string): void => {
+    shop.git(featureAt, 'reset', '--merge', old)
+  }
+  const left = { unread: [{ what: 'src/3.ts', left: 'all of it' }] }
+  /** What the readers of the whole report, `null` where nobody goes out, how Git loses the trace, and whose whole is asked for then. */
+  const cases: readonly (readonly [string, Given['way'], object | null, (shop: Shop, old: string) => void, readonly ('new' | 'old')[]])[] = [
+    ['nobody read its whole, and the branch went', 'normal', null, loseBranch, ['new', 'old']],
+    ['its whole was read, and the branch went', 'normal', {}, loseBranch, []],
+    ['its whole was read, and another branch holds the old state', 'normal', {}, holdBeside, []],
+    ['its whole was read, and the branch was set back', 'normal', {}, setBack, ['old']],
+    ['its reader left something, and the branch went', 'thorough', left, loseBranch, ['new']],
+  ]
+  for (const [name, way, given, loses, ends] of cases) {
+    const { shop, old, report, asked } = await readInParts(way)
+    shop.git(featureAt, 'reset', '--merge', 'main')
+    shop.commit(featureAt, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n', 'src/3.ts': 'c\n' })
+    shop.git(featureAt, 'commit', '--amend', '-C', old)
+    const commits = { new: (shop.made.commitOf('feature') ?? '').slice(0, 12), old: old.slice(0, 12) }
+    expect([name, (await shop.review({ stage: 'whole', span: { range: 'main..feature' } })).exitCode]).toEqual([name, 0])
+    loses(shop, old)
+    const { text } = given === null ? await shop.review({ stage: 'whole', end: true }) : await report(given)
+    if (given !== left) {
+      expect([name, await asked()]).toEqual([name, ends.map((one) => commits[one])])
+      continue
+    }
+    // What was left goes to one more reader, by the call that the answer names.
+    const span = JSON.parse(/"span" as (\{.*?\})/.exec(text)?.[1] ?? '{}') as JsonObject
+    expect(span.range).toBe(`${shop.made.commitOf('main')?.slice(0, 12) ?? ''}..${commits.new}`)
+    expect((await shop.review({ stage: 'whole', span })).exitCode).toBe(0)
+    expect(shop.stages().at(-1)?.further?.length).toBe(4)
+  }
+})
+
 test('a change that its author rewrote keeps what was read of it, and what may be another change is asked for by itself', async () => {
   type Shop = ReturnType<typeof project>
-  const [at, there] = ['/shop/.claude/worktrees/feature', '/shop/.claude/worktrees/there']
+  const [at, there] = [featureAt, '/shop/.claude/worktrees/there']
   const later = { 'src/2.ts': 'c\n' }
   const amend = (shop: Shop, folderOf = at): void => {
     shop.files.set(`${folderOf}/src/2.ts`, later['src/2.ts'])
@@ -583,11 +665,6 @@ test('a change that its author rewrote keeps what was read of it, and what may b
   const push = (shop: Shop): void => {
     shop.git('/shop', 'remote', 'add', 'origin', 'https://example.com/shop.git')
     shop.git('/shop', 'push', 'origin', 'feature')
-  }
-  const lose = (shop: Shop): void => {
-    const tip = shop.made.commitOf('feature') ?? ''
-    shop.git(at, 'switch', '--detach', tip)
-    shop.git('/shop', 'update-ref', '-d', 'refs/heads/feature', tip)
   }
   const { movedOn, noParts } = texts
   const again = movedOn('S2', ['src/2.ts'])
@@ -637,7 +714,7 @@ test('a change that its author rewrote keeps what was read of it, and what may b
     [
       'a second change, where the first lost its branch',
       (shop) => {
-        lose(shop)
+        loseBranch(shop)
         shop.git(at, 'switch', '-c', 'other', 'main')
         shop.commit(at, { ...later, 'src/3.ts': 'd\n' })
       },
@@ -668,7 +745,7 @@ test('a change that its author rewrote keeps what was read of it, and what may b
     [
       // As in a fresh clone, on a second computer or once its entries have run out.
       'amended, where Git has no reflog of it',
-      (shop) => { amend(shop); lose(shop); shop.git(at, 'switch', '-c', 'feature') },
+      (shop) => { amend(shop); loseBranch(shop); shop.git(at, 'switch', '-c', 'feature') },
       'feature',
       noParts,
       ['S1', 'S2', 'S3'],
@@ -676,22 +753,7 @@ test('a change that its author rewrote keeps what was read of it, and what may b
     ],
   ]
   for (const [name, goesOn, branch, refusal, items, asked] of cases) {
-    const shop = project({ kind: 'review', items: [], way: 'normal' })
-    shop.git('/shop', 'worktree', 'add', '-b', 'feature', at)
-    const old = shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
-    // The session began on the change, so its own branch holds the old commit for good.
-    shop.git('/shop', 'merge', '--ff-only', 'feature')
-    const work = (): Work => JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
-    shop.write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, beganAt: old })) })
-    const read = async (range: string, path: string): Promise<void> => {
-      await shop.review({ stage: 'slice', span: { range, paths: [path] } })
-      const [[reader] = ['']] = shop.orders()
-      shop.send(reader)
-      shop.note('judged', { agent: reader, round: 1, verdict: 'accepted', reason: null })
-      await shop.review({ stage: 'slice', end: true })
-    }
-    for (const path of ['src/1.ts', 'src/2.ts']) await read('main..feature', path)
-    shop.made.clock.now += 60_000
+    const { shop, old, work, read, factsOf, asked: ask } = await readInParts('normal')
     goesOn(shop, old)
     const range = `main..${branch}`
     const whole = await shop.review({ stage: 'whole', span: { range } })
@@ -699,18 +761,15 @@ test('a change that its author rewrote keeps what was read of it, and what may b
     if (refusal === null) await shop.review({ stage: 'whole', end: true })
     else await read(range, 'src/2.ts')
     expect([name, shop.stages().flatMap(({ stage, item }) => (stage === 'slice' ? [item] : []))]).toEqual([name, items])
-    const facts = { call: await makeScope(shop.$, run), folder, work: work(), session: work().sessions[0], plan: shop.plan() } as unknown as EndFacts
-    const [part] = reviewParts(shop.$)
-    const why = (part?.kind === 'bar' ? await part.ask(facts) : null) ?? ''
     const ends = { new: shop.made.commitOf(branch) ?? '', old }
-    expect([name, [...why.matchAll(/the stage `whole` and "span" as {"range":"\w+\.\.(\w+)"}/g)].map(([, end = '']) => end)]).toEqual([name, asked.map((one) => ends[one].slice(0, 12))])
-    const lines = (await describeUnread(shop.$, facts))?.split('\n').filter((line) => line.startsWith('- '))
+    expect([name, await ask()]).toEqual([name, asked.map((one) => ends[one].slice(0, 12))])
+    const lines = (await describeUnread(shop.$, await factsOf()))?.split('\n').filter((line) => line.startsWith('- '))
     expect([name, lines]).toEqual([name, asked.map(() => `- ${coveredTexts.wholeNotRead}`)])
     if (name !== cases.at(-1)?.[0]) continue
     // Where Git has not even the old commit any more, nothing says that it was read: the question breaks, and the person is told.
     const gone = work().sessions.map(({ stages = [], ...one }) => ({ ...one, stages: stages.map((read) => (read.commit === old ? { ...read, commit: 'f'.repeat(40) } : read)) }))
     shop.write('work.json', { ...work(), sessions: gone })
-    await expect(describeUnread(shop.$, facts)).rejects.toThrow('f'.repeat(40))
+    await expect(describeUnread(shop.$, await factsOf())).rejects.toThrow('f'.repeat(40))
   }
 })
 
