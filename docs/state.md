@@ -648,6 +648,8 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   `item` the item of the plan, or `null`, `paths` the changed files, and `steps` each step that ran, with its
   `command` and its `exitCode`. A change Claude made itself has a line for each of its commits, and no steps there,
   since they run once the line is written.
+- `notLanded`: a landing was begun and did not go through, as at a conflict or a step of the project that failed.
+  `agent` is whose work it was.
 - `undone`: a landing was taken back. `landing` is the commit taken back, and `revert` the new one that does it.
   Several commits of one change that Claude made itself go together, each with a line of its own and the same `revert`.
 - `discarded`: an agent's work was put aside. `agent` is the agent's name, `branches` each branch that was kept,

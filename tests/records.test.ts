@@ -326,6 +326,7 @@ const kindFields = {
     commands: [{ command: 'pnpm test', exitCode: 0, seconds: 7, output: '/cache/shop/shop-1/gate/1.txt' }],
     notRun: ['pnpm e2e'],
   },
+  notLanded: { agent: 'CART' },
   ownEdit: { path: '/shop/src/cart.ts' },
   heldPrompt: { tool: 'Bash', about: 'npm publish', agent: 'CART' },
   away: { isOn: true },
@@ -342,6 +343,7 @@ const kindFields = {
     K in
       | 'treeMade'
       | 'landed'
+      | 'notLanded'
       | 'undone'
       | 'discarded'
       | 'gateRan'

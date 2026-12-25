@@ -80,6 +80,15 @@ function shop(change: Partial<Session> = {}) {
   })
   files.set(`${folder}/rulings.jsonl`, [ruling(1, null), ruling(2, null), ruling(3, 2)].map((one) => `${JSON.stringify(one)}\n`).join(''))
   files.set(`${folder}/reports/S1-READ.2.json`, '{}')
+  const report = (name: string, verdict: string): string => {
+    const [agent, round] = name.split('.')
+    const none = { done: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+    const requirements = [{ id: 'REQ-1', verdict, evidence: 'It needs a printer.' }]
+    return JSON.stringify({ name: agent, round: Number(round), at: recorded.createdAt, status: 'done', summary: 'Read.', requirements, ...none })
+  }
+  for (const [name, verdict] of [['S3-READ.1', 'not-seen'], ['S4-READ.9', 'not-seen'], ['S4-READ.10', 'met']] as const) {
+    files.set(`${folder}/reports/${name}.json`, report(name, verdict))
+  }
   return {
     files,
     git,
@@ -138,6 +147,8 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
     ['not in the plan', tested('REQ-7', later), proveTexts.noRequirement('REQ-7')],
     ['a report that stands', read('S1-READ'), null],
     ['one nobody filed', read('S2-READ'), proveTexts.noReport('S2-READ')],
+    ['one that says nobody could see it', read('S3-READ'), proveTexts.notShown('S3-READ', 'REQ-1', 'not-seen')],
+    ['one that said so and has seen it since', read('S4-READ'), null],
     ['a decision that stands', seen('ruling 1'), null],
     ['one that was taken back', seen('ruling 2'), proveTexts.noRuling('ruling 2')],
     ['one that is not there', seen('ruling 9'), proveTexts.noRuling('ruling 9')],

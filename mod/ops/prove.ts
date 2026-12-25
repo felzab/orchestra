@@ -4,10 +4,11 @@
 // had and counts for that landing alone, so that an undo or a repair needs no step of its own here.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { logFolder, planFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { logFolder, planFile, reportFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asLogLine,
   asPlan,
+  asReport,
   asRuling,
   asWork,
   isOfKind,
@@ -220,7 +221,7 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
   const faults: string[] = []
   const taken: { id: string; landing: string | null; commit: string | null }[] = []
   if (exitCode !== 0) faults.push(proveTexts.failedRun(kind, exitCode))
-  const place = isRun(kind) ? null : await findPlaceFault($, facts.folder, kind, what)
+  const place = isRun(kind) ? null : await findPlaceFault($, facts.folder, { kind, what, requirements: entry.requirements })
   if (place !== null) faults.push(place)
   const { requirements = [], items = [] } = facts.plan
   for (const id of new Set(entry.requirements)) {
@@ -251,8 +252,7 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
 async function findPlaceFault(
   $: EngineInterface,
   folder: string,
-  kind: Evidence['kind'],
-  what: string,
+  { kind, what, requirements }: { readonly kind: Evidence['kind']; readonly what: string; readonly requirements: readonly string[] },
 ): Promise<string | null> {
   if (kind === 'reading') {
     const reports = reportsFolder(folder)
@@ -260,7 +260,12 @@ async function findPlaceFault(
     if (listed.kind === 'unreadable') return nameFile(listed.file)
     const names = listed.kind === 'found' ? listed.value.map(({ name }) => name) : []
     // An agent's name holds no dot, and its report bears the round behind it.
-    return names.some((name) => name.endsWith('.json') && name.split('.')[0] === what) ? null : proveTexts.noReport(what)
+    const rounds = names.filter((name) => name.endsWith('.json') && name.split('.')[0] === what).map((name) => Number(name.split('.')[1]))
+    if (rounds.length === 0) return proveTexts.noReport(what)
+    const report = await readJson($, reportFile(folder, what, Math.max(...rounds)), asReport)
+    // One that says nothing of a requirement counts, as of a reader who held it as text.
+    const other = report.kind === 'found' && 'requirements' in report.value ? report.value.requirements.find(({ id, verdict }) => requirements.includes(id) && verdict !== 'met') : undefined
+    return other === undefined ? null : proveTexts.notShown(what, other.id, other.verdict)
   }
   const [, number] = /^ruling ([1-9]\d*)$/.exec(what) ?? []
   const { items, unreadable } = await readLines($, rulingsFile(folder), asRuling)

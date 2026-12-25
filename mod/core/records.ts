@@ -602,6 +602,7 @@ export const logKinds = [
   'stopLifted',
   'treeMade',
   'landed',
+  'notLanded',
   'undone',
   'discarded',
   'gateRan',
@@ -786,6 +787,11 @@ interface WasteNamed {
   readonly parts: number
 }
 
+/** A landing that was begun and stopped, as at a conflict, so that the agent may be sent a message about it. */
+interface NotLanded {
+  readonly agent: string
+}
+
 /** The fields of the lines that one module writes and another reads again, so that both name them alike. */
 interface KindFields {
   readonly heldPrompt: HeldPrompt
@@ -800,6 +806,7 @@ interface KindFields {
   readonly waste: WasteNamed
   readonly treeMade: TreeMade
   readonly landed: Landed
+  readonly notLanded: NotLanded
   readonly undone: TakenBack
   readonly discarded: Discarded
   readonly gateRan: GateRan
@@ -1223,6 +1230,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     commit: textOrNull,
     isOurs: { type: 'boolean' },
   }),
+  notLanded: object<NotLanded>({ agent: text }),
   landed: object<Landed>({
     agent: textOrNull,
     commit: text,
