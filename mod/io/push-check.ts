@@ -12,8 +12,6 @@ export class Unread extends Error {}
 /** What a push would send, as Git knows it here. */
 export interface Outgoing {
   readonly folder: string
-  /** The branch checked out, or `null`. */
-  readonly branch: string | null
   /** What names the commits to `log` and to `rev-list`. */
   readonly revisions: readonly string[]
   /** The commits and tags that the place it goes to has already, by their ids. */
@@ -70,7 +68,6 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   const head = isAll ? await commitOf('HEAD') : null
   return {
     folder,
-    branch,
     revisions: [
       ...(refs === 'every' ? ['--all'] : isAll ? ['--branches', '--tags'] : tips.map(({ commit }) => commit)),
       ...(!isAll && hasTags ? ['--tags'] : []),

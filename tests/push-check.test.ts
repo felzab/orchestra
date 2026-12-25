@@ -365,9 +365,16 @@ test('several keys are asked about in one question, each with its service, and a
 
 test('where git gives no whole text the push is refused with what is ready, and nothing of it is a fault', async () => {
   const { call } = shop({ log: clean, logEnds: 128 })
-  const { deny } = await call('git push')
-  expect(deny).toContain(unread)
-  expect(deny).toContain('Ready to publish: the branch shop-1 with 1 commit.')
+  for (const [command, ready] of [
+    ['git push', 'the branch shop-1 with 1 commit.'],
+    // Not the one that is checked out
+    ['git push fork main', 'the branch main with 1 commit.'],
+    ['git push fork main shop-1', '2 commits.'],
+  ] as const) {
+    const { deny } = await call(command)
+    expect(deny).toContain(unread)
+    expect(deny).toContain(`Ready to publish: ${ready}`)
+  }
   expect((await call('git status')).deny).toBeNull()
 })
 
@@ -425,6 +432,10 @@ test('while a session is live its branch goes out once the gate has passed on th
     engine.gated(0)
     expect([command, (await engine.call(command)).deny]).toEqual([command, null])
   }
+  // An older commit of it, as where a push is too large to be looked through in one go
+  const { call, gated } = live()
+  gated(0)
+  expect((await call('git push origin main:refs/heads/shop-1')).deny).toContain('has not run')
   // Neither sends that branch.
   for (const command of ['git push origin main', 'git push --tags']) {
     expect([command, (await live().call(command)).deny]).toEqual([command, null])

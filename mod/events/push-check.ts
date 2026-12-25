@@ -127,7 +127,9 @@ async function askPerson($: EngineInterface, hits: readonly Hit[]): Promise<stri
 async function describeReady($: EngineInterface, { what, outgoing }: Prepared): Promise<string | null> {
   if (what?.kind === 'post') return pushTexts.readyPost(what.thing)
   if (outgoing === null || typeof outgoing === 'string') return null
-  return pushTexts.readyPush(outgoing.branch === null ? null : cleanPath(outgoing.branch), await countCommits($, outgoing))
+  const [first, second] = outgoing.tips ?? []
+  const branch = second === undefined ? first?.names[0] : undefined
+  return pushTexts.readyPush(branch === undefined ? null : cleanPath(branch), await countCommits($, outgoing))
 }
 
 /** How long the `.catch` waits, in milliseconds: Claude Code gives it 15 seconds, and then lets the call run. */

@@ -97,7 +97,7 @@ export const pushTexts = {
       'and then you push again. The same question comes, and "Publish it with the key" is right then, since the old key no longer works.',
       'Where they ask why: deleting the line does not help, since Git keeps every earlier version, and an answer counts for one push alone',
     ].join(' '),
-  moved: `${nothing}: the branch got new commits while the question was open. Make the call again`,
+  moved: `${nothing}: what would go out is no longer what the person was asked about, or Git could not say so. Make the call again, and they are asked about what stands there now`,
   unanswered: (hits: readonly Hit[]): string =>
     `${nothing}: ${holds(hits)} The person was to say whether it may go out, and no answer came. ${noOtherWay} Tell the person, and push again once they are there to answer`,
   inName: `${nothing}: the name of a branch or a tag that would go out holds what looks like a key. Give it another name and make the call again`,
@@ -120,7 +120,7 @@ export const pushTexts = {
   unread: (ready: string | null): string =>
     `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready, and that they can publish it themselves with the same command, when nobody has looked for keys in it, or wait until the look runs again`,
   tooLarge: (ready: string | null): string =>
-    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. Where one commit alone is too large, tell the person that they can push it themselves, when nobody has looked for keys in it`,
+    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can push it themselves, when nobody has looked for keys in it`,
   readyPush: (branch: string | null, count: number): string =>
     `Ready to publish: ${branch === null ? '' : `the branch ${branch} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
   readyPost: (thing: Post['thing']): string => `Ready to publish: the ${things[thing]} as the call has it`,
