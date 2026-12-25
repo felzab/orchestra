@@ -48,7 +48,7 @@ test('every program that walks through folders is a search, also beside another 
     'find . | grep a | rg b | cut -c1 | tr a b | uniq | tail -1 | cat',
     // What only reads, on its own and by a name in a folder.
     ...['cat a; grep -r x .', 'ls src && rg x', "sed -n '1,9p' a; find .", 'date; pwd; stat a; wc -l a; du .'],
-    ...['test -d src && find src', '[ -f a ] && rg x', 'grep x a; tail -3 b; sort -k2 a; head a; find .'],
+    ...['test -d src && find src', '[ -f a ] && rg x', 'grep x a; tail -3 b; tail -n 5 fF; sort -k2 a; head a; find .'],
     ...["find . | sed 's/a/b/' > list", 'find . | sort -o list', 'wc -l $(find . -name a)'],
     ...['git status --short; rg x', 'git -C src log -3 && find .', 'git branch --show-current; git branch -a; rg x'],
   ]
@@ -72,6 +72,9 @@ test('a command that does other work or walks through nothing is left as it is',
     ...['-exec rm {} \\;', '-execdir rm {} +', '-ok rm {} \\;', '-okdir rm {} \\;', '-delete'].map(
       (work) => `find . ${work}`,
     ),
+    // A wait for what is still to be written.
+    ...['tail -f a | rg x', 'tail -F a | rg -m1 x', 'tail -n 5 -f a | rg x', 'tail -5f a | rg x', 'tail -qF a | rg x'],
+    ...['tail --follow a | rg x', 'tail --follow=name a | rg x'],
     // A limit of the command's own.
     'timeout 5 grep -r x .',
     // No walk through folders.

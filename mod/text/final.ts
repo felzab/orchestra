@@ -48,6 +48,7 @@ export const finalTexts = {
   settled: 'settled',
   unshown: 'built, but nobody could show yet that it works',
   changedSince: 'built, but changed in the plan since, and nobody could show yet that it does what was last agreed',
+  unmet: 'not met as planned, see below',
   studied: 'looked into, but nobody has checked the answer yet',
   leftOut: (at: string): string => `left out, as you decided on ${dayOf(at)}`,
   leftOutFor: (reason: string): string => `left out: ${reason.replace(/\.$/, '')}`,
