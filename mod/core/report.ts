@@ -79,8 +79,7 @@ export type Checked =
  * this agent is left out or given as `null` or an empty list, and nothing of it is kept. A finding with no `proof` has to
  * be marked `unproven`. Where the order is known, `requirements` and `evidenceHolds` answer each id of it and no other,
  * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message. The reading of a fix
- * owes these two no id, since it goes through the fix alone, and whoever checks findings owes a verdict on these alone. No
- * list answers one id twice.
+ * owes these two no id, since it goes through the fix alone. No list answers one id twice.
  */
 export function checkReport(call: JsonValue, filer: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
@@ -110,7 +109,7 @@ export function checkReport(call: JsonValue, filer: Filer): Checked {
       : [
           ...offOrder(
             ...[call, 'requirements', order.requirements] as const,
-            fix === null && order.job !== 'check-finding' ? idsUnread(call, plan) : order.requirements,
+            fix === null ? idsUnread(call, plan) : order.requirements,
             order.holds,
           ),
           ...(isAsked('evidenceHolds') === false

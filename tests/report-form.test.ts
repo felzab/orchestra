@@ -219,13 +219,13 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
   const { evidenceHolds, reread, verdicts } = specials
   const onFix = { ...plain, evidenceHolds, reread }
   const first: Filer = { ...slice, fix: null }
-  const checker: Filer = { ...first, order: { ...order, job: 'check-finding' } }
+  const checker: Filer = { ...first, order: { ...order, job: 'check-finding', requirements: [], holds: ['REQ-3', 'REQ-4'] } }
   for (const [field, key, why, given, filer, ids, stranger] of [
     ['requirements', 'id', null, { ...plain, evidenceHolds }, first, ['REQ-3', 'REQ-4'], 'REQ-9'],
     ['evidenceHolds', 'id', 'reason', { ...plain, evidenceHolds }, first, ['REQ-3', 'REQ-4'], 'REQ-9'],
     ['reread', 'entry', 'evidence', onFix, slice, ['L-6', 'L-7'], 'L-9'],
     // The program knows no id its order names, which stand in the notes.
-    ['verdicts', 'entry', 'proof', { ...plain, verdicts }, checker, null, null],
+    ['verdicts', 'entry', 'proof', { ...plain, requirements: [], verdicts }, checker, null, null],
   ] as const) {
     const [one = {}, other = {}] = (given as Readonly<Record<string, unknown>>)[field] as readonly Readonly<Record<string, string>>[]
     const faults = (...answers: readonly JsonObject[]) => faultsOf({ ...given, [field]: answers }, filer)
@@ -251,11 +251,9 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
 
   // The order of whoever checks a finding holds the lines of the item the finding is on, which others answer.
   expect(faultsOf({ ...plain, requirements: [], verdicts }, checker)).toBe('taken')
-  expect(faultsOf({ ...plain, requirements: stray.requirements, verdicts }, checker)).toEqual([
-    reportTexts.notNamed('requirements[0].id', 'REQ-9'),
-  ])
+  expect(faultsOf({ ...plain, verdicts }, checker)).toEqual([reportTexts.onlyHeld('requirements', ['REQ-3', 'REQ-4'])])
 
-  // One who holds each line as text alone owes no answer and may give none: a fault there is a finding, with its place.
+  // The same of a reader who holds each line as text alone.
   const second: Filer = { ...first, order: { ...order, job: 'review-code', stage: { stage: 'slice', number: 1 }, requirements: [], holds: ['REQ-3', 'REQ-4'] } }
   expect(faultsOf({ ...plain, requirements: [] }, second)).toBe('taken')
   expect(faultsOf({ ...plain, evidenceHolds }, second)).toEqual([

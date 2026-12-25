@@ -35,7 +35,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
   done: 'Each thing you did that no entry of requirements shows, with the evidence that it holds, such as a command and its exit code.',
   requirements:
-    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. A line you only hold as text gets none: what you find wrong in it goes in findings. Where you read a fix, only the ids it changes something for. Where your order has no such heading, and on the job check-finding, an empty list.',
+    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
   findings:
     'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
   questions: 'What you need the coordinator or the person to answer.',
@@ -136,7 +136,7 @@ export const reportTexts = {
     `"${field}" is ${id}, which your ${field.startsWith('reread') ? 'message' : 'order'} does not name`,
   /** `ids` stand in the order for the agent to know, and another one answers them. */
   onlyHeld: (field: string, ids: readonly string[]) =>
-    `"${field}" answers ${ids.join(', ')}, which your order only lets you hold as text; leave ${ids.length === 1 ? 'it' : 'them'} out there, and give what you found wrong as a finding`,
+    `"${field}" answers ${ids.join(', ')}, which your order only lets you hold as text; leave ${ids.length === 1 ? 'it' : 'them'} out there. What you found wrong goes where the page of your job says`,
   noAnswer: (field: string, ids: readonly string[]) =>
     `"${field}" gives no answer for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your ${field === 'reread' ? 'message' : 'order'} names`,
   twice: (field: string, id: string) => `"${field}" is ${id}, which the same list answers already; answer it once`,
