@@ -169,7 +169,7 @@ const areTexts = (paths: readonly string[]): boolean => paths.length > 0 && path
 const isCode = (path: string): boolean => !isReaderText(path)
 /**
  * Whether a shell is needed to see what the file holds. The tool `Read` refuses a file of an office program, and of a PDF
- * it opens more than ten pages only with a program that Windows and macOS lack
+ * it gives a range of pages, which it asks for above ten, only with a program that Windows and macOS lack
  * (https://code.claude.com/docs/en/tools-reference, "Read").
  */
 export const needsShell = (path: string): boolean => isOffice(path) || isPdf(path)
