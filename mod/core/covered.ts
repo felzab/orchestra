@@ -214,16 +214,15 @@ export interface Landing {
 }
 
 /**
- * The important findings that keep the work of an item from landing. One of another cause, which another fix mends, is none
- * of them, and neither is one no reader answers for that this landing closes, since it was given to the item before the work
- * began.
+ * The findings on an item that its landing would leave open, of which the important ones keep it from landing. One of
+ * another cause, which another fix mends, is none of them, and neither is one no reader answers for that this landing
+ * closes, since it was given to the item before the work began.
  */
-export function findHolding(
+export function findLeftOpen(
   { item, begun, elsewhere, way, session }: Landing,
   facts: FindingFacts & { readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }> },
 ): readonly LedgerEntry[] {
   return findingsOn(item, facts).filter((entry) => {
-    if (entry.class !== 'important') return false
     if (elsewhere.includes(entry.id)) return false
     if (entry.item !== item) return true
     // Who read in an earlier session can be asked no more, and the repair has a reader of its own then.

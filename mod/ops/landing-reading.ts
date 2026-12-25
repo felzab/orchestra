@@ -1,6 +1,6 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
-import { begunAt, findGap, findHolding, type Gap, tipsOf } from '../core/covered.ts'
+import { begunAt, findGap, findLeftOpen, type Gap, tipsOf } from '../core/covered.ts'
 import type { DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { comesFromLedger, isOneOfOnePart } from '../core/readers.ts'
@@ -44,7 +44,8 @@ export function unreadCheck($: EngineInterface): LandingCheck {
 export function openFindingCheck($: EngineInterface): LandingCheck {
   return checkOf($, 'important finding open', async ({ scope, agent, item, branch }, before) => {
     if (item === null) return null
-    const ids = (await holdingOn($, scope, await letStand($, scope, before), { item, agent, branch })).map(({ id }) => id)
+    const left = await leftOpenOn($, scope, await letStand($, scope, before), { item, agent, branch })
+    const ids = left.filter(isImportant).map(({ id }) => id)
     return ids.length === 0 ? null : texts.open(item.id, ids)
   })
 }
@@ -56,8 +57,10 @@ interface Work {
   readonly branch: string
 }
 
-/** The important findings that keep what this agent made of the item from landing. */
-async function holdingOn(
+const isImportant = (entry: LedgerEntry): boolean => entry.class === 'important'
+
+/** The findings that the landing of what this agent made of the item would leave open. */
+async function leftOpenOn(
   $: EngineInterface,
   scope: Scope,
   stand: Stand,
@@ -68,7 +71,7 @@ async function holdingOn(
   const given = givenItems(stand.ledger)
   const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
   const elsewhere = isRepair(item, stand) ? await mendedElsewhere($, scope, stand, { item, agent, branch }) : []
-  return findHolding({ item: item.id, begun, elsewhere, way: stand.session.way, session: stand.session.name }, { ...stand, given })
+  return findLeftOpen({ item: item.id, begun, elsewhere, way: stand.session.way, session: stand.session.name }, { ...stand, given })
 }
 
 /**
@@ -114,9 +117,11 @@ export async function lookAhead(
       if (item === undefined || typeof agent?.branch !== 'string') continue
       const work = { item, branch: agent.branch, landCommits: agent.landCommits ?? [] }
       const gap = await gapOfBranch($, scope, stand, work)
-      const holding = await holdingOn($, scope, stand, { item, agent, branch: agent.branch })
+      const left = await leftOpenOn($, scope, stand, { item, agent, branch: agent.branch })
+      const holding = left.filter(isImportant)
+      const lesser = left.filter((entry) => !isImportant(entry) && entry.holder === 'coordinator')
       const isFree = gap === null && holding.length === 0
-      landings.set(id, { gap, holding, reason: isFree ? await otherReason($, scope, stand, { ...work, agent }) : null })
+      landings.set(id, { gap, holding, lesser, reason: isFree ? await otherReason($, scope, stand, { ...work, agent }) : null })
     }
     const own = isOwnAsked ? await findUnreadItems($, scope, stand, true) : []
     return { landings, own: own.flatMap(({ gap, by }) => (gap === null ? [] : [{ gap, by }])) }

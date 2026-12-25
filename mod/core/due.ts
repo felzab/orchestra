@@ -56,6 +56,8 @@ export interface LandingStand {
   readonly gap: Gap | null
   /** The important findings on it that are open. */
   readonly holding: readonly LedgerEntry[]
+  /** The other open ones that are the coordinator's to decide on, which hold no landing. */
+  readonly lesser: readonly LedgerEntry[]
   /** The sentence of any other check, or of one that could not be asked. */
   readonly reason: string | null
 }
@@ -325,7 +327,7 @@ function landingOf(
 ) {
   if (facts.landings === null) return null
   const { name } = agent
-  const { gap = null, holding = [], reason = null } = facts.landings?.get(item) ?? {}
+  const { gap = null, holding = [], lesser = [], reason = null } = facts.landings?.get(item) ?? {}
   const state = `${item} ${name} ${String(round)}`
   const isOut = gap !== null && isBeingRead(gap, facts, reports)
   // It was mended already, so its reader says next whether what was found is gone.
@@ -336,6 +338,9 @@ function landingOf(
   if (gap !== null) return isOut ? null : unreadStep(facts, gap, name, state)
   if (holding.length > 0) return null
   if (reason !== null) return { key: `held ${state} ${reason}`, sentence: dueTexts.heldBack(item, reason) }
+  // Once it has landed its writer's tree is gone, and a repair takes an agent of its own.
+  const small = lesser.map(({ id }) => id)
+  if (small.length > 0) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small) }
   // The program files the last text of an agent that ended without the call.
   const isText = agent.state === 'ended'
   return {

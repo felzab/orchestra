@@ -108,6 +108,7 @@ test('an important finding keeps work from landing until it is mended and read, 
     ['asked and not answered', { holder: 'person' }, texts.open('S1', ['L-1'])],
     ['decided and not left so', { ruling: 1 }, texts.open('S1', ['L-1'])],
     ['let stand', { holder: 'person', ruling: 1 }, null],
+    ['a minor one', { class: 'minor' }, null],
   ]
   for (const [name, fields, refusal] of cases) {
     const made = await reviewed()
