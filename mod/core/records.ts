@@ -379,8 +379,8 @@ export interface LedgerEntry {
   readonly holder: string
   /**
    * What an action waits for: `landed:S<n>` for an item of the plan, `reported:<NAME>`, `slot` for a free place among the
-   * agents that run at once, `go-on` for the person to lift a stop, `reset`, or one this release does not know. With
-   * `landed:<NAME>`, an agent's name, `landHold` alone holds a start back.
+   * agents that run at once, `go-on` for the person to lift a stop, `reset`, `rounds` for their word on another round of
+   * fixes, or one this release does not know. With `landed:<NAME>`, an agent's name, `landHold` alone holds a start back.
    */
   readonly trigger?: string
   /** With `dispatch` and `message`: the agent whose start or message is held back, by which the entry is found. */
