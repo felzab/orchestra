@@ -55,6 +55,7 @@ import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
 import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, type Missing, movedSince } from './landing-reading.ts'
+import { allUnread } from './review-end.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
 
 export function reviewParts($: EngineInterface): readonly EndPart[] {
@@ -529,13 +530,16 @@ async function linesOf($: EngineInterface, facts: EndFacts): Promise<readonly st
   // `end` asks for it before the work ends, unless the person ends it earlier.
   const last = stand.session.way === 'quick' ? null : await lastUnread($, call, stand)
   const isLastMissing = (await whyNoFinal($, call, stand)) === null && (await countLastReaders($, facts)) === 0
+  const left = await allUnread($, call, { work: stand.work.name, folder, kind: stand.work.kind, session: stand.session })
+  const [shut] = left.unreadable
+  if (shut !== undefined) throw new FileShut(shut)
   return [
     ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
     ...(isLastMissing ? [texts.notReadAtLast] : []),
     ...(last === 'tested' ? [texts.lastByTests] : last === 'untested' || isLastUnread ? [texts.lastByNobody] : []),
     ...(files.length === 0 ? [] : [texts.outsideNotRead(files)]),
     // A reader names an item it left by its id.
-    ...stand.left.map(({ what, left }) => texts.notToItsEnd(plan?.items?.find(({ id }) => id === what)?.title ?? what, left)),
+    ...left.items.map(({ what, left }) => texts.notToItsEnd(plan?.items?.find(({ id }) => id === what)?.title ?? what, left)),
   ]
 }
 

@@ -75,8 +75,6 @@ export interface Stand extends Readings, FindingFacts {
   readonly orders: readonly Filed[]
   readonly log: readonly LogLine[]
   readonly ledger: readonly LedgerLine[]
-  /** What each accepted report says its reader did not read, but for what one more reader was given. */
-  readonly left: readonly { readonly stage: SessionStage; readonly what: string; readonly left: string }[]
 }
 
 /** Reads it for the open session of the work in this folder, or for its last. It throws `FileShut`. */
@@ -112,7 +110,6 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
   const names = new Set(filed.kind === 'found' ? filed.value.map(({ name }) => name) : [])
   const readings: Reading[] = []
   const ordered: Ordered[] = []
-  const leaves: { stage: SessionStage; what: string; left: string }[] = []
   for (const stage of work.sessions.flatMap(({ stages = [] }) => stages)) {
     const chains = stage.readers.map((reader) => ({ reader, chain: chainOf(reader) }))
     ordered.push({
@@ -120,7 +117,6 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
       readers: chains.map(({ reader, chain }) => ({ reader, job: jobOf(reader), last: chain.at(-1) ?? reader })),
     })
     for (const { reader, chain } of chains) {
-      let unread: readonly { readonly what: string; readonly left: string }[] = []
       for (const name of chain) {
         const rounds = agents.items.find(({ value }) => value.name === name)?.value.rounds ?? 1
         for (let round = 1; round <= rounds; round += 1) {
@@ -134,26 +130,12 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
           const items = mended.length === 0 ? [stage.item] : [...new Set(mended)]
           const open = (reread ?? []).flatMap(({ entry, state }) => (state === 'open' ? [entry] : []))
           readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, at, open })
-          unread = report.value.unread ?? unread
         }
-      }
-      if (session.stages?.includes(stage) === true && stage.further?.some(({ of }) => chain.includes(of)) !== true) {
-        leaves.push(...unread.map((one) => ({ stage, ...one })))
       }
     }
   }
-  const left: Stand['left'][number][] = []
-  for (const { stage, what, left: rest } of leaves) {
-    // Whoever read the same once more behind it read that too.
-    const isReadBy = (later: SessionStage): boolean =>
-      later.readers.every((reader) => readings.some((one) => one.stage === later && one.reader === reader && !one.isReread))
-    const all = ordered.map((one) => one.stage)
-    let isRead = false
-    for (const later of all.slice(all.indexOf(stage) + 1)) isRead ||= isReadBy(later) && (await isSameReading($, { work, orders: orders.items }, later, stage))
-    if (!isRead) left.push({ stage, what, left: rest })
-  }
   return {
-    ...{ folder, work, session, readings, ordered, left },
+    ...{ folder, work, session, readings, ordered },
     ...{ plan: plan.kind === 'found' ? plan.value : { format: 1, sessions: [] }, helpers: agents.items.map(({ value }) => value) },
     ...{ orders: orders.items, log: log.items, ledger: ledger.items, entries: openEntries(ledger.items) },
   }
