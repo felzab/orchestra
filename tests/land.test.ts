@@ -601,7 +601,13 @@ test('a phase that stops ends the landing there with its text', async () => {
     made.commit(tree, { 'src/till.ts': 'till\n' })
     await expectNoLanding(made, ['The planted end.'], { [phase]: () => Promise.resolve(stopped('The planted end.')) })
     expect(made.asked).toEqual(before[index])
+    // By this line a message to the agent about it is told from one for a further round of small things.
+    expect([phase, logged(made)]).toEqual([phase, phase === 'findOpenLanding' ? [] : ['notLanded']])
   }
+  const dirty = shop()
+  dirty.commit(tree, { 'src/till.ts': 'till\n' })
+  await expectNoLanding(dirty, ['src/more.ts'], { changedBeyondSetUp: () => Promise.resolve(['src/more.ts']) })
+  expect(logged(dirty)).toEqual(['notLanded'])
 })
 
 test('a landing that was cut short gets what is missing, once, and says that its steps are not known', async () => {
