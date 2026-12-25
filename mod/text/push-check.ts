@@ -112,7 +112,7 @@ export const pushTexts = {
   notAlone: `${nothing}, and no part of the call ran: before the command that publishes, only one change of folder may stand in the same call, since a commit made there would go out unread. Publish in a call of its own, with each name written out and a long text in a file that --body-file or --notes-file names`,
   skipsHooks: `${nothing}: --no-verify leaves out the project's own Git hooks, which may look for keys too. Push without it`,
   pushesToo: `${nothing}: "gh repo create --push" sends every commit before anybody has looked through them. Create the repository without --push, and then run "git push" in a call of its own`,
-  submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push each submodule in a call of its own, and then this project with --recurse-submodules=no`,
+  submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push this project with --recurse-submodules=check: Git then sends no submodule along, and stops where one holds commits that are not published yet. Push only such a one first, in a call of its own that names its remote and its branch`,
   gateFailed: (command: string, exitCode: number | null, commit: string): string =>
     `${waits}, and ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
   gateDue: (commands: readonly string[], commit: string): string =>
@@ -123,10 +123,13 @@ export const pushTexts = {
   // Where the look could not run
   /** `ready` says what would have gone out, or is `null` where Git does not tell. */
   unread: (ready: string | null): string =>
-    `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready. They can wait until the look runs again, or ${byThemselves}`,
+    `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves options, a number, a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready. They can wait until the look runs again, or ${byThemselves}`,
   tooLarge: (ready: string | null): string =>
     `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can ${byThemselves}`,
-  readyPush: (branch: string | null, count: number): string =>
-    `Ready to publish: ${branch === null ? '' : `the branch ${branch} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
+  readyPush: (ref: { readonly kind: 'branch' | 'tag'; readonly name: string } | null, count: number): string => {
+    // A tag mostly goes out after its branch.
+    if (ref?.kind === 'tag' && count === 0) return `Ready to publish: the tag ${ref.name}, whose commits are published already`
+    return `Ready to publish: ${ref === null ? '' : `the ${ref.kind} ${ref.name} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`
+  },
   readyPost: (thing: Post['thing']): string => `Ready to publish: the ${things[thing]} as the call has it`,
 }

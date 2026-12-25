@@ -207,7 +207,7 @@ async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileSt
  */
 async function findOther(
   $: EngineInterface,
-  { work, folder, agentId }: Ending,
+  { work, folder, agentId, mayWait }: Ending,
 ): Promise<
   { readonly kind: 'known'; readonly isAtWork: boolean } | { readonly kind: 'unreadable'; readonly file: Unreadable }
 > {
@@ -217,7 +217,8 @@ async function findOther(
   // One that Claude Code lists as waiting for its own background work still works, whatever its record says.
   const waiting = new Set((await $.agent.list()).flatMap(({ id, status }) => (status === 'waiting' ? [id] : [])))
   for (const agent of agents) {
-    if (agent.agentId === agentId) continue
+    // The one that ends here is still at work itself where it only waits for a command, which starts it again.
+    if (agent.agentId === agentId && !(mayWait && waiting.has(agentId))) continue
     const record = await readJson($, recordFile(folder, agent.name), asHelper)
     if (record.kind === 'unreadable') return record
     if (record.kind === 'found' && !isUnderWay(record.value) && !waiting.has(agent.agentId)) continue

@@ -66,7 +66,7 @@ const kinds = {
     ...['land', 'land', 'land', 'pass', 'own', 'own', 'stray', 'byHand', 'level', 'letStand', 'undo', 'close', 'report'],
     ...['obey', 'obey', 'plan', 'wish', 'session'],
   ],
-  review: ['cut', 'cut', 'cut', 'goesOn', 'rewrite', 'whole', 'whole', 'exercise', 'other', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
+  review: ['cut', 'cut', 'cut', 'goesOn', 'rewrite', 'amend', 'amend', 'whole', 'whole', 'exercise', 'other', 'otherGoes', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
   question: ['answer', 'answer', 'write', 'write', 'whole', 'whole', 'mendAnswer', 'mendAnswer', 'level', 'close', 'report', 'obey', 'plan'],
 } as const
 type Kind = (typeof kinds)[keyof typeof kinds][number]
@@ -222,7 +222,7 @@ async function play(walk: Walk, told: string[]) {
       if (undone.has(path)) return false
       const isAlone = branches.every((one) => one.tree === at || !one.edits.some((other) => other.path === path))
       // What the session repairs in a review never goes into the change itself.
-      if (at === beside('feature')) return true
+      if (at === beside('feature') || at === beside('other')) return true
       return isAlone && own.every(({ commit }) => commit === null || isIn(commit, tip) || !isIn(commit, tipOfSession))
     }
     const path = pick(paths.filter(isFree)) ?? `src/${item ?? 'else'}/${line}.ts`
@@ -233,7 +233,7 @@ async function play(walk: Walk, told: string[]) {
     return written
   }
   const pathsOf = (item: string): readonly string[] =>
-    walk.work !== 'build' ? (plan().items?.find(({ id }) => id === item)?.paths ?? []) : [`src/${item}.ts`, `src/${item}.ts`, `docs/${item}.md`, `src/${item}/new.ts`]
+    walk.work !== 'build' ? (plan().items?.find(({ id }) => id === item)?.paths ?? []).map((path) => (walk.work === 'question' && !path.endsWith('.md') ? `${path}/part.md` : path)) : [`src/${item}.ts`, `src/${item}.ts`, `docs/${item}.md`, `src/${item}/new.ts`]
 
   /** Whether the person passed the refusal before this call. */
   let isPassed = false
@@ -306,7 +306,7 @@ async function play(walk: Walk, told: string[]) {
     // Such a report says nothing, so nobody has read what it is about, but for a fix that its reader answers for later on.
     const own = unjudged.get(name) ?? []
     unjudged.delete(name)
-    if (!isBack) for (const [id] of orderOf(originOf(name)).matchAll(/REQ-\d+/g)) heldAgainst.add(id)
+    if (!isBack) holdAgainst(name)
     if (isBack) for (const { seenBy } of own) seenBy.splice(seenBy.lastIndexOf(name), 1)
     if (isBack && reread.has(name)) reread.set(name, [...(reread.get(name) ?? []), ...own])
     else reread.delete(name)
@@ -478,6 +478,7 @@ async function play(walk: Walk, told: string[]) {
   }
   const use = async (item: string): Promise<void> => {
     const requirements = itemsOf().find(({ id }) => id === item)?.requirements ?? []
+    if (requirements.length === 0) return
     const entries = ['buy tea', 'buy nothing'].map((what) => ({ requirements, kind: 'driven', what, exitCode: 0, commit: made.made.commitOf('HEAD') ?? '' }))
     const { exitCode, text } = await call('prove', { entries })
     if (exitCode !== 0) throw new Error(text)
@@ -502,15 +503,32 @@ async function play(walk: Walk, told: string[]) {
     made.write('plan.json', { ...old, items, requirements: [...requirements, { ...requirementOf(id), id: more }] })
     say(`${more} is asked of ${id} too`)
   }
-  /** The requirements that whoever read anything held it against. */
+  /** The requirements that whoever read an item by itself held it against, each behind the item's id. */
   const heldAgainst = new Set<string>()
+  const holdAgainst = (name: string): void => {
+    const { item, stage } = readFacts(orderOf(originOf(name)), originOf(name)) ?? {}
+    if (stage?.stage !== 'slice') return
+    for (const [id] of orderOf(originOf(name)).matchAll(/REQ-\d+/g)) heldAgainst.add(`${item ?? ''} ${id}`)
+  }
+  /** What one item was to meet is asked of another: where one was read already, of that one. */
+  const moveWish = (to: string): void => {
+    const { items: all = [], ...old } = plan()
+    const others = itemsOf().filter(({ id }) => id !== to)
+    const isRead = ({ id, requirements }: PlannedItem): boolean => heldAgainst.has(`${id} ${requirements.at(-1) ?? ''}`)
+    const from = (pick(others.filter(isRead)) ?? pick(others))?.id
+    const moved = all.find(({ id }) => id === from)?.requirements.at(-1)
+    if (moved === undefined) return
+    const now = (one: PlannedItem): readonly string[] => (one.id === from ? one.requirements.filter((id) => id !== moved) : one.id === to ? [...one.requirements, moved] : one.requirements)
+    made.write('plan.json', { ...old, items: all.map((one) => ({ ...one, requirements: now(one) })) })
+    say(`${moved} is asked of ${to} and no more of ${from ?? ''}`)
+  }
   /** What an agent built first lands only where somebody held it against all it is to meet. */
   const checkLanded = (name: string): void => {
     const branch = branchOf(name)
     const item = plan().items?.find(({ id }) => id === branch?.item)
     const isFirst = recordOf(name)?.job === 'build' && !lands.has(item?.id ?? '')
     lands.add(item?.id ?? '')
-    const lost = item?.requirements.filter((id) => !heldAgainst.has(id)) ?? []
+    const lost = item?.requirements.filter((id) => !heldAgainst.has(`${item.id} ${id}`)) ?? []
     if (isFirst && session().way !== 'quick' && lost.length > 0) throw new Fault('unread', `${name} landed, and nobody held it against ${lost.join(' ')}`)
   }
   /** What a reader of this session found is over once a reader says so, and not because its item lands. */
@@ -844,7 +862,7 @@ async function play(walk: Walk, told: string[]) {
 
   return {
     ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, undone, stageOf, chance, pick, say, call, review, edit, pass, git, files },
-    ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, wish, mend, openFindings },
+    ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, wish, moveWish, mend, openFindings },
     ...{ drop, message, named, checkDue, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
     draw: (seed: number): void => void (next = drawer(seed)),
   }
@@ -853,7 +871,7 @@ async function play(walk: Walk, told: string[]) {
 const itemOf = (number: number, { work, isShared }: Pick<Walk, 'work' | 'isShared'>): PlannedItem => {
   const id = `S${String(number)}`
   const own = [`src/${id}.ts`, `docs/${id}.md`, `src/${id}`, ...(isShared ? ['src/shared.ts'] : [])]
-  return planned(id, `The part number ${String(number)}`, { requirements: [`REQ-${String(number)}`], paths: work === 'question' ? [`docs/${id}.md`] : own })
+  return planned(id, `The part number ${String(number)}`, { requirements: [`REQ-${String(number)}`], paths: work === 'question' ? [number % 2 === 0 ? `docs/${id}` : `docs/${id}.md`] : own })
 }
 const requirementOf = (id: string): NonNullable<Plan['requirements']>[number] => ({
   ...{ id: `REQ-${id.slice(1)}`, statement: `The shop does ${id}.`, source: 'sentence 1', proof: 'by test', kind: 'test' },
@@ -871,7 +889,8 @@ function setWay({ made, say }: Session, way: Walk['way']): void {
 const steps: Steps = {
   wish: (own) => {
     const branch = own.pick(own.branches)
-    if (branch !== undefined) own.wish(branch.item)
+    if (branch !== undefined && own.chance(0.5)) own.wish(branch.item)
+    else if (branch !== undefined) own.moveWish(branch.item)
     return Promise.resolve()
   },
   plan: (own) => Promise.resolve(own.itemsOf().length < 4 ? own.addItem() : null),
@@ -1011,10 +1030,44 @@ const steps: Steps = {
       own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: 'main..feature', tip: commit ?? '' })
     }
   },
+  // As Git does it, which keeps when the commit was written and notes the old one in the branch's reflog. The old state can
+  // stand on the remote still.
+  amend: async (own) => {
+    const at = beside('feature')
+    const tip = own.git(at, 'rev-parse', 'HEAD')
+    const last = own.edits.find(({ commit }) => commit === tip)
+    if (last === undefined) return
+    if (own.chance(0.5) && !own.made.made.run('/shop', ['remote']).stdout.includes('origin')) {
+      own.git('/shop', 'remote', 'add', 'origin', 'https://example.com/shop.git')
+      own.git('/shop', 'push', 'origin', 'feature')
+      own.say('the change is pushed')
+    }
+    own.git(at, 'reset', '--merge', `${tip}^`)
+    own.edits.splice(own.edits.indexOf(last), 1)
+    const made = await own.edit(at, own.chance(0.6) ? [last.path] : own.pathsIn('main..feature'), null, `${last.line} is amended`)
+    own.git(at, 'commit', '--amend', '-C', tip)
+    const commit = own.git(at, 'rev-parse', 'HEAD')
+    own.edits.splice(own.edits.indexOf(made), 1, { ...made, commit })
+    for (const range of own.ranges.filter((one) => one.tip === tip && one.range !== 'main..shop-1')) {
+      own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: 'main..feature', tip: commit })
+    }
+  },
+  // The second change was merged elsewhere, and its branch is gone.
+  otherGoes: (own) => {
+    const tip = own.made.made.commitOf('other')
+    if (tip === null) return Promise.resolve()
+    own.git(beside('other'), 'switch', '--detach', tip)
+    own.git('/shop', 'update-ref', '-d', 'refs/heads/other', tip)
+    own.say('the second change has no branch any more')
+    for (const range of own.ranges.filter(({ range }) => range === 'main..other')) {
+      own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: `main..${tip}` })
+    }
+    return Promise.resolve()
+  },
   other: async (own) => {
-    if (own.made.made.commitOf('other') !== null) return
+    if (own.made.made.commitOf('other') !== null || own.files.has(`${beside('other')}/.git`)) return
     own.git('/shop', 'worktree', 'add', '-b', 'other', beside('other'), 'main')
-    for (let count = own.chance(0.5) ? 1 : 2; count > 0; count -= 1) await own.edit(beside('other'), [], null, 'a second change')
+    for (let count = own.chance(0.5) ? 1 : 2; count > 0; count -= 1) await own.edit(beside('other'), own.chance(0.6) ? own.pathsIn('main..feature') : [], null, 'a second change')
   },
   update: async (own) => {
     if (!own.files.has(`${beside('main')}/.git`)) own.git('/shop', 'worktree', 'add', beside('main'), 'main')

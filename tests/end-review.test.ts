@@ -343,9 +343,7 @@ test('where nothing is built neither the check nor a landing is asked for, and i
         const old = write(['src/S1.ts', 'src/S2.ts'], 'a\n')
         await made.read(['R1'], old)
         await made.read(['R2'], old, { item: 'S2' })
-        made.git(at, 'switch', '--detach', made.began)
-        made.git('/shop', 'update-ref', '-d', 'refs/heads/feature', old)
-        made.git(at, 'switch', '-c', 'feature')
+        made.git(at, 'reset', '--merge', made.began)
         await made.read(['R3'], write(paths, 'c\n'))
       },
       (made) => {
