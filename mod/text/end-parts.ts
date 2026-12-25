@@ -32,3 +32,4 @@ export const endPartTexts = {
 /** The name of the step, as the log and the stored report of a fault give it. */
 export const askAboutAgents = 'ask what becomes of the agents that run'
 export const askAboutReports = 'see that each report was judged'
+export const askAboutStages = 'see that each stage of the review was closed'

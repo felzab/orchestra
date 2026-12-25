@@ -345,6 +345,14 @@ test('of many refused prompts ten are named, each once with how often it came', 
   )
 })
 
+test('of two refused edits in one agent\'s copy each keeps the name of its file', async () => {
+  const copy = 'C:/Users/ada/projects/shop/.claude/worktrees/agent-a0123456789abcdef/src'
+  const paths = [`${copy}/payments/refund.ts`, `${copy}/payments/receipt.ts`]
+  const folder = shopWith({ files: { [log]: lines(...paths.map((one) => inLog('heldPrompt', prompt(one)))) } })
+  const [said = ''] = (await folder.type('Hello'))?.context ?? []
+  for (const name of ['payments/refund.ts)', 'payments/receipt.ts)']) expect(said).toContain(name)
+})
+
 test('where what waited or the record cannot be read, the person hears of it', async () => {
   const cut = awayTexts.forClaude(
     'You count as back. Part of what waited could not be read; /orchestra:status names the file.',

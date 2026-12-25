@@ -14,7 +14,7 @@ import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
-import { inProject } from './caller.ts'
+import { callOf, inProject } from './caller.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -181,7 +181,7 @@ test('a session is checked at the level thorough unless told otherwise, and one 
 
 test('fields that make neither a new work nor a planned session are malformed and change nothing', async () => {
   const { request, kind } = newShop
-  const inputs: JsonObject[] = [{}, { kind }, { session: 'shop-1', kind }, { session: 'shop-1', request }]
+  const inputs: JsonObject[] = [{}, { kind }, { session: 'shop-1', kind }, { session: 'shop-1', kind, request }]
   for (const input of inputs) {
     const folder = folderOf()
     const answer = await call(folder, 'open', { work: 'shop', ...input })
@@ -394,6 +394,14 @@ test('a file another program holds ends the call with 1 and its name', async () 
   expect(kindsOf(folder)).toEqual(['opened'])
 })
 
+test('Claude is asked for the playback once a new work stands open, and not again for a further sentence', async () => {
+  const { $ } = folderOf()
+  const open = async (input: JsonObject) => (await answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)).text
+  const first = await open({ ...newShop })
+  const more = await open({ work: 'shop', request: ['And tea.'] })
+  expect([first.endsWith(workTexts.sayPlayback), more.includes(workTexts.sayPlayback)]).toEqual([true, false])
+})
+
 test('a work that another conversation made of this name meanwhile gets no word of this one', async () => {
   const plain = folderOf()
   const others = JSON.stringify(work([session('shop-1', 'other')], { workspace: '/elsewhere' }))
@@ -522,16 +530,53 @@ test('a planned session gets its record, and the plan says that it runs', async 
   expect([...folder.files]).toEqual(files)
 })
 
-test('a planned session that was cut short at any step is completed by a second call', async () => {
-  for (const count of [0, 1, 2, 3]) {
-    const first = inProject(folderOf({ ...betweenSessions() }))
-    expect((await call(killedAfter(first, count), 'open', { work: 'shop', session: 'shop-2' })).exitCode).toBe(1)
+test('a planned session that was cut short at any step is completed by a second call, and each sentence stands once', async () => {
+  const input = { work: 'shop', session: 'shop-2', wayReason: 'It takes money.', request: ['It sells coffee.', 'Make a shop.'] }
+  const path = `${shop}/request.md`
+  for (const count of [0, 1, 2, 3, 4]) {
+    const first = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
+    expect((await call(killedAfter(first, count), 'open', input)).exitCode).toBe(1)
+    // Whoever goes on with the session finds the words there.
+    const isOpen = readWork(first).sessions.length === 2
+    expect([count, isOpen, first.files.get(path)?.includes('It sells coffee.')]).toEqual([count, count > 2, count > 1])
     const second = inProject(folderOf(Object.fromEntries(first.files)))
-    expect((await call(second, 'open', { work: 'shop', session: 'shop-2' })).exitCode).toBe(0)
-    expect(readWork(second).sessions.map(({ name }) => name)).toEqual(['shop-1', 'shop-2'])
+    expect((await call(second, 'open', input)).exitCode).toBe(0)
+    expect(readWork(second).sessions).toMatchObject([{ name: 'shop-1' }, { name: 'shop-2', wayReason: 'It takes money.' }])
     expect(readPlan(second).sessions[1]?.state).toBe('running')
+    expect(second.files.get(path)).toBe('1. Make a shop.\n\n## 2026-01-02\n\n2. It sells coffee.\n3. Make a shop.\n')
     expect(kindsOf(second)).toEqual(['opened'])
   }
+})
+
+test('a planned session takes new words of the person without their secrets, and says under which numbers', async () => {
+  const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const path = `${shop}/request.md`
+  const input = { work: 'shop', session: 'shop-2', wayReason: 'It takes money.', request: [`Use ${token} for it.`] }
+  const folder = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
+  const { text, exitCode } = await call(folder, 'open', input)
+  expect(exitCode).toBe(0)
+  expect(text).toContain([workTexts.wordsAdded(path, 2, 2), secretStrings.notKept].join('\n\n'))
+  expect(readWork(folder).sessions[1]).toMatchObject({ name: 'shop-2', wayReason: 'It takes money.' })
+  expect(folder.files.get(path)).toBe(`1. Make a shop.\n\n## 2026-01-02\n\n2. Use ${secretStrings.removed} for it.\n`)
+  for (const kept of folder.files.values()) expect(kept).not.toContain(token)
+  // The session is open by now, and the words stand there.
+  const files = [...folder.files]
+  expect((await call(folder, 'open', input)).text).toBe(
+    [workTexts.openAlready('shop-2', 'shop'), workTexts.wordsThere].join('\n\n'),
+  )
+  expect([...folder.files]).toEqual(files)
+
+  // Without its words the session is not opened, and the answer says that they are missing.
+  const shut = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
+  shut.holdFile(path, 'EPERM', 1000)
+  const lost = await call(shut, 'open', input)
+  expect([lost.exitCode, readWork(shut).sessions.length]).toEqual([1, 1])
+  expect(lost.text).toContain([storeTexts.held(path), workTexts.wordsLost, secretStrings.notKept].join('\n\n'))
+
+  // One that another conversation holds is asked for first, and nobody answers here.
+  const held = inProject(folderOf({ ...stopped(1), [path]: '1. Make a shop.\n' }))
+  const refused = await call(held, 'open', { ...input, session: 'shop-1' })
+  expect([refused.exitCode, held.files.get(path), readHeld(held)]).toEqual([1, '1. Make a shop.\n', JSON.parse(heldBy('old'))])
 })
 
 test('a session that cannot be opened is refused with the reason, and no file changes', async () => {
@@ -577,7 +622,7 @@ test('a session that cannot be opened is refused with the reason, and no file ch
   ]
   for (const [given, input, reason] of cases) {
     const folder = folderOf({ ...given })
-    const answer = await call(folder, 'open', input)
+    const answer = await call(folder, 'open', { ...input, request: ['It sells coffee.'] })
     expect(answer.exitCode).toBe(1)
     expect(answer.text).toContain(reason)
     // The dispatch notes the refusal in the log where this conversation holds the folder.

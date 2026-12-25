@@ -7,7 +7,11 @@ import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { handbackParts } from '../mod/ops/handback.ts'
 import { endTexts } from '../mod/text/end.ts'
-import { handbackTexts } from '../mod/text/handback.ts'
+import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
+import { judgeTexts } from '../mod/text/judge.ts'
+import { settleTexts } from '../mod/text/settle.ts'
+import { plainText, statusTexts } from '../mod/text/status.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const { headings, updates } = handbackTexts
@@ -57,7 +61,9 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve(surfaces) },
   } as unknown as EngineInterface
-  const operations = [end($, handbackParts($))]
+  // What nobody has read and the figures have their own fixtures, in end-review.test.ts and final.test.ts.
+  const elsewhere: readonly string[] = [handbackSteps.unread, handbackSteps.figures]
+  const operations = [end($, handbackParts($).filter(({ name }) => !elsewhere.includes(name)))]
   return {
     ...engine,
     end: (caller: Caller = 'coordinator', input: JsonObject = {}): Promise<Answer> =>
@@ -69,10 +75,13 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
   }
 }
 
-/** Each part of the handback by its heading, in their order. */
+/** The closing message with nothing left out, as it is kept beside the work's files. */
+const fullOf = ({ files }: { readonly files: ReadonlyMap<string, string> }, session = 'shop-1'): string => files.get(`${shop}/handbacks/${session}.md`) ?? ''
+
+/** Each part of the handback by its heading, in their order, without the lines on the full version behind them. */
 const partsOf = (text: string): ReadonlyMap<string, string> =>
   new Map(
-    text
+    (text.split(`\n\n${handbackTexts.isShort}`)[0] ?? '')
       .split(/^## /m)
       .slice(1)
       .map((one): [string, string] => {
@@ -127,6 +136,8 @@ const earlier = JSON.stringify({
   end: { at, how: 'done' },
   sessions: recorded.sessions.map((one) => ({ ...one, name: 'barn-1', end: at })),
 })
+
+const saving = { class: 'optional', from: 'shop-1-SAVINGS-READ-PLAN 1 F1' }
 
 test('each thing of the session stands once under its heading, and last how the next one begins', async () => {
   const words = (statement: string) => ({ statement, proof: 'A test' })
@@ -223,7 +234,7 @@ test('each thing of the session stands once under its heading, and last how the 
       [`${data}/barn/work.json`]: earlier,
     },
   }
-  const typed: string[] = []
+  const [typed, wholes]: [string[], string[]] = [[], []]
   for (const caller of ['coordinator', 'person'] as const) {
     const one = project(state)
     for (const [agentId, name, more] of [
@@ -243,9 +254,13 @@ test('each thing of the session stands once under its heading, and last how the 
     const { exitCode, text } = await one.end(caller)
     typed.push(text)
     expect([exitCode, one.asked, faultsIn(one)]).toEqual([0, [], []])
-    expect([...one.files.keys()].filter((path) => path.includes('handback'))).toEqual([])
+    wholes.push(fullOf(one))
   }
-  expect(typed[0]).toBe(typed[1])
+  // Claude alone reads where the full version lies, and passes it on without its path.
+  const path = handbackTexts.fullAt(`${shop}/handbacks/shop-1.md`)
+  expect(typed[0]).toBe(`${typed[1] ?? ''}\n\n${path}`)
+  expect(typed[1]).toEndWith(`\n\n${handbackTexts.isShort}`)
+  expect(partsOf(wholes[0] ?? '').get(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n- It adds up.\n')
 
   const parts = partsOf(typed[0] ?? '')
   const more = [headings.amended, headings.unasked, headings.byHand, headings.next]
@@ -264,14 +279,14 @@ test('each thing of the session stands once under its heading, and last how the 
       'All of it is on the Git branch `shop-1`.\n',
     ].join('\n'),
   )
-  expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n- It adds up.\n\n')
+  expect(under(headings.checked)).toStartWith('Shown to hold: 1 by a test.\n\n')
   expect(under(headings.checked)).toEndWith(
     'b200000: `pnpm test` passed, `pnpm lint` failed, `pnpm e2e` did not finish, `pnpm audit` did not run, since you have not said yes to it. ' +
       '7 changes came after that and were not checked by them.',
   )
   expect(under(headings.yours)).toBe(
-    '- Blue or red?\n- The work is on the Git branch `shop-1`. ' +
-      'If it is not in `main` yet, tell Claude to merge it before the session `shop-2` begins.',
+    '- Blue or red?\n- If the work on the Git branch `shop-1` is not in `main` yet, tell Claude to merge it before the ' +
+      'session `shop-2` begins.',
   )
   const [found, bank, colours, exported, mine, kept, struck, tried, unused, ...others] = under(headings.left).split('\n')
   expect(found).toBe('- The total rounds down. Claude has this.')
@@ -327,12 +342,22 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(text).not.toContain('No second reader')
   expect([...reads.values()].join('\n')).not.toMatch(/branch|own checks/)
 
-  const first = ['- It does 1.', '- It does 2.', '- It does 3.', '- It does 4.', '- It does 5.']
-  for (const [held, more] of [[5, []], [7, ['- and 2 more']]] as const) {
-    const requirements = Array.from({ length: held }, (_, at) => requirement(`REQ-${String(at + 1)}`, `It does ${String(at + 1)}`, shown(null)))
-    const many = partsOf((await project({ files, plan: { requirements }, session: { branch: null, base: null } }).end()).text)
-    expect(many.get(headings.checked)).toBe([`Shown to hold: ${String(held)} by a test.`, ...first, ...more].join('\n'))
+  // One that nobody has shown yet was made all the same, by a writer whose report was accepted.
+  const unshown = { requirements: [requirement('REQ-1', 'It says which till fits.')], items: plan.items }
+  const written = agentFiles('a7', 'S1-BUILD', { state: 'reported', report: 'S1-BUILD.1.json', tree: null, branch: null })
+  const log = [{ kind: 'judged', agent: 'S1-BUILD', round: 1, verdict: 'accepted', reason: null }]
+  for (const [name, state, says] of [
+    ['made', { files: { ...files, ...written }, log }, '- The comparison: `src/planned.ts`\n'],
+    ['not begun', { files }, handbackTexts.nothingDone],
+  ] as const) {
+    const built = partsOf((await project({ ...state, plan: unshown, session: { branch: null, base: null } }).end()).text)
+    expect([name, built.get(headings.done)]).toEqual([name, expect.stringMatching(new RegExp(`^${says}`))])
   }
+
+  const requirements = Array.from({ length: 7 }, (_, at) => requirement(`REQ-${String(at + 1)}`, `It does ${String(at + 1)}`, shown(null)))
+  const many = project({ files, plan: { requirements }, session: { branch: null, base: null } })
+  expect(partsOf((await many.end()).text).get(headings.checked)).toBe('Shown to hold: 7 by a test.')
+  expect(partsOf(fullOf(many)).get(headings.checked)?.split('\n').slice(1)).toEqual([1, 2, 3, 4, 5, 6, 7].map((one) => `- It does ${String(one)}.`))
 
   // The sweep deletes the session's branch once it is merged, and the next session's plan need not say what it builds.
   const merged = project({
@@ -406,25 +431,25 @@ test('the end of a small work with nothing left is one paragraph, and any other 
   const paragraph =
     'The work `shop` has ended. What was done: Make the button red: `src/a.css`. It was shown to hold by a test. ' +
     "The project's own checks last ran in your folder as it stood then, at the Git commit b100000: `pnpm test` passed. " +
-    'No second reader looked at this work. The work is on the Git branch `shop-1`. If it is not in `main` yet, tell ' +
-    `Claude to merge it when you want it there. ${change}`
-  expect((await small.end()).text).toBe(paragraph)
-  // As it is given once more.
-  expect((await small.end()).text).toBe(paragraph)
+    'No second reader looked at this work. If the work on the Git branch `shop-1` is not in `main` yet, tell Claude to ' +
+    `merge it when you want it there. ${change}`
+  // The same where it is given once more.
+  expect((await small.end('person')).text).toBe(`${paragraph}\n\n${handbackTexts.isShort}`)
+  expect([...partsOf(fullOf(small)).keys()].slice(0, 5)).toEqual(five)
 
   const merged = project({ ...quick, session: { way: 'quick', isBranchOurs: true } })
   expect((await merged.end()).text).toContain(handbackTexts.gone('shop-1'))
 
   // What nobody proved or did is said too, and what has a heading of its own keeps it.
   const bare = { ...quick, plan: {}, log: [{ kind: 'noted', number: 1, note: 'unasked', text: 'The readme was mended' }] }
-  expect((await project(bare).end()).text).toBe(
+  expect((await project(bare).end('person')).text).toBe(
     `The work \`shop\` has ended. ${handbackTexts.nothingDone} ${handbackTexts.noneShown} ${handbackTexts.noGate} ` +
-      `${handbackTexts.noReader} ${handbackTexts.nothingYours} ${change}\n\n## ${headings.unasked}\n\n- The readme was mended.`,
+      `${handbackTexts.noReader} ${handbackTexts.nothingYours} ${change}\n\n## ${headings.unasked}\n\n- The readme was mended.\n\n${handbackTexts.isShort}`,
   )
 
   // The first one on this computer says behind it how updates come by themselves.
   const first = project({ ...quick, files: {}, surfaces: ['terminal'] })
-  expect((await first.end()).text).toBe(`${paragraph}\n\n${updates.terminal.slice('- '.length)}`)
+  expect((await first.end('person')).text).toBe(`${paragraph}\n\n${updates.terminal.slice('- '.length)}\n\n${handbackTexts.isShort}`)
 
   const finding = entry('L-1', 'finding', 'The total rounds down', 'coordinator')
   const [plain] = recorded.sessions
@@ -450,16 +475,40 @@ test('the end of a small work with nothing left is one paragraph, and any other 
 })
 
 test('what an ended work leaves is named once, with who has it, where it stands and where it is answered', async () => {
+  const report = (name: string, notVerified: readonly string[], round = 1) => {
+    const lists = { done: [], requirements: [], findings: [], questions: [], notVerified, wrongInBrief: [], besides: [] }
+    const filed = { name, round, at, status: 'done', summary: 'Done.', ...lists }
+    return { [`${shop}/reports/${name}.${String(round)}.json`]: JSON.stringify(filed) }
+  }
+  const judged = (agent: string, verdict = 'accepted', round = 1) => ({ kind: 'judged', agent, round, verdict, reason: null })
   const one = project({
     plan: { sessions: [next] },
+    // A report that was sent back after all, and one of another session. The earlier rounds of S5 and S7 were taken in with
+    // the last, the first of S6 was sent back, and both of S8 were accepted.
+    log: [
+      ...[judged('S1-BUILD'), judged('S1-BUILD'), judged('S2-BUILD'), judged('S3-BUILD'), judged('S3-BUILD', 'sent-back')],
+      { ...judged('S4-BUILD'), session: 'shop-0' },
+      ...[judged('S5-BUILD', 'accepted', 2), judged('S6-BUILD', 'sent-back'), judged('S6-BUILD', 'accepted', 2)],
+      ...[judged('S7-BUILD', 'accepted', 3), judged('S8-BUILD'), judged('S8-BUILD', 'accepted', 2)],
+    ],
     files: {
       [`${data}/barn/work.json`]: earlier,
+      ...{ ...report('S1-BUILD', ['A phone', 'A Mac']), ...report('S2-BUILD', []) },
+      ...{ ...report('S3-BUILD', ['A phone']), ...report('S4-BUILD', ['A phone']) },
+      ...{ ...report('S5-BUILD', ['A phone']), ...report('S5-BUILD', [], 2) },
+      ...{ ...report('S6-BUILD', ['A phone']), ...report('S6-BUILD', [], 2) },
+      ...{ ...report('S7-BUILD', ['A phone', 'A Mac']), ...report('S7-BUILD', ['A phone'], 2), ...report('S7-BUILD', [], 3) },
+      ...{ ...report('S8-BUILD', ['A phone']), ...report('S8-BUILD', ['A phone'], 2) },
       [`${shop}/ledger/0001.jsonl`]: jsonLines([
         entry('L-1', 'question', 'Blue or red?', 'person'),
         entry('L-2', 'step', 'Call the bank', 'person'),
-        entry('L-3', 'finding', 'The total rounds down', 'coordinator'),
-        entry('L-4', 'step', 'The bank opens the account', 'the bank'),
+        // Orchestra's own ids say nothing to the person.
+        entry('L-3', 'finding', `${judgeTexts.openAgain('L-9')}The total rounds down`, 'coordinator'),
+        entry('L-4', 'step', settleTexts.step('REQ-4', 'The bank opens the account'), 'the bank', { requirement: 'REQ-4' }),
         entry('L-5', 'step', 'The colours are to be picked', 'shop-2'),
+        // Two savings, for a plan that is over.
+        entry('L-10', 'finding', 'Act, then tell: one writer for both', 'coordinator', saving),
+        entry('L-11', 'question', 'Land the sign first?', 'person', saving),
         entry('L-8', 'upstream', 'The library rounds down', 'https://example.org/issues/7'),
         // Both waited for agents of this work.
         entry('L-6', 'question', 'Which currency is meant?', 'coordinator', { agent: 'S1-BUILD' }),
@@ -474,14 +523,181 @@ test('what an ended work leaves is named once, with who has it, where it stands 
       "It is in this project's list as `shop-L-1`.",
     "- Call the bank. It is in this project's list as `shop-L-2`.",
   ])
-  expect(parts.get(headings.left)?.split('\n')).toEqual([
-    "- The total rounds down. It is in this project's list as `shop-L-3`.",
-    "- The bank opens the account. The bank has this. It is in this project's list as `shop-L-4`.",
+  const left = (untried: readonly string[]): readonly string[] => [
+    "- Found again after it had been settled: The total rounds down. It is in this project's list as `shop-L-3`.",
+    '- Still to do, since this work did not build it: The bank opens the account. The bank has this. ' +
+      "It is in this project's list as `shop-L-4`.",
     "- The colours are to be picked. It is in this project's list as `shop-L-5`.",
     "- The library rounds down. It is reported at https://example.org/issues/7. It is in this project's list as `shop-L-8`.",
-  ])
-  expect(text).toStartWith('6 things are still open. ')
+    ...untried,
+  ]
+  expect(parts.get(headings.left)?.split('\n')).toEqual(left(['- 4 agents could not check everything.']))
+  expect(partsOf(fullOf(one)).get(headings.left)?.split('\n')).toEqual(left([
+    handbackTexts.untried('S1-BUILD', 2, `${shop}/reports/S1-BUILD.1.md`),
+    // What the last report does not name may have been checked since, and what several name stands once.
+    handbackTexts.untriedBefore('S5-BUILD', 1, [1, 2].map((round) => `${shop}/reports/S5-BUILD.${String(round)}.md`)),
+    handbackTexts.untriedBefore('S7-BUILD', 2, [1, 2, 3].map((round) => `${shop}/reports/S7-BUILD.${String(round)}.md`)),
+    handbackTexts.untried('S8-BUILD', 1, `${shop}/reports/S8-BUILD.2.md`),
+  ]))
+  expect(text).toStartWith('6 things are still open. When you have taken care of one yourself, tell Claude here, ')
   for (const id of [1, 2, 3, 4, 5, 8]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)
+})
+
+test('of a long list the person gets what is theirs to do, the first important findings and the way to the rest', async () => {
+  const place = '(src/a.ts :: total)'
+  const found = (id: number, holder: string, more: object = {}) =>
+    entry(`L-${String(id)}`, 'finding', `A member of the club who comes too late finds fault ${String(id)} at the desk ${place}`, holder, more)
+  const theirs = [
+    entry('L-1', 'step', 'Call the bank', 'person'),
+    // Rated or not, 60 of 142 are important, and none of the first two is.
+    ...Array.from({ length: 142 }, (_, at) => found(at + 2, 'person', at < 2 ? { class: 'minor' } : at < 62 ? { class: 'important' } : {})),
+    entry('L-144', 'question', 'Blue or red?', 'person'),
+  ]
+  const reader = (agent: string) => ({
+    [`${shop}/reports/${agent}.1.json`]: JSON.stringify({
+      ...{ name: agent, round: 1, at, status: 'done', summary: 'Done.', done: [], requirements: [], findings: [], questions: [] },
+      ...{ notVerified: ['A phone', 'A Mac'], wrongInBrief: [], besides: [] },
+    }),
+  })
+  const readers = Array.from({ length: 6 }, (_, at) => `S1-REVIEW-CODE-${String(at + 2)}`)
+  const long = `It shows ${'a page with its place in the line and what comes next '.repeat(4)}`
+  const state: State = {
+    plan: { requirements: [requirement('REQ-1', long, shown(null))], items: [item('S1', 'The review', ['REQ-1'])] },
+    session: { branch: null, base: null },
+    log: readers.map((agent) => ({ kind: 'judged', agent, round: 1, verdict: 'accepted', reason: null })),
+    files: { [`${data}/barn/work.json`]: earlier, ...Object.assign({}, ...readers.map(reader)) as object },
+  }
+  const engineOf = (entries: readonly object[], more: State = {}) =>
+    project({ ...state, ...more, files: { ...state.files, [`${shop}/ledger/0001.jsonl`]: jsonLines(entries) } })
+  const ended = async (entries: readonly object[], more: State = {}): Promise<string> => (await engineOf(entries, more).end()).text
+
+  const whole = engineOf(theirs)
+  const { text } = await whole.end()
+  for (const { id } of theirs) expect(fullOf(whole)).toContain(`\`shop-${id}\`.`)
+  expect(fullOf(whole)).toContain(`- ${long.trim()}.`)
+  expect([...partsOf(text).keys()]).toEqual(five)
+  expect(text.length).toBeLessThan(3000)
+  const named = (id: number): string => `  - A member of the club who comes too late finds fault ${String(id)} at the desk.`
+  expect(partsOf(text).get(headings.yours)?.split('\n')).toEqual([
+    "- Call the bank. It is in this project's list as `shop-L-1`.",
+    expect.stringContaining('- Blue or red? Tell Claude your answer here'),
+    '- 142 findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some ' +
+      'repaired, type `/orchestra:start` and say which. 60 of them are rated important, and all of these matter equally. Here are the 5 that were found first:',
+    ...[4, 5, 6, 7, 8].map(named),
+    '  The remaining 82 are not rated important.',
+  ])
+  expect(partsOf(text).get(headings.checked)).toBe('Shown to hold: 1 by a test.')
+  expect(partsOf(text).get(headings.left)).toBe('- 6 agents could not check everything.')
+
+  // Few are named as ever, and Claude's own are told by the same rule, also where the work goes on.
+  expect(partsOf(await ended(theirs.slice(1, 4))).get(headings.yours)?.split('\n')).toEqual(
+    [2, 3, 4].map((id) => `- A member of the club who comes too late finds fault ${String(id)} at the desk ${place}. It is in this project's list as \`shop-L-${String(id)}\`.`),
+  )
+  const claudes = Array.from({ length: 6 }, (_, at) => found(at + 1, 'coordinator', at === 5 ? { class: 'important' } : {}))
+  const back = { ...claudes[5], text: `${judgeTexts.openAgain('L-4')}The desk is shut` }
+  const going = await ended([...claudes.slice(0, 5), back], { plan: { ...state.plan, sessions: [next] }, log: [] })
+  expect(partsOf(going).get(headings.left)?.split('\n')).toEqual([
+    '- 6 findings of agents are still open, and some may be about the same fault. Claude has them. 1 of them is rated important:',
+    '  - Found again after it had been settled: The desk is shut.',
+    '  The remaining 5 are not rated important.',
+  ])
+  // Once the work has ended nobody has them, also not the session that was to come.
+  const important = claudes.map((one, at) => ({ ...one, class: 'important', holder: at === 0 ? next.name : 'coordinator' }))
+  const over = partsOf(await engineOf(important, { plan: { ...state.plan, sessions: [next] }, log: [] }).stop())
+  expect(over.get(headings.left)?.split('\n')[0]).toBe(
+    '- 6 findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some ' +
+      'repaired, type `/orchestra:start` and say which. 6 of them are rated important, and all of these matter equally. Here are the 5 ' +
+      'that were found first:',
+  )
+
+  // What the person let stand is nobody's work, and what is wrong with orchestra is nothing of the project's.
+  const stand = (count: number) => Array.from({ length: count }, (_, at) => found(at + 10, 'person', { ruling: 3 }))
+  const own = [
+    found(1, 'coordinator'),
+    found(2, 'coordinator', { class: 'important' }),
+    entry('L-3', 'finding', "One to report, faults of orchestra's own: the picture is grey (L-1), as beside (L-2)", 'coordinator'),
+  ]
+  const said = await ended([...stand(2), ...own], { log: [] })
+  const quiet = partsOf(said)
+  expect(said).toStartWith("One thing is still open. It stands below with its name in this project's list")
+  expect(await ended([...stand(2), ...own.slice(2)], { log: [] })).toStartWith(`## ${headings.outcome}`)
+  expect(quiet.get(headings.yours)).toBe(handbackTexts.nothingYours)
+  expect(quiet.get(headings.left)?.split('\n')).toEqual([
+    expect.stringMatching(/fault 2 at the desk .*`shop-L-2`\.$/),
+    '- You decided to leave these as they are:',
+    ...[10, 11].map((id) => expect.stringMatching(new RegExp(`^ {2}- A member .* fault ${String(id)} .*shop-L-${String(id)}`)) as unknown),
+    handbackTexts.ownFaults(2, []),
+  ])
+  expect(partsOf(await ended(stand(6), { log: [] })).get(headings.left)).toBe(
+    '- You decided to leave 6 things as they are.',
+  )
+})
+
+test('a work of several sessions says behind its outcome what became of each wish, and nothing of it twice', async () => {
+  const [plain] = recorded.sessions
+  const now = { ...plain, ...cutAt('0a1b2c3', { isBranchOurs: false }), number: 2, name: 'shop-2', conversations: [{ id: me, title: null, since: at }] }
+  const stage = { item: 'S9', stage: 'final', number: 1, commit: null, base: null, tree: null, readers: ['S9-A', 'S9-B'], endedAt: at }
+  const read = (agent: string) => ({
+    [`${shop}/reports/${agent}.1.json`]: JSON.stringify({
+      ...{ name: agent, round: 1, at, status: 'done', summary: 'Done.', done: [], requirements: [], findings: [], questions: [] },
+      ...{ notVerified: [], wrongInBrief: [], besides: [] },
+    }),
+  })
+  const change = (requirement: string, statement: string) => ({ requirement, planned: { statement, proof: 'A test' }, built: null, dropped: true })
+  const amendment = (id: string, changes: readonly object[], decidedBy: string) => ({
+    ...{ id, at, changes, reason: 'They know it so', evidence: 'Seen.', decidedBy },
+    ...{ ruling: 1, specificationLines: [], costOfReversal: 'None' },
+  })
+  const files = {
+    [`${data}/barn/work.json`]: earlier,
+    [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...plain, end: at }, { ...now, stages: [stage] }] }),
+    [`${shop}/request.md`]: '1. We are a club.\n2. Sort the boats.\n3. Print the week.\n',
+    [`${shop}/amendments.jsonl`]: jsonLines([
+      amendment('AM-1', [change('REQ-1', 'The boats are sorted.')], 'person'),
+      amendment('AM-2', [change('REQ-3', 'It is blue.')], 'person'),
+    ]),
+    ...{ ...read('S9-A'), ...read('S9-B') },
+    ...Object.fromEntries(
+      ['S9-A', 'S9-B'].map((agent) => [`${shop}/briefs/${agent}.md`, `Agent: ${agent}\nJob: review-code\nItem: S9 · The whole\n`]),
+    ),
+  }
+  const state: State = {
+    plan: {
+      context: [1],
+      requirements: [
+        { ...requirement('REQ-1', 'The boats are sorted.', { source: 'sentence 2', dropped: { ruling: 1 } }), session: 'shop-2' },
+        { ...requirement('REQ-2', 'It prints.', { source: 'sentence 3', ...shown('b1') }), session: 'shop-2' },
+        // No sentence of theirs asked for it, so the list does not tell of it.
+        { ...requirement('REQ-3', 'It is blue.', { source: 'derived: the look', dropped: { ruling: 1 } }), session: 'shop-2' },
+      ],
+    },
+    log: ['S9-A', 'S9-B'].map((agent) => ({ kind: 'judged', agent, round: 1, verdict: 'accepted', reason: null, session: 'shop-2' })),
+    files,
+  }
+  const both = project(state)
+  const { text: given } = await both.end()
+  const parts = partsOf(given)
+  const [outcome = '', ...others] = five
+  expect([...parts.keys()]).toEqual([outcome, 'Everything you asked for', ...others, headings.amended])
+  expect(parts.get('Everything you asked for')).toStartWith('1. "Sort the boats.": left out')
+  expect(parts.get(outcome)).not.toContain('What it had to meet')
+  expect(parts.get(headings.amended)).toBe('- Given up: It is blue. You decided it: They know it so.')
+  expect(parts.get(headings.checked)).toEndWith(handbackTexts.readAtLast(2))
+  expect(partsOf(fullOf(both, 'shop-2')).get(headings.amended)).toContain('The boats are sorted.')
+
+  // Claude's own line in the message is none of the file's.
+  expect([given, fullOf(both, 'shop-2')].map((text) => text.includes('Claude: write behind'))).toEqual([true, false])
+  // One that is given again, as after the merge, is kept as it is given then.
+  const path = `${shop}/handbacks/shop-2.md`
+  both.files.set(path, 'as it was')
+  await both.end()
+  expect(partsOf(both.files.get(path) ?? '').has(outcome)).toBe(true)
+  // Where it cannot be kept, the short version says so.
+  both.holdFile(path, 'EPERM', 1000)
+  expect((await both.end('person')).text).toMatch(/This is the short version, and the full one could not be kept\. .*\/orchestra:do end`\.$/)
+  // Neither where one of the two has not reported.
+  const half = partsOf((await project({ ...state, log: (state.log ?? []).slice(1) }).end()).text)
+  expect(half.get(headings.checked)).not.toContain('At the end')
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {
@@ -556,6 +772,7 @@ test('where the person ends the work, each requirement nobody closed is named in
   expect(parts.get(headings.outcome)).toContain(handbackTexts.workStopped('shop'))
   expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.\n- It rounds up.`)
   expect(parts.get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
+  expect(partsOf(fullOf(one)).get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
   expect(parts.get(headings.left)).toContain(handbackTexts.branch('worktree-agent-a7', true))
   const commit = one.made.commitOf('worktree-agent-a7')?.slice(0, 7) ?? ''
   expect(parts.get(headings.left)).toContain(`- The agent S1-BUILD left work that is not merged (Git commit ${commit}, ${tree}). `)
@@ -578,4 +795,11 @@ test('the first handback on a computer alone says how updates come by themselves
   // The person ends the work between two sessions, so the last one had its handback already.
   const between = partsOf(await project({ session: { end: at } }).stop())
   expect(between.get(headings.yours)).toBe(handbackTexts.nothingYours)
+})
+
+test('a finding that is open once more says why, without the id it had before', () => {
+  const plain = (text: string) => plainText({ text })
+  expect(plain(`${workTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.undone}The total rounds down`)
+  expect(plain(`${workTexts.openAgain('L-12')}${judgeTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.undone}The total rounds down`)
+  expect(plain(`${judgeTexts.openAgain('L-12')}${workTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.foundAgain}The total rounds down`)
 })

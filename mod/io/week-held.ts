@@ -1,16 +1,18 @@
 // Whether the week holds new work back, and what waits for it. Whoever has to know asks here alone.
 import type { EngineInterface } from 'claude-code'
-import { findWaiting, type Waiting } from '../core/due.ts'
+import { isAnyWaiting } from '../core/due.ts'
 import { type CalledFor, dearestRate, isUnderWay, toCome } from '../core/forecast.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, planFile, workFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry } from '../core/records.ts'
+import { isStage } from '../core/readers.ts'
+import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type Plan } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { endAbove, isHeld, type WeekFacts } from '../core/week-stop.ts'
-import { readDue } from '../events/due.ts'
+import { readWaiting } from '../events/due.ts'
 import { findRunning } from './agents.ts'
 import { readSettings } from './config.ts'
 import { findLiveSession, type Live } from './holder.ts'
+import { finalOf } from './last-reading.ts'
 import { readOpen } from './ledger.ts'
 import { readEntries, readJson, readLines, readText } from './store.ts'
 import { readUsage } from './usage.ts'
@@ -71,16 +73,17 @@ async function readRest(
   ])
   const helpers = agents.items.map(({ value }) => value)
   const isWhole = agents.unreadable.length + listed.unreadable.length + ledger.unreadable.length === 0
+  const own = plan.kind === 'found' ? plan.value : null
   const called =
     isWhole && work.kind === 'found'
-      ? toCome({ kind: work.value.kind, plan: plan.kind === 'found' ? plan.value : null, session, helpers })
+      ? toCome({ kind: work.value.kind, plan: own, session, helpers, final: await finalOf($, scope, { work: work.value, session, plan: own }) })
       : null
 
   // Of several calls in one message, one that was let through has its record before Claude Code lists it.
   const starting = helpers.filter((one) => one.session === session.name && one.state === 'dispatched')
   const running = new Set([...listed.agents, ...starting].map((one) => one.name))
   if (agent !== undefined) running.delete(agent)
-  const beside = called === null ? 0 : await countBeside($, live, { called, helpers, starts: startsOf(ledger.items, agent) })
+  const beside = called === null ? 0 : await countBeside($, live, { called, plan: own, helpers, starts: startsOf(ledger.items, agent) })
   return {
     running: running.size,
     toCome: called === null ? null : called.length + beside,
@@ -103,23 +106,29 @@ function startsOf(entries: readonly LedgerEntry[], asked: string | undefined): r
   return asked === undefined || starts.includes(asked) ? starts : [...starts, asked]
 }
 
-/** How many of these starts the plan does not count among those to come. Each place of the plan takes one agent. */
+/**
+ * How many of these starts the plan does not count among those to come. Each place of the plan takes one agent, and one of a
+ * stage whose item it does not know takes whoever has its job on the item of a stage.
+ */
 async function countBeside(
   $: EngineInterface,
   live: Live,
   {
     called,
+    plan,
     helpers,
     starts,
-  }: { readonly called: readonly CalledFor[]; readonly helpers: readonly Helper[]; readonly starts: readonly string[] },
+  }: { readonly called: readonly CalledFor[]; readonly plan: Plan | null; readonly helpers: readonly Helper[]; readonly starts: readonly string[] },
 ): Promise<number> {
   const left = [...called]
+  const stages = new Set((plan?.items ?? []).filter((one) => isStage(one) && one.stage !== 'slice').map(({ id }) => id))
   for (const agent of starts) {
     const own = helpers.find(({ name }) => name === agent)
     // A place that this agent fills already is not among them.
     if (own !== undefined && (isUnderWay(own) || own.report !== null)) continue
     const order = await orderOf($, live, agent)
-    const place = left.findIndex(({ item, job }) => item === order?.item && job === order.job)
+    const isIts = (item: string | null): boolean => item === (order?.item ?? null) || (item === null && stages.has(order?.item ?? ''))
+    const place = left.findIndex(({ item, job }) => job === order?.job && isIts(item))
     if (place !== -1) left.splice(place, 1)
   }
   return starts.length - (called.length - left.length)
@@ -147,11 +156,9 @@ export async function isWeekHeld($: EngineInterface, scope: Scope): Promise<bool
   return (await readStand($, scope))?.isHeld === true
 }
 
-/** Whether the week holds and something waits for its end: a start that was held, or an item that is ready. */
+/** Whether the week holds and something waits for its end. */
 export async function holdsWorkBack($: EngineInterface, scope: Scope): Promise<boolean> {
   if (!(await isWeekHeld($, scope))) return false
   const live = await findLiveSession($, scope)
-  return live !== null && isAny(findWaiting(await readDue($, scope, live)))
+  return live !== null && isAnyWaiting(await readWaiting($, scope, live))
 }
-
-export const isAny = ({ entries, items }: Waiting): boolean => entries.length + items.length > 0

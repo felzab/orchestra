@@ -1,6 +1,9 @@
 // What a plan leaves out: `plan-show` names it before the first agent goes out, and `end` asks for it again.
+import { findOpenSession } from './holder.ts'
+import { isPlanning } from './names.ts'
 import { laterNeeds } from './plan-change.ts'
 import { isFinding } from './questions.ts'
+import { isStage } from './readers.ts'
 import type { LedgerLine, PlannedRequirement, Ruling } from './records.ts'
 import type { TableFacts, TableRow } from './requirement-table.ts'
 import { readSource, standingRulings } from './sources.ts'
@@ -20,24 +23,34 @@ export interface PlanGaps {
   readonly sentences: readonly number[]
   /** The same of the rulings that hold for the whole work or answer a finding, each by its newest number. */
   readonly rulings: readonly number[]
+  /** In a session that plans, the same of what the person answered in a dialog or on a page, which holds for its question alone. */
+  readonly answers: readonly number[]
   /** The requirements whose source names rulings alone, none of which stands any more. */
   readonly baseless: readonly string[]
   /** Those of a session that has begun which are on no item. */
   readonly unplaced: readonly string[]
   /** Those that belong to no session. */
   readonly unowned: readonly string[]
-  /** The items that hold no requirement of the plan, each with the ids it names that the plan lacks. */
+  /** The items of work that hold no requirement of the plan, each with the ids it names that the plan lacks. */
   readonly bare: readonly { readonly id: string; readonly unknown: readonly string[] }[]
   /** Each requirement with one it needs that belongs to a later session. */
   readonly early: readonly (readonly [string, string])[]
+  /**
+   * Each mark the readers are chosen by, with this session's items on which it was never said: at the level thorough every
+   * mark, and at normal `face` alone.
+   */
+  readonly unsaid: readonly (readonly [mark: (typeof marks)[number], ids: readonly string[]])[]
 }
+
+const marks = ['tier', 'face', 'flows'] as const
 
 /**
  * The rulings that ended a finding the person was asked about, and those that took their place. The answer closed the
  * finding's entry, so nothing else holds what a yes asks for.
  */
 function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): ReadonlySet<number> {
-  const asked = endedEntries(ledger).filter(({ entry }) => entry.kind === 'question' && isFinding(entry))
+  // One that an earlier answer left was a finding again.
+  const asked = endedEntries(ledger).filter(({ entry }) => isFinding(entry) && (entry.kind === 'question' || entry.leaves !== undefined))
   const numbers = new Set(asked.flatMap(({ by }) => by ?? []))
   for (const { number, replaces } of rulings) if (replaces !== null && numbers.has(replaces)) numbers.add(number)
   return numbers
@@ -46,7 +59,8 @@ function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): 
 export function findGaps(facts: GapFacts): PlanGaps {
   const { plan, work, rows, sentences, ledger, rulings, amendments } = facts
   const { requirements = [], context = [] } = plan
-  const items = (plan.items ?? []).filter(({ dropped }) => dropped === undefined)
+  const all = (plan.items ?? []).filter(({ dropped }) => dropped === undefined)
+  const items = all.filter((item) => !isStage(item))
   const standing = standingRulings(rulings)
   const stands = (number: number): boolean => standing.some(({ numbers }) => numbers.includes(number))
   /** Whether the person's word that let it be left out counts no more, so that what it cites is asked for again. */
@@ -62,22 +76,47 @@ export function findGaps(facts: GapFacts): PlanGaps {
     ...requirements.map(({ carried }) => carried?.ruling),
     ...amendments.map(({ ruling }) => ruling),
   ])
+  // By such an answer a finding that was asked stays as it is, so its entry says what came of it, but of no note beside it.
+  const holding = new Set(ledger.flatMap((line) => (line.event === 'change' && line.kind === 'finding' ? (line.ruling ?? []) : [])))
   const isCited = (number: number): boolean => citedRulings.has(number) || context.includes(`ruling ${String(number)}`)
 
   const left = rows.filter(({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried')
   const idsOf = (some: typeof left): readonly string[] => some.map(({ requirement }) => requirement.id)
   const ofFindings = onFindings(ledger, rulings)
+  const open = findOpenSession(work)
+  const isPlanSession = open !== null && isPlanning(work, open.name)
+  const uncited = standing
+    // The program acts on a value it sets and on a withdrawal by itself.
+    .filter(({ ruling: { sets, withdraws } }) => sets === null && withdraws === null)
+    .filter(({ ruling, numbers }) => !(holding.has(ruling.number) && ruling.note === null) && !numbers.some(isCited))
+    .map(({ ruling }) => ruling)
+  const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number) || holding.has(number)
+  const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
+  const isThorough = open?.way === 'thorough'
+  // At normal the one reader looks only at what a person sees. The parts of a review are given out with their mark.
+  const isChosenBy = isThorough || (open?.way === 'normal' && work.kind !== 'review')
+  // One without a path changes nothing that would be read, and in a session that plans no reader is chosen by a mark.
+  const read = items.filter(
+    ({ paths, requirements: held }) =>
+      isChosenBy &&
+      !isPlanSession &&
+      paths.length > 0 &&
+      (held.length === 0 || held.some((id) => own.has(id))),
+  )
   const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
+  // The parts of a review are stages. Once the work builds, only what was proven there needs no item that builds it.
+  const onStage = new Set(all.filter(isStage).flatMap((item) => item.requirements))
+  const isPlaced = (id: string): boolean =>
+    placed.has(id) || (onStage.has(id) && (work.kind === 'review' || !unproven.has(id)))
   const known = new Set(requirements.map(({ id }) => id))
   return {
     sentences: sentences.filter((number) => !citedSentences.has(number)),
-    rulings: standing
-      // The program acts on a value it sets and on a withdrawal by itself.
-      .filter(({ ruling: { sets, withdraws } }) => sets === null && withdraws === null)
-      .filter(({ ruling: { reach, number } }) => reach === 'work' || ofFindings.has(number))
-      .filter(({ numbers }) => !numbers.some(isCited))
-      .map(({ ruling }) => ruling.number),
+    rulings: uncited.filter(isAsked).map(({ number }) => number),
+    // In chat the coordinator gives the reach itself.
+    answers: uncited
+      .filter((one) => isPlanSession && one.reach === 'question' && one.source !== 'chat' && !isAsked(one))
+      .map(({ number }) => number),
     baseless: idsOf(
       left.filter(({ requirement }) => {
         const source = readSource(requirement.source)
@@ -88,7 +127,7 @@ export function findGaps(facts: GapFacts): PlanGaps {
     unplaced: idsOf(
       left.filter(
         ({ requirement, session }) =>
-          !placed.has(requirement.id) && work.sessions.some(({ name }) => name === session),
+          !isPlaced(requirement.id) && work.sessions.some(({ name }) => name === session),
       ),
     ),
     unowned: idsOf(left.filter(({ session }) => session === null)),
@@ -97,5 +136,10 @@ export function findGaps(facts: GapFacts): PlanGaps {
       .map((item) => ({ id: item.id, unknown: item.requirements })),
     // One that is proven or passed on needs nothing any more.
     early: laterNeeds(requirements, work).filter(([id]) => unproven.has(id)),
+    // In a review nobody reads by the tier.
+    unsaid: marks
+      .filter((mark) => (isThorough ? mark !== 'tier' || work.kind !== 'review' : mark === 'face'))
+      .map((mark) => [mark, read.filter((item) => item[mark] === undefined).map(({ id }) => id)] as const)
+      .filter(([, ids]) => ids.length > 0),
   }
 }

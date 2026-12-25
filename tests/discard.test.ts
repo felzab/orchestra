@@ -1,13 +1,16 @@
 // The operation `discard`: what of an agent's work is kept on which branch, when its tree goes, and that one is kept.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, Work } from '../mod/core/records.ts'
+import { briefFile } from '../mod/core/paths.ts'
+import { asLedgerLine, type Helper, type LedgerLine, openEntries, type Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { discardTexts } from '../mod/text/discard.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, makeCaller, me, recorded, run, withGit, worked } from './caller.ts'
 import { makeGit } from './git.ts'
 
@@ -29,7 +32,7 @@ interface Line {
 
 /** A folder with git whose agent S1-BUILD has reported, with a tree of its own in which nothing was done yet. */
 function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper> = {}) {
-  const made = makeCaller(worked(me, cutAt('0a1b2c3', session)))
+  const made = makeCaller(worked(me, cutAt('0a1b2c3', { way: 'normal', ...session })))
   const { files } = made
   const git = makeGit(files)
   const does = (folder: string, ...args: readonly string[]): string => {
@@ -64,8 +67,11 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
   const killed: string[] = []
   /** The words of git's command that it refuses. */
   const refusing = new Set<string>()
+  /** How often git was asked. */
+  const asks = { count: 0 }
   const process = {
     run: async (argv: readonly string[], init: ProcessRunInit) => {
+      asks.count += 1
       if (argv.includes('remove') && killed.length > 0) {
         for (const path of killed.splice(0)) files.delete(`${tree}/${path}`)
         throw new Error('$.process.run(git) was aborted')
@@ -84,6 +90,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
       .map((line) => JSON.parse(line) as Line)
   return {
     ...made,
+    engine,
     git,
     does,
     write,
@@ -92,6 +99,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     after,
     killed,
     refusing,
+    asks,
     discarded,
     call: (agent = name, input: JsonObject = { reason }): Promise<Answer> =>
       answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, ...input }), run),
@@ -196,6 +204,68 @@ test("the agent's claims end with its work, and once the person keeps its tree",
     const last = JSON.parse(made.files.get(ledger)?.trim().split('\n').at(-1) ?? '') as object
     expect(last).toMatchObject({ id: 'L-1', event: 'close', how })
   }
+})
+
+test('a finding closed by a commit that is given up opens again, and of an ended work it goes on the list of the project', async () => {
+  const at = recorded.createdAt
+  for (const [work, isSquashed] of [['shop', false], ['old', false], ['shop', true]] as const) {
+    const made = shop()
+    // The first of the two has landed.
+    const landed = made.commit('a.ts')
+    made.does('/shop', 'merge', '--no-ff', '--no-edit', branch)
+    if (isSquashed) {
+      // The session's branch was merged into main as one commit, on which the next session began.
+      const about = { at, session: 'shop-1', conversation: me, kind: 'landed', agent: name, item: null, paths: [], steps: [] }
+      made.files.set(log, `${JSON.stringify({ ...about, commit: made.does('/shop', 'rev-parse', 'HEAD') })}\n`)
+      made.does('/shop', 'switch', 'main')
+      made.files.set('/shop/a.ts', 'new\n')
+      made.does('/shop', 'add', '-A')
+      made.does('/shop', 'commit', '-m', 'The first session')
+      made.does('/shop', 'switch', '-c', 'shop-2')
+      const record = `${data}/shop/work.json`
+      made.files.set(record, (made.files.get(record) ?? '').replace('"branch":"shop-1"', '"branch":"shop-2"'))
+    }
+    const lost = made.commit('b.ts')
+    if (work === 'old') made.moveToOld()
+    const lines = [['L-1', landed], ['L-2', lost]].flatMap(([id = '', evidence = '']) => [
+      { id, at, event: 'open', kind: 'finding', text: `Finding ${id}.`, holder: 'coordinator', class: 'minor' },
+      { id, at, event: 'close', how: 'fixed', evidence },
+    ])
+    const path = `${data}/${work}/ledger/0001.jsonl`
+    made.files.set(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
+    // The tree stays until the finding is open, nothing says before that the work is given up, and the same call goes on.
+    made.holdFile(path, 'EPERM', 1000)
+    const input: JsonObject = work === 'old' ? { reason, work } : { reason }
+    expect([(await made.call(name, input)).exitCode, made.treeStands()]).toEqual([1, true])
+    expect(made.discarded(`${data}/${work}/log/0001.jsonl`)).toEqual([])
+    made.holdFile(path, 'EPERM', 0)
+    expect([(await made.call(name, input)).exitCode, made.treeStands()]).toEqual([0, false])
+    const added = (made.files.get(path) ?? '').trim().split('\n').slice(4)
+    const text = `${workTexts.openAgain('L-2')}Finding L-2.`
+    expect(added.map((line) => JSON.parse(line) as object)).toMatchObject([{ id: 'L-3', event: 'open', text }])
+    const list = [...made.files].filter(([one]) => one.includes('/waiting/')).map(([, entry]) => JSON.parse(entry) as object)
+    expect(list).toMatchObject(work === 'old' ? [{ id: 'L-3', work, text }] : [])
+  }
+})
+
+test('to give up work asks git no more often where more has landed, of which it may not know every commit', async () => {
+  const counts: number[] = []
+  for (const isLanded of [false, true]) {
+    const made = shop()
+    const commits = ['1', '2', '3'].map((text) => {
+      made.files.set('/shop/b.txt', text)
+      made.does('/shop', 'add', '-A')
+      made.does('/shop', 'commit', '-m', 'A landing')
+      return made.does('/shop', 'rev-parse', 'HEAD')
+    })
+    made.commit('a.ts')
+    const about = { at: recorded.createdAt, session: 'shop-1', conversation: me, kind: 'landed', agent: 'S2-BUILD', item: null, paths: [], steps: [] }
+    const lines = [...commits, 'f'.repeat(40)].map((commit) => `${JSON.stringify({ ...about, commit })}\n`)
+    if (isLanded) made.files.set(log, lines.join(''))
+    expect((await made.call()).exitCode).toBe(0)
+    counts.push(made.asks.count)
+  }
+  expect(counts[1]).toBe(counts[0])
 })
 
 test('what the set-up left stands in no commit, though the agent staged it, but for a file the agent changed since', async () => {
@@ -539,5 +609,155 @@ test('the work of an agent of an ended work is given up in the log of that work'
     other.files.set(`${data}/shop/../old/work.json`, other.files.get(`${data}/old/work.json`) ?? '')
     expect(await other.call(name, { reason, work })).toEqual({ text: discardTexts.notEnded(work), exitCode: 1 })
     expect(other.treeStands()).toBe(true)
+  }
+})
+
+// An order nobody has started on
+
+const shopFolder = `${data}/shop`
+const entry = (id: string, fields: JsonObject): string =>
+  `${JSON.stringify({ id, at: recorded.createdAt, event: 'open', holder: 'coordinator', ...fields })}\n`
+
+/** The folder of `shop`, whose plan has two items on one path, and nobody ran there but the agent S1-BUILD where it `hasRun`. */
+function ordered(hasRun = false, session: Partial<Work['sessions'][0]> = {}) {
+  const made = shop(session)
+  const items = ['S1', 'S2'].map((id) => ({ id, title: 'The till', paths: ['src/a.ts'], requirements: [], premises: [] }))
+  made.files.set(`${shopFolder}/plan.json`, JSON.stringify({ format: 1, sessions: [], items }))
+  if (hasRun) made.files.set(briefFile(shopFolder, name), `Agent: ${name}\nJob: build\nItem: S1 \u00B7 The till\n`)
+  else made.files.delete(record)
+  const engine = { ...made.engine, plugin: { root: '/plugin' } } as unknown as EngineInterface
+  const act = (operation: string, input: JsonObject): Promise<Answer> =>
+    answerCall(engine, makeRegistry(engine), callOf(operation, 'coordinator', input), run)
+  return {
+    ...made,
+    brief: (item: string, more: JsonObject = {}) => act('brief', { item, job: 'build', ...more }),
+    endStage: () => act('review', { stage: 'whole', end: true }),
+    takeBack: (agent = name) => act('discard', { agent, reason: 'The item\nwas changed.' }),
+    order: (agent = name) => made.files.get(briefFile(shopFolder, agent)),
+    open: () => {
+      const lines = (made.files.get(ledger) ?? '').split('\n').filter((line) => line !== '')
+      const read = lines.map((line) => asLedgerLine(JSON.parse(line) as JsonObject))
+      return openEntries(read.flatMap((one): LedgerLine[] => (one.kind === 'fits' ? [one.value] : [])))
+    },
+  }
+}
+
+test('an order that was never sent is taken back with its start that waits, its path is free, and its name is given no more', async () => {
+  const made = ordered()
+  expect((await made.brief('S1')).exitCode).toBe(0)
+  expect((await made.brief('S2')).exitCode).toBe(1)
+  const waits = { kind: 'dispatch', text: 'Send it out.', trigger: 'slot' }
+  made.files.set(ledger, entry('L-1', { ...waits, agent: name }) + entry('L-2', { ...waits, agent: 'S3-BUILD' }))
+  const before = made.order()
+  expect(await made.takeBack()).toEqual({ text: discardTexts.takenBack(name), exitCode: 0 })
+  const line = discardTexts.takenBackAt(timeAt(Date.UTC(2026, 0, 2, 3, 4, 5)), JSON.stringify('The item\nwas changed.'))
+  expect(made.order()).toBe(`${line}\n\n${before ?? ''}`)
+  expect(made.open().map(({ agent }) => agent)).toEqual(['S3-BUILD'])
+  // It is no order any more, so there is nothing left to take back.
+  const files = [...made.files].filter(([path]) => !path.includes('/log/'))
+  expect(await made.takeBack()).toEqual({ text: discardTexts.noAgent, exitCode: 1 })
+  expect([...made.files].filter(([path]) => !path.includes('/log/'))).toEqual(files)
+  expect((await made.brief('S2')).exitCode).toBe(0)
+  const token = `ghp_${'a1B2'.repeat(9)}`
+  const masked = await made.call('S2-BUILD', { reason: `Not with ${token}.` })
+  expect(masked).toEqual({ text: [discardTexts.takenBack('S2-BUILD'), secretStrings.notKept].join('\n\n'), exitCode: 0 })
+  for (const text of made.files.values()) expect(text).not.toContain(token)
+  // The same order written again is one of its own, under the next name.
+  expect((await made.brief('S1')).exitCode).toBe(0)
+  expect([made.order(), made.order(`${name}-2`)?.startsWith(`Agent: ${name}-2\n`)]).toEqual([`${line}\n\n${before ?? ''}`, true])
+})
+
+test('an order that took up the work of another agent gives its questions back, once, and that work can be taken up again', async () => {
+  const made = ordered(true)
+  const asks = { kind: 'question', agent: name }
+  made.files.set(ledger, entry('L-1', { ...asks, text: 'Is tea sold?' }) + entry('L-2', { ...asks, text: 'Which till?' }))
+  const next = `${name}-2`
+  expect((await made.brief('S1', { after: name })).exitCode).toBe(0)
+  expect(made.open()).toEqual([])
+  // The first call is cut off right before it changes the order's file.
+  made.holdFile(briefFile(shopFolder, next), 'EPERM', 1000)
+  expect((await made.takeBack(next)).exitCode).toBe(1)
+  made.holdFile(briefFile(shopFolder, next), 'EPERM', 0)
+  const text = [discardTexts.takenBack(next), discardTexts.askedAgain(name, 2)].join('\n\n')
+  expect(await made.takeBack(next)).toEqual({ text, exitCode: 0 })
+  expect(made.open()).toMatchObject([
+    { ...asks, text: 'Is tea sold?', holder: 'coordinator' },
+    { ...asks, text: 'Which till?', holder: 'coordinator' },
+  ])
+  expect((await made.brief('S1', { after: name })).exitCode).toBe(0)
+  expect(made.order(`${name}-3`)).toContain('Is tea sold?')
+})
+
+test("an order that takes a reader's work up is taken back, and the stage it read for closes without it", async () => {
+  const stage = { stage: 'whole', number: 1, item: 'S1', commit: null, base: null, tree: null, readers: [name] } as const
+  const made = ordered(true, { way: 'normal', stages: [stage] })
+  const next = `${name}-2`
+  const header = `Agent: ${next}\nJob: review-code\nItem: S1 \u00B7 The till\nSucceeds: ${name}\nStage: whole-1\n`
+  made.files.set(briefFile(shopFolder, next), header)
+  expect((await made.endStage()).exitCode).toBe(1)
+  expect(await made.takeBack(next)).toEqual({ text: discardTexts.takenBack(next), exitCode: 0 })
+  expect((await made.endStage()).exitCode).toBe(0)
+})
+
+test('what waits for a report that will not come is named as the order is taken back', async () => {
+  const made = ordered()
+  await made.brief('S1')
+  const waits = { kind: 'action', text: 'Tell the bakery.' }
+  const others = entry('L-2', { ...waits, trigger: `reported:${name}-2` }) + entry('L-3', waits)
+  made.files.set(ledger, entry('L-1', { ...waits, trigger: `reported:${name}` }) + others)
+  const text = [discardTexts.takenBack(name), discardTexts.waitsForIt(['L-1'], name)].join('\n\n')
+  expect(await made.takeBack()).toEqual({ text, exitCode: 0 })
+  expect(made.open().map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
+})
+
+test('an order stays whose agent has started, that a stage or the person holds, or that is of another work', async () => {
+  const question = { kind: 'question', holder: 'person', text: coveredTexts.asks('S1', 'The till', 2), options: ['A', 'B'] }
+  const cases: readonly (readonly [string, string, (made: ReturnType<typeof ordered>) => unknown, JsonObject?])[] = [
+    [
+      'its agent is about to start',
+      discardTexts.nothing(name),
+      ({ files }) => files.set(record, agentFiles('a7', name, { agentId: null, tree: null, branch: null, state: 'dispatched' })[record] ?? ''),
+    ],
+    [
+      'it reads for a stage',
+      discardTexts.reads(name, 'whole'),
+      ({ files }) => files.set(briefFile(shopFolder, name), `Agent: ${name}\nJob: review-intent\nItem: S1 \u00B7 The till\nStage: whole-1\n`),
+    ],
+    ['the person is asked', discardTexts.asksPerson(name, 'S1'), ({ files }) => files.set(ledger, entry('L-1', question))],
+    [
+      'another conversation holds the work',
+      'another conversation',
+      ({ files }) => files.set(held, JSON.stringify({ conversation: 'another', title: null, work: 'shop' })),
+    ],
+    [
+      'the work this conversation held has ended',
+      discardTexts.noAgent,
+      ({ files }) => {
+        const path = `${shopFolder}/work.json`
+        const work = JSON.parse(files.get(path) ?? '') as Work
+        const sessions = work.sessions.map((one) => ({ ...one, end: recorded.createdAt }))
+        files.set(path, JSON.stringify({ ...work, sessions, end: { at: recorded.createdAt, how: 'done' } }))
+      },
+    ],
+    [
+      'its work has ended',
+      discardTexts.noAgent,
+      ({ files, moveToOld, order }) => {
+        moveToOld()
+        files.delete(oldRecord)
+        files.set(briefFile(`${data}/old`, name), order() ?? '')
+      },
+      { work: 'old' },
+    ],
+  ]
+  for (const [why, said, prepare, more = {}] of cases) {
+    const made = ordered()
+    await made.brief('S1')
+    prepare(made)
+    const orders = () => [...made.files].filter(([path]) => /\/(?:briefs|ledger)\//.test(path))
+    const before = orders()
+    const { text, exitCode } = await made.call(name, { reason, ...more })
+    expect([why, exitCode, orders()]).toEqual([why, 1, before])
+    expect(text).toContain(said)
   }
 })

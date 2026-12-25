@@ -1,10 +1,11 @@
 // The messages between the coordinator and its agents, which go by Claude Code's own `SendMessage`.
 //
 // An agent of orchestra's asks the coordinator by `SendMessage` to `main`, and its message opens a question that the
-// coordinator holds. The coordinator's next message to that agent closes it, once delivered. Each message of the two
-// stands in `messages/<NAME>.md`. Any other message, as one between two agents, goes on as it came.
+// coordinator holds. The coordinator's next message to that agent closes it, once delivered, but for the one `review`
+// words for the reading of a fix. Each message of the two stands in `messages/<NAME>.md`. Any other message, as one between two agents, goes on as it came.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
+import { fixReadingOf } from '../core/review-message.ts'
 import { timeAt } from '../core/time.ts'
 import type { Found, GoingOn, Unreadable, Written } from '../core/types.ts'
 import {
@@ -108,7 +109,11 @@ export async function answerMessage<E extends ToolCallInput>(
     const opened = await openQuestion($, scope, sender, text)
     const unrecorded = opened === null || opened.kind === 'opened' ? null : endUnwritten(opened)
     if (opened !== null && opened.kind !== 'opened') missed.written(messageSteps.question, opened)
-    const noted = unrecorded === null ? e : { ...e, message: `${text}\n\n${messageTexts.unrecorded(unrecorded.text)}` }
+    const added = [
+      ...(unrecorded === null ? [] : [messageTexts.unrecorded(unrecorded.text)]),
+      ...(opened?.kind === 'opened' ? [messageTexts.entered(opened.id, sender.name)] : []),
+    ]
+    const noted = added.length === 0 ? e : { ...e, message: [text, ...added].join('\n\n') }
     const answer = await run.goOn(noted)
     const reason = undelivered(answer)
     if (reason !== null) {
@@ -134,8 +139,12 @@ export async function answerMessage<E extends ToolCallInput>(
   const answer = await run.goOn(e)
   const reason = undelivered(answer)
   if (reason === null) {
+    // The program words the message that asks for the reading of a fix, and that answers nothing.
+    if (fixReadingOf(text) !== null) return missed.answer(answer)
     const answered = { how: 'answered', evidence: messageTexts.answered(at) }
-    const closed = await closeQuestions($, scope, receiver, open.items, answered)
+    const named = text.toLowerCase()
+    const settled = open.items.filter((id) => !named.includes(messageTexts.staysOpen(id).toLowerCase()))
+    const closed = await closeQuestions($, scope, receiver, settled, answered)
     missed.written(messageSteps.close, closed)
   } else {
     const line = undeliveredLine(at, reason)

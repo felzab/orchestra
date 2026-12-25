@@ -4,15 +4,46 @@
 // they stand, and the ledger's lines then go out in one write. The plan comes behind the ledger, so that a requirement
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
+import { commitsIn, isAccepted } from '../core/covered.ts'
 import { isSessionName } from '../core/names.ts'
-import { briefFile, planFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asRuling, asWork, type LedgerEntry, type Plan, type Work } from '../core/records.ts'
+import { isPlanPoint } from '../core/plan-reading.ts'
+import {
+  amendmentsFile,
+  briefFile,
+  ledgerFolder,
+  logFolder,
+  planFile,
+  reportsFolder,
+  rulingsFile,
+  workFile,
+  workFolder,
+} from '../core/paths.ts'
+import {
+  asLedgerLine,
+  asLogLine,
+  asAmendment,
+  asPlan,
+  asReport,
+  asRuling,
+  asWork,
+  type Amendment,
+  type GivenReport,
+  type LedgerEntry,
+  type LedgerLine,
+  type LogLine,
+  openEntries,
+  type Plan,
+  type Report,
+  stages,
+  type Work,
+} from '../core/records.ts'
+import { newWords } from '../core/requirement-table.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
-import type { Call, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
+import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
-import { enter, type NewEntry, readOpen } from '../io/ledger.ts'
-import { changeJson, readJson, readLines } from '../io/store.ts'
-import { closeLeft, readLeft } from '../io/waiting.ts'
+import { enter, chainOf, type NewEntry, readOpen } from '../io/ledger.ts'
+import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
+import { closeLeft, leftName, readLeft } from '../io/waiting.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { planTexts } from '../text/plan.ts'
@@ -20,6 +51,15 @@ import { secretStrings } from '../text/secrets.ts'
 import { settleByHand, settleFields, settleSteps, settleTexts } from '../text/settle.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
+
+type Weight = NonNullable<LedgerEntry['class']>
+/** The classes of a finding, the lowest first. */
+const weights: readonly Weight[] = ['optional', 'minor', 'important']
+/** Whether the one class is lower than the other. Where there is none, any is higher. */
+const isLower = (one: Weight | undefined, other: Weight | undefined): boolean =>
+  (one === undefined ? -1 : weights.indexOf(one)) < (other === undefined ? -1 : weights.indexOf(other))
+/** What `classBy` holds where the coordinator gave the class. */
+const byCoordinator = 'coordinator'
 
 interface Close {
   readonly id: string
@@ -31,13 +71,15 @@ interface Close {
 interface Given {
   readonly open?: readonly NewEntry[]
   readonly fix?: readonly { readonly id: string; readonly item: string }[]
+  readonly weigh?: readonly { readonly id: string; readonly class: Weight }[]
   readonly ask?: readonly {
     readonly id: string
     readonly text: string
     readonly options: readonly string[]
     readonly recommended: string
+    readonly leaves?: string
   }[]
-  readonly leave?: readonly { readonly id: string; readonly holder: string }[]
+  readonly leave?: readonly { readonly id: string; readonly holder: string; readonly ruling?: number }[]
   readonly close?: readonly Close[]
   readonly carry?: readonly { readonly requirement: string; readonly holder: string; readonly ruling?: number }[]
 }
@@ -53,9 +95,13 @@ const kinds: Readonly<Record<string, { readonly needs: readonly string[]; readon
   question: { needs: ['options', 'recommended'], may: [] },
 }
 const heldBack: readonly string[] = ['dispatch', 'message']
+/** Whether whoever read the requirements asks it, whose questions the coordinator settles like that one's findings. */
+const isOnPlan = ({ kind, holder, agent }: LedgerEntry): boolean =>
+  kind === 'question' && holder === 'coordinator' && isPlanPoint({ from: agent })
 /** The kinds each field takes. A claim stands in none, since without it two agents could write one file. */
-const takes: Readonly<Record<'fix' | 'ask' | 'leave' | 'close', readonly string[]>> = {
+const takes: Readonly<Record<'fix' | 'weigh' | 'ask' | 'leave' | 'close', readonly string[]>> = {
   fix: ['finding'],
+  weigh: ['finding'],
   ask: ['finding'],
   leave: Object.keys(kinds).filter((kind) => kind !== 'question'),
   close: [...Object.keys(kinds), ...heldBack],
@@ -85,13 +131,14 @@ const listOf = (description: string, properties: Readonly<Record<string, Schema>
   },
 })
 
+const ofWeight: Schema = { enum: weights.toReversed(), description: settleFields.class }
 const besides: Readonly<Record<string, Schema>> = {
   trigger: formed('^(?:landed:S[1-9]\\d*|reported:[^\\s/\\\\]+|slot|reset|go-on)$', settleFields.trigger),
-  class: { enum: ['important', 'minor', 'optional'], description: settleFields.class },
+  class: ofWeight,
   harm: text(settleFields.harm),
   likelihood: text(settleFields.likelihood),
   proof: text(settleFields.proof),
-  stage: text(settleFields.stage),
+  stage: { enum: stages, description: settleFields.stage },
   item: itemId,
   options,
   recommended: text(settleFields.recommended),
@@ -106,13 +153,27 @@ const input: InputSchema = {
       Object.keys(besides),
     ),
     fix: listOf(settleFields.fix, { id: entryId, item: itemId }),
-    ask: listOf(settleFields.ask, {
-      id: entryId,
-      text: text(settleFields.text),
-      options,
-      recommended: text(settleFields.recommended),
-    }),
-    leave: listOf(settleFields.leave, { id: entryId, holder: text(settleFields.holder) }),
+    weigh: listOf(settleFields.weigh, { id: entryId, class: ofWeight }),
+    ask: listOf(
+      settleFields.ask,
+      {
+        id: entryId,
+        text: text(settleFields.text),
+        options,
+        recommended: text(settleFields.recommended),
+        leaves: text(settleFields.leaves),
+      },
+      ['leaves'],
+    ),
+    leave: listOf(
+      settleFields.leave,
+      {
+        id: entryId,
+        holder: text(settleFields.holder),
+        ruling: { type: 'integer', minimum: 1, description: settleFields.stays },
+      },
+      ['ruling'],
+    ),
     close: listOf(
       settleFields.close,
       {
@@ -153,8 +214,8 @@ export function settle($: EngineInterface): Operation {
 /** Whether a close names an entry of the project's list, which bears its work's name in front of its id. */
 const isLeft = ({ id }: Close): boolean => !id.startsWith('L-')
 
-function findMisfit({ open = [], fix = [], ask = [], leave = [], close = [], carry = [] }: Given): string | null {
-  const count = [open, fix, ask, leave, close, carry].reduce((sum, { length }) => sum + length, 0)
+function findMisfit({ open = [], fix = [], weigh = [], ask = [], leave = [], close = [], carry = [] }: Given): string | null {
+  const count = [open, fix, weigh, ask, leave, close, carry].reduce((sum, { length }) => sum + length, 0)
   if (count === 0) return settleTexts.nothingGiven
   if (close.some(isLeft) && (count > close.length || !close.every(isLeft))) return settleTexts.apart
   for (const [index, entry] of open.entries()) {
@@ -172,6 +233,8 @@ function findMisfit({ open = [], fix = [], ask = [], leave = [], close = [], car
     )
     if (index >= 0) return settleTexts.notAnOption(`${field}[${String(index)}].recommended`)
   }
+  const stray = ask.findIndex(({ leaves, options }) => leaves !== undefined && !options.includes(leaves))
+  if (stray >= 0) return settleTexts.notAnOption(`ask[${String(stray)}].leaves`)
   return null
 }
 
@@ -187,12 +250,156 @@ async function runSettle($: EngineInterface, call: Call): Promise<Outcome> {
   return { ...outcome, text: ran([outcome.text, masked, fault]).text }
 }
 
-/** Why each of these closes is refused for what it says itself. */
-function judgeCloses(closes: readonly Close[]): readonly string[] {
-  return closes.flatMap(({ id, how, evidence = '' }) => [
-    ...(ends.includes(how) ? [] : [settleTexts.wrongWord(id, how, ends)]),
-    ...(evidence.trim() === '' ? [settleTexts.noEvidence(id)] : []),
+/** What the closes of a call are judged against. */
+interface Closing {
+  /** Each entry the call closes that is open, by the name the call gives it. */
+  readonly entries: ReadonlyMap<string, Pick<LedgerEntry, 'kind' | 'class'>>
+  /** The names of those that a verdict lets close as no defect, as `findTurnedDown` says. */
+  readonly turnedDown: readonly string[]
+  /** Whether a ruling of this number counts. `null` for what an ended work left, since the ruling may stand in any work. */
+  readonly stands: ((ruling: number) => boolean) | null
+  /** Whether the work's session has a branch, so that what fixed a finding stands in a commit. */
+  readonly hasBranch: boolean
+}
+
+const hasBranch = ({ sessions }: Work): boolean => typeof sessions.at(-1)?.branch === 'string'
+
+/** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
+function judgeCloses(closes: readonly Close[], { entries, turnedDown, stands, hasBranch: isInGit }: Closing): readonly string[] {
+  return closes.flatMap(({ id, how, evidence = '' }) => {
+    if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
+    const entry = entries.get(id)
+    const finding = entry?.kind === 'finding' ? entry : null
+    if (evidence.trim() === '') return [settleTexts.noEvidence(id, finding === null ? null : { how, class: finding.class })]
+    if (finding === null) return []
+    if (how === 'not a defect' && finding.class !== 'optional' && !turnedDown.includes(id))
+      return [settleTexts.notRefuted(id, finding.class)]
+    if (how === 'fixed' && isInGit && commitsIn(evidence).length === 0) return [settleTexts.namesNoCommit(id)]
+    if (how !== 'ruled') return []
+    // As every reader of a close finds the ruling that ended it.
+    const [, number] = /\bruling ([1-9]\d*)\b/i.exec(evidence) ?? []
+    if (number === undefined) return [settleTexts.namesNoRuling(id)]
+    return stands === null || stands(Number(number)) ? [] : [settleTexts.noRuling(id, Number(number))]
+  })
+}
+
+/** What the class of a finding and its verdicts follow from. */
+interface Filed {
+  /** Every report of the work, sent back ones too. */
+  readonly reports: readonly Report[]
+  readonly log: readonly LogLine[]
+  readonly lines: readonly LedgerLine[]
+}
+
+/** The reports and the log of a work, and the files without which one of them may be missing. */
+export async function readFiled($: EngineInterface, folder: string): Promise<Omit<Filed, 'lines'> & Pick<Gathered<Report>, 'unreadable'>> {
+  const [reports, log] = await Promise.all([
+    readEntries($, reportsFolder(folder), asReport),
+    readLines($, logFolder(folder), asLogLine),
   ])
+  return { reports: reports.items.map(({ value }) => value), log: log.items, unreadable: [...reports.unreadable, ...log.unreadable] }
+}
+
+/** A verdict on a finding, with the agent and the round that gave it. */
+type Said = NonNullable<GivenReport['verdicts']>[number] & { readonly at: string; readonly by: string }
+
+/** What counts of all that was said on a finding. */
+interface Weighed {
+  /** The newest verdict on it, by which it may close as no defect. */
+  readonly newest: Said | undefined
+  /** The one its class is by. Without it the class is that of whoever found it. */
+  readonly rated: Said | undefined
+  readonly class: LedgerEntry['class']
+  /** The same without what the coordinator made of it, below which it makes it no lower. */
+  readonly given: LedgerEntry['class']
+}
+
+/**
+ * The class whoever found an entry gave it last, and since when. `ids` are those of `chainOf`. A line that a check caused has
+ * its name and round alone in `classBy`, one of whoever found it the place in its report too, and one of the coordinator's its name.
+ */
+export function foundAs(lines: readonly LedgerLine[], ids: readonly string[]): { readonly class: LedgerEntry['class']; readonly at: string; readonly from: string } {
+  let last: ReturnType<typeof foundAs> = { class: undefined, at: '', from: '' }
+  for (const line of lines) {
+    if (line.event === 'close' || !ids.includes(line.id) || line.class === undefined) continue
+    // What is opened again at the class it had says nothing new.
+    if (line.classBy === byCoordinator || /^\S+ \d+$/.test(line.classBy ?? '') || (line.event === 'open' && line.class === last.class)) continue
+    last = { class: line.class ?? undefined, at: line.at, from: line.classBy ?? (line.event === 'open' ? (line.from ?? '') : '') }
+  }
+  return last
+}
+
+/**
+ * What counts on a finding, by its id or the name a report has for it. It follows from what is filed alone, so it is the
+ * same in whatever order the reports were judged. A verdict counts once its report is accepted, and until whoever found the
+ * finding gives it another class. The class is that of the newest one that rates it, which neither `refuted` nor
+ * `not-judged` does, and where that one names none, the finder's, or else that of an earlier one. One on an entry that ended
+ * rates what that was opened again as. What the coordinator raised it to counts beside these, until one of them gives a class anew.
+ */
+export function weighing({ reports, log, lines }: Filed): (id: string) => Weighed {
+  const filedAt = new Map(reports.map(({ name, round, at }) => [`${name} ${String(round)}`, at]))
+  const all = reports
+    .filter(({ name, round }) => isAccepted(name, round, log))
+    .flatMap((one): readonly Said[] =>
+      'unstructured' in one ? [] : (one.verdicts ?? []).map((said) => ({ ...said, at: one.at, by: `${one.name} ${String(one.round)}` })),
+    )
+    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+  return (id) => {
+    const ids = chainOf(lines, id)
+    const found = foundAs(lines, ids)
+    const since = Date.parse(filedAt.get(found.from.split(' ', 2).join(' ')) ?? found.at)
+    const said = all.filter(({ entry, at }) => ids.includes(entry) && !(since > Date.parse(at)))
+    const rating = said.filter(({ verdict }) => verdict === 'corrected' || verdict === 'confirmed')
+    const rated = rating.at(-1)
+    const earlier = rating.findLast((one) => one.class !== undefined)
+    const given = rated?.class ?? found.class ?? earlier?.class
+    const givenAt = rated?.class !== undefined ? Date.parse(rated.at) : found.class !== undefined ? since : Date.parse(earlier?.at ?? '')
+    const own = lines.findLast((line): line is Exclude<LedgerLine, { readonly event: 'close' }> => line.event !== 'close' && ids.includes(line.id) && line.classBy === byCoordinator)
+    const raised = own === undefined || Date.parse(own.at) < givenAt ? undefined : (own.class ?? undefined)
+    return { newest: said.findLast(({ entry }) => entry === id), rated, given, class: isLower(given, raised) ? raised : given }
+  }
+}
+
+/**
+ * The names of the entries whose newest verdict in an accepted report of these works is `refuted` or corrects the class to
+ * `optional`, and the files that cannot be read. `nameOf` gives an entry's name from the one a report of that folder has
+ * for it. They are read only where one of the closes needs such a verdict.
+ */
+async function findTurnedDown(
+  $: EngineInterface,
+  closes: readonly Close[],
+  works: readonly { readonly folder: string; readonly nameOf: (entry: string) => string }[],
+): Promise<Gathered<string>> {
+  if (!closes.some(({ how }) => how === 'not a defect')) return { items: [], unreadable: [] }
+  const read = await Promise.all(
+    works.map(async ({ folder, nameOf }) => {
+      const [filed, ledger] = await Promise.all([readFiled($, folder), readLines($, ledgerFolder(folder), asLedgerLine)])
+      const weigh = weighing({ ...filed, lines: ledger.items })
+      const named = filed.reports.flatMap((one) => ('unstructured' in one ? [] : (one.verdicts ?? []).map(({ entry }) => entry)))
+      const checked = [...new Set(named)].flatMap((entry) => {
+        const { newest, class: weight } = weigh(entry)
+        return newest === undefined ? [] : [{ ...newest, class: weight, name: nameOf(entry) }]
+      })
+      return { checked, unreadable: filed.unreadable }
+    }),
+  )
+  const all = read.flatMap(({ checked }) => checked).sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+  const newest = new Map(all.map((one) => [one.name, one]))
+  const turnedDown = [...newest.values()].filter(({ verdict, class: weight }) => verdict === 'refuted' || (verdict === 'corrected' && weight === 'optional'))
+  return { items: turnedDown.map(({ name }) => name), unreadable: read.flatMap(({ unreadable }) => unreadable) }
+}
+
+/**
+ * Each of these findings with the class below which the coordinator makes it no lower, and the files that cannot be read. One of
+ * those may hold a check, so then that is the class it has.
+ */
+async function findGiven($: EngineInterface, folder: string, ids: readonly string[]): Promise<Gathered<Pick<LedgerEntry, 'id' | 'class'>>> {
+  if (ids.length === 0) return { items: [], unreadable: [] }
+  const [filed, { items: lines }] = await Promise.all([readFiled($, folder), readLines($, ledgerFolder(folder), asLedgerLine)])
+  const weigh = weighing({ ...filed, lines })
+  const held = new Map(openEntries(lines).map((entry) => [entry.id, entry.class]))
+  const items = ids.map((id) => ({ id, class: filed.unreadable.length === 0 ? weigh(id).given : held.get(id) }))
+  return { items, unreadable: filed.unreadable }
 }
 
 const twiceIn = (ids: readonly string[]): readonly string[] =>
@@ -201,9 +408,26 @@ const twiceIn = (ids: readonly string[]): readonly string[] =>
 // What an ended work left
 
 async function settleLeft($: EngineInterface, call: Call, closes: readonly Close[]): Promise<Outcome> {
-  const refusals = [...twiceIn(closes.map(({ id }) => id)), ...judgeCloses(closes)]
+  const refusals = [...twiceIn(closes.map(({ id }) => id))]
   const found = await Promise.all(closes.map(async (one) => ({ ...one, left: await readLeft($, call, one.id) })))
-  for (const { id, left } of found) {
+  const held = await look($, call)
+  // No agent can be ordered in a work that has ended, so one of the work at hand says it too, by the entry's longer name.
+  const here =
+    held.kind === 'holds'
+      ? [{ folder: workFolder(call.place.roots, held.held.work), nameOf: (entry: string) => entry }]
+      : []
+  for (const { left, ...one } of found) {
+    const { id } = one
+    const entry = left.kind === 'found' ? left.value : null
+    const folder = workFolder(call.place.roots, entry?.work ?? '')
+    const own = { folder, nameOf: (name: string) => leftName(entry?.work ?? '', name) }
+    const turnedDown = await findTurnedDown($, [one], entry === null ? [] : [own, ...here])
+    const work = entry === null ? null : await readJson($, workFile(folder), asWork)
+    const why = judgeCloses([one], {
+      ...{ entries: new Map(entry === null ? [] : [[id, entry]]), turnedDown: turnedDown.items, stands: null },
+      hasBranch: work?.kind === 'found' && hasBranch(work.value),
+    })
+    refusals.push(...why, ...(why.length === 0 ? [] : turnedDown.unreadable.map(nameFile)))
     if (left.kind === 'missing') refusals.push(settleTexts.notLeft(id))
     if (left.kind === 'unreadable') refusals.push(nameFile(left.file))
   }
@@ -231,8 +455,13 @@ interface Standing {
   readonly plan: Plan | null
   /** The rulings that count. */
   readonly rulings: ReturnType<typeof standingRulings>
+  readonly amendments: readonly Amendment[]
   /** The triggers of the call that name an agent without an order. */
   readonly strangers: readonly string[]
+  /** The entries that a verdict lets close as no defect. */
+  readonly turnedDown: readonly string[]
+  /** The class of each finding the call weighs, as `findGiven` has it. */
+  readonly given: readonly Pick<LedgerEntry, 'id' | 'class'>[]
 }
 
 async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<Outcome> {
@@ -244,10 +473,13 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
   if (work.kind === 'missing') return refuse(workTexts.noWork(held.held.work))
   if (work.value.end !== null) return refuse(settleTexts.workEnded(work.value.name))
 
-  const [ledger, plan, rulings] = await Promise.all([
+  const [ledger, plan, rulings, amendments, turnedDown, classes] = await Promise.all([
     readOpen($, call),
     readJson($, planFile(folder), asPlan),
     readLines($, rulingsFile(folder), asRuling),
+    readLines($, amendmentsFile(folder), asAmendment),
+    findTurnedDown($, given.close ?? [], [{ folder, nameOf: (entry) => entry }]),
+    findGiven($, folder, (given.weigh ?? []).map(({ id }) => id)),
   ])
   const strangers: string[] = []
   for (const { trigger = '' } of given.open ?? []) {
@@ -259,12 +491,15 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     entries: ledger.items,
     plan: plan.kind === 'found' ? plan.value : null,
     rulings: standingRulings(rulings.items),
+    amendments: amendments.items,
     strangers,
+    turnedDown: turnedDown.items,
+    given: classes.items,
   }
   const refusals = judge(given, standing)
   if (refusals.length > 0) {
     // What a call names may stand in a line or a file that cannot be read.
-    const shut: Unreadable[] = [...ledger.unreadable, ...rulings.unreadable]
+    const shut: Unreadable[] = [...ledger.unreadable, ...rulings.unreadable, ...turnedDown.unreadable, ...classes.unreadable]
     if (plan.kind === 'unreadable') shut.push(plan.file)
     return refuse([...refusals, ...shut.map(nameFile)].join(' '))
   }
@@ -273,20 +508,32 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
 
 /** Each reason for which nothing of the call is done. */
 function judge(given: Given, standing: Standing): readonly string[] {
-  const { open = [], fix = [], ask = [], leave = [], close = [], carry = [] } = given
+  const { open = [], fix = [], weigh = [], ask = [], leave = [], close = [], carry = [] } = given
   const items = new Map((standing.plan?.items ?? []).map((item) => [item.id, item]))
+  const stands = (ruling: number): boolean => standing.rulings.some(({ numbers }) => numbers.includes(ruling))
+  const entries = new Map(standing.entries.map((entry) => [entry.id, entry]))
   const refusals = [
     ...twiceIn([...fix, ...ask, ...leave, ...close].map(({ id }) => id)),
+    // One may be weighed and given its item at once.
+    ...twiceIn(weigh.map(({ id }) => id)),
     ...twiceIn(carry.map(({ requirement }) => requirement)),
-    ...judgeCloses(close),
+    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, stands, hasBranch: hasBranch(standing.work) }),
+    ...leave.flatMap(({ id, ruling }) =>
+      ruling === undefined || stands(ruling) ? [] : [settleTexts.noRuling(id, ruling)],
+    ),
     ...standing.strangers.map(settleTexts.noAgent),
+    ...weigh.flatMap(({ id, class: weight }) => {
+      const least = standing.given.find((one) => one.id === id)?.class
+      return entries.get(id)?.kind === 'finding' && isLower(weight, least ?? 'minor') ? [settleTexts.tooLow(id, weight, least)] : []
+    }),
   ]
-  for (const [field, named] of Object.entries({ fix, ask, leave, close })) {
+  for (const [field, named] of Object.entries({ fix, weigh, ask, leave, close })) {
     const allowed = takes[field as keyof typeof takes]
     for (const { id } of named) {
-      const kind = standing.entries.find((entry) => entry.id === id)?.kind
-      if (kind === undefined) refusals.push(settleTexts.notOpen(id))
-      else if (!allowed.includes(kind)) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
+      const entry = entries.get(id)
+      const { kind } = entry ?? {}
+      if (entry === undefined || kind === undefined) refusals.push(settleTexts.notOpen(id))
+      else if (!allowed.includes(kind) && !(field === 'ask' && isOnPlan(entry))) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
       else if (heldBack.includes(kind) && close.some((one) => one.id === id && one.how !== 'moot'))
         refusals.push(settleTexts.onlyMoot(id))
     }
@@ -337,10 +584,10 @@ async function write(
   given: Given,
   standing: Standing,
 ): Promise<Outcome> {
-  const { open = [], fix = [], ask = [], leave = [], close = [], carry = [] } = given
+  const { open = [], fix = [], weigh = [], ask = [], leave = [], close = [], carry = [] } = given
   // A requirement that no later session of this work takes outlives the work as a step alone.
   const steps: NewEntry[] = []
-  const moved: { readonly id: string; readonly fields: { readonly holder: string } }[] = []
+  const moved: { readonly id: string; readonly fields: { readonly holder: string; readonly text: string } }[] = []
   const over: { readonly id: string; readonly how: string; readonly evidence: string }[] = []
   const statementOf = (requirement: string): string =>
     standing.plan?.requirements?.find(({ id }) => id === requirement)?.statement ?? ''
@@ -355,20 +602,39 @@ async function write(
       if (opened !== undefined) over.push({ id: opened.id, how: 'moot', evidence: holder })
       continue
     }
-    const told = settleTexts.step(requirement, statementOf(requirement))
+    const items = (standing.plan?.items ?? []).filter((one) => one.dropped === undefined && one.requirements.includes(requirement))
+    const isLanded = items.length > 0 && items.every(({ landed }) => landed !== undefined)
+    const statement = statementOf(requirement)
+    const notShown = settleTexts.notShown(requirement, statement)
+    // What landed may be the old words, and without a branch nothing says of an item that it was made.
+    const isOpen = isLanded ? newWords(requirement, standing.amendments) !== undefined : items.length > 0 && !hasBranch(standing.work)
+    // The finding that it is not met closed as it was carried the first time.
+    const isUnsure = unmet.length > 0 || opened?.text === notShown || isOpen
+    const told = isUnsure
+      ? notShown
+      : isLanded
+        ? settleTexts.toTry(requirement, statement, holder)
+        : settleTexts.step(requirement, statement)
     if (opened === undefined) steps.push({ kind: 'step', text: told, holder, requirement })
-    else moved.push({ id: opened.id, fields: { holder } })
+    else moved.push({ id: opened.id, fields: { holder, text: told } })
+  }
+  /** A question of an agent's says where it came from only once it is the person's. */
+  const fromOf = (id: string) => {
+    const entry = standing.entries.find((one) => one.id === id)
+    return entry !== undefined && isOnPlan(entry) ? { from: entry.agent } : {}
   }
   const lines = {
     open: [...open, ...steps],
     change: [
-      ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator' } })),
+      // The person's word that it may stay ends with whatever else becomes of it.
+      ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator', ruling: null } })),
+      ...weigh.map((one) => ({ id: one.id, fields: { class: one.class, classBy: byCoordinator } })),
       // Else the next landing of an item it had would close it as fixed.
-      ...ask.map(({ id, ...question }) => ({
+      ...ask.map(({ id, leaves = null, ...question }) => ({
         id,
-        fields: { ...question, kind: 'question', holder: 'person', item: null },
+        fields: { ...question, ...fromOf(id), leaves, kind: 'question', holder: 'person', item: null, ruling: null },
       })),
-      ...leave.map(({ id, holder }) => ({ id, fields: { holder, item: null } })),
+      ...leave.map(({ id, holder, ruling = null }) => ({ id, fields: { holder, ruling, item: null } })),
       ...moved,
     ],
     close: [...close.map(({ id, how, evidence = '' }) => ({ id, how, evidence })), ...over],
@@ -380,6 +646,7 @@ async function write(
       ? settleTexts.opened(lines.open.map(({ kind }, index) => ({ id: entered.ids[index] ?? '', kind })))
       : null,
     fix.length > 0 ? settleTexts.toBeFixed(fix) : null,
+    weigh.length > 0 ? settleTexts.weighed(weigh) : null,
     ask.length > 0 ? settleTexts.asked(ask.map(({ id }) => id)) : null,
     leave.length > 0 ? settleTexts.left(leave) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,

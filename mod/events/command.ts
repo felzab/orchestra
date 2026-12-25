@@ -6,11 +6,13 @@ import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { answerTyped, type Run } from '../ops/do.ts'
 import { exitCodes, findOperation, makeRegistry } from '../ops/registry.ts'
 import { awaySteps } from '../text/away.ts'
+import { savingsSteps } from '../text/savings.ts'
 import { stopTexts } from '../text/stop.ts'
 import { endAway } from './away.ts'
 import { workToLose } from './holder.ts'
 import { setOffered } from './offer.ts'
 import { makeScope } from './session.ts'
+import { noteEstimateTyped } from './turn-end.ts'
 import { askPart } from './turn.ts'
 
 interface Page {
@@ -20,18 +22,22 @@ interface Page {
   readonly words: string | null
   /** For a page that is typed alone, what ends the answer where words typed after it could not be read. */
   readonly alone?: string
+  /** What a word stands for that is typed behind the page and nothing else. */
+  readonly short?: Readonly<Record<string, string>>
 }
 
 /** Every command page. */
 const pages: readonly Page[] = [
   { command: 'orchestra:do', words: '' },
-  { command: 'orchestra:status', words: 'status ' },
+  { command: 'orchestra:status', words: 'status ', short: { full: 'full=true' } },
   { command: 'orchestra:stop', words: 'stop ', alone: stopTexts.typeStopAlone },
   { command: 'orchestra:switch', words: 'stop finish=true ', alone: stopTexts.typeSwitchAlone },
+  { command: 'orchestra:estimate', words: 'estimate ' },
   { command: 'orchestra:remove', words: 'remove ' },
   { command: 'orchestra:start', words: null },
   { command: 'orchestra:setup', words: null },
   { command: 'orchestra:away', words: null },
+  { command: 'orchestra:gaps', words: null },
   { command: 'orchestra:issue', words: null },
 ]
 
@@ -55,11 +61,14 @@ export function operationTyped($: EngineInterface, { command, args }: CommandRun
 export async function answerCommand($: EngineInterface, e: CommandRunInput, run: Run): Promise<Answer | null> {
   const page = findPage(e.command)
   if (page === undefined) return null
-  const { command, words, alone } = page
+  const { command, words, alone, short = {} } = page
   if (words !== null) {
     const isBack = isFromPerson(e.origin.kind) && operationTyped($, e) !== 'away'
     const back = isBack ? await comeBack($, run) : null
-    const answer = await answerTyped($, makeRegistry($), e.args, e.origin.kind, run, { command, words })
+    const answer = await answerTyped($, makeRegistry($), short[e.args.trim()] ?? e.args, e.origin.kind, run, { command, words })
+    if (answer.exitCode === exitCodes.ran && isFromPerson(e.origin.kind) && operationTyped($, e) === 'estimate') {
+      await askPart($, { event: 'command.run', signal: run.signal }, savingsSteps.noteTyped, () => noteEstimateTyped($, run))
+    }
     const isMisread = alone !== undefined && answer.exitCode === exitCodes.malformed
     const text = isMisread ? `${answer.text} ${alone}` : answer.text
     // Claude Code writes "orchestra: " in front of the answer, in whose line a heading would be none.

@@ -16,13 +16,21 @@ export const startViewTexts = {
   // How it was started
   nobodyThere:
     'Nobody typed /orchestra:start here: a script did, so nobody can answer. Open no dialog, whatever else stands below, ' +
-    'and name in the reply what you would have asked. Say the playback. Go on after it only where the words of the ' +
-    'request themselves say yes beforehand; otherwise open no session and send out no agent. The last line of the reply ' +
-    'is /orchestra:start and nothing else.',
+    'and name in the reply what you would have asked. Say the playback before anything changes. Only where the words of ' +
+    'the request themselves say yes beforehand go on, with the whole playback as text in front of a call once `open` has ' +
+    'answered; otherwise open no session and send out no agent. The last line of the reply is /orchestra:start and nothing else.',
   defaultMode:
     'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
     'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +
     'and auto mode both.',
+  acceptEditsMode:
+    'This conversation is in accept-edits mode, where Claude Code asks the person about each command of an agent that ' +
+    'they have not allowed. Say in half a sentence of your reply that auto mode spares them that.',
+
+  // A work that waits and is not gone on with
+  /** Without it Claude searches the whole data root for the plan of such a work. */
+  filesOf: (work: string, folder: string): string =>
+    `  The files of "${work}" stand in ${folder}, and reading them does not take the work over.`,
 
   // The session
   stopStands:
@@ -47,6 +55,8 @@ export const startViewTexts = {
   landedCount: (count: number, path: string): string => `Landed: ${counted(count, path)}.`,
   left: (items: readonly Item[]): string => `Not landed: ${listed(items)}.`,
   leftCount: (count: number, path: string): string => `Not landed: ${counted(count, path)}.`,
+  /** The parts of a review that no reader has reported on. */
+  unread: (items: readonly Item[]): string => `No reader has reported on these parts of the review: ${listed(items)}.`,
   allLanded: 'Every item has landed or was given up, so none is ready to go out.',
   /** Commits on the session's branch that nobody has recorded, as where Claude made one and was cut off before `land`. */
   unrecorded: (commits: Parameters<typeof listedCommits>[0]): string =>
@@ -73,7 +83,7 @@ export const startViewTexts = {
 
   // The open entries
   persons: 'The person has these to do or to answer:',
-  questions: 'Other open questions:',
+  undecided: 'Other open questions, and findings nobody has decided on:',
   inherited: 'Left open by earlier sessions:',
   /** The person's stand under a heading that says so. */
   entry: ({ id, kind, text, holder, item }: LedgerEntry): string => {

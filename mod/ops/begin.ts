@@ -27,9 +27,12 @@ import {
 import { maskWords } from '../io/words.ts'
 import { findBothWorks, findShut, hasEndedHere } from '../io/works.ts'
 import { awayTexts } from '../text/away.ts'
+import { estimateSteps } from '../text/estimate.ts'
 import { movedFolderSteps, movedFolderTexts } from '../text/moved-folder.ts'
+import { startViewTexts } from '../text/start-view.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, statePage, type Unplanned, workSteps, workTexts } from '../text/work.ts'
+import { endInOneLine } from './estimate.ts'
 import { browserSection } from './render.ts'
 import { printSections, tellFault } from './sections.ts'
 import { type ByHand, parts, startParts, type View } from './start-parts.ts'
@@ -276,6 +279,11 @@ async function goOn(
           await tookWork($, call)
           return []
         })
+  // Whoever comes back reads whether the end they were told still holds, before the first agent's end would say it.
+  const end =
+    open === null || !call.isTyped
+      ? []
+      : await follow($, call, estimateSteps.nameEnd, async () => [(await endInOneLine($, call)) ?? ''].filter((text) => text !== ''))
   const view: View = {
     states: [state],
     ended,
@@ -297,9 +305,15 @@ async function goOn(
       ...startParts($, view),
       ...(open === null ? [browserSection($)] : []),
     ]),
-    others.length === 0 ? null : workTexts.waitToo(name, others),
+    others.length === 0
+      ? null
+      : [
+          workTexts.waitToo(name, others),
+          ...others.map((other) => startViewTexts.filesOf(other, workFolder(call.place.roots, other))),
+        ].join('\n'),
     byHand.fault,
     lifted?.text ?? null,
+    ...end,
     ...prepared,
     ...branch.said,
     ...(await sweepUp($, call)),

@@ -7,9 +7,6 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `faultReports`: it is kept and shown. Claude goes by `reviewFixRounds`, and the others act in the
-program.
-
 ## The settings
 
 ### The week
@@ -23,7 +20,7 @@ program.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you see each one, and it becomes public on GitHub, under your name, only if you send it. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
+| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you are shown a finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it. Of any other fault you are told in one sentence. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `always`: it is published. `ask`: you are asked about each page first. `never`: the page stays a file on this computer, and you are not asked | `always`, `ask`, `never` | `never` | `person` |
 
 ### How the work is done
@@ -53,15 +50,16 @@ program.
 ## Changing a value of yours
 
 `/orchestra:setup` asks you up to six questions: when to stop for the week, whether work that was held goes on by itself
-after the weekly reset, how thoroughly work is checked, which model the agents run on, whether reports of faults go out,
-and where pages go. A dialog holds four, so what is left comes in a second one right after the first. Where you close the
-first, nothing is changed and the second does not come. Your answers to the first are saved before the second opens.
+after the weekly reset, how thoroughly work is checked, which model the agents run on, whether you are shown reports of
+faults, and where pages go. A dialog holds four, so what is left comes in a second one right after the first. Where you
+close the first, nothing is changed and the second does not come. Your answers to the first are saved before the second
+opens.
 
 Your first `/orchestra:start` asks them once by itself. Type the command whenever you want to see them again, also while
 orchestra works: the answers in force are marked "(now)", and the reply lists every other value. A question is left out
-where it cannot apply: the first two where your account shows no weekly limit, the one on faults without GitHub's program
-`gh`, and the one on pages where this conversation can publish no page. Behind the command you can also say what you
-want, as in `/orchestra:setup keep working files for 30 days`, and no dialog opens.
+where it cannot apply: the first two where your account shows no weekly limit, and the one on pages where this
+conversation can publish no page. Behind the command you can also say what you want, as in
+`/orchestra:setup keep working files for 30 days`, and no dialog opens.
 
 Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 
@@ -207,7 +205,12 @@ These refusals can be passed:
 - a change of Claude's own in the project's main folder while the session works in a linked Git worktree;
 - a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
   every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
-  `git checkout -f`, `git clean` and a forced push do;
+  `git checkout -f`, `git clean` and a forced push do, or that sets them aside with `git stash`, whose one list your folder
+  and every agent's copy of the project share;
+- the landing of an agent's work that nobody has read as it is now, or on which an important finding is open;
+- sending an agent to read work while the project's own check, or a check that the work's agent ran, has not passed, or to
+  read a change that Claude made itself and has not tried out yet;
+- the reading of a repair of Claude's own while somebody still has to read the repair before it;
 - a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
 

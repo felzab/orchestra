@@ -1,20 +1,17 @@
 // Says when the session is likely to end and what it takes of the week, from measured figures alone.
 import type { EngineInterface } from 'claude-code'
-import { forecastOf, minutesByJob, pointsForEach, standingSessions } from '../core/forecast.ts'
+import { standingSessions } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
+import { endIn, type Likely } from '../core/likely.ts'
 import { modelOf } from '../core/model.ts'
-import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asWork } from '../core/records.ts'
-import { timeAt } from '../core/time.ts'
-import type { Call, Operation, Outcome } from '../core/types.ts'
+import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
+import { goesOnByItself } from '../events/week-stop.ts'
 import { readSettings } from '../io/config.ts'
-import { readHeld } from '../io/holder.ts'
-import { readOpen } from '../io/ledger.ts'
-import { readEntries, readJson, readLines } from '../io/store.ts'
+import { holdsFolder, keepSaid, noteTold, type Outlook, readOutlook, readOwn, readRate, readRecords, type Records } from '../io/likely.ts'
 import { readUsage } from '../io/usage.ts'
-import { isWeekHeld } from '../io/week-held.ts'
+import { readStand } from '../io/week-held.ts'
 import { nameFile, ran, refuse } from '../io/work.ts'
-import { estimateTexts, type Expected, type Paid } from '../text/estimate.ts'
+import { estimateTexts, type Expected, type Hold, type Paid, shareOfAccount } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 
@@ -54,68 +51,205 @@ export function estimate($: EngineInterface): Operation {
 /** It reads the work that stands in the folder, whichever conversation holds it, since it changes nothing. */
 async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const failed = (text: string): Outcome => ({ kind: 'failed', text })
-  const held = await readHeld($, call)
-  if (held.kind === 'unreadable') return failed(nameFile(held.file))
-  if (held.kind === 'missing') return failed(statusTexts.noWork)
-  const folder = workFolder(call.place.roots, held.value.work)
-  const [work, plan, agents, log, ledger] = await Promise.all([
-    readJson($, workFile(folder), asWork),
-    readJson($, planFile(folder), asPlan),
-    readEntries($, agentsFolder(folder), asHelper),
-    readLines($, logFolder(folder), asLogLine),
-    readOpen($, call, held.value.work),
-  ])
-  // A figure from half of the records would be a wrong one.
-  const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
-  const files = [...unread, ...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
-  if (files.length > 0) return failed(files.map(nameFile).join('\n'))
-  if (work.kind !== 'found' || work.value.end !== null) return failed(statusTexts.noWork)
-
-  const planned = plan.kind === 'found' ? plan.value : null
-  const lines = log.items
-  const paid = async (): Promise<Paid> => {
-    const week = await readUsage($)
-    if (week.kind !== 'noWeeklyWindow') return { kind: 'share', points: pointsForEach(lines) }
-    return { kind: 'use', model: modelOf((await readSettings($, call)).layers).model }
+  const read = await readRecords($, call)
+  if (read.kind === 'unreadable') return failed(read.files.map(nameFile).join('\n'))
+  if (read.kind === 'noWork') {
+    const { name, end } = read.ended ?? { name: '', end: null }
+    return failed(end === null ? statusTexts.noWork : statusTexts.workEnded(name, end.at))
   }
+  const { records } = read
 
   // The dispatch has held the field to its schema.
   const expected = call.input.agents as unknown as readonly Expected[] | undefined
   if (expected !== undefined) {
-    const known = standingSessions(planned).map(({ name }) => name)
+    const known = standingSessions(records.plan).map(({ name }) => name)
     const strange = expected.map(({ session }) => session).filter((name) => !known.includes(name))
     if (strange.length > 0) return refuse(estimateTexts.unknownSession(strange, known))
-    return ran([estimateTexts.expected(expected, await paid())])
+    return ran([estimateTexts.expected(expected, await readPaid($, call, records))])
   }
 
-  const session = findOpenSession(work.value)
-  if (session === null) return ran([estimateTexts.noSession])
-  const helpers = agents.items.map(({ value }) => value)
-  const now = await $.clock.now()
-  const forecast = forecastOf(
-    { kind: work.value.kind, plan: planned, session, helpers },
-    minutesByJob(helpers, lines, session.name),
-    now,
-  )
-  if (forecast === null) return ran([estimateTexts.noItem])
-  const { toCome, isDone, minutes, unmeasured } = forecast
-  const unit = await paid()
-  const count = toCome.length === 0 ? estimateTexts.lastOnes : estimateTexts.toCome(toCome, unit)
-  // The level calls for no repair, so one that a stop holds back is found in the ledger alone.
-  const isWaiting = ledger.items.some(
-    ({ kind, trigger = '' }) => (kind === 'dispatch' || kind === 'message') && ['go-on', 'reset', 'slot'].includes(trigger),
-  )
-  const isStopped = session.stoppedAt !== null
-  const isHeld = (toCome.length > 0 || isWaiting) && (isStopped || (await isWeekHeld($, call)))
-  if (isHeld && toCome.length === 0) return ran([estimateTexts.held(null, isStopped)])
-  if (isDone) return ran([estimateTexts.nothingLeft])
-  // What a stop holds back has no time where only those at work now were measured.
-  if (minutes === null || (isHeld && toCome.every((job) => unmeasured.includes(job)))) {
+  const isHere = await holdsFolder($, call)
+  const isPerson = call.caller === 'person'
+  const besides = isPerson && !isHere ? [estimateTexts.notFromHere] : []
+  const session = findOpenSession(records.work)
+  if (session === null) return ran([estimateTexts.noSession, ...besides])
+  const outlook = await readOutlook($, call, records, session)
+  if (outlook === null) return ran([estimateTexts.noItem, ...besides])
+  const isNoted = isHere && !isPerson
+  if (isNoted) await noteTold($, call, records, outlook)
+  // The person who typed it here has read the end too, so the next line speaks of this one.
+  if (isHere) await keepSaid($, call, records, outlook)
+  const hold = await findHold($, call, outlook, isHere)
+  return ran([...describe(outlook, await readPaid($, call, records), { isAsked: isNoted, hold }), ...besides])
+}
+
+/** What holds new agents back, or `null` where nothing does. */
+async function findHold($: EngineInterface, scope: Scope, { isStopped, isHeld }: Outlook, isHere: boolean): Promise<Hold | null> {
+  if (!isHeld) return null
+  const week = isStopped ? null : await readStand($, scope)
+  if (week === null) return { kind: 'stopped' }
+  if (week.share < week.stop) return { kind: 'anew' }
+  return isHere ? { kind: 'week', resetsAt: week.resetsAt, goesOn: await goesOnByItself($, week) } : { kind: 'elsewhere' }
+}
+
+async function readPaid($: EngineInterface, scope: Scope, records: Records): Promise<Paid> {
+  const week = await readUsage($)
+  if (week.kind !== 'noWeeklyWindow') return { kind: 'share', ...((await readRate($, scope, records)) ?? { points: null }) }
+  return { kind: 'use', model: modelOf((await readSettings($, scope)).layers).model }
+}
+
+/** That nobody can say whether the week holds the agents to come, where that is so. */
+const unknownWeek = ({ forecast, isHeld }: Outlook, paid: Paid): readonly string[] =>
+  isHeld || paid.kind === 'use' || paid.points !== null || forecast.toCome.length === 0 ? [] : [estimateTexts.weekUnknown]
+
+/** The answer, a paragraph each. `isAsked` is whether it goes to the coordinator that works here. */
+function describe(
+  outlook: Outlook,
+  paid: Paid,
+  { isAsked, hold }: { readonly isAsked: boolean; readonly hold: Hold | null },
+): readonly (string | null)[] {
+  const { forecast, likely } = outlook
+  const { toCome, isDone, unmeasured } = forecast
+  if (hold !== null && toCome.length === 0) return [estimateTexts.held(null, hold)]
+  if (isDone) return [estimateTexts.nothingLeft]
+  if (likely === null) {
     // Where nothing at all was measured, no count stands beside the sentence, or it would read as one.
-    const isMeasured = unit.kind === 'share' && unit.points !== null
-    return ran([isHeld ? estimateTexts.noEndNow(isStopped) : null, estimateTexts.notMeasured(unmeasured), isMeasured ? count : null])
+    const isMeasured = paid.kind === 'share' && paid.points !== null
+    return [
+      hold === null ? null : estimateTexts.noEndNow(hold),
+      noTime(outlook),
+      isMeasured && toCome.length > 0 ? estimateTexts.toCome(toCome, paid) : null,
+      ...unknownWeek(outlook, paid),
+    ]
   }
-  const whole = Math.ceil(minutes)
-  if (isHeld) return ran([estimateTexts.held(whole, isStopped, unmeasured), count])
-  return ran([estimateTexts.ends(timeAt(now + whole * 60_000), whole, unmeasured), count])
+  const count =
+    toCome.length === 0
+      ? [estimateTexts.lastOnes, ...estimateTexts.leftOut(unmeasured)].join(' ')
+      : estimateTexts.toCome(toCome, paid, unmeasured)
+  if (hold !== null) return [estimateTexts.held(likely.minutes, hold), count]
+  return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count, ...unknownWeek(outlook, paid)]
+}
+
+/** Why no time can be told, behind the one told before where there was one. */
+function noTime(outlook: Outlook): string {
+  const before = movedBy(outlook)
+  const { hasFigures, forecast, parts } = outlook
+  return `${before}${hasFigures ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts, before !== '')}`
+}
+
+/** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */
+function tell(outlook: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {
+  const { parts, now, end: moment, tooMuch } = outlook
+  const isFull = tooMuch !== null && !(isAsked && tooMuch.wasTold)
+  // What is said of the week names the moment already.
+  const pause = tooMuch === null ? null : { resetsAt: tooMuch.resetsAt, isNamed: !isFull }
+  const end = estimateTexts.ends(likely, { parts, points: isFull ? null : points, now, end: moment, pause, isFreed: outlook.pauseMove === 'goes' })
+  return [...(isFull ? [estimateTexts.weekFull(tooMuch, likely.agents)] : []), `${movedBy(outlook)}${end}`]
+}
+
+/** What stands in front of an end that differs from the one told before. */
+function movedBy({ said, move, parts, likely, now }: Outlook): string {
+  if (said === null || said.isLeast) return ''
+  // It was told as the end without the pause, which has come since.
+  if (said.hasPause === true && Date.parse(said.end) < now) return ''
+  // Where it is due any moment, the sentence itself says that it takes longer.
+  if (move === 'later' && likely !== null && endIn(likely) < 1) return ''
+  return estimateTexts.moved(move, said, now, said.parts !== null && parts.all > said.parts)
+}
+
+/**
+ * The end in one sentence, as `status` names it, or `null` where there is none to name: with no part planned, while a stop
+ * holds the work, which `status` says itself, and where a record cannot be read. It says how many agents that end
+ * leaves out. Where this conversation works in the folder and the person hears it, it is kept as one that was told. No
+ * notice tells it again then, so where Claude looked and it is news, the answer says to pass it on. What Claude alone read
+ * was told to nobody.
+ */
+export async function endInOneLine($: EngineInterface, call: Call): Promise<string | null> {
+  const read = await readRecords($, call)
+  const session = read.kind === 'read' ? findOpenSession(read.records.work) : null
+  if (read.kind !== 'read' || session === null) return null
+  const outlook = await readOutlook($, call, read.records, session)
+  if (outlook === null || outlook.isHeld) return null
+  const { likely, end, forecast, now, tooMuch, move, pauseMove } = outlook
+  const isHere = await holdsFolder($, call)
+  if (forecast.isDone) {
+    if (isHere && call.caller === 'person') await keepSaid($, call, read.records, outlook)
+    return estimateTexts.nothingLeft
+  }
+  const isNamed = likely !== null && likely.minutes.likely !== null && end !== null
+  // The least it can take is not named here, so it is not kept as told either.
+  const isNews = isHere && call.caller === 'coordinator' && (isNamed ? move !== 'same' || pauseMove !== null : move === 'gone')
+  if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null })
+  const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
+  if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet}`)
+  const pause = tooMuch === null ? null : { resetsAt: tooMuch.resetsAt, isNamed: true }
+  const told = { minutes: likely.minutes.likely, end, now, pause, isFreed: pauseMove === 'goes', unmeasured: forecast.unmeasured }
+  return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
+}
+
+/**
+ * What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already, and with
+ * fewer than two parts to begin there is no order to choose.
+ */
+const toAsk = ({ tooMuch, parts }: Outlook): readonly string[] =>
+  tooMuch === null || tooMuch.wasTold || tooMuch.need.stop === 100 || parts.toBegin < 2 ? [] : [estimateTexts.askFirst]
+
+/**
+ * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
+ * yet or where it has moved, and once that the one told no longer holds, that the work does not fit into the week or will
+ * probably fit after all, or that nobody is planned any more. Where the end told stands it says that one, for the line that closes the coordinator's reply, since the
+ * conversation may have been compacted or cleared behind it, and while the week holds new agents that none does. `null` where
+ * no end was told. What a call of `estimate` notes in the log is noted here too.
+ */
+export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<string | null> {
+  const own = await readOwn($, scope)
+  if (own === null) return null
+  const { records, outlook } = own
+  const { likely, end, isHeld, isStopped, tooMuch, said, move, pauseMove, forecast, now } = outlook
+  const isTold = likely !== null && (move !== 'same' || pauseMove === 'goes' || (tooMuch !== null && !tooMuch.wasTold))
+  const hasEnd = said !== null && !said.isLeast
+  await noteTold($, scope, records, outlook)
+  if (isHeld) return hasEnd && !isStopped ? estimateTexts.nameNone : null
+  if (forecast.isDone) {
+    // Each repair that ends leaves nobody planned again, which is no news.
+    if (outlook.isLeftHeard) return null
+    await keepSaid($, scope, records, outlook)
+    return estimateTexts.nameEnd(estimateTexts.nothingLeft)
+  }
+  if (likely === null && move === 'gone') {
+    await keepSaid($, scope, records, outlook)
+    return estimateTexts.nameEnd(noTime(outlook))
+  }
+  // Where the line is left out, the end last told stays the one a later move is measured by.
+  if (!isTold) return hasEnd && end !== null ? estimateTexts.stands(said, now) : null
+  return nameNew($, scope, records, outlook, likely)
+}
+
+/**
+ * What the answer of `brief` adds for the coordinator, who reads it just before the agent goes out: the end, where none was
+ * told in this session yet, and that the week does not hold the work, with the question of what comes first, where nobody was
+ * told that. So the person knows both before the first agent is at work, where an earlier session or the project's last work
+ * measured something. `null` where neither is so, and nothing is noted then, since a count without minutes would leave the
+ * next session no factor.
+ */
+export async function estimateAtOrder($: EngineInterface, scope: Scope): Promise<string | null> {
+  const own = await readOwn($, scope)
+  if (own === null) return null
+  const { records, outlook } = own
+  const { likely, end, isHeld, tooMuch, said } = outlook
+  const isNew = (said === null && end !== null) || (tooMuch !== null && !tooMuch.wasTold)
+  if (likely === null || isHeld || !isNew) return null
+  await noteTold($, scope, records, outlook)
+  return nameNew($, scope, records, outlook, likely)
+}
+
+/** Hands the coordinator what is new of the end for the person, and keeps it as told. */
+async function nameNew($: EngineInterface, scope: Scope, records: Records, outlook: Outlook, likely: Likely): Promise<string> {
+  const { forecast, move } = outlook
+  await keepSaid($, scope, records, outlook)
+  const paid = await readPaid($, scope, records)
+  const points = paid.kind === 'share' ? paid.points : null
+  const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : move === 'first' ? unknownWeek(outlook, paid) : []
+  const told = [...tell(outlook, likely, true, points), ...estimateTexts.leftOut(forecast.unmeasured), ...source].join(' ')
+  return [estimateTexts.nameEnd(told), ...toAsk(outlook)].join(' ')
 }

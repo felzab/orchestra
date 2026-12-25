@@ -4,6 +4,8 @@
  */
 import type { GivenReport, reportFields } from '../core/records.ts'
 
+type Answer<K extends 'evidenceHolds' | 'verdicts' | 'reread'> = NonNullable<GivenReport[K]>[number]
+
 type Finding = GivenReport['findings'][number]
 type Verdict = GivenReport['requirements'][number]
 
@@ -31,17 +33,28 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   status:
     'How the round ended: done; done-with-concerns, where something stands that the coordinator should weigh; or needs-answer, where you wait on a question.',
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
-  done: 'Each thing you did that no entry of requirements shows, with the evidence that it holds, such as a command and its exit code.',
-  requirements: 'For each requirement id your order names, and for no other: its verdict and the evidence.',
+  done: 'Each thing you did that no other field shows, with the evidence that it holds, such as a command and its exit code.',
+  requirements:
+    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. Give met only where the change, a run or a look shows you that it holds. Where nothing you can open or run here shows whether it does, give not-met and begin the evidence with "Not seen:", with what would show it. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
   findings:
     'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
   questions: 'What you need the coordinator or the person to answer.',
   notVerified: 'What you could not check, each with the command that would check it.',
   wrongInBrief: 'Each claim of your order that the files contradict.',
-  besides: 'What you met beside your task and left as it was.',
+  besides: 'What you met beside your task and left as it was. What you did yourself, such as ending a program you had started, goes in done.',
   notTested: "A writer's alone, and a writer gives it: what its tests do not reach. Any other agent leaves it out.",
   riskiestLine:
-    "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol. Any other agent leaves it out.",
+    "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol, or in words that it changed nothing. Any other agent leaves it out.",
+  evidenceHolds:
+    'Given by a reader whose order names the stage slice and has the heading "Requirements": for each requirement id under it, whether its named evidence would fail if the change were taken away, with the reason. Where it reads a fix, only for an id whose evidence the fix changed. Any other agent leaves it out.',
+  verdicts:
+    'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it; where the verdict corrects its class or the finding names none, also class, the one it should have. Any other agent leaves it out.',
+  reread:
+    'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Give closed only where the change, a run or a look shows you that the fault is gone. Where nothing you can open or run here shows it, give open and begin the evidence with "Not seen:", with what would show it. Any other agent leaves it out.',
+  checks:
+    "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit, also where you changed nothing or stop on a question. Any other agent leaves it out.",
+  unread:
+    "A reader's alone, whose order names the stage whole or final, and it gives it, but not where it reads a fix: each thing the order asks it to read and it did not, such as a step, a file, a sentence or a ruling, with what is left of it. What you know only from a name, a title or another's report is unread. Name an item by its id alone, such as S7, and give no verdict on its requirements. An empty list says that you read all of it. Any other agent leaves it out.",
 }
 
 export const reportTexts = {
@@ -70,6 +83,24 @@ export const reportTexts = {
   notVerified: '## Not verified',
   wrongInBrief: '## Wrong in the brief',
   besides: '## Met beside the task',
+  /** Each is `null` where the report has none. */
+  read: (stage: string | null, commit: string | null) =>
+    `What it read: the work${commit === null ? '' : ` as the Git commit ${commit} holds it`}${stage === null ? '' : `, at the stage "${stage}" of the review`}.`,
+  evidenceHolds: '## Whether each proof really shows the change',
+  holds: ({ id, holds }: Answer<'evidenceHolds'>) =>
+    holds
+      ? `- ${id}: yes, its proof would fail if the change were taken away, as it should`
+      : `- ${id}: no, its proof would pass though all or a part of the change were taken away`,
+  why: '  - Reason: ',
+  verdicts: '## Findings it checked',
+  judged: ({ entry, verdict, class: weight }: Answer<'verdicts'>) =>
+    `- ${entry}: ${verdict === 'not-judged' ? 'not judged' : verdict}${weight === undefined ? '' : `, of class ${weight}`}`,
+  reread: '## Findings after the fix',
+  reads: ({ entry, state }: Answer<'reread'>) => `- ${entry}: ${state === 'closed' ? 'closed' : 'still open'}`,
+  checks: '## Checks',
+  exitCode: (code: number) => `  - Exit code: ${String(code)}`,
+  unread: '## Not read',
+  left: '  - What is left: ',
   notTested: '## Not tested',
   riskiestLine: '## The line it trusts least',
   /** Under a heading whose list was given empty. */
@@ -89,6 +120,8 @@ export const reportTexts = {
   verdict: ({ id, verdict }: Verdict) => `- ${id}: ${verdictWords[verdict]}`,
   findingClass: ({ class: weight }: Finding) => `- ${classWords[weight]}`,
   unproven: '- Proof: none, since it is marked unproven',
+  /** What the agent wrote as the proof of a finding it marked so. */
+  instead: '- What it wrote in place of a proof: ',
 
   // Where a call is refused, each a clause without a full stop, as those of mod/text/fields.ts are
   tooLong: (field: string, bytes: number, most: number) =>
@@ -97,11 +130,20 @@ export const reportTexts = {
   noProof: (finding: string) =>
     `"${finding}.proof" is missing or blank; a finding without one is marked "unproven": true`,
   blank: (field: string) => `"${field}" is blank, and takes a text with something in it`,
-  writersOwn: (field: string) => `"${field}" is a writer's alone; leave it out or give null`,
+  notAsked: (field: string) => `"${field}" is not asked of you in this round; leave it out or give null`,
   /** `field` names the place of the id, as `requirements[2].id`. */
-  notOnOrder: (field: string, id: string) => `"${field}" is ${id}, which your order does not name`,
-  noVerdict: (ids: readonly string[]) =>
-    `"requirements" gives no verdict for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your order names`,
+  notNamed: (field: string, id: string) =>
+    `"${field}" is ${id}, which your ${field.startsWith('reread') ? 'message' : 'order'} does not name`,
+  /** `ids` stand in the order for the agent to know, and another one answers them. */
+  onlyHeld: (field: string, ids: readonly string[]) =>
+    `"${field}" answers ${ids.join(', ')}, which your order only lets you hold as text; leave ${ids.length === 1 ? 'it' : 'them'} out there. What you found wrong goes where the page of your job says`,
+  noAnswer: (field: string, ids: readonly string[]) =>
+    `"${field}" gives no answer for ${ids.length === 1 ? '' : 'each of '}${ids.join(', ')}, which your ${field === 'reread' ? 'message' : 'order'} names`,
+  twice: (field: string, id: string) => `"${field}" is ${id}, which the same list answers already; answer it once`,
+  noVerdicts:
+    '"verdicts" is empty; give one for each finding your order names, and not-judged where you could not tell',
+  noChecks: (ids: readonly string[]) =>
+    `"checks" is empty, and the proof of ${ids.join(', ')} is a test or a command; name each such check with the exit code of its last run`,
 
   // The page of an agent that ended with no report filed
   unstructured: '## Its last text',
@@ -224,6 +266,7 @@ export const reportSteps = {
   findAgent: 'read which work the agent belongs to',
   readRecord: "read the agent's record",
   readOrder: 'read the order of the agent',
+  readFix: 'read which fix the agent was asked to read',
   maskTexts: 'take secrets out of the report',
   writeReport: 'write the report',
   writePage: "write the report's page",

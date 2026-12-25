@@ -13,7 +13,7 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { takePrompt } from '../mod/events/turn.ts'
 import { weekLine } from '../mod/events/week-stop.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
-import { holdsWorkBack } from '../mod/io/week-held.ts'
+import { holdsWorkBack, readStand } from '../mod/io/week-held.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { endParts } from '../mod/ops/end-parts.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
@@ -178,11 +178,11 @@ function folderOf(given: Given = {}) {
   }
 }
 
-const orderOf = (name: string, job: 'build' | 'read-plan', of: PlannedItem) =>
+const orderOf = (name: string, job: 'build' | 'read-plan' | 'proof', of: PlannedItem) =>
   renderOrder(
     {
-      ...{ name, job, item: of, session: recorded.sessions[0] as Session, base: null, root: '/plugin' },
-      ...{ isPlanSession: false, hasJobPage: false, goalAdditions: null, places: [], requirements: [], workFolder: shop },
+      ...{ name, job, item: of, base: null, root: '/plugin' },
+      ...{ isPlanSession: false, goalAdditions: null, places: [], requirements: [], workFolder: shop },
       ...{ treeSetup: { value: null, source: 'default' }, earlier: null, checklists: [], notes: null },
     },
     [],
@@ -273,6 +273,7 @@ test('at each dispatch the agents that run, those to come and the dearest rate d
   }
   const done = helper('S1-BUILD', { state: 'reported', report: 'a.md' })
   const [one, two] = [helper('S1-BUILD'), helper('S2-BUILD')]
+  const last: Given = { week: 95, settings: { usageStopPercent: 95 }, items: [item('S2')], helpers: [two] }
   const cases: readonly (readonly [string, Given, string, boolean])[] = [
     ['two run and one is to come', { helpers: [one, two] }, 'S3-BUILD', true],
     ['the same, let through and not listed yet', { helpers: [one, { ...two, state: 'dispatched' }] }, 'S3-BUILD', true],
@@ -286,6 +287,9 @@ test('at each dispatch the agents that run, those to come and the dearest rate d
     ['a plan that cannot be read', { files: { ...orders, [`${shop}/plan.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
     ['a log that cannot be read', { files: { ...orders, [`${shop}/log/0002.jsonl`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
     ['a record that cannot be read', { files: { ...orders, [`${shop}/agents/S4-BUILD.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
+    // Ten agents took 9 points in one session and 3 in another: three more bring the week to 97.7 or to 95.9.
+    ['after a dear session and a cheap one', { ...last, log: [...measured(0.9), ...measured(0.3)] }, 'S9-BUILD', true],
+    ['after the cheap one alone', { ...last, log: measured(0.3) }, 'S9-BUILD', false],
   ]
   for (const [what, given, agent, isBack] of cases) {
     expect([what, (await folderOf({ ...base, ...given }).ask(agent)) !== null]).toEqual([what, isBack])
@@ -318,6 +322,45 @@ test('a start that was held counts for everybody who asks, so none is named that
     expect([what, await folder.holdsBack()]).toEqual([what, isBack])
     await noteTurnEnd(folder.$, ended, run)
     expect([what, folder.submitted.some((text) => text.includes('L-1 waits no longer'))]).toEqual([what, !isBack])
+  }
+})
+
+test('what still goes out above the stop counts those who read the whole work last, each once', async () => {
+  // All of the last session is built. Whoever runs the earlier session's proof and two readers are left, since orchestra chose
+  // the lower level of this session itself.
+  const sessions = [
+    { ...recorded.sessions[0], name: 'shop-0', way: 'thorough', end: timeAt(now - hour) },
+    { ...recorded.sessions[0], number: 2, name: 'shop-1', way: 'quick' },
+  ]
+  const requirement = { id: 'REQ-1', statement: 'It adds.', source: 'sentence 1', proof: 'pnpm test', kind: 'test', session: 'shop-0' }
+  const [part, last] = [item('S1', { landed: '0a1b2c3' }), item('S2', { paths: [], stage: 'final' })]
+  const stage = { stage: 'final', number: 1, item: 'S2', commit: '0a1b2c3', base: null, tree: null, readers: ['S2-REVIEW-INTENT', 'S2-REVIEW-INTENT-2'] }
+  const helpers = [helper('S1-BUILD', { state: 'reported', report: 'a.md' })]
+  const orders = Object.fromEntries(
+    await Promise.all([part, last].map(async (on) => [briefFile(shop, `${on.id}-PROOF`), await orderOf(`${on.id}-PROOF`, 'proof', on)])),
+  ) as Record<string, string>
+  const ruling = { number: 1, at: timeAt(now), session: 'shop-1', question: null, options: [], answer: 'Check it less.', source: 'chat' }
+  const isLess = 'the person asked for less in this session alone'
+  for (const [what, isOrdered, held, count] of [
+    ['before anybody asked for the reading', false, null, 3],
+    // One counts as to come wherever somebody wants to start one.
+    [isLess, false, null, 1],
+    ['its orders are written', true, null, 3],
+    ['the run of the proof is held', true, 'S2-PROOF', 3],
+    ['a run on a part is held', true, 'S1-PROOF', 4],
+  ] as const) {
+    const own = sessions.map((one) => (one.name === 'shop-1' && isOrdered ? { ...one, stages: [stage] } : one))
+    const folder = folderOf({
+      ...{ week: 95, helpers, log: measured(0.1), entries: held === null ? [] : [waits('L-1', held, 'reset')] },
+      files: {
+        ...orders,
+        ...(what === isLess ? { [`${shop}/rulings.jsonl`]: linesOf([{ ...ruling, reach: 'session', sets: { thoroughness: 'quick' } }]) } : {}),
+        [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: own }),
+        [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: isOrdered ? [part, last] : [part], requirements: [requirement] }),
+      },
+    })
+    // Each counts twice, at a tenth of a point.
+    expect([what, (await readStand(folder.$, await makeScope(folder.$, run)))?.end?.toFixed(1)]).toEqual([what, (95 + 0.2 * count).toFixed(1)])
   }
 })
 
@@ -414,19 +457,20 @@ const stopped =
 test('the message on the stop says what happens at the reset, once for each reset, and only where something is left to start', async () => {
   const ready = { items: [item('S1')] }
   const goOn = 'To go on now all the same, say "run to the limit".'
-  const start = 'Type `/orchestra:start` once the week has begun anew'
-  const off = `${start}, on ${said(23)}, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open.`
+  const start = 'Once the week has begun anew'
+  const closed = ' If this conversation is closed by then, type `/orchestra:start` in a new one.'
+  const off = `${start}, on ${said(23)}, write me a message here and I go on, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open.${closed}`
   const on = { settings: { continueAfterReset: true } }
   const cases: readonly (readonly [string, Given, string | null])[] = [
     ['off, in 23 hours', ready, off],
     [
       'on, in 23 hours',
       { ...ready, ...on },
-      `I go on by myself once the week has begun anew, on ${said(23)}, if this computer is on and this conversation still open then. If not, type \`/orchestra:start\`. Say "wait for me" if you do not want that.`,
+      `I go on by myself once the week has begun anew, on ${said(23)}, if this computer is on and this conversation still open then. If not, write me a message here, or type \`/orchestra:start\` in a new conversation. Say "wait for me" if you do not want that.`,
     ],
-    ['on, in 25 hours', { ...ready, ...on, resetsAt: inHours(25) }, `${start}, on ${said(25)}. That is more than a day away, so I do not go on by myself.`],
-    ['off, in 25 hours', { ...ready, resetsAt: inHours(25) }, `${start}, on ${said(25)}.`],
-    ['no time', { ...ready, ...on, resetsAt: null }, `${start}.`],
+    ['on, in 25 hours', { ...ready, ...on, resetsAt: inHours(25) }, `${start}, on ${said(25)}, write me a message here and I go on. That is more than a day away, so I do not go on by myself.${closed}`],
+    ['off, in 25 hours', { ...ready, resetsAt: inHours(25) }, `${start}, on ${said(25)}, write me a message here and I go on.${closed}`],
+    ['no time', { ...ready, ...on, resetsAt: null }, `${start}, write me a message here and I go on.${closed}`],
     ['a held start', { entries: [waits('L-1', 'S9-BUILD', 'reset')] }, off],
     ['nothing left', { items: [item('S1', { landed: '0a1b2c3' })] }, null],
     // Nothing of a document that was accepted is left to land, and no agent goes out for it any more.
@@ -495,12 +539,15 @@ test('where the week begins anew before the message on the stop came, the person
 test('a session that goes on above the stop says so once, and where it takes more after all the message opens with that', async () => {
   const folder = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
   expect(await folder.turn()).toBe(
-    passOn("98 % of this week's Claude allowance is used, and your stop is 98 %. The rest should bring the week to 99 % at the most, so I finish it."),
+    passOn(
+      "98 % of this week's Claude allowance is used, and your stop is 98 %. If nothing else uses Claude meanwhile, the rest " +
+        'should bring the week to 99 % at the most, so I finish it.',
+    ),
   )
   expect(await folder.turn()).toBeNull()
   folder.change(`${shop}/plan.json`, { items: [item('S1'), item('S2'), item('S3'), item('S4')] as unknown as JsonObject[] })
   const message = await folder.turn()
-  expect(message).toContain('"What is left takes more of the week than I reckoned. 98 % of this')
+  expect(message).toContain('"The week has filled up faster than I reckoned. 98 % of this')
   expect(await folder.turn()).toBeNull()
   // Where something is due as well, one prompt says both, and once who wrote it.
   const both = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
@@ -527,11 +574,20 @@ test('a person who is away is told once that the week holds the work back', asyn
       ['Nothing new starts in "shop": your weekly stop of 95 % is reached. Open the conversation to say how it goes on.'],
     ])
   }
+  // Where it goes on by itself nobody has to open anything.
+  const byItself = folderOf({ items: [item('S1')], work: { away }, settings: { continueAfterReset: true } })
+  await noteTurnEnd(byItself.$, ended, run)
+  expect(byItself.pushed).toEqual([
+    `Nothing new starts in "shop": your weekly stop of 95 % is reached. It goes on by itself on ${said(23)}, if this computer is on and the conversation open.`,
+  ])
   // That the session goes on is no reason to call anybody.
   const goes = { week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) }
   const on = folderOf({ ...goes, work: { away } })
   expect([await on.holdsBack(), await on.turn(), on.pushed]).toEqual([false, expect.any(String), []])
   expect(await folderOf().holdsBack()).toBe(false)
+  // No item can begin before the requirements are read, and their reader waits for the week like any other agent.
+  const unread = folderOf({ items: [item('S1'), item('S2')], session: { way: 'thorough' } })
+  expect([await unread.holdsBack(), await unread.turn()]).toEqual([true, expect.stringContaining('the rest of the work waits')])
   // An agent the person's own stop holds waits for them and not for the week, until they lift it.
   for (const stoppedAt of [null, timeAt(now)]) {
     const one = folderOf({ entries: [waits('L-1', 'S9-BUILD', 'go-on')], session: { stoppedAt } })

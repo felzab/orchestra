@@ -16,6 +16,7 @@ import { readJson, readLines } from '../io/store.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { landDirectSteps, landDirectTexts, mostLines } from '../text/land-direct.ts'
 import { landSteps, landTexts } from '../text/land.ts'
+import { askToTryAgain } from './landing-reading.ts'
 import { isStanding, type Landed, landingsIn, ownOf, settleLanded, type TakenBack, undosIn } from './undo-parts.ts'
 
 const failed = (texts: readonly string[]): Outcome => ({ kind: 'failed', text: texts.join('\n\n') })
@@ -73,6 +74,8 @@ export async function landDirect($: EngineInterface, call: Call): Promise<Outcom
   if (why.size > 0) return failed([...said, ...why, landDirectTexts.callAgain])
 
   if (unrecorded.length > 0) said.push(landDirectTexts.unrecorded(unrecorded, item))
+  const again = await step(landSteps.record, () => askToTryAgain($, call, folder, item, own.id))
+  if (again !== null) said.push(again)
 
   const touched = change.flatMap((one) => one.paths)
   const stepped = await step(landDirectSteps.runSteps, () => runStepsHere($, call, { work, session, paths: touched }))

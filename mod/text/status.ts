@@ -1,15 +1,17 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
 import { asOneLine, onOneLine } from '../core/order.ts'
+import { isLetStand } from '../core/covered.ts'
 import type { LedgerEntry, PlannedItem, PlannedRequirement, Policy, WaitingEntry } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Unreadable } from '../core/types.ts'
 import { doing } from './estimate.ts'
 import { became } from './handback.ts'
 import { inConversation, moment } from './holder.ts'
+import { judgeTexts } from './judge.ts'
 import { shortened } from './requirement-table.ts'
 import { listed } from './stop.ts'
-import { momentOf } from './week-stop.ts'
+import { momentOf, onceAnew } from './week-stop.ts'
 import { statePage, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
@@ -23,9 +25,13 @@ export interface Running {
   readonly job: string | null
   readonly model: string | null
   readonly effort: string | null
+  /** What it waits for once its turn is over, `null` while it is at work. */
+  readonly waitsFor: 'command' | 'agent' | null
   /** The minutes since it was last heard from, `null` where no time is known. */
   readonly quiet: number | null
 }
+
+const awaited = { command: 'waits for a command of its own', agent: 'waits for another agent' }
 
 /**
  * What waits for the person, as `waitsForYou` takes it. `isBesidePage` is whether a page was named before it, and `work` the
@@ -34,6 +40,8 @@ export interface Running {
 interface Waits {
   readonly questions: number
   readonly steps: number
+  /** What was found and is the person's to decide on. */
+  readonly findings: number
   readonly isWhole: boolean
   readonly isBesidePage: boolean
   readonly work: string | null
@@ -56,6 +64,7 @@ const until = (trigger: string | null, isPlain: boolean): string => {
   if (trigger === null) return ''
   if (trigger === 'slot') return ', until a place among the agents at work is free'
   if (trigger === 'go-on') return ', until you go on'
+  if (trigger === 'rounds') return ', until you say whether another round of fixes begins'
   if (trigger === 'reset') return ', held at your weekly stop'
   const [, event = '', name = ''] = /^(landed|reported):(.+)$/s.exec(trigger) ?? []
   if (isPlain && event !== '') return `, until ${event === 'landed' ? 'the work before it is merged' : 'another agent has reported'}`
@@ -64,11 +73,18 @@ const until = (trigger: string | null, isPlain: boolean): string => {
   return `, until ${quoted(trigger)}`
 }
 
-/** The words of an entry without the requirement's id that orchestra itself puts behind them. */
-const withoutId = ({ text, requirement }: LedgerEntry): string => {
-  if (requirement === undefined) return text
-  const end = [` (${requirement})`, `: ${requirement}`].find((one) => text.endsWith(one)) ?? ''
-  return text.slice(0, text.length - end.length)
+const anyId = String.raw`L-\d+`
+const undone = workTexts.openAgain(anyId).replace(/[()]/g, String.raw`\$&`)
+
+/** What orchestra puts before a finding that is open once more, as often as it was opened. */
+const openedAgain = new RegExp(`^(?:${undone}|${judgeTexts.openAgain(anyId)})+`)
+
+/** The words of an entry as the person reads them, without the ids that orchestra itself puts before and behind them. */
+export const plainText = ({ text, requirement }: Pick<LedgerEntry, 'text' | 'requirement'>): string => {
+  const end = [` (${requirement ?? ''})`, `: ${requirement ?? ''}`].find((one) => requirement !== undefined && text.endsWith(one)) ?? ''
+  return text.slice(0, text.length - end.length).replace(openedAgain, (words) =>
+    new RegExp(`^${undone}`).test(words) ? statusTexts.undone : statusTexts.foundAgain,
+  )
 }
 
 /** The kinds of an entry as the person who typed the command reads them. Any other is a plain word as it stands. */
@@ -83,12 +99,18 @@ const plainKinds: Readonly<Record<string, string>> = {
 const inPlainWords = <T extends LedgerEntry>(entry: T): T => ({
   ...entry,
   kind: plainKinds[entry.kind] ?? entry.kind,
-  text: withoutId(entry),
+  text: plainText(entry),
 })
 
-const leftWords = ({ kind, text, holder, work, note }: WaitingEntry): string => {
-  const has =
-    holder === 'coordinator' ? 'for Claude, once you say so' : holder === 'person' ? 'waits for you' : `with: ${holder}`
+/** Who has an entry, or that the person let it stand and it waits for nobody. */
+const whoHas = (entry: LedgerEntry, ofClaude: string): string => {
+  if (isLetStand(entry)) return 'left as it is, as you decided'
+  return entry.holder === 'coordinator' ? ofClaude : entry.holder === 'person' ? 'waits for you' : `with: ${entry.holder}`
+}
+
+const leftWords = (entry: WaitingEntry): string => {
+  const { kind, text, work, note } = entry
+  const has = whoHas(entry, 'for Claude, once you say so')
   return `${quoted(text)} (${kind}, ${has}, left by the work ${work})${note === undefined ? '' : `, with the note ${quoted(note)}`}`
 }
 
@@ -125,18 +147,22 @@ export const statusTexts = {
     ].join('\n')
   },
   /** `isWhole` is whether every file was read that could name more. */
-  waitsForYou: ({ questions, steps, isWhole, isBesidePage, work }: Waits): string | null => {
+  waitsForYou: ({ questions, steps, findings, isWhole, isBesidePage, work }: Waits): string | null => {
     const parts = [
       ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
       ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
+      ...(findings === 0 ? [] : [`${String(findings)} ${findings === 1 ? 'finding' : 'findings'} to decide on`]),
     ]
     if (parts.length > 0) {
-      const waits = `${listed(parts)} ${questions + steps === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
+      const waits = `${listed(parts)} ${questions + steps + findings === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
       return isWhole ? waits : `At least ${waits}`
     }
     if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
     return isBesidePage ? null : `No question${work === null ? '' : ` of the work "${work}"`} waits for you.`
   },
+  /** How much is done, before all else. */
+  partsIn: (done: number, all: number): string =>
+    `${String(done)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${done === 1 ? 'is' : 'are'} done.`,
   /** `jobs` are those of the agents that run, `null` where a record names none. `isWhole` is as for `waitsForYou`. */
   atWork: (jobs: readonly (string | null)[], isWhole: boolean): string => {
     if (jobs.length === 0) return isWhole ? 'No agent is at work now.' : 'Whether an agent is at work is not known.'
@@ -154,6 +180,9 @@ export const statusTexts = {
   /** Behind a sentence that says "at least" or "not known". */
   notAllRead: 'Something could not be read, and a line below says what.',
   anotherAgent: 'another agent',
+  /** Before a finding that was settled once and that a later report names again. */
+  foundAgain: 'Found again after it had been settled: ',
+  undone: 'Open again, because the change that had fixed it was taken out of the project: ',
   /** An agent by what it does and for which part of the plan, in place of its name, with a verb to follow. */
   agentFor: (job: string | null, title: string | null): string =>
     `an agent${job === null ? '' : ` that ${doing(job, 1)}`}${title === null ? '' : `, for ${quoted(title)},`}`,
@@ -161,9 +190,22 @@ export const statusTexts = {
   // Without the program. The page does not lie in the person's folder.
   readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
 
+  /** Behind the short version, which the person gets. */
+  isShort: 'This is the short version. For everything in detail, type `/orchestra:status full`.',
+  /** Behind that at a start, whose lines Claude reads and passes on. */
+  forPerson:
+    'Claude: these lines are for the person, and "you" in them is the person. Call `status` for each entry with its name, by which `settle` closes it.',
+  fullField: 'True for everything in detail. Only the person who types the command gets the short version without it.',
+  /** In the full one. `path` is the file. */
+  handbackAt: (session: string, path: string): string =>
+    `The closing message of the session ${quoted(session)} with everything in detail: ${path}\nTo read it here, tell Claude: "Show me the full version."`,
+
   // The work
   workHeading: 'The work in this folder:',
   noWork: 'No conversation works in this folder. Type /orchestra:start to begin a work or to go on with one.',
+  /** In place of it, where the folder's last work is over. */
+  workEnded: (work: string, at: string): string =>
+    `The work "${work}" ended ${moment(at)}. Type /orchestra:start for something new.`,
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
@@ -171,9 +213,14 @@ export const statusTexts = {
   /** That the person's stop stands. */
   stopStands: 'Nothing new starts until you go on: type /orchestra:start.',
   /** That the week holds new agents back: at the stop, or once it has begun anew. Nothing can go on past 100. */
-  weekHolds: (share: number, stop: number, resetsAt: string | null): string => {
+  weekHolds: (share: number, stop: number, resetsAt: string | null, isByItself: boolean): string => {
     if (share < stop) return 'The week has begun anew, and what is left waits for you: write Claude a message and it goes on.'
-    const anew = resetsAt === null ? '' : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
+    const anew =
+      resetsAt === null
+        ? ''
+        : isByItself
+          ? ` ${onceAnew(resetsAt)}, the work goes on by itself, if this computer is on and this conversation open.`
+          : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
     const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
     return `New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${anew}${way}`
   },
@@ -184,14 +231,27 @@ export const statusTexts = {
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
   entry: (entry: LedgerEntry, isPlain = false): string => {
-    const { id, kind, text, holder, item } = isPlain ? inPlainWords(entry) : entry
-    const has = holder === 'coordinator' ? 'Claude has it' : holder === 'person' ? 'waits for you' : `with: ${holder}`
+    const { id, kind, text, item } = isPlain ? inPlainWords(entry) : entry
+    const has = whoHas(entry, 'Claude has it')
     const fixed = item === undefined ? '' : `, ${isPlain ? 'a part of the plan' : item} fixes it`
     return `${mark(isPlain ? null : id)}${quoted(text)} (${kind}, ${has}${fixed})`
   },
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
   plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(inPlainWords(entry))}`,
+  /**
+   * What is Claude's alone, for the person who typed the command: `here` in the work at hand, and `left` by works that have
+   * ended, on which nobody goes on.
+   */
+  ofClaude: (here: number, left: number): readonly string[] => {
+    const things = (count: number): string => (count === 1 ? '1 thing is' : `${String(count)} things are`)
+    return [
+      ...(here === 0 ? [] : [`- ${things(here)} with Claude and ${here === 1 ? 'needs' : 'need'} nothing from you.`]),
+      ...(left === 0 ? [] : [`- ${things(left)} left from work that has ended. Claude sees to ${left === 1 ? 'it' : 'them'} once you say so.`]),
+    ]
+  },
+  /** The heading of the same in the view of a start, which Claude reads. */
+  letStand: 'The person decided to leave these as they are, so nobody has to do anything about them:',
   policiesHeading: 'What you have said yes to, for later sessions too:',
   /**
    * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the
@@ -233,11 +293,11 @@ export const statusTexts = {
 
   // The agents of the work at hand
   agentsHeading: 'Agents of this work:',
-  running: ({ name, job, model, effort, quiet }: Running): string =>
+  running: ({ name, job, model, effort, waitsFor, quiet }: Running): string =>
     `- ${name}${inBrackets(job)}` +
     (model === null ? '' : ` on ${model}`) +
     (effort === null ? '' : ` at effort ${effort}`) +
-    `, at work${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
+    `, ${waitsFor === null ? 'at work' : awaited[waitsFor]}${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
   waitsToStart: (id: string | null, name: string | null, trigger: string | null): string =>
     `${mark(id)}${name ?? 'An agent without a name'} waits to start${until(trigger, id === null)}`,
   messageWaits: (id: string | null, name: string | null, trigger: string | null): string =>
@@ -283,13 +343,15 @@ export const statusTexts = {
   clearsUp: "the test's own files are removed",
   notRun: 'The other steps were not run, since each begins with this one.',
 
-  // Checklists that an order never names, though their field applies was meant to name paths
+  // Checklists that orders leave out, though their header was meant to say where they hold and who reads by them
   unreadChecklists:
-    'These checklists are named in no order, since their field applies gives no path to match, or they cannot be read:',
-  readChecklists: (words: readonly string[]): string =>
+    'Some or all orders leave these checklists out, since the lines at the top of the file cannot be used, or the file cannot ' +
+    'be read:',
+  readChecklists: (words: readonly string[], readers: readonly string[]): string =>
     "Read the header of each checklist in the plugin's checklists/ and the project's .claude/orchestra/checklists/, " +
-    `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each whose ` +
-    'globs that name paths to take all hold { or [, or which has no such glob.',
+    `and name each whose field applies is no list of globs and none of the words ${words.join(', ')}, and each with a ` +
+    'glob that holds { or [ and does not open with !, or with no glob but those that open with !. Name too each whose field ' +
+    `perspective is no list of the words ${readers.join(', ')}.`,
   // A checklist's name, and why it cannot be read, are written on one line too, as a name may hold a line break.
   noHeader: (path: string): string => `- ${asOneLine(path)}: it has no header between two lines of ---.`,
   noApplies: (path: string): string => `- ${asOneLine(path)}: its header has no field applies.`,
@@ -297,8 +359,21 @@ export const statusTexts = {
     `- ${asOneLine(path)}: applies reads ${quoted(value)}, which is no list of globs, no glob holding *, ? or /, and none of ` +
     `the words ${words.join(', ')}.`,
   unreadGlobs: (path: string, globs: string): string =>
-    `- ${asOneLine(path)}: applies gives ${quoted(globs)}, and each glob there that names paths to take holds { or [, which a ` +
-    'glob here may not hold, so it matches no path.',
+    `- ${asOneLine(path)}: applies gives ${quoted(globs)}, and a glob there that names paths to take holds { or [, which a glob ` +
+    'here may not hold, so it matches no path.',
+  onlyDeclared: (path: string): string =>
+    `- ${asOneLine(path)}: applies reads "declared", which waits for a file of the project's, and this is that file. Give the ` +
+    'paths here, such as applies: ["src/**"].',
+  /** Behind the reason, for a file by which the project says where a checklist of orchestra's holds. */
+  shippedKept:
+    "Until then it holds as if this line were not there, and a checklist that waits for a file of the project's goes to nobody " +
+    'who reads a change.',
+  noPerspective: (path: string): string =>
+    `- ${asOneLine(path)}: the lines at its top have no "perspective:", which says who reviews by it, so no agent that ` +
+    'reviews gets it. Add one, such as perspective: [code].',
+  strangePerspective: (path: string, value: string, readers: readonly string[]): string =>
+    `- ${asOneLine(path)}: its "perspective:" says ${quoted(value)}. It takes only these words: ${readers.join(', ')}. ` +
+    'Until then no agent that reviews gets this checklist.',
   checklistUnreadable: (path: string, reason: string): string =>
     `- ${asOneLine(path)}: it could not be read, and no order is written while it cannot: ${asOneLine(reason)}.`,
   onlyExcluded: (path: string, globs: string): string =>
@@ -330,9 +405,10 @@ export const statusTexts = {
   folders: (data: string, cache: string): readonly string[] => [`- Data folder: ${data}`, `- Cache folder: ${cache}`],
   toolRefused: (operation: string, reason: string): string =>
     `- Claude Code did not take the tool "${operation}", so Claude cannot call it. You can type /orchestra:do ${operation}. It said: "${reason}"`,
-  faults: ({ count, at, event, operation }: FaultCount): string =>
+  faults: ({ count, signature, at, event, operation }: FaultCount): string =>
     `- Faults of orchestra's own: ${String(count)}, the last one ${moment(at)} ` +
-    (operation === null ? `(${event})` : `in "${operation}" (${event})`),
+    (operation === null ? `(${event})` : `in "${operation}" (${event})`) +
+    `. To report it, type /orchestra:issue (fault ${signature}).`,
   /** For a file a later orchestra wrote, `reason` is a whole sentence without the path. */
   fileUnreadable: ({ path, line, cause, reason }: Unreadable): string =>
     `- ${cause === 'newer' ? `${path}: ${reason}` : workTexts.unreadable(path, line, reason)}`,

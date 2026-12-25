@@ -1,12 +1,13 @@
 // Wires each event to its handler, and decides nothing itself.
 //
 // Each handler runs through `guard`, and each registration has a `.catch` that lets the action go on, so that no fault of
-// orchestra's stops anybody. Where nothing stands beneath, at a command and at a tool of orchestra's own, the `.catch`
-// answers with the sentence on the fault. Once a hook has called `next`, a failure of what lies beneath is Claude Code's
-// own: a `.catch` that finds `next` called leaves the hook absent, so that Claude Code's outcome stands, nothing beneath
-// runs again and nothing is recorded (`Caught`, `CatchHandler` and `StreamHook` in Claude Code's declarations). Where a
-// handler goes on by itself, as at an agent's hooks, `onward` marks such a failure for `guard` too. `tool.offer` alone
-// leaves it out, since orchestra's own code runs there after `next`.
+// orchestra's stops anybody. Three refuse instead: that of a shell a call that publishes, which nobody could look through,
+// and two the start of an agent while the person's stop stands. Where nothing stands beneath, at a command and at a tool of
+// orchestra's own, the `.catch` answers with the sentence on the fault. Once a hook has called `next`, a failure of what
+// lies beneath is Claude Code's own: a `.catch` that finds `next` called leaves the hook absent, so that Claude Code's
+// outcome stands, nothing beneath runs again and nothing is recorded (`Caught`, `CatchHandler` and `StreamHook` in Claude
+// Code's declarations). Where a handler goes on by itself, as at an agent's hooks, `onward` marks such a failure for
+// `guard` too. `tool.offer` alone leaves it out, since orchestra's own code runs there after `next`.
 import type { Register } from 'claude-code'
 import type { FaultPlace } from './core/fault.ts'
 import { holdPrompt } from './events/away.ts'
@@ -20,8 +21,10 @@ import { answerIsolate } from './events/isolate.ts'
 import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { noteOwnWindow } from './events/own-window.ts'
+import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
+import { isReminderLeftOut } from './events/reminder.ts'
 import { answerCompact } from './events/seam.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { layBaseRef } from './events/settings.ts'
@@ -39,6 +42,7 @@ import { breakOff } from './ops/do.ts'
 import { exitCodes, makeRegistry, startSteps } from './ops/registry.ts'
 import { operationOf } from './ops/sections.ts'
 import { refusalWhileStopped } from './ops/stop.ts'
+import { pushTexts } from './text/push-check.ts'
 import { stopTexts } from './text/stop.ts'
 
 const placeAt = (event: string, agentId?: string): FaultPlace => ({
@@ -66,6 +70,12 @@ const placeOfTool = (e: { readonly tool: string; readonly agentId?: string }): F
 const placeOfCall = (e: { readonly tool: string; readonly agentId?: string }): FaultPlace => ({
   ...placeAt('tool.call', e.agentId),
   tool: e.tool,
+})
+
+/** Where the call publishes, a fault is told as one of the look, which stops it, and not as a step left out. */
+const placeOfShell = (e: { readonly tool: string; readonly agentId?: string }): FaultPlace => ({
+  ...placeOfCall(e),
+  operation: publishedIn(e) !== null ? pushTexts.check : null,
 })
 
 /** The rest of the chain for a handler that goes on by itself, whose failure is marked as Claude Code's own. */
@@ -115,6 +125,17 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('classic.UserPromptSubmit'), next.error)
+    return next(e)
+  })
+
+  on('prompt.attachment', { type: 'silent_turn_reminder' }, async ($, e, next) => {
+    const isLeftOut = await guard($, placeAt('prompt.attachment', e.agentId), next.signal, () =>
+      isReminderLeftOut($, e),
+    )
+    return isLeftOut ? { text: null } : next(e)
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('prompt.attachment', e.agentId), next.error)
     return next(e)
   })
 
@@ -324,12 +345,15 @@ export const register: Register = (on) => {
   })
 
   on('tool.call', { tool: /^(Bash|PowerShell)$/ }, async ($, e, next) =>
-    guard($, placeOfCall(e), next.signal, (know) =>
+    guard($, placeOfShell(e), next.signal, (know) =>
       answerShellCall($, e, { signal: next.signal, budget: next.budget, know, goOn: onward(next) }),
     ),
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
-    await afterFault($, placeOfCall(e), next.error)
+    const recorded = afterFault($, placeOfShell(e), next.error)
+    const unread = await refuseUnread($, e, recorded, next.error)
+    if (unread !== null) return { deny: unread }
+    await recorded
     return next(e)
   })
 

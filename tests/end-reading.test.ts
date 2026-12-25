@@ -7,6 +7,7 @@ import type { EndFacts, EndPart } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { readingParts } from '../mod/ops/end-reading.ts'
 import { end } from '../mod/ops/end.ts'
+import { discardTexts } from '../mod/text/discard.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { callOf, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -48,6 +49,7 @@ function readable(more: Readonly<Record<string, string>> = {}) {
     ].join(''),
     [`${shop}/briefs/S1-READ-PLAN.md`]: order,
     [`${shop}/agents/S1-READ-PLAN.json`]: reader('S1-READ-PLAN', 1),
+    '/plugin/checklists/words.md': '---\napplies: ["**/*.md"]\nperspective: [words]\n---\n',
     ...more,
   })
   const { $, files } = engine
@@ -85,7 +87,9 @@ test('one reader gets the note and each unread changed line, and the session sta
   expect(told.exitCode).toBe(1)
   expect(one.orders()).toHaveLength(1)
   const [order = ''] = one.orders()
-  expect(readFacts(order, 'shop-1-READ-PLAN')).toMatchObject({ job: 'read-plan', item: 'shop-1' })
+  expect(readFacts(order, 'shop-1-READ-PLAN')).toMatchObject({
+    ...{ job: 'read-plan', item: 'shop-1', checklists: ['/plugin/checklists/words.md'] },
+  })
   for (const path of [`${shop}/notes/shop-1.md`, `${shop}/specs/shop-2.md`]) expect(order).toContain(path)
   expect(order.match(/REQ-\d+/g)).toEqual(['REQ-3', 'REQ-4'])
   expect(told.text).toContain('"name": "shop-1-READ-PLAN"')
@@ -117,24 +121,39 @@ test('one reader gets the note and each unread changed line, and the session sta
   const ledger = `${shop}/ledger/0001.jsonl`
   one.append(ledger, `${JSON.stringify({ ...finding, event: 'open', from: `${name} 1 F1` })}\n`)
   one.append(ledger, `${JSON.stringify({ ...finding, id: 'L-2', event: 'open', from: 'S1-BUILD 1 F1' })}\n`)
+  // The person leaves this one as it is, so it waits for nobody.
+  one.append(ledger, `${JSON.stringify({ ...finding, id: 'L-3', event: 'open', from: `${name} 1 F2`, holder: 'person', ruling: 1 })}\n`)
   // A line of the next specification is changed for that finding.
   one.append(`${shop}/amendments.jsonl`, amendment('AM-4', '2026-01-03T00:00:00+00:00', 'REQ-6'))
   const open = await one.end()
-  expect([open.exitCode, open.text.includes('L-1: '), open.text.includes('L-2')]).toEqual([1, true, false])
+  expect([open.exitCode, ...['L-1: ', 'L-2', 'L-3'].map((id) => open.text.includes(id))]).toEqual([1, true, false, false])
   const close = { id: 'L-1', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'The note.' }
   one.append(ledger, `${JSON.stringify(close)}\n`)
   expect((await one.end()).exitCode).toBe(0)
   expect(one.orders()).toHaveLength(3)
 })
 
+test("where the reader's order was taken back another one goes out under the next name", async () => {
+  const one = readable()
+  await one.end()
+  const path = `${shop}/briefs/shop-1-READ-PLAN.md`
+  one.files.set(path, `${discardTexts.takenBackAt(recorded.createdAt, 'The note changes.')}\n\n${one.files.get(path) ?? ''}`)
+  const told = await one.end()
+  expect([told.exitCode, one.orders().length]).toEqual([1, 2])
+  expect(told.text).toContain('"name": "shop-1-READ-PLAN-2"')
+})
+
 test('a line that was read is read again once a later amendment changed it, and with none left the note alone is', async () => {
   const path = `${shop}/amendments.jsonl`
   const read = amendment('AM-2', '2025-12-02T00:00:00+00:00', 'REQ-5')
-  for (const [text, ids] of [
-    [read + amendment('AM-3', '2025-12-04T00:00:00+00:00', 'REQ-5'), ['REQ-5']],
-    [read, []],
+  // A reader of the plan for savings holds the line too, and was not asked whether one can build from it.
+  const saving = 'Agent: S1-READ-PLAN\nJob: read-plan\nItem: S1 · The plan\n\n## Checklists\n\n- `/plugin/checklists/estimate.md`\n\nREQ-5\n'
+  for (const [text, ids, more] of [
+    [read + amendment('AM-3', '2025-12-04T00:00:00+00:00', 'REQ-5'), ['REQ-5'], {}],
+    [read, [], {}],
+    [read, ['REQ-5'], { [`${shop}/briefs/S1-READ-PLAN.md`]: saving }],
   ] as const) {
-    const one = readable({ [path]: text })
+    const one = readable({ [path]: text, ...more })
     await one.end()
     expect([ids, one.orders()[0]?.match(/REQ-\d+/g) ?? []]).toEqual([ids, ids])
   }

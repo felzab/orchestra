@@ -32,3 +32,31 @@ test('a path that cannot go is named with the reason, and the rest goes', async 
   expect(stayed[0]?.reason).toContain('EBUSY')
   expect([[...files.keys()].sort(), links.size]).toEqual([[held, '/mine/c.txt'], 0])
 })
+
+test('many files go side by side, and never more calls run at once than Claude Code takes', async () => {
+  const folders = Array.from({ length: 60 }, (_, at) => `/cache/shop-1/${String(at % 6)}/${String(at)}`)
+  const paths = folders.flatMap((folder) => ['a', 'b', 'c', 'd', 'e'].map((name) => `${folder}/${name}.txt`))
+  const { $, files } = makeEngine({ files: Object.fromEntries(paths.map((path) => [path, ''])) })
+  let milliseconds = 0
+  let atOnce = 0
+  let most = 0
+  let next: Promise<void> | null = null
+  // Every call takes 10 milliseconds, and those that were made together end together.
+  const slowly =
+    <T>(work: (path: string) => Promise<T>) =>
+    async (path: string): Promise<T> => {
+      atOnce += 1
+      most = Math.max(most, atOnce)
+      next ??= $.clock.now().then(() => {
+        milliseconds += 10
+        next = null
+      })
+      await next
+      atOnce -= 1
+      return work(path)
+    }
+  const fs = { ...$.fs, list: slowly((path) => $.fs.list(path)), remove: slowly((path) => $.fs.remove(path)) }
+  expect(await removeFolder({ ...$, fs } as unknown as EngineInterface, '/cache/shop-1')).toEqual([])
+  expect([files.size, most]).toEqual([0, 50])
+  expect(milliseconds).toBeLessThan(300)
+})

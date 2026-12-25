@@ -5,13 +5,13 @@ import { expect, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
 import { fenceOf } from '../mod/core/report.ts'
-import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { PlannedItem } from '../mod/core/records.ts'
 import type { DispatchHold } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { messageTexts } from '../mod/text/messages.ts'
-import { data, makeCaller, me, recorded, worked } from './caller.ts'
+import { data, makeCaller, me, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const ledger = `${shop}/ledger/0001.jsonl`
@@ -38,11 +38,9 @@ async function folderOf(files: Readonly<Record<string, string>> = {}) {
     name: 'S1-BUILD',
     job: 'build',
     item,
-    session: recorded.sessions[0] as Session,
     base: null,
     root: '/plugin',
     isPlanSession: false,
-    hasJobPage: false,
     goalAdditions: null,
     places: [],
     requirements: [],

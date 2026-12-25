@@ -1,0 +1,22 @@
+diff --git a/shed/waitlist.py b/shed/waitlist.py
+index f720132..8081800 100644
+--- a/shed/waitlist.py
++++ b/shed/waitlist.py
+@@ -1,5 +1,7 @@
+ """What members waited for, for the board."""
+ 
++import csv
++
+ 
+ def export(db, year, file):
+     """Every place in line that began in a year as CSV, the oldest first. It names no member."""
+@@ -12,6 +14,6 @@ def export(db, year, file):
+         """,
+         (f"{year}-%",),
+     )
+-    file.write("tool,name,since,state,ended\n")
+-    for row in rows:
+-        file.write(",".join(value or "" for value in row) + "\n")
++    writer = csv.writer(file)
++    writer.writerow(["tool", "name", "since", "state", "ended"])
++    writer.writerows(rows)

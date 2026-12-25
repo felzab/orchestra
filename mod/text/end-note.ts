@@ -29,7 +29,7 @@ export const endNoteTexts = {
     reopenedBy: 'What would reopen it',
   } satisfies Readonly<Record<DetailField, string>>,
   detail: (label: string, text: string): string => `  - ${label}: ${text}`,
-  /** True too where something was done unasked, which stands in the handback alone. */
+  /** True too where only what stands under no heading was noted. */
   nothing: 'Nothing was noted for the next session.',
 
   // Why the session goes on

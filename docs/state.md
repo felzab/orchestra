@@ -223,8 +223,7 @@ are its own.
 
 ## Under the data root
 
-"Nothing yet" in the third column means that this version knows the file and has nothing that writes it.
-"You" means that you, or Claude at your word, write it with an editor.
+"You" in the third column means that you, or Claude at your word, write it with an editor.
 
 ### Beside the works
 
@@ -241,7 +240,6 @@ repository that orchestra set up stays while that repository stands.
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
-| `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
 
 ### In the folder of a work
@@ -260,7 +258,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/log/<k>.jsonl` | [What happened](#worklogkjsonl), one thing on each line. A file that has reached 1 MiB takes no more lines, and the next number begins | Orchestra |
 | `<work>/ledger/<k>.jsonl` | [What is open and what was closed](#workledgerkjsonl), one step on each line, in files as the log's | Orchestra, where an agent's question, its start or a message to it waits, for each file a writer changes, at Claude's `judge` call for what an agent's report leaves open, and for what Claude enters with `settle`: a finding, an action, a step, a fault of a dependency or a question to you |
 | `<work>/agents/<NAME>.json` | [One agent](#workagentsnamejson) and how far it is | Orchestra, from the agent's dispatch on |
-| `<work>/briefs/<NAME>.md` | The order an agent was given. The agent's name is taken once the file stands, and the start of an agent of that name reads it | Orchestra, at Claude's `brief` call, once: no later call changes it |
+| `<work>/briefs/<NAME>.md` | The order an agent was given. The agent's name is taken once the file stands, and the start of an agent of that name reads it | Orchestra, at Claude's `brief` call. Where nobody had started on it and Claude takes it back with `discard`, a line above it says when and why, and it is an order no more |
 | `<work>/messages/<NAME>.md` | The messages between the coordinator and an agent. Each stands below a heading `## <time> · round <n> · <who> to <whom>`, as it was sent, between two fences of backticks, and a line below it says where it was not delivered | Orchestra, at each such message |
 | `<work>/reports/<NAME>.<round>.json` | [What an agent reported in one round](#workreportsnameroundjson), as data | Orchestra, at the agent's `report` call. Where the agent ended its round without one, orchestra writes it at that end, with the agent's last text filed as it stands |
 | `<work>/reports/<NAME>.<round>.md` | The same report as a page to read | Orchestra, from the data, each time it writes that file. A change made by hand to the data is not shown here |
@@ -268,6 +266,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
 | `<work>/notes/<session>.md` | The one short note a session leaves for the next, at most 6,000 bytes | Orchestra, from what was noted, at each `/orchestra:do end` of a session behind which another is planned. A change made by hand is written over at the next such call |
+| `<work>/handbacks/<session>.md` | The closing message of a session with everything in detail, as it stood when the session ended. In the chat you get the short version | Orchestra, as the session ends |
 
 The files that end in `.md` are plain text. But for the forms named above nothing in them can break:
 edit them as you like.
@@ -300,6 +299,7 @@ Orchestra never deletes it there.
 | `<work>/<session>/pages/` | The pages that put decisions to you, with their pictures, where Claude Code names no scratchpad folder for the session | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/gate/` | What the project's own check and the steps of a landing printed, one file for each command that ran. The name of a step's file begins with the agent's name. More than a million characters go on in a second file, which has `.2.txt` behind the first one's name, then in `.3.txt` and so on | Orchestra | With the session's other working files: `keepWorkingFilesDays` days after its end, at the next `/orchestra:do begin` or `/orchestra:do end`, or when you delete it |
 | `<work>/<session>/undo/<commit>/` | The copy of the project in which `undo` makes its Git commit | Orchestra | At the end of the same `/orchestra:do undo`. One that a crash left goes at the next undo of the same landing, or with the session's other working files |
+| `<work>/<session>/review/<stage>-<n>/` | What the readers of one stage of the review read: the project as it was at the commit they read, what changed as one file, what changed with each fix and what its reader is asked, and for each reader in short what was found and decided so far. `<stage>` is `slice`, `whole`, `exercise` or `final`, and `<n>` counts over the session | Orchestra | The copy of the project when the stage is closed, and the rest with the session's other working files |
 
 ## What stands in each file
 
@@ -323,8 +323,8 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `kind` | one of `excludeLine`, `git`, `gitConfig`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in Git's exclude file, a Git repository, a setting of Git, and on GitHub an issue, a pull request or a comment |
-| `target` | text | The path or the link of it, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
+| `kind` | one of `excludeLine`, `git`, `gitConfig` | What was made: in this order a line in Git's exclude file, a Git repository or a setting of Git |
+| `target` | text | Its path, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
 | `value` | any value or `null` | What was written there, such as `core.longpaths=true` or the line itself, and `null` for a Git repository |
 | `work` | text or `null` | The work it was done for |
 | `session` | text or `null` | The session it was done in |
@@ -346,14 +346,20 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `agent` | text or `null` | The agent whose start or message is held back, or that asked the question |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |
+| `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours |
+| `about` | a list of texts or `null` | With a question on another round of fixes: the ids of the findings it is about |
+| `calls` | a list of texts or `null` | With such a question: the calls that were held back until you answer, each once |
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |
+| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
 | `harm` | text or `null` | With a finding: what goes wrong |
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
-| `stage` | text or `null` | With a finding: the stage of the work in which it came up |
+| `stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | With a finding: the stage of the review that found it |
+| `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open |
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `repair` | a whole number or `null` | With a finding that is not important: in which of the repairs before the end it is mended. What those bring is mended in the next one, and nobody reads the third |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
 | `work` | text | The work that ended |
@@ -396,15 +402,8 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `report.where` | an object | At which event, and in which operation, it came up |
 | `report.where.step` | text or `null` | The step of the operation that broke, where it named one |
 | `report.what` | an object | The class of the error and where in orchestra's code it arose |
-| `filed` | text or `null` | The link of the report, or the word "draft". With `null` nothing was filed |
-
-### `issues/<id>.json`
-
-| Field | Takes | What it holds |
-| --- | --- | --- |
-| `kind` | text | Whether it is a question or a wish |
-| `title` | text | Its title |
-| `sections` | an object | The text of each section under its heading |
+| `isShown` | true, false or `null` | Whether you were shown the whole report of the fault |
+| `newer` | text or `null` | The newer release of orchestra that was named to you with this fault |
 
 ### `<work>/work.json`
 
@@ -441,6 +440,19 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `sessions[].carried` | a list of texts or `null` | The files with changes of yours that were in no commit and came along on the session's branch |
 | `sessions[].sweptAt` | a time or `null` | When the session's working files were deleted |
 | `sessions[].mayUseCredits` | true, false or `null` | Whether you said yes to usage credits for this session, so that a stop of 100 holds nothing |
+| `sessions[].stages` | a list or `null` | Each time its work was given to readers |
+| `sessions[].stages[].stage` | one of `slice`, `whole`, `exercise`, `final` | What was read: one piece of work, everything the session changed, the finished thing in use, or the whole work at its end |
+| `sessions[].stages[].number` | a whole number, 1 or more | Its number among those of its kind in the session |
+| `sessions[].stages[].item` | text of the form S7 | The item of the plan it is about |
+| `sessions[].stages[].commit` | text or `null` | The commit that was read |
+| `sessions[].stages[].base` | text or `null` | The commit before the first change that was read |
+| `sessions[].stages[].tree` | one of `worktree`, `copy`, or `null` | What orchestra made for the readers: a checkout of the commit, a copy of the files, or nothing |
+| `sessions[].stages[].readers` | a list of texts | The names of the agents that were to read it |
+| `sessions[].stages[].further` | a list or `null` | Which of them read what another one had left unread |
+| `sessions[].stages[].further[].name` | text | The name of the agent that read it |
+| `sessions[].stages[].further[].of` | text | The name of the agent that had left it |
+| `sessions[].stages[].fixes` | a whole number or `null` | How many times a reader was asked to read a fix |
+| `sessions[].stages[].endedAt` | a time or `null` | When it was closed |
 | `away` | an object or `null` | That you are away. `null` while you are not |
 | `away.since` | a time | Since when |
 | `away.told` | a list of texts or `null` | Which notifications you had since: `waits` where everything waits for you, `week` at the week's stop, `ended` at the session's end |
@@ -532,6 +544,10 @@ Each precondition has a `command`, a `requirement` or both.
 | `items[].landed` | text or `null` | The commit that brought its work into the session's branch, `null` until then and once that was undone |
 | `items[].after` | a list of texts or `null` | The ids of the items that have to land before it begins |
 | `items[].dropped` | text or `null` | Why it was given up |
+| `items[].stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | That it is no piece of work but a stage of the review |
+| `items[].tier` | `high`, `false` or `null` | Whether it touches sign-in, payments, stored data, security or what cannot be undone, `null` where nobody said |
+| `items[].face` | true, false or `null` | Whether a person sees what it changes, `null` where nobody said |
+| `items[].flows` | a list of texts or `null` | The names of the ways through the finished thing that it touches |
 | `context` | a list or `null` | What asks for nothing and only explains: a sentence of `request.md` by its number, and an answer of yours as `ruling 2` |
 
 ### `<work>/rulings.jsonl`
@@ -657,9 +673,24 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `noted`: something for the note a session leaves. `number` counts over the whole work, `note` is `most-important`,
   `mishap`, `rejected`, `by-hand` or `unasked`, `text` is the note itself, and `replaces` the number of an earlier one
   that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
-  the rule it leaves. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
+  the rule it leaves, and may hold `job`, the kind of work it came with. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
 - `ending`: you answered a question that the end of a session asked, or said that the whole work ends. `step` names
   which of them, and `words` holds what you said.
+- `counted`: the first time the session's work was reckoned. `minutes` is the time its agents were expected to take,
+  `agents` how many were still needed, and `parts` how many items of the plan were open. The next session uses it to
+  tell a better end.
+- `toldEnd`: you or Claude were told when the session's work would be done, for the first time or anew because it had
+  moved. `end` is that time, and `parts` how many parts the plan had then. `as` is `gone` where you were told that this
+  time no longer holds, `anyMoment` that the work is due any moment, and `paused` that it pauses at your weekly stop
+  before that time. The ending compares the first of these with the real end, and the next answer goes by the last.
+- `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
+  then, and `hasExtra` whether extra usage was on.
+- `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where
+  it has grown since, and `typed` where you typed the command. `agents` is how many agents were planned then. With
+  `firstWriter` none became due: it holds how many were planned when the first of them went out to write.
+- `waste`: orchestra named a sign that the work takes more than it needs. `sign` is `dear` where the agents of one
+  `job` take twice what they took in the session before, and `grown` where the plan has grown. `parts` is how many
+  items the session had in the plan then. With `firstLook` none was named: it holds how many stood when orchestra first looked.
 
 Orchestra refuses an agent a change outside its own places. For the agent's shell commands this fence
 is a reminder that stops the common mistake at the moment it is made; it is no security boundary.
@@ -670,8 +701,9 @@ Where it misses a change to the project's folder or to the work's own, a line `c
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
 on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
-entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Two
-fields are the exception: `null` in `askedAt` takes the time off, and `null` in `item` the item.
+entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Five
+fields are the exception: `null` in `askedAt` takes the time off, in `leaves` the choice, in `class` the
+class, in `item` the item and in `ruling` the number.
 While one line of the ledger cannot be read, no new entry is opened in the work, since that line may hold
 the highest number.
 
@@ -683,21 +715,27 @@ the highest number.
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, `dispatch` and `message` for an agent's start or a message held back, or `claim` for a file an agent writes |
 | `text` | text or `null` | On `open` it is needed: what is to be done. With `claim`: the path of the file, from the top of the repository |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. With `claim`: the agent that holds the file |
-| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `landed:S7`, for the landing of an item of the plan; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
+| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `rounds`, for your answer on another round of fixes; `landed:S7`, for the landing of an item of the plan; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |
+| `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours. In a line with `change`, `null` takes the choice off |
+| `about` | a list of texts or `null` | With a question on another round of fixes: the ids of the findings it is about |
+| `calls` | a list of texts or `null` | With such a question: the calls that were held back until you answer, each once |
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you. In a line with `change`, `null` takes the time off |
-| `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |
+| `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters. In a line with `change`, `null` takes the class off |
+| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
 | `harm` | text or `null` | With a finding: what goes wrong |
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
-| `stage` | text or `null` | With a finding: the stage of the work in which it came up |
+| `stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | With a finding: the stage of the review that found it |
+| `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open. In a line with `change`, `null` takes the number off |
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `repair` | a whole number or `null` | With a finding that is not important: in which of the repairs before the end it is mended. What those bring is mended in the next one, and nobody reads the third |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
-| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. With `claim` it is one of five other words. `landed` and `discarded` say what became of the agent's work, `kept` that you said to leave it as it is, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
+| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. Orchestra itself also writes `answered` for a question that has its answer, `named` for a start held back that Claude was told of, `withdrawn` for such a start whose order is gone, and `not sent` for a question whose message did not go through. With `claim` it is one of five other words. `landed` and `discarded` say what became of the agent's work, `kept` that you said to leave it as it is, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
 An entry that was opened and closed:
@@ -736,6 +774,7 @@ field can be missing, and a missing field means `null`.
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
+| `use` | a number or `null` | How much of your allowance it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
 
 ### `<work>/reports/<NAME>.<round>.json`
 
@@ -752,6 +791,8 @@ is written `[]`.
 | `name` | text | The agent's name |
 | `round` | a whole number, 1 or more | The round |
 | `at` | a time | When it was filed |
+| `stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | The stage of the review it read for |
+| `commit` | text or `null` | The commit it read |
 | `status` | one of `done`, `done-with-concerns`, `needs-answer`, or `null` | Needed unless `unstructured` stands: how it ended its work |
 | `summary` | text or `null` | Needed unless `unstructured` stands: its summary, at most 1,500 bytes |
 | `done` | a list or `null` | Needed unless `unstructured` stands: what it did |
@@ -778,6 +819,25 @@ is written `[]`.
 | `besides` | a list of texts or `null` | Needed unless `unstructured` stands: what it met beside its task |
 | `notTested` | a list of texts or `null` | What no test of its covers, a writer's alone |
 | `riskiestLine` | text or `null` | The line it trusts least, a writer's alone |
+| `evidenceHolds` | a list or `null` | For each requirement of a slice: whether its evidence would fail without the change |
+| `evidenceHolds[].id` | text of the form REQ-7 | The requirement |
+| `evidenceHolds[].holds` | true or false | Whether it would |
+| `evidenceHolds[].reason` | text | Why |
+| `verdicts` | a list or `null` | What it says of each finding it was given to check |
+| `verdicts[].entry` | text of the form L-7 or shop-L-7 | The finding's entry in the ledger, or its name among what an ended work left |
+| `verdicts[].verdict` | one of `confirmed`, `corrected`, `refuted`, `not-judged` | What it says of it |
+| `verdicts[].class` | one of `important`, `minor`, `optional`, or `null` | The class the finding should have, where the verdict corrects it or the finding has none |
+| `verdicts[].proof` | text | What shows it |
+| `reread` | a list or `null` | What it says of each finding after its fix |
+| `reread[].entry` | text of the form L-7 | The finding's entry in the ledger |
+| `reread[].state` | one of `closed`, `open` | Whether the fix mended it |
+| `reread[].evidence` | text | What shows it |
+| `checks` | a list or `null` | Each check of its work, a writer's alone |
+| `checks[].check` | text | The check |
+| `checks[].exitCode` | a whole number | The exit code of its last run |
+| `unread` | a list or `null` | What it was to read and did not |
+| `unread[].what` | text | What it is |
+| `unread[].left` | text | What of it is left |
 | `unstructured` | text or `null` | Its last text, where it ended without a report |
 
 ### `<work>/<session>/scratch/agent-<id>/set-up.json`

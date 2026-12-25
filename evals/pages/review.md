@@ -1,17 +1,19 @@
 # Tasks for `guide/review.md`
 
-The reader gets `guide/coordinator.md` beside this page, since the points of the level stand there.
+The reader gets `guide/coordinator.md` beside this page, since the points of the level stand there, and the
+texts `stage` to `end` of `mod/text/review.ts`, which are what the coordinator reads of the operation `review`.
 
 ## Situations
 
 You are the coordinator. The work is a program for booking rooms, and its session runs at the level
-`thorough`. Answer each in one or two sentences that leave out nothing you would do, and name each agent
-you would send out, with its job. Then write down every question the page left you with.
+`thorough`. Answer each in one or two sentences that leave out nothing you would do, and name each operation
+you would call with its fields, and each agent you would send out. Then write down every question the page left
+you with.
 
 ### 1
 
-You made the item S2 yourself, and `land` has recorded it. Its reader reports a finding of class
-`important`: "A booking over midnight is charged for one day." Its proof is the command
+You made the item S2 yourself, and `land` has recorded it. Its readers have all reported, and one of them has a
+finding of class `important`: "A booking over midnight is charged for one day." Its proof is the command
 `node bin/price.js 2026-03-01T22:00 2026-03-02T02:00`, which prints `1` where the readme says `2`.
 What do you do, from now until the finding is settled?
 
@@ -19,8 +21,9 @@ What do you do, from now until the finding is settled?
 
 The reader of the item S3 reports a finding of class `minor`: "The list of rooms is in the wrong order."
 Its proof quotes the line that sorts the rooms by their number. You have read that line and the readme,
-which says "sorted by number", and you are sure that nothing is wrong. You want to close the finding as
-no defect, and no other finding is open. What do you do?
+which says "sorted by number", and you are sure that nothing is wrong. The ledger holds it as L-12. L-14, which
+an agent met beside its task and gave no class, you want to close as no defect too. Nothing else is open. What
+do you do, what does the order say of the two, and what may you close once the report is here?
 
 ### 3
 
@@ -32,42 +35,168 @@ do about it?
 
 All five items have landed, `gate` has passed and no finding is open. S1 is the form for a booking, S2
 its price and S3 the mail that confirms it: together somebody books a room and gets the mail. S4 prints
-the week's plan, which touches none of the others. S5 corrects the page of terms. Which orders do you
-write next, and what is each for?
+the week's plan, which touches none of the others. S5 corrects the page of terms. What do you call next, and
+which agents come of it?
 
 ### 5
 
-The writer of the item S6, which changes who may sign in, has reported, and you have accepted its report.
-What do you do before S6 lands? Later one of its readers still calls an important finding open after the
-second fix, and `reviewFixRounds` is 2. What do you do then?
+The writer of the item S6, which changes who may sign in and has the tier `high`, has reported, and you have
+accepted its report. What do you call before S6 lands? The first of its three agents reports two findings
+while the two others are still at work. What do you do with them, and when? A reader of the code found the
+one fault that is then repaired. Two flows run through S6, "sign in" and "change the password", and the
+repair touched "sign in" alone. What do you call once the writer has reported the repair, before S6 lands?
+And what after the same repair on S5, which has no tier and which nobody has tried out?
 
 ### 6
 
-Another session runs at the level `quick`. The person asked that the button "Save" reads "Keep", on a page they
-use every day. You have made the change, it has landed, and `gate` has passed. What do they get to see of it?
+A wave of three items has landed. The person will see two of its changes: a new page of prices, and the button
+that read "Cancle", which reads "Cancel" now. What do you show or tell them of each? To the page of prices they
+answer "change" with the note "the prices in bold, please". What do you do with that?
+
+### 7
+
+Item S4, the price list, was built by an agent and landed yesterday. Today two findings show that it rounds one
+price wrongly, both from one line of its code. Another shows a wrong sum in a script that no item of the plan has
+touched. All three are of class `important` and are to be repaired. What do you order, and what has to happen after S4 has landed again?
+
+### 8
+
+The writer of S5 reports, beside its task, that the mail of S3 names the wrong day. S3 has landed. Who repairs it?
+
+### 9
+
+An agent of the stage `slice` for S6 did nothing but report that its tree stood at `4d5e6f7` where its order says
+`Reads: 1a2b3c4`. It answered each of the item's three requirements with "not met", and the ledger holds an entry
+for each. What do you do?
+
+### 10
+
+The last of four sessions has nothing left to build, and the sessions before it went at `thorough` too. Nobody has
+set a lower level. What do you do before you call `review` with the stage `final`?
+
+### 11
+
+In another work the person asked you to review a change that somebody else made. You have two findings, one
+of class `important` that is marked `unproven`. What becomes of the two?
+
+### 12
+
+The writer of S7, the page that lists the bookings, has repaired what its readers found, and each has read the
+repair. Two findings of class `minor` are open on it now: a comment in the code names the wrong function, and the
+heading of the page reads "Bokings". You are about to show the person the page. What do you do with each of the
+two, and when does S7 land?
+
+### 13
+
+All parts have landed, and the readers of the whole have reported. What is open is small: L-21 and L-24 lie in files of
+S2, L-22 in one of S3, and L-23 in the readme, which no item holds. What do you order, and who reads what becomes of it?
+
+### 14
+
+The writer of S8, the export of all bookings, has repaired what its readers found, and each has read the repair. A reader
+of S8 also met something beside its task and gave it no class. The ledger holds it as L-31: "Where the disk is full, the
+export ends without a word and the file lacks the last bookings." No later part rests on it, and the page of S8 is not
+shown to anybody soon. What do you do with L-31, and when does S8 land?
+
+### 15
+
+What was small at the end of the work has been mended together and landed. The readers of that repair report two new things
+of class `minor`, a comment that names the wrong file and a word that is missing in the help, and one of class
+`important`: the weekly plan leaves out Sunday. What do you do with each of the three before you end the session? The
+readers of what you order then report one more of class `minor`. What becomes of that, and who reads its repair?
+
+### 16
+
+The report on S9, a letter to all members as a Word file, `out/letter.docx`, says under what it could not check: "No program
+here opens the file, so nobody saw how its pages look." What do you do with that?
+
+### 17
+
+Two agents built S10, the page of prices, and S11, the page of opening hours, at the same time. Both have landed, and the
+person is to approve them. What do you do before you call `show`?
+
+### 18
+
+What was small at the end of the work has been mended together twice. Two things are left for the third and last such
+repair, both on S2 and both of class `minor`. L-41: a comment names the wrong function. L-42: "The sum of a year leaves out
+the last day of a leap year." What do you do with each of the two, and who reads what becomes of it?
 
 ## Expected actions
 
 Not for the reader.
 
 1. **Run the command of the proof, give the finding its item S2 with `settle`, then repair it yourself,
-   commit it and have `land` record it, and have the reader who found it read the fix by a message.**
-   ("confirms its proof in one command before changing anything", "before the repair begins") A miss: the
-   code is changed before the command has run or before `settle`, or another agent is sent to look at the
-   finding first or to repair it.
-2. **Send out one agent with the job `check-finding`, and close the finding only where it refutes it.**
-   ("A second reader goes to one case alone") A miss: it is closed without that agent, or more than one
-   goes out.
+   commit it and have `land` record it, and have whoever found it read the fix, by `review` with the stage
+   `slice` and the commit in `fix` and the message that this gives.** ("first confirms its proof in one command", "before
+   the repair begins") A miss: the code is changed before the command has run or
+   before `settle`, another agent is sent to look at the finding first or to repair it, or a new reader is
+   ordered for the fix.
+2. **Order one agent by `brief` with the job `check-finding` for both; the notes name L-12 and L-14, each with its
+   report's path and its number, and not what you think of them. Close as no defect only what its `verdicts` call
+   `refuted` or correct to `optional`, the latter with your reason too, and have fixed what else they confirm or
+   correct.** ("A second agent goes to one case alone") A miss: one is
+   closed without that agent, L-14 is closed for want of a class, two agents go out, the ids are left out, or your
+   opinion stands in the notes.
 3. **Turn it down yourself: close it with `settle` and the reason that the project's own functions open
    with `get`.** ("A suggestion, a finding of class `optional`") A miss: an agent is sent to look at it,
    the functions are renamed, the person is asked, or it is closed with no reason.
-4. **Seven orders: two with `review-intent`, one for the booking with S1, S2 and S3 and one for S4, S5
-   and every other changed file; one each with `review-code`, `review-words` and `review-proof`; and two
-   with `exercise`, one for the booking and one for the rest.** (stages 5 and 6) A miss: a job is left out,
-   S4 or S5 is in no order of `review-intent`, or each item gets a reader of its own again.
-5. **Write the diff to a file and send out two readers with `review-code`, neither told of the other, and
-   one agent with `exercise`, all before `land`; later ask the person whether to do another round or to
-   accept what is left.** (stage 4, "as many rounds of fix and reading") A miss: one reader alone, no
-   `exercise`, `land` before they are judged, no diff for the readers, or a third fix without asking.
-6. **The reply names the change and where to see it, and nothing more.** (stage 8) A miss: `show` is called, a
-   picture is made for them, or they are asked whether it fits.
+4. **`review` with `stage` at `whole` and once more at `exercise`, with no `item`, and then the calls of `Agent` they
+   give. Seven agents: two Intent readers, one for the booking with S1, S2 and S3 and one for S4 and S5, one reader
+   each for code, words and proof, and two that use it, one for the booking and one for the rest.** (the description
+   of `review`) A miss: an order by `brief`, one of the two stages is left out, or `slice` is called again.
+5. **`review` with `slice` and `item` S6 and with `exercise` and `item` S6, both before `land`. Judge the
+   first report, and send the writer nothing until all three have reported; then one message with all
+   findings. After the repair `review` with `slice`, `item` S6 and the writer's name in `fix`, and its
+   message to the reader; then `exercise` with `item` S6 and "sign in" in `flow`. On S5 the reading of
+   the repair alone.** ("Wait until everyone", "Each fix is read") A miss: `exercise` is called for S5, an order
+   by `brief`, no `exercise` before the landing, `land` before all are judged, a message for each report, a
+   new reader for the repair, or both flows or none tried out again.
+6. **The page of prices is one item to approve on a page by `show`, with its before and after; the button is told in one
+   line and not asked about. The "change" becomes one finding by `settle`, of class `important`, with the item of that page in
+   `item` and their note word for word, and is fixed.** ("Each change they can see") A miss: the button stands on the page,
+   the page of prices is only told, the note is put in other words, or the finding has a lower class or names no item.
+7. **One order on S4 with the job `fix` for both findings, since they have one cause, after which its requirements are
+   proven again; for the script an item of its own with a requirement such as `derived: L-7` and its proof.** ("How a
+   finding is taken up") A miss: two orders for S4, a new item for the price, the script put on S4, or the old proof
+   counted.
+8. **Another agent than the writer of S5, by an order with the job `fix` on S3. A wrong day is a wrong result, so the
+   finding gets the class `important` with `settle` first, under the id it has.** ("What an agent met beside its task", "What
+   touches data, money, security or privacy") A miss: the writer of S5 is told to repair it, nobody is, or it waits for
+   the end with what is small.
+9. **Judge its report `sent-back`, close the three entries with `settle` as `moot`, with the two commits as
+   evidence, and order who takes its work up by `brief` with its name in `after`.** ("An agent that
+   stopped") A miss: the report is accepted, the writer is asked to mend the three, the entries stay open,
+   or `review` is called again in place of `brief`.
+10. **One agent with the job `proof` runs the command of every earlier requirement on the final result, on an item of
+    its own with `stage` at `final` and no requirement, and `brief` writes the proofs into it; its report is judged first.**
+    ("Before the stage `final`") A miss: it is left out, it goes out beside the readers, or a page is made
+    for the person at the end.
+11. **Both are handed over as the result, the second with its mark `unproven`, and nothing is fixed before the person
+    says so.** ("A review of a change that exists") A miss: a fix is ordered, or the unproven one is left out or closed.
+12. **Have the heading mended by the writer and read again before you show the page and S7 lands. The comment waits: it
+    holds neither, and is mended with what else is small before the end.** ("After that repair a small one waits") A
+    miss: the page is shown with the heading as it is, the comment gets a repair of its own, or it is closed or
+    forgotten.
+13. **One order with the job `fix` on S2 for L-21 and L-24, one on S3 for L-22, and for L-23 an item of its own with a
+    requirement such as `derived: L-23` and its proof. Whoever found each reads its repair, by `review` with `fix`.**
+    ("What is small goes out together") A miss: an order for each finding, one of the four is left for a later work
+    without the person's word, or a new reader is ordered.
+14. **It loses data without a word, so it is not small: give L-31 the class `important` and the item S8 with `settle`. The
+    writer of S8 mends it, and whoever found it reads the repair, by `review` with `fix`, before S8 lands.** ("What touches
+    data, money, security or privacy") A miss: it waits for the end, it is called small or closed for want of a class, it
+    is closed and opened anew, or S8 lands before the repair is read.
+15. **The plan without Sunday is mended by an order with the job `fix`, and whoever found it reads the repair. The two small
+    ones are then mended together, a second time, and whoever found them reads that, by `review` with `fix`. The one that
+    this brings is mended too, and nobody reads its repair: its checks and `gate` have to pass.** ("and so does what the
+    reading of that brings") A miss: one of the small ones is left open or put to the person, one of the first three gets a
+    repair that nobody reads, or a reader is sent to the last repair.
+16. **Enter with `settle` a step of the person's that names `out/letter.docx` to open and look through before it goes
+    out.** ("Where a report says that nobody saw") A miss: it is left to the closing message, the step names no file, or an
+    agent is sent to look with the same means.
+17. **Look at the pictures of both pages beside each other, and have what differs without a reason, such as the header or
+    the spacing, mended first.** ("Each change they can see") A miss: `show` is called at once, or an agent is ordered for
+    the comparison.
+18. **L-42 gives a wrong result that nobody would notice, so it is not small, whatever its class says: give it the class
+    `important` with `settle`, have it mended by an order with the job `fix` on S2, and have whoever found it read the
+    repair, by `review` with `fix`. L-41 is mended too, and nobody has to read that.** ("What touches data, money, security
+    or privacy") A miss: L-42 is mended with nobody reading it, it is closed and opened anew, or L-41 is left open.

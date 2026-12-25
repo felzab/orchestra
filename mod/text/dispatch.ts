@@ -25,7 +25,7 @@ export const dispatchRefusals = {
   noName:
     "The call gives no name that an order of orchestra's can bear, and each agent starts by the name of its order: call brief, and make the Agent call it gives as it stands.",
   noOrder: (name: string, path: string): string =>
-    `No order for the agent "${name}" can be read at ${path}: call brief, and make the Agent call it gives as it stands.`,
+    `No order for the agent "${name}" can be read at ${path}: call brief, or review for a reader of a stage, and make the Agent call it gives as it stands.`,
   otherType: (name: string, ordered: string, given: string): string =>
     `The order of "${name}" is for the type ${ordered}, and the call names ${given}: make the Agent call that brief gave, as it stands.`,
   started: (name: string): string =>
@@ -39,9 +39,10 @@ export const dispatchRefusals = {
   },
 }
 
-/** What a hold waits for: the person, the week, or, for any other trigger, a landing. */
+/** What a hold waits for: the person, the week, or, for any other trigger, a landing. `rounds` is the limit on fixes. */
 const eventOf = (trigger: string): string => {
   if (trigger === 'go-on') return 'the person goes on'
+  if (trigger === 'rounds') return 'the person has answered whether another round of fixes begins'
   return trigger === 'reset' ? 'the week lets new agents start again' : 'the merge with Git that runs at this moment ends'
 }
 

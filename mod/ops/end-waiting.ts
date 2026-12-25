@@ -1,24 +1,46 @@
 // What is still open at an end: the reports nobody judged, and what a work leaves for its project.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { findUnjudged } from '../core/due.ts'
 import { agentsFolder, logFolder, reportsFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { asHelper, asLogLine, type LedgerEntry } from '../core/records.ts'
+import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, Gathered } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import type { Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { reach, readEntries, readLines } from '../io/store.ts'
-import { leaveOpen } from '../io/waiting.ts'
+import { leaveOpen, leftName } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
 
 /**
  * Whether an entry is still owed once its work has ended. A claim, a call held back, an action and an agent's question
- * all wait for agents of that work; what an agent did not land is named by `unlandedWork` itself.
+ * all wait for agents of that work; what an agent did not land is named by `unlandedWork` itself. A saving was proposed for
+ * a plan that is over.
  */
 export const outlives = (entry: LedgerEntry): boolean =>
-  ['finding', 'step', 'upstream'].includes(entry.kind) || isForPerson(entry)
+  !isSavingsProposal(entry) && (['finding', 'step', 'upstream'].includes(entry.kind) || isForPerson(entry))
+
+/**
+ * The entries of one work that wait, those the person let stand, and those about orchestra itself. One of these
+ * says so in its text, as `guide/ending.md` has it, and may name others by their ids in brackets. One of those that is the
+ * person's or important waits all the same, since a text can name an entry for another reason too.
+ */
+export function sortEntries<T extends LedgerEntry>(items: readonly T[]) {
+  const reports = items.filter(({ kind, text }) => kind === 'finding' && /\bto report\b.*\borchestra's own\b/is.test(text))
+  const isMinor = ({ kind, holder, class: weight }: LedgerEntry): boolean =>
+    kind === 'finding' && holder === 'coordinator' && weight !== 'important'
+  const isOwnFault = (entry: LedgerEntry): boolean =>
+    reports.some((one) => one === entry || (isMinor(entry) && one.text.includes(`(${entry.id})`)))
+  const others = items.filter((entry) => !isOwnFault(entry))
+  return {
+    waiting: others.filter((entry) => !isLetStand(entry)),
+    letStand: others.filter(isLetStand),
+    ownFaults: items.filter(isOwnFault),
+  }
+}
 
 /** What the list took over: the sentence on it, and whether nothing is missing there. */
 interface LeftForProject {
@@ -30,9 +52,12 @@ interface LeftForProject {
 export async function leaveForProject($: EngineInterface, { call, work, next }: EndFacts): Promise<LeftForProject> {
   if (next !== null) return { text: null, isWhole: true }
   const { items, unreadable } = await readOpen($, call, work.name)
-  const left = await leaveOpen($, call, work.name, items.filter(outlives))
+  const outliving = items.filter(outlives)
+  const left = await leaveOpen($, call, work.name, outliving)
+  const waiting = sortEntries(outliving).waiting.map(({ id }) => leftName(work.name, id))
   const told = left.map(({ name, written }) => ({ name, why: endUnwritten(written)?.text ?? null }))
-  const standing = told.filter(({ why }) => why === null)
+  // What the person let stand and what is wrong with orchestra stand in the list too, and are nothing to be done here.
+  const standing = told.filter(({ name, why }) => why === null && waiting.includes(name))
   const missing = told.filter(({ why }) => why !== null)
   const { text } = ran([
     ...unreadable.map(nameFile),

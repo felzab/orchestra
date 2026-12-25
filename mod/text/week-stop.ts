@@ -1,5 +1,5 @@
 // What is said of the person's stop for the week as a turn ends: the message on the stop, and what goes on after the reset.
-import type { LedgerEntry } from '../core/records.ts'
+import type { Waiting } from '../core/due.ts'
 import { timeAt } from '../core/time.ts'
 import { dueTexts, opening } from './due.ts'
 
@@ -11,6 +11,10 @@ export function momentOf(resetsAt: string, between = ' '): string {
   return `${days[new Date(at).getDay()] ?? ''}${between}${timeAt(at).slice(11, 16)}`
 }
 
+/** How a sentence on the reset opens. */
+export const onceAnew = (resetsAt: string | null): string =>
+  `Once the week has begun anew${resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`}`
+
 /** When the week begins anew, and whether the session then goes on by itself. */
 export interface After {
   readonly resetsAt: string | null
@@ -21,55 +25,64 @@ export interface After {
 
 const used = (share: number): string => `${String(share)} % of this week's Claude allowance is used`
 
-/** What happens at the reset, in the words the person reads. */
+/**
+ * What happens at the reset, in the words the person reads. A message here is the one way on, as every other sentence on the
+ * stop says, and the command is for a conversation that was closed.
+ */
 function whatFollows({ resetsAt, isNear, continueAfterReset }: After): string {
-  if (resetsAt === null) return 'Type `/orchestra:start` once the week has begun anew.'
-  const on = `on ${momentOf(resetsAt, ' at ')}`
-  const start = `Type \`/orchestra:start\` once the week has begun anew, ${on}`
-  if (!isNear) {
-    return `${start}.${continueAfterReset ? ' That is more than a day away, so I do not go on by myself.' : ''}`
+  const write = `${onceAnew(resetsAt)}, write me a message here and I go on`
+  const closed = 'If this conversation is closed by then, type `/orchestra:start` in a new one.'
+  if (resetsAt === null || !isNear) {
+    const isFar = resetsAt !== null && continueAfterReset
+    return `${write}.${isFar ? ' That is more than a day away, so I do not go on by myself.' : ''} ${closed}`
   }
   // The timer lives in this run of Claude Code alone.
   return continueAfterReset
-    ? `I go on by myself once the week has begun anew, ${on}, if this computer is on and this conversation still open then. If not, type \`/orchestra:start\`. Say "wait for me" if you do not want that.`
-    : `${start}, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open.`
+    ? `I go on by myself once the week has begun anew, on ${momentOf(resetsAt, ' at ')}, if this computer is on and this conversation still open then. If not, write me a message here, or type \`/orchestra:start\` in a new conversation. Say "wait for me" if you do not want that.`
+    : `${write}, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open. ${closed}`
 }
 
 export const weekStopTexts = {
   /** The message on the stop. `wasReckoned` says that the person heard before that the rest would fit. */
   stopped: (share: number, stop: number, after: After, wasReckoned: boolean): string =>
     [
-      ...(wasReckoned ? ['What is left takes more of the week than I reckoned.'] : []),
+      ...(wasReckoned ? ['The week has filled up faster than I reckoned.'] : []),
       `${used(share)}, and orchestra stops at ${String(stop)} %. So no new agent starts, and the rest of the work waits.`,
       ...(share < 100 ? ['To go on now all the same, say "run to the limit".'] : []),
       whatFollows(after),
     ].join(' '),
   /** That the session goes on above the stop. `end` is the share it ends at at most. */
   goesOn: (share: number, stop: number, end: number): string =>
-    `${used(share)}, and your stop is ${String(stop)} %. The rest should bring the week to ${String(Math.ceil(end))} % at the most, so I finish it.`,
+    `${used(share)}, and your stop is ${String(stop)} %. If nothing else uses Claude meanwhile, the rest should bring the ` +
+    `week to ${String(Math.ceil(end))} % at the most, so I finish it.`,
   /** Below the stop, once the week has begun anew, for a person who had no message on the stop. */
   waits: 'The week has begun anew, and what is left waits for you: write a message and I go on.',
   /** On the phone of a person who is away, where a longer one is cut off before what they can do. */
   phone: (
     work: string,
     { share, stop, resetsAt }: { readonly share: number; readonly stop: number; readonly resetsAt: string | null },
+    isByItself: boolean,
   ): string => {
     if (share < stop) return weekStopTexts.waits
     const nothing = `Nothing new starts in "${work}"`
+    if (isByItself && resetsAt !== null) {
+      const why = share < 100 ? `your weekly stop of ${String(stop)} % is reached` : "this week's Claude allowance is used up"
+      return `${nothing}: ${why}. It goes on by itself on ${momentOf(resetsAt, ' at ')}, if this computer is on and the conversation open.`
+    }
     if (share < 100) return `${nothing}: your weekly stop of ${String(stop)} % is reached. Open the conversation to say how it goes on.`
-    const on = resetsAt === null ? '' : `, on ${momentOf(resetsAt, ' at ')}`
-    return `${nothing}: this week's Claude allowance is used up. Once the week has begun anew${on}, a message of yours lets it go on.`
+    return `${nothing}: this week's Claude allowance is used up. ${onceAnew(resetsAt)}, a message of yours lets it go on.`
   },
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `Tell the person, in these words: "${message}"`,
-  /** After the reset, where the session goes on by itself. `entries` waited for it, and `items` can begin. */
-  begun: (entries: readonly Pick<LedgerEntry, 'id' | 'text'>[], items: readonly string[]): string =>
+  /** After the reset, where the session goes on by itself, with what waited for it. */
+  begun: ({ entries, items, others }: Waiting): string =>
     [
       `${opening} The week has begun anew, and by the person's setting the work goes on by itself.`,
       ...(entries.length === 0
         ? []
         : ['These waited for it; make each again now:', ...entries.map(({ id, text }) => `- ${id}: ${text}`)]),
       ...(items.length === 0 ? [] : [dueTexts.ready(items)]),
+      ...others,
     ].join('\n'),
 }
 

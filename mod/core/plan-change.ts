@@ -96,6 +96,8 @@ export interface PlanChange {
   readonly said: readonly string[]
   /** The id of each of `facts.lines`, in their order. */
   readonly lineIds: readonly string[]
+  /** Each requirement the call gives in words, new or found standing by them. */
+  readonly given: readonly PlannedRequirement[]
   /** The level the open session is checked at from now on, or `null` where the call changes none. */
   readonly way: Pick<Session, 'way' | 'wayReason'> | null
   /** The standing items the call changed, and the requirements each held, by which the orders that are old are found. */
@@ -108,6 +110,8 @@ interface Draft {
   requirements: readonly PlannedRequirement[]
   items: readonly PlannedItem[]
   way: PlanChange['way']
+  /** The ids of those the call gives in words. */
+  readonly given: string[]
   readonly faults: string[]
   readonly said: string[]
 }
@@ -126,6 +130,7 @@ export function changePlan(
     requirements: old?.requirements ?? [],
     items: old?.items ?? [],
     way: null,
+    given: [],
     faults: [],
     said: [],
   }
@@ -154,6 +159,7 @@ export function changePlan(
     fields: { format: 1, sessions, requirements, items, ...(context.length === 0 ? {} : { context }) },
     said: marks.length === 0 ? draft.said : [...draft.said, planTexts.marked(marks)],
     lineIds,
+    given: requirements.filter(({ id }) => draft.given.includes(id)),
     way,
     outdated: { requirements: changed.flatMap((item) => item.requirements), items: changed.map(({ id }) => id) },
   }
@@ -202,8 +208,9 @@ function tellLosses(draft: Draft, old: Plan | null, { work, met }: PlanFacts): v
   if (moved.length > 0) draft.said.push(planTexts.sessionLeft(moved))
 }
 
-/** What an agent's order holds of an item, to compare. */
-const ordered = (item: PlannedItem | undefined): string => JSON.stringify({ ...item, after: undefined })
+/** What a writer's order holds of an item, to compare. The marks the review is divided by stand in none. */
+const ordered = (item: PlannedItem | undefined): string =>
+  JSON.stringify({ ...item, ...{ after: undefined, tier: undefined, face: undefined, flows: undefined } })
 
 /** The number at the end of an id or a name, as 7 in `REQ-7`, `S7`, `shop-7` and `ruling 7`, and 0 where it ends in none. */
 const numberIn = (name: string): number => Number(/\d+$/.exec(name)?.[0] ?? 0)
@@ -272,9 +279,10 @@ function addOne(
       draft.faults.push(planTexts.standsElsewhere(nameOf('session'), session, same.id, same.session ?? null))
     }
   }
-  if (same !== undefined) return { id: same.id, isNew: false }
   // An id that stands in the file alone is taken too.
-  const id = `REQ-${String(highest([...draft.requirements, ...facts.met]) + 1)}`
+  const id = same?.id ?? `REQ-${String(highest([...draft.requirements, ...facts.met]) + 1)}`
+  draft.given.push(id)
+  if (same !== undefined) return { id, isNew: false }
   const { statement = '', source, proof, kind, needs = [] } = one
   // A requirement with a fault is never written, so what it lacks may stand as empty.
   const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
@@ -296,6 +304,7 @@ function addWhole(draft: Draft, items: readonly CalledItem[], facts: PlanFacts):
   for (const { one, field } of given) {
     const { id, statement, source, proof, kind } = one
     if (id === undefined || statement === undefined || source === undefined || proof === undefined || kind === undefined) continue
+    draft.given.push(id)
     const before = draft.requirements.find((each) => each.id === id)
     if (before === undefined) {
       draft.faults.push(...faultsIn(one, (part) => `"${field}.${part}"`, facts))

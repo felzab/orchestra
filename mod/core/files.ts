@@ -13,7 +13,6 @@ export const dataFiles: readonly string[] = [
   'held/<workspace>.json',
   'started/<agentId>.json',
   'issues/<signature>.json',
-  'issues/<id>.json',
   'doctor/',
   '<work>/work.json',
   '<work>/plan.json',
@@ -32,6 +31,7 @@ export const dataFiles: readonly string[] = [
   '<work>/design/',
   '<work>/specs/<session>.md',
   '<work>/notes/<session>.md',
+  '<work>/handbacks/<session>.md',
   // Beside any file here while it is written. One left by a crash stays, and no reader takes it.
   '<file>.tmp-<id>',
 ]
@@ -46,4 +46,5 @@ export const cacheFiles: readonly string[] = [
   '<work>/<session>/pages/',
   '<work>/<session>/gate/',
   '<work>/<session>/undo/<commit>/',
+  '<work>/<session>/review/<stage>-<n>/',
 ]

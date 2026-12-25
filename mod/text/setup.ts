@@ -62,7 +62,7 @@ const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   }),
   agentModel: (value) => `agents run on ${raised(plain(value))}`,
   faultReports: said({
-    'show-first': 'faults are shown to you before anything is sent',
+    'show-first': 'reports of faults go out only if you send them',
     never: 'reports of faults stay on this computer',
   }),
   publishPages: said({
@@ -80,7 +80,7 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
     false: 'Work held at the weekly stop: waits for you after the weekly reset',
   }),
   faultReports: said({
-    'show-first': 'Reports of faults in orchestra: shown to you before anything is sent',
+    'show-first': 'Reports of faults in orchestra: shown to you, and only you can send them',
     never: 'Reports of faults in orchestra: stay on this computer',
   }),
   publishPages: said({
@@ -234,17 +234,21 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
     header: 'Faults',
     question:
       'Fault reports. Sometimes a part of orchestra breaks, mostly after an update of Claude Code. May orchestra then ' +
-      'report the fault on GitHub, so that it gets fixed? Such a report is public and stands under your GitHub name. It ' +
-      "holds version numbers, your operating system, the place of the fault in orchestra's own code and what kinds of " +
-      'steps came just before it. It holds no file, no project name and nothing you wrote.',
+      'show you a finished report with a link, so that you can send it on GitHub and the fault gets fixed? Such a report ' +
+      'is public and stands under your GitHub name. It holds version numbers, your operating system and the place of the ' +
+      "fault in orchestra's own code. It holds no file, no project name and nothing you wrote.",
     options: marked(
       [
         {
           label: 'Show me each one first (recommended)',
-          description: 'You read it and say yes or no. Nothing is sent before that.',
+          description: 'You read it, and it is published only if you send it yourself.',
           value: 'show-first',
         },
-        { label: 'Never', description: 'The report stays on this computer.', value: 'never' },
+        {
+          label: 'Never',
+          description: 'You are told of the fault alone, and the report stays on this computer.',
+          value: 'never',
+        },
       ],
       own,
     ),

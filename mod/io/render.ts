@@ -4,7 +4,7 @@
 // picture into that folder, and only one of the size asked for is moved out of it, so that whatever goes wrong goes with
 // the folder.
 import type { EngineInterface } from 'claude-code'
-import { browserFlags, browserPlaces, type BrowserPlace } from '../core/browser.ts'
+import { browserFlags, browserPlaces, type BrowserPlace, probePage, type Scheme, schemeIn } from '../core/browser.ts'
 import type { Surroundings } from '../core/paths.ts'
 import { randomHex } from '../core/time.ts'
 import type { Found } from '../core/types.ts'
@@ -108,6 +108,8 @@ export interface Shot extends Size {
   readonly name: string
   readonly folder: string
   readonly scale: 1 | 2
+  /** The look the page is asked for, or `undefined` for that of this computer. */
+  readonly scheme: Scheme | undefined
 }
 
 type Taken =
@@ -118,27 +120,57 @@ type Taken =
   /** A call of Claude Code's failed on the way, as where the browser cannot be started. */
   | { readonly kind: 'broke'; readonly reason: string }
 
-export type Picture = Taken & {
-  readonly width: number
-  /** The browser's own folder, and why it could not be deleted whole, or `null` where it is gone. */
+/** The browser's own folder, and why it could not be deleted whole, or `null` where it is gone. */
+export interface Profile {
   readonly profile: string
   readonly stayed: string | null
 }
 
+export type Picture = Taken & Profile & { readonly width: number }
+
 /** Takes one picture. What goes wrong with it is its own answer, so that the pictures beside it are not lost. */
 export async function takePicture($: EngineInterface, browser: Browser, shot: Shot): Promise<Picture> {
-  const profile = `${shot.folder}/profile-${randomHex()}`
+  const { result, ...own } = await inProfile($, shot.folder, (profile) =>
+    draw($, browser, shot, profile).catch(
+      (error: unknown): Taken => ({ kind: 'broke', reason: error instanceof Error ? error.message : String(error) }),
+    ),
+  )
+  return { ...result, ...own, width: shot.width }
+}
+
+/**
+ * Whether the browser gives a page the look it is asked for. One that does not know the flag draws the page in this
+ * computer's own look without a word, and the picture would bear a wrong name.
+ */
+export async function showsScheme(
+  $: EngineInterface,
+  browser: Browser,
+  folder: string,
+  scheme: Scheme,
+): Promise<Profile & { readonly isShown: boolean }> {
+  const { result, ...own } = await inProfile($, folder, (profile) => {
+    const flags = browserFlags(browser.system, profile, { width: 320, height: 320, scale: 1, scheme })
+    return runToEnd($, [browser.path, ...flags, '--dump-dom', probePage]).catch(() => null)
+  })
+  return { ...own, isShown: schemeIn(result ?? '') === scheme }
+}
+
+/** Runs something with a fresh profile, and deletes that behind it. */
+async function inProfile<T>(
+  $: EngineInterface,
+  folder: string,
+  use: (profile: string) => Promise<T>,
+): Promise<Profile & { readonly result: T }> {
+  const profile = `${folder}/profile-${randomHex()}`
   // Where the person breaks the call off, the removal below is cut short, and one that a timer started is not.
   const later = $.clock.after(latest, () => {
     void removeProfile($, profile).catch(() => undefined)
   })
   await makeFolder($, profile)
-  const taken = await draw($, browser, shot, profile).catch(
-    (error: unknown): Taken => ({ kind: 'broke', reason: error instanceof Error ? error.message : String(error) }),
-  )
+  const result = await use(profile)
   const stayed = await removeProfile($, profile)
   if (stayed === null) later.cancel()
-  return { ...taken, width: shot.width, profile, stayed }
+  return { result, profile, stayed }
 }
 
 async function draw($: EngineInterface, browser: Browser, shot: Shot, profile: string): Promise<Taken> {
@@ -146,7 +178,7 @@ async function draw($: EngineInterface, browser: Browser, shot: Shot, profile: s
   const flags = browserFlags(browser.system, profile, shot)
   // Without the time of its own, which runs faster than the clock, a page is drawn before it has fetched its content.
   const argv = [browser.path, ...flags, '--virtual-time-budget=5000', `--screenshot=${file}`, shot.address]
-  if (!(await runToEnd($, argv))) return { kind: 'late' }
+  if ((await runToEnd($, argv)) === null) return { kind: 'late' }
   // The exit code says nothing: a browser can end with 0 and leave no picture.
   const read = await untilFree($, () => readSize($, file), isFree)
   if (read.kind === 'unreadable') return { kind: 'broke', reason: read.file.reason }
@@ -156,7 +188,8 @@ async function draw($: EngineInterface, browser: Browser, shot: Shot, profile: s
   if (size.width !== shot.width * shot.scale || size.height !== shot.height * shot.scale) {
     return { kind: 'misshapen', size }
   }
-  const base = `${shot.folder}/${shot.name}-${String(shot.width)}`
+  const look = shot.scheme === undefined ? '' : `-${shot.scheme}`
+  const base = `${shot.folder}/${shot.name}-${String(shot.width)}${look}`
   const moved = await untilFree($, () => moveOut($, file, base), isFree)
   if (moved.kind === 'found') return { kind: 'taken', path: moved.value, size }
   return moved.kind === 'missing' ? { kind: 'none' } : { kind: 'broke', reason: moved.file.reason }
@@ -173,27 +206,34 @@ async function untilFree<T>($: EngineInterface, run: () => Promise<T>, isDone: (
   }
 }
 
-/** Runs a program and gives whether it ended in time. In every other case it is ended, with each process it started. */
-async function runToEnd($: EngineInterface, argv: readonly string[]): Promise<boolean> {
+/**
+ * Runs a program and gives what it printed, or `null` where it had not ended in time. In every other case it is ended, with
+ * each process it started.
+ */
+async function runToEnd($: EngineInterface, argv: readonly string[]): Promise<string | null> {
   const { token } = await $.process.open({ argv })
-  const read = async (): Promise<true> => {
-    for (;;) if ('exit' in (await $.process.read({ token }))) return true
+  const read = async (): Promise<string> => {
+    for (let printed = ''; ;) {
+      const piece = await $.process.read({ token })
+      if ('exit' in piece) return printed
+      if (piece.stream === 'stdout' && 'text' in piece) printed += piece.text
+    }
   }
-  let hasEnded = false
+  let printed: string | null = null
   // No `$.clock.sleep`: it would count against the time Claude Code gives the call.
-  let note: (isOver: false) => void = () => undefined
-  const over = new Promise<false>((resolve) => {
+  let note: (over: null) => void = () => undefined
+  const over = new Promise<null>((resolve) => {
     note = resolve
   })
   const timer = $.clock.after(longest, () => {
-    note(false)
+    note(null)
   })
   try {
-    hasEnded = await Promise.race([read(), over])
-    return hasEnded
+    printed = await Promise.race([read(), over])
+    return printed
   } finally {
     timer.cancel()
-    if (!hasEnded) await $.process.close({ token })
+    if (printed === null) await $.process.close({ token })
   }
 }
 

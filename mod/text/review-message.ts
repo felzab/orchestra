@@ -1,0 +1,47 @@
+/** The message by which a reader is asked to read the fix of what it found. */
+import { questionTexts } from './review-orders.ts'
+
+const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+
+export const fixMessageTexts = {
+  /** The first line of the message. The program reads back the five behind it. */
+  readFirst: (page: string): string =>
+    `Read \`${page}\` before anything else: it says how to read this fix and what your report has to answer.`,
+  heading: 'Reading of a fix',
+  commit: 'Commit: ',
+  tree: 'Tree: ',
+  diff: 'Diff: ',
+  findings: 'Findings: ',
+  /** The page. */
+  asks: [
+    'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
+    'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote.',
+  ].join('\n'),
+  /**
+   * Of files that only a program opens Git says no more than that they differ. `commit` holds the file as it was before the
+   * fix.
+   */
+  unseen: (files: readonly { readonly path: string; readonly commit: string }[]): string =>
+    [
+      'Of these files the diff shows only that they changed. The command beside each gives the file as it was before the fix: with a shell, compare the two.',
+      listed(files.map(({ path, commit }) => `\`${path}\`: \`git show "${commit}:${path}"\``)),
+    ].join('\n'),
+  /** The words of these findings, since the message holds their ids alone. */
+  named: (findings: readonly string[]): string => ['The findings your message names:', listed(findings)].join('\n'),
+  finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
+  /** Behind it, where a checklist holds for what the fix changed. `checklists` are paths. */
+  heldTo: (checklists: readonly string[], isCode: boolean): string =>
+    [
+      `${isCode ? 'The fix changes code. ' : ''}Hold what it wrote, and what it may break elsewhere, against these too:`,
+      listed([...checklists.map((path) => `\`${path}\``), ...(isCode ? [questionTexts.shown, questionTexts.misuse] : [])]),
+      ...(checklists.some((path) => path.endsWith('/visual.md')) ? [fixMessageTexts.forLook] : []),
+      'What it breaks elsewhere is a finding of the fix as well.',
+    ].join('\n'),
+  /** The program cannot tell from the paths whether what the fix changed shows. */
+  forLook: 'Work those on the look and on `accessibility` only where the fix changes what a person sees.',
+  /** For the coordinator, before the message, where the reader has no shell. */
+  noShell: (reader: string, files: readonly string[]): string =>
+    `${reader} has no program for ${files.join(', ')}, which this fix changed. Where what it found is about one of them, open that ` +
+    'yourself with a program at the commit of the fix, and only where the fault is gone close the finding with `settle` as ' +
+    '`fixed`, with that commit.',
+}

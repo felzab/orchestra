@@ -1,0 +1,42 @@
+diff --git a/shed/catalogue.py b/shed/catalogue.py
+index 6575b1d..f8b2616 100644
+--- a/shed/catalogue.py
++++ b/shed/catalogue.py
+@@ -2,7 +2,6 @@
+ 
+ from html import escape
+ 
+-from shed import places
+ from shed.pages import page
+ from shed.tools import availability
+ 
+@@ -12,8 +11,11 @@ def render(db, words=""):
+     like = f"%{words}%"
+     rows = db.execute(
+         """
+-        SELECT tools.*, loans.due_on
++        SELECT tools.*, loans.due_on, line.waiting
+         FROM tools LEFT JOIN loans ON loans.tool_id = tools.id AND loans.back_on IS NULL
++        LEFT JOIN (
++          SELECT tool_id, COUNT(*) AS waiting FROM places WHERE state = 'waiting' GROUP BY tool_id
++        ) AS line ON line.tool_id = tools.id
+         WHERE tools.name LIKE ? OR tools.about LIKE ?
+         ORDER BY tools.name
+         """,
+@@ -27,13 +29,13 @@ def render(db, words=""):
+ <p>{len(rows)} tools</p>
+ <table>
+ <thead><tr><th scope="col">Tool</th><th scope="col">Where it is</th><th scope="col">In line</th></tr></thead>
+-<tbody>{"".join(line(tool, places.waiting(db, tool["id"])) for tool in rows)}</tbody>
++<tbody>{"".join(map(line, rows))}</tbody>
+ </table>""",
+     )
+ 
+ 
+-def line(tool, waiting):
++def line(tool):
+     return (
+         f'<tr><td><a href="/tools/{escape(tool["id"])}">{escape(tool["name"])}</a></td>'
+-        f"<td>{escape(availability(tool))}</td><td>{waiting or ''}</td></tr>"
++        f"<td>{escape(availability(tool))}</td><td>{tool['waiting'] or ''}</td></tr>"
+     )

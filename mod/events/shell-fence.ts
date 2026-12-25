@@ -2,6 +2,7 @@
 // security boundary: it knows five forms that change a file, and a path or a folder only where the command writes it out.
 import type { EngineInterface } from 'claude-code'
 import { liesIn } from '../core/places.ts'
+import { ghForm, type OptionForm, readOptions, type ReadOptions } from '../core/pushed.ts'
 import { gitCallOf, startedBy } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import type { ShellCall } from '../core/tool-calls.ts'
@@ -63,15 +64,6 @@ async function landingOf($: EngineInterface, { path, isEntry }: Changed): Promis
 
 // What the parts of a command do
 
-interface Form {
-  /** The letters behind which a value stands, in the same word or in the next. */
-  readonly valued: string
-  /** The letters whose value stands in the same word alone, where they have one. */
-  readonly attached: string
-  /** The long options whose value may stand in the next word. */
-  readonly long: readonly string[]
-}
-
 /** The options of each program the fence knows, by its own manual. */
 const forms = {
   rm: { valued: '', attached: '', long: [] },
@@ -79,13 +71,11 @@ const forms = {
   cp: { valued: 'tS', attached: '', long: ['--target-directory', '--suffix'] },
   sed: { valued: 'efl', attached: 'i', long: ['--expression', '--file', '--line-length'] },
   perl: { valued: 'eEI', attached: 'iCDFMVdmx', long: [] },
-  gh: { valued: 'R', attached: '', long: ['--repo'] },
-} as const satisfies Readonly<Record<string, Form>>
+  gh: ghForm,
+} as const satisfies Readonly<Record<string, OptionForm>>
 
-interface ProgramCall {
+interface ProgramCall extends ReadOptions {
   readonly program: keyof typeof forms
-  readonly options: readonly { readonly name: string; readonly value: string }[]
-  readonly operands: readonly string[]
 }
 
 /** The options that name a script, without which the first operand is one. */
@@ -96,28 +86,6 @@ function programOf({ words }: Part): ProgramCall | null {
   const { program: name, args } = startedBy(words)
   const program = (Object.keys(forms) as (keyof typeof forms)[]).find((one) => one === name)
   return program === undefined ? null : { program, ...readOptions(args, forms[program]) }
-}
-
-function readOptions(args: readonly string[], { valued, attached, long }: Form): Omit<ProgramCall, 'program'> {
-  const options: { readonly name: string; readonly value: string }[] = []
-  const operands: string[] = []
-  const rest = [...args]
-  for (let word = rest.shift(); word !== undefined; word = rest.shift()) {
-    if (word === '--') return { options, operands: [...operands, ...rest] }
-    if (word.startsWith('--')) {
-      const [, name = '', value] = /^([^=]*)(?:=([\s\S]*))?$/.exec(word) ?? []
-      options.push({ name, value: value ?? (long.includes(name) ? (rest.shift() ?? '') : '') })
-    } else if (word.startsWith('-') && word !== '-') {
-      let at = 1
-      for (; at < word.length && !`${valued}${attached}`.includes(word.charAt(at)); at += 1)
-        options.push({ name: `-${word.charAt(at)}`, value: '' })
-      if (at === word.length) continue
-      const value = word.slice(at + 1)
-      const isNext = value === '' && valued.includes(word.charAt(at))
-      options.push({ name: `-${word.charAt(at)}`, value: isNext ? (rest.shift() ?? '') : value })
-    } else operands.push(word)
-  }
-  return { options, operands }
 }
 
 /** What the part publishes, as the command that does it, or `null`. `gh` knows `new` as another name for `create`. */

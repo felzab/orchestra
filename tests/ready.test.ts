@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Job } from '../mod/core/jobs.ts'
 import { acceptedOf, idleItems, readyItems } from '../mod/core/ready.ts'
-import type { Helper, LogLine, Plan, PlannedItem } from '../mod/core/records.ts'
+import type { Helper, LogLine, Plan, PlannedItem, Work } from '../mod/core/records.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findOrdered } from '../mod/io/agents.ts'
 import { unlandedAgents } from '../mod/io/unlanded-agents.ts'
@@ -33,6 +33,7 @@ test('an item is ready once what it waits for is over, while no agent has it and
       item('S7'),
       item('S9', { paths: ['./docs/'] }),
       item('S10', { paths: ['doc', 'src/S1'] }),
+      item('S11', { stage: 'whole', paths: [] }),
     ],
   }
   const helpers = [helper('S6-BUILD', { item: 'S6' }), helper('S7-BUILD', { item: 'S7', state: 'reported' })]
@@ -56,6 +57,13 @@ test('an item is idle once its study is accepted, but for one with a requirement
   // The study was judged after the writer.
   const built = { helpers: [...helpers, writer], log: [judged('S3-BUILD', 'accepted'), ...log] }
   expect(acceptedOf('S3', built)?.agent).toBe(writer)
+})
+
+test('an item of the plan is idle once a review has cut its files as a part, also in the work that repairs what it found', () => {
+  const cut = item('S4', { stage: 'slice', paths: ['src/S2.ts'] })
+  const plan: Plan = { format: 1, sessions: [], items: [item('S1'), item('S2'), item('S3'), cut] }
+  const idleIn = (kind: Work['kind']) => [...idleItems(plan, { work: { kind, sessions: [] }, helpers: [], log: [] })]
+  expect([idleIn('review'), idleIn('build')]).toEqual([['S2'], ['S2', 'S4']])
 })
 
 test('an agent keeps its item until its work has landed or was given up, and one that left nothing keeps none', async () => {

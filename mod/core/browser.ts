@@ -44,9 +44,26 @@ export function browserPlaces(system: System, folders: readonly string[]): reado
   return programs[system].flatMap(({ name, path }) => folders.map((folder) => ({ name, path: `${folder}/${path}` })))
 }
 
+/** The two looks a page can have by CSS's `prefers-color-scheme`. */
+export type Scheme = 'light' | 'dark'
+
+/**
+ * Chromium's own numbers for the setting (`PreferredColorScheme`, in its file
+ * `third_party/blink/public/mojom/css/preferred_color_scheme.mojom`). No page of Chrome's documentation holds the flag, and a
+ * browser that does not know it says nothing, so whoever sets it looks at what `probePage` answers.
+ */
+const preferred: Readonly<Record<Scheme, number>> = { dark: 0, light: 1 }
+
+/** A page whose text, printed by `--dump-dom`, holds the look the browser asks a page for. */
+export const probePage =
+  "data:text/html,<script>document.title=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'</script>"
+/** The look that the printed text of `probePage` names, or `null` where it is none. */
+export const schemeIn = (printed: string): string | null => /<title>(light|dark)<\/title>/.exec(printed)?.[1] ?? null
+
 /**
  * The flags of a run without a window, whose page is laid out at exactly this width and height, with `scale` pixels for each
- * of its own. Whoever starts it adds what is to come out, as `--screenshot=<file>`, and the address.
+ * of its own. Whoever starts it adds what is to come out, as `--screenshot=<file>`, and the address. Without a `scheme` a
+ * page gets the look this computer is set to.
  *
  * The browser's virtual screen has the size, and its window fills it. `--window-size` stays out: with it no page is laid
  * out below about 500 pixels, and the picture is cut off without a word (docs/platform.md, D25;
@@ -55,7 +72,12 @@ export function browserPlaces(system: System, folders: readonly string[]): reado
 export function browserFlags(
   system: System,
   profile: string,
-  { width, height, scale }: { readonly width: number; readonly height: number; readonly scale: 1 | 2 },
+  {
+    width,
+    height,
+    scale,
+    scheme,
+  }: { readonly width: number; readonly height: number; readonly scale: 1 | 2; readonly scheme?: Scheme | undefined },
 ): readonly string[] {
   const size = `${String(width * scale)}x${String(height * scale)}`
   return [
@@ -73,5 +95,6 @@ export function browserFlags(
     `--screen-info={${size} devicePixelRatio=${String(scale)}}`,
     '--start-fullscreen',
     `--force-device-scale-factor=${String(scale)}`,
+    ...(scheme === undefined ? [] : [`--blink-settings=preferredColorScheme=${String(preferred[scheme])}`]),
   ]
 }

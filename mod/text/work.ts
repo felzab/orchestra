@@ -151,7 +151,8 @@ export const workTexts = {
   // What `open` answers
   needsFields:
     'a new work needs "kind" and "request" beside "work", a later instruction for a work that is open here needs ' +
-    '"request", and a planned session needs "session" and neither of the two',
+    '"request", and a planned session needs "session" and no "kind", with "request" beside it where it begins with new ' +
+    'words of the person',
   /** Where a call without `kind` names a work that is not open in this conversation. */
   notOpenHere: (work: string): string =>
     `No session of a work "${work}" is open in this conversation, so the request was not kept. A new work needs "kind" ` +
@@ -159,6 +160,10 @@ export const workTexts = {
     'make the same call again.',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
+  /** At the one moment when it is due: before that Claude knows too little for it, and behind it the plan and the work begin. */
+  sayPlayback:
+    'Nothing has changed yet. Where the person has seen no playback, since their request said yes beforehand, write the whole ' +
+    'playback now, as text in front of your next call. For a small, clear wish one sentence is enough.',
   madeAlready: (work: string): string =>
     `An unfinished work named "${work}" waits in this folder already, so nothing was opened and the request was not ` +
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,
@@ -168,6 +173,7 @@ export const workTexts = {
     first === last
       ? `Sentence ${String(first)} was added to the request of the work, in ${path}.`
       : `Sentences ${String(first)} to ${String(last)} were added to the request of the work, in ${path}.`,
+  wordsLost: 'The new words of the person were not kept. Make the same call again, with them in it.',
   wordsThere:
     'The request ends with these words already, so nothing was added. If they are meant as a new ' +
     'instruction, word it differently.',

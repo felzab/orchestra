@@ -4,7 +4,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput,
 import { expect, test } from 'claude-code/testing'
 import { renderOrder } from '../mod/core/order.ts'
 import { briefFile } from '../mod/core/paths.ts'
-import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { PlannedItem } from '../mod/core/records.ts'
 import type { StartSteps } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
@@ -32,11 +32,9 @@ async function folderOf(files: Readonly<Record<string, string>> = {}, listed: re
       name: 'S1-BUILD',
       job: 'build',
       item,
-      session: recorded.sessions[0] as Session,
       base: null,
       root: '/plugin',
       isPlanSession: false,
-      hasJobPage: false,
       goalAdditions: null,
       places: [],
       requirements: [],

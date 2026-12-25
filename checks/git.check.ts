@@ -19,18 +19,23 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { type Hit, hitsInLog, knownInput, logArgs, logEnv, refForm, refsIn } from '../mod/core/push-log.ts'
+import { pushSettings } from '../mod/core/pushed.ts'
+import { findKeys } from '../mod/core/secrets.ts'
 import { makeGit } from '../tests/git.ts'
 
 /**
  * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
- * without git, the time from which on commits are made, a branch that the remote alone loses, a hook that refuses with this
- * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read.
+ * without git, the time from which on commits are made, a branch that the remote alone loses or has at this commit, a hook that refuses with this
+ * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read. An
+ * argument or a `stdin` with `<commit 1>` has the id there that `numbered` calls so.
  */
 type Step = { readonly at: string } & (
   | { readonly file: string; readonly text: string }
   | { readonly deleted: string }
   | { readonly time: number }
   | { readonly dropped: string }
+  | { readonly moved: string; readonly to: string }
   | { readonly hook: string; readonly says: string | null }
   | { readonly args: readonly string[]; readonly isRead?: true; readonly stdin?: string }
 )
@@ -625,6 +630,66 @@ const following: readonly Step[] = [
 ]
 
 const place = '.claude/worktrees/agent'
+const kept = '--output=/shop/.git/kept.patch'
+
+/** What a reader is given: a checkout of one commit, the change up to it in a file, and whether two commits hold the same. */
+const freezing: readonly Step[] = [
+  ...forked,
+  ...['main^{tree}', 'side^{tree}'].map((name) => read(shop, 'rev-parse', '--verify', name)),
+  read(shop, 'rev-parse', '--verify', '--quiet', 'nowhere^{tree}'),
+  call(shop, 'diff', '--no-ext-diff', '--no-textconv', kept, 'main', 'side'),
+  call(shop, 'diff', kept, 'side', 'main'),
+  call(shop, '--literal-pathspecs', 'diff', kept, 'main', 'side', '--', 'new.txt', 'kept.txt'),
+  read(shop, '--literal-pathspecs', 'diff', '--numstat', '-z', 'main', 'side', '--', 'till.txt'),
+  read(shop, '--literal-pathspecs', 'diff', '--name-only', '--no-renames', 'main', 'side', '--', 'new.txt', 'kept.txt'),
+  // From a tree that is no commit's: the empty one, which every git knows.
+  read(shop, 'diff', '--name-only', '--no-renames', '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'main'),
+  call(shop, 'diff', kept, 'main', 'main'),
+  call(shop, 'diff', kept, '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'side'),
+  // The tree of "side" by its own id, the second that a call above named.
+  call(shop, 'diff', kept, '<commit 1>', 'main'),
+  call(shop, 'diff', kept, 'main', 'nowhere'),
+  call(shop, 'diff', '--output=/shop/.git/nowhere/kept.patch', 'main', 'side'),
+  // What each of several commits changed, that of a merge as it came to the branch.
+  ...[
+    ['main', 'side'],
+    ['made', 'side'],
+  ].flatMap((commits, index) => [
+    ...(index === 0 ? [] : [call(shop, 'switch', '-c', 'made'), call(shop, ...mergeSide), call(shop, 'switch', 'main')]),
+    call(shop, 'log', '--no-walk=unsorted', '-p', '--format=commit %H', '--diff-merges=first-parent', kept, ...commits),
+  ]),
+  // Two of one name, which git tells apart in its own folder.
+  call(shop, 'worktree', 'add', '--detach', 'one/tree', 'side'),
+  call(shop, 'worktree', 'add', '--detach', 'two/tree', 'main'),
+  call(shop, 'worktree', 'add', '--detach', 'two/tree', 'main'),
+  call(shop, 'worktree', 'add', '--detach', 'three/tree', 'nowhere'),
+  read(shop, 'worktree', 'list', '--porcelain'),
+  read('two/tree', 'rev-parse', '--git-path', 'index.lock'),
+  // To another commit, with and without what stands in the way there.
+  call('two/tree', 'checkout', '--detach', 'side'),
+  read('two/tree', 'rev-parse', '--abbrev-ref', 'HEAD'),
+  call('two/tree', 'checkout', '--detach', 'side~1'),
+  write('two/tree', 'new.txt', 'mine\n'),
+  write('two/tree', 'till.txt', till('mine')),
+  call('two/tree', 'checkout', '--detach', 'side'),
+  call('two/tree', 'checkout', '--detach', '1234567890'.repeat(4)),
+  call('two/tree', 'checkout', '--force', '--detach', '1234567890'.repeat(4)),
+  call('two/tree', 'checkout', '--force', '--detach', 'side'),
+  read('two/tree', 'log', '-1', '--format=%H'),
+  // By force it goes with what is changed in it, and then comes anew.
+  write('two/tree', 'mine.txt', 'mine\n'),
+  call(shop, 'worktree', 'remove', 'two/tree'),
+  call(shop, 'worktree', 'remove', '--force', 'two/tree'),
+  call(shop, 'worktree', 'add', '--force', '--force', '--detach', 'two/tree', 'main'),
+  // A branch without the commits that a place has, one of which is not here.
+  ...['side', 'main', 'nowhere'].map((name) => ({
+    at: shop,
+    args: ['rev-list', '--ignore-missing', '--stdin', name],
+    stdin: `^<commit 1>\n^${'1234567890'.repeat(4)}\n`,
+    isRead: true as const,
+  })),
+  read(shop, 'for-each-ref', refForm, 'refs/heads', 'refs/tags'),
+]
 
 /** Several commits taken back together, whose one commit follows apart, and what a conflict on the way leaves. */
 const undoing: readonly Step[] = [
@@ -706,7 +771,12 @@ const reading: readonly Step[] = [
   ...forked,
   call(shop, 'remote', 'add', 'origin', '../origin.git'),
   call(shop, 'push', 'origin', 'main'),
-  call(shop, 'push', 'origin', 'side'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/side'),
+  call(shop, 'push', '-u', 'origin', 'side'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/side'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/nowhere'),
+  call(shop, 'config', 'remote.pushDefault', 'hub'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/side'),
   call(shop, 'switch', '-c', 'feature/side', 'side'),
   wait(Date.UTC(2026, 5, 7, 22, 30)),
   call(shop, 'commit', '--allow-empty', '-m', 'feature'),
@@ -714,6 +784,19 @@ const reading: readonly Step[] = [
   read(shop, 'ls-remote', '--heads', 'origin'),
   read(shop, 'ls-remote', '--heads', 'origin', 'side'),
   read(shop, 'ls-remote', '--heads', 'origin', 'refs/heads/side'),
+  // What a push asks: the settings that say what goes, where it goes, and what is there.
+  call(shop, 'config', '--get-regexp', '^push\\.'),
+  call(shop, 'config', 'push.followTags', 'true'),
+  read(shop, 'config', '--get-regexp', pushSettings),
+  call(shop, 'config', '--global', 'push.default', 'simple'),
+  read(shop, '-c', 'push.default=matching', '-c', 'remote.Hub.Mirror=yes', 'config', '--show-scope', '--get-regexp', pushSettings),
+  read(shop, 'remote', 'get-url', '--push', '--all', 'origin'),
+  call(shop, 'config', 'remote.origin.pushurl', '../fork.git'),
+  read(shop, 'remote', 'get-url', '--push', '--all', 'origin'),
+  call(shop, 'config', 'remote.origin.pushurl', '../origin.git'),
+  call(shop, 'remote', 'get-url', '--push', '--all', '../origin.git'),
+  read(shop, 'ls-remote', '--heads', '--tags', '../origin.git'),
+  call(shop, 'ls-remote', '--heads', '--tags', '../nowhere.git'),
   // The remote's own branch, once the one it points to is gone.
   call(shop, 'remote', 'set-head', 'origin', 'side'),
   read(shop, 'for-each-ref', '--format=%(refname)', 'refs/remotes'),
@@ -782,6 +865,8 @@ const reading: readonly Step[] = [
   read(shop, 'log', '--first-parent', '--merges', '--format=%H %P', 'side~1..main'),
   read(shop, 'rev-list', '--no-merges', 'side..main'),
   read(shop, 'rev-list', '--first-parent', '--no-merges', 'side..main'),
+  // Several names at once, of which git does not know one.
+  read(shop, 'rev-list', '--ignore-missing', 'main', 'side', '^side~1', '^1234567890123456789012345678901234567890'),
   // Files that were renamed and not changed, one of them twice over.
   lose('till.txt'),
   write(shop, 'moved.txt', till('side')),
@@ -797,6 +882,58 @@ const reading: readonly Step[] = [
   // The branch that is checked out goes by its ref too, and leaves every file as new.
   call(shop, 'update-ref', '-d', 'refs/heads/main', 'main'),
   read(shop, 'rev-parse', '--verify', '--quiet', 'HEAD'),
+]
+
+const reflog = read(shop, 'log', '-g', '--branches', '--remotes', '--format=%gD %H')
+const written = (...range: readonly string[]): Step => read(shop, 'log', '--no-show-signature', '--no-merges', '--format=%s %at %ae %ct', ...range)
+
+/** What Git records of a change that its author rewrites, here or on the remote. */
+const rewriting: readonly Step[] = [
+  write(shop, 'till.txt', till('two')),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'first'),
+  reflog,
+  wait(Date.UTC(2026, 0, 3)),
+  call(shop, 'switch', '-c', 'side'),
+  write(shop, 'till.txt', till('side')),
+  call(shop, 'commit', '-am', 'side'),
+  wait(Date.UTC(2026, 0, 4)),
+  call(shop, 'remote', 'add', 'origin', '../origin.git'),
+  call(shop, 'push', '-u', 'origin', 'side'),
+  wait(Date.UTC(2026, 0, 5)),
+  // An amended commit keeps when it was written, and its message where no other is given.
+  write(shop, 'till.txt', till('amended')),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '--amend', '--no-edit'),
+  written('main..side'),
+  wait(Date.UTC(2026, 0, 6)),
+  call(shop, 'commit', '--amend', '-m', 'side again'),
+  written('main..side'),
+  reflog,
+  // Somebody else pushes anew what this one is not made from.
+  wait(Date.UTC(2026, 0, 7)),
+  { at: shop, moved: 'side', to: 'side' },
+  reflog,
+  call(shop, 'fetch', 'origin', '+refs/heads/side:refs/remotes/origin/side'),
+  reflog,
+  // A picked commit keeps it too, and so does one that takes its message from another. A branch that stays where it is notes nothing.
+  wait(Date.UTC(2026, 0, 8)),
+  call(shop, 'switch', '-c', 'picked', 'main'),
+  call(shop, 'cherry-pick', 'side'),
+  written('main..picked'),
+  wait(Date.UTC(2026, 0, 9)),
+  call(shop, 'reset', '--merge', 'main'),
+  wait(Date.UTC(2026, 0, 10)),
+  call(shop, 'reset', '--merge', 'main'),
+  call(shop, 'commit', '--allow-empty', '-C', 'side'),
+  written('main..picked'),
+  reflog,
+  // With a branch its reflog goes, and one of the same name begins anew.
+  wait(Date.UTC(2026, 0, 11)),
+  call(shop, 'switch', 'main'),
+  call(shop, 'branch', '-D', 'side'),
+  call(shop, 'switch', '--no-track', '-c', 'side', 'picked'),
+  reflog,
 ]
 
 /** The output with each commit's id as its number among those this git has named, since the two never give the same id. */
@@ -865,6 +1002,7 @@ function compare(steps: readonly Step[]): void {
       madeUp.clock.now = time
       // An hour ahead of UTC, as the made-up git writes each time.
       env.GIT_COMMITTER_DATE = `@${String(time / 1000)} +0100`
+      env.GIT_AUTHOR_DATE = env.GIT_COMMITTER_DATE
     }
     stand(madeUp.clock.now)
     madeUp.run('/shop', ['init', '-b', 'main'])
@@ -874,12 +1012,16 @@ function compare(steps: readonly Step[]): void {
       const { at } = step
       const said = `step ${String(index + 1)}, ${JSON.stringify(step)}`
       if ('args' in step) {
-        const ours = madeUp.run(folderOf(at), step.args, step.stdin)
+        const idIn = (text: string, ids: readonly string[]): string =>
+          text.replace(/<commit (\d+)>/g, (_all, place: string) => ids[Number(place)] ?? '')
+        const idsIn = (ids: readonly string[]): readonly string[] => step.args.map((arg) => idIn(arg, ids))
+        const fedTo = (ids: readonly string[]) => (step.stdin === undefined ? undefined : idIn(step.stdin, ids))
+        const ours = madeUp.run(folderOf(at), idsIn(named.madeUp), fedTo(named.madeUp))
         // A file that a call writes lies in git's own folder, where the files are not compared.
         const theirs = real(
           at,
-          step.args.map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
-          step.stdin,
+          idsIn(named.real).map((arg) => arg.replace('--output=/shop', `--output=${root}`)),
+          fedTo(named.real),
         )
         const codes = [ours, theirs].map(({ exitCode }) => comparedCode(step.args, exitCode))
         assert.equal(codes[0], codes[1], `${said}: the exit code, where git said ${theirs.stderr}`)
@@ -893,8 +1035,11 @@ function compare(steps: readonly Step[]): void {
         const written = step.args.find((arg) => arg.startsWith('--output=/shop/'))?.slice('--output=/shop/'.length)
         if (written !== undefined && ours.exitCode === 0) {
           const patch = readFileSync(join(root, written), 'utf8')
-          const named = [...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => `${path}\n`)
-          assert.equal(files.get(`/shop/${written}`), named.join(''), `${said}: the paths in the file`)
+          const [lines, form] = step.args.includes('--binary')
+            ? [[...patch.matchAll(/^diff --git a\/(.+) b\//gm)].map(([, path = '']) => path), 'the paths']
+            : [patch.split('\n').filter((line) => /^(?:commit |diff --git |[-+](?!--|\+\+))/.test(line)), 'the changed lines']
+          const expected = numbered(lines.map((line) => `${line}\n`).join(''), named.real)
+          assert.equal(numbered(files.get(`/shop/${written}`) ?? '', named.madeUp), expected, `${said}: ${form} in the file`)
         }
       } else if ('time' in step) {
         stand(step.time)
@@ -902,6 +1047,10 @@ function compare(steps: readonly Step[]): void {
         madeUp.dropOnRemote('origin', step.dropped)
         const gone = spawnSync('git', ['update-ref', '-d', `refs/heads/${step.dropped}`], { cwd: remote, env })
         assert.equal(gone.status, 0, said)
+      } else if ('moved' in step) {
+        madeUp.moveOnRemote('origin', step.moved, madeUp.commitOf(step.to) ?? '')
+        const given = spawnSync('git', ['fetch', '--force', root, `${step.to}:${step.moved}`], { cwd: remote, env })
+        assert.equal(given.status, 0, said)
       } else if ('hook' in step) {
         const file = join(root, '.git', 'hooks', step.hook)
         if (step.says === null) {
@@ -935,12 +1084,133 @@ function compare(steps: readonly Step[]): void {
   }
 }
 
-const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading }
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading, freezing, rewriting }
 for (const [name, part] of Object.entries(parts)) {
   test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
     compare(part)
   })
 }
+
+/** A made-up key of Stripe's, put together here so that this file holds none, each number giving another. */
+const keyOf = (number: number): string => ['sk', 'live', `${String(number)}Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb`].join('_')
+const pem = (body: string): string =>
+  [
+    `${'-'.repeat(5)}BEGIN PRIVATE KEY${'-'.repeat(5)}`,
+    'b3Blbn'.repeat(10),
+    ...['1', '2'].map((line) => `${body}${line}`.repeat(8)),
+    `${'-'.repeat(5)}END PRIVATE KEY${'-'.repeat(5)}`,
+    '',
+  ].join('\n')
+
+test('what a push would publish is read from the real git, whatever the person set', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
+  try {
+    const env = settingsIn(folder)
+    const root = join(folder, 'shop')
+    const git = (...args: readonly string[]): string => {
+      const { status, stdout, stderr } = spawnSync('git', args, { cwd: root, env, encoding: 'utf8' })
+      assert.equal(status, 0, `git ${args.join(' ')}: ${stderr}`)
+      return stdout.trim()
+    }
+    const commit = (message: string, files: Readonly<Record<string, string | Buffer | null>> = {}): void => {
+      for (const [file, text] of Object.entries(files)) {
+        if (text === null) rmSync(join(root, file))
+        else writeFileSync(join(root, file), text)
+      }
+      git('add', '-A')
+      git('commit', '--allow-empty', '-m', message)
+    }
+    /** Where the keys stand in what these revisions name and the place at `address` lacks, each commit by its subject. */
+    const found = (revisions: readonly string[], address?: string): readonly string[] => {
+      const listed = address === undefined ? '' : git('ls-remote', '--heads', '--tags', address)
+      const input = knownInput(listed.match(/^\w{40,}/gm) ?? [])
+      const shown = ({ kind, place }: Hit): string => {
+        const subject = 'commit' in place ? git('log', '-1', '--format=%s', place.commit).slice(0, 6) : ''
+        return [subject, place.at, 'file' in place ? place.file : '', 'line' in place ? place.line : '', kind].join(' ')
+      }
+      const log = spawnSync('git', logArgs(revisions), { cwd: root, env: { ...env, ...logEnv }, encoding: 'utf8', input })
+      assert.equal(log.status, 0, log.stderr)
+      return hitsInLog(log.stdout).map(shown).sort()
+    }
+    const there = '../origin.git'
+
+    assert.equal(spawnSync('git', ['init', '--bare', join(folder, 'origin.git')], { env }).status, 0)
+    assert.equal(spawnSync('git', ['init', '-b', 'main', root], { env }).status, 0)
+    for (const setting of [
+      ...settings,
+      ['color.ui', 'always'],
+      ['diff.noprefix', 'true'],
+      ['diff.mnemonicPrefix', 'true'],
+      ['diff.renames', 'false'],
+      ['diff.context', '0'],
+      ['diff.relative', 'true'],
+      ['diff.suppressBlankEmpty', 'true'],
+      ['log.showRoot', 'false'],
+      ['log.showSignature', 'true'],
+    ] as const)
+      git('config', ...setting)
+    git('remote', 'add', 'origin', '../origin.git')
+    // The project takes its text files for binary ones, as many do a bundle.
+    commit('marking', { '.gitattributes': '*.txt -diff\n' })
+    commit('first', { 'old.ts':`a\nb\nc\nd\n${keyOf(0)}\n`, 'server.pem': pem('Zq7Rw2'), 'shop.txt': 'one\ntwo\n' })
+    git('push', 'origin', 'main')
+    // What is there already stays unread, and a first push to a place that holds nothing reads the whole past.
+    assert.deepEqual(found(['main'], there), [])
+    const past = ['first line old.ts 5 Stripe', 'first line server.pem 1 private key']
+    assert.deepEqual(found(['main']), past)
+
+    git('switch', '-c', 'added')
+    // The second file is as PowerShell writes one by `>`.
+    commit('adding', { 'pay me.ts': `a\n\n${keyOf(1)}\n`, 'out.log': Buffer.from(`\uFEFFa\n${keyOf(6)}\n`, 'utf16le') })
+    commit('taking', { 'pay me.ts': 'a\n\n' })
+    commit(`saying\n\nwith ${keyOf(2)}`)
+    commit('naming', { [`${keyOf(3)}.txt`]: '', 'bread.bin': 'a\0b' })
+    commit('moving', { [`${keyOf(3)}.txt`]: null, 'bread.bin': null, [`${keyOf(4)}.bin`]: 'a\0b' })
+    const added = [
+      'adding line out.log 2 Stripe',
+      'adding line pay me.ts 3 Stripe',
+      'moving fileName   Stripe',
+      'naming fileName   Stripe',
+      'saying message  3 Stripe',
+    ]
+    assert.deepEqual(found(['added'], there), added)
+    assert.deepEqual(found(['added~1'], there), added.filter((one) => !one.startsWith('moving')))
+
+    // A file that holds a public key is moved and changed elsewhere, and the body of a private key is another one below
+    // the same first two lines.
+    git('switch', '-c', 'near', 'main')
+    commit('nearby', { 'old.ts': null, 'new.ts': `a\nb\nc\nd2\n${keyOf(0)}\n` })
+    assert.deepEqual(found(['near'], there), [])
+    commit('second', { 'server.pem': pem('Kx9Tb4') })
+    assert.deepEqual(found(['near'], there), ['second line server.pem 3 private key'])
+
+    // A merge is read for what it adds itself.
+    git('switch', '-c', 'merged', 'main')
+    commit('ours', { 'shop.txt': 'one\ntwo\nthree\n' })
+    git('merge', '--no-ff', '--no-commit', 'added')
+    commit('merged', { 'shop.txt': `one\ntwo\nthree\n${keyOf(5)}\n` })
+    git('push', 'origin', 'added')
+    assert.deepEqual(found(['merged'], there), ['merged line shop.txt 4 Stripe'])
+    git('switch', 'main')
+    git('tag', '-a', 'v1', '-m', `v1\n\n${keyOf(7)}`, 'merged')
+    // A tag has a text of its own, which the log does not hold.
+    const messages = refsIn(git('for-each-ref', refForm, 'refs/heads/main', 'refs/tags')).map(({ name, message }) => [
+      name,
+      findKeys(message).map(({ kind }) => kind),
+    ])
+    assert.deepEqual(messages, [
+      ['refs/heads/main', []],
+      ['refs/tags/v1', ['Stripe']],
+    ])
+    assert.deepEqual(found(['main', '--tags'], there), ['merged line shop.txt 4 Stripe'])
+    assert.deepEqual(found(['--branches', '--tags'], there), [
+      'merged line shop.txt 4 Stripe',
+      'second line server.pem 3 private key',
+    ])
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
 
 test('a submodule in a worktree is listed, shown as changed and in the way as the real one is', () => {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))

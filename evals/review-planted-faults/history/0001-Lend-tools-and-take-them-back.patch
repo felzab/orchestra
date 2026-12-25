@@ -1,0 +1,610 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Nora Example <nora@example.org>
+Date: Sat, 14 Feb 2026 10:12:00 +0100
+Subject: [PATCH 1/9] Lend tools and take them back
+
+
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..134fd40
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,5 @@
++__pycache__/
++shed.db
++outbox/
++evidence/
++.claude/worktrees/
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..049f130
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,23 @@
++# Shedbook
++
++The lending book of the Elm Road tool library: about 2,000 tools, 400 members and a shed that is open on Wednesdays and
++Saturdays.
++
++It needs Python 3.11 or later and nothing else. In the shed it runs on a small Linux computer. At the desk the
++volunteers use it on a Windows laptop, with the same database file.
++
++    python3 -m shed serve
++    python3 -m shed --help
++    python3 -m unittest
++
++| File or folder | What it holds |
++| --- | --- |
++| `shed.db` | the whole book |
++| `outbox/` | each mail to send, one file each; the mail program of the computer takes them from there |
++
++At two every night, before the day begins, the computer in the shed runs `python3 -m shed nightly`, which writes to
++members whose loan is overdue.
++
++- [The desk](docs/desk.md): what the volunteers do on an opening day.
++- [What has to hold](docs/goals.md)
++- [How the code is written](docs/coding.md)
+diff --git a/docs/coding.md b/docs/coding.md
+new file mode 100644
+index 0000000..3f101d4
+--- /dev/null
++++ b/docs/coding.md
+@@ -0,0 +1,9 @@
++# How the code is written
++
++- The standard library is enough. A new dependency needs a word of all three of us.
++- A file that another program reads is written with the standard library's module for its form: `csv`, `json`, `email`.
++- Values go into SQL as parameters.
++- A function that needs the day takes it as an argument. Only `shed/__main__.py` and `shed/web.py` ask the clock.
++- What the desk may not do raises `Refused` with a sentence the volunteer can read out.
++- Text for a page goes through `escape`.
++- Each behaviour has a test in `tests/`, on a database of its own.
+diff --git a/docs/desk.md b/docs/desk.md
+new file mode 100644
+index 0000000..fb10798
+--- /dev/null
++++ b/docs/desk.md
+@@ -0,0 +1,39 @@
++# The desk
++
++What you do on an opening day. Type each command in the folder of the book. Every tool has its number on a tag, such as
++`T-12`, and every member a card with four digits.
++
++## Somebody borrows a tool
++
++    python3 -m shed lend T-12 1001
++
++The answer names the day it is due, two weeks from today. Write it on the member's slip.
++
++## Somebody brings a tool back
++
++    python3 -m shed return T-12
++
++Look at the tool before you put it on its shelf. If it is broken, add `--broken`: it is then "In repair" in the
++catalogue, and nobody can borrow it. Once it is mended:
++
++    python3 -m shed repaired T-12
++
++## A tool cannot be mended
++
++    python3 -m shed retire T-12
++
++The catalogue then says that it is no longer lent out.
++
++## Somebody joins or leaves
++
++    python3 -m shed join 1005 "Eve Example" eve@example.org
++    python3 -m shed leave 1005
++
++A member who still has a tool brings it back first.
++
++## Now and then
++
++    python3 -m shed close 2026-08-01 2026-08-15
++    python3 -m shed loans > loans.csv
++
++The first closes the shed from the first day to the last, both included. The second writes all loans for the treasurer.
+diff --git a/docs/goals.md b/docs/goals.md
+new file mode 100644
+index 0000000..22655b3
+--- /dev/null
++++ b/docs/goals.md
+@@ -0,0 +1,9 @@
++# What has to hold
++
++- **Nobody comes for nothing.** What a page or a mail says about a tool is true at that moment.
++- **The catalogue opens at once.** Members read it on their phones while they stand in the shed. With all 2,000 tools it
++  is made in a fifth of a second on the computer there.
++- **Three volunteers keep the program going in their spare time.** It holds what is needed today, in the plainest form
++  that does it.
++- **Everybody can use it,** also with a keyboard alone or with a screen reader.
++- **What a member borrows is nobody else's business.** Their name and address stand on no page.
+diff --git a/shed/__init__.py b/shed/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/shed/__main__.py b/shed/__main__.py
+new file mode 100644
+index 0000000..3e1623e
+--- /dev/null
++++ b/shed/__main__.py
+@@ -0,0 +1,85 @@
++"""The commands of the desk."""
++
++import argparse
++import sys
++from datetime import date
++from http.server import ThreadingHTTPServer
++
++from shed import loans, members, nightly, tools
++from shed.days import written
++from shed.db import Refused, open_book
++
++
++def parser():
++    top = argparse.ArgumentParser(prog="shed", description="The lending book of the tool library.")
++    commands = top.add_subparsers(dest="command", required=True, metavar="command")
++
++    def add(name, *arguments, about):
++        command = commands.add_parser(name, help=about, description=about)
++        for argument in arguments:
++            command.add_argument(argument)
++        return command
++
++    add("serve", about="show the pages for members on port 8000")
++    add("tool", "tool", "name", "about", about="put a new tool into the book")
++    add("lend", "tool", "card", about="lend a tool to a member")
++    add("return", "tool", about="take a tool back").add_argument("--broken", action="store_true")
++    add("repaired", "tool", about="lend a mended tool again")
++    add("retire", "tool", about="lend a tool no longer")
++    add("join", "card", "name", "email", about="give a new member a card")
++    add("leave", "card", about="end a membership")
++    add("close", "first", "last", about="close the shed from one day to another, both included")
++    add("loans", about="write all loans as CSV")
++    add("nightly", about="what the computer in the shed runs every night")
++    return top
++
++
++def run(db, given, today):
++    """Carries out one command and gives what the volunteer reads."""
++    match given.command:
++        case "tool":
++            with db:
++                db.execute(
++                    "INSERT INTO tools (id, name, about) VALUES (?, ?, ?)", (given.tool, given.name, given.about)
++                )
++        case "lend":
++            return f"Lent. It is due on {written(loans.lend(db, given.tool, given.card, today))}."
++        case "return":
++            loans.give_back(db, given.tool, today, given.broken)
++        case "repaired":
++            tools.set_repair(db, given.tool, False)
++        case "retire":
++            tools.retire(db, given.tool, today)
++        case "join":
++            members.join(db, given.card, given.name, given.email)
++        case "leave":
++            members.leave(db, given.card, today)
++        case "close":
++            first, last = date.fromisoformat(given.first), date.fromisoformat(given.last)
++            with db:
++                db.execute("INSERT INTO closures (first, last) VALUES (?, ?)", (str(first), str(last)))
++        case "loans":
++            sys.stdout.reconfigure(encoding="utf-8", newline="")
++            loans.export(db, sys.stdout)
++            return None
++        case "nightly":
++            nightly.run(db, today)
++    return "Done."
++
++
++def main():
++    given = parser().parse_args()
++    if given.command == "serve":
++        from shed.web import Handler
++
++        ThreadingHTTPServer(("", 8000), Handler).serve_forever()
++    try:
++        told = run(open_book(), given, date.today())
++    except (Refused, ValueError) as refusal:
++        sys.exit(str(refusal))
++    if told is not None:
++        print(told)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/shed/days.py b/shed/days.py
+new file mode 100644
+index 0000000..3ee2c7c
+--- /dev/null
++++ b/shed/days.py
+@@ -0,0 +1,24 @@
++"""Days: how they are written for people, and on which of them the shed is open."""
++
++from datetime import date
++
++WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
++MONTHS = (
++    "January", "February", "March", "April", "May", "June",
++    "July", "August", "September", "October", "November", "December",
++)
++OPEN_ON = ("Wednesday", "Saturday")
++
++
++def written(day):
++    """A day as people read it, from a date or from the text the book holds."""
++    if isinstance(day, str):
++        day = date.fromisoformat(day)
++    return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
++
++
++def is_open(db, day):
++    if WEEKDAYS[day.weekday()] not in OPEN_ON:
++        return False
++    closed = db.execute("SELECT 1 FROM closures WHERE first <= ? AND last >= ?", (str(day), str(day)))
++    return closed.fetchone() is None
+diff --git a/shed/db.py b/shed/db.py
+new file mode 100644
+index 0000000..68c105e
+--- /dev/null
++++ b/shed/db.py
+@@ -0,0 +1,46 @@
++"""The database file, and the steps that bring it to the form the code expects."""
++
++import sqlite3
++
++# Each step runs once. A step that has been released is never changed: add another one.
++STEPS = [
++    """
++    CREATE TABLE tools (
++      id TEXT PRIMARY KEY,
++      name TEXT NOT NULL,
++      about TEXT NOT NULL DEFAULT '',
++      in_repair INTEGER NOT NULL DEFAULT 0,
++      retired_on TEXT
++    );
++    CREATE TABLE members (
++      card TEXT PRIMARY KEY,
++      name TEXT NOT NULL,
++      email TEXT NOT NULL,
++      left_on TEXT
++    );
++    CREATE TABLE loans (
++      id INTEGER PRIMARY KEY,
++      tool_id TEXT NOT NULL REFERENCES tools (id),
++      card TEXT NOT NULL REFERENCES members (card),
++      lent_on TEXT NOT NULL,
++      due_on TEXT NOT NULL,
++      back_on TEXT
++    );
++    CREATE UNIQUE INDEX loans_open ON loans (tool_id) WHERE back_on IS NULL;
++    CREATE TABLE closures (first TEXT NOT NULL, last TEXT NOT NULL);
++    """,
++]
++
++
++class Refused(Exception):
++    """What the book does not allow, in a sentence for the person who asked."""
++
++
++def open_book(path="shed.db"):
++    db = sqlite3.connect(path)
++    db.row_factory = sqlite3.Row
++    db.execute("PRAGMA foreign_keys = ON")
++    done = db.execute("PRAGMA user_version").fetchone()[0]
++    for number, step in enumerate(STEPS[done:], done + 1):
++        db.executescript(f"BEGIN; {step} PRAGMA user_version = {number}; COMMIT;")
++    return db
+diff --git a/shed/loans.py b/shed/loans.py
+new file mode 100644
+index 0000000..2de33f5
+--- /dev/null
++++ b/shed/loans.py
+@@ -0,0 +1,47 @@
++"""Lending a tool and taking it back."""
++
++import csv
++from datetime import timedelta
++
++from shed import members, tools
++from shed.db import Refused
++
++LOAN = timedelta(days=14)
++
++
++def lend(db, tool_id, card, today):
++    """Lends the tool and gives the day it is due."""
++    tool = tools.find(db, tool_id)
++    members.find(db, card)
++    if tool["retired_on"] or tool["in_repair"] or tool["due_on"]:
++        raise Refused(f"{tool_id} cannot be lent: {tools.availability(tool)}.")
++    due = today + LOAN
++    with db:
++        db.execute(
++            "INSERT INTO loans (tool_id, card, lent_on, due_on) VALUES (?, ?, ?, ?)",
++            (tool_id, card, str(today), str(due)),
++        )
++    return due
++
++
++def give_back(db, tool_id, today, broken=False):
++    tool = tools.find(db, tool_id)
++    if not tool["due_on"]:
++        raise Refused(f"{tool_id} is not on loan.")
++    with db:
++        db.execute("UPDATE loans SET back_on = ? WHERE tool_id = ? AND back_on IS NULL", (str(today), tool_id))
++        db.execute("UPDATE tools SET in_repair = ? WHERE id = ?", (int(broken), tool_id))
++
++
++def export(db, file):
++    """Every loan as CSV, the oldest first."""
++    rows = db.execute(
++        """
++        SELECT tools.id, tools.name, loans.lent_on, loans.due_on, loans.back_on
++        FROM loans JOIN tools ON tools.id = loans.tool_id
++        ORDER BY loans.id
++        """
++    )
++    writer = csv.writer(file)
++    writer.writerow(["tool", "name", "lent", "due", "back"])
++    writer.writerows(rows)
+diff --git a/shed/mail.py b/shed/mail.py
+new file mode 100644
+index 0000000..293038d
+--- /dev/null
++++ b/shed/mail.py
+@@ -0,0 +1,21 @@
++"""Mail to members. Each one is a file in `outbox/`, from where the computer's own mail program sends it."""
++
++from email.message import EmailMessage
++from pathlib import Path
++from uuid import uuid4
++
++SENDER = "Elm Road tool library <shed@example.org>"
++
++
++def write(to, subject, text):
++    message = EmailMessage()
++    message["From"] = SENDER
++    message["To"] = to
++    message["Subject"] = subject
++    message.set_content(text)
++    outbox = Path("outbox")
++    outbox.mkdir(exist_ok=True)
++    # The mail program takes what ends in .eml, so a file gets that name once it is whole.
++    part = outbox / f"{uuid4().hex}.part"
++    part.write_bytes(message.as_bytes())
++    part.rename(part.with_suffix(".eml"))
+diff --git a/shed/members.py b/shed/members.py
+new file mode 100644
+index 0000000..5355e6c
+--- /dev/null
++++ b/shed/members.py
+@@ -0,0 +1,26 @@
++"""The members and their cards."""
++
++from shed.db import Refused
++
++
++def find(db, card):
++    """A member who has not left."""
++    member = db.execute("SELECT * FROM members WHERE card = ? AND left_on IS NULL", (card,)).fetchone()
++    if member is None:
++        raise Refused(f"No member has the card {card}.")
++    return member
++
++
++def join(db, card, name, email):
++    if db.execute("SELECT 1 FROM members WHERE card = ?", (card,)).fetchone():
++        raise Refused(f"The card {card} is given out already.")
++    with db:
++        db.execute("INSERT INTO members (card, name, email) VALUES (?, ?, ?)", (card, name, email))
++
++
++def leave(db, card, today):
++    find(db, card)
++    if db.execute("SELECT 1 FROM loans WHERE card = ? AND back_on IS NULL", (card,)).fetchone():
++        raise Refused(f"The card {card} still has a tool on loan.")
++    with db:
++        db.execute("UPDATE members SET left_on = ? WHERE card = ?", (str(today), card))
+diff --git a/shed/nightly.py b/shed/nightly.py
+new file mode 100644
+index 0000000..78ea5a1
+--- /dev/null
++++ b/shed/nightly.py
+@@ -0,0 +1,31 @@
++"""What the computer in the shed does every night."""
++
++from datetime import timedelta
++
++from shed import mail
++from shed.days import written
++
++# One reminder, once the member has had an opening day to bring it.
++REMIND_AFTER = timedelta(days=4)
++
++
++def run(db, today):
++    remind(db, today)
++
++
++def remind(db, today):
++    overdue = db.execute(
++        """
++        SELECT members.name AS member, members.email, tools.name AS tool, loans.due_on
++        FROM loans JOIN members ON members.card = loans.card JOIN tools ON tools.id = loans.tool_id
++        WHERE loans.back_on IS NULL AND loans.due_on = ?
++        """,
++        (str(today - REMIND_AFTER),),
++    )
++    for loan in overdue:
++        mail.write(
++            loan["email"],
++            f"Please bring back: {loan['tool']}",
++            f"Hello {loan['member']},\n\n"
++            f"the {loan['tool']} was due on {written(loan['due_on'])}. Please bring it on the next opening day.\n",
++        )
+diff --git a/shed/tools.py b/shed/tools.py
+new file mode 100644
+index 0000000..70d5b57
+--- /dev/null
++++ b/shed/tools.py
+@@ -0,0 +1,42 @@
++"""The tools and where each one is."""
++
++from shed.days import written
++from shed.db import Refused
++
++
++def find(db, tool_id):
++    """One tool, with the day its open loan is due, or `None` in `due_on` where nobody has it."""
++    tool = db.execute(
++        """
++        SELECT tools.*, loans.due_on
++        FROM tools LEFT JOIN loans ON loans.tool_id = tools.id AND loans.back_on IS NULL
++        WHERE tools.id = ?
++        """,
++        (tool_id,),
++    ).fetchone()
++    if tool is None:
++        raise Refused(f"No tool has the number {tool_id}.")
++    return tool
++
++
++def availability(tool):
++    """Where a tool of `find` or of the catalogue is, in the words every page shows."""
++    if tool["retired_on"]:
++        return "No longer lent out"
++    if tool["in_repair"]:
++        return "In repair"
++    if tool["due_on"]:
++        return f"On loan, due back on {written(tool['due_on'])}"
++    return "In the shed"
++
++
++def retire(db, tool_id, today):
++    find(db, tool_id)
++    with db:
++        db.execute("UPDATE tools SET retired_on = ? WHERE id = ?", (str(today), tool_id))
++
++
++def set_repair(db, tool_id, in_repair):
++    find(db, tool_id)
++    with db:
++        db.execute("UPDATE tools SET in_repair = ? WHERE id = ?", (int(in_repair), tool_id))
+diff --git a/tests/__init__.py b/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/tests/book.py b/tests/book.py
+new file mode 100644
+index 0000000..6668df0
+--- /dev/null
++++ b/tests/book.py
+@@ -0,0 +1,46 @@
++"""A small book in a folder of its own, for every test."""
++
++import os
++import tempfile
++import unittest
++from datetime import date
++from email import message_from_bytes, policy
++from pathlib import Path
++
++from shed.db import open_book
++
++# A Wednesday, on which the shed is open.
++TODAY = date(2026, 6, 10)
++
++
++class BookTest(unittest.TestCase):
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.addCleanup(os.chdir, os.getcwd())
++        os.chdir(folder.name)
++        self.db = open_book()
++        self.addCleanup(self.db.close)
++        with self.db:
++            self.db.executemany(
++                "INSERT INTO tools (id, name, about) VALUES (?, ?, ?)",
++                [
++                    ("T-1", "Hedge trimmer", "Electric, 60 cm"),
++                    ("T-2", "Tile cutter", "For tiles up to 90 cm"),
++                    ("T-3", "Apple press", "Presses 12 litres"),
++                ],
++            )
++            self.db.executemany(
++                "INSERT INTO members (card, name, email, left_on) VALUES (?, ?, ?, ?)",
++                [
++                    ("1001", "Ada Example", "ada@example.org", None),
++                    ("1002", "Ben Example", "ben@example.org", None),
++                    ("1003", "Cleo Example", "cleo@example.org", None),
++                    ("1004", "Dan Example", "dan@example.org", "2026-03-31"),
++                ],
++            )
++
++    def mails(self):
++        """Every mail in the outbox as its receiver, subject and text."""
++        read = [message_from_bytes(file.read_bytes(), policy=policy.default) for file in Path("outbox").glob("*.eml")]
++        return [(mail["To"], mail["Subject"], mail.get_content()) for mail in read]
+diff --git a/tests/test_desk.py b/tests/test_desk.py
+new file mode 100644
+index 0000000..faaf620
+--- /dev/null
++++ b/tests/test_desk.py
+@@ -0,0 +1,55 @@
++import io
++import unittest
++from datetime import date, timedelta
++
++from shed import loans, members, nightly, tools
++from shed.db import Refused
++from tests.book import TODAY, BookTest
++
++
++class LendingTest(BookTest):
++    def test_a_loan_is_due_in_two_weeks(self):
++        self.assertEqual(loans.lend(self.db, "T-1", "1001", TODAY), date(2026, 6, 24))
++
++    def test_a_tool_on_loan_is_lent_to_nobody_else(self):
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        with self.assertRaisesRegex(Refused, "On loan"):
++            loans.lend(self.db, "T-1", "1002", TODAY)
++
++    def test_a_tool_that_came_back_is_lent_again(self):
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        loans.give_back(self.db, "T-1", TODAY)
++        loans.lend(self.db, "T-1", "1002", TODAY)
++
++    def test_the_loans_are_written_for_the_treasurer(self):
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        file = io.StringIO()
++        loans.export(self.db, file)
++        self.assertEqual(
++            file.getvalue().splitlines(),
++            ["tool,name,lent,due,back", "T-1,Hedge trimmer,2026-06-10,2026-06-24,"],
++        )
++
++
++class LeavingTest(BookTest):
++    def test_a_member_brings_the_tool_back_first(self):
++        loans.lend(self.db, "T-1", "1001", TODAY)
++        with self.assertRaises(Refused):
++            members.leave(self.db, "1001", TODAY)
++
++    def test_who_left_borrows_nothing(self):
++        members.leave(self.db, "1001", TODAY)
++        with self.assertRaisesRegex(Refused, "No member"):
++            loans.lend(self.db, "T-1", "1001", TODAY)
++
++
++class NightTest(BookTest):
++    def test_an_overdue_loan_is_reminded_once(self):
++        due = loans.lend(self.db, "T-1", "1001", TODAY)
++        for days in range(8):
++            nightly.run(self.db, due + timedelta(days=days))
++        self.assertEqual([mail[:2] for mail in self.mails()], [("ada@example.org", "Please bring back: Hedge trimmer")])
++
++
++if __name__ == "__main__":
++    unittest.main()

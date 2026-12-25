@@ -1,4 +1,5 @@
 /** What `judge` answers, and the words of the ledger's entries it opens. */
+import { asOneLine } from '../core/order.ts'
 import type { GivenReport } from '../core/records.ts'
 import { verdictWords } from './report.ts'
 
@@ -8,8 +9,26 @@ const unchanged = 'Nothing was judged.'
 
 const idsOf = (ids: readonly string[]): string => ids.join(', ')
 
+/** How many things a report names that its agent could not check, and where it stands. */
+interface Untried {
+  readonly count: number
+  readonly page: string
+}
+
+/** A finding that the fix did not mend, with what shows that. */
+interface NotMended {
+  readonly id: string
+  readonly evidence: string
+}
+
+/** The handback goes by the accepted reports alone. */
+const untriedAt = (rounds: readonly Untried[], isAccepted: boolean): string =>
+  `${String(rounds.reduce((sum, { count }) => sum + count, 0))}. They stand at ${idsOf(rounds.map(({ page }) => page))}` +
+  `${isAccepted ? ', which the handback names to the person' : ''}.`
+
 export const judgeTexts = {
-  summary: 'Judges the report of an agent and enters in the ledger what it leaves open',
+  summary:
+    'Judges the report of an agent, enters in the ledger what it leaves open, and names each with all it takes to decide, so that its page need not be opened. The proof of a finding that is not important stands on the page alone',
   // The fields
   agent: 'The agent whose last report is judged, by its name.',
   verdict: 'Give sent-back where the agent has to work on it again.',
@@ -38,40 +57,76 @@ export const judgeTexts = {
   // The answer
   judged: (name: string, round: number, isAccepted: boolean): string =>
     `The report of ${name}, round ${String(round)}, is ${isAccepted ? 'accepted' : 'sent back'}.`,
-  unmet: (unmet: readonly { readonly id: string; readonly verdict: Verdict; readonly entry: string }[]): string =>
-    `Requirements not met: ${unmet.map(({ id, verdict, entry }) => `${id} (${verdictWords[verdict]}, ${entry})`).join(', ')}.`,
+  /** A line for each stands behind it, as behind each of the lists below. */
+  unmet: 'Requirements not met:',
+  unmetItem: ({ id, verdict, evidence }: GivenReport['requirements'][number], entry: string): string =>
+    `- ${entry}: ${id}, ${verdictWords[verdict]}: ${asOneLine(evidence)}`,
+  item: (id: string, text: string): string => `- ${id}: ${asOneLine(text)}`,
   /** For a report filed as text. */
   unanswered: (ids: readonly string[], page: string): string =>
     `The agent filed no report, so only its last text was kept. ${ids.length === 0 ? '' : `It does not say whether these requirements are met: ${idsOf(ids)}. `}The text stands at ${page}.`,
   wrong: 'Wrong in the order, to put right in the item before anything more is ordered on it:',
-  moreWrong: (count: number, page: string): string =>
-    `Claims of the order that were wrong and are not named here: ${String(count)}. They stand at ${page}.`,
   fix: 'Findings to fix in this session:',
   /** In a work that only reviews something, for all three classes. */
   result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
   fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
-  /** `left` holds each class with those of it that are left out, by the number `settle` takes. */
-  leftOut: (
-    left: readonly (readonly [weight: string, ids: readonly string[]])[],
-    places: { readonly page: string; readonly ledger: string },
-  ): string => {
-    const classes = left.filter(([, ids]) => ids.length > 0).map(([weight, ids]) => `${idsOf(ids)} (${weight})`)
-    return (
-      `Findings not named here, those of each class in the order of the report: ${classes.join(', ')}. ` +
-      `They stand at ${places.page}, and by these numbers in ${places.ledger}.`
-    )
-  },
-  settled: (ids: readonly string[]): string => `Findings that were settled before: ${idsOf(ids)}.`,
-  besides: (ids: readonly string[]): string => `Met beside its task and entered in the ledger: ${idsOf(ids)}.`,
+  /** `class` is the one a finding that the person lets stay has now, where this report gave it another. */
+  settled: (findings: readonly { readonly id: string; readonly class?: string | undefined }[]): string =>
+    `Findings that were settled before, or that the person lets stay as they are: ${idsOf(findings.map((one) => (one.class === undefined ? one.id : `${one.id} (now rated ${one.class})`)))}.`,
+  besides: 'Met beside its task and entered in the ledger:',
   /** What an earlier round left whose report was not judged before the agent went on. */
-  earlier: (ids: readonly string[]): string =>
-    `From an earlier round of this agent whose report was not judged, and entered in the ledger: ${idsOf(ids)}.`,
-  untried: (count: number, page: string): string =>
-    `Things the agent could not check: ${String(count)}. They stand at ${page}. Open an entry with "settle" for each that is to be tried later, so that the handback names it.`,
+  earlier: 'From an earlier round of this agent whose report was not judged, and entered in the ledger:',
+  /** What the agent that read a fix says of the findings, a list for each that is not empty. Behind one that is not mended stands what shows it. */
+  reread: ({
+    close,
+    left,
+    again,
+    gone,
+    settled,
+  }: {
+    readonly close: readonly { readonly id: string }[]
+    readonly left: readonly NotMended[]
+    readonly again: readonly (NotMended & { readonly of: string })[]
+    readonly gone: readonly string[]
+    readonly settled: readonly NotMended[]
+  }): readonly string[] => {
+    const says = 'The agent that read the fix says that these are'
+    const named = (words: string, ids: readonly string[]): readonly string[] =>
+      ids.length === 0 ? [] : [`${says} ${words}: ${idsOf(ids)}.`]
+    const shown = (words: string, findings: readonly NotMended[]): readonly string[] =>
+      findings.length === 0 ? [] : [`${says} not mended${words}:`, ...findings.map(({ id, evidence }) => judgeTexts.item(id, evidence))]
+    return [
+      ...named('mended, so they are closed as fixed', close.map(({ id }) => id)),
+      ...shown(', so they stay open. Give each that is still to be mended, and has no item, to one with `settle`', left),
+      ...shown(
+        '. They had been closed as fixed, so each is open again under a new number. Give each to an item with `settle`',
+        again.map(({ of, id, evidence }) => ({ id: `${id} for ${of}`, evidence })),
+      ),
+      ...named('mended, and they had been closed before', gone),
+      ...shown(
+        '. Nothing changes for them: each was given to an item after that, or stays as it is or ended by the person\'s word, or ended in another way, or stands under a later number, whose text begins with "Open again"',
+        settled,
+      ),
+    ]
+  },
+  /** For the job check-finding. */
+  verdicts: 'What it says of the findings it was to check:',
+  /** Those verdicts of the report that count for nothing. */
+  past: (ids: readonly string[]): string => `A newer verdict or a later class counts for these: ${idsOf(ids)}.`,
+  /** Each finding that got another class by this judgement, or that the answer lists under another. */
+  rated: (findings: readonly { readonly id: string; readonly class?: string | undefined }[]): string =>
+    `By the checks that count, the ledger holds these classes now: ${idsOf(findings.map((one) => `${one.id} is ${one.class ?? 'without one'}`))}.`,
+  unmended: (ids: readonly string[]): string =>
+    `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
+  asks:
+    'Questions of the agent, entered in the ledger. Put one that only the person can answer to them with the ask tool, and then close it as ruled with `settle`. Answer any other with a message to the agent, or close it with `settle` where it is settled:',
+  untried: (rounds: readonly Untried[], isAccepted: boolean): string =>
+    `Things the agent could not check: ${untriedAt(rounds, isAccepted)}`,
+  /** Of the rounds before it that nobody judged, what the last one does not name. */
+  untriedBefore: (rounds: readonly Untried[], isAccepted: boolean): string =>
+    `Things it could not check in an earlier round, and may have checked since: ${untriedAt(rounds, isAccepted)}`,
   compacted: (name: string): string =>
     `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
-  landing: (name: string, item: string | null): string =>
-    `Ready to land: the work of ${name}${item === null ? '' : ` on ${item}`}.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

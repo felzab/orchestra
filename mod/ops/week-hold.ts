@@ -23,10 +23,10 @@ export function weekHold($: EngineInterface): DispatchHold {
 
 /**
  * Whether this is the one reader of what the session leaves for the next, without whom a session whose work is done could
- * not end. `end` files its order, about no item of the plan.
+ * not end. `end` files its order, whose item is the session.
  */
 async function readsForNext($: EngineInterface, scope: Scope, agent: string): Promise<boolean> {
   const live = await findLiveSession($, scope)
   const order = live === null ? null : await orderOf($, live, agent)
-  return order?.job === 'read-plan' && !/^S\d+$/.test(order.item ?? '')
+  return order?.job === 'read-plan' && order.item === live?.session.name
 }

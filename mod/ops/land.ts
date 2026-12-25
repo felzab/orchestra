@@ -1,9 +1,11 @@
 // Brings an agent's work from its tree onto the session's branch, as one commit that `undo` takes back.
 import type { EngineInterface } from 'claude-code'
+import { begunAt } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
-import { logFolder, planFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type LogLine } from '../core/records.ts'
+import { readFacts } from '../core/order.ts'
+import { briefFile, logFolder, planFile } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
 import type {
   AgentTree,
   Call,
@@ -17,6 +19,7 @@ import type {
   Refusal,
   Scope,
 } from '../core/types.ts'
+import { timeAt } from '../core/time.ts'
 import { clearLanded } from '../io/after-landing.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { changedPaths } from '../io/changed-count.ts'
@@ -30,7 +33,7 @@ import { closeFixed } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
-import { reach, readJson, readLines } from '../io/store.ts'
+import { reach, readJson, readLines, readText } from '../io/store.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
 import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { landAgainTexts } from '../text/land-again.ts'
@@ -40,6 +43,7 @@ import { noteByHand } from '../text/work.ts'
 import { landDirect } from './land-direct.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
+import { askToTryAgain } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 import { noteLanded } from './undo-parts.ts'
 
@@ -314,6 +318,36 @@ async function readBranch(
   }
 }
 
+/** The files this agent's branch would bring that the plan does not name for its item, as `judge` tells them before a merge. */
+export async function findUndeclared(
+  $: EngineInterface,
+  workspace: string,
+  sessionBranch: string,
+  { branch = null, landCommits = [] }: Helper,
+  item: PlannedItem,
+): Promise<readonly string[]> {
+  const [sessionTip, tip] = await Promise.all([sessionBranch, branch ?? ''].map((name) => commitAt($, workspace, `refs/heads/${name}`)))
+  if (sessionTip == null || tip == null) return []
+  const { paths } = await readBranch($, workspace, { sessionTip, tip, landCommits })
+  return paths.filter((path) => !isDeclared(item, path))
+}
+
+/** The files that the agent's own commits have changed since this time, or `null` where there is none. */
+async function changedSince(
+  $: EngineInterface,
+  { ownCommits, scope }: Pick<Landing, 'ownCommits' | 'scope'>,
+  since: string | undefined,
+): Promise<readonly string[] | null> {
+  if (since === undefined) return null
+  const { workspace } = scope.place
+  const paths: string[] = []
+  for (const commit of ownCommits) {
+    const made = (await ask($, workspace, ['log', '-1', '--format=%cI', commit])).trim()
+    if (Date.parse(made) > Date.parse(since)) paths.push(...(await changedPaths($, workspace, `${commit}^`, commit)))
+  }
+  return paths
+}
+
 /** Why the agent's tree cannot be landed as it stands, or `null`. */
 async function findUnready(
   $: EngineInterface,
@@ -423,8 +457,12 @@ async function settle(
   const paths = await step(landSteps.record, () => changedPaths($, scope.place.workspace, `${commit}^`, commit))
   // What the steps alone changed is named as theirs already.
   const isOfSteps = (path: string): boolean => stepPaths.includes(path) && !landing.paths.includes(path)
-  const undeclared = item === null ? [] : paths.filter((path) => !isDeclared(item, path) && !isOfSteps(path))
   const { items: lines } = await step(landSteps.record, () => readLines($, logFolder(folder), asLogLine))
+  // `judge` named the others as it took the report.
+  const accepted = lines.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === name && line.verdict === 'accepted')
+  const later = await step(landSteps.record, () => changedSince($, landing, accepted?.at))
+  const isNew = (path: string): boolean => later === null || later.includes(path)
+  const undeclared = item === null ? [] : paths.filter((path) => !isDeclared(item, path) && !isOfSteps(path) && isNew(path))
   const landings = lines.filter((line) => isOfKind(line, 'landed'))
   const known = landings.findIndex((line) => line.commit === commit)
   // The branch came in with the landing of another agent, whose own call writes the line under that agent's name.
@@ -445,19 +483,23 @@ async function settle(
   const isOver = known !== -1 && landings.slice(known + 1).some((line) => line.item === item?.id)
   // A message behind the landing's own line began a round that this landing holds nothing of.
   const at = lines.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
-  const begun = begunAt(at === -1 ? lines : lines.slice(0, at), agent)
+  // Where the line of a message is missing the earlier time counts, by which a finding stays open rather than closes unmended.
+  const begun = begunAt(at === -1 ? lines : lines.slice(0, at), agent, agent.rounds ?? 1)
   const unwritten =
     item === null || isOver
       ? []
       : await step(landSteps.record, async () => [
           await noteLanded($, scope, planFile(folder), item.id, () => commit),
-          begun === null ? null : await closeFixed($, scope, item.id, commit, begun),
+          Number.isNaN(begun) ? null : await closeFixed($, scope, item.id, commit, timeAt(begun), await namedBy($, folder, name)),
         ])
   const unplanned = unwritten.flatMap((written) => endUnwritten(written)?.text ?? [])
   await step(landSteps.record, () => steps.endClaims(scope, { work, name, why: 'landed' }))
   // Without its line the landing is found by the branch alone, so the branch stands until a later call has written it.
   const cleared = unlogged === null ? await step(landSteps.clear, () => steps.clearLanded(landing)) : []
 
+  const [change] = landing.ownCommits
+  const again =
+    item === null || change === undefined ? null : await step(landSteps.record, () => askToTryAgain($, scope, folder, item.id, change))
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
     isOfOther
@@ -467,6 +509,7 @@ async function settle(
         : null,
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
+    again,
     ...said,
     ...cleared,
     ...new Set([unlogged?.text ?? null, ...unplanned]),
@@ -474,11 +517,10 @@ async function settle(
   return unlogged === null && unplanned.length === 0 ? told : failed(told.text)
 }
 
-/**
- * When the agent's last round began: a message that started it again has a line in the log, and its record says when it was
- * sent out. Where the line is missing the earlier time counts, by which a finding stays open rather than closes unmended.
- */
-function begunAt(lines: readonly LogLine[], { name, rounds, dispatchedAt }: Helper): string | null {
-  const again = lines.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === rounds)
-  return again?.at ?? dispatchedAt ?? null
+/** The ids of the findings the agent's order names, or none. */
+async function namedBy($: EngineInterface, folder: string, name: string): Promise<readonly string[]> {
+  const order = await readText($, briefFile(folder, name))
+  // Else findings of another cause would close with this one.
+  if (order.kind === 'unreadable') throw new Error(nameFile(order.file))
+  return order.kind === 'found' ? (readFacts(order.value, name)?.findings ?? []) : []
 }

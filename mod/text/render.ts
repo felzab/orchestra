@@ -1,4 +1,5 @@
 // What `render` answers.
+import type { Scheme } from '../core/browser.ts'
 
 interface Size {
   readonly width: number
@@ -14,6 +15,14 @@ export const renderTexts = {
   noSession:
     'This conversation has no work open, so there is no folder for a picture and none was taken. ' +
     'Type /orchestra:start to begin a work or go on with one.',
+  tooHigh: (most: number): string => `"height" times "scale" is at most ${String(most)}, since the browser draws no higher picture`,
+  ofPdf:
+    'No picture was taken: `render` draws pages for a browser, and of a PDF the picture is often empty. Open its file with the ' +
+    'tool Read, which shows its pages. Where that gives no range of a long one, since `pdftoppm` is missing, open it without ' +
+    '"pages", or cut it into files of at most ten pages.',
+  ofOffice:
+    'No picture was taken: a browser does not open such a file. Have the program it belongs to make a PDF from it, and open ' +
+    'that with the tool Read.',
   noFile: (path: string): string => `There is no file ${path}, so no picture was taken of the page.`,
   denied: (path: string): string =>
     `A permission rule of the person's keeps Claude from reading ${path}, so no picture was taken of the page.`,
@@ -32,7 +41,13 @@ export const renderTexts = {
     `The browser with which \`render\` takes pictures of a page here is ${name}, at ${path}. Look for no other.`,
   noneHere: (names: readonly string[]): string =>
     `This computer has no browser with which \`render\` takes pictures of a page. Looked for: ${names.join(', ')}.`,
-  taken: (path: string, size: Size): string => `- ${path}: ${pixels(size)}`,
+  /** `scheme` is the look that was asked for and that the browser gives. */
+  taken: (path: string, size: Size, scheme?: Scheme): string =>
+    `- ${path}: ${pixels(size)}${scheme === undefined ? '' : `, the page asked for its ${scheme} look`}`,
+  noScheme: (browser: string, path: string, scheme: Scheme): string =>
+    `${browser}, at ${path}, did not show a test page in its ${scheme} look when asked for that, so no picture was taken. It may ` +
+    'be too old. Make the same call without "scheme": it shows the page in the look this computer is set to, or says why no ' +
+    'picture can be taken.',
   late: (width: number, browser: string): string =>
     `- No picture at width ${String(width)}: ${browser} had not finished after 20 seconds and was ended. That happens ` +
     'with a page whose script never ends, or that keeps a request to its server open, and also while this computer is ' +
@@ -57,5 +72,6 @@ export const renderSteps = {
   findFolder: 'find the folder for the pictures',
   findView: 'look at the file to be rendered',
   findBrowser: 'look for a browser',
+  tryScheme: 'see whether the browser gives the look that is asked for',
   render: 'render the page',
 }

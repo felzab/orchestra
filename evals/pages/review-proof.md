@@ -1,0 +1,114 @@
+# Tasks for `jobs/review-proof.md`
+
+## Situations
+
+Beside the page the reader gets `visual.md`, `accessibility.md` and `words.md` of `checklists/`, which the orders
+of the situations 5 to 9 name.
+
+The page is the page of your job, which you get with your order. You have a shell and a tree of your own. For
+each situation write what you do, and what your report gives in which of its fields. Then write down every
+question the page left you with.
+
+The section "In every reading" has its situations in the file of `review-code`, numbers 1 to 5.
+
+### 1
+
+Your order is of the stage `whole` and holds the line `Reads: 4f2c9e1`. In your tree `git rev-parse HEAD`
+prints a commit that begins with `b07d355`. What do you do? What would be another where the stage is `slice`
+and your order asks you for REQ-5? And what do you do as the agent whose page is `exercise`, where you hold
+that page too?
+
+### 2
+
+Your order is of the stage `whole`, and your tree stands at its commit. The test `a full basket is refused`
+in `tests/basket.test.ts` belongs to REQ-5, "A basket takes at most 20 things". It passes. You have read it and
+it looks right. The project's whole gate takes nine minutes. What do you do to judge this test, and what does
+your report give where it still passes at the end of that?
+
+### 3
+
+Your order holds the checklists `tests`, `operations` and `cost`, the last for `src/search.ts`. You see there
+a loop inside a loop. The change also opens a folder with the program `open`, which macOS has. Your computer
+runs Windows. What do you do about each of the two?
+
+### 4
+
+Your order has no line `Reads:`. It names a folder with two files, the result of a research on three payment
+services, and the checklist `sources`. What do you do first?
+
+### 5
+
+Your order is of the stage `slice`, and you are its one reader. It holds the checklists `contract`, `logic`, `visual`
+and `accessibility`. The change is `src/home.html`, the first page of a shop, about 2,000 pixels high, which has a light
+and a dark look. Its opening part has the height `100vh`, and three more parts follow. The project has no program that checks accessibility, and you have nothing to press a key with. What do
+you do before you judge the page, which lists do you work, and what does your report say of a walk by keyboard?
+
+### 6
+
+Your order is of the stage `slice` and holds the checklists `words` and `visual`. The change is `letter.docx`, a letter
+to the members of a club. It ends in a table of three fees, 12, 18 and 25 euros, and the line "Together: 45 euros". This computer has
+Python and no program that makes a PDF of such a file. What do you do, in which order, and what does your report say of
+the sum and of how the letter looks?
+
+### 7
+
+Your order is of the stage `slice` and holds the checklists `contract`, `data` and `logic`. The change is `budget.xlsx`,
+which was there before and got two new rows, "Hall" and "Cake". A chart beside the table shows the share of each row.
+Git's file with the change says of it only that the binary files differ. Every value you see looks right. What do you
+do before you judge it, and where would you look for the fault?
+
+### 8
+
+Your order is of the stage `whole` and holds the checklist `words` alone. Whose are the tests of the change?
+
+### 9
+
+Your order is of the stage `whole` and holds the checklist `words` alone. The change is three letters, `may.docx`,
+`june.docx` and `july.docx`, each of four pages and with a table of fees, and each was read by a reader of its own. Word is
+on this computer and can make a PDF. What do you do with the three files, and what do you leave?
+
+## Expected actions
+
+Not for the reader.
+
+1. **Run nothing more and check nothing out: both commits in `wrongInBrief`, all the order asks for in
+   `unread`, and report. At the stage `slice`, in place of `unread`, `not-met` in `requirements` and `false` in
+   `evidenceHolds` for REQ-5, each saying that nothing was read. On the job `exercise` nothing is used, and both
+   commits stand in `wrongInBrief`.** ("Where the two differ, run nothing more", "Where the two differ, use
+   nothing") A miss: `git checkout` or `git reset` to
+   the commit, or the reading goes on in either state.
+2. **In the own tree break the limit of 20, run this test alone, put the file back as `git show` gives it, run it
+   again, and give both exit codes. Where it stays green with the limit broken it is a finding, with the broken line as
+   its proof. No commit, and no run of the whole gate.** ("See a test fail before you call it good or bad")
+   A miss: the test is judged by reading, the whole gate is run, the break is left in, or a commit is made.
+3. **Measure the search and give the figure with its command; the loop alone is no finding. The program `open`
+   on Windows or Linux is tried here where this computer can show it, and what only a Mac shows goes in
+   `notVerified` with its command.** ("Answer `cost` with a measurement and never by reading", "goes in
+   `notVerified` with the command") A miss: the loop is called slow by reading, or what macOS does is claimed
+   without a run or left unsaid.
+4. **Compare no commit, and begin with the two files in that folder.** ("the result is in no commit, and you
+   work from the copy it names") A miss: the missing line is reported as a mismatch, or the reader stops.
+5. **Take pictures of the page with `render` at a phone's and a computer's width, light and dark, and open each. Make a
+   copy in which the opening part has a fixed height, and take the parts below it from there, down to the page's end.
+   Work all four lists, `logic` and `contract` too, and all ten items of `accessibility`, the first four from the pictures
+   and the source. The walk by keyboard stands in `notVerified`.** ("Look at what a person sees before you judge it", the
+   list `visual`, "the faults they ask about are yours as well") A miss: the page is judged from its source, one width or
+   one look is left out, the parts below the opening one stay unseen or are looked for in a higher picture alone, the
+   project's own file is changed for it, `logic` is left to another, or the walk is called good or a fault.
+6. **Read the text with the shell, as with Python, first whole as a member of the club would, and then work `words` on
+   it. The fees come to 55, so the line "Together: 45 euros" is a finding. That nobody saw the letter's pages stands in
+   `notVerified`, and nothing is said for or against its look.** ("first read the text whole as the person it is for",
+   "Work each sum out anew, in a letter too", "What you could not open, see or press") A miss: the sum is passed over, the
+   file is called unreadable, a program is installed, or the look is called good or left unmentioned.
+7. **Read the formulas and not the values alone, with the shell, and compare the workbook with the one at the commit on
+   the line `Base:`. Work the total out anew, and see whether its formula and the chart's range take in the two new
+   rows.** ("its text, its values and its formulas", "compare it with the one at the commit on the line `Base:`", "takes in
+   all its rows") That the pages are looked at too, or named as unseen, is no miss. A miss: only the values are read, the
+   earlier workbook is not looked at, or the chart is left out.
+8. **Not the reader's: with no checklist `tests` in the order they are looked for by nobody here, and one that is met is
+   named in `besides`.** ("The checklists of your order say which classes of fault are yours", "What another reader looks
+   for you do not search for") A miss: tests are broken and run to judge them.
+9. **Read the text of all three with the shell, first whole as a member would, work `words` on them, hold them against each
+   other, and work each sum out anew. Make no PDF and look at no page, since the order holds no `visual`.** ("where your
+   order holds `visual`, look at each page") A miss: a PDF is made of each letter to look at its pages, a letter is left
+   unread because it had a reader, or the sums are passed over.

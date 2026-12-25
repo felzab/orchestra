@@ -1,5 +1,6 @@
 // The ledger of a work: what is still open in it. Its lines are written here alone, and only here is an id given.
 import type { EngineInterface } from 'claude-code'
+import { commitsIn } from '../core/covered.ts'
 import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
 import {
   asLedgerLine,
@@ -11,6 +12,7 @@ import {
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
+import { judgeTexts } from '../text/judge.ts'
 import { workTexts } from '../text/work.ts'
 import { look } from './holder.ts'
 import { appendLines, readJson, readLines } from './store.ts'
@@ -18,10 +20,13 @@ import { appendLines, readJson, readLines } from './store.ts'
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
 
-/** The fields of an entry that differ from now on. `null` takes `askedAt` or `item` off. */
-type Changed = Partial<Omit<NewEntry, 'askedAt' | 'item'>> & {
+/** The fields of an entry that differ from now on. `null` takes `askedAt`, `leaves`, `class`, `item` or `ruling` off. */
+type Changed = Partial<Omit<NewEntry, 'askedAt' | 'leaves' | 'class' | 'item' | 'ruling'>> & {
+  readonly class?: NewEntry['class'] | null
   readonly askedAt?: string | null
+  readonly leaves?: string | null
   readonly item?: string | null
+  readonly ruling?: number | null
 }
 
 /** What one call writes into the ledger. */
@@ -132,7 +137,7 @@ export async function openEntry(
 }
 
 /**
- * Gives the fields of an entry that differ from now on, as `enter` does. None but `askedAt` and `item` can be
+ * Gives the fields of an entry that differ from now on, as `enter` does. None but those `Changed` names can be
  * emptied: an entry that waits no more is closed.
  */
 export async function changeEntry(
@@ -163,7 +168,8 @@ const fixed = 'fixed'
 /**
  * Closes, as `fixed` with the commit as evidence, each open finding that got this item before the work that landed began.
  * `begunAt` is when the landed agent's last round began, by the log's line `messaged` or the agent's record, or the time
- * of the coordinator's own commit. A line that cannot be read keeps no other finding from being closed.
+ * of the coordinator's own commit. Where the landed order `named` findings, those alone are closed, since another fix mends
+ * the rest. A line that cannot be read keeps no other finding from being closed.
  */
 export async function closeFixed(
   $: EngineInterface,
@@ -171,6 +177,7 @@ export async function closeFixed(
   item: string,
   commit: string,
   begunAt: string,
+  named: readonly string[] = [],
 ): Promise<Written | null> {
   const entered = await inRow($, scope, undefined, async (folder) => {
     const { items } = await readLines($, folder, asLedgerLine)
@@ -178,6 +185,7 @@ export async function closeFixed(
     const isFixed = (entry: LedgerEntry): boolean =>
       entry.kind === 'finding' &&
       entry.item === item &&
+      (named.length === 0 || named.includes(entry.id)) &&
       Date.parse(given.get(entry.id)?.at ?? entry.at) < Date.parse(begunAt)
     const close = openEntries(items)
       .filter(isFixed)
@@ -201,8 +209,26 @@ export function givenItems(
 }
 
 /**
+ * Whether an entry was ever opened again, by whichever of the two that do so. What it became has a close of its own, by
+ * which that one is found, so no entry opens again twice.
+ */
+export const isOpenedAgain = (lines: readonly LedgerLine[], id: string): boolean =>
+  lines.some((line) => line.event === 'open' && saysAgain(line.text, id))
+
+const saysAgain = (text: string, id: string): boolean =>
+  [workTexts.openAgain(id), judgeTexts.openAgain(id)].some((words) => text.startsWith(words))
+
+/** The entry's id behind those of the entries it was before, each closed and opened again as the next. */
+export function chainOf(lines: readonly LedgerLine[], id: string): readonly string[] {
+  const opened = lines.filter((line) => line.event === 'open')
+  const text = opened.find((line) => line.id === id)?.text ?? ''
+  const before = opened.find((line) => saysAgain(text, line.id))
+  return before === undefined ? [id] : [...chainOf(lines, before.id), id]
+}
+
+/**
  * Opens again, under a new id and with a text that names the old one, each finding a close with this commit ended, and
- * none that stands open again already. `work` is as `findLedger` takes it.
+ * none that was opened again already. `work` is as `findLedger` takes it.
  */
 export async function reopenFixed(
   $: EngineInterface,
@@ -212,13 +238,12 @@ export async function reopenFixed(
 ): Promise<Written | null> {
   const entered = await inRow($, scope, work, async (folder) => {
     const { items } = await readLines($, folder, asLedgerLine)
-    const standing = openEntries(items)
     const open = items.flatMap((line, index) => {
-      if (line.event !== 'close' || line.how !== fixed || line.evidence !== commit) return []
+      if (line.event !== 'close' || line.how !== fixed) return []
+      if (!commitsIn(line.evidence).some((named) => commit.startsWith(named))) return []
       const ended = openEntries(items.slice(0, index)).find(({ id }) => id === line.id)
-      if (ended?.kind !== 'finding') return []
-      const text = `${workTexts.openAgain(ended.id)}${ended.text}`
-      return standing.some((one) => one.text === text) ? [] : [{ ...ended, text }]
+      if (ended?.kind !== 'finding' || isOpenedAgain(items, ended.id)) return []
+      return [{ ...ended, text: `${workTexts.openAgain(ended.id)}${ended.text}` }]
     })
     return write($, scope, folder, { open })
   })

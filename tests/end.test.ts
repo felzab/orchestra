@@ -10,6 +10,7 @@ import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const shop = `${data}/shop`
 const agentId = 'a0000000000000001'
@@ -54,6 +55,7 @@ const report = {
   wrongInBrief: [],
   besides: [],
   notTested: [],
+  checks: [],
   riskiestLine: 'src/cart.ts :: restore',
 }
 
@@ -72,7 +74,7 @@ function folderOf({
   readonly files?: Readonly<Record<string, string>>
   readonly delivered?: { isDelivered: true } | { isDelivered: false; reason: string }
   /** What Claude Code lists of its agents. */
-  readonly listed?: readonly { id: string; status: string }[]
+  readonly listed?: readonly { id: string; status: string; cost?: { usd: number } }[]
   /** What `$.tool.call` answers. */
   readonly push?: () => Promise<unknown>
 } = {}) {
@@ -171,6 +173,21 @@ test("an end with a stored report gives the coordinator the program's account of
   expect(recordOf(folder.files)).toMatchObject(written)
   expect(linesOf(folder.files, log).map(({ kind }) => kind)).toEqual(['reported'])
   expect(folder.sent).toEqual([])
+})
+
+test('the record of an ended agent holds what it used, over a new process too', async () => {
+  const cases = [
+    ['the first end', undefined, 3, 3],
+    ['a later end', 3, 3.4, 3.4],
+    ['the first end in a new process', 3, 0.25, 3.25],
+    ['no figure', 3, undefined, 3],
+  ] as const
+  for (const [name, use, usd, holds] of cases) {
+    const listed = [{ id: agentId, status: 'completed', ...(usd === undefined ? {} : { cost: { usd } }) }]
+    const folder = folderOf({ change: { use }, files: { [stored]: JSON.stringify(report) }, listed })
+    await end(folder.$, endOf('completed'))
+    expect([name, recordOf(folder.files)]).toMatchObject([name, { state: 'reported', use: holds }])
+  }
 })
 
 test('an agent that ends without a report is sent back once to call report, and its end is consumed', async () => {
@@ -373,7 +390,7 @@ test('an agent that the conversation before a clear sent out is sent nothing, an
   }
 })
 
-test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', async ($, on) => {
+test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, [`${data}/started/${agentId}.json`]: '{"agentId":' } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
@@ -431,6 +448,13 @@ test('under a switch an agent that reported and waits for its own work counts as
   const others = { b2: ['S2-BUILD', 'reported'] } as const
   const listed = [...running(agentId), { id: 'b2', status: 'waiting' }]
   const folder = folderOf({ files: { ...stoppedFiles(true, others), ...withReport }, listed })
+  const { result } = await end(folder.$, endOf('completed'))
+  expect(result.text).not.toContain(endTexts.lastEnded(stopTexts.steps))
+  expect(folder.called).toEqual([])
+})
+
+test('under a switch the last agent counts as at work where it ended its turn to wait for a command of its own', async () => {
+  const folder = folderOf({ change: { isSentBack: true }, files: stoppedFiles(true), listed: [{ id: agentId, status: 'waiting' }] })
   const { result } = await end(folder.$, endOf('completed'))
   expect(result.text).not.toContain(endTexts.lastEnded(stopTexts.steps))
   expect(folder.called).toEqual([])

@@ -23,5 +23,5 @@ or the dependency's releases where there is no report, and propose the upgrade o
 fix.
 
 Where no release fixes it, draft the report for the dependency's own tracker: the example, the versions,
-and the patch where there is one. File it with `issue` only on the person's yes to that one report,
-since it goes out in someone else's project.
+and the patch where there is one. File it with `gh issue create` only on the person's yes to that one
+report, since it goes out in someone else's project.

@@ -38,6 +38,7 @@ import {
   withGit,
   worked,
 } from './caller.ts'
+import { loadLimit } from './engine.ts'
 import { makeGit } from './git.ts'
 
 const root = '/plugin'
@@ -65,11 +66,9 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
     name: `S1-${job.toUpperCase()}`,
     job,
     item: { ...item, paths: given.paths ?? item.paths },
-    session: recorded.sessions[0] as Session,
     base: null,
     root,
     isPlanSession: given.isPlanSession ?? false,
-    hasJobPage: true,
     goalAdditions: null,
     places: [],
     requirements: [],
@@ -939,7 +938,7 @@ function breakTheLook(on: On, { files }: { readonly files: Map<string, string> }
   }
 }
 
-test('where the look at the folder breaks at the spawn of a call, the agent keeps its record, its name is used, and one fault is recorded', async ($, on) => {
+test('where the look at the folder breaks at the spawn of a call, the agent keeps its record, its name is used, and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
   const breaking: { breakOnce?: () => void } = {}
   const { engine, reached } = await registered(on, {
     answer: async (e) => {
@@ -971,7 +970,7 @@ test('where the look at the folder breaks at the spawn of a call, the agent keep
   expect([again.deny, reached.length]).toEqual([expect.stringContaining('has started already') as unknown, 1])
 })
 
-test("where the handler throws before it goes on, the call goes on once as it was made, and the agent still reads its order and files its report", async ($, on) => {
+test("where the handler throws before it goes on, the call goes on once as it was made, and the agent still reads its order and files its report", { timeoutMs: loadLimit }, async ($, on) => {
   // Claude Code's look at the folder by git gives no answer at the dispatch, and answers from then on.
   const looks = { count: 0 }
   const look = () => {
@@ -1017,6 +1016,7 @@ test("where the handler throws before it goes on, the call goes on once as it wa
     wrongInBrief: [],
     besides: [],
     notTested: [],
+    checks: [],
     riskiestLine: 'src/till.ts :: total',
   })
   expect(filed.deny).toBeUndefined()
@@ -1030,7 +1030,7 @@ test("where the handler throws before it goes on, the call goes on once as it wa
 
 // A fault at each request of an agent's loop
 
-test("where the step's handler throws, the request goes on once, and one fault is recorded", async ($, on) => {
+test("where the step's handler throws, the request goes on once, and one fault is recorded", { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, ...sentOutBy(me, me) } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })

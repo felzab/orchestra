@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cutPieces, findMasked, findSecrets, takeOut } from '../mod/core/secrets.ts'
+import { cutPieces, findKeys, findMasked, findSecrets, takeOut } from '../mod/core/secrets.ts'
 
 // Every key here is made up and put together as the test runs, so that no scanner takes this file for a leak.
 const body = (length: number): string => 'Zq7Rw2Lx9Tb4'.repeat(Math.ceil(length / 12)).slice(0, length)
@@ -24,8 +24,8 @@ const keys: Readonly<Record<string, string>> = {
   'a temporary access key of AWS': `ASIA${capitals(16)}`,
   'a bearer token of AWS': `ABIA${capitals(16)}`,
   'a credential for one context of AWS': `ACCA${capitals(16)}`,
-  'a long-term key of Bedrock': `ABSK${body(128)}`,
-  'a short-term key of Bedrock': ['bedrock', 'api', 'key', body(200)].join('-'),
+  "a long-term key of AWS's Bedrock": `ABSK${body(128)}`,
+  "a short-term key of AWS's Bedrock": ['bedrock', 'api', 'key', body(200)].join('-'),
   'an API key of Google': `AIza${body(35)}`,
   'an authorization key of Google': ['AQ', body(50)].join('.'),
   'a client secret of Google': ['GOCSPX', body(28)].join('-'),
@@ -52,13 +52,22 @@ const keys: Readonly<Record<string, string>> = {
   'a job token of GitLab': ['glcbt', `64_${body(20)}`].join('-'),
   'a token of npm': ['npm', body(36)].join('_'),
   'an API key of SendGrid': ['SG', body(22), body(43)].join('.'),
-  'a signed token': signed,
+  'a sign-in token': signed,
 }
 
-test('a key of each kind is found whole, alone and wherever it stands', () => {
+test('a key of each kind is found whole, alone and wherever it stands, with the service it belongs to', () => {
   for (const [name, key] of Object.entries(keys)) {
-    const texts = [key, `Please use ${key} for the upload.`, `It is ${key}.`, `["${key}",\`${key}\`]\\n${key}\\n`]
-    const left = ['#', 'Please use # for the upload.', 'It is #.', '["#",`#`]\\n#\\n']
+    const kinds = findKeys(key).map(({ kind }) => kind)
+    expect([name, kinds, kinds.every((kind) => name.includes(kind))]).toEqual([name, [kinds[0]], true])
+    const texts = [
+      ...[key, `Please use ${key} for the upload.`, `It is ${key}.`, `["${key}",\`${key}\`]\\n${key}\\n`],
+      // An address within an address, as a sign-in has it
+      `https://a.example/login?next=https%3A%2F%2Fb.example%2F%3Ftoken%3D${key}`,
+    ]
+    const left = [
+      ...['#', 'Please use # for the upload.', 'It is #.', '["#",`#`]\\n#\\n'],
+      'https://a.example/login?next=https%3A%2F%2Fb.example%2F%3Ftoken%3D#',
+    ]
     expect({ name, left: texts.map(clean) }).toEqual({ name, left })
   }
 })
@@ -109,6 +118,7 @@ const nearMisses: Readonly<Record<string, string>> = {
   'a beginning of Google': `AIza, AQ.1, ya29.a0, 1//0 and GOCSPX-abc; AIza${body(34)}`,
   'a beginning of Slack': 'A token of a bot is xoxb-, one of an app xapp-1.',
   'a key of Stripe that may be public': ['pk', 'live', body(24)].join('_'),
+  'an address with a class behind an encoded sign': 'https://a.example/?q%3Dsk-cube-grid%20npm_config_registry%2Fhf_hub_download',
   'a beginning of Stripe':
     'A key begins with sk_live_, rk_test_ or sk_org_live_, a secret with whsec_, as whsec_example.',
   'a class and a file whose names begin as a key of OpenAI':
@@ -118,12 +128,13 @@ const nearMisses: Readonly<Record<string, string>> = {
   'names that begin as a token of npm': 'npm_config_registry, npm_package_json and npm_lifecycle_event.',
   'names with dots that begin as a key of SendGrid': 'SG.Form.Field and SG.shop_settings_of_all_pages.title',
   'a name that ends as a key of Stripe begins': 'The folder ask_live_internationalization and desk_test_notes.',
-  'a signed token without its signature': signed.split('.').slice(0, 2).join('.'),
+  'a sign-in token without its signature': signed.split('.').slice(0, 2).join('.'),
   'names with dots': 'See app.example.internationalization.settings and orchestra.example.com.',
   'a public key': `${dashes}BEGIN PUBLIC KEY${dashes}\n${body(64)}\n${dashes}END PUBLIC KEY${dashes}`,
   'words on a private key': 'It starts with BEGIN PRIVATE KEY between dashes -----, and the body follows.',
   'a commit and a UUID':
     'It broke at 4f1d2c3b4a5968778695a4b3c2d1e0f912345678, run 123e4567-e89b-12d3-a456-426614174000.',
+  'the address of a repository and a hash of a lockfile': `git@github.com:ada/shop.git, resolution: {integrity: sha512-${body(86)}==}`,
   // A password has no shape, so whatever is said of one stays, as does a token somebody made up for a test.
   'a password in a test': "await signIn({ email: 'ada@example.com', password: 'Sommer2026!' })",
   'a token in a test': "headers: { Authorization: 'Bearer test-token-12345-abcdef' }",

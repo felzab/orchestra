@@ -4,5 +4,5 @@ export const briefClaimTexts = {
   taken: (own: string, name: string, other: string): string =>
     `This order would change \`${own}\`, and the agent "${name}" already has an order to change \`${other}\` that is ` +
     'not finished: its work is not merged in Git yet, or it was never started. Write this order once that work is ' +
-    'merged or discarded, or pass this refusal where that agent is not going to start.',
+    'merged or discarded. Where that agent was never started and is not going to be, `discard` takes its order back.',
 }

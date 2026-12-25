@@ -2,8 +2,10 @@
 // agent's message opens in the ledger.
 import type { EngineInterface } from 'claude-code'
 import { messagesFile, workFile, workFolder } from '../core/paths.ts'
+import { isForPerson } from '../core/questions.ts'
 import { fenceOf } from '../core/report.ts'
 import { asHelper, asWork, type Helper } from '../core/records.ts'
+import { type FixReading, fixReadingOf } from '../core/review-message.ts'
 import type { Found, Gathered, Scope, Written } from '../core/types.ts'
 import { messageTexts } from '../text/messages.ts'
 import { findStarted, isName, recordFile, runs } from './agents.ts'
@@ -122,6 +124,18 @@ export function messagesOf(file: string): readonly { readonly at: string; readon
   }))
 }
 
+/**
+ * The fix a reader was last asked to read, by a message that reached it. A later message that asks for something else,
+ * such as to go on, changes nothing. `since` is the time of its
+ * newest report of an earlier round, up to which none counts: within one round it may file its report again.
+ */
+export function newestFixReading(file: string, since: string | null): FixReading | null {
+  return messagesOf(file)
+    .filter(({ at }) => (since === null || Date.parse(at) > Date.parse(since)) && !isUndelivered(file, at))
+    .map(({ text }) => fixReadingOf(text))
+    .reduce<FixReading | null>((last, one) => one ?? last, null)
+}
+
 /** Whether the file marks the message of `at` as not delivered, by the line `undeliveredLine` words, whatever its reason. */
 export const isUndelivered = (file: string, at: string): boolean =>
   file.includes(messageTexts.notDelivered(at, '').slice(0, -1))
@@ -160,10 +174,13 @@ export function openQuestion($: EngineInterface, scope: Scope, party: Party, tex
   return openEntry($, scope, { kind: 'question', text, holder: 'coordinator', agent: party.name }, party.work)
 }
 
-/** The ids of the agent's open questions, and the lines of the ledger that could not be read, which may hold more. */
+/**
+ * The ids of the agent's open questions but those that went to the person, who alone answers them, and the lines of the
+ * ledger that could not be read, which may hold more.
+ */
 export async function findQuestions($: EngineInterface, scope: Scope, party: Party): Promise<Gathered<string>> {
   const { items, unreadable } = await readOpen($, scope, party.work)
-  const ids = items.filter((entry) => entry.kind === 'question' && entry.agent === party.name).map(({ id }) => id)
+  const ids = items.filter((entry) => entry.kind === 'question' && !isForPerson(entry) && entry.agent === party.name).map(({ id }) => id)
   return { items: ids, unreadable }
 }
 

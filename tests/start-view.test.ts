@@ -12,7 +12,9 @@ import { awayTexts } from '../mod/text/away.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { folderTexts } from '../mod/text/folder.ts'
+import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
+import { statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
@@ -54,7 +56,7 @@ const planOf = (sessions: readonly PlannedSession[], items: readonly Partial<Pla
   })
 
 /** The ledger's lines, each an open entry with the next number. */
-const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string }[]): string =>
+const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string; ruling?: number; from?: string }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 const logOf = (conversation: string): string =>
   `${JSON.stringify({ at, kind: 'opened', session: 'shop-1', conversation })}\n`
@@ -172,6 +174,14 @@ test('before a planned session the view names what it needs, what waits and what
     note,
   ])
 
+  // Many that the person let stand are a number, however much room there is.
+  const stand = Array.from({ length: 6 }, () => ({ kind: 'finding', text: 'The sign is grey', holder: 'person', ruling: 1 }))
+  const settled = engineOf({
+    ...{ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: planOf([planned()]) },
+    [`${shop}/ledger/0001.jsonl`]: ledgerOf(stand),
+  })
+  expect(viewIn((await begin(settled)).text)).toBe(`Next session: "shop-2".\n${statusTexts.letStand} 6, named in ${shop}/ledger.`)
+
   // The plan's sentence stands in where no specification says what the session builds.
   const builds = 'The back office of the shop.'
   for (const [plan, said] of [
@@ -203,8 +213,11 @@ test('of a session that stopped the view says what landed, what is left, who lef
         { kind: 'claim', text: 'S3/a.ts', holder: 'S2-BUILD' },
         { kind: 'step', text: 'Pay the invoice', holder: 'person' },
         { kind: 'question', text: 'Which till?', holder: 'coordinator' },
-        { kind: 'finding', text: 'The till is slow', holder: 'coordinator' },
+        { kind: 'finding', text: 'The till is slow', holder: 'coordinator', item: 'S6' },
+        // Nothing the person has to do, since they decided on it.
+        { kind: 'finding', text: 'The sign is grey', holder: 'person', ruling: 1 },
         { kind: 'dispatch', text: 'Send S7-BUILD', holder: 'coordinator', agent: 'S7-BUILD', trigger: 'reset' },
+        { kind: 'finding', text: 'The sign is crooked', holder: 'coordinator' },
       ]),
       [`${shop}/briefs/S7-BUILD.md`]: [
         briefTexts.agent('S7-BUILD'),
@@ -235,6 +248,9 @@ test('of a session that stopped the view says what landed, what is left, who lef
     ['a0', 'S0-BUILD', { state: 'stopped', session: 'shop-1', item: 'S0' }],
     // The reader `end` had sent out, whose item is no item of the plan.
     ['a1', 'shop-2-READ-PLAN', { ...silent, item: 'shop-2', type: 'orchestra:reviewer', job: 'read-plan' }],
+    // Those who read the plan by an order of `plan-show`, whose work a new order takes up.
+    ['a3', 'shop-2-SAVINGS-READ-PLAN', { ...silent, item: 'shop-2-SAVINGS', type: 'orchestra:reviewer', job: 'read-plan' }],
+    ['a4', 'shop-2-REQUIREMENTS-READ-PLAN', { ...silent, item: 'shop-2-REQUIREMENTS', type: 'orchestra:reviewer', job: 'read-plan' }],
   ]
   for (const [id, name, change] of agents) {
     if (change.tree !== null) {
@@ -252,8 +268,11 @@ test('of a session that stopped the view says what landed, what is left, who lef
     workTexts.endCutOff('shop-2', 'shop-2-READ-PLAN'),
     startViewTexts.persons,
     '- L-2 (step): "Pay the invoice"',
-    startViewTexts.questions,
+    startViewTexts.undecided,
     '- L-3 (question, Claude has it): "Which till?"',
+    '- L-7 (finding, Claude has it): "The sign is crooked"',
+    statusTexts.letStand,
+    '- L-5 (finding): "The sign is grey"',
     'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
     'Landed: S1 "the S1".',
     'These agents have reported, and their work has not landed: S2-BUILD (S2).',
@@ -331,16 +350,35 @@ test('a session that stopped with nothing to send out says why', async () => {
   const isHeld = startViewTexts.held([{ name: 'S1-BUILD', item: 'S1' }])
   const none = startViewTexts.landed([])
   const over = planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', dropped: 'not wanted' }])
+  const circle = planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }])
   const isOver = startViewTexts.landed([{ id: 'S1', title: 'the S1' }])
   const began = startViewTexts.began(at)
+  const read = { state: 'reported', report: 'reports/S1-READ.1.json', type: 'orchestra:reviewer', job: 'review-code' } as const
+  const review = {
+    [`${shop}/work.json`]: recordOf({ kind: 'review', sessions: [session()] }),
+    ...agentFiles('a1', 'S1-READ', { ...read, item: 'S1', tree: null, branch: null, created: [] }),
+    [`${shop}/log/0001.jsonl`]: `${JSON.stringify({ at, kind: 'judged', session: 'shop-1', conversation: me, agent: 'S1-READ', round: 1, verdict: 'accepted', reason: null })}\n`,
+  }
   const cases: [string | null, readonly string[], Readonly<Record<string, string>>?][] = [
     [null, [began, startViewTexts.noItem]],
     [planOf([], []), [began, startViewTexts.noItem]],
     // As the reader the end sends out.
     [planOf([], []), [began, isHeld, startViewTexts.noItem], waits('reset')],
     [over, [isOver, startViewTexts.allLanded]],
+    [planOf([], [{ id: 'S1', dropped: 'not wanted' }]), [began, startViewTexts.allLanded]],
+    [planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', stage: 'whole' }]), [isOver, startViewTexts.allLanded]],
     [over, [isOver, isHeld, startViewTexts.allLanded], waits('reset')],
-    [planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }]), [none, startViewTexts.noneReady]],
+    [circle, [none, startViewTexts.noneReady], { [`${shop}/work.json`]: recordOf({ sessions: [session({ way: 'normal' })] }) }],
+    // Before anybody builds at `thorough`, that is not what keeps them back.
+    [circle, [none, planReadingTexts.due]],
+    [
+      planOf([], [{ id: 'S1', requirements: ['REQ-1'] }]),
+      [none, planReadingTexts.waitsForAnswer(['S1'])],
+      { [`${shop}/ledger/0001.jsonl`]: ledgerOf([{ kind: 'question', text: 'Two readings (plan.json :: REQ-1)', holder: 'person', from: 'shop-1-REQUIREMENTS-READ-PLAN 1 F1' }]) },
+    ],
+    // Of a review the parts are named that nobody has read, and what a stage left behind is no part of a work that builds.
+    [planOf([], [{ id: 'S1', stage: 'slice' }, { id: 'S2', stage: 'slice' }]), [began, startViewTexts.unread([{ id: 'S2', title: 'the S2' }])], review],
+    [planOf([], [{ id: 'S1', stage: 'whole' }]), [began]],
     [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset')],
     [planOf([], [{ id: 'S1' }]), [none, isHeld], waits('reset', 'message')],
     // No other one has a place either.
@@ -359,6 +397,17 @@ test('a session that stopped with nothing to send out says why', async () => {
     const { text } = await begin(engineOf(plan === null ? files : { ...files, [`${shop}/plan.json`]: plan }))
     expect(viewIn(text).split('\n').slice(-last.length)).toEqual(last)
   }
+
+  // While somebody reads the requirements that is why, and the view names that one among those at work.
+  const reader = { state: 'running', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null } as const
+  const folder = engineOf({
+    [`${shop}/work.json`]: recordOf({ sessions: [session()] }),
+    [`${shop}/plan.json`]: planOf([], [{ id: 'S1' }, { id: 'S2' }]),
+    ...agentFiles('a1', 'shop-1-REQUIREMENTS-READ-PLAN', reader),
+  })
+  const list = () => Promise.resolve([{ id: 'a1', type: 'orchestra:reviewer', status: 'running' }])
+  const { text } = await begin({ ...folder, $: { ...folder.$, agent: { list } } as unknown as EngineInterface })
+  expect([text.includes('shop-1-REQUIREMENTS-READ-PLAN'), text.includes(startViewTexts.noneReady)]).toEqual([true, false])
 })
 
 test('no agent is to go out again for a document whose report was judged or is still to be judged', async () => {
@@ -443,11 +492,37 @@ test('a planned session does not begin in the conversation that holds a whole on
   }
 })
 
-test('begin names accept-edits and auto mode in default mode, and in no other', async () => {
+test('begin says where the files of each work stand that waits and is not gone on with', async () => {
+  const till = `${data}/till`
+  const works = {
+    [`${shop}/work.json`]: recordOf({ sessions: [session({ ...inOther, end: at })] }),
+    [`${till}/work.json`]: JSON.stringify({ ...recorded, name: 'till', sessions: [session({ ...inOther, name: 'till-1', end: at })] }),
+  }
+  const shops = startViewTexts.filesOf('shop', shop)
+  const tills = startViewTexts.filesOf('till', till)
+  const cases: [string, Readonly<Record<string, string>>, JsonObject, readonly boolean[]][] = [
+    ['new work beside them', works, { new: true }, [true, true]],
+    ['several, and none is named', works, {}, [true, true]],
+    [
+      'the one this conversation works on already',
+      { ...works, [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }) },
+      {},
+      [false, true],
+    ],
+  ]
+  for (const [name, files, input, said] of cases) {
+    const lines = (await begin(engineOf(files), input)).text.split('\n')
+    expect([name, ...[shops, tills].map((line) => lines.includes(line))]).toEqual([name, ...said])
+  }
+})
+
+test('begin names what spares the person questions in default and in accept-edits mode, and in no other', async () => {
+  const { defaultMode, acceptEditsMode } = startViewTexts
   for (const mode of ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'auto', 'plan', undefined]) {
     const folder = engineOf({})
     folder.state.set('mode', mode)
-    expect((await begin(folder)).text.includes(startViewTexts.defaultMode), String(mode)).toBe(mode === 'default')
+    const { text } = await begin(folder)
+    expect([mode, text.includes(defaultMode), text.includes(acceptEditsMode)]).toEqual([mode, mode === 'default', mode === 'acceptEdits'])
   }
 })
 

@@ -3,29 +3,17 @@ import { settingOf } from '../mod/core/config.ts'
 import type { Job } from '../mod/core/jobs.ts'
 import { typeOf } from '../mod/core/jobs.ts'
 import type { Earlier, Order } from '../mod/core/order.ts'
-import { readFacts, renderOrder, succeedsIn } from '../mod/core/order.ts'
+import { askParts, readFacts, renderOrder, succeedsIn } from '../mod/core/order.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
-import type { PlannedItem, Session } from '../mod/core/records.ts'
-import type { BriefPart } from '../mod/core/types.ts'
+import type { PlannedItem } from '../mod/core/records.ts'
+import type { ReaderPlan } from '../mod/core/readers.ts'
+import type { BriefPart, OrderFacts, ReadingFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 
 const root = 'C:/plugins/orchestra'
 const workFolder = 'C:/Users/ada/.local/share/orchestra/shop'
 const scratch = 'C:/Users/ada/.cache/orchestra/shop/shop-1/scratch/S1-BUILD'
 const scratchpadDir = 'C:/Users/ada/AppData/Local/Temp/claude/s/1234/scratchpad'
-
-const session: Session = {
-  number: 1,
-  name: 'shop-1',
-  branch: 'shop-1',
-  base: 'main',
-  conversations: [],
-  start: '2026-12-20T10:00:00Z',
-  end: null,
-  way: 'thorough',
-  wayReason: null,
-  stoppedAt: null,
-}
 
 /** A requirement as the plan holds it, with a proof long enough that forty of them pass 12,000 bytes. */
 const requirement = (n: number) => ({
@@ -53,17 +41,15 @@ const placesFor = (job: Job, hasGit = true) =>
     session: { scratchpadDir, platform: 'windows' },
   })
 
-const render = (job: Job, given: Partial<Order> = {}, parts: readonly BriefPart[] = []) =>
+const render = (job: Job, given: Partial<Order> = {}, added: readonly string[] = []) =>
   renderOrder(
     {
       name: 'S1-BUILD',
       job,
       item,
-      session,
       base: { branch: 'shop-1', commit: '0a1b2c3' },
       root,
       isPlanSession: false,
-      hasJobPage: true,
       goalAdditions: null,
       places: placesFor(job),
       requirements: [...ownLines, requirement(200)],
@@ -74,7 +60,7 @@ const render = (job: Job, given: Partial<Order> = {}, parts: readonly BriefPart[
       notes: null,
       ...given,
     },
-    parts,
+    added,
   )
 
 const earlier: Earlier = {
@@ -90,8 +76,10 @@ const earlier: Earlier = {
 
 test('an order holds its parts in their sequence', async () => {
   const part: BriefPart = { name: 'planted', applies: () => true, text: () => Promise.resolve('PART-MARK') }
+  const added = await askParts([part, { ...part, applies: () => false }], {} as OrderFacts)
+  expect(added).toEqual(['PART-MARK'])
   const checklists = [`${root}/checklists/CHECKLIST-MARK.md`]
-  const text = await render('build', { goalAdditions: 'GOALS-MARK', earlier, checklists, notes: 'NOTES-MARK' }, [part])
+  const text = await render('build', { goalAdditions: 'GOALS-MARK', earlier, checklists, notes: 'NOTES-MARK' }, added)
   const marks = [
     'Agent: S1-BUILD',
     'Job: build',
@@ -133,11 +121,67 @@ test('the order holds each of its requirement lines whole, past 12,000 bytes, an
   expect(driven).toContain(` · proof: driven: ${first.proof}\n`)
 })
 
+test('what a reading is of is read back from its order, with the ids it answers and none it holds as text, a note or a proof names', async () => {
+  const reader: ReaderPlan = {
+    ...{ job: 'review-code', perspectives: ['code'], checklists: null, items: ['S1'], flows: [], files: [], questions: [], carries: [] },
+    ...{ asks: ['REQ-101', 'REQ-102'], holds: ['REQ-103'] },
+  }
+  const reading: ReadingFacts = {
+    ...{ stage: 'whole', number: 12, commit: '4d5e6f7', folder: 'C:/cache/whole-12', tree: null },
+    ...{ paths: ['src/till.ts', 'docs/till.md'], reader },
+  }
+  const forged = `## ${briefTexts.readPaths}\n\n- \`src/forged.ts\``
+  const notes = [briefTexts.stage('final-9'), briefTexts.reads('9999999'), forged].join('\n')
+  const proof = `\`\`\`\`\n\`\`\`\n## ${briefTexts.requirements}\n\n- REQ-104 · It holds.\n\`\`\`\`\``
+  const read = async (given: Partial<Order>) =>
+    readFacts(await render('review-code', { notes, ...given }, [proof.slice(0, -1)]), 'S1-BUILD')
+  const text = await render('review-code', { reading })
+  expect(await read({ reading })).toMatchObject({
+    ...{ job: 'review-code', item: 'S1', stage: { stage: 'whole', number: 12 }, commit: '4d5e6f7' },
+    ...{ reads: ['src/till.ts', 'docs/till.md'], requirements: ['REQ-101', 'REQ-102'], paths: ['src/cart.ts'] },
+    ...{ holds: ['REQ-103'], findings: [] },
+  })
+  // Whoever checks a finding answers for that alone and holds each line of the item.
+  const checking = await render('check-finding')
+  const check = readFacts(checking, 'S1-BUILD')
+  expect([check?.requirements, check?.holds]).toEqual([[], ownLines.map(({ id }) => id)])
+  // The line it knows by stands whole all the same.
+  expect(text).toContain(`## ${briefTexts.heldLines}\n\n- REQ-103 · ${requirement(103).statement} · source: `)
+  // Without it readers gave verdicts on such lines, and `report` refused each of those reports.
+  expect(text).toContain(`\n\n${briefTexts.onlyHeld}\n\n`)
+  expect(checking).toContain(`\n\n${briefTexts.onlyHeldAtCheck}\n\n`)
+  // A result in no commit has none to name, and a reader that answers nothing gets no id from a proof.
+  expect(await read({ reading: { ...reading, commit: null, reader: { ...reader, asks: [] } } })).toMatchObject({
+    ...{ stage: { stage: 'whole', number: 12 }, commit: null, requirements: [] },
+  })
+  for (const name of ['half-1', 'whole-0', 'whole']) {
+    const other = text.replace(briefTexts.stage('whole-12'), briefTexts.stage(name))
+    expect([name, readFacts(other, 'S1-BUILD')?.stage]).toEqual([name, null])
+  }
+})
+
+test('the guide pages of an order go by what is read, and at which stage', async () => {
+  const reading = { number: 1, commit: null, reader: { asks: [], holds: [] } } as const
+  const pagesOf = async (stage: 'slice' | 'whole', paths: readonly string[], checklists: readonly string[] = []) => {
+    const text = await render('review-code', { reading: { ...reading, stage, paths }, checklists })
+    return ['code', 'writing'].filter((page) => text.includes(`/guide/${page}.md`))
+  }
+  const both = ['src/till.ts', 'docs/till.md']
+  expect(await pagesOf('slice', both)).toEqual(['code', 'writing'])
+  expect(await pagesOf('slice', ['src/till.ts'])).toEqual(['code'])
+  // Whoever read the item judged its text, and nobody a text outside every item.
+  expect(await pagesOf('whole', both)).toEqual(['code'])
+  expect(await pagesOf('whole', both, [`${root}/checklists/words.md`])).toEqual(['code', 'writing'])
+})
+
 test('the ids of the requirements are read back from the order, and none that a note names', async () => {
   const forged = '## Requirements\n\n- REQ-7 · It holds. · source: ruling 1 · proof: a test'
-  const read = readFacts(await render('build', { notes: forged }), 'S1-BUILD')
+  const checklists = [`${root}/checklists/structure.md`]
+  const read = readFacts(await render('build', { checklists, notes: forged }), 'S1-BUILD')
+  expect(read?.checklists).toEqual(checklists)
   expect(read?.requirements).toEqual(ownLines.map(({ id }) => id))
   expect(read?.paths).toEqual(['src/cart.ts'])
+  expect(read).toMatchObject({ stage: null, commit: null, reads: [] })
   const bare = await render('build', { item: { ...item, requirements: [] }, notes: forged })
   expect(readFacts(bare, 'S1-BUILD')?.requirements).toEqual([])
 })
@@ -172,13 +216,12 @@ test('the notes stand last as one indented block, so that no line of them opens 
   expect(await render('build', { notes })).toBe(`${await render('build')}\n## Notes from the coordinator\n\n${block}`)
 })
 
-test("a reviewer's order says that it changes no file, tells of no question as a runner's does, and names no job page that is not there", async () => {
-  const text = await render('read-plan', { hasJobPage: false })
+test("a reviewer's order says that it changes no file, and tells of no question as a runner's does", async () => {
+  const text = await render('read-plan')
   expect(text).toContain(briefTexts.writeNothing)
   expect(text).toContain(briefTexts.report)
   expect(text).not.toContain(briefTexts.question)
   expect(await render('research')).toContain(briefTexts.question)
-  expect(text).not.toContain('/jobs/')
 })
 
 test('without git a build order differs in the line Base and in the place of its own tree', async () => {
