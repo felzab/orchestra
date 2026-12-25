@@ -18,6 +18,7 @@ export const planReadingTexts = {
   points: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'names' : 'name'} what is open in the requirements, and nobody builds before each is settled. ` +
     'Put it right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
+    'Give none to a part with "fix", which would keep that part from landing. ' +
     'What only the person can decide becomes a question to them, by the field "ask" of settle.',
 
   /** The `Agent` call follows it. */

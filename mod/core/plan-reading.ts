@@ -37,9 +37,9 @@ export const isPlanShows = ({ item, session }: Pick<Helper, 'item' | 'session'>)
  * `null` where nothing is held back: in every work but one that builds in its first session at `thorough`, with two parts
  * or more, before its first writer, also one whose start waits, and its first landing. A plan session has had its readers, so the session after it asks for none.
  *
- * It stands until a report is accepted and each finding and question of it that is the coordinator's is settled, given to
- * an item or put to the person, or until the order is taken back, which is how it is left out. `unjudged` are the names of
- * the agents whose report waits to be judged.
+ * It stands until a report is accepted and each finding and question of it that is the coordinator's is settled or put to
+ * the person, or until the order is taken back, which is how it is left out. `unjudged` are the names of the agents whose
+ * report waits to be judged.
  */
 export function planReading(facts: ReadingFacts, unjudged: readonly string[]): PlanReading | null {
   const { work, session, plan, helpers, running, entries, log, orders, takenBack, isShut } = facts
@@ -61,8 +61,9 @@ export function planReading(facts: ReadingFacts, unjudged: readonly string[]): P
 
   const judged = log.filter((line) => isOfKind(line, 'judged')).filter(({ agent }) => isReader(agent))
   if (judged.some(({ verdict }) => verdict === 'accepted')) {
-    const own = entries.filter(({ holder, item }) => holder === 'coordinator' && item === undefined)
-    // What it met beside its task has no class and is no point of the plan.
+    const own = entries.filter(({ holder }) => holder === 'coordinator')
+    // One given to a part would keep that part from landing, so it still has to be put right in the plan. What the reader
+    // met beside its task has no class and is no point of the plan.
     const points = own.filter(({ kind, class: weight, from }) => kind === 'finding' && weight !== undefined && isReader(from))
     const ids = points.map(({ id }) => id)
     if (ids.length > 0) return waits(`points ${ids.join(' ')}`, texts.points(ids))
