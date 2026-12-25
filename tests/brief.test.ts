@@ -871,8 +871,23 @@ test('the answer says that the notes of the order before hold on, where it had s
     await callBrief(first, { item: 'S1', job: 'build', ...(notes === undefined ? {} : { notes }) })
     const folder = earlierOf('ended', { [earlierFiles.order]: first.files.get(earlierFiles.order) ?? '' })
     const { text } = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
-    expect([notes, text.includes(briefCallTexts.notesHold('S1-BUILD'))]).toEqual([notes, notes !== undefined])
+    expect([notes, text.includes(briefCallTexts.notesHold(['S1-BUILD']))]).toEqual([notes, notes !== undefined])
     expect(successorOrder(folder)).toContain(earlierFiles.order)
+    // The second in the line leads whoever comes behind it to those of the first too.
+    for (const own of [undefined, 'Mind the door.']) {
+      const second = await callBrief(first, { item: 'S1', job: 'build', ...(own === undefined ? {} : { notes: own }) })
+      expect(second.exitCode).toBe(0)
+      const order = briefFile(shop, 'S1-BUILD-2')
+      const text = (first.files.get(order) ?? '').replace('Agent: S1-BUILD-2\n', 'Agent: S1-BUILD-2\nSucceeds: S1-BUILD\n')
+      first.files.delete(order)
+      folder.files.set(order, text)
+      folder.files.set(`${shop}/agents/S1-BUILD-2.json`, recordOf('ended', false, 'S1-BUILD-2'))
+      const third = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })
+      folder.files.delete(briefFile(shop, 'S1-BUILD-3'))
+      const holding = [...(own === undefined ? [] : ['S1-BUILD-2']), ...(notes === undefined ? [] : ['S1-BUILD'])]
+      expect([notes, own, third.text.includes('notes hold on')]).toEqual([notes, own, holding.length > 0])
+      if (holding.length > 0) expect(third.text).toContain(briefCallTexts.notesHold(holding))
+    }
   }
 })
 
