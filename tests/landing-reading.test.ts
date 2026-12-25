@@ -191,13 +191,14 @@ test('a small finding keeps work from landing only where a part that nobody has 
   await expectLanding(begun, 'its writer is out', 'S1-BUILD', null)
 })
 
-test('each who found something small reads the repair before it lands, and it lands though one calls it open', async () => {
+// A finding without a class may matter, so its finder reads the repair as well.
+for (const weight of ['minor', undefined] as const) test(`each who found something that is ${weight ?? 'not weighed'} reads the repair before it lands, and it lands though one calls it open`, async () => {
   const made = await reviewed()
   await made.read(['R1'], await made.build('S1-BUILD'))
   await expectLanding(made, 'first', 'S1-BUILD', null)
   await made.read(['W1'], tipOf(made), { stage: 'whole', item: 'S9', job: 'review-intent' })
-  await made.find('L-1', 'R1', { class: 'minor' })
-  await made.find('L-2', 'W1', { stage: 'whole', class: 'minor' })
+  await made.find('L-1', 'R1', { class: weight })
+  await made.find('L-2', 'W1', { stage: 'whole', class: weight })
   await made.pass()
   const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1', 'L-2'] })
   await made.readAgain('W1', fix, ['L-2'])
@@ -208,7 +209,7 @@ test('each who found something small reads the repair before it lands, and it la
 })
 
 test("a turn's end names the small ones before the first repair, and behind it only where a person sees the change", async () => {
-  const lineOn = async (face: boolean, isRepaired: boolean): Promise<string | null> => {
+  const lineOn = async (face: boolean, isRepaired: boolean, isUnweighed = false): Promise<string | null> => {
     const made = await reviewed({ plan: { items: [planned('S1', 'The till', { face })] } })
     await made.read(['R1'], await made.build('S1-BUILD'))
     await made.find('L-1', 'R1', { class: 'minor' })
@@ -222,6 +223,7 @@ test("a turn's end names the small ones before the first repair, and behind it o
       made.log('judged', { agent: 'S1-BUILD', round: 2, verdict: 'accepted', reason: null })
       await made.readAgain('R1', made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD'), ['L-1'], 'open')
     }
+    if (isUnweighed) await made.find('L-2', 'R1', { class: undefined })
     const live = await findLiveSession(made.$, made.scope)
     if (live === null) throw new Error('no session is open')
     return (await dueLine(made.$, made.scope, live)).line
@@ -230,6 +232,20 @@ test("a turn's end names the small ones before the first repair, and behind it o
   expect(await lineOn(false, false)).toContain(dueTexts.lesser(...small))
   expect(await lineOn(false, true)).toContain(dueTexts.accepted('S1', 'S1-BUILD'))
   expect(await lineOn(true, true)).toContain(dueTexts.seen(...small))
+  // What nobody has weighed does not wait as what is small does.
+  expect(await lineOn(false, true, true)).toContain(dueTexts.lesser('S1', 'S1-BUILD', ['L-2']))
+})
+
+test('where a writer found nothing to mend the refusal names a way that its own call does not close', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.find('L-1', 'R1', { class: 'minor' })
+  await made.pass()
+  made.log('messaged', { agent: 'S1-BUILD', round: 2 })
+  made.write('agents/S1-BUILD.json', { ...(JSON.parse(made.files.get(`${shop}/agents/S1-BUILD.json`) ?? '') as object), rounds: 2 })
+  await expectLanding(made, 'nothing was changed', 'S1-BUILD', 'Where that call finds nothing new')
+  made.append('ledger/0001.jsonl', { id: 'L-1', at: made.now(), event: 'close', how: 'not a defect', evidence: 'S1-CHECK' })
+  await expectLanding(made, 'as it says', 'S1-BUILD', null)
 })
 
 test('an important finding keeps work from landing until it is mended and read, or the person lets it stand', async () => {

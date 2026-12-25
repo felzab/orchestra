@@ -266,11 +266,13 @@ export function buildersOn(
 export interface Group {
   readonly item: string | null
   readonly ids: readonly string[]
+  /** Those of them that nobody has weighed, where there are any. */
+  readonly unweighed?: readonly string[]
 }
 
 /** A finding with the file it is about, `null` where it names none. */
 interface Placed {
-  readonly entry: Pick<LedgerEntry, 'id' | 'item'>
+  readonly entry: Pick<LedgerEntry, 'id' | 'item' | 'class'>
   readonly path: string | null
 }
 
@@ -293,7 +295,11 @@ export function groupFindings(open: readonly Placed[], { items = [] }: Pick<Plan
     groups.push(most)
     left = left.filter(({ id }) => !most.ids.includes(id))
   }
-  return left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
+  const all = left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
+  return all.map((group) => {
+    const unweighed = open.flatMap(({ entry }) => (entry.class === undefined && group.ids.includes(entry.id) ? [entry.id] : []))
+    return unweighed.length === 0 ? group : { ...group, unweighed }
+  })
 }
 
 /** Whose rounds of fixes are counted: those of the part by itself, or those of what was found with everything together. */

@@ -124,15 +124,20 @@ export const coveredTexts = {
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
   /**
-   * The one repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a
-   * reader.
+   * The repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a reader.
+   * What nobody has weighed is not called small.
    */
   together: (groups: readonly Group[], isRead: boolean): string => {
     const ids = groups.flatMap((group) => group.ids)
     const onItems = groups.flatMap((group) => (group.item === null ? [] : [`${listed(group.ids)} on ${group.item}`]))
     const others = groups.flatMap((group) => (group.item === null ? group.ids : []))
+    const unweighed = groups.flatMap((group) => group.unweighed ?? [])
+    const small = ids.filter((id) => !unweighed.includes(id))
     return [
-      `What is small and still open is mended together before the end: ${listed(ids)}.`,
+      ...(small.length === 0 ? [] : [`What is small and still open is mended together before the end: ${listed(small)}.`]),
+      ...(unweighed.length === 0
+        ? []
+        : [`${weighFirst(unweighed, 'before anything is mended')} Else ${unweighed.length === 1 ? 'it' : 'each'} is mended ${small.length === 0 ? 'together before the end' : 'in the same go'}.`]),
       ...(onItems.length === 0
         ? []
         : [

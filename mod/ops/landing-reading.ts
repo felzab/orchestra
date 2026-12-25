@@ -79,12 +79,12 @@ function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log }: S
 async function gapOf($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<Gap | null> {
   const missed = await gapOfBranch($, scope, stand, { item, branch, landCommits: agent.landCommits ?? [] })
   if (missed !== null || stand.session.way === 'quick') return missed
-  // The landing closes what the item was given before its agent began, so each finder of one says before that it is gone. An
-  // important one holds the landing by itself.
+  // The landing closes what the item was given before its agent began, so each finder of one says before that it is gone, also
+  // where it gave the finding no class. An important one holds the landing by itself.
   const given = givenItems(stand.ledger)
   const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
   const ids = (await leftOpenOn($, scope, stand, { item, agent, branch }))
-    .filter((entry) => entry.class !== undefined && entry.class !== 'important' && Date.parse(given.get(entry.id)?.at ?? '') < begun)
+    .filter((entry) => entry.class !== 'important' && Date.parse(given.get(entry.id)?.at ?? '') < begun)
     .map(({ id }) => id)
   return ids.length === 0 ? null : { kind: 'changed', item: item.id, ids }
 }
@@ -176,10 +176,13 @@ export async function lookAhead(
       const left = await leftOpenOn($, scope, stand, { item, agent, branch: agent.branch })
       const held = await findHolding($, stand, left)
       const holding = held.map(({ entry }) => entry)
-      const lesser = left.filter((entry) => !holding.includes(entry) && entry.holder === 'coordinator')
+      const others = left.filter((entry) => !holding.includes(entry) && entry.holder === 'coordinator')
+      // Only what somebody has weighed waits for the repair before the end, so behind the first one the rest is named alone.
+      const unweighed = isMended(item, agent, stand) ? others.filter((entry) => entry.class === undefined) : []
+      const lesser = unweighed.length > 0 && item.face !== true ? unweighed : others
       const isFree = gap === null && holding.length === 0
       const reason = isFree ? await otherReason($, scope, stand, { ...work, agent }) : null
-      landings.set(id, { gap, holding, builtOn: builtOn(held), lesser, isMended: isMended(item, agent, stand), isSeen: item.face === true, reason })
+      landings.set(id, { gap, holding, builtOn: builtOn(held), lesser, isMended: isMended(item, agent, stand) && unweighed.length === 0, isSeen: item.face === true, reason })
     }
     const own = isOwnAsked ? await findUnreadItems($, scope, stand, true) : []
     const rounds: string[] = []

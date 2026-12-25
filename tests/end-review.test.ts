@@ -128,7 +128,7 @@ test('a session ends once each of the four conditions holds, and names the one t
         await made.find('L-2', 'W1', { stage: 'whole', class: 'optional', item: undefined })
         await made.find('L-3', 'S1-BUILD', { stage: undefined, class: undefined, item: 'S2' })
       },
-      () => stays(texts.together([{ item: 'S2', ids: ['L-3'] }, { item: 'S1', ids: ['L-1'] }, { item: null, ids: ['L-2'] }], true)),
+      () => stays(texts.together([{ item: 'S2', ids: ['L-3'], unweighed: ['L-3'] }, { item: 'S1', ids: ['L-1'] }, { item: null, ids: ['L-2'] }], true)),
     ],
     [
       'an important one goes before it',
