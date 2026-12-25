@@ -31,13 +31,22 @@ export interface AskedPoint {
   readonly requirements: readonly string[]
 }
 
+/** Each requirement the text names by its id, and those between the two ends of a range, such as "REQ-4 to REQ-6". */
+function requirementsIn(text: string): readonly string[] {
+  const ranges = text.matchAll(/\bREQ-([1-9]\d{0,3})\s*(?:to|until|through|-|–)\s*(?:REQ-)?([1-9]\d{0,3})\b/g)
+  const between = [...ranges].flatMap(([, from, to]) =>
+    Array.from({ length: Math.max(0, Number(to) - Number(from)) }, (_, at) => `REQ-${String(Number(from) + at + 1)}`),
+  )
+  return [...(text.match(/\bREQ-[1-9]\d*\b/g) ?? []), ...between]
+}
+
 /** The words the reader gave it count, which the ledger holds as it was opened, and not those the person is asked in. */
 export function askedPoints(lines: readonly LedgerLine[]): readonly AskedPoint[] {
   const asked = openEntries(lines).filter((one) => isForPerson(one) && isAskedPoint(one)).map(({ id }) => id)
   return lines
     .filter((line) => line.event === 'open')
     .filter(({ id }) => asked.includes(id))
-    .map(({ id, text }) => ({ id, requirements: text.match(/\bREQ-[1-9]\d*\b/g) ?? [] }))
+    .map(({ id, text }) => ({ id, requirements: requirementsIn(text) }))
 }
 
 /** Those of these questions whose answer the item waits for. */

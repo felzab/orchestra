@@ -1,6 +1,6 @@
 // The order of the one agent who reads the requirements before anybody builds from them, written by the program whole.
 import type { EngineInterface } from 'claude-code'
-import { askedOf, askedPoints } from '../core/due.ts'
+import { askedOf, askedPoints, findSteps } from '../core/due.ts'
 import { StepFailed } from '../core/fault.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, planFile, requestFile, rulingsFile, workFile } from '../core/paths.ts'
@@ -11,6 +11,8 @@ import { fenceOf } from '../core/report.ts'
 import { partsOfSession } from '../core/savings.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, BriefRefusal, OrderFacts } from '../core/types.ts'
+import { readDue } from '../events/due.ts'
+import { findLiveSession } from '../io/holder.ts'
 import { readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { briefTexts } from '../text/brief.ts'
 import { planReadingSteps, planReadingTexts, requirementsOrder as texts } from '../text/plan-reading.ts'
@@ -25,13 +27,20 @@ export function requirementsReader($: EngineInterface, session: Session): PlanRe
   }
 }
 
-/** Refuses an order to build a part while the person is asked about a requirement of it that the reader named. */
+/**
+ * Refuses an order to build while the reading of the requirements stands, since the first builder ends it and with it all
+ * that was found. Behind it, one for a part while the person is asked about a requirement of it that the reader named.
+ */
 export function askedRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'asked',
     isPassable: true,
-    ask: async ({ item, job, folder }) => {
+    ask: async ({ item, job, session, folder, scope }) => {
       if (job !== 'build') return null
+      // At every other level nothing is to be read before the first agent builds.
+      const live = session.way === 'thorough' ? await findLiveSession($, scope) : null
+      const reading = live === null ? null : findSteps({ ...(await readDue($, scope, live)), isWeekHeld: false }).reading
+      if (reading !== null) return reading.sentence ?? planReadingTexts.notOver
       const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
       const ids = askedOf(item, askedPoints(items))
       return ids.length === 0 ? null : planReadingTexts.notAnswered(item.id, ids)

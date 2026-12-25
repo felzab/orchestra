@@ -39,6 +39,10 @@ export interface SaidEnd {
   isLeast: boolean
   /** When this conversation told it or took it back, by which the newer of two conversations is found. */
   at?: string
+  /** Whether it was told as due any moment, which is news once. */
+  isAnyMoment?: boolean
+  /** Whether the person heard that the work pauses at the weekly stop before it, and not since that it will probably not. */
+  hasPause?: boolean
 }
 
 /** What the project's newest ended work measured. `work` is the open one it is for, of the `kind` it had then. */
@@ -49,6 +53,8 @@ export interface LastWork {
   factors: { minutes: number | null; agents: number | null } | null
   /** What one agent of each job took. */
   minutes: Record<string, number>
+  /** How many points of the week each agent took, `null` where no ended work measured it. */
+  points: number | null
 }
 
 declare module 'claude-code' {
@@ -119,6 +125,11 @@ declare module 'claude-code' {
       waitsForPerson: number | null
       /** The end that was last told in this conversation, by which the next answer says whether it has moved. */
       saidEnd: SaidEnd
+      /**
+       * That the person heard in this conversation that no further agent is planned, with how many the plan called for in all
+       * then, so that it is said again only for a plan that has grown. `null` once an end was told since.
+       */
+      saidNothingLeft: { session: string; planned: number } | null
       /** What the open work is reckoned by where it has measured too little itself, looked up once. */
       reckonedBy: LastWork
       /**

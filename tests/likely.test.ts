@@ -71,7 +71,7 @@ test('the likely end and its range, with a session before and in a first one', (
       ...{ session: 'now', helpers: [], lines: [], now, isHeld: false },
       ...given,
     })
-  const parts = (all: number, open: number, isBegun = true) => ({ all, open, planned: 2 * all, isBegun })
+  const parts = (all: number, open: number, isBegun = true) => ({ all, open, toBegin: open, planned: 2 * all, isBegun })
   const factors = { minutes: 2, agents: 4 }
   const reported = line('reported', 'now', -40, { agent: 'B', round: 1 })
   const told = (end: number) => ({ lines: [reported, line('toldEnd', 'now', -30, { end: at(end) }), line('counted', 'now', -30, { minutes: 90, agents: 3, parts: 6 })] })
@@ -137,8 +137,18 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
     expect([name, move]).toEqual([name, wanted])
   }
   // That it is due any moment is news once, and not at each end of an agent behind it.
-  const due = (saidAt: number) => moveOf(likely(0), { ...told(-10), at: at(saidAt) }, now)
-  expect([due(-10), due(-40), moveOf(likely(8), { ...told(-10), at: at(-10) }, now, 8)]).toEqual(['same', 'later', 'later'])
+  const due = (isAnyMoment: boolean, minutes = 0) => moveOf(likely(minutes), { ...told(-20), at: at(-22), isAnyMoment }, now, minutes)
+  // What was said two minutes before that end was "in about 5 minutes", and nobody has heard since that it takes longer.
+  expect([due(false), due(true), due(true, 8)]).toEqual(['later', 'same', 'later'])
+  // How it was told stands in the log beside it, and a line without that named no pause.
+  const ofLine = (fields: JsonObject) => saidIn(null, [line('toldEnd', 'now', -22, { end: at(-20), ...fields })], 'now')
+  const ways: readonly JsonObject[] = [{ as: 'gone' }, { as: 'anyMoment' }, { as: 'paused' }, {}]
+  expect(ways.map(ofLine)).toMatchObject([
+    { end: at(-20), isLeast: true },
+    { isLeast: false, isAnyMoment: true, hasPause: false },
+    { isLeast: false, isAnyMoment: false, hasPause: true },
+    { isLeast: false, isAnyMoment: false, hasPause: false },
+  ])
   // What stands is told again by its own moment, and one whose moment has just passed is due any time.
   const again = (minutes: number, said: number) => asTold(likely(minutes), told(said), 'same', now)
   expect([again(3, 15), again(8, -1)]).toMatchObject([
@@ -153,7 +163,7 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
 test('two real works name a new end only where it is news', () => {
   // Each moment at which an agent ended, or somebody asked, with the minutes counted then, a repair by half of its job's, and
   // how many agents were still to come. The work of the table's name ended at 18:34, and of the first no end is known.
-  const parts = (all: number, isBegun = true) => ({ all, open: all, planned: 13, isBegun })
+  const parts = (all: number, isBegun = true) => ({ all, open: all, toBegin: all, planned: 13, isBegun })
   const works: Readonly<Record<string, readonly (readonly [string, number, number, Asked['parts'], string?])[]>> = {
     'a plan that grew from three parts to four': [
       ['17:30:35', 30.2, 11, parts(3, false), '18:15'],
@@ -242,7 +252,9 @@ test('the parts are counted over the whole plan of the session, and one is done 
     })
   // S2 was read and waits for its landing, and a study never lands.
   const built = [helper('A', 'now', -90, { item: 'S2' }), helper('B', 'now', -90, { item: 'S4', job: 'research' })]
-  expect(of(built)).toEqual({ all: 3, open: 1, planned: 6, isBegun: false })
+  expect(of(built)).toEqual({ all: 3, open: 1, toBegin: 0, planned: 6, isBegun: false })
+  // An agent that ended with no report leaves its part to begin.
+  expect(of([helper('A', 'now', -90, { item: 'S2', state: 'failed', report: null })])).toMatchObject({ open: 2, toBegin: 2 })
   expect(of([...built, helper('C', 'now', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(true)
   expect(of([...built, helper('C', 'before', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(false)
   // What the coordinator built itself has landed, and no agent reports that it built it.

@@ -131,7 +131,7 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
  * nothing where another conversation took the folder. That is first how many of the agent's commands were stopped, which
  * are none where it may wait for one: that goes on and starts it again, and a later report stops what then runs. Where a
  * session is open and no stop of the person's stands, it is that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
- * `/orchestra:switch`, what `whileStopped` gives; the session's end where it has moved; and last what changed outside the agents' places while they worked. The
+ * `/orchestra:switch`, what `whileStopped` gives; which end of the session is to be named; and last what changed outside the agents' places while they worked. The
  * last end after a switch notifies the person too. It throws nothing.
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {

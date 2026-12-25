@@ -94,6 +94,8 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     const before = said === undefined ? '' : 'Later than I said (around 14:30), since the plan has grown: '
     expect([said, text.includes(`${opening}${before}This will probably be done today around 15:30`)]).toEqual([said, wanted])
     expect([said, text.includes(opening)]).toEqual([said, wanted])
+    // Where nothing is new the coordinator reads which end its last line is to name, and from an end just told it knows.
+    expect([said, /The end last told .*/.exec(text)?.[0]]).toEqual([said, wanted ? undefined : `The end last told stands: around ${at(said).slice(11, 16)}.`])
     // Whose use a share of the week is stands with it wherever one is named.
     for (const words of ['% of your week', 'The share of the week is measured on the whole account']) expect([said, words, text.includes(words)]).toEqual([said, words, wanted])
     expect([said, one.state.get('saidEnd')]).toMatchObject([said, { end: at(wanted ? 210 : said) }])
@@ -103,6 +105,12 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   }
   // Nobody of this session has reported yet, so its own minutes replace a time that rests on the session before.
   expect(await shop({ items: ['S2'], way: 'normal', said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
+  // A conversation that was compacted or cleared reads it all the same, from the log.
+  const cleared = shop({ log: `${JSON.stringify(line('toldEnd', -20, { session: 'shop-1', end: at(220), parts: 4 }))}\n` })
+  expect(await cleared.end()).toContain('\nThe end last told stands: around 15:30.')
+  // While the week holds new agents no end stands, and where none was told there is none to take back.
+  expect((await shop({ said: 220, percent: 90 }).end()).split('\n')).toContain('Name no end: the week holds new agents back.')
+  expect(await shop({ percent: 90 }).end()).not.toContain('Name no end')
   // Typed before, an end is the first one told, which the ending holds against the real end. Of four parts one is left since.
   const typed = shop({})
   expect(await typed.estimate()).toContain('done today around 15:30')
@@ -115,6 +123,18 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   const full = await shop({ said: 200, percent: 60 }).end()
   expect(full).toContain(`${opening}This will probably not fit into your week: 60 % is used`)
   expect(full).toContain(estimateTexts.askFirst)
+  // With one part left to begin there is no order to choose, and with none that has not gone out neither.
+  for (const items of [['S1', 'S2', 'S3'], ['S2', 'S3'], ['S2']]) {
+    const text = await shop({ items, percent: 79 }).end()
+    expect([items, text.includes('will probably not fit into your week'), text.includes(estimateTexts.askFirst)]).toEqual([items, items.length > 1, items.length === 3])
+  }
+  // The dialog can be held back for a part that can begin, which the question is to come before.
+  expect(estimateTexts.askFirst).toBe(
+    'Judge the reports that are in, send no new part out yet, and ask the person which part they want first, unless the request or an earlier answer says so or lets the work run to the limit. ' +
+      'Where the dialog is held back for a part that can begin, make the same call again at once. ' +
+      'Then order the parts still to begin so that what is finished before the pause can be used by itself, and go on. ' +
+      'While they are away, take the order you recommend and tell them.',
+  )
 })
 
 test('the last end says that nobody is planned any more, and one that leaves agents out names them', async () => {
@@ -135,6 +155,15 @@ test('the last end says that nobody is planned any more, and one that leaves age
   const last = { items: ['S2'], late: null, said: 300 }
   // Behind one that failed the repair is what is left.
   for (const status of ['completed', 'failed'] as const) expect(await shop(last).end(status)).toContain(`${opening}${estimateTexts.nothingLeft}`)
+
+  // A repair that ends behind it brings nothing new, and neither does the reader of the repair.
+  const over = shop(last)
+  const isSaid = async () => (await over.end()).includes(estimateTexts.nothingLeft)
+  expect([await isSaid(), await isSaid()]).toEqual([true, false])
+  // Once a part has come in and is done as well, it is news again.
+  const plan = JSON.parse(over.files.get(`${data}/shop/plan.json`) ?? '') as { readonly items: readonly object[] }
+  over.files.set(`${data}/shop/plan.json`, JSON.stringify({ ...plan, items: [...plan.items, { ...item('S5'), landed: '0a1b2c3' }] }))
+  expect([await isSaid(), await isSaid()]).toEqual([true, false])
 })
 
 test('an end says nothing of it while the stop stands, and goes on where the records cannot be read', async () => {

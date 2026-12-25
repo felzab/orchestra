@@ -4,7 +4,7 @@
 // the stage in the session's record and last what is read, so that a call that breaks off leaves no open stage without
 // orders. The same call made again takes back the orders nobody went out with and ends as the first would have.
 import type { EngineInterface } from 'claude-code'
-import { isLetStand } from '../core/covered.ts'
+import { commitsIn, isLetStand } from '../core/covered.ts'
 import { isUnderWay, jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { asOneLine, lineOf, readFacts } from '../core/order.ts'
@@ -29,13 +29,12 @@ import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
-import { commitsIn } from '../io/ledger.ts'
 import { isGivenMore, type Stand as Readings } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { orderSteps as steps, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
-import { giveCall, once, writeBrief } from './brief.ts'
+import { giveCall, nameEnd, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { findOpened, PartShut } from './review-parts.ts'
 import { askedIn, findTarget, gateRefusal, isMeant, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
@@ -482,6 +481,8 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
           [...new Set(unopened.map(({ name }) => name))],
           names.filter((name) => jobOf(item.id, name) === 'review-proof'),
         ),
+    // In a work that only reads, and in one the coordinator built itself, these are the first agents.
+    await nameEnd($, call),
   ])
 }
 

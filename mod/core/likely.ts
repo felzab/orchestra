@@ -115,6 +115,8 @@ function minutesAtWork(helpers: readonly Helper[], lines: readonly LogLine[], si
 export interface Parts {
   readonly all: number
   readonly open: number
+  /** The open ones that no agent has had yet, of which one can be put before another. */
+  readonly toBegin: number
   /** The agents the level calls for in all, those that have gone out among them. */
   readonly planned: number
   /**
@@ -145,9 +147,11 @@ export function partsIn(stand: Stand): Parts | null {
   const reported = helpers.filter((one) => one.session === session.name && one.report !== null).map(({ job }) => job)
   const isMet = (isMeant: (job: Job) => boolean): boolean =>
     !called.some(({ job }) => isMeant(job)) || reported.some((job) => isMeant(job as Job))
+  const sentOut = new Set(helpers.filter((one) => isUnderWay(one) || one.report !== null).map(({ item }) => item))
   return {
     all: parts.length,
     open: parts.filter(isOpen).length,
+    toBegin: parts.filter((item) => isOpen(item) && !sentOut.has(item.id)).length,
     planned: whole.length,
     isBegun: (isMet(isMade) || parts.some(({ landed }) => landed !== undefined)) && isMet(isRead),
   }
@@ -186,14 +190,16 @@ export interface Asked {
   readonly now: number
   /** Whether a stop holds the work, so that nothing goes on before the end first told. */
   readonly isHeld: boolean
+  /** Whether a time that was told still lies ahead. It moves then where the plan grows, and waits for no part to land. */
+  readonly stands?: boolean
 }
 
 /** The likely end, or `null` where nothing measured says one. */
-export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, now, isHeld }: Asked): Likely | null {
+export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, now, isHeld, stands = false }: Asked): Likely | null {
   const { minutes, toCome: called } = forecast
   if (minutes === null || (factors === null && !parts.isBegun)) return null
   const isSmall = parts.all <= few
-  if (factors === null && !isSmall && (parts.all - parts.open) * 4 < parts.all) {
+  if (factors === null && !isSmall && !stands && (parts.all - parts.open) * 4 < parts.all) {
     const least = (from: number): Reach => ({ from, likely: null, to: null })
     return { basis: 'count', minutes: least(minutes), agents: least(called.length) }
   }
@@ -210,7 +216,7 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
   // had reported rests on another one alone, and is held to by nothing. It counts as it was told, or the same end would be
   // told anew an hour before it, where it is rounded more finely. Once an earlier end was told behind it, nobody waits for it.
   const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
-  const ends = since < 0 ? [] : lines.slice(since).flatMap((line) => saidIn(null, [line], session) ?? [])
+  const ends = since < 0 ? [] : lines.slice(since).flatMap((line) => saidIn(null, [line], session) ?? []).filter((one) => !one.isLeast)
   const told = ends[0] ?? null
   const isGivenUp = ends.some(({ end }) => Date.parse(end) < Date.parse(told?.end ?? ''))
   const counted = firstOf(lines, session, 'counted')
@@ -242,17 +248,23 @@ const toldEndOf = (likely: Likely, now: number): string | null =>
 
 /**
  * An end told in this session: the one kept by the conversation whose id is `here`, or else the first of these lines. The log
- * has the first one told in front, and the last where its lines come in reverse. What is kept gives way to the line of another
- * conversation, unless it is known to be newer. Behind a line of its own it is never older, and may say that the end was
- * taken back.
+ * has the first one told in front, and the last where its lines come in reverse, which may say that it was taken back. What is
+ * kept gives way to the line of another conversation, unless it is known to be newer. Behind a line of its own it is never
+ * older.
  */
 export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string, here: string | null = null): SaidEnd | null {
   const told = firstOf(lines, session, 'toldEnd')
   if (kept?.session === session && (told === null || told.conversation === here || Date.parse(kept.at ?? '') > Date.parse(told.at))) return kept
   if (told === null) return null
+  const { as, at } = told
   const end = Date.parse(told.end)
-  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false, at: told.at }
+  const how = { isLeast: as === 'gone', isAnyMoment: as === 'anyMoment', hasPause: as === 'paused' }
+  return { session, end: toldAt(end, (end - Date.parse(at)) / 60_000), parts: told.parts ?? null, at, ...how }
 }
+
+/** Whether the end last told still lies ahead and was told with a pause at the weekly stop. Once it has passed, the pause is why. */
+export const hadPause = (said: SaidEnd | null, now: number): boolean =>
+  said?.hasPause === true && !said.isLeast && Date.parse(said.end) >= now
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
@@ -275,7 +287,7 @@ export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least 
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
-  if (minutes < 1 && Date.parse(said.end) <= Date.parse(said.at ?? '') + 2.5 * 60_000) return 'same'
+  if (minutes < 1 && said.isAnyMoment === true) return 'same'
   const end = toldEndOf(likely, now)
   const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
   const isFar = (from: number): boolean => Math.abs(moved) >= Math.max(from, minutes / 4)

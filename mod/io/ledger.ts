@@ -208,8 +208,6 @@ export function givenItems(
   return given
 }
 
-export { commitsIn }
-
 /**
  * Whether an entry was ever opened again, by whichever of the two that do so. What it became has a close of its own, by
  * which that one is found, so no entry opens again twice.

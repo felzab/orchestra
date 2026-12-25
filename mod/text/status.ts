@@ -11,7 +11,7 @@ import { inConversation, moment } from './holder.ts'
 import { judgeTexts } from './judge.ts'
 import { shortened } from './requirement-table.ts'
 import { listed } from './stop.ts'
-import { momentOf } from './week-stop.ts'
+import { momentOf, onceAnew } from './week-stop.ts'
 import { statePage, workTexts } from './work.ts'
 
 const day = (at: string): string => at.slice(0, 10)
@@ -213,9 +213,14 @@ export const statusTexts = {
   /** That the person's stop stands. */
   stopStands: 'Nothing new starts until you go on: type /orchestra:start.',
   /** That the week holds new agents back: at the stop, or once it has begun anew. Nothing can go on past 100. */
-  weekHolds: (share: number, stop: number, resetsAt: string | null): string => {
+  weekHolds: (share: number, stop: number, resetsAt: string | null, isByItself: boolean): string => {
     if (share < stop) return 'The week has begun anew, and what is left waits for you: write Claude a message and it goes on.'
-    const anew = resetsAt === null ? '' : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
+    const anew =
+      resetsAt === null
+        ? ''
+        : isByItself
+          ? ` ${onceAnew(resetsAt)}, the work goes on by itself, if this computer is on and this conversation open.`
+          : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
     const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
     return `New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${anew}${way}`
   },

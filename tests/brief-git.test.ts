@@ -17,7 +17,7 @@ const specs = `${data}/shop/specs/shop-2.md`
 function folderOf(paths: readonly string[] = [], session: Parameters<typeof worked>[1] = {}): Engine {
   const item = { id: 'S1', title: 'The till', paths, requirements: [], premises: [] }
   const plan = JSON.stringify({ format: 1, sessions: [], requirements: [], items: [item] })
-  return makeCaller({ files: { ...worked(me, session).files, [`${data}/shop/plan.json`]: plan } })
+  return makeCaller({ files: { ...worked(me, { way: 'normal', ...session }).files, [`${data}/shop/plan.json`]: plan } })
 }
 const withoutGit = (engine: Engine): Engine => withGit(engine, makeGit(engine.files))
 /** On a computer that has no git, as the made-up caller stands. */

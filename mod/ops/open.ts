@@ -205,6 +205,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
+    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? workTexts.sayPlayback : null,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }

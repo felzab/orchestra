@@ -403,8 +403,9 @@ export interface LedgerEntry {
   // For a finding
   readonly class?: Finding['class']
   /**
-   * Who changed the class: a check with its round, as `S1-CHECK 1`, or whoever found it with the place in its later report, as
-   * `S1-BUILD 2 F3`. A line that changes the class without it, as older ledgers hold, is the word of whoever found it.
+   * Who changed the class: a check with its round, as `S1-CHECK 1`, whoever found it with the place in its later report, as
+   * `S1-BUILD 2 F3`, or `coordinator`, which only makes it higher. A line that changes the class without it, as older ledgers
+   * hold, is the word of whoever found it.
    */
   readonly classBy?: string
   readonly harm?: string
@@ -739,11 +740,16 @@ interface Counted {
   readonly parts: number
 }
 
-/** An end that somebody was told, one line for each new one. The first of a session is held against its real end. */
+/** What somebody was told of the end, one line for all that was new. The first of a session is held against its real end. */
 interface ToldEnd {
   readonly end: string
   /** The parts the plan had then. A line from before this was noted holds none. */
   readonly parts?: number
+  /**
+   * How it was told, where that was not as this end alone: that it no longer holds, that it is due any moment, or that the
+   * work pauses at the weekly stop before it.
+   */
+  readonly as?: 'gone' | 'anyMoment' | 'paused'
 }
 
 /**
@@ -1184,7 +1190,10 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     agents: { type: 'integer', minimum: 0 },
     parts: { type: 'integer', minimum: 0 },
   }),
-  toldEnd: object<ToldEnd>({ end: time, parts: { type: 'integer', minimum: 0 } }, ['parts']),
+  toldEnd: object<ToldEnd>(
+    { end: time, parts: { type: 'integer', minimum: 0 }, as: { enum: ['gone', 'anyMoment', 'paused'] } },
+    ['parts', 'as'],
+  ),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },
     hasExtra: { type: 'boolean' },

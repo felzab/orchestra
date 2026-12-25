@@ -293,7 +293,8 @@ Repairs, the time between two agents and any job without minutes below are not i
 - review-words: 1 to come.
 - review-intent: 3 to come.
 
-The end first told for this session: about ${at(600).slice(11, 16)} on ${at(600).slice(0, 10)}. 41 % of the week is used, and from 80 % on no new agent starts. \
+The end first told for this session: about ${at(600).slice(11, 16)} on ${at(600).slice(0, 10)}. The likely end now, a rough guess by the times of the agents so far: \
+about ${at(720).slice(11, 16)} on ${at(720).slice(0, 10)}, without the jobs that have no minutes. 41 % of the week is used, and from 80 % on no new agent starts. \
 At most 64 agents run at once.
 
 What waits for the person:

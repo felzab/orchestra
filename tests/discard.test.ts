@@ -32,7 +32,7 @@ interface Line {
 
 /** A folder with git whose agent S1-BUILD has reported, with a tree of its own in which nothing was done yet. */
 function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper> = {}) {
-  const made = makeCaller(worked(me, cutAt('0a1b2c3', session)))
+  const made = makeCaller(worked(me, cutAt('0a1b2c3', { way: 'normal', ...session })))
   const { files } = made
   const git = makeGit(files)
   const does = (folder: string, ...args: readonly string[]): string => {

@@ -208,6 +208,15 @@ test('the message that asks for the reading of a fix answers no question of the 
   expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
 })
 
+test('a message to an agent answers none of its questions that went to the person', async () => {
+  const change = { id: 'L-1', at, event: 'change', holder: 'person', from: 'CART', options: ['Blue', 'Red'], recommended: 'Blue' }
+  const engine = shop([listed('a1')], {
+    [ledger]: `${openLine('L-1', 'question', 'CART')}${JSON.stringify(change)}\n${openLine('L-2', 'question', 'CART')}`,
+  })
+  await answerMessage(engine.$, send('CART', 'File your report.'), beneath().run, engineOrigin)
+  expect(openIn(engine.files).map(({ id }) => id)).toEqual(['L-1'])
+})
+
 /** The agent CART as the conversation before a clear sent it out, and the folder's file naming a third one. */
 const cleared = { ...worked('third').files, [startedOf('a1')]: indexOf('a1', 'CART', 'before-the-clear') }
 const cartAsks = { [ledger]: openLine('L-1', 'question', 'CART') }

@@ -91,7 +91,7 @@ export function amend($: EngineInterface): Operation {
           type: 'integer',
           minimum: 1,
           description:
-            'The number of the ruling by which the person allowed it. It is needed where a requirement comes from their request or a ruling, but for a new proof alone.',
+            'The number of the ruling by which the person allowed it. It is needed where a requirement comes from their request or a ruling, but for a new proof alone that shows at least as much.',
         },
       },
       required: ['changes'],
@@ -101,7 +101,7 @@ export function amend($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runAmend($, call),
     byHand: [
-      'Ask the person first where the requirement comes from their request or an answer of theirs, or is to be given up. A new proof alone needs no answer.',
+      'Ask the person first where the requirement comes from their request or an answer of theirs, or is to be given up. A new proof alone needs no answer where it shows at least as much.',
       `Write no key, password or other secret into a file, and put "${secretStrings.removed}" in its place.`,
       "Write one line for the change into byhand.md: the id of each requirement, its old words word for word, its new words or that it is not built or given up, the reason with what shows it, who decided with the ruling's number, and what going back would cost.",
       "Put the new words into the requirement's line wherever it stands below design/ and specs/ of the work's folder.",

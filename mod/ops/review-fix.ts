@@ -1,7 +1,7 @@
 // Prepares the reading of a fix by the reader who found the fault: what the fix changed as one file, the tree to read it in,
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
-import { isAccepted, isLetStand } from '../core/covered.ts'
+import { commitsIn, isAccepted, isLetStand } from '../core/covered.ts'
 import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
@@ -27,7 +27,6 @@ import { appliesRule, checklistsOf } from '../io/checklists.ts'
 import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
-import { commitsIn } from '../io/ledger.ts'
 import { FileShut, readStand } from '../io/readings.ts'
 import { inTurn, readJson, readLines, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'

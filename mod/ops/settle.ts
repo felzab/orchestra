@@ -4,7 +4,7 @@
 // they stand, and the ledger's lines then go out in one write. The plan comes behind the ledger, so that a requirement
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
-import { isAccepted } from '../core/covered.ts'
+import { commitsIn, isAccepted } from '../core/covered.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
 import {
@@ -41,7 +41,7 @@ import { newWords } from '../core/requirement-table.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
-import { commitsIn, enter, chainOf, type NewEntry, readOpen } from '../io/ledger.ts'
+import { enter, chainOf, type NewEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { closeLeft, leftName, readLeft } from '../io/waiting.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'

@@ -13,7 +13,7 @@ import { endInOneLine, estimateAtEnd } from '../mod/ops/estimate.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { statusTexts } from '../mod/text/status.ts'
-import { callOf, data, held, logged, makeCaller, me, recorded, run } from './caller.ts'
+import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
 
 /** Noon of a Friday on the clock of the computer that runs this. */
 const now = new Date(2026, 0, 2, 12).getTime()
@@ -89,10 +89,10 @@ function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = []
       [rulingsPath]: stopAt(stop, goesOn),
     },
   })
-  const seen = { percent }
+  const seen = { percent, resetsAt }
   const usage = () =>
     Promise.resolve({
-      rateLimits: typeof seen.percent === 'number' ? [{ kind: 'seven_day', percentUsed: seen.percent, resetsAt }] : [],
+      rateLimits: typeof seen.percent === 'number' ? [{ kind: 'seven_day', percentUsed: seen.percent, resetsAt: seen.resetsAt }] : [],
       ...(seen.percent === undefined ? {} : { promptCache: {} }),
     })
   const own = { agent: { list: () => Promise.resolve([]) }, session: { ...engine.$.session, usage } }
@@ -152,12 +152,16 @@ const planted = {
 } satisfies Given
 
 const unknownShare = { kind: 'share', points: null } as const
+const byWeek = { kind: 'week', resetsAt: monday, goesOn: false } as const
+const byPerson = { kind: 'stopped' } as const
+/** Behind who is still to come, where nobody has measured what they take of the week. */
+const { weekUnknown } = estimateTexts
 /** Twice the counted figure, with the half and the one and a half times of it. */
 const twice = (count: number): Reach => ({ from: count, likely: 2 * count, to: 3 * count })
 const ends = (minutes: number, all = 5, open = 4): string =>
   estimateTexts.ends(
     { basis: 'last', minutes: twice(minutes), agents: twice(0) },
-    { parts: { all, open, planned: 0, isBegun: true }, points: null, now, end: toldAt(now + 2 * minutes * 60_000, 2 * minutes), pause: null },
+    { parts: { all, open, toBegin: open, planned: 0, isBegun: true }, points: null, now, end: toldAt(now + 2 * minutes * 60_000, 2 * minutes), pause: null },
   )
 
 test('the end is twice the one the plan gives by hand, over the jobs that were measured', async () => {
@@ -180,36 +184,36 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
   const some = (...ids: readonly string[]) => ({ items: five.filter(({ id }) => ids.includes(id)) })
   const cases: readonly (readonly [string, Given, readonly string[]])[] = [
     // S2 has 8 of its 20 minutes left, and S4 takes 20 behind it.
-    ['quick', { change: quick }, [ends(28), estimateTexts.toCome(build, unknownShare)]],
+    ['quick', { change: quick }, [ends(28), estimateTexts.toCome(build, unknownShare), weekUnknown]],
     // S2 8 and 10, S4 20 and 10, and at the end 30 for the longest of those who take the whole. Beside them two read the
     // whole work once more, for 25.
-    ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole, 'review-intent', 'review-intent'], unknownShare)]],
+    ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole, 'review-intent', 'review-intent'], unknownShare), weekUnknown]],
     ['billed by use', { change: quick, percent: 'none' }, [ends(28), estimateTexts.toCome(build, { kind: 'use', model: 'opus' })]],
-    ['held by the week', { change: quick, percent: 96 }, [estimateTexts.held(twice(28), false), estimateTexts.toCome(build, unknownShare)]],
-    ['held by the person', { change: { ...quick, ...stopped } }, [estimateTexts.held(twice(28), true), estimateTexts.toCome(build, unknownShare)]],
-    ['a job nobody has measured', { lines: unread }, [ends(28), estimateTexts.toCome([...reads, 'review-code'], unknownShare, readers)]],
-    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build')])]],
+    ['held by the week', { change: quick, percent: 96 }, [estimateTexts.held(twice(28), byWeek), estimateTexts.toCome(build, unknownShare)]],
+    ['held by the person', { change: { ...quick, ...stopped } }, [estimateTexts.held(twice(28), byPerson), estimateTexts.toCome(build, unknownShare)]],
+    ['a job nobody has measured', { lines: unread }, [ends(28), estimateTexts.toCome([...reads, 'review-code'], unknownShare, readers), weekUnknown]],
+    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build')]), weekUnknown]],
     // The minutes of S2 are those of an agent at work, which no stop holds.
     [
       'only the agent at work measured, while the stop stands',
       { change: stopped, lines: unread, plan: some('S1', 'S2') },
-      [estimateTexts.noEndNow(true), estimateTexts.notMeasured(['review-code', 'review-code'])],
+      [estimateTexts.noEndNow(byPerson), estimateTexts.notMeasured(['review-code', 'review-code'])],
     ],
     // S5 is due now, and its reader and that of the whole take 10 each. A work of two parts can take three times as long.
-    ['one that is late', { plan: some('S1', 'S5') }, [ends(20, 2, 1), estimateTexts.toCome(['review-code', 'review-code'], unknownShare)]],
+    ['one that is late', { plan: some('S1', 'S5') }, [ends(20, 2, 1), estimateTexts.toCome(['review-code', 'review-code'], unknownShare), weekUnknown]],
     ['nothing but one that is late', { change: quick, plan: some('S1', 'S5'), helpers: planted.helpers.filter((one) => one.item !== 'S2') }, [ends(0, 2, 1), estimateTexts.lastOnes]],
     [
       'a review',
       { ...over, kind: 'review', change: {}, plan: { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] } },
-      [ends(20, 2, 2), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare)],
+      [ends(20, 2, 2), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare), weekUnknown],
     ],
     ['no item', { plan: {} }, [estimateTexts.noItem]],
     ['between two sessions', { change: { end: at(0) } }, [estimateTexts.noSession]],
     ['all done', over, [estimateTexts.nothingLeft]],
     // The level calls for no repair, and one waits all the same.
-    ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, false)]],
-    ["a repair the person's stop holds", { ...over, change: { ...quick, ...stopped }, waitsFor: 'go-on' }, [estimateTexts.held(null, true)]],
-    ['the same with an agent at work', { ...over, ...repairs, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, false)]],
+    ['a repair the week holds', { ...over, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, byWeek)]],
+    ["a repair the person's stop holds", { ...over, change: { ...quick, ...stopped }, waitsFor: 'go-on' }, [estimateTexts.held(null, byPerson)]],
+    ['the same with an agent at work', { ...over, ...repairs, percent: 96, waitsFor: 'reset' }, [estimateTexts.held(null, byWeek)]],
     ['a repair nothing holds any more', { ...over, percent: 3, waitsFor: 'reset' }, [estimateTexts.nothingLeft]],
     // Every item landed and was read, and what was found is being repaired. The week lets that end.
     ['a repair at work', { ...over, helpers: [...repairs.helpers, repair.helper], lines: repairs.lines, percent: 96 }, [ends(9, 5, 0), estimateTexts.lastOnes]],
@@ -294,6 +298,53 @@ test('each state is said in words, and a first session names no time before one 
   )
 })
 
+test('an end told with a pause is no end to be late for, and that the pause will probably not come is said once', async () => {
+  // As above, 33 % of the week are likely to be used, and 49 at the most.
+  const olds = [measured('OLD-1', 'build', 60, old), measured('OLD-2', 'review-code', 20, old), ...[3, 4, 5].map((n) => measured(`OLD-${String(n)}`, 'exercise', 9, old))]
+  const counted = line('counted', { at: at(-301), minutes: 5, agents: 1, parts: 9 }, 'shop-1')
+  const begin = (percent: number) => shop({ ...first(0, []), helpers: olds.map(({ helper }) => helper), lines: [...week, counted, ...olds.map((one) => one.line)], percent })
+  const named = (said: string): string => estimateTexts.nameEnd(said).slice(0, -1)
+  const paused = 'The end last told stands: around 20:30, without the pause at the weekly stop.'
+  const fits = 'This will probably be done before your week runs full after all: today around 20:30'
+
+  const one = begin(69)
+  expect(await one.notice()).toContain('Without the pause at your weekly stop this would probably be done today around 20:30')
+  // It is likely to fit, and it need not.
+  one.seen.percent = 40
+  expect(await one.notice()).toBe(paused)
+  // The log holds it too, for a conversation that was closed and opened again.
+  one.state.clear()
+  expect(await one.notice()).toBe(paused)
+  one.seen.percent = 20
+  expect(await one.notice()).toStartWith(named(`${fits}, in about 8.5 hours; it can take between 4 and 13 hours.`))
+  one.state.clear()
+  expect(await one.notice()).toBe('The end last told stands: around 20:30.')
+  // Should it come after all, that is news again.
+  one.seen.percent = 69
+  expect(await one.notice()).toStartWith(named('This will probably not fit into your week: 69 % is used'))
+  expect(await one.notice()).toBe(paused)
+
+  // Whoever asks reads it, and Claude's own look passes it on.
+  for (const ask of ['estimate', 'status'] as const) {
+    const asked = begin(69)
+    await asked.notice()
+    asked.seen.percent = 20
+    const answer = async (): Promise<string> => (await answerCall(asked.$, makeRegistry(asked.$), callOf(ask, 'coordinator'), run)).text
+    expect([ask, (await answer()).includes(ask === 'status' ? estimateTexts.nameEnd(`${fits}.`) : fits), (await answer()).includes('after all')]).toEqual([ask, true, false])
+  }
+
+  // Three days on, in a new week, the pause is why it is later, also behind a night in which all was closed. Told with none,
+  // it is late.
+  for (const [percent, wanted, closes] of [[69, 'This will', false], [69, 'This will', true], [10, 'Later than I said (on Friday around 20:30): This will', true]] as const) {
+    const after = begin(percent)
+    await after.notice()
+    if (closes) after.state.clear()
+    await after.$.clock.sleep(3 * 86_400_000)
+    Object.assign(after.seen, { percent: 3, resetsAt: at(10 * 1440) })
+    expect(await after.notice()).toStartWith(named(`${wanted} probably be done today around 20:30`))
+  }
+})
+
 interface Ended {
   readonly end?: number | null
   readonly workspace?: string
@@ -307,15 +358,20 @@ interface Ended {
   readonly isByHand?: boolean
   /** Whether only its first agent went out. */
   readonly isAlone?: boolean
+  /** How many points of the week it took, where both readings of it stand in its log. */
+  readonly took?: number
 }
 /** The files of an ended work: 40 minutes were counted, and its builder took 40, or `builds`, and the reader behind it 20. */
-function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false, isByHand = false, isAlone = false }: Ended) {
+function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false, isByHand = false, isAlone = false, took }: Ended) {
   const own = `${name}-1`
   const both = [['S1-BUILD', isReview || isByHand ? 'review-code' : 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
   const agents = isAlone ? both.slice(0, 1) : both
   const lines = [
     line('counted', { at: at(-400), minutes: counted, agents: 2, parts: 1 }, own),
     ...agents.map(([agentName, , , to]) => line('reported', { at: at(to), agent: agentName, round: 1 }, own)),
+    ...(took === undefined ? [] : [[-400, 'start', 10, 0] as const, [-200, 'end', 10 + took, 2] as const]).map(([minutes, when, percent, sent]) =>
+      line('usage', { at: at(minutes), when, percent, agents: sent, resetsAt: monday, stop: 80 }, own),
+    ),
   ]
   const sessions = recorded.sessions.map((one) => ({ ...one, name: own, end: at(-200) }))
   return Object.entries({
@@ -378,10 +434,102 @@ test("a work's first session takes its time from the project's newest ended work
   expect(await turned.estimate()).toContain('13:30, in about 1.5 hours')
 })
 
+test("a work's first session says by the project's last work whether the week holds it, and else that nobody can say", async () => {
+  // Three to build and to read and one who reads the whole, at a point of the week each.
+  const plan = { plan: { items: ['S1', 'S2', 'S3'].map((id) => item(id)) } }
+  const begin = (given: Given, ...works: readonly Ended[]) => {
+    const one = shop({ ...plan, ...given })
+    for (const [path, text] of works.flatMap((work, index) => endedWork(`old-${String(index)}`, work))) one.files.set(path, text)
+    return one
+  }
+  const unknown = 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
+  const full = 'This will probably not fit into your week: 79 % is used, and the rest needs about 7 % more, perhaps 7 to 21 %.'
+  const each = "Each agent took about 1 % of the week in this project's last work, as measured."
+  const one = begin({ percent: 79 }, { took: 2 })
+  const answer = await one.estimate()
+  expect(answer).toStartWith(full)
+  for (const words of [estimateTexts.askFirst, each]) expect(answer).toContain(words)
+  expect(answer).not.toContain(unknown)
+  expect(await begin({ percent: 79 }, { took: 2 }).notice()).toContain(full)
+  const later = begin({ plan: { ...plan.plan, sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }] } }, { took: 2 })
+  const approval = callOf('estimate', 'coordinator', { agents: [{ session: 'shop-3', count: 4 }] })
+  expect((await answerCall(later.$, makeRegistry(later.$), approval, run)).text).toStartWith('- shop-3: 4 agents, about 4 % of the week')
+
+  // What this work has measured itself comes first, half a point here.
+  expect(await begin({ percent: 79, lines: week }, { took: 2 }).estimate()).toContain('Each agent has taken about 0.5 % of the week so far, as measured.')
+
+  // With a time and with none.
+  for (const works of [[], [{}]]) {
+    const said = await begin({ percent: 79 }, ...works).estimate()
+    expect([works.length, said.split(unknown).length, said.includes('not fit')]).toEqual([works.length, 2, false])
+  }
+  expect(await begin({ percent: 79 }, {}).notice()).toContain(unknown)
+  // Where an account pays by use there is no week, and at the stop nobody asks whether it holds.
+  for (const percent of ['none', 81] as const) expect([percent, (await begin({ percent }, {}).estimate()).includes(unknown)]).toEqual([percent, false])
+  // The stop goes by what this work measured alone, so seven agents of a hundredth of a point each are held all the same.
+  expect(await begin({ percent: 81 }, { took: 0.02 }).estimate()).toStartWith('There is no end to tell now: the weekly stop holds new agents back.')
+})
+
+test('the first order of a session names its end and what the week does not hold, once and before anybody goes out', async () => {
+  const items = ['S1', 'S2', 'S3'].map((id) => item(id))
+  const begin = (given: Given, ...works: readonly Ended[]) => {
+    const one = shop({ plan: { items }, ...given })
+    for (const [path, text] of works.flatMap((work, index) => endedWork(`old-${String(index)}`, work))) one.files.set(path, text)
+    const project = inProject(one)
+    project.made.run('/shop', ['switch', '-c', 'shop-2'])
+    const $ = { ...project.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
+    const order = async (on: string, over: object = {}) => {
+      const own = { ...$, ...over }
+      const { exitCode, text } = await answerCall(own, makeRegistry(own), callOf('brief', 'coordinator', { item: on, job: 'build' }), run)
+      expect([on, exitCode, text.includes(`"name": "${on}-BUILD"`) ? "" : text]).toEqual([on, 0, ""])
+      return text
+    }
+    return { ...one, order }
+  }
+  const opening = estimateTexts.nameEnd('').slice(0, -1)
+  const linesOf = ({ files }: ReturnType<typeof shop>): readonly LogLine[] =>
+    (files.get(`${data}/shop/log/0001.jsonl`) ?? '').split('\n').flatMap((text) => (text === '' ? [] : [JSON.parse(text) as LogLine]))
+  const told = (one: ReturnType<typeof shop>) => linesOf(one).map(({ kind }) => kind).filter((kind) => ['counted', 'toldEnd', 'weekFull'].includes(kind))
+
+  const one = begin({ percent: 79 }, { took: 2 })
+  const first = await one.order('S1')
+  expect(first).toContain(`${opening}This will probably not fit into your week: 79 % is used, and the rest needs about 7 % more`)
+  expect(first).toContain('As a rough guess and without the pause at your weekly stop, this is done today around 14:00')
+  expect(first).toContain(estimateTexts.askFirst)
+  expect(told(one)).toEqual(['counted', 'weekFull', 'toldEnd'])
+  expect(saidIn(null, linesOf(one), 'shop-2')).toMatchObject({ end: at(120), parts: 3, hasPause: true })
+  expect(await one.order('S2')).not.toContain(opening)
+  expect(await one.estimate()).toStartWith('As a rough guess and without the pause at your weekly stop, this is done today around 14:00')
+
+  // Where the week holds the work there is nothing to ask, and with one part neither.
+  const fits = await begin({ percent: 20 }, { took: 2 }).order('S1')
+  expect([fits.includes(`${opening}As a rough guess, this is done today around 14:00`), fits.includes(estimateTexts.askFirst)]).toEqual([true, false])
+  const single = await begin({ percent: 79, plan: { items: items.slice(0, 1) } }, { took: 4 }).order('S1')
+  expect([single.includes('will probably not fit into your week'), single.includes(estimateTexts.askFirst)]).toEqual([true, false])
+
+  // Who typed for the end before has read it. What comes first nobody has asked them.
+  for (const [percent, wanted] of [[20, false], [79, true]] as const) {
+    const typed = begin({ percent }, { took: 2 })
+    await typed.estimate('person')
+    const text = await typed.order('S1')
+    expect([percent, text.includes(opening), text.includes(estimateTexts.askFirst)]).toEqual([percent, wanted, wanted])
+  }
+
+  // Nothing was measured, so nothing is said, nor noted as what this session first counted.
+  const none = begin({ percent: 79 })
+  expect(await none.order('S1')).not.toContain(opening)
+  expect(told(none)).toEqual([])
+
+  // The order stands whatever becomes of the end, or the same call made again would send out a second agent.
+  const broken = begin({ percent: 79 }, { took: 2 })
+  const set = (key: { key: string }, value: unknown) => (key.key === 'saidEnd' ? Promise.reject(new Error('planted')) : (broken.$.state.set as (...all: unknown[]) => Promise<unknown>)(key, value))
+  expect(await broken.order('S1', { state: { ...broken.$.state, set } })).not.toContain(opening)
+})
+
 test('a time is told as somebody says it', () => {
   const said = (from: number, likely: number, to: number): string => {
     const agents = { from: 0, likely: 0, to: 0 }
-    const parts = { all: 6, open: 6, planned: 6, isBegun: true }
+    const parts = { all: 6, open: 6, toBegin: 6, planned: 6, isBegun: true }
     return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, end: toldAt(now + likely * 60_000, likely), pause: null }).split(' Based on')[0] ?? ''
   }
   const done = 'This will probably be done'
@@ -427,6 +575,46 @@ test('the first count stands in the log once, and each new end that was told, wh
   one.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], items: ['S1', 'S2', 'S3'].map((id, index) => item(id, index === 0 ? {} : { after: [`S${String(index)}`] })) }))
   expect((await status()).text).toContain('Later than I said (around 14:30), since the plan has grown: As a rough guess, this is done today around 16:30')
   expect(linesOf(one, 'toldEnd')).toMatchObject([{ end: at(150) }, { end: at(270), parts: 3 }])
+})
+
+test('who takes a stopped session up again hears at once that the end told before has passed, and once', async () => {
+  // Told the evening before as 23:00. S2 has the report of its first builder, so S3, S4 and S5 are built side by side, for
+  // twice 20 minutes.
+  const cut = planted.helpers.map((one) => (one.state === 'running' ? { ...one, state: 'stopped' } as const : one))
+  const one = shop({
+    ...{ plan: planted.plan, helpers: cut, change: { way: 'quick', stoppedAt: at(-700) } },
+    lines: [...planted.lines, line('toldEnd', { at: at(-880), end: at(-780), parts: 5 })],
+  })
+  const project = inProject(one)
+  project.made.run('/shop', ['switch', '-c', 'shop-2'])
+  one.state.set('typedStart', { page: 'start', turnId: 'one' })
+  const $ = { ...project.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
+  const begin = async () => (await answerCall($, makeRegistry($), callOf('begin', 'coordinator'), run)).text
+  expect(await begin()).toContain(`\n\n${estimateTexts.nameEnd('Later than I said (yesterday around 23:00): This will probably be done today around 12:40.')}`)
+  // Claude's own look names none, and the first agent's end says it no second time.
+  expect(await begin()).not.toContain('This will probably')
+  expect(await one.notice()).toBe('The end last told stands: around 12:40.')
+})
+
+test('while a stop holds the work, the answer says what lets it go on, also where that is the reset itself or a message', async () => {
+  const none = 'There is no end to tell now: '
+  const limit = ' Before that, "run to the limit" lets it go on, as long as less than 100 % of the week is used.'
+  const left = ' Once it goes on, what is left probably takes about 55 minutes; it can take between 30 minutes and 1.5 hours.'
+  const saturday = at(20 * 60)
+  const cases: readonly (readonly [string, Given, number | null, string])[] = [
+    ['at the stop', { percent: 96 }, null, `the weekly stop holds new agents back. Once the week has begun anew, on Monday at 04:00, a written message lets the work go on.${limit}`],
+    ['with the reset near, by itself', { percent: 96, goesOn: true, resetsAt: saturday }, null, `the weekly stop holds new agents back. Once the week has begun anew, on Saturday at 08:00, the work goes on by itself, if this computer is on and this conversation open.${limit}`],
+    ['with the reset more than a day away', { percent: 96, goesOn: true }, null, `the weekly stop holds new agents back. Once the week has begun anew, on Monday at 04:00, a written message lets the work go on.${limit}`],
+    ['the week begun anew', { percent: 3 }, 96, 'the week has begun anew, and what is left waits for you: write Claude a message and it goes on.'],
+    ["the person's own stop", { change: { way: 'quick', stoppedAt: at(-5) } }, null, 'the work was stopped, and no new agent starts until it is taken up again, by typing `/orchestra:start` or by saying so.'],
+    // Only the conversation at work knows whether the rest fits above the stop.
+    ['typed beside the conversation at work', { percent: 96, holder: 'other' }, null, 'whether the week lets the work go on shows in the conversation it belongs to.'],
+  ]
+  for (const [name, given, waits, says] of cases) {
+    const one = shop({ ...planted, change: { way: 'quick' }, ...given })
+    if (waits !== null) one.state.set('waitsForPerson', waits)
+    expect([name, (await one.estimate('person')).split('\n\n')[0]]).toEqual([name, `${none}${says}${left}`])
+  }
 })
 
 test('that the work does not fit is told once, and again once the stop or the extra usage has changed', async () => {
@@ -479,13 +667,21 @@ test('an end that moved says from which one, by the clock of the day it was told
     'The time I said (around 13:00) no longer holds, since the plan has grown: ',
   ])
 
-  // Three parts are told a rough time, and with six it goes, since a quarter of them has to land first.
+  // Three parts are told a rough time. With six a first one would wait for a quarter of them to land, and one that was told
+  // moves instead.
   const one = shop({ ...first(0, both), plan: { items: ['S1', 'S2', 'S3'].map((id) => item(id)) } })
   // The person who types it has been told it as well.
   expect(await one.estimate('person')).toStartWith('As a rough guess, this is done today around 14:30')
   one.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], ...first(0, []).plan }))
-  expect(await one.estimate()).toStartWith('The time I said (around 14:30) no longer holds, since the plan has grown: 0 of 6 parts are done.')
-  expect(await one.estimate()).toStartWith('0 of 6 parts')
+  expect(await one.estimate()).toStartWith('Later than I said (around 14:30), since the plan has grown: As a rough guess, this is done today around 20:30')
+  expect(await one.estimate()).toStartWith('As a rough guess, this is done today around 20:30')
+
+  // Two of eight parts have landed, and a ninth leaves fewer than a quarter. The end told is as likely as before.
+  const nine = first(2, both)
+  const grown = shop({ ...nine, plan: { items: [...(nine.plan?.items ?? []), item('S7'), item('S8'), item('S9')] } })
+  grown.state.set('saidEnd', { session: 'shop-2', end: at(510), parts: 8, isLeast: false })
+  expect(await grown.notice()).toBe('The end last told stands: around 20:30.')
+  expect(await grown.estimate()).toStartWith('As a rough guess, this is done today around 20:30')
 
   // Behind a told time no figure is left, since nobody has read yet and the builder is late.
   const late = shop({
@@ -532,7 +728,7 @@ test('of two conversations that had the folder in turn the one that told an end 
     expect([name, (await one.estimate('person')).split(',')[0]]).toEqual([name, `This will probably be done today around ${wanted}`])
   }
 
-  // What the other one told is taken back once, though the log holds no line of that.
+  // What the other one told is taken back once, also where Claude Code was closed and opened behind that.
   const read = measured('S1-REVIEW-CODE', 'review-code', 20)
   const back = shop({
     ...{ plan: { items: [item('S1', { landed: '0a1b2c3' }), item('S2')] }, helpers: [read.helper] },
@@ -540,7 +736,23 @@ test('of two conversations that had the folder in turn the one that told an end 
   })
   back.state.set('saidEnd', { session: 'shop-2', end: at(30), parts: 1, isLeast: false, at: at(-60) })
   expect(await back.notice()).toContain('The time I said (around 13:00) no longer holds: ')
-  expect([await back.notice(), (await back.estimate()).includes('no longer holds')]).toEqual([null, false])
+  for (const closes of [false, true]) {
+    if (closes) back.state.clear()
+    expect([await back.notice(), (await back.estimate()).includes('no longer holds')]).toEqual([null, false])
+  }
+  // A time that can be told again is news then, though it is the one taken back.
+  back.state.clear()
+  back.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], items: [item('S1', { landed: '0a1b2c3' }), item('S2', { landed: '0a1b2c3' })] }))
+  expect(await back.notice()).toStartWith(estimateTexts.nameEnd('As a rough guess, this is done today around 13:00').slice(0, -1))
+
+  // That it is due any moment is said once as well.
+  const late = shop({
+    ...{ plan: { items: [item('S1')] }, change: { way: 'quick' }, helpers: [built.helper, agent('S1', 'fix', { ...running, name: 'S1-FIX', dispatchedAt: at(-60) }), measured('OLD-FIX', 'fix', 12, old).helper] },
+    lines: [built.line, measured('OLD-FIX', 'fix', 12, old).line, line('toldEnd', { at: at(-90), end: at(-30), parts: 1 })],
+  })
+  expect(await late.notice()).toContain('any moment now; it has already taken longer than usual')
+  late.state.clear()
+  expect(await late.notice()).toBe('The end last told stands: any moment now.')
 })
 
 test("Claude's own look at the status names an end that moved for the person, once", async () => {
@@ -550,10 +762,17 @@ test("Claude's own look at the status names an end that moved for the person, on
   const one = moved()
   expect(await answer(one, 'coordinator')).toContain(`- ${estimateTexts.nameEnd(said)}\n`)
   // It counts as told, so nothing says it a second time.
-  expect(await one.notice()).toBeNull()
+  expect(await one.notice()).toBe('The end last told stands: around 14:00.')
   expect(await answer(one, 'coordinator')).toContain('\n- This will probably be done today around 14:00.\n')
   const typed = await answer(moved(), 'person')
   expect([typed.includes(said), typed.includes(estimateTexts.nameEnd('').slice(0, -1))]).toEqual([true, false])
+  // That nobody is planned any more is said once as well. Who typed for it has read it, and what Claude looked up for itself
+  // nobody has.
+  for (const [caller, wanted] of [['person', false], ['coordinator', true]] as const) {
+    const over = shop({ change: { way: 'quick' }, plan: { items: [item('S1', { landed: '0a1b2c3' })] } })
+    expect(await answer(over, caller)).toContain(estimateTexts.nothingLeft)
+    expect([caller, (await over.notice())?.includes(estimateTexts.nothingLeft) === true]).toEqual([caller, wanted])
+  }
   // Beside the conversation at work nothing is kept, so its next notice still tells it.
   expect(await answer(shop({ ...planted, holder: 'other' }), 'coordinator')).not.toContain(estimateTexts.nameEnd('').slice(0, -1))
 })
@@ -577,13 +796,17 @@ test('a told time goes at once where a build nobody measured comes in, and stand
     return one
   }
   const stands = raised(30)
-  expect(await stands.notice()).toBeNull()
+  expect(await stands.notice()).toBe('The end last told stands: around 12:30.')
   const answer = await stands.estimate()
   expect(answer).toStartWith('As a rough guess, this is done today around 12:30, in about 30 minutes')
   expect(answer).toContain('Not counted yet: 3 agents that read the code, so it can take longer.')
   // The builder has fifteen minutes left, which says nothing of the readers.
   expect(await raised(90).estimate()).toStartWith('As a rough guess, this is done today around 13:30')
-  expect(await raised(10).notice()).toStartWith(estimateTexts.nameEnd('The time I said (around 12:10) no longer holds: There is no measured figure yet').slice(0, -1))
+  // One part is done, so what a time waits for is that somebody reads one.
+  const planned = 'The plan calls for 5 agents on 2 parts so far, and repairs usually add more. A time can come once the first part has been read.'
+  expect(await raised(10).notice()).toBe(estimateTexts.nameEnd(`The time I said (around 12:10) no longer holds: I cannot give a new one yet. ${planned}`))
+  const byHand = shop({ plan: { items: [item('S1', landed), item('S2')] } })
+  expect((await byHand.estimate()).split('\n\n')[0]).toBe(`There is no measured figure yet of when this is done. ${planned}`)
 })
 
 test('a told time stands where nothing counted is left, though an earlier one was told first', async () => {
@@ -594,7 +817,7 @@ test('a told time stands where nothing counted is left, though an earlier one wa
     helpers: known.map(({ helper }) => helper),
     lines: [before, ...known.map((past) => past.line), ...[60, 180].map((end) => line('toldEnd', { at: at(-90), end: at(end), parts: 1 }))],
   })
-  expect(await one.notice()).toBeNull()
+  expect(await one.notice()).toBe('The end last told stands: around 15:00.')
   const answer = await one.estimate()
   expect(answer).toStartWith('This will probably be done today around 15:00')
   expect(answer).toContain('Not counted yet: 1 agent that reads the code, so it can take longer.')
@@ -748,6 +971,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
     lines.push(line('toldEnd', { at: at(-280), end: at(told.minutes), parts: told.parts }))
   }
   const said = is(0.5) ? { session: 'shop-2', end: at(nearby()), parts: Math.max(1, parts.length - upTo(1)), isLeast: is(0.1) } : null
+  if (said !== null) Object.assign(said, { hasPause: said.parts % 2 === 0 })
   const isStopped = is(0.1)
   const percent = oneOf(5, 40, 77, 78, 79, 79, 79, 85)
   const resetIn = oneOf(2 * 60, 5 * 60, 20 * 60, 64 * 60)
@@ -778,7 +1002,7 @@ function spansIn(text: string): { readonly about: number; readonly range: readon
   return { about: inMinutes(about[1] ?? '', about[2] ?? ''), range: range === null ? null : [inMinutes(from, unit ?? last), inMinutes(to, last)] }
 }
 /** The end a text names, as `today around 14:30` or `any moment now`, and what stands in front of it. */
-const endOf = (text: string): string | null => /(?:probably be|this is) done (any moment now|in about \d+ minutes|.*? around \d\d:\d\d)/.exec(text)?.[1] ?? null
+const endOf = (text: string): string | null => /(?:probably be|this is) done (?:before your week runs full after all: )?(any moment now|in about \d+ minutes|.*? around \d\d:\d\d)/.exec(text)?.[1] ?? null
 const moveIn = (text: string): string => /(?:Later|Earlier) than I said \(.*?\)|The time I said \(.*?\) no longer holds/.exec(text)?.[0] ?? ''
 
 /** What is untrue in the answers of one state. */
@@ -810,7 +1034,8 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
     ['status names another end', endOf(before) !== end || endOf(after) !== end],
     ['the next answer names another end', endOf(again) !== end || JSON.stringify(engine.state.get('saidEnd')) !== JSON.stringify(kept)],
     ['status tells the move otherwise', end !== null && moveIn(before) !== move],
-    ['a move is told twice', moveIn(after) !== '' || moveIn(again) !== ''],
+    ['a move is told twice', moveIn(after) !== '' || moveIn(again) !== '' || `${after}${again}`.includes('after all')],
+    ['a pause goes that nobody told, or that may still come', text.includes('after all') && (said?.end === undefined || said.parts % 2 !== 0 || /at your weekly stop|not fit/.test(text))],
     ['status hides who is not counted', end !== null && text.includes('Not counted yet') !== before.includes('not counted yet')],
     ['an end without the time of a build', end !== null && builds && !known.has('build')],
     ['no end though the builds are measured', end === null && hasFactor && all > 0 && !isHeld && counted >= 1 && (!builds || known.has('build'))],
@@ -818,7 +1043,8 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
     ['any moment now too early', end === 'any moment now' && (toCome.length > 0 || isAsked(working.map(({ job }) => job)) || working.some(({ left }) => left >= 1))],
     ['any moment now later than said', end === 'any moment now' && move.startsWith('Later')],
     ['a pause that ends before the end', `${before}${again}`.includes('not before') && clock !== null && resetIn <= clock],
-    ['another end without a word', clock !== null && move === '' && heard !== null && at(clock) !== heard],
+    // One told with a pause whose moment has passed is behind that pause.
+    ['another end without a word', clock !== null && move === '' && heard !== null && at(clock) !== heard && !(said !== null && said.parts % 2 === 0 && Date.parse(said.end) < now)],
     ['a move to where it was', clock !== null && move !== '' && (move.startsWith('Later') ? clock <= (momentIn(move) ?? 0) : clock >= (momentIn(move) ?? 0))],
     ['two times that do not agree', clock !== null && spans !== null && Math.abs(spans.about - clock) > (spans.about < 57.5 ? 5 : spans.about < 600 ? 30 : 45)],
     ['a time outside its range', (spans?.range ?? null) !== null && spans !== null && (spans.about < (spans.range?.[0] ?? 0) || spans.about > (spans.range?.[1] ?? 0))],
@@ -881,12 +1107,8 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
   let minute = 0
   // The functions below change both, so neither type may narrow to what it begins with.
   let holder = me as Conversation
-  /**
-   * Who told the person last, and who took that end back. The log holds no line of an end taken back, nor of one said to be
-   * due any moment, so a conversation that knows it by the log alone says either once more.
-   */
-  let toldBy: Conversation | null = null
-  let goneBy: Conversation | 'nobody' | null = null
+  /** Whether the end told last was taken back, whoever told it. */
+  let isGone = false as boolean
   let way: 'quick' | 'normal' = oneOf('quick', 'normal')
   let isStopped = false as boolean
   const parts: Part[] = []
@@ -955,11 +1177,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
       await passes(1)
       holder = holder === me ? 'other' : me
       // A conversation that was cleared, or a new one in its place, has kept nothing.
-      if (is(0.4)) {
-        states[holder].clear()
-        toldBy = null
-        if (goneBy !== null) goneBy = 'nobody'
-      }
+      if (is(0.4)) states[holder].clear()
     }
   }
   /** The minutes counted by hand, by those alone whose job was measured, and whether anybody is left at all. */
@@ -972,8 +1190,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     const own = standing()
     const isReadWhole = whole.state === 'reading' || (way === 'normal' && own.length > 1)
     const isLeft = own.some(({ state }) => state !== 'read' && !(state === 'built' && way === 'quick')) || (isReadWhole && whole.state !== 'read')
-    const landed = own.filter(({ isLanded }) => isLanded).length
-    const guess = own.length <= 3 ? 1.5 : landed * 4 >= own.length ? 5 : null
+    const guess = own.length <= 3 ? 1.5 : 5
     const isUnbuilt = own.some(({ state }) => (state === 'open' || state === 'building') && !known.has('build'))
     const isUnknown = isUnbuilt || (isReadWhole && whole.state !== 'read' && !known.has('review-code')) || (way === 'normal' && isLeft && !known.has('review-code'))
     return { minutes: Math.max(0, ...own.map(left)) + (isReadWhole ? left(whole) : 0), isLeft, isUnbuilt, isUnknown, factor: isLater ? 2 : guess }
@@ -1013,59 +1230,83 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
 
   const found: string[] = []
   /** The end the person heard last: its moment in minutes, `null` where it was so near that none was named. */
-  let heard: { readonly clock: number | null; readonly text: string } | null = null
+  let heard: { readonly clock: number | null; readonly text: string; readonly at: number } | null = null
   let first: number | null | undefined
+  /**
+   * Whether each conversation has said that nobody is planned any more. It is new again once the plan has grown or an end was
+   * told, and not known where a part was given up besides or the other conversation told that end.
+   */
+  const left: Record<Conversation, 'new' | 'said' | 'unknown'> = { [me]: 'new', other: 'new' }
   for (let step = 0; step < steps; step += 1) {
     // Often up to the end told last, less than an hour before it or just behind it.
     const toHeard = heard?.clock == null ? 0 : Math.min(600, heard.clock - minute)
     await passes(Math.max(0, oneOf(0, 1, 7, 13, 22, 41, 68, toHeard - 40, toHeard - 40, toHeard - 10, toHeard + 1)))
+    const before = { parts: parts.length, dropped: parts.length - standing().length, way }
     await happens()
+    for (const by of [me, 'other'] as const) {
+      const hasGrown = parts.length > before.parts || way !== before.way
+      if (states[by].size === 0 || (hasGrown && left[by] === 'said')) left[by] = 'new'
+      if (parts.length - standing().length > before.dropped && states[by].size > 0) left[by] = 'unknown'
+    }
     write()
     const { minutes, isLeft, isUnbuilt, isUnknown, factor } = count()
     const place = oneOf(...places)
     const reference = await tryAt('typed estimate', holder)
     const [end, move] = [endOf(reference), moveIn(reference)]
-    const isTelling = move !== '' || (end !== null && (heard === null || goneBy !== null))
-    // One whose moment has just passed is due any time, which is news a few minutes later alone.
-    const isDueNow = end === 'any moment now' && heard !== null && (endOf(heard.text) !== end || toldBy !== holder)
+    const isTelling = move !== '' || (end !== null && (heard === null || isGone))
+    // One whose moment has just passed is due any time, which is news a few minutes later alone. One told as "in about 5
+    // minutes" names no moment.
+    const isDueNow = end === 'any moment now' && heard !== null && endOf(heard.text) !== end
+    const isLate = isDueNow && heard !== null && !isGone && (heard.clock ?? heard.at + 8) <= minute - 3
     const say = (what: string, text: string): void => {
       const stand = [...parts, whole].map(({ id, state, since, isLanded }) => `${id} ${state}${isLanded ? '!' : ''} ${String(since - minute)}`).join(', ')
       found.push(`${what}: seed ${String(seed)}, step ${String(step)}, ${at(minute)} counted ${String(minutes)} ${JSON.stringify([...known])} ${JSON.stringify(took)} ${way} heard ${String(heard?.clock)} (${stand}) ${text.slice(-400)}`)
     }
 
     for (const [other, by] of [[oneOf(...places), holder], [oneOf(...places.slice(0, 2)), holder === me ? 'other' : me]] as const) {
-      if (by !== holder && goneBy !== null) continue
       const text = await tryAt(other, by)
+      if (other === 'notice' && !isLeft && left[holder] !== 'unknown' && text.includes(estimateTexts.nothingLeft) !== (left[holder] === 'new')) say(`that nobody is left, ${left[holder] === 'new' ? 'not said' : 'said twice'}`, text)
+      if (other === 'notice' && isLate && endOf(text) !== end) say('no word that it takes longer', text)
       if (other === 'notice' && isDueNow) continue
       if (other === 'notice' && !isTelling) {
         if (endOf(text) !== null || moveIn(text) !== '') say('a notice of nothing new', text)
+        // It names the end that the person heard last, and none where none stands.
+        const stands = /^The end last told stands: (.*)\.$/.exec(text)?.[1] ?? null
+        if ((stands !== null) !== (end !== null && heard !== null && !isGone)) say('a notice that hides the end last told, or makes one up', text)
+        const isSame = stands === 'any moment now' ? heard !== null && endOf(heard.text) === stands : heard?.clock == null || momentIn(stands ?? '', now + minute * 60_000) === heard.clock
+        if (stands !== null && !isSame) say('a notice with another end than was last told', text)
       } else if (endOf(text) !== end || moveIn(text) !== move) say(`${other} names another end than ${reference.split('.')[0] ?? ''}`, text)
     }
 
     const clock = end === null ? null : momentIn(end, now + minute * 60_000)
     const from = move === '' ? null : momentIn(move, now + minute * 60_000)
-    if (heard !== null && goneBy === null && !isStopped && isLeft) {
-      const isEarly = heard.clock !== null && heard.clock > minute + minutes + 15 && factor !== null && !isUnbuilt
+    if (heard !== null && !isGone && !isStopped && isLeft) {
+      const isEarly = heard.clock !== null && heard.clock > minute + minutes + 15 && !isUnbuilt
       if (move.endsWith('no longer holds') && isEarly) say('taken back before it was due', reference)
       if (move === '' && end === null) say('no word on the time told', reference)
       if (move === '' && clock !== null && heard.clock !== null && clock !== heard.clock) say('another end without a word', reference)
       if (from !== null && heard.clock !== null && from !== heard.clock) say('against another end than the person heard', reference)
-      if (move.startsWith('Later') && factor !== null && heard.clock !== null && heard.clock > minute + minutes - 2.5 && minute + factor * minutes < heard.clock + 12) say('later for no reason', reference)
+      if (move.startsWith('Later') && heard.clock !== null && heard.clock > minute + minutes - 2.5 && minute + factor * minutes < heard.clock + 12) say('later for no reason', reference)
       if (move.startsWith('Earlier') && ((minutes < 1 && isUnknown) || (!isLater && way === 'normal' && !known.has('review-code')))) say('earlier with nothing counted', reference)
     }
-    if ((heard === null || goneBy === holder) && move !== '') say('a move from an end that nobody told', reference)
+    if ((heard === null || isGone) && move !== '') say('a move from an end that nobody told', reference)
     if (clock !== null && clock < minute + minutes - (minutes < 57.5 ? 3 : 15)) say('an end before what is counted', reference)
 
     const text = await ask(place, holder)
     // What Claude reads in `status` reaches the person where it is told to pass it on. What it asks `estimate` it says.
     const isHeard = place !== 'status' || text.startsWith(estimateTexts.nameEnd('').slice(0, -1))
     if (isHeard && endOf(text) !== null) {
-      heard = { clock, text }
-      goneBy = null
-      toldBy = holder
+      heard = { clock, text, at: minute }
+      isGone = false
       if (first === undefined) first = clock
     }
-    if (isHeard && text.includes('no longer holds')) goneBy = holder
+    if (isHeard && text.includes('no longer holds')) isGone = true
+    if (isHeard && text.includes(estimateTexts.nothingLeft)) left[holder] = 'said'
+    else if (isHeard && endOf(text) !== null) {
+      const away = holder === me ? 'other' : me
+      left[holder] = 'new'
+      if (left[away] === 'said') left[away] = 'unknown'
+    }
     if (isTelling || isDueNow) {
       for (const again of [oneOf(...places), 'notice'] as const) {
         const text = await tryAt(again, holder)
@@ -1081,8 +1322,9 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
 
 // The first are any. Each of the others was found among thousands to pass a state in which an end was once told wrongly: one
 // that Claude alone had read (9), another conversation's (12), a raised level (20, 42), a last agent that takes long (43), a
-// part nobody can time (319), a half hour told more finely from close by (1263), and nothing left that was counted (3728).
-for (const seeds of [[0, 1, 5], [9, 12, 20], [42, 43, 319], [1263, 3728]]) {
+// part nobody can time (319), a half hour told more finely from close by (1263), nothing left that was counted (3728), and
+// a last agent that takes long behind an end asked for a minute before it (2764), and nobody left at two ends in turn (19).
+for (const seeds of [[0, 1, 5], [9, 12, 19, 20], [42, 43, 319], [1263, 3728, 2764]]) {
   test(`however a work goes on, the person hears each new end once and from everywhere the same: works ${seeds.join(', ')}`, async () => {
     const found: string[] = []
     for (const seed of seeds) found.push(...(await walk(seed, 12)))

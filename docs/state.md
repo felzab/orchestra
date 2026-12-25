@@ -352,7 +352,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |
-| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. Where it is missing, the class is that of whoever found it |
+| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
 | `harm` | text or `null` | With a finding: what goes wrong |
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
@@ -680,8 +680,9 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   `agents` how many were still needed, and `parts` how many items of the plan were open. The next session uses it to
   tell a better end.
 - `toldEnd`: you or Claude were told when the session's work would be done, for the first time or anew because it had
-  moved. `end` is that time, and `parts` how many parts the plan had then. The ending compares the first of these with
-  the real end, and the next answer goes by the last.
+  moved. `end` is that time, and `parts` how many parts the plan had then. `as` is `gone` where you were told that this
+  time no longer holds, `anyMoment` that the work is due any moment, and `paused` that it pauses at your weekly stop
+  before that time. The ending compares the first of these with the real end, and the next answer goes by the last.
 - `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
   then, and `hasExtra` whether extra usage was on.
 - `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where
@@ -724,7 +725,7 @@ the highest number.
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you. In a line with `change`, `null` takes the time off |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters. In a line with `change`, `null` takes the class off |
-| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. Where it is missing, the class is that of whoever found it |
+| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
 | `harm` | text or `null` | With a finding: what goes wrong |
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |

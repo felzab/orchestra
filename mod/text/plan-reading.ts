@@ -22,6 +22,8 @@ export const planReadingTexts = {
     'A point that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
     'What only the person can decide becomes a question to them, by the field "ask" of settle: a part that holds a requirement it names then waits for the answer, which goes into its lines first, and the others can begin.',
+  /** Why `brief` writes no order to build where no other sentence names the step, as while the reader is at work. */
+  notOver: 'Nobody builds yet, since the reading of the requirements is not over. Judge its report first, as soon as it is there.',
   /** `items` are the parts whose question to the person is open. */
   waitsForAnswer: (items: readonly string[]): string =>
     `${listed(items)} ${items.length === 1 ? 'waits' : 'wait'} for the person's answer to what they are asked about the requirements.`,
@@ -30,7 +32,7 @@ export const planReadingTexts = {
     `${item} waits for the person's answer to ${listed(ids)}, which can change what ${item} has to meet. Go on with the parts that do not wait for it, and put it to the person with the ask tool where they have not been asked yet.`,
   /** Of an accepted report that is the last text alone, of which nothing stands in the ledger. */
   asText:
-    'Nobody builds before you have read it: send the agent a message to file its report, or settle each gap the text names first, with plan, amend or a question to the person.',
+    'Nobody builds before what it found is filed: send the agent a message to file its report.',
 
   /** The `Agent` call follows it. */
   goesOut:
@@ -60,7 +62,7 @@ export const requirementsOrder = {
       '- What the person will judge by seeing or reading it, such as a look or the form of a report, that no line settles and no part shows them as a draft before the rest is built on it.',
     ].join('\n'),
     'A point that only the person can settle is one finding, with the answers you see in its repair, and does not stand in `questions` again. Name in the place of each finding, by its id, ' +
-      'every requirement whose words its answer could change, and no other: the parts that hold one of these wait for the answer.',
+      'every requirement whose words its answer could change, and where it would add a line, those of each part that would have to meet it, and no other: the parts that hold one of these wait for the answer.',
   ].join('\n\n'),
   words: "The person's words",
   /** `path` is the file of the request, whose text follows in a block. */

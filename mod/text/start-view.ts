@@ -17,8 +17,8 @@ export const startViewTexts = {
   nobodyThere:
     'Nobody typed /orchestra:start here: a script did, so nobody can answer. Open no dialog, whatever else stands below, ' +
     'and name in the reply what you would have asked. Say the playback before anything changes. Only where the words of ' +
-    'the request themselves say yes beforehand go on, with the whole playback as text in front of your next call; otherwise open no session and send out no agent. The last line of the reply ' +
-    'is /orchestra:start and nothing else.',
+    'the request themselves say yes beforehand go on, with the whole playback as text in front of a call once `open` has ' +
+    'answered; otherwise open no session and send out no agent. The last line of the reply is /orchestra:start and nothing else.',
   defaultMode:
     'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
     'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +

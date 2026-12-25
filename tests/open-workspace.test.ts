@@ -249,7 +249,7 @@ test('the record holds what open made of each folder, and nothing of git for a w
   expect(opened.exitCode).toBe(0)
   expect(status()).toBe(before)
   // A file git holds already is no new secret, so its change is not among them.
-  expect(opened.text).toMatch(/Never put these [^\n]*\n- "\.env\.local"\n- "closed\.txt"\n- "my\.key"$/)
+  expect(opened.text).toMatch(/Never put these [^\n]*\n- "\.env\.local"\n- "closed\.txt"\n- "my\.key"\n\n/)
   expect(workIn(project)).toMatchObject({ kind: 'build', remote: 'https://example.com/a.git' })
   expect(workIn(project).sessions).toEqual([
     sessionOf('shop-1', {
