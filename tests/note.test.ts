@@ -27,7 +27,7 @@ function project({ isLast = false, ...change }: Partial<Work['sessions'][0]> & {
   const $ = { ...engine.$, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   const { files } = engine
   const call = (name: string, input: JsonObject = {}): Promise<Answer> =>
-    answerCall($, { operations: [note($), end($, noteParts($))], holds: [] }, callOf(name, 'coordinator', input), {
+    answerCall($, { operations: [note($), end($, noteParts($))] }, callOf(name, 'coordinator', input), {
       ...run,
     })
   return {

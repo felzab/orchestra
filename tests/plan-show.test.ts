@@ -93,7 +93,7 @@ function shopOf(
     },
   })
   const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
-  const registry = { operations: [planShow($), end($, planParts($))], holds: [] }
+  const registry = { operations: [planShow($), end($, planParts($))] }
   const call = (name: string) => answerCall($, registry, callOf(name, 'coordinator'), run)
   return { ...engine, show: () => call('plan-show'), end: () => call('end') }
 }

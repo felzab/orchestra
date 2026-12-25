@@ -72,7 +72,7 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}, o
   }
   const $ = { ...engine.$, process } as unknown as EngineInterface
   const ask = (input: JsonObject, caller: Caller = 'coordinator') =>
-    answerCall($, { operations: [render($)], holds: [] }, callOf('render', caller, input), run)
+    answerCall($, { operations: [render($)] }, callOf('render', caller, input), run)
   const pictures = () => [...engine.files.keys()].filter((path) => path.startsWith(`${cache}/`)).sort()
   return { ...engine, $, started, closed, ask, pictures }
 }

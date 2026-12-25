@@ -16,7 +16,8 @@ pass the file.
 
 **T6 · Git Bash on Windows.** An argument that opens with `/` is rewritten as a path; put
 `MSYS_NO_PATHCONV=1` before the command, and write every real path in it as `C:/...`. A program's text
-output can end its lines with a carriage return: take it off before you compare one.
+output can end its lines with a carriage return: take it off before you compare one. It hands no `TZ` on to a
+program: set the time zone in PowerShell, or in the script that starts the program.
 
 **T10 · A long command.** A shell command can move to the background at its timeout, two minutes
 unless you pass one of at most ten minutes, and in some agents sooner. One that an agent in the

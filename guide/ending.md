@@ -13,11 +13,11 @@ Where the person says that the work itself ends here, go straight to the last se
    three things:
    - **A sentence for Claude's memory or `CLAUDE.md`,** where the person gave the same instruction on how
      to work twice without being asked. You propose it to them. Given once, it is not proposed.
-   - **An entry of the ledger,** for anything else that recurred: open it with `settle` as a finding, the
-     kind that outlives the work.
+   - **An entry of the ledger,** for anything else that recurred: open it with `settle` as a finding of the
+     class `minor` without an item, which outlives the work and holds no `end`.
    - **Such an entry whose text says that it is one to report,** for a fault of orchestra's own, met even
-     once, with its twelve digits. Send nothing: the entry and your reply say that the person can report
-     it by typing `/orchestra:issue` with them.
+     once, with its twelve digits. Send nothing: the entry and your reply say that `/orchestra:issue` with
+     them reports it.
 3. **Ask everything in one round.** Put what is still open to the person through the ask tool, the
    proposed sentence with it, also at the work's last session. Save that on their yes, and finish what the
    other answers change, before you go on. Where they are away and a question to them is open, do not call
@@ -38,8 +38,8 @@ the job shows before you call `end`.
 
 ## Calling `end`
 
-Call it when the work is done, and check nothing twice: it looks itself for gaps in the plan and for
-requirements that are not closed, and asks the person about agents that still run.
+Call it when the work is done, and check nothing twice: it looks itself for gaps in the plan and
+open requirements, and asks the person about agents that still run.
 
 - **It ends with 1:** the session is still open. Do what the answer names and call `end` again.
 - **It gives you the call of a reader:** a next session is planned, and one reviewer reads the note and
