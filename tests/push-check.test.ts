@@ -129,6 +129,7 @@ const rows: readonly Row[] = [
   ["git push origin 'refs/heads/*'", everything, null],
   ['git push origin tag v1', everything, null],
   ['git push "$REMOTE" shop-1', 'shop-1', null],
+  ['GIVEN=(origin main); git push "${GIVEN[@]}"', '--branches --tags shop-1', null],
   // From another folder
   ['cd /shop/src && git push', `shop-1 ${known}`, null],
   ['git -C src push', `shop-1 ${known}`, null],
@@ -150,12 +151,13 @@ const rows: readonly Row[] = [
   ['git commit -m x; git push "', null, pushTexts.notAlone],
   ['git push --no-verify', null, pushTexts.skipsHooks],
   // What `gh` sends, where the text cannot be read
-  ['gh pr create --draft --title Shop --body "It sells bread."', null, null],
+  ['gh pr create --base next --title x --body "$(cat <<\'EOF\'\nIt sells $5 bread.\nEOF\n)"', null, null],
   ['gh issue comment 4 --body "$(cat notes.md)"', null, pushTexts.notAlone],
   ['gh pr edit 4 --body "See $TEXT"', null, unread],
   ["gh pr edit $PR --body 'See $TEXT'", null, null],
   ['gh pr close 4 -c "$(cat <<EOF\nSee $TEXT\nEOF\n)"', null, unread],
   ['gh pr create "${GIVEN[@]}"', null, unread],
+  ['gh pr comment 4 "${GIVEN[@]}"', null, unread],
   ['gh release create v1 -F notes.md', null, unread],
   ['gh gist create notes.md', null, unread],
   ['gh pr create --title Shop --body-file -', null, unread],
@@ -192,7 +194,9 @@ test('each way to publish has looked through what would become public, and is re
   }
   const powerShell = shop({ tool: 'PowerShell', files: { '/shop/src/a.ts': '' } })
   for (const [command, look, refusal] of [
-    ['git push origin shop-1 2> $null', `shop-1 ${known}`, null],
+    ['git push origin 2> $null shop-1', `shop-1 ${known}`, null],
+    ['git push @given', '--branches --tags shop-1', null],
+    ['gh issue edit 4 @given', null, unread],
     ['Set-Location src; git push', `shop-1 ${known}`, null],
     ['git add .; git push', null, pushTexts.notAlone],
     // A bracket of a call stands in its middle, and what is behind that is out of reach.
@@ -204,11 +208,41 @@ test('each way to publish has looked through what would become public, and is re
     ['gh pr create --title x --body "Notes: $(Get-Content notes.md -Raw)"', null, unread],
     ['gh pr create --title x --body @"\nIt sells $5 bread, `$env:SHOP is its name.\n"@', null, null],
     ["gh pr create --title x --body 'It is $env:SHOP.'", null, null],
-    ['gh issue create --title x --body ""', null, null],
   ] as const) {
     const got = await powerShell.call(command)
     expect([command, got.look, got.deny === null]).toEqual([command, look, refusal === null])
     if (refusal !== null) expect(got.deny).toContain(refusal)
+  }
+})
+
+/** How a day's work publishes, typed the same way in both shells. */
+const everyday: readonly string[] = [
+  'gh pr create --draft --base next --title "The shop" --body "It sells bread."',
+  'gh pr create --base next --head shop-1 --label shop --assignee "@me" --reviewer ada --title x --body-file a.txt',
+  'gh pr create --base "$NEXT" --title x --body y',
+  'gh pr create --fill',
+  // An option that `gh` may get one day
+  'gh pr create --flavour rye --title x --body y',
+  'gh issue create --label bug --title x --body ""',
+  'gh issue create --title x --body-file a.txt --milestone "Spring sale" --project Bread --type Task',
+  'gh pr edit 4 --base main --add-label shop --remove-label "in work" --add-reviewer ada',
+  'gh pr edit $PR --title x --body y',
+  'gh issue edit 4 7 --add-assignee "@me" --body-file a.txt',
+  'gh pr comment 4 --body "> It sells bread."',
+  'gh issue comment https://github.com/ada/shop/issues/4 --body-file a.txt',
+  'git push',
+  'git push -u origin shop-1',
+  'git push origin HEAD',
+  'git push --force-with-lease origin shop-1',
+  'git push origin v2 --tags',
+]
+
+test('what is published every day goes out without a word in both shells', async () => {
+  for (const [tool, quiet] of [['Bash', '2>/dev/null'], ['PowerShell', '2>$null']] as const) {
+    const { call, asked } = shop({ tool })
+    for (const command of everyday.flatMap((one) => [one, `${one} 2>&1`, `${one} ${quiet}`])) {
+      expect([tool, command, (await call(command)).deny, asked]).toEqual([tool, command, null, []])
+    }
   }
 })
 

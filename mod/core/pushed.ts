@@ -75,7 +75,16 @@ const postForms: ReadonlyMap<string, string> = new Map([
   ['gist create', 'df'],
   ['gist new', 'df'],
 ])
-const longPost = ['--title', '--subject', '--body', '--notes', '--desc', '--body-file', '--notes-file', '--filename', '--target']
+/** The long options whose value may stand in the next word. The others count here only where a variable holds the value. */
+const longPost = [
+  ...['--title', '--subject', '--body', '--notes', '--desc', '--body-file', '--notes-file', '--filename', '--target'],
+  ...['--base', '--head', '--milestone', '--template', '--recover', '--parent', '--type'],
+  ...['label', 'assignee', 'reviewer', 'project', 'blocked-by', 'blocking', 'sub-issue'].flatMap((one) => [
+    `--${one}`,
+    `--add-${one}`,
+    `--remove-${one}`,
+  ]),
+]
 /** What of a post stands behind an option. */
 const fields: ReadonlyMap<string, 'title' | 'text' | 'file'> = new Map([
   ...['-t', '--title', '--subject'].map((name) => [name, 'title'] as const),
@@ -157,7 +166,7 @@ export function publishingIn({ command, tool }: Pick<ShellCall, 'command' | 'too
   const [first, second] = before.filter((one) => !isHeredocAlone(one))
   if (second !== undefined || (first !== undefined && !isMove(first))) return { refusal: 'notAlone', what: null }
   if (published === 'repo') return { refusal: 'pushesToo', what: null }
-  if (published === 'post') return { refusal: null, what: postOf(part, before.filter(isHeredocAlone), read.variables) }
+  if (published === 'post') return { refusal: null, what: postOf(part, before.filter(isHeredocAlone), read.variables, tool) }
   const { args } = startedBy(part.words)
   const { options } = readPush(gitCallOf(args).args)
   const skipsHooks = options.some(({ name }) => name === '--no-verify')
@@ -203,20 +212,28 @@ function pathFrom(folder: string | null, path: string): string | null {
   return folder === null ? null : `${folder}/${plain}`
 }
 
+/** The operands without the redirects, which stand among the words of PowerShell, a target of its own with each. */
+const withoutRedirects = (operands: readonly string[], tool: ShellCall['tool']): readonly string[] =>
+  tool === 'Bash'
+    ? operands
+    : operands.filter((word, at) => !/^[\d*]?>/.test(word) && !/^[\d*]?>>?$/.test(operands[at - 1] ?? ''))
+
 function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCall['tool']): Push {
-  const { args, folders, settings, namesCheckout } = gitCallOf(startedBy(part.words).args)
+  const started = startedBy(part.words)
+  const { args, folders, settings, namesCheckout } = gitCallOf(started.args)
   const isElsewhere =
     namesCheckout ||
     ['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(variables, name)) ||
     // It says what goes and where, and the command does not tell it.
     settings.some((setting) => /^(?:push|remote|url|branch|submodule)\..*[$`]/i.test(setting))
   const folder = isElsewhere ? null : folders.reduce(pathFrom, part.folder)
-  // The words of PowerShell hold its redirects.
-  const end = tool === 'PowerShell' ? args.findIndex((arg) => /^[\d*]?>/.test(arg)) : -1
-  const { options, operands } = readPush(end < 0 ? args : args.slice(0, end))
+  const { options, operands: all } = readPush(args)
+  const operands = withoutRedirects(all, tool)
   const has = (...names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
   const [named = options.find(({ name }) => name === '--repo')?.value ?? '', ...specs] = operands
-  const isUnnamed = open.test(named) || (part.isParted && operands.length === 0)
+  // A list in a variable can hold the branches too, as `"${ARGS[@]}"` and PowerShell's `@list` do.
+  const isList = operands.length === 1 && /^@|[$`]/.test(named)
+  const isUnnamed = isList || open.test(named) || (part.isParted && operands.length === 0)
   const sendsNothing = has('--dry-run', '-n')
   const refs = (): Push['refs'] => {
     if (sendsNothing) return []
@@ -224,6 +241,7 @@ function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCal
     if (part.isParted || has('--all', '--branches')) return 'all'
     if (has('--delete', '-d')) return []
     if (specs.length > 0) return refsOf(specs)
+    if (isList) return 'all'
     // Alone `--tags` sends no branch.
     return has('--tags') ? [] : 'usual'
   }
@@ -269,13 +287,23 @@ function valuesOf(word: string, variables: ShellCommand['variables']): readonly 
 }
 
 /** `heredocs` are those whose text the shell puts into this part. */
-function postOf(part: Part, heredocs: readonly Part[], variables: ShellCommand['variables']): Post {
-  const { verb, options, operands } = postIn(startedBy(part.filled).args) ?? { verb: '', options: [], operands: [] }
+function postOf(
+  part: Part,
+  heredocs: readonly Part[],
+  variables: ShellCommand['variables'],
+  tool: ShellCall['tool'],
+): Post {
+  const started = startedBy(part.filled)
+  const { verb, options, operands } = postIn(started.args) ?? { verb: '', options: [], operands: [] }
   const thing = verb.split(' ')[0] as Post['thing']
   const texts: { what: 'title' | 'text' | 'tag'; text: string }[] = []
   const files: string[] = []
+  const [, , ...named] = withoutRedirects(operands, tool)
+  // A new one takes no operand, and these take the number of theirs, which a variable may hold.
+  const taken = /^(?:pr|issue) (?:create|new)$/.test(verb) ? 0 : / (?:edit|comment)$/.test(verb) ? 1 : named.length
+  const isFilled = (word: string): boolean => word.includes('\0') || (tool === 'PowerShell' && word.startsWith('@'))
   // What stands behind a bracket of PowerShell is out of reach, and so are options that a variable holds.
-  let isUnread = part.isParted || (/^(?:pr|issue) (?:create|new)$/.test(verb) && operands.length > 2)
+  let isUnread = part.isParted || named.slice(taken).some(isFilled)
   const add = <T>(list: T[], found: readonly T[] | null): void => {
     if (found === null) isUnread = true
     else list.push(...found)
@@ -301,7 +329,6 @@ function postOf(part: Part, heredocs: readonly Part[], variables: ShellCommand['
     if (field === 'file') addFile(value)
     else if (field !== undefined) addTexts(field, value)
   }
-  const [, , ...named] = operands
   if (thing === 'release' && named[0] !== undefined) addTexts('tag', named[0])
   if (thing === 'gist') for (const file of named.length === 0 ? ['-'] : named) addFile(file)
   const paths = files.map((file) => pathFrom(part.folder, file))
