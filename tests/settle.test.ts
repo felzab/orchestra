@@ -1,7 +1,7 @@
 // The operation `settle`: what it opens, what becomes of an entry, and who gets a requirement this session ends without.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { keyOf, reportFile, waitingFolder } from '../mod/core/paths.ts'
+import { keyOf, logFolder, reportFile, waitingFolder } from '../mod/core/paths.ts'
 import type { GivenReport, LedgerEntry, Plan } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
@@ -289,11 +289,40 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   expect(byId().get('REQ-3')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: 2 } })
 })
 
-/** The report of a check of findings in the work's folder, filed at this hour. */
+test('what is carried says that it is built, and still to be tried, once every item that builds it has landed', async () => {
+  const [landed, waits] = [item('S1', { landed: '0a1b2c3', requirements: ['REQ-2'] }), item('S3', { requirements: ['REQ-2'] })]
+  const left = item('S2', { requirements: ['REQ-2'], dropped: 'Nobody needs it.' })
+  const [toDo, built] = ['Still to do, since this work did not build it: ', 'Built, and still to be tried']
+  for (const [state, items, holder, words] of [
+    ['none has landed', [waits], 'person', toDo],
+    ['one of two has landed', [landed, waits], 'person', toDo],
+    ['all that is not left out has landed', [landed, left], 'person', `${built} by you: `],
+    ['somebody else is to try it', [landed], 'the bank', `${built}: `],
+  ] as const) {
+    const planned = JSON.parse(shopWith().files.get(plan) ?? '') as Plan
+    const one = shopWith([], { [plan]: JSON.stringify({ ...planned, items }) })
+    expect([state, (await one.settle({ carry: [{ requirement: 'REQ-2', holder, ruling: 2 }] })).exitCode]).toEqual([state, 0])
+    expect([state, (await one.open())[0]?.text]).toEqual([state, `${words}REQ-2 holds. (REQ-2)`])
+    // It is said anew to whoever has it next.
+    await one.settle({ carry: [{ requirement: 'REQ-2', holder: 'the club', ruling: 2 }] })
+    expect([state, (await one.open())[0]?.text]).toEqual([state, `${words.replace(' by you', '')}REQ-2 holds. (REQ-2)`])
+  }
+})
+
+/** The log of the work's folder where these rounds of the check were judged so. */
+const judged = (folder: string, rounds: Readonly<Record<number, 'accepted' | 'sent-back'>>) => {
+  const lines = Object.entries(rounds).map(([round, word]) => {
+    const line = { at, session: 'shop-1', conversation: me, kind: 'judged', agent: 'CHECK', round: Number(round) }
+    return { ...line, verdict: word, reason: null }
+  })
+  return { [`${logFolder(folder)}/0001.jsonl`]: linesOf(lines) }
+}
+
+/** The report of a check of findings in the work's folder, filed at this hour and accepted. */
 const checked = (folder: string, hour: number, summary: string, verdicts: GivenReport['verdicts']) => {
   const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-  const report = { name: 'CHECK', round: hour, at: `2026-01-02T0${String(hour)}:00:00+00:00`, status: 'done', summary }
-  return { [reportFile(folder, 'CHECK', hour)]: JSON.stringify({ ...report, ...lists, verdicts }) }
+  const report = { name: 'CHECK', round: hour, at: `2026-01-02T1${String(hour)}:00:00+00:00`, status: 'done', summary }
+  return { [reportFile(folder, 'CHECK', hour)]: JSON.stringify({ ...report, ...lists, verdicts }), ...judged(folder, { 9: 'accepted' }) }
 }
 type Verdict = NonNullable<GivenReport['verdicts']>[number]
 const verdict = (entry: string, word: Verdict['verdict'], more: Pick<Verdict, 'class'> = {}): Verdict => ({ entry, verdict: word, proof: 'pnpm test till', ...more })
@@ -359,6 +388,30 @@ test('a finding closes only with what its word has to show, and as no defect onl
   ]
   const { exitCode } = await one.settle({ close: good.map(([id = '', how = '', evidence = '']) => ({ id, how, evidence })) })
   expect([exitCode, one.closes()]).toEqual([0, good])
+})
+
+test('a verdict closes nothing before its report is accepted, nor once whoever found it gives it another class', async () => {
+  const [no, other] = [{ id: 'L-1', how: 'not a defect', evidence: 'CHECK refuted it.' }, { class: 'important' }]
+  const refuted = checked(shop, 3, 'Checked.', [verdict('L-1', 'refuted')])
+  const optional = checked(shop, 3, 'Checked.', [verdict('L-1', 'corrected', { class: 'optional' })])
+  const changed = (hour: number, fields: object) => ({ id: 'L-1', at: `2026-01-02T1${String(hour)}:30:00+00:00`, event: 'change', ...fields })
+  const cases: readonly (readonly [string, Readonly<Record<string, string>>, readonly object[], boolean])[] = [
+    ['accepted', refuted, [], true],
+    ['not judged yet', { ...refuted, ...judged(shop, { 2: 'accepted' }) }, [], false],
+    ['sent back', { ...refuted, ...judged(shop, { 3: 'sent-back', 4: 'accepted' }) }, [], false],
+    ['its class changed before', refuted, [changed(2, other)], true],
+    ['its class changed since', refuted, [changed(4, other)], false],
+    ['something else changed since', refuted, [changed(4, { holder: 'person' })], true],
+    // Judged before `judge` entered a corrected class.
+    ['made optional, which stands in no line', optional, [], true],
+    ['made optional, and its class changed since', optional, [changed(4, other)], false],
+    ['made optional, and then confirmed', { ...optional, ...checked(shop, 4, 'Checked.', [verdict('L-1', 'confirmed')]) }, [], false],
+  ]
+  for (const [state, files, changes, isClosed] of cases) {
+    const lines = linesOf([openLine({ ...finding, text: 'The till is slow.' }, 0), ...changes])
+    const one = shopWith([], { ...files, [ledger]: lines })
+    expect([state, (await one.settle({ close: [no] })).exitCode, one.closes().length]).toEqual([state, isClosed ? 0 : 1, isClosed ? 1 : 0])
+  }
 })
 
 test('what an ended work left closes by the same evidence, and as no defect by a verdict of either work', async () => {

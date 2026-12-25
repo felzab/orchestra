@@ -162,7 +162,7 @@ export const statusTexts = {
   },
   /** How much is done, before all else. */
   partsIn: (done: number, all: number): string =>
-    `${String(done)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${done === 1 ? 'is' : 'are'} in.`,
+    `${String(done)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${done === 1 ? 'is' : 'are'} done.`,
   /** `jobs` are those of the agents that run, `null` where a record names none. `isWhole` is as for `waitsForYou`. */
   atWork: (jobs: readonly (string | null)[], isWhole: boolean): string => {
     if (jobs.length === 0) return isWhole ? 'No agent is at work now.' : 'Whether an agent is at work is not known.'

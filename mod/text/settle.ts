@@ -74,7 +74,7 @@ export const settleTexts = {
   noEvidence: (id: string, finding: { readonly how: string; readonly class?: string | undefined } | null): string =>
     `${id} was given no evidence${finding === null ? '' : `: name ${lacking(finding)}`}.`,
   notRefuted: (id: string, weight: string | undefined): string =>
-    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted in its report, or corrected its class to optional. Order one agent for all findings that stand so, and name each to it as it is named here.`,
+    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted, or corrected its class to optional, in a report that you accepted with \`judge\`. A verdict counts no more once a later report of whoever found it gives it another class. Where none counts, order one agent for all findings that stand so, and name each to it as it is named here.`,
   namesNoCommit: (id: string): string =>
     `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where it was mended outside Git, as in a setting on a website, close it as moot, and name the command or the page that shows that the fault is gone.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
@@ -115,6 +115,9 @@ export const settleTexts = {
     `Carried: ${listed(entries.map(({ requirement: id, statement, holder }) => `${id} (${quoted(statement)}) to ${quoted(holder)}`))}.`,
   /** The text of the entry that holds a carried requirement for the person or somebody outside. */
   step: (id: string, statement: string): string => `Still to do, since this work did not build it: ${statement} (${id})`,
+  /** The same once the work has built it, which nobody has shown to hold. */
+  toTry: (id: string, statement: string, holder: string): string =>
+    `Built, and still to be tried${holder === 'person' ? ' by you' : ''}: ${statement} (${id})`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */
@@ -131,7 +134,7 @@ export const settleByHand: readonly string[] = [
     'person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
     'number of the ruling where the person said that it may stay; or that it is closed, as fixed, not a defect, moot or ' +
     'ruled, with the evidence. Close no claim of an agent on a file, and close a finding that is not optional as not a ' +
-    'defect only where the report of an agent on the job check-finding calls it refuted or corrects its class to optional.',
+    'defect only where an accepted report of an agent on the job check-finding calls it refuted or corrects its class to optional.',
   'For each new entry, write its kind, its text and who holds it. Add for an action what it waits for, and for a ' +
     'finding its class, its harm and how likely it is.',
   "For each requirement this session ends without, write its id and who holds it. Where its source is the person's " +
