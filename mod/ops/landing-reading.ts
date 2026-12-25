@@ -76,27 +76,52 @@ async function leftOpenOn(
   return findLeftOpen({ item: item.id, begun, elsewhere, way: stand.session.way, session: stand.session.name }, { ...stand, given })
 }
 
+/** The findings that each order names. */
+const namedIn = ({ orders }: Pick<Stand, 'orders'>) => orders.map(({ name, text }) => ({ name, ids: readFacts(text, name)?.findings ?? [] }))
+
 /**
- * Where the agent's order names the findings of one cause, those of another: each that another order names, also where the
- * reader of that fix called it open, and each the item had when the agent was sent out. What an agent named before it whose
- * work it took up is its own too, and so is what whoever read this very branch found.
+ * What an agent mends whose order names the findings of one cause, or `null` where it names none: those, with what an agent
+ * named before it whose work it took up, what whoever read this very branch found, and what its item was given since it was
+ * sent out, which reaches it by a message, unless another order names that.
  */
-async function mendedElsewhere($: EngineInterface, { place: { workspace } }: Scope, stand: Stand, { agent, branch }: Work): Promise<readonly string[]> {
+export async function mendedBy(
+  $: EngineInterface,
+  { place: { workspace } }: Scope,
+  stand: Stand,
+  { agent, branch }: Pick<Work, 'agent' | 'branch'>,
+): Promise<readonly string[] | null> {
   const line = lineOf(stand.orders, agent.name)
-  const named = stand.orders.map(({ name, text }) => ({ name, ids: readFacts(text, name)?.findings ?? [] }))
-  const own = named.filter(({ name }) => line.includes(name)).flatMap(({ ids }) => ids)
-  if (own.length === 0) return []
+  const own = namedIn(stand).filter(({ name }) => line.includes(name)).flatMap(({ ids }) => ids)
+  if (own.length === 0) return null
   const isHere = new Map<string, boolean>()
   const [session, tip] = [`refs/heads/${stand.session.branch ?? ''}`, `refs/heads/${branch}`]
   for (const { name, round, commit } of stand.readings) {
     if (commit === null) continue
     isHere.set(`${name} ${String(round)}`, (await isIn($, workspace, commit, tip, 'no')) && !(await isIn($, workspace, commit, session, 'no')))
   }
-  const found = stand.entries.filter(({ from = '' }) => isHere.get(from.split(' ').slice(0, 2).join(' ')) === true).map(({ id }) => id)
-  const others = named.filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
+  const opened = stand.ledger.flatMap((entry) => (entry.event === 'open' && entry.from !== undefined ? [{ id: entry.id, from: entry.from }] : []))
+  // One that was closed and is open again has another id.
+  const theirs = opened.flatMap(({ id, from }) => (own.includes(id) ? [from] : []))
+  const isFound = ({ from }: { readonly from: string }): boolean => theirs.includes(from) || isHere.get(from.split(' ').slice(0, 2).join(' ')) === true
   const sent = Date.parse(agent.dispatchedAt ?? '')
-  const before = [...givenItems(stand.ledger)].flatMap(([id, { at }]) => (Date.parse(at) < sent ? [id] : []))
-  return [...others, ...before].filter((id) => !own.includes(id) && !found.includes(id))
+  const others = namedIn(stand).filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
+  const since = [...givenItems(stand.ledger)].flatMap(([id, { item, at }]) => (item === agent.item && Date.parse(at) >= sent && !others.includes(id) ? [id] : []))
+  return [...own, ...opened.filter(isFound).map(({ id }) => id), ...since]
+}
+
+/**
+ * Where the agent's order names the findings of one cause, those of another: each that another order names, also where the
+ * reader of that fix called it open, and each that was known when the agent was sent out.
+ */
+async function mendedElsewhere($: EngineInterface, scope: Scope, stand: Stand, work: Work): Promise<readonly string[]> {
+  const { agent } = work
+  const own = await mendedBy($, scope, stand, work)
+  if (own === null) return []
+  const line = lineOf(stand.orders, agent.name)
+  const others = namedIn(stand).filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
+  const sent = Date.parse(agent.dispatchedAt ?? '')
+  const before = stand.ledger.flatMap(({ id, event, at }) => (event === 'open' && Date.parse(at) < sent ? [id] : []))
+  return [...others, ...before].filter((id) => !own.includes(id))
 }
 
 /**

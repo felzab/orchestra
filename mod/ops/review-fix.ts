@@ -24,9 +24,11 @@ import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { commitsIn } from '../io/ledger.ts'
+import { FileShut, readStand } from '../io/readings.ts'
 import { inTurn, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
+import { mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
 import { turnOf } from './review-orders.ts'
 import { isStanding, type Landed, undosIn } from './undo-parts.ts'
@@ -36,8 +38,8 @@ interface Fix {
   readonly commit: string
   /** The plan's item it was made for, or `null` where none is known. */
   readonly item: string | null
-  /** The agent that made it with its branch's place, or `null` for the coordinator's own. */
-  readonly by: { readonly name: string; readonly tree: string; readonly left: string } | null
+  /** The agent that made it with its branch's place and the findings it mends, where its order names any, or `null` for the coordinator's own. */
+  readonly by: { readonly name: string; readonly tree: string; readonly left: string; readonly mends: readonly string[] | null } | null
   /** The commits it is made of: those of the agent's branch, or the coordinator's for that item that still stand, with this one the last. */
   readonly own: readonly string[]
   /** What the merge of an agent's work brought, the end of its branch first. A finding they closed counts as closed by it. */
@@ -242,7 +244,15 @@ async function findFix($: EngineInterface, call: Call, { folder, session }: Live
   const from = await git($, workspace, ['merge-base', session.branch === null ? 'HEAD' : `refs/heads/${session.branch}`, commit])
   if (from === 'missing' || from.exitCode !== 0) return texts.nothingNew(name)
   const left = from.stdout.trim()
-  return { commit, item, by: { name, tree, left }, own: await commitsBetween($, workspace, left, commit), brought: [] }
+  const stand = await readStand($, folder).catch(shutIn)
+  if ('file' in stand) return nameFile(stand.file)
+  const mends = await mendedBy($, call, stand, { agent: record.value, branch })
+  return { commit, item, by: { name, tree, left, mends }, own: await commitsBetween($, workspace, left, commit), brought: [] }
+}
+
+function shutIn(error: unknown): FileShut {
+  if (error instanceof FileShut) return error
+  throw error
 }
 
 /** The commits that `to` holds and `from` does not. */
@@ -265,8 +275,10 @@ async function findersOf(
     readonly mended: readonly Mended[]
   },
 ): Promise<readonly Finder[]> {
-  const isMended = ({ kind, item }: LedgerEntry): boolean =>
-    kind === 'finding' && (item === undefined ? fix.by === null || fix.item === stage.item : item === fix.item)
+  // Of another cause its reader could say no more than that it is open.
+  const mends = fix.by?.mends ?? null
+  const isMended = ({ id, kind, item }: LedgerEntry): boolean =>
+    kind === 'finding' && (mends === null || mends.includes(id)) && (item === undefined ? fix.by === null || fix.item === stage.item : item === fix.item)
   const finders = chains.map(async (chain): Promise<Finder> => {
     const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
     if (own.length === 0) return { stage, chain, entries: [], confirmed: [], span: null }

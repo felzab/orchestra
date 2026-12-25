@@ -2,6 +2,7 @@
 // word after the last round of fixes is asked for and followed.
 import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
+import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
@@ -221,6 +222,15 @@ test('in a review what an agent repairs lands once whoever found it has read it,
 test('a repair whose own reader calls the finding open does not land, and one of another cause does', async () => {
   const made = await landedOnce()
   const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
+  // Its reader is asked for what this order names, and for what the agent was given behind it.
+  const askedFor = async (): Promise<readonly string[] | undefined> => {
+    const { text } = await made.call('review', { stage: 'whole', fix: 'S1-FIX' })
+    return fixReadingOf(text)?.entries
+  }
+  expect(await askedFor()).toEqual(['L-1'])
+  await made.find('L-3', 'W1', { stage: 'whole' })
+  expect(await askedFor()).toEqual(['L-1', 'L-3'])
+  made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'close', how: 'moot', evidence: 'It was none.' })
   await made.readAgain('W1', fix, ['L-1'], 'open')
   await expectLanding(made, 'read as open', 'S1-FIX', texts.open('S1', ['L-1']))
   const other = await made.build('S1-FIX-B', { job: 'fix', findings: ['L-2'] })

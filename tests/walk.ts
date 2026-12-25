@@ -358,15 +358,18 @@ async function play(walk: Walk, told: string[]) {
     const seen = before(name)
     const left = kind === 'leaves' ? pick(seen) : undefined
     const wrong = kind === 'finds' ? pick(seen) : undefined
+    const other = wrong !== undefined && chance(0.3) ? pick(seen.filter((one) => one !== wrong)) : undefined
     const what = left === undefined ? '' : left.item !== null && chance(0.5) ? left.item : left.path
     const isLeft = (one: Edit): boolean => left !== undefined && (one.item === what || one.path === what)
     sees(name, seen.filter((one) => !isLeft(one)))
-    say(`${name} reads ${seen.map(({ line }) => line).join(' ') || 'nothing of its own'}${wrong === undefined ? '' : `, ${wrong.line} is wrong`}${left === undefined ? '' : `, leaves ${what}`}`)
+    say(`${name} reads ${seen.map(({ line }) => line).join(' ') || 'nothing of its own'}${[wrong, other].map((one) => (one === undefined ? '' : `, ${one.line} is wrong`)).join('')}${left === undefined ? '' : `, leaves ${what}`}`)
     const { stage: at } = first ?? {}
     await file(name, {
       ...(first?.commit === null || first === null ? {} : { commit: first.commit }),
       ...(at === null || at === undefined ? {} : { stage: at.stage }),
-      findings: wrong === undefined ? [] : [{ title: `${wrong.line} is wrong`, place: { path: wrong.path, symbol: 'it' }, class: 'important', harm: 'It fails', likelihood: 'Always', repair: 'Mend it', proof: 'run it' }],
+      findings: [wrong, other].flatMap((one) =>
+        one === undefined ? [] : [{ title: `${one.line} is wrong`, place: { path: one.path, symbol: 'it' }, class: 'important', harm: 'It fails', likelihood: 'Always', repair: 'Mend it', proof: 'run it' }],
+      ),
       ...(facts?.job === 'exercise' ? {} : { unread: left === undefined ? [] : [{ what, left: 'all of it' }] }),
     })
     if (isCalm || chance(0.85)) await judge(name)
@@ -376,6 +379,11 @@ async function play(walk: Walk, told: string[]) {
     const fix = fixReadingOf(text)
     if (fix === null) throw new Error(`no fix in the message: ${text}`)
     const lines = (files.get(fix.diff) ?? '').split('\n')
+    // An order for a fix names what it mends, and whoever reads that finds more on it at the most.
+    const by = branches.find(({ tree }) => tree === fix.tree)
+    const isHere = (id: string): boolean => (mends.get(by?.name ?? '') ?? []).includes(id) || by?.edits.some((one) => one === foundAt.get(id)) === true
+    const strange = by !== undefined && recordOf(by.name)?.job === 'fix' ? fix.entries.filter((id) => !isHere(id)) : []
+    if (strange.length > 0) throw new Fault('refused', `${name} is asked about ${strange.join(' ')}, which ${by?.name ?? ''} does not mend`)
     await answers(name, fix, edits.filter(({ line }) => lines.includes(`+${line}`)), isCalm)
   }
   const answers = async (name: string, fix: { readonly commit?: string; readonly entries: readonly string[] }, seen: readonly Edit[], isCalm: boolean): Promise<void> => {
