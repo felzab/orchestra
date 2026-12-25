@@ -1,6 +1,7 @@
 // Prepares the reading of a fix by the reader who found the fault: what the fix changed as one file, the tree to read it in,
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
+import { isAccepted } from '../core/covered.ts'
 import { isReaderText } from '../core/pages.ts'
 import { ledgerFolder, logFolder, reportFile, workFile } from '../core/paths.ts'
 import {
@@ -279,6 +280,7 @@ async function findersOf(
   const mends = fix.by?.mends ?? null
   const isMended = ({ id, kind, item }: LedgerEntry): boolean =>
     kind === 'finding' && (mends === null || mends.includes(id)) && (item === undefined ? fix.by === null || fix.item === stage.item : item === fix.item)
+  const { items: log } = await readLines($, logFolder(folder), asLogLine)
   const finders = chains.map(async (chain): Promise<Finder> => {
     const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
     if (own.length === 0) return { stage, chain, entries: [], confirmed: [], span: null }
@@ -287,6 +289,9 @@ async function findersOf(
       const record = await readJson($, recordFile(folder, name), asHelper)
       for (let round = record.kind === 'found' ? (record.value.rounds ?? 1) : 0; round > 0; round -= 1) {
         const report = await readJson($, reportFile(folder, name, round), asReport)
+        // What was sent back read nothing. One that nobody judged yet did.
+        const isJudged = log.some((line) => isOfKind(line, 'judged') && line.agent === name && line.round >= round)
+        if (isJudged && !isAccepted(name, round, log)) continue
         if (report.kind === 'found' && report.value.commit !== undefined) read.push(report.value.commit)
       }
     }
