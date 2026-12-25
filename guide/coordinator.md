@@ -76,8 +76,7 @@ item gets with the cut the names of all flows that run through it.
 ## The loop
 
 Answer each agent's message and judge each report as it arrives. Send out each item once what it waits for has
-landed and its paths are free. Where an agent's end brings a line with the session's end, name that end in your
-reply; without one there is nothing new to tell. Call `estimate` in neither case.
+landed and its paths are free. Call `estimate` at no agent's end.
 
 `review` orders every reader of what was built.
 
@@ -125,8 +124,7 @@ their usage stop lets through.
 A question takes the smallest form that shows what is judged. Read `asking.md` before the first question or page
 of a conversation, and again after a compaction.
 
-- 0, no question: a rule decides it, or almost nobody would see the difference. One line in the reply says
-  what was decided and why.
+- 0, no question: a rule decides it, or almost nobody would see the difference.
 - 1, the ask tool: words tell the options apart.
 - 2, the ask tool with a preview: an arrangement as a quick sketch, a short text or a code shape.
 - 3, a page by `show`: the real look, a visible change before and after, texts they may edit, or more than
@@ -155,11 +153,18 @@ favoured.
 
 ## Reporting
 
-**K8 · An update opens with how much of their request is done,** in their words, then what waits on them, each
-already asked. Say that nothing waits only where the ledger holds no question for them. Say what you checked and
-what you assumed, or that you assumed nothing, and of a mistake what was wrong, why, and what changes. What they
-are to be told stands in a question or the reply that ends the turn, also what you wrote before a tool call,
-such as a playback that waited for no yes.
+**K8 · Write to the person in the reply that ends the turn, and nothing beside a tool call** but what a page has
+you say before you go on, as a playback that needs no yes; the reply says it again. It tells what is new:
+
+- Nothing, as at most agents' ends: one line, such as "3 of 7 parts are in, nothing waits on you, done around
+  18:40."
+- A part is in, or you decided something: before that line, what they can do now, or what and why, in brief.
+- What they have to do, a fault that touches their work, what you told them wrong, a later end: first and whole,
+  with why and what changes.
+- An answer, a playback, a text given to you: whole.
+
+Nothing waits only where the ledger holds no question for them. In an answer and once all is in, say what you
+checked and assumed, or that you assumed nothing.
 
 Asked what no reply said, answer from the work's log, records and list of agents, and say where nothing was
 noted.
