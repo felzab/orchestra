@@ -155,8 +155,14 @@ function project({ ways = ['thorough', 'normal'], level, isPlanned = false, hasG
 
 test('the whole is read by two behind a last run of the earlier proofs, and by one more for just what one of them left', async () => {
   const rulings = [ruling(1, 'shop-1'), ruling(2, 'shop-1', { reach: 'session' }), ruling(3, 'shop-2')]
+  const found = ['fixed', 'not a defect'].flatMap((how, index) => {
+    const about = { id: `L-${String(index + 1)}`, at: before }
+    const opened = { ...about, event: 'open', kind: 'finding', text: 'It adds up wrong.', holder: 'coordinator', from: 'S1-BUILD 1 F1' }
+    return [opened, { ...about, event: 'close', how, evidence: 'npm test: 0' }]
+  })
   const shop = project({
     files: {
+      [`${folder}/ledger/0001.jsonl`]: linesOf(found),
       [`${folder}/rulings.jsonl`]: linesOf(rulings),
       [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, id: 'AM-1' }]),
       [`${folder}/request.md`]: '1. Sell tea.\n',
@@ -200,6 +206,9 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
     for (const said of ['Sell tea.', 'Answer 1', 'Answer 2', 'Answer 3', 'Too much.', ...beside]) expect([name, shop.textOf(name).includes(said)]).toEqual([name, true])
   }
   expect((await shop.call('plan-show', {})).text).toContain(planShowTexts.noGaps)
+  // What was mended is no longer in what they read, and they would file again what is no defect.
+  const toldOf = (name: string): readonly string[] => shop.files.get(`${place}/so-far-${name}.md`)?.match(/^- L-\d/gm) ?? []
+  expect(readers.map(toldOf)).toEqual([['- L-2'], ['- L-2']])
 
   shop.report(one, { commit: tip, unread: [{ what: 'ruling 1', left: 'All of it.' }, { what: 'ruling 2', left: 'All of it.' }] })
   expect(await shop.bar()).toContain(two)
@@ -214,6 +223,8 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   expect(order).toContain('it alone is yours. Beside each stands what is left of it.\nruling 1: All of it.\nruling 2: All of it.')
   expect(order.split('it alone is yours')[0]).toContain(elsewhere)
   shop.report(third, { commit: tip, unread: [] })
+  // The copy this one reads was made before, so what was mended since can stand in it.
+  expect(toldOf(third)).toEqual(['- L-1', '- L-2'])
   expect((await shop.call('review', final)).text).toContain(reviewAnswers.nothingLeft('final-1'))
 })
 
