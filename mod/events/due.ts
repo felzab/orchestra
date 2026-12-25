@@ -1,6 +1,6 @@
 // What is due once a turn of the main conversation has ended.
 import type { EngineInterface } from 'claude-code'
-import { type DueFacts, findSteps, nameDue } from '../core/due.ts'
+import { type DueFacts, findSteps, findWaiting, nameDue, type Waiting } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, isOfKind, openEntries } from '../core/records.ts'
@@ -37,7 +37,8 @@ export interface DueLine {
 export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<DueLine> {
   const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
   const { value: told = [] } = await $.state.get(toldDue)
-  const named = nameDue({ ...facts, ...(await readLandings($, scope, live, facts)), isWeekHeld: isHeld }, told)
+  const [landings, together] = await Promise.all([readLandings($, scope, live, facts), readTogether($, scope, live, facts)])
+  const named = nameDue({ ...facts, ...landings, together, isWeekHeld: isHeld }, told)
   // One that could not be closed stays open and in `toldDue`, so the next end tries again.
   const close = named.closes.map((id) => ({ id, how: 'named', evidence: dueTexts.named }))
   if (close.length > 0) await enter($, scope, { close }, live.work)
@@ -48,6 +49,12 @@ export async function dueLine($: EngineInterface, scope: Scope, live: Live): Pro
   await noteSigns($, scope, live.work, waste.filter(({ sentence }) => sentence === null))
   await $.state.set(toldDue, [...named.told])
   return { line: named.line, signs: waste.filter(({ sentence }) => sentence !== null) }
+}
+
+/** What an agent goes out for as soon as the week lets one start. */
+export async function readWaiting($: EngineInterface, scope: Scope, live: Live): Promise<Waiting> {
+  const facts = await readDue($, scope, live)
+  return findWaiting({ ...facts, together: await readTogether($, scope, live, facts) })
 }
 
 /** Writes the signs into the log of this work, after which none of them is named again in the session. */
@@ -64,19 +71,30 @@ async function readLandings(
   scope: Scope,
   { folder, session }: Live,
   facts: Omit<DueFacts, 'isWeekHeld'>,
-): Promise<Pick<DueFacts, 'landings' | 'own' | 'rounds' | 'together'>> {
-  const { accepted, reports, sentBack } = findSteps({ ...facts, isWeekHeld: false })
+): Promise<Pick<DueFacts, 'landings' | 'own' | 'rounds'>> {
+  if (session.stoppedAt !== null) return {}
+  const { accepted } = findSteps({ ...facts, isWeekHeld: false })
   const isOwnAsked =
     session.way !== 'quick' && facts.log?.some((line) => isOfKind(line, 'landed') && line.agent === null) === true
   const isAsked = accepted.length > 0 || isOwnAsked || facts.entries.some(({ trigger }) => trigger === 'rounds')
+  if (!isAsked) return {}
+  const ask = { event: 'turn.complete', signal: scope.signal }
+  return (await askPart($, ask, landingStep, () => lookAhead($, scope, folder, accepted, isOwnAsked))) ?? { landings: null }
+}
+
+/** The small findings that are left once all else is done, by who mends them together. */
+async function readTogether(
+  $: EngineInterface,
+  scope: Scope,
+  { folder, session }: Live,
+  facts: Omit<DueFacts, 'isWeekHeld'>,
+): Promise<NonNullable<DueFacts['together']>> {
+  const { accepted, reports, sentBack } = findSteps({ ...facts, isWeekHeld: false })
   // While somebody is at work or something of theirs lies there, more can come that is mended together with it.
   const isAllDone = facts.running.length + accepted.length + reports.length + sentBack.length === 0
-  const isLeft = isAllDone && facts.entries.some(({ kind }) => kind === 'finding')
-  if (session.stoppedAt !== null) return {}
+  if (session.stoppedAt !== null || !isAllDone || !facts.entries.some(({ kind }) => kind === 'finding')) return []
   const ask = { event: 'turn.complete', signal: scope.signal }
-  const found = isAsked ? ((await askPart($, ask, landingStep, () => lookAhead($, scope, folder, accepted, isOwnAsked))) ?? { landings: null }) : {}
-  const together = isLeft ? await askPart($, ask, togetherStep, () => findTogether($, scope, folder)) : null
-  return { ...found, together: together ?? [] }
+  return (await askPart($, ask, togetherStep, () => findTogether($, scope, folder))) ?? []
 }
 
 /** Reads what decides what is due, but whether the week holds, which `mod/io/week-held.ts` says. */

@@ -1,14 +1,15 @@
 // The stop at the person's share of the week, as a turn's end meets it, and the timer that goes on after the reset.
 import type { EngineInterface } from 'claude-code'
-import { findWaiting } from '../core/due.ts'
+import { isAnyWaiting } from '../core/due.ts'
 import type { Scope } from '../core/types.ts'
+import { findRunning } from '../io/agents.ts'
 import { tellWhileAway } from '../io/away.ts'
 import { readSettings } from '../io/config.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
-import { isAny, noteStand, readStand, type WeekStand } from '../io/week-held.ts'
+import { noteStand, readStand, type WeekStand } from '../io/week-held.ts'
 import { isClosedByStart } from '../text/dispatch.ts'
 import { goOnStep, weekStopTexts } from '../text/week-stop.ts'
-import { readDue } from './due.ts'
+import { readWaiting } from './due.ts'
 import { makeScope } from './session.ts'
 import { askPart } from './turn.ts'
 
@@ -112,8 +113,8 @@ async function findMessage(
   const key = isReached ? `${ofWeek}${text}` : `week waits ${ofStop}`
   const isMessage = (one: string): boolean => one.includes(' stopped ') && one.endsWith(ofStop)
   if ((!isReached && told.some(isMessage)) || told.includes(key)) return null
-  const facts = await readDue($, scope, live)
-  if (!isAny(findWaiting(facts)) || (stand.isHeld && facts.running.length > 0)) return null
+  if (stand.isHeld && (await findRunning($, live.work, live.folder)).agents.length > 0) return null
+  if (!isAnyWaiting(await readWaiting($, scope, live))) return null
   const message = isReached ? messageOf(stand, isNear, wasReckoned) : weekStopTexts.waits
   return message === null ? null : { told: [...told.filter((one) => !isMessage(one)), key], message }
 }
@@ -153,10 +154,10 @@ async function goOn($: EngineInterface, conversation: string): Promise<void> {
     const live = await findLiveSession($, scope)
     if (live === null || live.session.stoppedAt !== null) return
     if ((await readSettings($, scope)).inForce.continueAfterReset.value !== true) return
-    const waiting = findWaiting(await readDue($, scope, live))
-    if (!isAny(waiting)) return
+    const waiting = await readWaiting($, scope, live)
+    if (!isAnyWaiting(waiting)) return
     // One that no start closes is named at that turn's end alone, which closes it, so that it goes out once.
     const entries = waiting.entries.filter((entry) => entry.kind !== 'dispatch' || isClosedByStart(entry))
-    await $.prompt.submit({ text: weekStopTexts.begun(entries, waiting.items) })
+    await $.prompt.submit({ text: weekStopTexts.begun({ ...waiting, entries }) })
   })
 }

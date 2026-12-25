@@ -166,7 +166,9 @@ export function nameDue(
   }
 }
 
-/** What of the work has a next step: a report to judge, one that was judged, and an item that can begin. */
+/**
+ * What of the work has a next step: a report to judge, one that was judged, and an item that can begin.
+ */
 export function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
   const { accepted, sentBack } = findJudged(facts, reports)
@@ -178,19 +180,35 @@ export interface Waiting {
   readonly entries: readonly LedgerEntry[]
   /** The ids of the items that can begin. */
   readonly items: readonly string[]
+  /**
+   * A sentence for each other thing: an order nobody started on that keeps items back, and the small findings that are left
+   * to be mended together.
+   */
+  readonly others: readonly string[]
 }
 
+export const isAnyWaiting = ({ entries, items, others }: Waiting): boolean => entries.length + items.length + others.length > 0
+
 /**
- * The starts that wait for the week or, silent while it holds, for a free place or since the person's stop was lifted, and
- * the items that can begin.
+ * The starts that wait for the week or, silent while it holds, for a free place or since the person's stop was lifted, the
+ * items that can begin, and what else an agent goes out for. While the week holds the line at a turn's end names none of
+ * them, so what is missing here waits until somebody writes.
  */
 export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
   const isLifted = facts.session.stoppedAt === null
+  const { ready, unsent } = findSteps({ ...facts, isWeekHeld: false })
+  const { together = [], session } = facts
   return {
     entries: facts.entries.filter(
       ({ trigger }) => trigger === 'reset' || trigger === 'slot' || (isLifted && trigger === 'go-on'),
     ),
-    items: findSteps({ ...facts, isWeekHeld: false }).ready.map(({ item }) => item),
+    items: ready.map(({ item }) => item),
+    others: isLifted
+      ? [
+          ...unsent.map(({ name, items }) => dueTexts.unsent(name, items)),
+          ...(together.length === 0 ? [] : [coveredTexts.together(together, session.way !== 'quick')]),
+        ]
+      : [],
   }
 }
 
