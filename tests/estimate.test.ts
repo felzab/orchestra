@@ -7,7 +7,9 @@ import type { Helper, LogLine, Plan, PlannedItem, Session, Work } from '../mod/c
 import { timeAt } from '../mod/core/time.ts'
 import type { Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCommand } from '../mod/events/command.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { estimateAtEnd } from '../mod/ops/estimate.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -100,6 +102,8 @@ function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = []
     $,
     seen,
     estimate: async (caller: Caller = 'coordinator') => (await answerCall($, makeRegistry($), callOf('estimate', caller), run)).text,
+    /** What the end of an agent adds, or `null`. */
+    notice: async () => estimateAtEnd($, await makeScope($, run)),
     type: () =>
       answerCommand(
         $,
@@ -508,6 +512,32 @@ test('an end that hardly moved is told as it was told last, whichever conversati
   one.state.set('saidEnd', { session: 'shop-2', end: at(120), parts: 4, isLeast: false })
   expect(await one.estimate()).toStartWith('This will probably be done today around 14:00')
   expect(one.state.get('saidEnd')).toMatchObject({ end: at(120), parts: 4 })
+})
+
+test('a told time goes at once where a build nobody measured comes in, and stands where only readers do', async () => {
+  const said = { session: 'shop-2', end: at(30), parts: 2, isLeast: false }
+  const landed = { landed: '0a1b2c3' }
+  const read = measured('S1-REVIEW-CODE', 'review-code', 20)
+  const reading = agent('S2', 'review-code', { ...running, name: 'S2-REVIEW-CODE', dispatchedAt: at(-5) })
+  // The coordinator built two parts itself, so no agent has built one, and a third is planned.
+  const grown = shop({ plan: { items: [item('S1', landed), item('S2', landed), item('S3')] }, helpers: [read.helper, reading], lines: [read.line] })
+  grown.state.set('saidEnd', { ...said, end: at(60) })
+  expect(await grown.notice()).toBe(estimateTexts.nameEnd(`The time I said (around 13:00) no longer holds, since the plan has grown: ${estimateTexts.notMeasured(['build'], true)}`))
+  expect(await grown.notice()).toBeNull()
+
+  // At `quick` a time was told by the builders alone, and the level then calls for readers, whom nobody has measured.
+  const building = agent('S2', 'build', { ...running, name: 'S2-BUILD', dispatchedAt: at(-5) })
+  const raised = (end: number) => {
+    const one = shop({ plan: { items: [item('S1', landed), item('S2')] }, helpers: [built.helper, building], lines: [built.line] })
+    one.state.set('saidEnd', { ...said, end: at(end) })
+    return one
+  }
+  const stands = raised(30)
+  expect(await stands.notice()).toBeNull()
+  const answer = await stands.estimate()
+  expect(answer).toStartWith('As a rough guess, this is done today around 12:30, in about 30 minutes')
+  expect(answer).toContain('Not counted yet: 3 agents that read the code, so it can take longer.')
+  expect(await raised(10).notice()).toStartWith(estimateTexts.nameEnd('The time I said (around 12:10) no longer holds: There is no measured figure yet').slice(0, -1))
 })
 
 test('once the work has ended it says when, and that no conversation works here only where none did', async () => {

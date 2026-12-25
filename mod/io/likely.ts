@@ -133,8 +133,8 @@ export async function readOutlook(
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const hasFinal = plan !== null && (await whyNoFinal($, scope, { work, session, plan })) === null
-  const begun = work.sessions.map(({ name }) => name)
-  const final = hasFinal ? { hasProofs: earlierProofs(plan.requirements ?? [], begun, session.name).length > 0 } : null
+  const names = work.sessions.map(({ name }) => name)
+  const final = hasFinal ? { hasProofs: earlierProofs(plan.requirements ?? [], names, session.name).length > 0 } : null
   const known = { kind: work.kind, plan, session, helpers, final }
   const parts = partsIn(known)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
@@ -163,9 +163,11 @@ export async function readOutlook(
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
   const stands = wasNamed && !isDue(said, now, least)
-  // A time that still lies ahead is told again where nobody left was measured.
+  // A time that still lies ahead is told again where nobody left was measured, and where the level calls for readers of whom
+  // none has reported yet.
   const counted = { ...forecast, minutes: stands ? least : forecast.minutes }
-  const reckoned = likelyOf({ forecast: counted, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
+  const begun = stands ? { ...parts, isBegun: true } : parts
+  const reckoned = likelyOf({ forecast: counted, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
   const points = pointsForEach(lines)
   // Nothing is left of what was counted, and somebody without a time is still at work or to come.
   const isOpen = reckoned !== null && endIn(reckoned) < 1 && unmeasured.length > 0
@@ -178,8 +180,11 @@ export async function readOutlook(
     (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
     (isOpen && !stands)
   const isKnown = reckoned !== null && !isUnknown
-  // A time that was told goes where none can be told any more, once it is due, unless a stop or the end of all is why.
-  const move = !isKnown ? (wasNamed && !stands ? 'gone' : 'same') : isOpen ? 'same' : moveOf(reckoned, said, now, least, parts.isBegun)
+  // A time that was told goes where none can be told any more, unless a stop or the end of all is why: once it is due, or at
+  // once where a build that nobody measured has come in, since it did not count that one.
+  const isTold = isOpen && reckoned?.minutes.likely !== null
+  const isOwn = parts.isBegun || factors === null
+  const move = !isKnown ? (wasNamed ? 'gone' : 'same') : isTold ? 'same' : moveOf(reckoned, said, now, least, isOwn)
   // What a stop holds is told from its end on, and as no moment.
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
