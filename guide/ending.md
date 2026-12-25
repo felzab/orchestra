@@ -10,16 +10,16 @@ Where the person says that the work itself ends here, go straight to the last se
    must know, as `most-important`. The note holds only what no file says.
 2. **Carry the lessons on.** Go through what came back in this work: what the line at a turn's end kept
    naming, your notes, and what the person told you about how to work. Each that recurred becomes one of
-   three things:
+   these:
    - **A sentence for Claude's memory or `CLAUDE.md`,** where the person gave the same instruction on how
      to work twice without being asked. You propose it to them. Given once, it is not proposed.
    - **An entry of the ledger,** for anything else that recurred: open it with `settle` as a finding of the
-     class `minor` without an item, which outlives the work and holds no `end`.
+     class `minor` without an item, which outlives the work and does not hold `end`.
    - **Such an entry whose text says that it is one to report,** for a fault of orchestra's own, met even
      once, with its twelve digits. Send nothing: the entry and your reply say that `/orchestra:issue` with
      them reports it.
 3. **Ask everything in one round.** Put what is still open to the person through the ask tool, the
-   proposed sentence with it, also at the work's last session. Save that on their yes, and finish what the
+   proposed sentence with it, also at the work's last session. Save it on their yes, and finish what the
    other answers change, before you go on. Where they are away and a question to them is open, do not call
    `end`: say in your reply that the work is done but for their answer, and end it once they have given it.
 
