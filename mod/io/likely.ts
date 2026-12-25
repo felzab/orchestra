@@ -169,8 +169,9 @@ export async function readOutlook(
   const begun = stands ? { ...parts, isBegun: true } : parts
   const reckoned = likelyOf({ forecast: counted, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
   const points = pointsForEach(lines)
-  // Nothing is left of what was counted, and somebody without a time is still at work or to come.
-  const isOpen = reckoned !== null && endIn(reckoned) < 1 && unmeasured.length > 0
+  // Nothing is left of what was counted, and somebody without a time is still at work or to come. The end first told can lift
+  // the time reckoned from it, so the count itself says so.
+  const isOpen = least < 1 && unmeasured.length > 0
   // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
   // only those at work now were measured and a stop holds the rest back, or where the end is open and no time told before
   // still lies ahead.

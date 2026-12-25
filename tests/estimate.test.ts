@@ -540,6 +540,20 @@ test('a told time goes at once where a build nobody measured comes in, and stand
   expect(await raised(10).notice()).toStartWith(estimateTexts.nameEnd('The time I said (around 12:10) no longer holds: There is no measured figure yet').slice(0, -1))
 })
 
+test('a told time stands where nothing counted is left, though an earlier one was told first', async () => {
+  // The builder has reported, and nobody has measured who reads it.
+  const known = [built, ...['OLD-BUILD', 'OLD-exercise'].flatMap((name) => measures.filter(({ helper }) => helper.name === name))]
+  const one = shop({
+    plan: { items: [item('S1')] },
+    helpers: known.map(({ helper }) => helper),
+    lines: [before, ...known.map((past) => past.line), ...[60, 180].map((end) => line('toldEnd', { at: at(-90), end: at(end), parts: 1 }))],
+  })
+  expect(await one.notice()).toBeNull()
+  const answer = await one.estimate()
+  expect(answer).toStartWith('This will probably be done today around 15:00')
+  expect(answer).toContain('Not counted yet: 1 agent that reads the code, so it can take longer.')
+})
+
 test('once the work has ended it says when, and that no conversation works here only where none did', async () => {
   const one = shop(planted)
   const path = `${data}/shop/work.json`
