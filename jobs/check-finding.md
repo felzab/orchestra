@@ -25,7 +25,7 @@ Give each finding one verdict in `verdicts`, under its entry's id:
 
 | Verdict | When |
 | --- | --- |
-| `confirmed` | All four hold as the finding has them. What it leaves out, such as a class or a repair, you add in the proof |
+| `confirmed` | All four hold as the finding has them. What it leaves out, such as a repair, you add in the proof. Where it has no class, give it one in `class` |
 | `corrected` | There is a fault, and the finding has something of it wrong: its place, its class, its harm or its repair. Open the proof with what it should say, and give the right class in `class` |
 | `refuted` | What it says is not so, or is no fault |
 | `not-judged` | You could not settle it here. Name the command or the source that would |

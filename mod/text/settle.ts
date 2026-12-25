@@ -115,6 +115,8 @@ export const settleTexts = {
     `Carried: ${listed(entries.map(({ requirement: id, statement, holder }) => `${id} (${quoted(statement)}) to ${quoted(holder)}`))}.`,
   /** The text of the entry that holds a carried requirement for the person or somebody outside. */
   step: (id: string, statement: string): string => `Still to do, since this work did not build it: ${statement} (${id})`,
+  /** The same where an agent called it not met, or where nothing says what of it was made. */
+  notShown: (id: string, statement: string): string => `Not yet shown to be as planned: ${statement} (${id})`,
   /** The same once the work has built it, which nobody has shown to hold. */
   toTry: (id: string, statement: string, holder: string): string =>
     `Built, and still to be tried${holder === 'person' ? ' by you' : ''}: ${statement} (${id})`,
