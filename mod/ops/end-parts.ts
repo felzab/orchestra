@@ -13,7 +13,7 @@ import { finalParts } from './end-final.ts'
 import { noteParts } from './end-note.ts'
 import { planParts } from './end-plan.ts'
 import { readingParts } from './end-reading.ts'
-import { reviewParts } from './end-review.ts'
+import { isReviewLeft, reviewParts } from './end-review.ts'
 import { stageParts } from './end-stages.ts'
 import { findUnread } from './end-waiting.ts'
 import { weekStopParts } from './end-week-stop.ts'
@@ -55,11 +55,12 @@ async function askAgents($: EngineInterface, facts: EndFacts): ReturnType<Questi
   // Without the writer of a repair its finding stays open, and without the reader of the note another has to go out, so the
   // session would not end. Where the person ends the whole work, neither keeps it open.
   const { items: helpers } = await readEntries($, agentsFolder(folder), asHelper)
-  const isNeeded = endsWork === null && helpers.some(({ value: { name, job, item } }) => names.includes(name) && (job === 'fix' || item === session.name))
+  const isNeeded = helpers.some(({ value: { name, job, item } }) => names.includes(name) && (job === 'fix' || item === session.name))
+  const hold = endsWork !== null ? null : isNeeded ? 'needed' : (await isHeldAnyway($, facts)) ? 'anyway' : null
   const { wait, stop, stay } = endPartTexts
   return {
-    question: endPartTexts.question(session.name, endsWork === null ? null : work.name, names, isNeeded),
-    options: isNeeded ? [wait, stay] : [wait, stop, stay],
+    question: endPartTexts.question(session.name, endsWork === null ? null : work.name, names, hold),
+    options: hold === null ? [wait, stop, stay] : [wait, stay],
     settle: async (words) => {
       if (words === stop) return stopAgents($, facts)
       if (words === stay) return endPartTexts.stays
@@ -67,6 +68,13 @@ async function askAgents($: EngineInterface, facts: EndFacts): ReturnType<Questi
       return ran([endTexts.running(session.name, names), isOwn ? endPartTexts.answered(words) : null]).text
     },
   }
+}
+
+/** Whether one of the bars behind the question would keep the session open once every agent is stopped. Nothing is written. */
+async function isHeldAnyway($: EngineInterface, facts: EndFacts): Promise<boolean> {
+  if ((await askReports($, facts)) !== null || (await isReviewLeft($, facts))) return true
+  for (const part of finalParts($)) if (part.kind === 'bar' && (await part.ask(facts)) !== null) return true
+  return false
 }
 
 /** Sets no stop of the person's, since the session ends anyway. */
