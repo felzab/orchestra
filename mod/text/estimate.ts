@@ -127,8 +127,11 @@ export type Paid =
 const noEnd = 'There is no measured figure yet of when the work ends'
 
 /** Behind the last share of the week an answer names: it comes from two readings of the account, whoever used it. */
-export const ofAccount =
-  'This is measured on the whole account: where Claude was used for anything else meanwhile, that is in it, and the agents alone take less.'
+const measuredOn = (subject: string): string =>
+  `${subject} is measured on the whole account: where Claude was used for anything else meanwhile, that is in it, and the agents alone take less.`
+const ofAccount = measuredOn('This')
+/** The same where sentences on the time stand between. */
+export const shareOfAccount = measuredOn('The share of the week')
 
 export const estimateTexts = {
   unknownSession: (names: readonly string[], known: readonly string[]): string =>

@@ -10,7 +10,7 @@ import { readSettings } from '../io/config.ts'
 import { holdsFolder, keepSaid, noteTold, type Outlook, readOutlook, readOwn, readRecords } from '../io/likely.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile, ran, refuse } from '../io/work.ts'
-import { estimateTexts, type Expected, ofAccount, type Paid } from '../text/estimate.ts'
+import { estimateTexts, type Expected, type Paid, shareOfAccount } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 
@@ -165,7 +165,7 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   if (!isTold) return null
   await keepSaid($, outlook)
   const points = pointsForEach(records.lines)
-  const source = points !== null && forecast.toCome.length > 0 ? [ofAccount] : []
+  const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : []
   const told = [...tell(outlook, likely, true, points), ...estimateTexts.leftOut(forecast.unmeasured), ...source].join(' ')
   return [estimateTexts.nameEnd(told), ...toAsk(outlook)].join(' ')
 }
