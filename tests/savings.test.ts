@@ -10,11 +10,12 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { weekHold } from '../mod/ops/week-hold.ts'
-import { dueTexts, opening } from '../mod/text/due.ts'
-import { savingsOrder, savingsTexts } from '../mod/text/savings.ts'
+import { opening } from '../mod/text/due.ts'
+import { lookTexts, savingsOrder, savingsTexts } from '../mod/text/savings.ts'
 import { callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
+const checklistPath = '/plugin/checklists/estimate.md'
 const start = Date.parse('2026-01-02T03:00:00+00:00')
 const at = (minutes: number): string => timeAt(start + minutes * 60_000)
 const asOf = (minutes: number): string => savingsOrder.forecastAsOf(at(minutes))
@@ -115,12 +116,12 @@ test('a reading is due before the first writer in a plan of four parts, at each 
   for (const [name, given, expected] of cases) {
     const found = savingsDue(factsOf(given))
     const [why, agents, isNoted = false] = expected ?? []
-    const sentence = why === 'firstWriter' ? null : savingsTexts.due
+    const sentence = why === 'firstWriter' ? null : why === 'typed' ? savingsTexts.dueTyped : savingsTexts.due
     const look = { key: `${String(why)} ${String(agents)}`, why, agents, isNoted, sentence }
     expect([name, found]).toEqual([name, expected === null ? null : look])
   }
   const typed = [{ agents: 9 }, { agents: 9, way: 'normal' as const }, { agents: 9, helpers: running }]
-  expect(typed.map((given) => savingsTyped(factsOf(given)))).toEqual([{ why: 'typed', agents: 9 }, null, null])
+  expect(typed.map((given) => savingsTyped(factsOf(given)))).toEqual([{ who: 'reader', noted: { why: 'typed', agents: 9 } }, { who: 'coordinator' }, { who: 'running' }])
 })
 
 /** A folder whose second session this conversation works in, with this plan, these agents and this log. */
@@ -170,8 +171,8 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
     wait: (minutes: number) => $.clock.sleep(minutes * 60_000),
     planShow: () => answerCall($, makeRegistry($), callOf('plan-show', 'coordinator'), run),
     /** What the command answers. What it submits goes in once its handler is over. */
-    estimate: async () => {
-      const typed = { command: 'orchestra:estimate', args: '', origin: { kind: 'composer' } } as const
+    type: async (command: 'estimate' | 'status') => {
+      const typed = { command: `orchestra:${command}`, args: '', origin: { kind: 'composer' } } as const
       const answer = await answerCommand($, { ...typed, presentation: { isFullscreen: false, columns: 80 } }, run)
       const early = submitted.length
       await $.clock.sleep(1)
@@ -491,22 +492,28 @@ test("the order says how long the project's own check took first and takes now, 
   }
 })
 
-test('the typed estimate makes a reading due in the conversation that holds the folder, and says so by itself', async () => {
+test('the typed estimate makes a reading due in the conversation that holds the folder, and says there that somebody looks', async () => {
   const read = agent(reader, 'read-plan', { state: 'running', report: null, item: 'shop-2-SAVINGS' })
   const order = `Agent: ${reader}\nJob: read-plan\nItem: shop-2-SAVINGS · The plan\n\n## Checklists\n\n- \`/plugin/checklists/estimate.md\`\n`
-  const itself = `${opening} ${savingsTexts.lookYourself('/plugin/checklists/estimate.md')}`
-  const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string | null])[] = [
-    ['where nobody reads', { plan: planOf(3) }, savingsTexts.due],
-    ['in another conversation', { plan: planOf(3), holder: 'other' }, null],
-    ['at normal', { plan: planOf(3), way: 'normal' }, itself],
-    ['while one reads', { plan: planOf(3), helpers: [read], files: { [`${shop}/briefs/${reader}.md`]: order } }, null],
+  const { begins, running, later } = lookTexts
+  /** What Claude is told, with whether that is a reading that is due, and what the person reads. */
+  const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string | null, boolean, string | null])[] = [
+    ['where nobody reads', { plan: planOf(3) }, savingsTexts.dueTyped, true, begins],
+    ['where the week holds the reader', { plan: planOf(3), share: 95 }, null, true, later],
+    ['in another conversation', { plan: planOf(3), holder: 'other' }, null, false, null],
+    ['at normal', { plan: planOf(3), way: 'normal' }, savingsTexts.lookTyped(checklistPath), false, begins],
+    ['with nothing left to build', { plan: { format: 1, sessions: [] } }, null, false, null],
+    ['while one reads', { plan: planOf(3), helpers: [read], files: { [`${shop}/briefs/${reader}.md`]: order } }, savingsTexts.running, false, running],
   ]
-  for (const [name, given, says] of cases) {
-    const { estimate, submitted, linesOf } = shopOf(given)
-    expect([name, await estimate()]).toMatchObject([name, { exitCode: 0, early: 0 }])
-    const isDue = says === savingsTexts.due
-    const text = isDue ? expect.stringMatching(new RegExp(`^${opening} ${dueTexts.opening} .*${savingsTexts.due}$`)) : says
-    expect([name, submitted]).toEqual([name, says === null ? [] : [text]])
+  for (const [name, given, says, isDue, look] of cases) {
+    const { type, submitted, linesOf } = shopOf(given)
+    const answer = await type('estimate')
+    expect([name, answer]).toMatchObject([name, { exitCode: 0, early: 0 }])
+    expect([name, Object.values(lookTexts).filter((one) => answer.text?.includes(one))]).toEqual([name, look === null ? [] : [look]])
+    expect([name, submitted.length, submitted.every((one) => one.startsWith(`${opening} `) && one.endsWith(says ?? ''))]).toEqual([name, says === null ? 0 : 1, true])
     expect([name, linesOf('savings').map((one) => one.includes('"why":"typed"'))]).toEqual([name, isDue ? [true] : []])
   }
+  const asked = shopOf({ plan: planOf(3) })
+  const { text } = await asked.type('status')
+  expect([Object.values(lookTexts).filter((one) => text?.includes(one)), asked.submitted, asked.linesOf('savings')]).toEqual([[], [], []])
 })

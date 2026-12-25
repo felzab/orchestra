@@ -66,11 +66,13 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
     const isBack = isFromPerson(e.origin.kind) && operationTyped($, e) !== 'away'
     const back = isBack ? await comeBack($, run) : null
     const answer = await answerTyped($, makeRegistry($), short[e.args.trim()] ?? e.args, e.origin.kind, run, { command, words })
-    if (answer.exitCode === exitCodes.ran && isFromPerson(e.origin.kind) && operationTyped($, e) === 'estimate') {
-      await askPart($, { event: 'command.run', signal: run.signal }, savingsSteps.noteTyped, () => noteEstimateTyped($, run))
-    }
+    const isLooked = answer.exitCode === exitCodes.ran && isFromPerson(e.origin.kind) && operationTyped($, e) === 'estimate'
+    const look = isLooked
+      ? await askPart($, { event: 'command.run', signal: run.signal }, savingsSteps.noteTyped, () => noteEstimateTyped($, run))
+      : null
     const isMisread = alone !== undefined && answer.exitCode === exitCodes.malformed
-    const text = isMisread ? `${answer.text} ${alone}` : answer.text
+    const said = look === null ? answer.text : `${answer.text}\n\n${look}`
+    const text = isMisread ? `${answer.text} ${alone}` : said
     // Claude Code writes "orchestra: " in front of the answer, in whose line a heading would be none.
     const opening = back ?? (/^#+ /.test(text) ? '' : null)
     return { ...answer, text: opening === null ? text : `${opening}\n\n${text}` }

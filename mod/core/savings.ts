@@ -46,12 +46,12 @@ const growth = 1.5
  * or from the agents that were planned as the first writer went out.
  */
 export function savingsDue(facts: SavingsFacts): SavingsLook | null {
-  const stand = standOf(facts)
+  const stand = facts.session.way === 'thorough' ? standOf(facts) : null
   if (stand === null) return null
   const { agents, open, last } = stand
   const look = (why: SavingsLook['why'], count = agents, isNoted = false): SavingsLook => ({
     ...{ key: `${why} ${String(count)}`, why, agents: count, isNoted },
-    sentence: why === 'firstWriter' ? null : savingsTexts.due,
+    sentence: why === 'firstWriter' ? null : why === 'typed' ? savingsTexts.dueTyped : savingsTexts.due,
   })
   if (last === null) {
     if (open >= fewestParts) return look('plan')
@@ -65,16 +65,23 @@ export function savingsDue(facts: SavingsFacts): SavingsLook | null {
   return agents >= last.agents * growth && open >= fewestParts ? look('grown') : null
 }
 
-/** The reading the person asks for by typing the command, or `null` where none may go out. It is not kept for later. */
-export function savingsTyped(facts: SavingsFacts): Pick<SavingsLook, 'why' | 'agents'> | null {
+/**
+ * What the person sets going by typing the command: nothing more while a reader is at it, a reading that is due then, or
+ * below `thorough` a look of the coordinator's own. `null` where nothing is left to look at.
+ */
+export function savingsTyped(
+  facts: SavingsFacts,
+): { readonly who: 'running' | 'coordinator' } | { readonly who: 'reader'; readonly noted: Pick<SavingsLook, 'why' | 'agents'> } | null {
+  if (savingsReaders(facts).some(isUnderWay)) return { who: 'running' }
   const stand = standOf(facts)
-  return stand === null ? null : { why: 'typed', agents: stand.agents }
+  if (stand === null) return null
+  return facts.session.way === 'thorough' ? { who: 'reader', noted: { why: 'typed', agents: stand.agents } } : { who: 'coordinator' }
 }
 
-/** What decides whether a reading may go out at all, or `null` where none may: below `thorough`, and while one runs. */
+/** What decides whether the plan is to be looked at, or `null` where it is not: with no part open, and while a reader is at it. */
 function standOf(facts: SavingsFacts) {
   const { work, session, plan, helpers, log } = facts
-  if (work === null || plan === null || log === null || session.way !== 'thorough') return null
+  if (work === null || plan === null || log === null) return null
   const readers = savingsReaders(facts)
   if (readers.some(isUnderWay)) return null
   const called = toCome({ kind: work.kind, plan, session, helpers })

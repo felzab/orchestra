@@ -23,13 +23,32 @@ export const wasteTexts = {
 
 const clock = (at: string): string => `${at.slice(11, 16)} on ${at.slice(0, 10)}`
 
+/** Behind what is asked for because the person typed the command. */
+const tellThem = 'tell the person in one or two sentences what came of it, also where nothing did.'
+
 const count = (number: number, one: string, more: string): string => `${String(number)} ${number === 1 ? one : more}`
+
+/** What the person reads behind the answer to the command they typed. */
+export const lookTexts = {
+  begins: 'The plan is now looked over for what would make the work better or faster.',
+  running: 'An agent is already looking the plan over for what would make the work better or faster.',
+  /** Where the week, or a reading that comes first, holds the reader back. */
+  later: 'The plan will be looked over for what would make the work better or faster, as soon as new agents may go out.',
+}
+
+const due =
+  "The plan is due to be read for savings. Call plan-show, which writes the reader's order, and make the call it gives beside " +
+  'the agents that go out now.'
 
 /** What the coordinator reads. */
 export const savingsTexts = {
-  due:
-    "The plan is due to be read for savings. Call plan-show, which writes the reader's order, and make the call it gives beside " +
-    'the agents that go out now.',
+  due,
+  /** Where the person typed the command. */
+  dueTyped: `${due} The person typed \`/orchestra:estimate\` for it: once you have judged the report, ${tellThem}`,
+  /** Where they typed it while the reader was at work. */
+  running:
+    'The person typed `/orchestra:estimate` while an agent is reading the plan for savings. Send nobody else, and once you ' +
+    `have judged its report, ${tellThem}`,
   /** The `Agent` call follows it. */
   goesOut:
     'The plan is due to be read for savings by somebody fresh. Make the call below beside the agents that go out now, which do ' +
@@ -39,9 +58,9 @@ export const savingsTexts = {
     'The reader of the plan for savings has not gone out yet. Make the call below beside the agents that go out now, which do ' +
     'not wait for the report.',
   /** For the coordinator below `thorough`, where the person typed the command. `checklist` is the path of `estimate`. */
-  lookYourself: (checklist: string): string =>
+  lookTyped: (checklist: string): string =>
     `The person typed \`/orchestra:estimate\`, and at this level no agent goes out for it: go through ${checklist} once yourself ` +
-    'with the plan, and handle each change it brings by its class.',
+    `with the plan, and handle each change it brings by its class. Then ${tellThem}`,
   /** `ids` are the entries of the ledger that hold the proposals. */
   unanswered: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'proposes a saving' : 'propose savings'} that nobody has answered. Apply or refuse ` +
