@@ -17,6 +17,7 @@ import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession } from '../io/holder.ts'
+import { isGivenMore } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, removeFile } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -191,6 +192,8 @@ async function readersBefore(
   const last = live.session.stages?.findLast((one) => one.stage === 'slice' && isSame(target, one.item))
   if (last === undefined || (last.endedAt === undefined && last !== open)) return null
   const part = plan.items?.find((one) => one.id === last.item)
+  // What it was given since nobody has held it against.
+  if ('id' in on && isGivenMore(stand, on)) return null
   const areSame = 'id' in on || on.paths.every((path) => part?.paths.includes(path) === true)
   if (!areSame || last.commit !== commit || last.base !== base || last.readers.length < count) return null
   // A report that was sent back is no reading, for a landing and at the end too.

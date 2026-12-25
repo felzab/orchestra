@@ -63,7 +63,7 @@ const kinds = {
   build: [
     ...['build', 'build', 'build', 'again', 'read', 'read', 'read', 'whole', 'whole', 'exercise', 'mend', 'mend', 'mend'],
     ...['land', 'land', 'land', 'pass', 'own', 'own', 'stray', 'byHand', 'level', 'letStand', 'undo', 'close', 'report'],
-    ...['obey', 'obey', 'plan', 'session'],
+    ...['obey', 'obey', 'plan', 'wish', 'session'],
   ],
   review: ['cut', 'cut', 'cut', 'goesOn', 'rewrite', 'whole', 'whole', 'exercise', 'other', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
   question: ['answer', 'answer', 'write', 'write', 'whole', 'whole', 'mendAnswer', 'mendAnswer', 'level', 'close', 'report', 'obey', 'plan'],
@@ -230,10 +230,14 @@ async function play(walk: Walk, told: string[]) {
   const pathsOf = (item: string): readonly string[] =>
     walk.work !== 'build' ? (plan().items?.find(({ id }) => id === item)?.paths ?? []) : [`src/${item}.ts`, `src/${item}.ts`, `docs/${item}.md`, `src/${item}/new.ts`]
 
+  /** Whether the person passed the refusal before this call. */
+  let isPassed = false
   const call = async (operation: string, input: JsonObject): Promise<Answer> => {
     await pass()
     const answer = await made.call(operation, input)
     say(`> ${operation} ${JSON.stringify(input)} = ${String(answer.exitCode)}: ${answer.text.split('\n')[0]?.slice(0, 260) ?? ''}`)
+    if (operation === 'land' && typeof input.agent === 'string' && answer.exitCode === 0 && !isPassed) checkLanded(input.agent)
+    isPassed = operation === 'override'
     if (/fault|Orchestra broke/i.test(answer.text) && [...files.keys()].some((path) => path.includes('/issues/'))) throw new Fault('broken', `${operation}: ${[...files].find(([path]) => path.includes('/issues/'))?.[1] ?? ''}`)
     return answer
   }
@@ -292,6 +296,7 @@ async function play(walk: Walk, told: string[]) {
     // Such a report says nothing, so nobody has read what it is about, but for a fix that its reader answers for later on.
     const own = unjudged.get(name) ?? []
     unjudged.delete(name)
+    if (!isBack) for (const [id] of orderOf(originOf(name)).matchAll(/REQ-\d+/g)) heldAgainst.add(id)
     if (isBack) for (const { seenBy } of own) seenBy.splice(seenBy.lastIndexOf(name), 1)
     if (isBack && reread.has(name)) reread.set(name, [...(reread.get(name) ?? []), ...own])
     else reread.delete(name)
@@ -479,6 +484,26 @@ async function play(walk: Walk, told: string[]) {
     say(`${id} is planned${source === undefined ? '' : `, ${source}`}`)
     return id
   }
+  /** The person wants one thing more of an item. */
+  const wish = (id: string): void => {
+    const { requirements = [], items: all = [], ...old } = plan()
+    const more = `REQ-${String(100 + requirements.length)}`
+    const items = all.map((one) => (one.id === id ? { ...one, requirements: [...one.requirements, more] } : one))
+    made.write('plan.json', { ...old, items, requirements: [...requirements, { ...requirementOf(id), id: more }] })
+    say(`${more} is asked of ${id} too`)
+  }
+  /** The requirements that whoever read anything held it against. */
+  const heldAgainst = new Set<string>()
+  /** What an agent built first lands only where somebody held it against all it is to meet. */
+  const checkLanded = (name: string): void => {
+    const branch = branchOf(name)
+    const item = plan().items?.find(({ id }) => id === branch?.item)
+    const isFirst = recordOf(name)?.job === 'build' && !lands.has(item?.id ?? '')
+    lands.add(item?.id ?? '')
+    const lost = item?.requirements.filter((id) => !heldAgainst.has(id)) ?? []
+    if (isFirst && session().way !== 'quick' && lost.length > 0) throw new Fault('unread', `${name} landed, and nobody held it against ${lost.join(' ')}`)
+  }
+  const lands = new Set<string>()
   /** What the ledger says of a finding as it was opened. */
   const openedAs = (id: string): Partial<LedgerEntry> | undefined =>
     (files.get(`${shop}/ledger/0001.jsonl`) ?? '')
@@ -754,7 +779,7 @@ async function play(walk: Walk, told: string[]) {
 
   return {
     ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, undone, stageOf, chance, pick, say, call, review, edit, pass, git, files },
-    ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, mend, openFindings },
+    ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, wish, mend, openFindings },
     ...{ drop, message, named, checkDue, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
     draw: (seed: number): void => void (next = drawer(seed)),
   }
@@ -779,6 +804,10 @@ function setWay({ made, say }: Session, way: Walk['way']): void {
 
 /** Each does nothing where the session has no such thing. */
 const steps: Steps = {
+  wish: (own) => {
+    const branch = own.pick(own.branches)
+    return Promise.resolve(branch === undefined ? null : own.wish(branch.item))
+  },
   plan: (own) => Promise.resolve(own.itemsOf().length < 4 ? own.addItem() : null),
   build: async (own) => {
     const begun = (id: string): boolean => own.names('agents').some((name) => name.startsWith(`${id}-BUILD`))

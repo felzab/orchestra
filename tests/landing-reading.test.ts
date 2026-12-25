@@ -105,6 +105,24 @@ test('work lands only once it was read as it is now', async () => {
   await expectLanding(passed, 'passed', 'S1-BUILD', null)
 })
 
+test('a requirement that an item was given behind its reading keeps it from landing until a reader has it in the order', async () => {
+  const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0' }
+  const cases: readonly (readonly [string, object, boolean, string | null])[] = [
+    ['in no order', {}, false, unread],
+    ['in the order of its reader', {}, true, null],
+    ['dropped again', { dropped: { ruling: 1 } }, false, null],
+  ]
+  for (const [name, fields, isNamed, refusal] of cases) {
+    const made = await reviewed()
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    const items = [planned('S1', 'The till', { requirements: [wish.id] }), planned('S2', 'The drawer')]
+    made.write('plan.json', { format: 1, sessions: [], items, requirements: [{ ...wish, ...fields }] })
+    const path = `${shop}/briefs/R1.md`
+    if (isNamed) made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${wish.id} · ${wish.statement}\n\n`)
+    await expectLanding(made, name, 'S1-BUILD', refusal)
+  }
+})
+
 test('a fault in the question whether work was read lets it land and is told once, and a file that cannot be read does not', async () => {
   const made = await reviewed()
   await made.build('S1-BUILD')

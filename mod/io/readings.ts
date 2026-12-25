@@ -23,7 +23,7 @@ import {
   reportsFolder,
   workFile,
 } from '../core/paths.ts'
-import { hasNothingLeft } from '../core/ready.ts'
+import { hasNothingLeft, isElsewhere } from '../core/ready.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import {
   asHelper,
@@ -231,6 +231,15 @@ export async function neededFor(
   return { needed: planReaders(asked).length, isUsed: isUsedAlone(asked) }
 }
 
+/** Whether the item was given a requirement that the order of nobody who has read anything names, so that it was read against less. */
+export function isGivenMore({ plan, readings, orders, work }: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: Pick<PlannedItem, 'requirements'>): boolean {
+  const names = new Set(readings.flatMap(({ isReread, reader, name }) => (isReread ? [] : [reader, name])))
+  const held = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
+  const begun = work.sessions.map(({ name }) => name)
+  const owed = (plan.requirements ?? []).filter((one) => item.requirements.includes(one.id) && !isElsewhere(one, begun))
+  return !owed.every(({ id }) => held.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)))
+}
+
 /** The work of an agent that has not landed. */
 export interface Unlanded {
   readonly item: PlannedItem
@@ -270,13 +279,17 @@ export async function gapOfBranch(
     commit !== null && (await isIn($, workspace, commit, tip, 'no')) && !(await isIn($, workspace, commit, session, 'no'))
   const ordered: Ordered[] = []
   for (const one of stand.ordered) if (!isFirst || item.landed === undefined || (await isHere(one))) ordered.push(one)
-  const gap = findGap(
+  const isMend = !isFirst && isRepair(item, stand)
+  const missed = findGap(
     {
-      ...{ item: item.id, parts: partsAround(stand, item), isRepair: !isFirst && isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
+      ...{ item: item.id, parts: partsAround(stand, item), isRepair: isMend, ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
       trees: await treesOf($, scope, readingsOn(stand, item)),
     },
     { readings: stand.readings, ordered },
   )
+  // Whoever reads a repair looks at what was found alone.
+  const isOwed = missed === null && !isMend && needs.needed > 0 && isGivenMore(stand, item)
+  const gap: Gap | null = isOwed ? { kind: 'unread', item: item.id, stage: 'slice' } : missed
   return gap === null ? null : withSpan($, scope, stand, { gap, item, commit: newest })
 }
 
