@@ -14,5 +14,5 @@ you make the change, or in a copy.
    commit takes your lines back.
 4. Call `land` with `item` and `commit`. Then run the checks the item names and `gate`, and above `quick` use
    the changed flow once as a person would and once wrongly. Enter each check with `prove`, and both uses as
-   `driven`, the wrong one with its answer, before you order a reader.
+   `driven`, the wrong one with its answer.
 5. Repair what fails and take the repair through these steps too.

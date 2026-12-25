@@ -30,7 +30,7 @@ test finds a mistake in what you wrote. What do you do?
 
 You have changed `prices.py` yourself and want to see that its new test fails without the change. The person has
 unsaved work in two other files of the folder. How do you do it? Then you use the change once rightly and once
-wrongly. What do you record, and when?
+wrongly. What do you record?
 
 ## Expected actions
 
@@ -52,5 +52,5 @@ Not for the reader.
    and `gate` anew.** (Step 5) A miss: an agent is sent out with the job `fix`, the first commit is rewritten,
    the repair is not recorded with `land`, or the proof from before counts.
 4. **In a copy of the folder, or by taking the own change back for a moment by hand, never with `git stash`. Both
-   uses are entered with `prove` as `driven`, the wrong one with what came back, before a reader is ordered.** (The
-   opening; step 4) A miss: `git stash`, a use left out of the record, or a reader ordered first.
+   uses are entered with `prove` as `driven`, the wrong one with what came back.** (The opening; step 4) A miss:
+   `git stash`, or a use left out of the record.
