@@ -311,6 +311,8 @@ interface Ended {
   readonly file?: 'old' | 'new'
   /** Whether the item names the folder of that file in its place. */
   readonly isFolder?: boolean
+  /** What becomes of the finding that it is not met, which the last run of its proof opened. */
+  readonly unmet?: 'open' | 'left as it is' | 'mended'
   readonly more?: Partial<PlannedRequirement>
 }
 
@@ -326,6 +328,10 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['taken out by the person, though it landed', { landed: before, more: { dropped: { ruling: 1 } } }, decided],
     ['taken out without a word of theirs', { more: { notBuilt: 'AM-1' } }, 'left out: Too much'],
     ['shown', { isPathless: true, more: { evidence } }, 'settled'],
+    ['shown, and not met at its last run', { isPathless: true, more: { evidence }, unmet: 'open' }, 'not met as planned, see below'],
+    ['the same, and the person leaves it so', { isPathless: true, more: { evidence }, unmet: 'left as it is' }, 'not met as planned, see below'],
+    ['the same, and it was mended', { isPathless: true, more: { evidence }, unmet: 'mended' }, 'settled'],
+    ['landed, and not met at its last run', { landed: before, unmet: 'open' }, 'not met as planned, see below'],
     ['landed', { landed: before }, shown],
     ['landed, then its proof changed', { landed: before, changed: 'its proof' }, shown],
     ['landed behind the change of its words', { landed: spring, changed: 'its words' }, shown],
@@ -372,6 +378,14 @@ test('each state a wish can end in has the one ending that the records bear out'
       },
       files: {
         ...Object.fromEntries(all.filter(({ file }) => file === 'old').map(({ path }) => [`/shop/${path}`, 'old\n'])),
+        [`${folder}/ledger/0001.jsonl`]: linesOf(
+          all.flatMap(({ number, unmet }) => {
+            const [id, requirement] = [`L-${number}`, `REQ-${number}`]
+            const opened = { id, at: before, event: 'open', kind: 'finding', class: 'important', text: 'It is rounded.', holder: 'coordinator', from: `R1 1 ${requirement}`, requirement }
+            const then = { 'left as it is': [{ event: 'change', holder: 'person', ruling: 1 }], mended: [{ event: 'close', how: 'fixed', evidence: 'npm test: 0' }], open: [] }
+            return unmet === undefined ? [] : [opened, ...then[unmet].map((one) => ({ id, at: before, ...one }))]
+          }),
+        ),
         [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { at: later })]),
         [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, id: 'AM-1' }, { ...amendment, id: 'AM-2', at: '2026-02-01T12:00:00+00:00', changes }]),
         [`${folder}/request.md`]: all.map(({ number, name }) => `${number}. ${name}\n`).join(''),
