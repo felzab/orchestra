@@ -155,8 +155,10 @@ export async function readOutlook(
   const isGone = !isHeld && !isDone && said !== null && !said.isLeast
   const isKnown = reckoned !== null && !isUnknown
   const move = isKnown ? moveOf(reckoned, said, now, forecast.minutes ?? 0) : isGone ? 'gone' : 'same'
-  // What a stop holds is told from its end on, and as no moment.
-  const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
+  // What a stop holds is told from its end on, and as no moment. The log holds the end first told alone, and a later one may
+  // have been told since, so only what this conversation told is told again.
+  const isOwn = kept?.session === session.name
+  const { likely, end } = isKnown ? asTold(reckoned, isHeld || !isOwn ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
     ...{ session, now, forecast, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move },
