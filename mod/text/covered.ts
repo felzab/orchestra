@@ -212,7 +212,7 @@ export const coveredTexts = {
       ...(unweighed === 0 ? [] : [`How much ${isOne ? 'it matters' : unweighed === count ? 'they matter' : `${String(unweighed)} of them matter${unweighed === 1 ? 's' : ''}`} is not settled yet.`]),
       ...(unweighed === count
         ? []
-        : [`${isOne ? 'It' : unweighed === 0 ? 'Each' : 'Each of the others'} is small, or mended already and not looked at again yet.`]),
+        : [`${isOne ? 'It' : unweighed === 0 ? 'Each' : count - unweighed === 1 ? 'The other' : 'Each of the others'} is small, or mended already and not looked at again yet.`]),
       `Claude sees to ${isOne ? 'it' : 'them'} before the end, whatever you answer.`,
     ]
     return said.join(' ')
