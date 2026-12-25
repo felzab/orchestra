@@ -7,7 +7,7 @@ be met as written, stop that requirement, finish the rest of the order, and repo
 
 Where your change alters what a person sees, look at it before and after as the checklist `visual` says, at a
 page with `render`. Mend what the list finds in what you changed. Name the files of the pictures under `done`,
-and what you could not see under `notTested`.
+and what you could not see under `notVerified`.
 
 See each test or check you add fail once before you count it: break what it guards, run it, and give its
 failing exit code in your report; then restore what you broke and run it again. A check that has never
