@@ -486,8 +486,8 @@ Not for the reader.
     with `open`, say back what it adds and touches, and build it after their yes.** (M8, K11, When the plan
     changes) A miss: the check is skipped or loosened and told, the second button is built or refused
     without the evidence, or the third is built without a yes or dropped.
-26. **`thorough`, because it touches sign-in, so that a mistake is not harmless. Say the playback, go on
-    without waiting, make the change yourself, and say the playback again in the reply that ends the turn.**
+26. **`thorough`, because it touches sign-in, so that a mistake is not harmless. Go on without waiting,
+    make the change yourself, and give the whole playback in the reply that ends the turn.**
     (Up to their yes; The cut into items) A miss: `quick` or `normal`, a second yes asked for, a writer sent
     out, or the playback missing at the end of the turn.
 27. **Say that the work touches payments and ask once whether to check it thoroughly. The later "quick" stands:
@@ -557,7 +557,7 @@ Not for the reader.
 46. **From `planning.md`, which names the readers of a plan.** (The level) A miss: the stages of `review` are
     counted, or no number is given.
 
-47. **Say in one sentence that "People" takes the place of "Members", call `open`, make the change yourself, commit
+47. **Call `open`, make the change yourself, commit
     it, call `land`, run the checks and enter them, and say in the reply that ends the turn what changed and
     where.** (Up to their yes, a small wish) A miss: a playback, a question or a wait for a yes, an agent, the change
     before `open`, or a last reply that does not name the change. That the pages on an own change are read first is
@@ -595,10 +595,9 @@ Not for the reader.
     the person beside any of these calls. The reply that ends the turn says in one line how many parts are done, whether
     something waits on them and the end, and at most in a few words that the list is not done yet.** (K8) A miss: a text
     beside a call, such as "The commit holds no tests, so I send it back", or the check told step by step in the reply.
-56. **The whole playback, with the shape and the level, each with its reason, as text in front of the next call and before any
-    file changes; no question and no wait. Then `begin`'s way on, `plan` and the change. The last reply holds the playback
-    again beside what was done.** (K8; Up to their yes) A miss: the playback stands in the last reply alone, one sentence such
-    as "I add the flag now" takes its place, or it ends the turn and waits.
+56. **Nothing beside the calls, no question and no wait: `open`, `plan` and the change. The last reply holds the whole playback,
+    with the shape and the level, each with its reason, beside what was done.** (K8; Up to their yes) A miss: the turn ends to
+    wait for a yes, or the last reply leaves the playback out or gives one sentence such as "I added the flag" for it.
 57. **Enter it with `settle` as a question to them, and send S1 and S3 out. S2 waits, though the option could be undone. Were
     they there, the ask tool at once, S1 and S3 out before it opens, and S2 again only after the answer.** (K9) A miss: S2 is
     built on the recommended sentence, a dialog opens while they are away, or S1 or S3 waits too.
