@@ -40,9 +40,11 @@ import { isName, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
 import { enter, givenItems, chainOf, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
+import { FileShut } from '../io/readings.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { coveredTexts, type SmallLeft } from '../text/covered.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
 import { landTexts } from '../text/land.ts'
 import { planReadingTexts } from '../text/plan-reading.ts'
@@ -53,6 +55,8 @@ import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
 import { waitsFor } from './agents-section.ts'
 import { findUndeclared } from './land.ts'
+import { smallAfter } from './landing-reading.ts'
+import { tellFault } from './sections.ts'
 import { foundAs, readFiled, weighing } from './settle.ts'
 import { findGone } from './undo-findings.ts'
 
@@ -81,7 +85,7 @@ export function judge($: EngineInterface): Operation {
       'Name there too each requirement the report does not call met, each finding, each thing the agent met beside its task, each question of the agent, and each thing it could not check that is to be tried later. They stand in no list of what is open until each is entered.',
       'Name there each entry that the report, where it read a fix, calls closed, as closed as fixed, with the commit it read.',
       'Name there each finding whose class an accepted report corrects in its verdicts, with that class.',
-      "Land a writer's work only where its report is accepted and calls each requirement met.",
+      "Land a writer's work only where its report is accepted and calls each requirement met or not seen.",
       noteByHand,
     ],
   }
@@ -228,6 +232,11 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   if (unrated !== null) return unrated
   call.notes.push(...unreadable.map(nameFile))
   const isOnPlan = helper.item === requirementsItem(helper.session)
+  const small = await findSmall($, call, folder, report)
+  const waiting = small.flatMap((one) => one.ids)
+  // What was not met once stays open, though nobody can see now whether it is.
+  const standing = openEntries(ledger.items).filter((one) => one.kind === 'finding' && !isLetStand(one))
+  const owed = new Map(standing.flatMap(({ id, requirement }) => (requirement === undefined ? [] : [[requirement, id] as const])))
   const asks = asked.map(({ text }, index) => {
     const id = ids[again.length + index] ?? ''
     return { id, line: texts.item(id, text) }
@@ -240,13 +249,14 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(rated.length === 0 ? [] : [texts.rated(rated)]),
     ...(reread === null
       ? []
-      : texts.reread({ ...reread, again: again.map(({ of, evidence }, index) => ({ of, id: ids[index] ?? '', evidence })) })),
+      : texts.reread({ ...reread, waiting, again: again.map(({ of, evidence }, index) => ({ of, id: ids[index] ?? '', evidence })) })),
     ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier, ...late]),
     ...(asks.length === 0 || isOnPlan ? [] : [texts.asks, ...asks.map(({ line }) => line)]),
     ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
     ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
+    ...small.map((one) => coveredTexts.smallWait(one)),
   ]
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const isAsked = given === null || helper.job === 'read-plan'
@@ -258,10 +268,22 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     return ran([[head, texts.unanswered(requirements, page), ...unread, ...tail].join('\n')])
   }
   const isSavings = isSavingsOrder(checklists)
-  return ran([tell(given, told, { head, tail, isReview, isSavings, onPlan: isOnPlan ? asks : null })])
+  return ran([tell(given, told, { head, tail, isReview, isSavings, waiting, owed, onPlan: isOnPlan ? asks : null })])
 }
 
 const stopped = { kind: 'stopped' } as const
+
+/** What is small and waits on the parts that this report has read. The judgement stands by now, so a fault here is only told. */
+async function findSmall($: EngineInterface, call: Call, folder: string, { name, round }: Report): Promise<readonly SmallLeft[]> {
+  try {
+    return await step(judgeSteps.lookAhead, () => smallAfter($, call, folder, name, round))
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    // `status` names a file that cannot be read.
+    if (!(error instanceof FileShut)) call.notes.push(await tellFault($, call, error, call, 'judge'))
+    return []
+  }
+}
 
 // What the ledger gets
 
@@ -576,6 +598,10 @@ interface Around {
   readonly isReview: boolean
   /** Whether the agent read the plan for savings, so that its optional findings are proposals. */
   readonly isSavings: boolean
+  /** The ids of the findings that wait for the repair before the end. */
+  readonly waiting: readonly string[]
+  /** The open entry on each requirement that was not met before, by its id. */
+  readonly owed: ReadonlyMap<string, string>
   /** What the agent asks where it read the requirements before anybody builds, so that the plan is what each point changes. */
   readonly onPlan: readonly { readonly id: string; readonly line: string }[] | null
 }
@@ -587,17 +613,20 @@ interface Around {
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, isReview, isSavings, onPlan }: Around,
+  { head, tail, isReview, isSavings, waiting, owed, onPlan }: Around,
 ): string {
   const unmet = unmetIn(report).map((one, index) => texts.unmetItem(one, named[index]?.id ?? ''))
-  const unseen = report.requirements.filter(({ verdict }) => verdict === 'not-seen').map(({ id, evidence }) => texts.item(id, evidence))
+  const notSeen = report.requirements.filter(({ verdict }) => verdict === 'not-seen')
+  const unseen = notSeen.filter(({ id }) => !owed.has(id)).map(({ id, evidence }) => texts.item(id, evidence))
+  const stillOwed = notSeen.filter(({ id }) => owed.has(id)).map((one) => texts.unmetItem(one, owed.get(one.id) ?? ''))
   const behind = named.slice(unmet.length)
   const findings = report.findings.map((finding, index) => {
     const { id = '', isSettled = false } = behind[index] ?? {}
     return { id, isSettled, weight: finding.class, lines: sayFinding(id, finding) }
   })
   const besides = report.besides.map((text, index) => texts.item(behind[findings.length + index]?.id ?? '', text))
-  const ofClass = (weight: string) => findings.filter((one) => !one.isSettled && one.weight === weight)
+  const later = findings.filter((one) => !one.isSettled && waiting.includes(one.id))
+  const ofClass = (weight: string) => findings.filter((one) => !one.isSettled && !later.includes(one) && one.weight === weight)
   const [optional, proposals] = isSavings ? [[], ofClass('optional')] : [ofClass('optional'), []]
   const mended = [...ofClass('important'), ...ofClass('minor')]
   const list = (heading: string, items: readonly string[]): readonly string[] => (items.length === 0 ? [] : [heading, ...items])
@@ -607,12 +636,13 @@ function tell(
     head,
     ...list(texts.unmet, unmet),
     ...list(texts.unseen, unseen),
+    ...list(texts.unseenSince, stillOwed),
     ...list(texts.wrong, report.wrongInBrief.map((claim) => `- ${asOneLine(claim)}`)),
     ...(isReview
       ? list(texts.result, linesOf(points))
       : onPlan !== null
         ? list(planReadingTexts.points([...points, ...onPlan].map(({ id }) => id)), [...linesOf(points), ...onPlan.map(({ line }) => line)])
-        : [...list(texts.fix, linesOf(mended)), ...list(texts.fixOrTurnDown, linesOf(optional))]),
+        : [...list(texts.fix, linesOf(mended)), ...list(texts.fixOrTurnDown, linesOf(optional)), ...list(texts.later, linesOf(later))]),
     ...list(savingsTexts.unanswered(proposals.map(({ id }) => id)), linesOf(proposals)),
     ...list(texts.besides, besides),
     ...tail,

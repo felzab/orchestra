@@ -19,11 +19,13 @@ import { readStand } from '../mod/io/readings.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
 import { landTexts } from '../mod/text/land.ts'
 import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
+import { planned, type Reviewed, reviewed } from './reviewed.ts'
 import { agentFiles, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const name = 'S1-BUILD'
@@ -438,6 +440,97 @@ test('what nobody could see is told apart from what is broken, and no entry hold
     ].join('\n'),
   )
   expect(openEntries(lines()).map(({ id, requirement }) => [id, requirement])).toEqual([['L-1', 'REQ-2'], ['L-2', undefined]])
+})
+
+test('a requirement that was not met before and that nobody can see now is named with its entry, which stays open', async () => {
+  const { judge, lines, report, write } = makeShop()
+  report({ requirements: [inPart] })
+  await judge()
+  const unseen = (id: string) => ({ id, verdict: 'not-seen', evidence: 'A printer would show it.' }) as const
+  report({ requirements: [unseen('REQ-2'), unseen('REQ-3')] }, 2)
+  const said = [judgeTexts.unseen, '- REQ-3: A printer would show it.', judgeTexts.unseenSince, '- L-1: REQ-2, not seen: A printer would show it.']
+  expect((await judge()).text.split('\n').slice(1)).toEqual(said)
+  expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1'])
+  // Once it is closed, or the person lets it stay, nothing holds the landing back.
+  write({ id: 'L-1', at: recorded.createdAt, event: 'change', holder: 'person', ruling: 1 })
+  expect((await judge()).text).not.toContain(judgeTexts.unseenSince)
+})
+
+/** The reader's next round on this commit, filed and not judged, and what `judge` answers on it below its first line. */
+async function judgeReading(made: Reviewed, commit: string, fields: Partial<GivenReport>, round = 2): Promise<readonly string[]> {
+  await made.pass()
+  made.raise(({ stages = [] }) => ({ stages: stages.map((one) => ({ ...one, fixes: (one.fixes ?? 0) + 1 })) }))
+  made.write('agents/R1.json', { ...(JSON.parse(made.files.get(`${shop}/agents/R1.json`) ?? '') as object), rounds: round })
+  made.log('messaged', { agent: 'R1', round })
+  await made.pass()
+  made.write(`reports/R1.${String(round)}.json`, { ...(JSON.parse(made.files.get(`${shop}/reports/R1.1.json`) ?? '') as object), round, at: made.now(), commit, stage: 'slice', ...fields })
+  const { exitCode, text } = await made.call('judge', { agent: 'R1', verdict: 'accepted' })
+  expect(exitCode).toBe(0)
+  return text.split('\n').slice(1)
+}
+/** S1 was built and read, with L-1 found in it, and its writer has mended that. */
+async function mendedOnce(plan = {}): Promise<{ readonly made: Reviewed; readonly fix: string }> {
+  const made = await reviewed({ plan })
+  await made.read(['R1'], await made.build(name))
+  await made.find('L-1', 'R1')
+  await made.pass()
+  made.log('messaged', { agent: name, round: 2 })
+  made.write(`agents/${name}.json`, { ...(JSON.parse(made.files.get(`${shop}/agents/${name}.json`) ?? '') as object), rounds: 2 })
+  await made.pass()
+  made.write(`reports/${name}.2.json`, { ...(JSON.parse(made.files.get(`${shop}/reports/${name}.1.json`) ?? '') as object), round: 2 })
+  made.log('judged', { agent: name, round: 2, verdict: 'accepted', reason: null })
+  return { made, fix: made.further(name, 'mended') }
+}
+const closed = [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] as const
+
+test('what is small behind the first repair of a part waits for the end, and the next call lands the part', async () => {
+  // Whoever made it still knows the work, so the first repair takes in the small ones too, also where it stands on the branch already.
+  for (const make of [(one: Reviewed) => one.build(name), (one: Reviewed) => one.change('src/S1.ts')]) {
+    const first = await reviewed()
+    const built = await make(first)
+    await first.read(['R1'], built, { silent: ['R1'] })
+    first.write('reports/R1.1.json', { name: 'R1', round: 1, at: first.now(), status: 'done', summary: 'Read.', done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [], commit: built, findings: [finding('Slow'), finding('A longer name', 'optional')] })
+    expect((await first.call('judge', { agent: 'R1', verdict: 'accepted' })).text.split('\n').slice(1)).toEqual([
+      ...[judgeTexts.fix, ...saidOf('L-1', 'Slow', 'minor')],
+      ...[judgeTexts.fixOrTurnDown, ...saidOf('L-2', 'A longer name', 'optional')],
+    ])
+  }
+
+  const { made, fix } = await mendedOnce()
+  const reread = judgeTexts.reread({ close: [{ id: 'L-1' }], left: [], again: [], gone: [], settled: [] })
+  const small = await judgeReading(made, fix, { reread: closed, findings: [finding('Slow'), finding('A longer name', 'optional')] })
+  expect(small).toEqual([
+    ...[judgeTexts.later, ...saidOf('L-2', 'Slow', 'minor'), ...saidOf('L-3', 'A longer name', 'optional')],
+    ...[...reread, coveredTexts.smallWait({ item: 'S1', ids: ['L-2', 'L-3'], agent: name })],
+  ])
+  expect((await made.call('land', { agent: name })).exitCode).toBe(0)
+
+  // The part has landed, and its finder reads a change of the coordinator's own.
+  made.made.clock.now = Date.parse(made.now())
+  const own = await judgeReading(made, await made.change('src/S1.ts', 'S1', 'once more\n'), { reread: closed, findings: [finding('Too loud')] }, 3)
+  expect(own.slice(0, 4)).toEqual([judgeTexts.later, ...saidOf('L-4', 'Too loud', 'minor')].slice(0, 4))
+  expect(own.at(-1)).toBe(coveredTexts.smallWait({ item: 'S1', ids: ['L-2', 'L-3', 'L-4'], agent: null }))
+})
+
+test('behind the first repair another round is named where something that matters is open, also by a part that builds on it', async () => {
+  const reread = judgeTexts.reread({ close: [{ id: 'L-1' }], left: [], again: [], gone: [], settled: [] })
+  const heavy = await mendedOnce()
+  expect(await judgeReading(heavy.made, heavy.fix, { reread: closed, findings: [finding('Rounds twice', 'important'), finding('Slow')] })).toEqual([
+    ...[judgeTexts.fix, ...saidOf('L-2', 'Rounds twice', 'important'), ...saidOf('L-3', 'Slow', 'minor')],
+    ...reread,
+  ])
+  const below = await mendedOnce({ items: [planned('S1', 'The till'), planned('S2', 'The drawer', { paths: ['src/cart.ts'] })] })
+  expect(await judgeReading(below.made, below.fix, { reread: closed, findings: [finding('Slow')] })).toEqual([judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor'), ...reread])
+
+  // A small one that is not mended waits as well, and nobody is told to give it to an item first.
+  const left = await mendedOnce()
+  left.made.give('L-1', { class: 'minor' })
+  const said = await judgeReading(left.made, left.fix, { reread: [{ entry: 'L-1', state: 'open', evidence: 'Seen.' }] })
+  expect(said).toEqual([
+    ...judgeTexts.reread({ close: [], left: [{ id: 'L-1', evidence: 'Seen.' }], again: [], gone: [], settled: [], waiting: ['L-1'] }),
+    coveredTexts.smallWait({ item: 'S1', ids: ['L-1'], agent: name }),
+  ])
+  expect(said.join(' ')).not.toContain('no item')
 })
 
 test('what a later round names again has to be given to its item anew, but not what another item has', async () => {
