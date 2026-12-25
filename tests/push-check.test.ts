@@ -448,6 +448,8 @@ test('where git gives no whole text the push is refused with what is ready, and 
     expect(deny).toContain(unread)
     expect(deny).toContain(`Ready to publish: ${ready}`)
   }
+  made.run('/shop', ['push', 'origin', 'shop-1'])
+  expect((await call('git push origin v2')).deny).toContain('Ready to publish: the tag v2, whose commits are published already.')
   expect((await call('git status')).deny).toBeNull()
 })
 
