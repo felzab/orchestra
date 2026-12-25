@@ -12,7 +12,7 @@ import {
   type LedgerLine,
   openEntries,
 } from '../mod/core/records.ts'
-import type { Answer, JsonObject } from '../mod/core/types.ts'
+import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { reopenFixed } from '../mod/io/ledger.ts'
 import { readStand } from '../mod/io/readings.ts'
@@ -102,11 +102,11 @@ function makeShop(change: Partial<Helper> = {}) {
         JSON.stringify('unstructured' in fields ? { ...filed, ...fields } : { ...filed, ...given, ...fields }),
       )
     },
-    judge: (input: JsonObject = {}): Promise<Answer> =>
+    judge: (input: JsonObject = {}, caller: Caller = 'coordinator'): Promise<Answer> =>
       answerCall(
         $,
         makeRegistry($),
-        callOf('judge', 'coordinator', { agent: name, verdict: 'accepted', ...input }),
+        callOf('judge', caller, { agent: name, verdict: 'accepted', ...input }),
         run,
       ),
     lines: (): readonly LedgerLine[] =>
@@ -177,6 +177,24 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     judgeTexts.compacted(name),
   ])
   expect(judgedIn(made)).toMatchObject([{ agent: name, round: 1, verdict: 'accepted', reason: null }])
+})
+
+test('where several agents came back together the answer names the other reports, to be judged before a word to the person', async () => {
+  const { files, judge, report } = makeShop()
+  report({})
+  const given = JSON.parse(files.get(reportFile(shop, name, 1)) ?? '') as object
+  const others = ['S1-READ', 'S1-WORDS']
+  for (const other of others) {
+    files.set(reportFile(shop, other, 1), JSON.stringify({ ...given, name: other }))
+    for (const [path, text] of Object.entries(agentFiles(`of-${other}`, other, { state: 'reported' }))) files.set(path, text)
+  }
+  const waits = (...names: readonly string[]) => judgeTexts.judgeToo(names.map((one) => ({ name: one, round: 1 })))
+  expect((await judge()).text.split('\n')).toEqual([judgeTexts.judged(name, 1, true), waits(...others)])
+  expect((await judge({ agent: 'S1-READ' })).text.split('\n')).toEqual([judgeTexts.judged('S1-READ', 1, true), waits('S1-WORDS')])
+  // A script writes to nobody.
+  const byScript = await judge({}, 'person')
+  expect([byScript.exitCode, byScript.text.includes('S1-WORDS')]).toEqual([0, false])
+  expect((await judge({ agent: 'S1-WORDS' })).text).toBe(judgeTexts.judged('S1-WORDS', 1, true))
 })
 
 test('each question of a report stands in the ledger as one sent by message does, and none is entered twice', async () => {

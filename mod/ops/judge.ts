@@ -30,6 +30,7 @@ import {
   openEntries,
   type PlannedRequirement,
   type Report,
+  type Session,
 } from '../core/records.ts'
 import { requirementsItem } from '../core/plan-reading.ts'
 import { isSameQuestion } from '../core/questions.ts'
@@ -37,14 +38,14 @@ import { isElsewhere } from '../core/ready.ts'
 import { isSavingsOrder } from '../core/savings.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
-import { look } from '../io/holder.ts'
+import { type Live, look } from '../io/holder.ts'
 import { enter, givenItems, chainOf, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { FileShut } from '../io/readings.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
-import { coveredTexts, type SmallLeft } from '../text/covered.ts'
+import { coveredTexts } from '../text/covered.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
 import { landTexts } from '../text/land.ts'
 import { planReadingTexts } from '../text/plan-reading.ts'
@@ -54,6 +55,7 @@ import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
 import { waitsFor } from './agents-section.ts'
+import { findUnread } from './end-waiting.ts'
 import { findUndeclared } from './land.ts'
 import { smallAfter } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
@@ -100,6 +102,7 @@ interface Judged {
   /** The work's folder. */
   readonly folder: string
   readonly isReview: boolean
+  readonly session: Session
   /** The names of the work's sessions that have begun. */
   readonly begun: readonly string[]
   /** The Git branch that holds what the session merged. */
@@ -152,7 +155,7 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   const begun = record.value.sessions.map((one) => one.name)
   const { branch } = session
   return {
-    ...{ kind: 'found', work, folder, isReview, begun, branch: branch ?? 'HEAD', lines: log.items },
+    ...{ kind: 'found', work, folder, isReview, session, begun, branch: branch ?? 'HEAD', lines: log.items },
     ...{ helper: read.value, round: report.round, report, earlier },
   }
 }
@@ -165,7 +168,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const found = await step(judgeSteps.readReport, () => findReport($, call, agent))
   if (found.kind !== 'found') return found
-  const { work, folder, isReview, begun, branch, lines, helper, round, report, earlier } = found
+  const { work, folder, isReview, session, begun, branch, lines, helper, round, report, earlier } = found
   const { name } = helper
 
   const ledger = await step(judgeSteps.readLedger, () => readLines($, ledgerFolder(folder), asLedgerLine))
@@ -232,7 +235,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   if (unrated !== null) return unrated
   call.notes.push(...unreadable.map(nameFile))
   const isOnPlan = helper.item === requirementsItem(helper.session)
-  const small = await findSmall($, call, folder, report)
+  const small = await stepBeside($, call, judgeSteps.lookAhead, () => smallAfter($, call, folder, name, round))
   const waiting = small.flatMap((one) => one.ids)
   // What was not met once stays open, though nobody can see now whether it is.
   const standing = openEntries(ledger.items).filter((one) => one.kind === 'finding' && !isLetStand(one))
@@ -257,6 +260,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
     ...small.map((one) => coveredTexts.smallWait(one)),
+    ...(await stepBeside($, call, judgeSteps.sayNext, () => sayNext($, call, { work, folder, session }))),
   ]
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const isAsked = given === null || helper.job === 'read-plan'
@@ -273,16 +277,23 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
 
 const stopped = { kind: 'stopped' } as const
 
-/** What is small and waits on the parts that this report has read. The judgement stands by now, so a fault here is only told. */
-async function findSmall($: EngineInterface, call: Call, folder: string, { name, round }: Report): Promise<readonly SmallLeft[]> {
+/** What a step says beside the judgement, which stands by now, so that a fault here is only told. */
+async function stepBeside<T>($: EngineInterface, call: Call, name: string, look: () => Promise<readonly T[]>): Promise<readonly T[]> {
   try {
-    return await step(judgeSteps.lookAhead, () => smallAfter($, call, folder, name, round))
+    return await step(name, look)
   } catch (error) {
     if (call.signal.aborted) throw error
     // `status` names a file that cannot be read.
     if (!(error instanceof FileShut)) call.notes.push(await tellFault($, call, error, call, 'judge'))
     return []
   }
+}
+
+/** What the coordinator does before it writes to the person. The answer to a script goes to nobody who writes to them. */
+async function sayNext($: EngineInterface, call: Call, at: Pick<Live, 'work' | 'folder' | 'session'>): Promise<readonly string[]> {
+  if (call.caller !== 'coordinator') return []
+  const { items } = await findUnread($, at)
+  return items.length === 0 ? [] : [texts.judgeToo(items)]
 }
 
 // What the ledger gets

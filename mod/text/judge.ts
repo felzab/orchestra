@@ -2,6 +2,7 @@
 import { asOneLine } from '../core/order.ts'
 import type { GivenReport } from '../core/records.ts'
 import { verdictWords } from './report.ts'
+import { listed } from './stop.ts'
 
 type Verdict = GivenReport['requirements'][number]['verdict']
 
@@ -149,6 +150,9 @@ export const judgeTexts = {
     `Things it could not check in an earlier round, and may have checked since: ${untriedAt(rounds, isAccepted)}`,
   compacted: (name: string): string =>
     `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
+  /** The other reports that nobody judged yet, of agents that came back together. */
+  judgeToo: (reports: readonly { readonly name: string; readonly round: number }[]): string =>
+    `Not judged yet: ${listed(reports.map(({ name, round }) => `the report of ${name}, round ${String(round)}`))}. Judge ${reports.length === 1 ? 'it' : 'each'} in this turn, before you write the person anything.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */
@@ -157,6 +161,7 @@ export const judgeSteps = {
   readLedger: 'read the ledger',
   enter: 'enter in the ledger what the report leaves open',
   lookAhead: 'see what is left on the part before it lands',
+  sayNext: 'see what is to be done before a word to the person',
   close: 'close in the ledger what is settled',
   record: 'write the judgement into the log',
 }
