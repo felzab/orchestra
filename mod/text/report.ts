@@ -41,7 +41,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   questions: 'What you need the coordinator or the person to answer.',
   notVerified: 'What you could not check, each with the command that would check it.',
   wrongInBrief: 'Each claim of your order that the files contradict.',
-  besides: 'What you met beside your task and left as it was.',
+  besides: 'What you met beside your task and left as it was. What you did yourself, such as ending a program you had started, goes in done.',
   notTested: "A writer's alone, and a writer gives it: what its tests do not reach. Any other agent leaves it out.",
   riskiestLine:
     "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol, or in words that it changed nothing. Any other agent leaves it out.",
@@ -90,7 +90,7 @@ export const reportTexts = {
   holds: ({ id, holds }: Answer<'evidenceHolds'>) =>
     holds
       ? `- ${id}: yes, its proof would fail if the change were taken away, as it should`
-      : `- ${id}: no, its proof would pass even if the change were taken away, so it shows nothing`,
+      : `- ${id}: no, its proof would pass though all or a part of the change were taken away`,
   why: '  - Reason: ',
   verdicts: '## Findings it checked',
   judged: ({ entry, verdict, class: weight }: Answer<'verdicts'>) =>
