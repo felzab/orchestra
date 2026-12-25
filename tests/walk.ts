@@ -722,6 +722,8 @@ async function play(walk: Walk, told: string[]) {
     await each(/No part of what is to be reviewed was read yet/g, () => named('review', { stage: 'slice', ...spanOf('slice', null) }))
     await each(/(S\d+) was changed for (.*?), and whoever found (?:it|each) has not read that yet\. Call `review` with "fix" as (\S+) and/g, ([, ids = '', by = '']) => readBy(by, listed(ids)))
     await each(/What is small and still open is mended together before the end: (.*?)\. Whether one may stay/g, async ([told = '']) => {
+      // What a review found is its result, and nobody mends it unasked.
+      if (isReview) throw new Fault('refused', `a review is to mend what it found: ${told}`)
       for (const [, ids = '', item = ''] of told.matchAll(/((?:L-\d+(?:, | and )?)+) on (S\d+)/g)) await mendTogether(item, listed(ids))
       const [, others = ''] = /No item holds (.*?), so add one for/.exec(told) ?? []
       if (others !== '') await mendTogether(addItem(undefined, `derived: ${listed(others)[0] ?? ''}`), listed(others))

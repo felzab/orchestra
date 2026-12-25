@@ -278,7 +278,7 @@ test('where nothing is built neither the check nor a landing is asked for, and i
     made.commit('/shop', 'src/S1.ts', 'one\n')
     await made.read(['R1'], tip(made), { base: made.began })
     await made.find('L-1', 'R1')
-    await made.find('L-2', 'R1')
+    await made.find('L-2', 'R1', { class: 'minor' })
   }
   await expectEnds([
     [
