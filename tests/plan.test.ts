@@ -42,7 +42,7 @@ function folderOf(
 
 /** Calls `plan` as the coordinator does. */
 const callPlan = ({ $ }: Pick<Engine, '$'>, input: JsonObject): Promise<Answer> =>
-  answerCall($, { operations: [plan($)], holds: [] }, callOf('plan', 'coordinator', input), run)
+  answerCall($, { operations: [plan($)] }, callOf('plan', 'coordinator', input), run)
 
 const readPlan = ({ files }: Pick<Engine, 'files'>): Plan & JsonObject =>
   JSON.parse(files.get(planPath) ?? 'null') as Plan & JsonObject
@@ -722,6 +722,21 @@ test('a requirement by a ruling younger than the first item sent out is recorded
   const [record5, ids] = [amendments, list].map((path) => fromFile.steps.findIndex((step) => step.endsWith(` ${path}`)))
   expect(record5).toBeGreaterThan(-1)
   expect(ids).toBeGreaterThan(record5 ?? 0)
+
+  // A writer of an earlier session went out before the person knew this plan, but not where one plan session made it all.
+  const before = { session: 'shop-0', dispatchedAt: day(3) }
+  for (const [isAhead, count] of [[false, 0], [true, 2]] as const) {
+    const later = folderOf({ ...files, ...sent('a2', 'S1-BUILD', before), ...sent('a3', 'S2-BUILD', before) })
+    if (isAhead) {
+      const old = JSON.parse(later.files.get(workPath) ?? '') as Work
+      const planning = { ...old.sessions[0], name: 'shop-plan', branch: null, end: day(1) }
+      later.files.set(workPath, JSON.stringify({ ...old, sessions: [planning, ...old.sessions] }))
+      const planned = { number: 1, name: 'shop-1', state: 'running', specification: null, preconditions: [], builds: 'The till.' }
+      later.files.set(planPath, JSON.stringify({ ...(JSON.parse(later.files.get(planPath) ?? '{}') as object), format: 1, sessions: [planned] }))
+    }
+    await callPlan(later, { requirements: late })
+    expect([isAhead, amended(later).length]).toEqual([isAhead, count])
+  }
 
   // The record nobody can read may be the first writer's.
   const agent = `${shop}/agents/S1-BUILD.json`

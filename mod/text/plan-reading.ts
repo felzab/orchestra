@@ -16,9 +16,9 @@ export const planReadingTexts = {
     `Nobody builds yet, since the report of ${name} on the requirements was sent back. Send ${name} a message, or call plan-show, which writes the order of a new reader.`,
   /** `ids` are the entries of what the reader found and asked. */
   points: (ids: readonly string[]): string =>
-    `Nobody builds yet, since ${listed(ids)} ${ids.length === 1 ? 'is an open point' : 'are open points'} on the requirements. ` +
+    `No further order to build or to mend goes out, since ${listed(ids)} ${ids.length === 1 ? 'is an open point' : 'are open points'} on the requirements. ` +
     'Put each right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
-    "Of a line from the person's own words amend changes the proof alone, so add with plan one that says what it leaves open. " +
+    "Of a line from the person's own words amend changes the proof alone, and that to the same kind or a stronger one, so add with plan one that says what it leaves open. " +
     'A point that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
     'What only the person can decide becomes a question to them, by the field "ask" of settle: a part that holds a requirement it names then waits for the answer, which goes into its lines first, and the others can begin.',
@@ -52,7 +52,7 @@ export const requirementsOrder = {
   title: 'The requirements, read before anybody builds from them',
   aim: 'What to look for',
   questions: [
-    'Nothing of this work is built yet. The agents that build it get the lines of their own part and can ask nobody, so read all of them first as the one who builds, ' +
+    'Nothing of what this session builds is there yet. The agents that build it get the lines of their own part and can ask nobody, so read all of them first as the one who builds, ' +
       'and then as the one who asked for it. Each checklist you hold asks here about these lines: pass over an item about a page, a commit or an amendment that does not exist yet. ' +
       'Ask the three things of your page, and look above all at these:',
     [

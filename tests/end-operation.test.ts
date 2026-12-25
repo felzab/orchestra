@@ -40,16 +40,16 @@ const record = `${folder}/agents/${name}.json`
 const started = `${data}/started/a7.json`
 const cache = '/home/ada/.cache/orchestra/shop/shop-1'
 const setUp = `${cache}/scratch/agent-a7/set-up.json`
-const ended = endTexts.ended('shop-1')
+const ended = endTexts.workEnded('shop')
 
 /** `end` with what it asks about the agents that run, and of its handback what is left. The rest has tests of its own. */
 const alone = ($: EngineInterface) => {
   const parts = endParts($).filter(({ kind, name: part }) => kind === 'question' || part === handbackSteps.left)
-  return { operations: [end($, parts)], holds: [] }
+  return { operations: [end($, parts)] }
 }
 /** What it answers. `said` stands in front of the handback, and `left` is all that is left. */
 const answerOf = (said: readonly string[] = [], left: string = handbackTexts.nothingLeft): string =>
-  [ended, ...said, handbackTexts.part(handbackTexts.headings.left, [left])].join('\n\n')
+  [left === second ? endTexts.ended('shop-1') : ended, ...said, handbackTexts.part(handbackTexts.headings.left, [left])].join('\n\n')
 /** The same where `shop-2` is planned next. */
 const second = handbackTexts.nothingBeside
 

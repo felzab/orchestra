@@ -117,7 +117,7 @@ function project({ session, work, plan, files = {}, answers = [] }: Given = {}) 
         readonly engine?: EngineInterface
       } = {},
     ): Promise<Answer> =>
-      answerCall(own, { operations: [end(own, parts)], holds: [] }, callOf('end', caller, input), { ...run }),
+      answerCall(own, { operations: [end(own, parts)] }, callOf('end', caller, input), { ...run }),
   }
 }
 
@@ -140,10 +140,10 @@ test('a part of each sort is asked at its place, and with none of them the end g
   }
   const answers = ['Blue']
   const cases: readonly (readonly [readonly EndPart[], readonly string[], number, string, readonly string[]])[] = [
-    [[], [], 0, endTexts.ended('shop-1'), []],
+    [[], [], 0, endTexts.workEnded('shop'), []],
     [[bar, question, section], [], 1, 'The bar holds.', []],
-    [[section], [], 0, `${endTexts.ended('shop-1')}\n\nThe section.`, []],
-    [[question], answers, 0, endTexts.ended('shop-1'), ['Blue or red?']],
+    [[section], [], 0, `${endTexts.workEnded('shop')}\n\nThe section.`, []],
+    [[question], answers, 0, endTexts.workEnded('shop'), ['Blue or red?']],
     [[question, section], ['Red'], 1, 'Red keeps it open.', ['Blue or red?']],
   ]
   for (const [parts, given, exitCode, text, asked] of cases) {
@@ -156,7 +156,7 @@ test('a part of each sort is asked at its place, and with none of them the end g
   expect(settled).toEqual(['Blue', 'Red'])
   // No agent is stopped for an end the plan refuses, and the reader finds the note written.
   const asked = endParts(project().$).flatMap(({ kind, name }) => (kind === 'section' ? [] : [name]))
-  expect(asked).toEqual([endPlanStep, askAboutAgents, askAboutReports, askAboutStages, askAboutReading, askAboutFinal, writePage, readingStep])
+  expect(asked).toEqual([endPlanStep, askAboutStages, askAboutAgents, askAboutReports, askAboutReading, askAboutFinal, writePage, readingStep])
 })
 
 test('the steps go in one order, and a call cut off behind any of its writes is taken up by the next', async () => {
@@ -261,6 +261,44 @@ test('with agents at work the person says what becomes of them, and without an a
       expect(text).not.toContain('S1-BUILD was stopped')
       expect(one.steps().filter(({ words }) => words === stop)).toHaveLength(1)
     }
+  }
+})
+
+test('nobody is stopped for a session that would stay open without what they do', async () => {
+  const { wait, stop, stay } = endPartTexts
+  const stages: Session['stages'] = [{ stage: 'whole', number: 1, item: 'S9', commit: null, base: null, tree: null, readers: ['S9-REVIEW-CODE'] }]
+  const reader = { type: 'orchestra:reviewer', job: 'review-code', item: 'S9' }
+  const cases: readonly (readonly [string, string, Partial<Helper>, Given, JsonObject, readonly string[] | null])[] = [
+    ['a reader of an open stage', 'S9-REVIEW-CODE', reader, { session: { stages } }, {}, null],
+    ['the same, and the whole work ends', 'S9-REVIEW-CODE', reader, { session: { stages } }, { endsWork: 'Stop here.' }, [wait, stop, stay]],
+    ['the writer of a repair', 'S1-FIX', { job: 'fix', item: 'S1' }, {}, {}, [wait, stay]],
+    ['the same, and the whole work ends', 'S1-FIX', { job: 'fix', item: 'S1' }, {}, { endsWork: 'Stop here.' }, [wait, stop, stay]],
+    ['the reader of the note', 'shop-1-READ-PLAN', { type: 'orchestra:runner', job: 'read-plan', item: 'shop-1' }, { plan: { sessions: [planned('shop-2')] } }, {}, [wait, stay]],
+    ['a study', 'S1-RESEARCH', { type: 'orchestra:runner', job: 'research', item: 'S1' }, {}, {}, [wait, stop, stay]],
+  ]
+  for (const [name, agent, change, given, input, offered] of cases) {
+    const one = project({ ...given, answers: [stop] })
+    one.addAgent('a7', agent, change)
+    one.listed.push({ id: 'a7', status: 'running', type: change.type ?? 'orchestra:writer' })
+    const options: unknown[] = []
+    const { ask } = one.$.ui
+    const seen = {
+      ...one.$,
+      ui: {
+        ...one.$.ui,
+        ask: (...given: Parameters<typeof ask>) => {
+          options.push(given[1])
+          return ask(...given)
+        },
+      },
+    }
+    const parts = endParts(seen).filter(({ kind, name: part }) => kind === 'question' || part === askAboutStages)
+    const isOffered = offered?.includes(stop) === true
+    const { exitCode } = await one.end(input, parts, { engine: seen })
+    expect([name, options]).toEqual([name, offered === null ? [] : [offered]])
+    expect([name, one.asked.some((question) => question.includes('If you stop an agent'))]).toEqual([name, isOffered])
+    if (offered === null) expect([name, exitCode, one.called]).toEqual([name, 1, []])
+    if (isOffered) expect([name, exitCode, one.called.some(({ tool }) => tool === 'TaskStop')]).toEqual([name, 0, true])
   }
 })
 
@@ -388,11 +426,16 @@ test('a log that cannot be read keeps a session open only where its note is stil
 
 test('a person who is away is told of the end once', async () => {
   const away = { since: at }
-  const one = project({ work: { away } })
-  const message = `${endTexts.ended('shop-1')} ${endTexts.readReply}`
-  for (const time of ['first', 'second']) {
-    await one.end()
-    expect([time, one.called]).toEqual([time, [{ tool: 'PushNotification', message, status: 'proactive' }]])
+  for (const [plan, says] of [
+    [{}, 'The work shop has ended.'],
+    [{ sessions: [planned('shop-2')] }, 'The session shop-1 has ended.'],
+  ] as const) {
+    const one = project({ work: { away }, plan })
+    const message = `${says} ${endTexts.readReply}`
+    for (const time of ['first', 'second']) {
+      await one.end({}, [])
+      expect([time, one.called]).toEqual([time, [{ tool: 'PushNotification', message, status: 'proactive' }]])
+    }
   }
 })
 
@@ -542,6 +585,6 @@ test('a typed end gives the handback of a finished work in another conversation,
     expect([name, one.work().end, one.state.get('offered') ?? false]).toEqual([name, over.work.end, code === 0])
     // What the conversation can do then is what the first one could: nothing in a work that has ended.
     const noted = callOf('note', 'coordinator', { kind: 'unasked', text: 'A line' })
-    expect((await answerCall(there, { operations: [note(there)], holds: [] }, noted, { ...run })).exitCode).toBe(1)
+    expect((await answerCall(there, { operations: [note(there)] }, noted, { ...run })).exitCode).toBe(1)
   }
 })

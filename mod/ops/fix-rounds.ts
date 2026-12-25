@@ -17,6 +17,7 @@ import { askWhole } from '../io/long-question.ts'
 import { FileShut, readStand, type Stand } from '../io/readings.ts'
 import { recordRulings } from '../io/rulings.ts'
 import { inTurn, readJson, readLines } from '../io/store.ts'
+import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { orderOf } from '../io/week-held.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
@@ -27,7 +28,7 @@ export function fixRefusal($: EngineInterface): BriefRefusal {
     // Only the person's answer grants another round.
     isPassable: false,
     ask: ({ job, item, folder, scope, input }) =>
-      isWriter(job) ? whyNoFix($, scope, folder, item.id, callOf(job, input)) : Promise.resolve(null),
+      isWriter(job) ? whyNoFix($, scope, folder, { id: item.id, job, agent: null, call: callOf(job, input) }) : Promise.resolve(null),
   }
 }
 
@@ -45,18 +46,25 @@ export function roundsHold($: EngineInterface): DispatchHold {
       const live = agent === '' ? null : await findLiveSession($, scope)
       const order = live === null ? null : await orderOf($, live, agent)
       if (live === null || order === null || order.item === null || !isWriter(order.job)) return null
-      const sentence = await whyNoFix($, scope, live.folder, order.item, `to ${agent}`)
+      const sentence = await whyNoFix($, scope, live.folder, { id: order.item, job: order.job, agent, call: `to ${agent}` })
       return sentence === null ? null : { trigger: 'rounds', sentence }
     },
   }
 }
 
+/** The call that is held back, as `callOf` or a message has it. `agent` is whom it starts, or `null` for an order. */
+interface HeldCall {
+  readonly id: string
+  readonly job: string
+  readonly agent: string | null
+  readonly call: string
+}
+
 /**
  * Why no further fix begins on an item, or `null`. The person is asked once for each item and round, whichever way the fix
  * would begin, and their answer is found again in the record. A question that waits for them is not put a second time.
- * `call` is the call that is held back.
  */
-function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string, call: string): Promise<string | null> {
+function whyNoFix($: EngineInterface, scope: Scope, folder: string, { id, job, agent, call }: HeldCall): Promise<string | null> {
   // The call of an agent and its start ask one behind the other, and two calls can come at once.
   return inTurn(`${folder}: the rounds of ${id}`, async () => {
     try {
@@ -69,6 +77,7 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string, 
       const item = stand.plan.items?.find((one) => one.id === id)
       if (item === undefined) return null
       await dropStale($, scope, stand)
+      if (job === 'build' && !stand.helpers.some(({ name }) => name === agent) && (await isGone($, scope, stand, item))) return null
       for (const of of allRounds) {
         const { why, left } = await judgeRounds($, scope, stand, item, of)
         const said = left === null ? why : await askPerson($, scope, stand, left, call)
@@ -83,6 +92,14 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string, 
 }
 
 const allRounds: readonly Rounds[] = ['part', 'whole']
+
+/**
+ * Whether nothing of an item stands, as after its work was taken back or given up. `readyItems` then gives it as one to be
+ * built anew, which is no further round of fixes, though those it has had count on for the next one.
+ */
+async function isGone($: EngineInterface, scope: Scope, { work }: Stand, { id, landed }: PlannedItem): Promise<boolean> {
+  return landed === undefined && !(await unlandedAgents($, scope, work.name)).items.some(({ item }) => item === id)
+}
 
 /** Whether a fix of the item that waited for the person's word on another round may begin: they gave it, or nothing asks for it. */
 export async function mayGoOn($: EngineInterface, scope: Scope, stand: Stand, id: string): Promise<boolean> {

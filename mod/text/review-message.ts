@@ -15,7 +15,7 @@ export const fixMessageTexts = {
   /** The page. */
   asks: [
     'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
-    'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote.',
+    'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote or what it breaks elsewhere.',
   ].join('\n'),
   /**
    * Of files that only a program opens Git says no more than that they differ. `commit` holds the file as it was before the
@@ -35,7 +35,6 @@ export const fixMessageTexts = {
       `${isCode ? 'The fix changes code. ' : ''}Hold what it wrote, and what it may break elsewhere, against these too:`,
       listed([...checklists.map((path) => `\`${path}\``), ...(isCode ? [questionTexts.shown, questionTexts.misuse] : [])]),
       ...(checklists.some((path) => path.endsWith('/visual.md')) ? [fixMessageTexts.forLook] : []),
-      'What it breaks elsewhere is a finding of the fix as well.',
     ].join('\n'),
   /** The program cannot tell from the paths whether what the fix changed shows. */
   forLook: 'Work those on the look and on `accessibility` only where the fix changes what a person sees.',

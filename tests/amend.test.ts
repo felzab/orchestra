@@ -86,7 +86,7 @@ function folderOf(change: Readonly<Record<string, string | null>> = {}): Engine 
 
 const why = { reason: 'The till has no drawer.', evidence: 'docs/till.md', costOfReversal: 'A day.' }
 const callAmend = ({ $ }: Pick<Engine, '$'>, changes: readonly JsonObject[], over: JsonObject = {}): Promise<Answer> =>
-  answerCall($, { operations: [amend($)], holds: [] }, callOf('amend', 'coordinator', { ...why, changes, ...over }), run)
+  answerCall($, { operations: [amend($)] }, callOf('amend', 'coordinator', { ...why, changes, ...over }), run)
 
 const planned = ({ files }: Engine, number: number): PlannedRequirement | undefined =>
   (JSON.parse(files.get(planPath) ?? '') as Plan).requirements?.find(({ id }) => id === `REQ-${String(number)}`)
@@ -149,6 +149,29 @@ test("a line from the person's words takes a new proof without their ruling, and
   expect([exitCode, text]).toEqual([0, text])
   const order = folder.files.get(`${shop}/briefs/S1-BUILD.md`) ?? ''
   expect([order.includes(`proof: test: ${proof}`), order.includes('it did 2')]).toEqual([true, false])
+})
+
+test("a new proof of a line from the person's words goes without their ruling only where it shows no less than the old one", async () => {
+  const kinds = [['test', 'command'], ['driven', 'evaluation'], ['reading', 'look']] as const
+  const proof = 'no command can tell'
+  for (const [was, olds] of kinds.entries()) {
+    for (const [is, news] of kinds.entries()) {
+      for (const old of olds) {
+        for (const kind of news) {
+          const folder = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: old })] }) })
+          const { exitCode, text } = await callAmend(folder, [{ requirement: 'REQ-2', proof, kind }])
+          const isWeaker = is > was
+          expect([old, kind, exitCode, text.includes(amendTexts.needsRuling('REQ-2', 'sentence 1'))]).toEqual([old, kind, isWeaker ? 1 : 0, isWeaker])
+          expect([old, kind, planned(folder, 2)?.kind, entriesIn(folder).length]).toEqual([old, kind, isWeaker ? old : kind, isWeaker ? 0 : 1])
+        }
+      }
+    }
+  }
+  // With their ruling a weaker one goes, and a proof whose kind nobody wrote down may have been a test.
+  expect((await callAmend(folderOf(), [{ requirement: 'REQ-2', proof, kind: 'look' }], { ruling: 4 })).exitCode).toBe(0)
+  const bare = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: undefined })] }) })
+  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'driven' }])).exitCode).toBe(1)
+  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'test' }])).exitCode).toBe(0)
 })
 
 test('one entry holds each requirement a decision of the person adds, alters and drops', async () => {
@@ -293,7 +316,7 @@ test('a call that may not be made, or changes nothing, is refused by name and ch
 
   const { $ } = folderOf()
   const bare = callOf('amend', 'coordinator', { changes: one(1), evidence: why.evidence, costOfReversal: 'A day.' })
-  const answer = await answerCall($, { operations: [amend($)], holds: [] }, bare, run)
+  const answer = await answerCall($, { operations: [amend($)] }, bare, run)
   expect(answer.exitCode).toBe(1)
   expect(answer.text).toContain(amendTexts.missing('reason'))
 

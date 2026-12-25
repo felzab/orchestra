@@ -63,7 +63,7 @@ function shopWith(setting: Setting = {}) {
     open: (): readonly LedgerEntry[] =>
       openEntries(parseLines(ledger, engine.files.get(ledger) ?? '', asLedgerLine, Infinity).items),
     call: (input: JsonObject, caller: Caller = 'coordinator', operation = away) =>
-      answerCall($, { operations: [operation($)], holds: [] }, callOf(operation.name, caller, input), run),
+      answerCall($, { operations: [operation($)] }, callOf(operation.name, caller, input), run),
     type: (text: string, origin: PromptOrigin = { kind: 'composer' }, command?: { name: string; args: string }) =>
       takePrompt($, { text, wait: false, origin, ...(command === undefined ? {} : { command }) }, run),
   }

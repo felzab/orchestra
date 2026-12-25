@@ -146,7 +146,7 @@ const landAs = (
 ): Promise<Answer> =>
   answerCall(
     $,
-    { operations: [land($, checks, { ...steps, ...change })], holds: [] },
+    { operations: [land($, checks, { ...steps, ...change })] },
     callOf('land', 'coordinator', { agent }),
     run,
   )
@@ -894,7 +894,7 @@ test('through the real modules the work lands, what the set-up left stays out, a
   const { landingChecks } = makeRegistry($)
   const answer = await answerCall(
     $,
-    { operations: [land($, landingChecks)], holds: [] },
+    { operations: [land($, landingChecks)] },
     callOf('land', 'coordinator', { agent: 'S1-BUILD' }),
     run,
   )

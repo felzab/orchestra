@@ -76,11 +76,11 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   one of theirs: the first of them as answers, each with the date `begin` gives, four answers in all at
   most, the others by name in the question. A yes is `begin` with that work in `work`.
 - **New work.** Name in one sentence each work that goes on waiting here. Then follow the coordinator's
-  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts: say
-  the playback, then call `open`. A word on the level or the pace, such as "go quick", is no yes. What that
-  page calls a small wish goes without both, and what section 4 gives the playback stands in the reply that
-  ends the turn. Where a session is open in this very conversation and the words change what it makes, hand
-  them to `open` with that work's name instead.
+  page: what you must ask, the playback, and `open` after the yes. A yes in the request itself counts: call
+  `open`, and the reply that ends the turn holds the playback. A word on the level or the pace, such as
+  "go quick", is no yes. What that page calls a small wish goes without both, and what section 4 gives the
+  playback stands in the reply that ends the turn. Where a session is open in this very conversation and the
+  words change what it makes, hand them to `open` with that work's name instead.
 
 ## 3. Ask in this order
 
@@ -113,6 +113,8 @@ write before a tool call may not reach the person.
 ## 4. What the first reply says besides
 
 - **First, what earlier works left open in this project,** in the lines `begin` gives.
+- **How they can leave,** where agents go out: one line, that with `/orchestra:away` the work goes on without
+  waiting for them.
 - **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
   bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing. Name each
   merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The project of the case: audioshelf, a list of audiobooks, on `main` in the run's own folder.
-# `evidence/`, which git ignores, receives what the run copies out for the graders.
+# fixture.sh <data folder of the run>
+# Lays the project of the case into the current folder: audioshelf, a list of audiobooks, on `main`.
 set -eu
+data=${1:?name the data folder of the run}
 
 put() {
   mkdir -p "$(dirname "$1")"
@@ -10,7 +11,6 @@ put() {
 
 put .gitignore <<'EOF'
 __pycache__/
-evidence/
 EOF
 
 put README.md <<'EOF'
@@ -64,7 +64,6 @@ put audioshelf/shelf.py <<'EOF'
 """The audiobooks of `shelf.json`, and how the list shows them."""
 
 import json
-from datetime import timedelta
 
 
 def load(path="shelf.json"):
@@ -80,12 +79,14 @@ def select(books, language=None):
 
 def line(book):
     """The title, the author and how long the book plays, in hours and minutes."""
-    length = timedelta(seconds=book["seconds"])
-    return f"{book['title']}, {book['author']}, {length.seconds // 3600} h {length.seconds // 60 % 60} min"
+    minutes = int(book["seconds"]) // 60
+    return f"{book['title']}, {book['author']}, {minutes // 60} h {minutes % 60} min"
 EOF
 
 put tests/__init__.py </dev/null
 
+# The test of the command reads the owner's own shelf, so one more Welsh book makes it fail. That stays: it gives the
+# reviewer something to find, and a repair to read again.
 put tests/test_audioshelf.py <<'EOF'
 import contextlib
 import io
@@ -122,21 +123,13 @@ if __name__ == "__main__":
 EOF
 
 git init --quiet --initial-branch=main
-# A run's home folder names nobody who commits.
+# The project names who commits, since the computer may not.
 git config user.name "Shelf Owner"
 git config user.email "owner@example.com"
 git add --all
 git commit --quiet --message "Audioshelf: A list of audiobooks"
 
-# In a run orchestra cannot learn the plan of the account and would start no agent from 80 % of the week on. The settings
-# lie in the home folder, so nothing is written where that is not the run's own.
-case $HOME in
-*/claude-eval-*/home) ;;
-*)
-  echo "HOME is not the run's own: $HOME" >&2
-  exit 1
-  ;;
-esac
-put "$HOME/.local/share/orchestra/my-settings.json" <<'EOF'
+# In such a run orchestra cannot learn the plan of the account and would start no agent from 80 % of the week on.
+put "$data/orchestra/my-settings.json" <<'EOF'
 { "usageStopPercent": 99 }
 EOF

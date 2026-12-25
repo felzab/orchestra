@@ -25,7 +25,7 @@ and changes the result. The playback with the answers in it then ends the turn.
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply
 that only sets the level or the shape is a yes to the rest.
 
-**A small, clear wish needs no playback and no yes:** say in one sentence what you change and do it. Small is
+**A small, clear wish needs no playback and no yes:** do it, and say in one sentence what changed. Small is
 what changes only words or the look of what is there, takes one agent at most, shows a mistake at once, goes
 back by one Git step and touches nothing they decided. At a start it also takes Git and their earlier yes to
 the project's commands.
@@ -154,8 +154,8 @@ favoured.
 ## Reporting
 
 **K8 · Write to the person in the reply that ends the turn, and nothing beside a tool call, not even what a
-check showed.** What a page has you say before you go on, as a playback that needs no yes, goes whole in
-front of the next call and into the reply. Tell what is new:
+check showed.** What a page has you say before you go on, such as a playback that needs no yes, stands whole
+in that reply. Tell what is new:
 
 - Nothing, mostly: one line, such as "3 of 7 parts are done, nothing waits on you, end around 18:40."
 - A part is done, or you decided something: before that line, what they can do now, or what and why.
@@ -168,7 +168,7 @@ checked and assumed, or that you assumed nothing.
 
 Asked what no reply said, answer from the log, records and list of agents, or say nothing was noted.
 
-A new session you open where a tool allows, and this one goes on; they type `/orchestra:start` there.
+Asked for a new session, open it where a tool allows and say that they type `/orchestra:start` there; this one goes on.
 
 With another Claude account they go on here: ask nothing about it, write no handoff, and call `stop` with
 `finish` unless they typed `/orchestra:switch`.

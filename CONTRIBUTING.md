@@ -193,8 +193,7 @@ claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffol
   --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
 ```
 
-Two more cases measure the review, on Linux or in WSL too. Both look for faults planted in a small project, and
-the first takes far more of your allowance than a start:
+Two more cases measure the review, on Linux or in WSL too. The first takes far more of your allowance than a start:
 
 - **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for each
   class of fault, and says which of them the review found and which reader found each. Run it after a change to
@@ -238,16 +237,35 @@ the first takes far more of your allowance than a start:
   model. After a change to a grader grade `key/sample` in place of the evidence of a run: every fault has to be found by
   FOUND and by nobody else.
 - **`small-change`** has a small, harmless request built at the level `normal`, and asks whether Claude makes the change
-  itself, one reviewer finds the fault planted beside it, and the repair is read again. Run it after a change to how a
-  small change is made and read. Every run has to meet every criterion.
+  itself, one reviewer reads it, and what that one finds is mended and read again. Run it after a change to how a small
+  change is made and read. Every run has to meet every criterion. It does not measure how well the reviewer reads.
+
+  The run is an ordinary session here too, since the reviewer gets a copy of the project of its own. A run took 4 to 8
+  minutes and, with its grading, 0.1 percent of a week of the largest plan. From the root of your tree, with another
+  number for each of three runs, one after the other:
 
   ```sh
-  claude plugin eval . --eval-dir evals --case small-change --runs 3 --concurrency 4 --scaffold --ablation none \
-    --allow-tools Bash Write Edit SendMessage --model claude-opus-5-6 --judge-model claude-opus-5-6 --threshold 1.0 \
-    --max-cost-usd 25 --trust-plugin --no-publish --keep-temp --json small.json
+  small=$PWD/evals/small-change
+  rm -rf ~/audioshelf/candidate
+  mkdir -p ~/audioshelf/candidate ~/audioshelf/run-1/work
+  git archive HEAD -- . ':!evals' ':!CONTRIBUTING.md' | tar -x -C ~/audioshelf/candidate
+  (cd ~/audioshelf/run-1/work && bash "$small/fixture.sh" ~/audioshelf/run-1/data)
+  request=$(awk 'n > 1 && NF { found = 1 } found; /^---$/ { n++ }' "$small/prompt.md")
+  bash ~/audioshelf/candidate/scripts/candidate.sh ~/audioshelf/run-1 "$request" --model claude-opus-5-6 \
+    --effort high --permission-mode dontAsk \
+    --allowedTools Read Glob Grep Skill Agent TaskStop Bash Write Edit SendMessage \
+    --output-format stream-json --verbose </dev/null >~/audioshelf/run-1/said.jsonl
   ```
 
-  `--keep-temp` leaves the folder of each run behind: delete the folders the command names once you have read them.
+  Once all have ended with 0, grade them together:
+
+  ```sh
+  bash "$small/grade.sh" ~/audioshelf/graded ~/audioshelf/run-1 ~/audioshelf/run-2 ~/audioshelf/run-3
+  claude plugin eval ~/audioshelf/graded --runs 1 --concurrency 4 --scaffold --ablation none --model claude-opus-5-6 \
+    --judge-model claude-opus-5-6 --threshold 1.0 --max-cost-usd 5 --trust-plugin --no-publish --json ~/audioshelf/graded.json
+  ```
+
+  Delete `~/audioshelf` at the end.
 
 Name the judge: the small model that judges by default failed four of twelve starts that were right.
 `evals/notes-tags/` drives release 0.5.3, says nothing about this tree and is run for no change. If you cannot

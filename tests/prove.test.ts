@@ -88,7 +88,7 @@ function shop(change: Partial<Session> = {}) {
     land,
     setLanded,
     prove: (...entries: readonly JsonObject[]): Promise<Answer> =>
-      answerCall(engine.$, { operations: [prove(engine.$)], holds: [] }, callOf('prove', 'coordinator', { entries }), run),
+      answerCall(engine.$, { operations: [prove(engine.$)] }, callOf('prove', 'coordinator', { entries }), run),
     evidence: (id: string) => read().requirements?.find((one) => one.id === id)?.evidence ?? [],
     states: () => {
       const work = JSON.parse(files.get(`${folder}/work.json`) ?? '') as Work

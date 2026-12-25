@@ -19,6 +19,7 @@ import {
 } from '../core/records.ts'
 import type { Call, Outcome } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { isPrivateName } from '../io/commit-own.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
@@ -332,7 +333,7 @@ async function cited($: EngineInterface, workspace: string, beganAt: string | un
  * name, or one that the person's rules keep from being read. A question that fails counts as a yes.
  */
 async function isPrivate($: EngineInterface, path: string, folders: readonly string[]): Promise<boolean> {
-  if (!folders.some((folder) => liesIn(path, folder)) || /\/\.env[^/]*$/i.test(path)) return true
+  if (!folders.some((folder) => liesIn(path, folder)) || isPrivateName(path) || /\.key$/i.test(path)) return true
   return (await ruleFor($, 'read', path).catch(() => 'deny')) !== null
 }
 

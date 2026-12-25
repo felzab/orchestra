@@ -353,7 +353,8 @@ export const handbackTexts = {
   /** For the coordinator, in front of whom the person reads no path. */
   fullAt: (path: string): string =>
     'Claude: your reply to the person is the text above in their language, under its headings and in their order. What else they ' +
-    `need, such as what you decided for them, goes under the heading it belongs to. The full version stands in \`${path}\`, also ` +
+    `need, such as what you decided for them, goes under the heading it belongs to, and below all of it stands the playback where ` +
+    `they have seen none. The full version stands in \`${path}\`, also ` +
     'once the work is over: read it and give it whole where they ask for it. Leave these lines out.',
 }
 

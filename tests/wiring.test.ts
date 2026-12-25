@@ -275,7 +275,10 @@ test('past a handler that breaks a push stays here and is told as that, and any 
   await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
   isBroken = true
   expect(await denied('Bash', 'git push')).toContain('since the look for keys could not run')
-  expect(shown.join()).toContain('Orchestra had a fault of its own in "the look for keys before something is published".')
+  expect(shown.join()).toContain(
+    'Orchestra had a fault of its own in "the look for keys before something is published". Your project is not the cause, ' +
+      'and you need do nothing unless Claude asks you.',
+  )
   expect(shown.join()).not.toContain('your work goes on')
   expect(await denied('PowerShell', 'git push')).toContain('since the look for keys could not run')
   expect([await denied('Bash', 'git status'), ran]).toEqual([undefined, ['git status']])

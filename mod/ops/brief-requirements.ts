@@ -2,6 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { askedOf, askedPoints, findSteps } from '../core/due.ts'
 import { StepFailed } from '../core/fault.ts'
+import { isWriter } from '../core/jobs.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, planFile, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { requirementsItem } from '../core/plan-reading.ts'
@@ -28,19 +29,20 @@ export function requirementsReader($: EngineInterface, session: Session): PlanRe
 }
 
 /**
- * Refuses an order to build while the reading of the requirements stands, since the first builder ends it and with it all
- * that was found. Behind it, one for a part while the person is asked about a requirement of it that the reader named.
+ * Refuses an order to build or to mend while the reading of the requirements stands, since the first writer ends it. Behind
+ * it, one to build a part while the person is asked about a requirement of it that the reader named.
  */
 export function askedRefusal($: EngineInterface): BriefRefusal {
   return {
     name: 'asked',
     isPassable: true,
     ask: async ({ item, job, session, folder, scope }) => {
-      if (job !== 'build') return null
+      if (!isWriter(job)) return null
       // At every other level nothing is to be read before the first agent builds.
       const live = session.way === 'thorough' ? await findLiveSession($, scope) : null
       const reading = live === null ? null : findSteps({ ...(await readDue($, scope, live)), isWeekHeld: false }).reading
       if (reading !== null) return reading.sentence ?? planReadingTexts.notOver
+      if (job !== 'build') return null
       const { items } = await readLines($, ledgerFolder(folder), asLedgerLine)
       const ids = askedOf(item, askedPoints(items))
       return ids.length === 0 ? null : planReadingTexts.notAnswered(item.id, ids)
@@ -63,7 +65,7 @@ async function describe($: EngineInterface, { session, folder }: OrderFacts): Pr
   const parts = partsOfSession(plan, work.kind, session.name)
   const facts = { plan, session, helpers: agents.items.map(({ value }) => value) }
   const unplaced = (plan.requirements ?? [])
-    .filter((one) => !isElsewhere(one, [session.name]) && !parts.some(({ requirements }) => requirements.includes(one.id)))
+    .filter((one) => (one.session ?? session.name) === session.name && !isElsewhere(one, [session.name]) && !parts.some(({ requirements }) => requirements.includes(one.id)))
     .map(describeRequirement)
   const answers = standingRulings(rulings.items).map(({ ruling: { number, question, answer, note } }) =>
     texts.answer(number, question === null ? null : asOneLine(question), asOneLine(answer), note === null ? null : asOneLine(note)),

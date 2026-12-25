@@ -161,7 +161,7 @@ export type Outcome =
 export interface Passable {
   readonly kind: 'refused'
   readonly refusal: Refusal & { readonly isPassable: true }
-  /** The other refusals of the same read that may be passed, which a pass passes with it. */
+  /** The other refusals of the same read, which a pass passes with it. One that nobody can pass counts before them all. */
   readonly others: readonly Refusal[]
   /** The name of the work whose state was judged, which decides the pass and holds its line. */
   readonly work: string
@@ -249,17 +249,6 @@ export interface Section {
   readonly name: string
   /** Gives its lines, or none where it has nothing to say. */
   readonly lines: (call: Call) => Promise<readonly string[]>
-}
-
-/**
- * Asked before an operation's handler runs, once the fields, the caller and the folder are settled. Every hold is asked,
- * and a refusal that nobody can pass counts before the others. What is asked before an agent is dispatched is another
- * list. A hold judges nothing the handler reads again, since that may change before the handler writes: a reason drawn
- * from the operation's own state comes from its handler, as a `Passable` refusal.
- */
-export interface Hold {
-  readonly name: string
-  readonly ask: (operation: Operation, call: Call) => Promise<Refusal | null>
 }
 
 /** What a part of an order is asked with. */
