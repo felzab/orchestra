@@ -1,8 +1,11 @@
-// Gives up an agent's work: what it left stays on its branch for a time, and its tree goes. Or notes that it is kept.
+// Gives up an agent's work: what it left stays on its branch for a time, and its tree goes. Or notes that it is kept. Or
+// takes back an order that no agent has started on.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { logFolder, workFile, workFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asWork, type Helper } from '../core/records.ts'
+import { asOneLine, readFacts } from '../core/order.ts'
+import { briefFile, ledgerFolder, logFolder, workFile, workFolder } from '../core/paths.ts'
+import { isForPerson } from '../core/questions.ts'
+import { asHelper, asLedgerLine, asLogLine, asWork, type Helper, type LedgerLine, openEntries } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { AgentTree, Call, Operation, Outcome, Phase, Scope } from '../core/types.ts'
 import { findStarted, isName, recordFile, runs } from '../io/agents.ts'
@@ -10,11 +13,14 @@ import { endClaims } from '../io/claims.ts'
 import { ask } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { keepWork, type Kept } from '../io/keep-work.ts'
+import { asWritten, enter } from '../io/ledger.ts'
 import { lineInto, logLine } from '../io/log.ts'
 import { lockTree, removeTree, tipOf } from '../io/remove-tree.ts'
-import { changeJson, readJson, readLines } from '../io/store.ts'
+import { changeJson, changeText, readJson, readLines, readText } from '../io/store.ts'
 import { endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
+import { briefCallTexts } from '../text/brief.ts'
+import { coveredTexts } from '../text/covered.ts'
 import { discardSteps, discardTexts } from '../text/discard.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { noteByHand } from '../text/work.ts'
@@ -24,11 +30,12 @@ import { landingsIn } from './undo-parts.ts'
 export function discard($: EngineInterface): Operation {
   return {
     name: 'discard',
-    summary: "Gives up an agent's work and keeps it on its branch for a time, or notes that its tree stays",
+    summary:
+      "Gives up an agent's work and keeps it on its branch for a time, or notes that its tree stays, or takes back an order nobody started on",
     input: {
       type: 'object',
       properties: {
-        agent: { type: 'string', minLength: 1, description: 'The agent whose work is given up, by its name.' },
+        agent: { type: 'string', minLength: 1, description: discardTexts.agent },
         reason: { type: 'string', minLength: 1, description: 'Why it is given up, in one sentence.' },
         keep: { type: 'boolean', description: discardTexts.keep },
         work: { type: 'string', minLength: 1, description: discardTexts.work },
@@ -41,6 +48,7 @@ export function discard($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runDiscard($, call),
     byHand: [
+      'Where no file of that name stands in agents/, nobody started on its order. Change nothing where the order in briefs/ has a line that opens with Stage:, since a stage of the review waits for that reader. Otherwise leave the file, since its name stays taken, and put one line and an empty one above its first line: Taken back, and why. Close the start of that name that waits in the ledger, enter each question anew that was closed there with this order as its evidence, and go on with the last step.',
       "Read the agent's tree and branch in its file in agents/, which lies in the folder of the agent's own work, also where that work has ended. Go on only where the agent does not run.",
       'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, and change nothing else there. Then run git worktree lock --reason "you told orchestra to keep it" <the tree> in the main folder, since Claude Code may else delete the tree after some weeks, and go on with the last step.',
       'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
@@ -84,7 +92,68 @@ async function runDiscard($: EngineInterface, call: Call): Promise<Outcome> {
     if (ended?.workspace !== workspace || endedIn === undefined) return failed(discardTexts.notEnded(named))
     about = { work: named, folder: other, endedIn }
   }
-  return reason === undefined ? keep($, call, about, agent) : giveUp($, call, about, agent, reason)
+  if (reason === undefined) return keep($, call, about, agent)
+  // Nobody sends an order of an ended work out any more, and none of another conversation is this one's to take back.
+  const taken = about.work === work ? await step(discardSteps.takeBack, () => takeBack($, call, folder, agent, reason)) : null
+  return taken ?? giveUp($, call, about, agent, reason)
+}
+
+/**
+ * Takes back the order of this name that no agent has started on, so that its paths are free, or gives `null` where there
+ * is none. Its file stays with a line above it that says so, which no reader of an order passes: a name is given once in a
+ * work, and the files are what it is counted by. A start of it that waits is closed, and the questions of the agent whose
+ * work it was to take up are open again, since writing the order had closed them. Both stand in the ledger before the file
+ * is changed, and a call made again after a cut enters none twice. `folder` is the work's.
+ */
+async function takeBack(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  agent: string,
+  reason: string,
+): Promise<Outcome | null> {
+  // A start writes the agent's record first, and what has one is given up and not taken back.
+  if (!isName(agent) || (await readJson($, recordFile(folder, agent), asHelper)).kind !== 'missing') return null
+  const path = briefFile(folder, agent)
+  const order = await readText($, path)
+  if (order.kind === 'unreadable') return failed(nameFile(order.file))
+  const facts = order.kind === 'found' ? readFacts(order.value, agent) : null
+  if (facts === null) return null
+  const ledger = await readLines($, ledgerFolder(folder), asLedgerLine)
+  // A line that cannot be read may hold a question of the order's.
+  const [shut] = ledger.unreadable
+  if (shut !== undefined) return failed(nameFile(shut))
+  const entries = openEntries(ledger.items)
+  const { text: why, isMasked, fault } = await maskWords($, call, reason)
+  const { item, stage, succeeds } = facts
+  if (stage !== null) return failed(discardTexts.reads(agent, stage.stage))
+  if (item !== null && entries.some((one) => isForPerson(one) && one.text.includes(coveredTexts.mended(item)))) {
+    return failed(discardTexts.asksPerson(agent, item))
+  }
+
+  const close = entries
+    .filter((one) => one.kind === 'dispatch' && one.agent === agent)
+    .map(({ id }) => ({ id, how: 'withdrawn', evidence: discardTexts.withdrawn }))
+  const isCarried = (line: LedgerLine): boolean =>
+    line.event === 'close' && line.how === briefCallTexts.handedOn && line.evidence === path
+  const carried = ledger.items.filter(isCarried).map(({ id }) => id)
+  const questions = openEntries(ledger.items.filter((line) => !isCarried(line))).filter(({ id }) => carried.includes(id))
+  const open = questions.filter((one) => !entries.some(({ kind, agent: of, text }) => kind === one.kind && of === one.agent && text === one.text))
+  if (open.length + close.length > 0) {
+    const unentered = endUnwritten(asWritten(await enter($, call, { open, close })) ?? { kind: 'stopped' })
+    if (unentered !== null) return unentered
+  }
+  const line = discardTexts.takenBackAt(timeAt(await $.clock.now()), asOneLine(why))
+  const unwritten = endUnwritten(
+    await changeText($, call, path, (old) => (old === null ? null : `${line}\n\n${old}`)),
+  )
+  if (unwritten !== null) return unwritten
+  return ran([
+    discardTexts.takenBack(agent),
+    succeeds === null || questions.length === 0 ? null : discardTexts.askedAgain(succeeds, questions.length),
+    isMasked ? secretStrings.notKept : null,
+    fault,
+  ])
 }
 
 /** The work of an agent, with its folder. */
