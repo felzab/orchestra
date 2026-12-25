@@ -118,7 +118,7 @@ const unread = 'the look for keys could not run'
 const known = '^main'
 /** Each branch and tag, and the commit checked out, which can stand on none. */
 const everything = `--branches --tags shop-1 ${known}`
-const submodule = ['config', 'submodule.bread.url', 'https://example.com/bread.git']
+const submodule = ['config', 'submodule.my bread.url', 'https://example.com/bread.git']
 
 const rows: readonly Row[] = [
   // What `git push` sends
@@ -202,6 +202,15 @@ const setUp: readonly (readonly [settings: readonly (readonly string[])[], ...Ro
   [[['config', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
   [[['config', 'submodule.recurse', 'true'], submodule], 'git push --recurse-submodules=no', `shop-1 ${known}`, null],
   [[submodule], 'git push --recurse-submodules=on-demand', null, pushTexts.submodules],
+  [[submodule], 'git push', `shop-1 ${known}`, null],
+  [[['config', '--global', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
+  [[['config', 'push.recurseSubmodules', 'on-demand'], submodule], 'git push', null, pushTexts.submodules],
+  [[['config', '--global', 'push.recurseSubmodules', 'only'], submodule], 'git push', null, pushTexts.submodules],
+  [[submodule], 'git -c submodule.recurse=true push', null, pushTexts.submodules],
+  [[submodule], 'git -c push.recurseSubmodules=on-demand push', null, pushTexts.submodules],
+  [[['config', 'submodule.recurse', 'true'], submodule], 'git -c submodule.recurse=false push', `shop-1 ${known}`, null],
+  // The name of a remote keeps its capitals.
+  [[['remote', 'add', 'Hub', 'https://example.com/hub.git']], 'git -c Remote.Hub.Mirror=true push Hub', '--all shop-1', null],
 ]
 
 test('each way to publish has looked through what would become public, and is refused where the call does not tell it', async () => {

@@ -44,7 +44,11 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   const ask: Ask = (...args) => say($, folder, [...own, ...args])
   const branch = await ask('symbolic-ref', '--quiet', '--short', 'HEAD')
   const remote = push.remote === '' ? await usualRemote($, folder, ask, branch) : push.remote
-  const settings = (await ask('config', '--get-regexp', pushSettings)) ?? ''
+  // Claude Code starts a mod's git with settings of its own, `submodule.recurse=false` among them, which would cover up the
+  // person's. They have the scope `command`, as those have that the push itself gives, which `withSettings` adds.
+  const settings = linesOf(await say($, folder, ['config', '--show-scope', '--get-regexp', pushSettings]))
+    .filter((line) => !line.startsWith('command\t'))
+    .map((line) => line.replace(/^\w+\t/, ''))
   const { refs, hasTags, hasSubmodules } = withSettings(push, remote, settings)
   if (hasSubmodules) return 'submodules'
   const commitOf = (name: string) => ask('rev-parse', '--verify', '--quiet', `${name}^{commit}`)

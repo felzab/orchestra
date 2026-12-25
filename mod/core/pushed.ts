@@ -352,9 +352,15 @@ function postOf(
 /** The settings of git's that say what else a push sends, for `git config --get-regexp`. */
 export const pushSettings = String.raw`^(push\.|remote\..*\.(push|mirror)$|submodule\.)`
 
-/** What a push sends, once the settings that `git config` printed count too. */
-export function withSettings(push: Push, remote: string | null, printed: string) {
-  const entries = [...printed.matchAll(/^(\S+)(?: (.*))?$/gm)].map(([, key = '', value = 'true']) => ({ key, value }))
+/** What a push sends, once the settings count that `git config` printed, a line each, and behind them those it gives itself. */
+export function withSettings(push: Push, remote: string | null, printed: readonly string[]) {
+  // Git tells no case apart in the first part of a name and in the last.
+  const small = (name: string): string => name.replace(/^[^.]*|[^.]*$/g, (part) => part.toLowerCase())
+  const lines = [...printed, ...push.settings.map((one) => one.replace(/^[^=]*/, small).replace('=', ' '))]
+  const entries = lines.map((line) => {
+    const [, key = '', value = 'true'] = /^(\S+)(?: (.*))?$/.exec(line) ?? []
+    return { key, value }
+  })
   const last = (...keys: readonly string[]): string => entries.findLast(({ key }) => keys.includes(key))?.value ?? ''
   const isOn = (value: string): boolean => /^(?:true|yes|on|1)$/i.test(value)
   const sendsMore = last('push.default') === 'matching' || last(`remote.${remote ?? ''}.push`) !== ''
@@ -366,6 +372,6 @@ export function withSettings(push: Push, remote: string | null, printed: string)
     // Git writes the address of each one down once the project has it checked out.
     hasSubmodules:
       (/^(?:on-demand|only)$/.test(submodules) || isOn(submodules)) &&
-      entries.some(({ key }) => /^submodule\..+\.url$/.test(key)),
+      lines.some((line) => /^submodule\..+\.url /.test(line)),
   }
 }
