@@ -41,6 +41,7 @@ import { noteByHand } from '../text/work.ts'
 import { landDirect } from './land-direct.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
+import { askToTryAgain } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 import { noteLanded } from './undo-parts.ts'
 
@@ -459,6 +460,9 @@ async function settle(
   // Without its line the landing is found by the branch alone, so the branch stands until a later call has written it.
   const cleared = unlogged === null ? await step(landSteps.clear, () => steps.clearLanded(landing)) : []
 
+  const [change] = landing.ownCommits
+  const again =
+    item === null || change === undefined ? null : await step(landSteps.record, () => askToTryAgain($, scope, folder, item.id, change))
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
     isOfOther
@@ -468,6 +472,7 @@ async function settle(
         : null,
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
+    again,
     ...said,
     ...cleared,
     ...new Set([unlogged?.text ?? null, ...unplanned]),

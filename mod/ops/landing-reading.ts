@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { begunAt, findGap, findLeftOpen, type Gap, tipsOf } from '../core/covered.ts'
 import type { DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
-import { comesFromLedger, isOneOfOnePart } from '../core/readers.ts'
+import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
 import { type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countCommit, treeAt } from '../io/changed-count.ts'
@@ -24,6 +24,7 @@ import {
 import { findLiveSession } from '../io/holder.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
+import { landTexts } from '../text/land.ts'
 import { letStand } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks, tellBroken } from './landing-checks.ts'
@@ -206,6 +207,34 @@ export async function landingsAt(
     if (isBranch || isHeld) found.push(one)
   }
   return found
+}
+
+/**
+ * What the answer of a landing says where somebody was sent to try the item out before this change was made, or `null`. At
+ * the end such a reading counts for the whole session, since nothing here can tell which flow a change touches.
+ */
+export async function askToTryAgain($: EngineInterface, scope: Scope, folder: string, id: string, change: string): Promise<string | null> {
+  const stand = await readStand($, folder).catch((error: unknown) => {
+    // The landing stands by now, and the next landing or the end names the file.
+    if (error instanceof FileShut) return null
+    throw error
+  })
+  const items = stand?.plan.items ?? []
+  const hasFlows = (items.find((one) => one.id === id)?.flows ?? []).length > 0
+  if (stand === null || !hasFlows || stand.session.way !== 'thorough' || stand.work.kind !== 'build') return null
+  const { workspace } = scope.place
+  const holds = async (stage: SessionStage, commit: string): Promise<boolean> =>
+    stage.commit !== null && (await isIn($, workspace, commit, stage.commit, 'no'))
+  let isTried = false
+  for (const { stage, readers } of stand.ordered) {
+    const isHere = stage.stage === 'exercise' && stand.session.stages?.includes(stage) === true
+    if (!isHere || !readers.some(({ reader }) => stand.helpers.some(({ name }) => name === reader))) continue
+    if (await holds(stage, change)) return null
+    if (stage.item === id) isTried = true
+    if (items.some((one) => one.id === stage.item && !isStage(one))) continue
+    for (const one of landedHere(stand)) if (one.item === id && (await holds(stage, one.commit))) isTried = true
+  }
+  return isTried ? landTexts.tryAgain(id) : null
 }
 
 /**

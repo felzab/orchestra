@@ -5,6 +5,7 @@ import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
+import { landTexts } from '../mod/text/land.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
 /** The tip of the session's branch. */
@@ -142,6 +143,46 @@ test("a repair of what has landed waits for the finder's own reading, and its la
     await made.readAgain('W1', fix, ['L-1'])
     await expectLanding(made, 'read by its finder', 'S1-FIX', null)
     expect((await made.entries()).map(({ id }) => id)).toEqual(['L-2'])
+  }
+})
+
+test('a change to what somebody was sent to try out before asks for its flow once more, and nothing else does', async () => {
+  const exercise = { stage: 'exercise', job: 'exercise', item: 'S9' } as const
+  const items = [planned('S1', 'The till', { flows: ['Buy'] }), planned('S2', 'The drawer', { flows: ['Count'] })]
+  /** S1 has landed, and somebody was sent to try out all of the session unless `isTried` says otherwise. */
+  const begin = async (isTried = true, plan = { items }): Promise<Reviewed> => {
+    const made = await landedOnce({ session: { way: 'thorough' }, plan })
+    if (isTried) await made.read(['U1'], tipOf(made), { ...exercise, silent: ['U1'] })
+    return made
+  }
+  const mend = async (made: Reviewed): Promise<string> => {
+    await made.readAgain('W1', await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] }), ['L-1'])
+    return (await made.call('land', { agent: 'S1-FIX' })).text
+  }
+  const change = async (made: Reviewed, item: string): Promise<string> =>
+    (await made.call('land', { commit: made.commit('/shop', `src/${item}.ts`, 'more\n'), item })).text
+  const cases: readonly (readonly [string, () => Promise<string>, boolean])[] = [
+    ['a repair', async () => mend(await begin()), true],
+    ["the coordinator's own", async () => change(await begin(), 'S1'), true],
+    ['nobody was sent', async () => mend(await begin(false)), false],
+    ['an item on no flow', async () => mend(await begin(true, { items: [planned('S1', 'The till'), planned('S2', 'The drawer')] })), false],
+    // The end asks for all of it to be tried out then.
+    ['an item that came since', async () => change(await begin(), 'S2'), false],
+    [
+      'its writer went on after it was tried out by itself',
+      async () => {
+        const made = await reviewed({ session: { way: 'thorough' }, plan: { items } })
+        await made.read(['U1'], await made.build('S1-BUILD'), { ...exercise, item: 'S1' })
+        await made.read(['R1'], made.further('S1-BUILD', 'more'))
+        return (await made.call('land', { agent: 'S1-BUILD' })).text
+      },
+      true,
+    ],
+  ]
+  for (const [name, land, isAsked] of cases) {
+    const text = await land()
+    expect([name, text]).toEqual([name, expect.stringMatching(/ is in your project now: | is recorded as your own /)])
+    expect([name, text.includes(landTexts.tryAgain('S1')) || text.includes(landTexts.tryAgain('S2'))]).toEqual([name, isAsked])
   }
 })
 
