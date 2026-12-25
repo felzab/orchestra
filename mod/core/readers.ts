@@ -274,8 +274,8 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
     ]
     const given = { files: outside, questions, carries }
     if (isText) return [orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-words', ['words'], given)]
-    // No other reader sees a text among these files.
-    const job = outside.some(needsShell) ? 'review-proof' : 'review-code'
+    // No other reader sees a text among these files, and what this one finds in a workbook comes back to it for its repair.
+    const job = read.some(needsShell) ? 'review-proof' : 'review-code'
     return outside.some(isReaderText)
       ? [orderOver(items, job, ['code', 'words'], { ...given, checklists: [...lists, 'words'] })]
       : [orderOver(items, job, ['code'], { ...given, checklists: lists })]
