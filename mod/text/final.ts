@@ -19,8 +19,8 @@ export const finalTexts = {
   proofsFirst: (count: number): string =>
     `${count === 1 ? 'One requirement of an earlier session has a command as its proof' : `${String(count)} requirements of earlier sessions have a command as their proof`}, ` +
     'and no accepted report says what running it on the final result gave. No order was written. Give the plan an item with ' +
-    'the field "stage" as "final", with a title and neither paths nor requirements, and call `brief` for it with the job ' +
-    '`proof`, which writes these proofs into the order itself. Once that report is judged, make this call again.',
+    'a title, the field "stage" as "final", and "paths", "requirements" and "premises" each as an empty list, and call `brief` ' +
+    'for it with the job `proof`, which writes these proofs into the order itself. Once that report is judged, make this call again.',
 
   /** Why the session stays open. */
   unread:

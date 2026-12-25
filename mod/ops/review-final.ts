@@ -54,9 +54,9 @@ export async function whyNoFinal(
   { work, session, plan }: Pick<Readings, 'work' | 'session' | 'plan'>,
 ): Promise<string | null> {
   const sessions = builtIn(work)
+  if (plan.sessions.some(({ name, state }) => state === 'planned' && name !== session.name)) return texts.notLast
   if (sessions.length < 2) return texts.oneSession
   if (!sessions.some(({ way }) => way === 'thorough')) return texts.noneThorough
-  if (plan.sessions.some(({ name, state }) => state === 'planned' && name !== session.name)) return texts.notLast
   if (session.way === 'thorough') return null
   // With `auto` the lower level was orchestra's own choice for this session, which says nothing of the whole.
   const { value } = (await readSettings($, scope, work.name)).inForce.thoroughness
