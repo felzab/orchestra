@@ -193,9 +193,10 @@ export async function readOutlook(
 
 /**
  * What the newest ended work of the project measured, of those that measured a job. One of the same kind comes before any
- * other, since a review measures no build. Where it left no factor its minutes go by a fixed one. The state keeps it, so that
- * the works are looked through once in a conversation. It holds results and no records, since agents of two works can have
- * one name. A work of which a file cannot be read is passed over.
+ * other, since a review measures no build, and among those of the same kind one that left a factor before one that did not, as
+ * after a single agent. Where none left one, the minutes go by a fixed one. The state keeps it, so that the works are looked
+ * through once in a conversation. It holds results and no records, since agents of two works can have one name. A work of
+ * which a file cannot be read is passed over.
  */
 async function readLastWork($: EngineInterface, { place }: Scope, { name: open, kind, workspace }: Work): Promise<LastWork> {
   const key = { plugin: 'orchestra', key: 'reckonedBy' } as const
@@ -204,18 +205,25 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
   const ended = (await findAllWorks($, place.roots)).items.flatMap((one) =>
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
-  let found: LastWork = { work: open, factors: null, minutes: {} }
+  let measured: LastWork | null = null
+  let spare: LastWork | null = null
   const isAlike = (one: Pick<Work, 'kind'>): number => (one.kind === kind ? 1 : 0)
-  for (const { name, sessions } of ended.sort((one, other) => isAlike(other) - isAlike(one) || other.endedAt - one.endedAt)) {
+  for (const { name, kind: its, sessions } of ended.sort((one, other) => isAlike(other) - isAlike(one) || other.endedAt - one.endedAt)) {
+    if (spare !== null && its !== kind) break
     const folder = workFolder(place.roots, name)
     const [agents, log] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, logFolder(folder), asLogLine)])
     if (agents.unreadable.length + log.unreadable.length > 0) continue
     const helpers = agents.items.map(({ value }) => value)
     const minutes = Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? ''))
     if (Object.keys(minutes).length === 0) continue
-    found = { work: open, factors: factorsOf(sessions, helpers, log.items) ?? { minutes: null, agents: null }, minutes }
-    break
+    const factors = factorsOf(sessions, helpers, log.items)
+    if (factors !== null) {
+      measured = { work: open, factors, minutes }
+      break
+    }
+    spare ??= { work: open, factors: { minutes: null, agents: null }, minutes }
   }
+  const found = measured ?? spare ?? { work: open, factors: null, minutes: {} }
   await $.state.set(key, found)
   return found
 }
