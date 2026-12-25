@@ -25,7 +25,7 @@ export function fixedPart($: EngineInterface): UndoPart {
 }
 
 /** The commits that `tip` holds and `base` does not. */
-export async function commitsBehind(
+async function commitsBehind(
   $: EngineInterface,
   folder: string,
   base: string,
