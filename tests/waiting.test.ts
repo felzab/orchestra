@@ -105,7 +105,8 @@ test('what a work leaves is one file each, and any conversation of the project c
     [`${data}/held/${await keyOf('/kept')}.json`]: JSON.stringify({ conversation: 'other', title: null, work: 'cart' }),
     [`${data}/cart/work.json`]: JSON.stringify({ ...recorded, name: 'cart', workspace: '/kept' }),
   })
-  const ended = await call('end')
+  // The person ends it before what is small was mended.
+  const ended = await call('end', undefined, { endsWork: 'Stop here.' })
   expect([ended.exitCode, ended.text.match(/shop-L-\d+/g)?.sort()]).toEqual([0, ['shop-L-1', 'shop-L-10', 'shop-L-4', 'shop-L-5', 'shop-L-6']])
   // Another work left an entry of the same id before.
   const all = ['cut.json', 'old-L-1.json', 'shop-L-1.json', 'shop-L-10.json', 'shop-L-4.json', 'shop-L-5.json', 'shop-L-6.json']

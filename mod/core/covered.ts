@@ -2,11 +2,15 @@
 //
 // The landing, the end, the line at a turn's end and the handback all ask here, so that none of them lets pass what another
 // one names. How many readers a piece of work needs says `planReaders` alone.
+import { isDeclared } from './declared.ts'
+import { comesFromLedger, isStage } from './readers.ts'
+import { hasNothingLeft, isOfSession } from './ready.ts'
 import {
   type Helper,
   isOfKind,
   type LedgerEntry,
   type LogLine,
+  type Plan,
   type Session,
   type SessionStage,
   type Stage,
@@ -79,8 +83,8 @@ export type Gap = { readonly span?: Span } & (
   | { readonly kind: 'unread'; readonly item: string | null; readonly stage: Stage }
   /** They were ordered, and of these no report was accepted. */
   | { readonly kind: 'waits'; readonly item: string | null; readonly stage: Stage; readonly names: readonly string[] }
-  /** It was changed since it was read. */
-  | { readonly kind: 'changed'; readonly item: string; readonly isInNoCommit?: true }
+  /** It was changed since it was read, or, where `ids` names findings, whoever found those has not read what mends them. */
+  | { readonly kind: 'changed'; readonly item: string; readonly isInNoCommit?: true; readonly ids?: readonly string[] }
 )
 
 /**
@@ -239,6 +243,70 @@ export function findLeftOpen(
   })
 }
 
-/** How many rounds of fixes an item has had: each is one fix and its reading, whoever and however many read it. */
-export const countRounds = (item: string, { readings }: Pick<Readings, 'readings'>): number =>
-  new Set(readings.filter((one) => one.isReread && one.items.includes(item)).map(({ commit }) => commit)).size
+/**
+ * The parts of this session that nobody has begun and that change this file themselves, so that they would build on what is
+ * wrong in it. A part that only comes behind the item may rest on the file too, which no plan says. What repairs a finding
+ * is no such part.
+ */
+export function buildersOn(
+  path: string,
+  { plan, helpers, session }: { readonly plan: Plan; readonly helpers: readonly Helper[]; readonly session: Pick<Session, 'name'> },
+): readonly string[] {
+  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
+  const isBegun = (id: string): boolean => helpers.some(({ item, type }) => item === id && type === 'orchestra:writer')
+  return (plan.items ?? [])
+    .filter((one) => !isStage(one) && one.landed === undefined && one.dropped === undefined && !isBegun(one.id))
+    .filter((one) => isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name]))
+    .filter(({ requirements }) => requirements.length === 0 || !requirements.every((id) => comesFromLedger(known.get(id))))
+    .filter((one) => isDeclared(one, path))
+    .map(({ id }) => id)
+}
+
+/** Findings that one agent mends, on the item it is sent out for. `item` is `null` where they belong to none. */
+export interface Group {
+  readonly item: string | null
+  readonly ids: readonly string[]
+}
+
+/** A finding with the file it is about, `null` where it names none. */
+interface Placed {
+  readonly entry: Pick<LedgerEntry, 'id' | 'item'>
+  readonly path: string | null
+}
+
+/**
+ * The findings that are mended together, in as few groups as their files allow: the item that holds the files of most of them
+ * takes those, and of two alike the later one, which knows what the other made. One whose file no item holds stays with the item
+ * it was given to.
+ */
+export function groupFindings(open: readonly Placed[], { items = [] }: Pick<Plan, 'items'>): readonly Group[] {
+  const real = items.filter((one) => !isStage(one) && one.dropped === undefined)
+  const holdersOf = ({ entry, path }: Placed): readonly string[] => {
+    const holders = path === null ? [] : real.filter((one) => isDeclared(one, path))
+    return (holders.length > 0 ? holders : real.filter(({ id }) => id === entry.item)).map(({ id }) => id)
+  }
+  let left = open.map((one) => ({ id: one.entry.id, holders: holdersOf(one) }))
+  const groups: Group[] = []
+  while (left.some(({ holders }) => holders.length > 0)) {
+    const held = real.map(({ id }) => ({ item: id, ids: left.filter(({ holders }) => holders.includes(id)).map((one) => one.id) }))
+    const most = held.reduce((best, one) => (one.ids.length >= best.ids.length ? one : best))
+    groups.push(most)
+    left = left.filter(({ id }) => !most.ids.includes(id))
+  }
+  return left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
+}
+
+/** Whose rounds of fixes are counted: those of the part by itself, or those of what was found with everything together. */
+export type Rounds = 'part' | 'whole'
+
+/** Which rounds count against a finding on an item: whoever had more than the item before them found it in the whole. */
+export const roundsOf = (item: string, { stage, from }: LedgerEntry, helpers: readonly Helper[]): Rounds =>
+  stage === undefined || stage === 'slice' || helpers.some((one) => one.name === from?.split(' ')[0] && one.item === item)
+    ? 'part'
+    : 'whole'
+
+/** How many of these rounds an item has had: each is one fix and its reading, whoever and however many read it. */
+export const countRounds = (item: string, { readings }: Pick<Readings, 'readings'>, of: Rounds): number => {
+  const isOf = ({ stage }: Reading): boolean => (stage.stage === 'slice' || stage.item === item) === (of === 'part')
+  return new Set(readings.filter((one) => one.isReread && isOf(one) && one.items.includes(item)).map(({ commit }) => commit)).size
+}
