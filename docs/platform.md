@@ -1706,9 +1706,9 @@ the call's own limit 5 seconds:
   `git clean -n`.
 
 **What orchestra builds from this.** It refuses four of the six: kinds 2 and 4 are not built, since the reason
-for each did not hold. Kind 1 is refused for Python on Windows alone, and `git clean -n` runs. The rewrite is not
-built: a search runs as it was typed, and past its limit it is stopped with `TaskStop`. An `rg` that reads a pipe
-and a `find` that works on its files get no limit.
+for each did not hold. Kind 1 is refused on Windows alone, for Python and for `cat` with neither a file nor an
+input, and `git clean -n` runs. The rewrite is not built: a search runs as it was typed, and past its limit it is
+stopped with `TaskStop`. An `rg` that reads a pipe and a `find` that works on its files get no limit.
 
 **The working folder.** The event holds `command`, `description`, `tool`, `tool_use_id` and, in an agent,
 `agentId`, and no working folder. `$.session.cwd()` in the handler gives it, in an agent its own worktree. It is not the
