@@ -10,13 +10,14 @@ const seeds = {
   'that reviews': [897, 1158, 1329, 2069, 508, 2722, 568, 2928, 3775, 2014, 50395, 11972, 64117, 73892, 81826, 123109, 29713, 36044, 203507, 210490, 295901, 492032],
   'whose result is in no commit': [1304, 2896, 649],
 }
-// In these what is small is left on two parts, on the one part there is, and in a result in no commit, and is mended together.
-const small = { 'that builds': [1630, 74], 'whose result is in no commit': [1902], 'that reviews': [34] }
+// In these what is small is left on two parts, on the one part there is, where a part not yet begun builds on it, and in a
+// result in no commit, and is mended together.
+const small = { 'that builds': [1630, 74, 10078], 'whose result is in no commit': [1902], 'that reviews': [34] }
 // In these the requirements are read first: by one who breaks off or is sent back, by nobody since the reading was left out,
 // and with points that are settled, asked or given to a part.
 const reading = { 'that builds after its requirements were read': [1, 2, 3, 4, 15, 19] }
 // Each of these takes one to three seconds alone, which on a busy computer is more than a test has otherwise.
-const long = [5758, 4433, 1630]
+const long = [5758, 4433, 1630, 10078]
 for (const [all, hasSmall, hasReading] of [[seeds, false, false], [small, true, false], [reading, false, true]] as const) {
   for (const [name, own] of Object.entries(all)) {
     // One test for each, since the runner ends any after five seconds.

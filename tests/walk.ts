@@ -592,6 +592,20 @@ async function play(walk: Walk, told: string[]) {
     mends.set(await change(item, `the coordinator mends ${entry.id}`, chance(0.5)), [entry.id])
   }
 
+  /** Has `brief` write these orders one behind the other, takes them back, and gives why it refused the first that it did, or `null`. */
+  const tryOrders = async (all: readonly { readonly item: string; readonly job: string; readonly findings?: readonly string[] }[]): Promise<string | null> => {
+    const [disk, times] = [new Map(files), new Map(made.changedAt)]
+    let refused: string | null = null
+    for (const input of all) {
+      const { exitCode, text } = await made.call('brief', input)
+      if (exitCode !== 0) refused ??= `${input.item}: ${text}`
+    }
+    for (const [now, before] of [[files, disk], [made.changedAt, times]] as const) {
+      now.clear()
+      for (const [path, held] of before) (now as Map<string, typeof held>).set(path, held)
+    }
+    return refused
+  }
   /** One agent, or the coordinator where it may, mends all of these on one item, and each finder is asked. */
   const mendTogether = async (item: string, ids: readonly string[]): Promise<void> => {
     const all = (await made.entries()).filter(({ id }) => ids.includes(id))
@@ -613,9 +627,15 @@ async function play(walk: Walk, told: string[]) {
     if (held !== null) {
       // The person is asked only for one that a part not yet begun builds on, once the item has had its last round.
       say(`the repair of ${ids.join(' ')} is held: ${held.slice(0, 120)}`)
-      if (!ids.some((id) => held.includes(`(${id})`))) throw new Fault('refused', `${ids.join(' ')} are to be mended together: ${held}`)
+      const writers = names('agents').map(recordOf).filter((one) => one?.type === 'orchestra:writer')
+      const unbegun = itemsOf().filter(({ id, landed }) => landed === undefined && !writers.some((one) => one?.item === id))
+      const isBuiltOn = ({ path = '\0' }: Partial<Edit> = {}): boolean => unbegun.some(({ paths }) => paths.some((own) => path === own || path.startsWith(`${own}/`)))
+      if (!ids.some((id) => held.includes(`(${id})`) && isBuiltOn(foundAt.get(id)))) throw new Fault('refused', `${ids.join(' ')} are to be mended together: ${held}`)
       if ((await refusal()) !== null) return
     }
+    const refused = await tryOrders([{ item, job: 'fix', findings: ids }])
+    // Whoever still holds one of its files has to land or to go first.
+    if (refused !== null && !names('agents').some((name) => refused.includes(name))) throw new Fault('refused', `${ids.join(' ')} are to be mended together on ${refused}`)
     const branch = await send(item, 'fix', ids)
     mends.set(branch.name, ids)
     await works(branch, `${branch.name} mends ${ids.join(' ')}`)
@@ -806,15 +826,8 @@ async function play(walk: Walk, told: string[]) {
       if (hold !== null) throw new Fault('refused', `${id} is to be sent to ${agent}: ${hold.sentence}`)
     }
     const { ready } = findSteps(facts)
-    const [disk, times] = [new Map(files), new Map(made.changedAt)]
-    for (const { item } of ready) {
-      const { exitCode, text } = await made.call('brief', { item, job: 'build' })
-      if (exitCode !== 0) throw new Fault('refused', `${item} is called ready: ${text}`)
-    }
-    for (const [now, before] of [[files, disk], [made.changedAt, times]] as const) {
-      now.clear()
-      for (const [path, held] of before) (now as Map<string, typeof held>).set(path, held)
-    }
+    const refused = await tryOrders(ready.map(({ item }) => ({ item, job: 'build' })))
+    if (refused !== null) throw new Fault('refused', `it is called ready: ${refused}`)
     return walk.hasSmall ? findTogether($, scope, live.folder) : []
   }
   /**
