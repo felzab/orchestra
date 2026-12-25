@@ -1,6 +1,7 @@
 // The operation `judge`: what a report leaves in the ledger over the rounds of its agent, and what the coordinator reads.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { requirementsItem } from '../mod/core/plan-reading.ts'
 import { briefFile, ledgerFolder, reportFile, reportPage } from '../mod/core/paths.ts'
 import {
   asLedgerLine,
@@ -17,6 +18,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
+import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { agentFiles, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
@@ -243,6 +245,19 @@ test('the proposals of who read the plan for savings are applied or put to the p
     made.report({ findings: [act, askFirst].map((title) => finding(title, 'optional')) })
     const lines = (await made.judge()).text.split('\n').slice(1)
     expect([checklist, kind, lines]).toEqual([checklist, kind, says])
+  }
+})
+
+test('what the reader of the requirements found is to be put right in the plan, and what a reader of a part found in the session', async () => {
+  const found = [finding('No line names an empty cart', 'optional'), finding('Two lines cannot both hold', 'important')]
+  const [important, optional] = [saidOf('L-2', 'Two lines cannot both hold', 'important'), saidOf('L-1', 'No line names an empty cart', 'optional')]
+  for (const [item, says] of [
+    [requirementsItem('shop-1'), [planReadingTexts.points(['L-2', 'L-1']), ...important, ...optional]],
+    ['S1', [judgeTexts.fix, ...important, judgeTexts.fixOrTurnDown, ...optional]],
+  ] as const) {
+    const made = makeShop({ job: 'read-plan', item })
+    made.report({ findings: found })
+    expect([item, (await made.judge()).text.split('\n').slice(1)]).toEqual([item, says])
   }
 })
 
