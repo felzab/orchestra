@@ -92,13 +92,14 @@ export function withoutHome(text: string, home: string, isWindows: boolean): str
 const slash = String.raw`(?:[\\/]|%5[Cc]|%2[Ff])`
 
 /**
- * Each sign of a name as it is and as an address has it, and a space behind backslashes too. Two ways to read one sign alike
- * would double with each sign what is tried on a name that only begins so.
+ * Each sign of a name as it is and as an address has it, also where it is written as two, and a space behind backslashes
+ * too. Two ways to read one sign alike would double with each sign what is tried on a name that only begins so.
  */
 const spell = (name: string): string =>
-  Array.from(name, (sign) => {
-    const encoded = encodeURIComponent(sign)
-    return sign === ' ' ? space : encoded === sign ? escape(sign) : `(?:${escape(sign)}|${encoded})`
+  Array.from(name.normalize('NFC'), (sign) => {
+    if (sign === ' ') return space
+    const ways = [sign, sign.normalize('NFD')].flatMap((way) => [way, encodeURIComponent(way)])
+    return `(?:${[...new Set(ways)].map(escape).join('|')})`
   }).join('')
 
 const space = String.raw`(?:\\{0,4} |%20)`

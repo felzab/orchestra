@@ -370,6 +370,8 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     ['The non-root user', '/root', false, 'The non-root user'],
     // An address, as Node and as an editor write it.
     ['file:///C:/Users/Anna%20L%C3%B6w/a.mjs', 'C:\\Users\\Anna Löw', true, 'file:///~/a.mjs'],
+    // An umlaut as two signs, as macOS hands it on.
+    ['C:/Users/Anna Lo\u0308w/a.ts and file:///C:/Users/Anna%20Lo%CC%88w/a.ts', 'C:/Users/Anna L\u00f6w', true, '~/a.ts and file:///~/a.ts'],
     ['file:///c%3A/Users/anna/a.ts and C%3A%5CUsers%5Canna', 'C:/Users/anna', true, 'file:///~/a.ts and ~'],
     // The short names of Windows.
     [String.raw`C:\Users\ANNALE~1\AppData and C:\Users\ANNA~2.LEE\x`, 'C:/Users/anna lee', true, String.raw`~\AppData and ~\x`],
