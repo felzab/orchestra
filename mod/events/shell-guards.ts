@@ -21,7 +21,8 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
   const reasons = new Set<string>()
   if (command.hasQuotedBacktick) reasons.add(guardTexts.backtick)
   for (const part of command.parts) {
-    const { program, args } = startedBy(part.words)
+    const { program: name, args } = startedBy(part.words)
+    const program = name.toLowerCase()
     if (isBash && isWindows && waitsForKeyboard(program, args, part)) reasons.add(guardTexts.python)
     if (isBash ? printsAll(program, args) : listsAll(program, args)) reasons.add(guardTexts.environment)
     const loss = program === 'git' ? lossOf(args) : null
