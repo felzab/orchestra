@@ -13,10 +13,35 @@ const [another, accept] = ['Another round', 'Accept what is left']
 
 /** How Claude puts the question on another round: its first line finds the answer, and a yes covers each finding whose id it names. */
 const inPlainWords =
-  'below it "Still open:" and then for each finding a line of its own: a hyphen, one plain sentence that says what the finding does to ' +
-  'them, in words that somebody follows who has never seen code, with no name of a file, and at the end its id in brackets, such as (L-7)'
+  'below it "Still open:" and then for each finding listed here a line of its own: a hyphen, one plain sentence that says what the finding ' +
+  'does to them, in words that somebody follows who has never seen code, with no name of a file, and at the end its id in brackets, such as (L-7)'
 const answers = `exactly the two answers "${another}" and "${accept}", each with what it does`
-const anew = `put the question to them once more with the ask tool: the same first line, ${inPlainWords}, and ${answers}`
+
+/** The question on another round, by its parts. */
+interface Question {
+  /** Its first line. */
+  readonly head: string
+  /** What holds the item back, in the words of whoever found it. */
+  readonly lines: readonly string[]
+  /** The line on the others, or `null` where there are none. */
+  readonly rest: string | null
+  /** The ids of those of the others that nobody has weighed yet. */
+  readonly unweighed: readonly string[]
+}
+
+/** How Claude puts the question, and below it all that it is made of. Each text that has it asked holds both, since none knows what the one before said. */
+const putIt = (when: string, { head, lines, rest, unweighed }: Question): { readonly how: string; readonly below: readonly string[] } => ({
+  how:
+    (unweighed.length === 0 ? '' : `${weighFirst(unweighed, 'and make this call again before you ask')} `) +
+    `Put it to them ${when} with the ask tool: the first line below as it stands, ${inPlainWords}` +
+    `${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the last two lines here.`,
+  below: [head, coveredTexts.still, ...lines, ...(rest === null ? [] : [rest]), coveredTexts.means],
+})
+
+/** Of findings without a class: an agent met them beside its task, and nobody has said yet how much they matter. */
+const weighFirst = (ids: readonly string[], then: string): string =>
+  `Nobody has weighed ${listed(ids)} yet: where ${ids.length === 1 ? 'it' : 'one of them'} touches data, money, security or privacy, or gives a wrong ` +
+  `result that nobody would notice, open it anew with \`settle\` as \`important\` and close the old one as \`moot\`, ${then}.`
 
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
@@ -153,13 +178,22 @@ export const coveredTexts = {
   still: 'Still open:',
   /** `harm` is what the finding does to somebody, since its own words name a place in a file. */
   left: (harm: string, id: string): string => `- ${harm} (${id})`,
-  /** Below them. What is small waits for one repair of the whole, and what a writer has had is only not read again. */
-  rest: (count: number): string =>
-    count === 1
-      ? '1 more thing is noted here. It is small, or mended already and not looked at again yet. Claude sees to it before the end, ' +
-        'whatever you answer.'
-      : `${String(count)} more things are noted here. Each is small, or mended already and not looked at again yet. Claude sees to ` +
-        'them before the end, whatever you answer.',
+  /**
+   * Below them. What is small waits for one repair of the whole, and what a writer has had is only not read again. So many of
+   * them are `unweighed`.
+   */
+  rest: (count: number, unweighed = 0): string => {
+    const isOne = count === 1
+    const said = [
+      `${isOne ? '1 more thing is' : `${String(count)} more things are`} noted here.`,
+      ...(unweighed === 0 ? [] : [`How much ${isOne ? 'it matters' : unweighed === count ? 'they matter' : `${String(unweighed)} of them matter${unweighed === 1 ? 's' : ''}`} is not settled yet.`]),
+      ...(unweighed === count
+        ? []
+        : [`${isOne ? 'It' : unweighed === 0 ? 'Each' : 'Each of the others'} is small, or mended already and not looked at again yet.`]),
+      `Claude sees to ${isOne ? 'it' : 'them'} before the end, whatever you answer.`,
+    ]
+    return said.join(' ')
+  },
   /** In place of the entries that do not fit into the dialog. */
   above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
   /** Below what is open, since the dialog of the program has no place for what an answer does. */
@@ -170,35 +204,38 @@ export const coveredTexts = {
   accept,
 
   // What the coordinator reads where no further fix begins
-  /** Before the person was asked. `lines` are the findings in the words of who found them, and `rest` is the line on the others. */
-  toWord: (
-    item: string,
-    entry: string,
-    { head, lines, rest }: { readonly head: string; readonly lines: readonly string[]; readonly rest: string | null },
-  ): string =>
-    [
+  /** Before the person was asked. */
+  toWord: (item: string, entry: string, question: Question): string => {
+    const { how, below } = putIt('now', question)
+    return [
       `${item} has had its last round of fixes, so the person is asked whether another one begins, and no further fix of it starts before ` +
-        `they answered. Their question stands in the ledger as ${entry}. Put it to them now with the ask tool: this first line as it ` +
-        `stands, ${inPlainWords}${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the ` +
-        'last two lines here. Where you make the same call again without having asked them, orchestra asks with the words below.',
-      head,
-      coveredTexts.still,
-      ...lines,
-      ...(rest === null ? [] : [rest]),
-      coveredTexts.means,
-    ].join('\n'),
-  unanswered: (item: string, entry: string | null): string =>
-    `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
-    `of it starts. ${entry === null ? '' : `Their question stands in the ledger as ${entry}: ${anew}. `}` +
-    'Go on with what does not need it.',
+        `they answered. Their question stands in the ledger as ${entry}. ${how} Where you make the same call again without having asked ` +
+        'them, orchestra asks with the words below.',
+      ...below,
+    ].join('\n')
+  },
+  unanswered: (item: string, entry: string | null, question: Question): string => {
+    const { how, below } = putIt('once more', question)
+    return [
+      `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
+        `of it starts. ${entry === null ? '' : `Their question stands in the ledger as ${entry}. `}${how} Go on with what does not need it.`,
+      ...below,
+    ].join('\n')
+  },
   accepted: (item: string, ruling: number): string =>
-    `The person lets what is open on ${item} stay (ruling ${String(ruling)}), so no further fix of it starts. Go on with the ` +
-    'item as it stands, and close with `settle`, as moot, what waits in the ledger for that fix. Where something else on it ' +
-    'has to be mended later, order that as usual, and orchestra asks the person anew.',
-  ownWords: (item: string, ruling: number, words: string): string =>
-    `Asked whether another round of fixes of ${item} begins, the person answered in their own words (ruling ${String(ruling)}): ` +
-    `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of two answers: ` +
-    `${anew}.`,
+    `The person lets stay what the question named on ${item} (ruling ${String(ruling)}), and nothing else. No further fix of that ` +
+    'starts: close with `settle`, as `moot`, what waits in the ledger for it. What else is open on ' +
+    `${item} is mended as usual, the small ones together before the end.`,
+  ownWords: (item: string, ruling: number, words: string, question: Question): string => {
+    const { how, below } = putIt('once more', question)
+    return [
+      `Asked whether another round of fixes of ${item} begins, the person answered in their own words (ruling ${String(ruling)}): ` +
+        `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of two answers. ${how}`,
+      ...below,
+    ].join('\n')
+  },
+  /** The evidence with which a question is closed that nobody needs an answer to any more. */
+  stale: 'Nothing that the question was about waits for another round of fixes any more.',
   unrecorded: (item: string, why: string): string =>
     `The person was asked about another round of fixes of ${item}, and their answer could not be written down, so no further ` +
     `fix of it starts. ${why}`,
