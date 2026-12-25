@@ -528,6 +528,8 @@ interface ReportFields {
   readonly verdicts?: readonly {
     readonly entry: string
     readonly verdict: 'confirmed' | 'corrected' | 'refuted' | 'not-judged'
+    /** The class it should have, where the verdict corrects that. */
+    readonly class?: Finding['class']
     readonly proof: string
   }[]
   /** In a round that reads a fix: whether each entry the message names is closed. */
@@ -1324,11 +1326,15 @@ export const reportFields = {
     }),
   ),
   verdicts: listOf(
-    object<NonNullable<ReportFields['verdicts']>[number]>({
-      entry: entryName,
-      verdict: { enum: ['confirmed', 'corrected', 'refuted', 'not-judged'] },
-      proof: text,
-    }),
+    object<NonNullable<ReportFields['verdicts']>[number]>(
+      {
+        entry: entryName,
+        verdict: { enum: ['confirmed', 'corrected', 'refuted', 'not-judged'] },
+        class: findingClass,
+        proof: text,
+      },
+      ['class'],
+    ),
   ),
   reread: listOf(
     object<NonNullable<ReportFields['reread']>[number]>({

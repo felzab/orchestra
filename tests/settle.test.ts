@@ -295,7 +295,8 @@ const checked = (folder: string, hour: number, summary: string, verdicts: GivenR
   const report = { name: 'CHECK', round: hour, at: `2026-01-02T0${String(hour)}:00:00+00:00`, status: 'done', summary }
   return { [reportFile(folder, 'CHECK', hour)]: JSON.stringify({ ...report, ...lists, verdicts }) }
 }
-const verdict = (entry: string, word: 'confirmed' | 'refuted') => ({ entry, verdict: word, proof: 'pnpm test till' })
+type Verdict = NonNullable<GivenReport['verdicts']>[number]
+const verdict = (entry: string, word: Verdict['verdict'], more: Pick<Verdict, 'class'> = {}): Verdict => ({ entry, verdict: word, proof: 'pnpm test till', ...more })
 
 const refusedFor = (why: string) => ({ text: expect.stringContaining(why), exitCode: 1 })
 
@@ -310,10 +311,16 @@ test('a finding closes only with what its word has to show, and as no defect onl
       { ...finding, text: 'The sum is wrong.' },
       { ...finding, text: 'The logo is old.' },
       { ...finding, text: 'The door is shut.' },
+      { ...finding, text: 'The year 9999 has a week too many.' },
+      { ...finding, text: 'The year 9998 has one too.' },
+      { ...finding, text: 'A booking is missing.' },
     ],
     {
       ...checked(shop, 1, 'L-1 is confirmed, L-2 and L-3 are refuted.', [verdict('L-1', 'refuted'), verdict('L-5', 'refuted')]),
       ...checked(shop, 2, 'L-5 was wrongly refuted.', [verdict('L-5', 'confirmed')]),
+      // The later word on L-9 counts, and the one on L-10 corrects something else.
+      ...checked(shop, 3, 'Checked.', [verdict('L-8', 'corrected', { class: 'optional' }), verdict('L-9', 'corrected', { class: 'optional' })]),
+      ...checked(shop, 4, 'Checked.', [verdict('L-9', 'corrected', { class: 'minor' }), verdict('L-10', 'corrected')]),
     },
     'shop-1',
   )
@@ -336,6 +343,9 @@ test('a finding closes only with what its word has to show, and as no defect onl
   for (const [id, how, evidence, refusal] of cases) {
     expect([id, how, await one.settle({ close: [{ id, how, evidence }] })]).toEqual([id, how, refusedFor(refusal)])
   }
+  for (const id of ['L-9', 'L-10']) {
+    expect([id, await one.settle({ close: [{ id, how: no, evidence: reason }] })]).toEqual([id, refusedFor(settleTexts.notRefuted(id, 'minor'))])
+  }
   // What is missing is said in words of its own for each.
   expect(new Set(cases.map(([id, , , refusal]) => refusal.replace(id, ''))).size).toBe(cases.length - 1)
 
@@ -345,6 +355,7 @@ test('a finding closes only with what its word has to show, and as no defect onl
     ['L-5', 'fixed', '4d5e6f7'],
     ['L-6', 'moot', 'git grep logo'],
     ['L-7', 'ruled', 'ruling 5'],
+    ['L-8', no, 'CHECK corrected it to optional, and nobody books for that year.'],
   ]
   const { exitCode } = await one.settle({ close: good.map(([id = '', how = '', evidence = '']) => ({ id, how, evidence })) })
   expect([exitCode, one.closes()]).toEqual([0, good])

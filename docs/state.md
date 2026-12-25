@@ -817,6 +817,7 @@ is written `[]`.
 | `verdicts` | a list or `null` | What it says of each finding it was given to check |
 | `verdicts[].entry` | text of the form L-7 or shop-L-7 | The finding's entry in the ledger, or its name among what an ended work left |
 | `verdicts[].verdict` | one of `confirmed`, `corrected`, `refuted`, `not-judged` | What it says of it |
+| `verdicts[].class` | one of `important`, `minor`, `optional`, or `null` | The class the finding should have, where the verdict corrects it |
 | `verdicts[].proof` | text | What shows it |
 | `reread` | a list or `null` | What it says of each finding after its fix |
 | `reread[].entry` | text of the form L-7 | The finding's entry in the ledger |

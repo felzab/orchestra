@@ -26,9 +26,15 @@ Give each finding one verdict in `verdicts`, under its entry's id:
 | Verdict | When |
 | --- | --- |
 | `confirmed` | All four hold as the finding has them |
-| `corrected` | There is a fault, and the finding has something of it wrong: its place, its class (`important`, `minor` or `optional`), its harm or its repair. Open the proof with what it should say. A harm that is unlikely, or that somebody sees at once, makes a fault `minor` and does not refute it |
+| `corrected` | There is a fault, and the finding has something of it wrong: its place, its class, its harm or its repair. Open the proof with what it should say, and give the right class in `class` |
 | `refuted` | What it says is not so, or is no fault |
 | `not-judged` | You could not settle it here. Name the command or the source that would |
+
+The harm gives a fault its class, `important`, `minor` or `optional`, and a small harm does not refute it.
+One that is unlikely, or that somebody sees at once, makes the fault `minor`. One that is unlikely in the use
+this project is likely to get, and small or seen at once as well, makes it `optional`, which may be turned
+down. One that loses data or money, opens something to others, or gives a wrong result without a word is
+never `optional`, however unlikely.
 
 Each verdict carries in `proof` the command with its exit code and what it printed, or the passage with
 its path or address. One that rests on the finding's own words repeats the claim it was to test: without

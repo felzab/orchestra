@@ -30,7 +30,7 @@ export const settleFields = {
   close: 'Entries that are done with. Where one is refused none is closed.',
   how: 'One of: fixed, not a defect, moot, ruled.',
   evidence:
-    'What shows it. For fixed the commit that fixed it; for moot a text that names the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent, or for a finding of class optional the reason in words.',
+    'What shows it. For fixed the commit that fixed it; for moot a text that names the command that shows that its place is gone; for ruled the number of the ruling, such as ruling 7; for not a defect the verdict that refuted it, by the name of its agent; with a verdict that corrected its class to optional, that and the reason in words; for a finding of class optional the reason in words.',
   entry: 'the id of an entry such as L-7',
   left: 'the id of an entry such as L-7, or shop-L-7 for one that the ended work shop left',
   carry: 'Requirements this session ends without, each with who holds it from now on.',
@@ -44,7 +44,7 @@ const lacking = ({ how, class: weight }: { readonly how: string; readonly class?
   if (how === 'fixed') return 'the commit that fixed it'
   if (how === 'ruled') return "the number of the person's ruling"
   if (how === 'moot') return 'the command that shows that its place is gone'
-  return weight === 'optional' ? 'the reason in words' : 'the verdict that refuted it'
+  return weight === 'optional' ? 'the reason in words' : 'the verdict that refuted it, or that corrected its class to optional'
 }
 
 export const settleTexts = {
@@ -74,7 +74,7 @@ export const settleTexts = {
   noEvidence: (id: string, finding: { readonly how: string; readonly class?: string | undefined } | null): string =>
     `${id} was given no evidence${finding === null ? '' : `: name ${lacking(finding)}`}.`,
   notRefuted: (id: string, weight: string | undefined): string =>
-    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted in its report. Order one agent for all findings that stand so, and name each to it as it is named here.`,
+    `${id} is a finding ${weight === undefined ? 'without a class' : `of class ${weight}`}, so it closes as "not a defect" only once an agent on the job check-finding has called it refuted in its report, or corrected its class to optional. Order one agent for all findings that stand so, and name each to it as it is named here.`,
   namesNoCommit: (id: string): string =>
     `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where it was mended outside Git, as in a setting on a website, close it as moot, and name the command or the page that shows that the fault is gone.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
@@ -131,7 +131,7 @@ export const settleByHand: readonly string[] = [
     'person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
     'number of the ruling where the person said that it may stay; or that it is closed, as fixed, not a defect, moot or ' +
     'ruled, with the evidence. Close no claim of an agent on a file, and close a finding that is not optional as not a ' +
-    'defect only where the report of an agent on the job check-finding calls it refuted.',
+    'defect only where the report of an agent on the job check-finding calls it refuted or corrects its class to optional.',
   'For each new entry, write its kind, its text and who holds it. Add for an action what it waits for, and for a ' +
     'finding its class, its harm and how likely it is.',
   "For each requirement this session ends without, write its id and who holds it. Where its source is the person's " +

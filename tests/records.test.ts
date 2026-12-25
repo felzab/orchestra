@@ -279,7 +279,7 @@ const given: Required<GivenReport> = {
   stage: 'slice',
   commit: '0123abc',
   evidenceHolds: [{ id: 'REQ-4', holds: true, reason: 'The test was red without the line.' }],
-  verdicts: [{ entry: 'L-3', verdict: 'refuted', proof: 'src/cart.ts adds the taxes.' }],
+  verdicts: [{ entry: 'L-3', verdict: 'corrected', class: 'minor', proof: 'src/cart.ts adds the taxes.' }],
   reread: [{ entry: 'L-3', state: 'closed', evidence: 'npm test, exit 0' }],
   checks: [{ check: 'npm test', exitCode: 0 }],
   unread: [{ what: 'src/price.ts', left: 'All of it.' }],
@@ -498,7 +498,7 @@ const cases: readonly Case[] = [
     value: given,
     nullable: ['findings.0.proof'],
     optional: [
-      ...['notTested', 'riskiestLine', 'findings.0.unproven', 'stage', 'commit'],
+      ...['notTested', 'riskiestLine', 'findings.0.unproven', 'verdicts.0.class', 'stage', 'commit'],
       ...['evidenceHolds', 'verdicts', 'reread', 'checks', 'unread'],
     ],
   },
