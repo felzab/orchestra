@@ -182,6 +182,7 @@ export const coveredTexts = {
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
   lastByTests: 'The last small repairs were checked by the tests alone: nobody has read them.',
+  notReadAtLast: 'Nobody has read the whole work once more against everything you asked for.',
   outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
   /** What a reader itself said it had not read. `what` is the title of an item, or the reader's own words. */
   notToItsEnd: (what: string, left: string): string => `Not read to its end: ${closed(what)} What is missing: ${closed(left)}`,

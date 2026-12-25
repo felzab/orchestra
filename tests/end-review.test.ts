@@ -29,8 +29,11 @@ const gapOf = (kind: 'unread' | 'changed', by = ''): string =>
   texts.gap(kind === 'unread' ? { kind, item: 'S1', stage: 'slice' } : { kind, item: 'S1' }, { by })
 
 /** What the handback is asked with. */
-const factsOf = (made: Reviewed): EndFacts =>
-  ({ call: { ...made.scope }, folder: shop, plan: JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as EndFacts['plan'] }) as unknown as EndFacts
+function factsOf(made: Reviewed): EndFacts {
+  const read = (name: string): unknown => JSON.parse(made.files.get(`${shop}/${name}.json`) ?? '')
+  const facts = { call: { ...made.scope }, folder: shop, plan: read('plan'), session: (read('work') as EndFacts['work']).sessions.at(-1) }
+  return facts as unknown as EndFacts
+}
 
 type Case = readonly [string, Parameters<typeof reviewed>[0], (made: Reviewed) => Promise<unknown>, (made: Reviewed) => string | null]
 
@@ -600,6 +603,23 @@ test('the handback names what nobody read, in words without an id', async () => 
   const paths = stranger.git('/shop', 'diff', '--name-only', 'shop-1^', 'shop-1').split('\n').filter((path) => path !== '')
   expect(await ask(stranger)).toBeNull()
   expect(await describeUnread(stranger.$, factsOf(stranger))).toBe([`## ${texts.heading}`, '', `- ${texts.outsideNotRead(paths)}`].join('\n'))
+
+  // Whoever found a fault and has not seen its repair is no "last change" that only its author looked at.
+  const unseen = await reviewed()
+  await done(unseen)
+  await unseen.find('L-1', 'R1', { class: 'minor' })
+  await unseen.find('L-2', 'W1', { stage: 'whole', class: 'minor' })
+  await unseen.readAgain('W1', await mendOwn(unseen), ['L-2'])
+  expect(await describeUnread(unseen.$, factsOf(unseen))).toBe([`## ${texts.heading}`, '', `- ${texts.notReadByFinder('The till')}`].join('\n'))
+
+  // The person ended a work of two sessions before its last reading, which its level asks for.
+  for (const way of ['normal', 'thorough'] as const) {
+    const early = await reviewed({ session: { way } })
+    await early.read(['R1'], await early.build('S1-BUILD'))
+    const work = JSON.parse(early.files.get(`${shop}/work.json`) ?? '') as { readonly sessions: readonly object[] }
+    early.write('work.json', { ...work, sessions: [{ ...work.sessions[0], name: 'shop-0', end: early.now(), stages: [] }, { ...work.sessions[0], number: 2 }] })
+    expect([way, (await describeUnread(early.$, factsOf(early)))?.includes(texts.notReadAtLast) === true]).toEqual([way, way === 'thorough'])
+  }
 
   const left = await reviewed()
   await done(left)

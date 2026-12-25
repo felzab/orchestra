@@ -29,6 +29,7 @@ import { changedPaths } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
+import { whyNoFinal } from '../io/last-reading.ts'
 import { chainOf, enter } from '../io/ledger.ts'
 import {
   FileShut,
@@ -46,6 +47,7 @@ import {
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
+import { countLastReaders } from './end-final.ts'
 import { sortEntries } from './end-waiting.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
@@ -498,15 +500,19 @@ export async function describeUnread($: EngineInterface, facts: EndFacts): Promi
   return lines.length === 0 ? null : [`## ${texts.heading}`, '', ...lines.map((line) => `- ${asOneLine(line)}`)].join('\n')
 }
 
-async function linesOf($: EngineInterface, { call, folder, plan }: EndFacts): Promise<readonly string[]> {
+async function linesOf($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { call, folder, plan } = facts
   const stand = await readStand($, folder)
   const { ledger, session } = stand
   const { gaps, outside, passed } = await findUnread($, call, stand)
   const files = [...outside, ...passed]
+  // `end` asks for it before the work ends, unless the person ends it earlier.
+  const isLastMissing = (await whyNoFinal($, call, stand)) === null && (await countLastReaders($, facts)) === 0
   const ended = ledger.flatMap((line, at) => (line.event === 'close' && line.how === 'fixed' ? openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id) : []))
   const isAnyLast = session.way !== 'quick' && ended.some((entry) => isReadByNone(ledger, entry))
   return [
     ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
+    ...(isLastMissing ? [texts.notReadAtLast] : []),
     ...(isAnyLast ? [texts.lastByTests] : []),
     ...(files.length === 0 ? [] : [texts.outsideNotRead(files)]),
     // A reader names an item it left by its id.
