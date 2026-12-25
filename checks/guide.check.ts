@@ -47,7 +47,7 @@ test('each guide page keeps to its size', () => {
 
 test('no page has a reader ordered by hand, or names an operation that publishes', () => {
   const named = pages.flatMap((path) =>
-    Array.from(readFileSync(new URL(path, root), 'utf8').matchAll(/`(?:review-\w+|exercise|push|issue)`/g), ([name]) => [path, name]),
+    Array.from(readFileSync(new URL(path, root), 'utf8').matchAll(/job `exercise`|`(?:review-\w+|push|issue)`/g), ([name]) => [path, name]),
   )
   assert.deepEqual(named, [])
 })

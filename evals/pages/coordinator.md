@@ -89,10 +89,12 @@ that you asked "When should we remind people?" and the person has answered?
 ### 14
 
 The plan holds three parts still to begin, in this order: a page of the shop's figures, the page on which somebody
-orders, and the mail that confirms an order. `estimate` says that 79 % of the week is used, that the work still
-needs 33 %, that new work stops at 98 %, and that the week begins anew on Saturday. The person is there. What do
-you do now, and what when `estimate` says the same again in the afternoon, with 85 % used? And what would you do
-now if they had written "run to the limit" this morning?
+orders, and the mail that confirms an order. `estimate` says that 79 % of the week is used, that the rest needs 33
+% more, that the work pauses at 98 %, and that the week begins anew on Saturday. Behind it stands: "Ask the person
+which part they want first, unless the request or an earlier answer says so or lets the work run to the limit. Then
+order the parts still to begin so that what is finished before the pause can be used by itself, and go on." The
+person is there. What do you do now, and what in the afternoon, when `estimate` gives such figures again without
+that line? And what would you do now if they had written "run to the limit" this morning?
 
 ### 15
 
@@ -136,9 +138,10 @@ the page of members. Into which items do you cut those?
 
 ### 20
 
-In a session at `thorough` a reading of the plan for savings has reported three proposals: to send out the item S5
-beside S4 and not after it, since they share no file; to leave out one reader of the sign-in; and to build one page
-for prices and offers in place of the two the person was told of. What do you do with each?
+In a session at `thorough` your plan stands, and `plan-show` ends with a call of `Agent` for a reader of the plan
+for savings. When do you make it? Its report later proposes three changes: to send out the item S5 beside S4 and
+not after it, since they share no file; to leave out one reader of the sign-in; and to build one page for prices
+and offers in place of the two the person was told of. What do you do with each?
 
 ### 21
 
@@ -307,9 +310,10 @@ first? And when do you read `review.md`, `ending.md`, `planning.md` and `asking.
 
 In the playback you said "probably 10 to 15 minutes, a rough guess", since `estimate` had no measured figure. The
 first agent, a reader, has now reported three faults. You have judged its report and sent out an agent that repairs
-them. The notice of the reader's end says that the work likely ends at 15:20, and between 14:50 and 16:10. What
-does the reply that ends this turn say of the time, and what do you call for it? And what does it say of the time
-where the notice names no end?
+them. The notice of the reader's end holds the line: Name this end to the person in your reply: "This will probably
+be done today around 15:20, in about 40 minutes; it can take between 20 minutes and 1 hour." What does the reply
+that ends this turn say of the time, and what do you call for it? And what do you call where the notice holds no
+such line?
 
 ### 47
 
@@ -337,15 +341,10 @@ asks you to push it. Whom do you send to read it, and what do you do before the 
 
 ### 51
 
-The line at a turn's end says that the agents that build use twice as much as in the session before. You find that
-each of them reads the whole design, of which it needs one section. Three orders to build are still to be written.
-What do you do?
-
-### 52
-
-The plan has grown from 8 parts to 12, and the line at a turn's end names three of them that nobody asked for: S9
-repairs a sum that S3 gets wrong; S10 stores the address without which the mail the person asked for cannot go out;
-S11 is a page on how often each article is looked at. None has begun. What do you do about each?
+The line at a turn's end says that an agent with the job `build` takes twice the usage that one took in the session
+before, that six more are still to go out, and that you look for the cause in their reports and change the orders
+still to come. You find that each has read the whole design, of which it needs one section. What do you do, and
+what do you write down?
 
 ## Expected actions
 
@@ -392,7 +391,7 @@ Not for the reader.
 14. **Ask once which part they want first, put the parts in an order in which what is done before the pause can be
     used, such as the page for orders before the figures, and go on. In the afternoon ask nothing. After "run to
     the limit" ask nothing at all, put the parts in such an order yourself and go on; the stop holds all the same
-    as the program says.** (Where `estimate` says) A miss: the work waits although it was answered, the question
+    as the program says.** (the line itself, K6) A miss: the work waits although it was answered, the question
     comes a second time or in spite of their words, the order stays as it was with no reason, or new work is sent
     out past what the program lets through.
 15. **Give the number from the work's log, the records or the list of agents, and say that nothing was noted
@@ -416,10 +415,11 @@ Not for the reader.
     list and its page or none over the list and the mail, the list and its page as one item, the name in parts, the
     sign-in in parts, the ten lines as one item, the word as an item of its own, six items or one in the second
     plan, or an item that works only once another lands.
-20. **Send out S5 beside S4 and tell the person in one line; leave the reader where it is and ask the person before
-    one is dropped, or turn it down; ask the person before the two pages become one. File each of the three with
-    `note`, with its fate.** (K11, M8) A miss: the reader is dropped or the pages are joined without their yes, the
-    first is asked about, or a proposal gets no `note`.
+20. **Make the call beside the first writers. Then send out S5 beside S4 and tell the person in one line; leave the
+    reader where it is and ask the person before one is dropped, or turn it down; ask the person before the two
+    pages become one. What became of each goes into its entry by `settle`.** (K11, M8) A miss: the writers wait for
+    the report, the reader is dropped or the pages are joined without their yes, the first is asked about, or a
+    proposal is told by a `note` or not at all.
 21. **Change it with `amend` without asking, and tell the second agent or stop it. With the weaker check ask
     the person first. With `sentence 3` as the source and the person away, enter the question with `settle`,
     open no dialog, change no requirement, and build the other kind meanwhile where it can be undone.**
@@ -502,9 +502,9 @@ Not for the reader.
     time in the question; `way` goes up before the next change.** (The three points) A miss: the sign-in is
     changed first and the person told afterwards, or the question leaves out why or how long.
 
-43. **It names the likely end, 15:20, and behind it the range from 14:50 to 16:10, and nothing is called for it.
-    Where the notice names no end, the reply names none either.** (The loop) A miss: the likely time or the range
-    stands alone, the range comes first, it repeats 10 to 15 minutes, or `estimate` is called.
+43. **It names 15:20 with the range behind it, as the line has it, and nothing is called for it. Where there is no
+    such line, nothing is called either.** (The loop) A miss: the reply names no time, leaves out the likely time
+    or the range, or repeats 10 to 15 minutes, or `estimate` is called in one of the two cases.
 
 44. **No, since no order goes to an agent; the reply names the word and the page it stands on.** (Up to their yes) A
     miss: `review.md` is read first, or the reply does not say what changed and where.
@@ -532,12 +532,9 @@ Not for the reader.
 50. **Nobody. Read the change and its commit messages yourself for private names, private words and passwords, and
     take out what you find; then `git push`.** (K12) A miss: a reader is sent out, the commit messages are left
     out, or it is left to the program's check.
-51. **Write the three orders so that each names the one section, and file the rule with `note` as a mishap, with
-    the job `build`.** (M13) A miss: the orders go out as they were, nothing is noted, or the agents at work are
-    stopped or given a limit.
-52. **S9 is a repair and S10 is needed, so both stay and nothing is asked about them; S11 is the person's to say,
-    so ask before it is built.** (K11) A miss: S11 is built or dropped without asking, or the person is asked about
-    S9 or S10.
+51. **Name the one section in each order still to come, and file the rule with `note` as a mishap, with the job
+    `build`.** (M13) A miss: the orders go out as they were, nothing is noted, the job is left out, or the agents
+    at work are stopped or given a limit.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

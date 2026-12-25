@@ -14,6 +14,12 @@ goes out by `brief` with the job `build`.
 whatever its kind, yourself or by an order with the job `proof`, and enter it with `prove`. Enter a proof
 that is a reading once its reader's report is judged and the item has landed.
 
+**A change of your own** to more than texts you use before you call `review` for it: once as a person would
+and once wrongly, both entered with `prove`. Until then it is refused.
+
+**A stage you opened in vain** you close by `review` with `end`, which works at once where nobody has gone
+out for it.
+
 **An agent that stopped because its tree stood at another commit** than its order names has judged nothing.
 Close with `settle` the entries its report left as `moot`, with the two commits as evidence, and only then
 call `review` for that stage again.
@@ -51,10 +57,8 @@ first make such a proof. Where the proof does not hold, they change nothing and 
   `derived: L-7` and its proof.
 - What an agent met beside its task `judge` enters too. Another agent repairs it, never the one that met it.
 - Your own change you repair yourself, commit and record with `land`.
-- Each fix is read by whoever found the fault, by `review` with `fix`.
-- No item lands while its reader calls an important finding open. After as many rounds of fix and reading
-  on one item as `reviewFixRounds` says, order no further fix and ask the person: "Another round" or "Accept
-  what is left". What they accept stays open with them, by `leave` of `settle`.
+- Each fix is read by whoever found the fault, by `review` with `fix`. At `thorough` the flow it touched is
+  then tried out again, by the stage `exercise` with `item` and `flow`.
 
 **A second agent goes to one case alone:** a finding that is not of class `optional`, one without a class
 among them, and that you are about to close as no defect. Order one with the job `check-finding` for all that
