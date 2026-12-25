@@ -71,14 +71,17 @@ function shop(setting: Setting = {}) {
     for (const text of log.match(/[^]{1,7}/g) ?? []) yield await Promise.resolve({ stream: 'stdout', text })
     return { code: logEnds, signal: null }
   }
-  // The made-up git has no tags.
+  // The made-up git has no tags, so `v2` is answered for here. It stands on `shop-1`.
   const id = '7a9'.padEnd(40, '0')
   const process = {
     ...engine.$.process,
     spawn,
     run: async (argv: readonly string[], init?: ProcessRunInit) => {
       const answer = await Promise.resolve().then(() => made.run(init?.cwd ?? '/shop', argv.slice(1), init?.stdin))
-      const isListed = argv.includes(refForm) && argv.includes('refs/tags')
+      if (tag !== undefined && /^(?:(?:refs\/)?tags\/)?v2\^\{commit\}$/.test(argv.at(-1) ?? '')) {
+        return { ...answer, exitCode: 0, stdout: `${made.commitOf('shop-1') ?? ''}\n` }
+      }
+      const isListed = argv.includes(refForm) && argv.some((word) => /^refs\/tags(?:\/v2)?$/.test(word))
       const isAsked = argv.includes('ls-remote') && tag?.isThere === true
       const more = isListed ? `${id} refs/tags/v2\0${tag?.message ?? ''}\0\n` : isAsked ? `${id}\trefs/tags/v2\n` : ''
       return tag === undefined ? answer : { ...answer, stdout: `${answer.stdout}${more}` }
@@ -393,10 +396,12 @@ test('a push that met a key while the person was away is kept for them, and asks
 
 test('the message of a tag that goes along is looked through, and that of one the place has already is not', async () => {
   const tag = { message: `v2\n\npays ${key}`, isThere: false }
-  const engine = shop({ tag, answers: [pushTexts.no] })
-  const { deny } = await engine.call('git push --tags')
-  expect(deny).toContain("the message of the tag v2, line 3 holds what looks like a key of Stripe's.")
-  keepsBack(engine, deny)
+  for (const command of ['git push --tags', 'git push origin v2', 'git push origin tags/v2:refs/tags/v3']) {
+    const engine = shop({ tag, answers: [pushTexts.no] })
+    const { deny } = await engine.call(command)
+    expect([command, deny]).toEqual([command, expect.stringContaining("the message of the tag v2, line 3 holds what looks like a key of Stripe's.")])
+    keepsBack(engine, deny)
+  }
   const past = shop({ tag: { ...tag, isThere: true } })
   expect([(await past.call('git push --tags')).deny, past.asked]).toEqual([null, []])
 })

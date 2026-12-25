@@ -34,6 +34,8 @@ async function say($: EngineInterface, folder: string, args: readonly string[], 
 }
 
 const shortOf = (name: string): string => name.replace(/^refs\/heads\//, '')
+/** The whole name of a tag, which git takes with and without what stands in front. */
+const tagOf = (name: string): string => `refs/tags/${name.replace(/^(?:refs\/)?tags\//, '')}`
 const linesOf = (text: string | null): readonly string[] => (text ?? '').split('\n').filter((line) => line !== '')
 
 /** What the push would send: `submodules` where theirs go along, and `null` where it only deletes. */
@@ -66,7 +68,7 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
     ? ['refs/heads', 'refs/tags']
     : hasTags
       ? ['refs/tags']
-      : named.flatMap(({ source }) => (source === 'HEAD' ? [] : `refs/tags/${source.replace(/^refs\/tags\//, '')}`))
+      : named.flatMap(({ source }) => (source === 'HEAD' ? [] : tagOf(source)))
   const listed = log.refsIn(places.length === 0 ? '' : ((await ask('for-each-ref', log.refForm, ...places)) ?? ''))
   // The commit checked out can stand on no branch.
   const head = isAll ? await commitOf('HEAD') : null
