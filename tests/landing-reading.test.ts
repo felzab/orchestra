@@ -11,7 +11,7 @@ import { landTexts } from '../mod/text/land.ts'
 import { faultsIn } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 import { dueLine } from '../mod/events/due.ts'
-import type { PlannedItem } from '../mod/core/records.ts'
+import type { LedgerEntry, PlannedItem } from '../mod/core/records.ts'
 import { matchQuestion } from '../mod/core/questions.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { asDialogRuling } from '../mod/io/kept-answers.ts'
@@ -264,6 +264,67 @@ test('where a writer found nothing to mend the refusal names a way that its own 
   await expectLanding(made, 'nothing was changed', 'S1-BUILD', 'Where that call finds nothing new')
   made.append('ledger/0001.jsonl', { id: 'L-1', at: made.now(), event: 'close', how: 'not a defect', evidence: 'S1-CHECK' })
   await expectLanding(made, 'as it says', 'S1-BUILD', null)
+})
+
+/** S1 has landed, a person sees it, and these small findings of W1's are mended a last time, but what the report names. */
+async function mendLast(ids: readonly string[], report: object = {}, more: Partial<LedgerEntry> = {}): Promise<Reviewed> {
+  const made = await reviewed({ plan: { items: [planned('S1', 'The till', { face: true })] } })
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await expectLanding(made, 'first', 'S1-BUILD', null)
+  await made.read(['W1'], tipOf(made), { stage: 'whole', item: 'S9', job: 'review-intent' })
+  for (const id of ids) {
+    await made.find(id, 'W1', { stage: 'whole', class: 'minor', ...(id === 'L-2' ? more : {}) })
+    made.give(id, { repair: 3 })
+  }
+  await made.build('S1-FIX', { job: 'fix', findings: ids })
+  made.write('reports/S1-FIX.1.json', { ...(JSON.parse(made.files.get(`${shop}/reports/S1-FIX.1.json`) ?? '') as object), ...report })
+  return made
+}
+
+test('the last repair lands unread, but for what its writer did not mend, which no landing closes', async () => {
+  const lineOf = async (made: Reviewed): Promise<string | null> => {
+    const live = await findLiveSession(made.$, made.scope)
+    if (live === null) throw new Error('no session is open')
+    return (await dueLine(made.$, made.scope, live)).line
+  }
+  const idsOf = async (made: Reviewed): Promise<readonly string[]> => (await made.entries()).map(({ id }) => id)
+  const all = await mendLast(['L-1', 'L-2'])
+  expect(await lineOf(all)).toContain(dueTexts.accepted('S1', 'S1-FIX'))
+  await expectLanding(all, 'all of it is mended', 'S1-FIX', null)
+  expect(await idsOf(all)).toEqual([])
+
+  for (const field of ['wrongInBrief', 'notVerified']) {
+    const made = await mendLast(['L-1', 'L-2'], { [field]: ['L-2: its proof does not show the fault.'] })
+    await expectLanding(made, field, 'S1-FIX', changedBy('S1-FIX'))
+    const fix = made.git(made.treeOf('S1-FIX'), 'rev-parse', 'HEAD')
+    await made.readAgain('W1', fix, ['L-1'])
+    await expectLanding(made, field, 'S1-FIX', texts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: 'S1-FIX' }))
+    await made.readAgain('W1', fix, ['L-2'], 'open')
+    await expectLanding(made, field, 'S1-FIX', null)
+    expect(await idsOf(made)).toEqual(['L-2'])
+  }
+
+  // No reader answers for what the coordinator opened itself, so the landing says it.
+  const own = await mendLast(['L-1', 'L-2'], { notVerified: ['L-2: no proof of it could be made.'] }, { from: undefined, stage: undefined })
+  const said = texts.unmended('S1', 'S1-FIX', ['L-2'])
+  await expectLanding(own, 'of the coordinator', 'S1-FIX', changedBy('S1-FIX'))
+  await own.readAgain('W1', own.git(own.treeOf('S1-FIX'), 'rev-parse', 'HEAD'), ['L-1'])
+  await expectLanding(own, 'read, and not mended', 'S1-FIX', said)
+  expect(await lineOf(own)).toContain(dueTexts.heldBack('S1', said))
+  own.give('L-2', { item: null })
+  await expectLanding(own, 'taken off the item', 'S1-FIX', null)
+  expect(await idsOf(own)).toEqual(['L-2'])
+})
+
+test('a repair is no last one where something that matters was closed by hand with a commit of its branch', async () => {
+  for (const weight of ['minor', 'important'] as const) {
+    const made = await mendLast(['L-1'])
+    await made.find('L-2', 'W1', { stage: 'whole', class: weight, item: undefined })
+    if (weight === 'minor') made.give('L-2', { repair: 3 })
+    const evidence = made.git(made.treeOf('S1-FIX'), 'rev-parse', 'HEAD').slice(0, 7)
+    made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'close', how: 'fixed', evidence })
+    await expectLanding(made, weight, 'S1-FIX', weight === 'minor' ? null : changedBy('S1-FIX'))
+  }
 })
 
 test('an important finding keeps work from landing until it is mended and read, or the person lets it stand', async () => {

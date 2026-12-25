@@ -526,6 +526,7 @@ test('what is small is mended together, what its reading brings a second time, a
   await own.find('L-3', 'W1', { stage: 'whole', class: undefined, from: 'W1 3 F2' })
   expect(await ask(own)).toBe(stays(texts.together([{ item: 'S1', ids: ['L-2', 'L-3'], unweighed: ['L-3'], isLast: true }], true)))
   expect(await ask(own)).toContain('nobody reads it but whoever found L-3')
+  expect(await ask(own)).toContain('Look at L-2 once more')
   // What nobody has weighed may matter, so the last repair closes it no more than another does.
   await own.build('S1-FIX-2', { job: 'fix', findings: ['L-2', 'L-3'] })
   expect((await own.call('land', { agent: 'S1-FIX-2' })).exitCode).toBe(1)
@@ -541,6 +542,127 @@ test('what is small is mended together, what its reading brings a second time, a
   await real.find('L-97', 'S1-BUILD', { ...beside, stage: undefined, text: "A member's name is in Git." })
   const said = (await ask(real)) ?? ''
   expect([said, said.includes('small')]).toEqual([stays(texts.together([{ item: null, ids: ['L-43', 'L-97'], unweighed: ['L-43', 'L-97'] }], true)), false])
+})
+
+/** W1 found it, and it is mended in this one of the repairs before the end. */
+async function small(made: Reviewed, id: string, repair: number, more: Parameters<Reviewed['find']>[2] = {}): Promise<void> {
+  await made.find(id, 'W1', { stage: 'whole', class: 'minor', ...more })
+  made.give(id, { repair })
+}
+const closeBy = (made: Reviewed, id: string, evidence: string, how = 'fixed'): void => {
+  made.append('ledger/0001.jsonl', { id, at: made.now(), event: 'close', how, evidence })
+}
+
+test('what was read by nobody before is mended in no last repair, and nor is what waits for an earlier one', async () => {
+  // S1 is mended a second time and read, which brings L-6, and S2 still waits for its second.
+  const made = await reviewed()
+  await done(made)
+  await add(made, 'S2', 'R2')
+  await made.read(['W2'], tip(made), whole)
+  await small(made, 'L-4', 2, { item: 'S2' })
+  await small(made, 'L-5', 2)
+  await made.readAgain('W1', await made.build('S1-FIX', { job: 'fix', findings: ['L-5'] }), ['L-5'])
+  expect(await made.call('land', { agent: 'S1-FIX' })).toMatchObject({ exitCode: 0 })
+  await made.find('L-6', 'W1', { stage: 'whole', class: 'minor', from: 'W1 2 F1' })
+  expect(await ask(made)).toBe(stays(texts.together([{ item: 'S2', ids: ['L-4'] }, { item: 'S1', ids: ['L-6'] }], true)))
+  expect((await made.entries()).map(({ id, repair }) => [id, repair])).toEqual([['L-4', 2], ['L-6', 2]])
+
+  // The person asks for a change behind two repairs, also while the third is due.
+  for (const isDue of [false, true]) {
+    const wish = await reviewed()
+    await done(wish)
+    await small(wish, 'L-1', 2)
+    closeBy(wish, 'L-1', 'It is none.', 'moot')
+    if (isDue) await small(wish, 'L-2', 3)
+    await wish.find('L-3', '', { from: undefined, stage: undefined, class: 'minor' })
+    expect(await ask(wish)).toBe(stays(texts.together([{ item: 'S1', ids: isDue ? ['L-2', 'L-3'] : ['L-3'] }], true)))
+  }
+
+  // What the coordinator puts together before anybody asked is as late as what it is made of.
+  const joined = await reviewed()
+  await done(joined)
+  await small(joined, 'L-1', 2)
+  await joined.readAgain('W1', tip(joined), ['L-1'])
+  await joined.find('L-2', 'W1', { stage: 'whole', class: 'minor', from: 'W1 2 F1' })
+  await joined.find('L-3', '', { from: undefined, stage: undefined, class: 'minor' })
+  closeBy(joined, 'L-2', 'It is part of L-3.', 'moot')
+  expect(await ask(joined)).toBe(stays(texts.together([{ item: 'S1', ids: ['L-3'], isLast: true }], true)))
+})
+
+test('a commit is read where it mends something that matters beside the last repair, also where that was closed by hand', async () => {
+  await expectEnds(
+    ([['minor', 'minor'], ['minor', 'important']] as const).map(([, weight]): Case => [
+      `one that is ${weight}`,
+      {},
+      async (made) => {
+        await done(made)
+        await small(made, 'L-1', 3)
+        await made.find('L-2', 'W1', { stage: 'whole', class: weight, item: undefined })
+        if (weight === 'minor') made.give('L-2', { repair: 3 })
+        closeBy(made, 'L-2', (await mendOwn(made)).slice(0, 7))
+      },
+      (made) => (weight === 'minor' ? null : stays(gapOf('changed', tip(made)))),
+    ]),
+  )
+})
+
+test('the closing message says that nobody has read the last small repairs only where that is so', async () => {
+  const isSaid = async (made: Reviewed): Promise<boolean> => (await describeUnread(made.$, factsOf(made)))?.includes(texts.lastByTests) === true
+  const begin = async (): Promise<Reviewed> => {
+    const made = await reviewed()
+    await done(made)
+    await small(made, 'L-1', 3)
+    return made
+  }
+  for (const stage of ['whole', 'final'] as const) {
+    const made = await begin()
+    await mendOwn(made)
+    expect([stage, await isSaid(made)]).toEqual([stage, true])
+    await made.read(['W2'], tip(made), { ...whole, stage })
+    // Whoever reads the whole is told to pass over what was read by itself.
+    expect([stage, await isSaid(made)]).toEqual([stage, stage === 'whole'])
+  }
+
+  const later = await begin()
+  await mendOwn(later)
+  const { sessions, ...work } = JSON.parse(later.files.get(`${shop}/work.json`) ?? '') as { readonly sessions: readonly object[] }
+  later.write('work.json', { ...work, sessions: [{ ...sessions[0], end: later.now() }, { ...sessions[0], number: 2, name: 'shop-2', beganAt: tip(later), stages: [] }] })
+  expect(await isSaid(later)).toBe(false)
+
+  // Its writer could not check one of the two, so a reader was asked.
+  const asked = await begin()
+  await small(asked, 'L-2', 3)
+  await asked.readAgain('W1', await asked.build('S1-FIX', { job: 'fix', findings: ['L-1', 'L-2'] }), ['L-1', 'L-2'])
+  expect(await asked.call('land', { agent: 'S1-FIX' })).toMatchObject({ exitCode: 0 })
+  expect(await isSaid(asked)).toBe(false)
+})
+
+test('the last repair of a result in no commit ends with its close, unless something was closed with it that is to be read', async () => {
+  const named = stays(texts.together([{ item: 'S1', ids: ['L-1'], isLast: true }], true, false))
+  expect([named.includes('close with `settle` as `fixed`'), named.includes('let it land')]).toEqual([true, false])
+  for (const weight of [null, undefined, 'important'] as const) {
+    const made = await reviewed({ kind: 'research' })
+    await made.build('S1-LOOK', { type: 'orchestra:reviewer', job: 'research' })
+    made.commit('/shop', 'src/S1.ts')
+    made.changedAt.set('/shop/src/S1.ts', Date.parse(made.now()))
+    await made.read(['W1'], tip(made), whole)
+    await small(made, 'L-1', 3)
+    expect(await ask(made)).toBe(named)
+    await made.pass()
+    made.changedAt.set('/shop/src/S1.ts', Date.parse(made.now()))
+    expect(await ask(made)).toBe(named)
+    if (weight !== null) {
+      // What an agent met beside its task has no item either, so it can have been mended in any.
+      await made.find('L-2', 'W1', { stage: 'whole', class: weight, ...(weight === undefined ? { item: undefined } : {}) })
+      closeBy(made, 'L-2', 'It is right now.')
+    }
+    closeBy(made, 'L-1', 'It is right now.')
+    expect(await ask(made)).toBe(weight === null ? null : stays(texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: 'S1-LOOK' })))
+    if (weight !== null) continue
+    expect(await describeUnread(made.$, factsOf(made))).toBe([`## ${texts.heading}`, '', `- ${texts.lastByNobody}`].join('\n'))
+    await made.read(['W2'], tip(made), whole)
+    expect(await describeUnread(made.$, factsOf(made))).toBeNull()
+  }
 })
 
 test('a review that went on to repairs names each change that nobody read, and none from before', async () => {
