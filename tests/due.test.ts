@@ -225,8 +225,14 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['one shown by another kind than the plan names', { plan: holding({ kind: 'driven', evidence: shown(null) }) }, true],
     ['one shown by the kind the plan names', { plan: holding({ kind: 'command', evidence: shown(null) }) }, false],
     ["the person's own step, and a part for an agent", { plan: holding(own, {}) }, true],
-    // What a review showed says nothing of the item that repairs what it found.
+    // What a review showed says nothing of the item that repairs what it found, and holds of what stood before its parts.
     ['one shown without a landing, where something has to land', { session: { ...session, branch: 'shop-1' }, plan: holding({ evidence: shown(null) }) }, true],
+    ...([['before the parts that were read', true], ['behind them', false]] as const).map(([where, isBefore]): readonly [string, Partial<DueFacts>, boolean] => {
+      const shownPlan = holding({ evidence: shown(null) })
+      const part = item('S2', { stage: 'slice', paths: ['src/S1.ts/till.ts'] })
+      const items = isBefore ? [...(shownPlan?.items ?? []), part] : [part, ...(shownPlan?.items ?? [])]
+      return [`one shown without a landing, ${where}`, { session: { ...session, branch: 'shop-1' }, plan: shownPlan === null ? null : { ...shownPlan, items } }, !isBefore]
+    }),
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],

@@ -436,9 +436,13 @@ function findReady(
       one.evidence?.some(({ landing, kind }) => landing === null && (one.kind === undefined || kind === one.kind)) === true
     return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
   }
+  const lastRead = (plan.items ?? []).findLastIndex(({ stage }) => stage === 'slice')
+  /** What repairs a review's findings stands behind the parts that were read. Nothing lands for what stood before them. */
+  const isToLand = (item: PlannedItem): boolean =>
+    session.branch !== null && item.paths.length > 0 && (plan.items ?? []).indexOf(item) > lastRead
   // What a review read, of which nothing lands, is no ready item.
-  const isOwn = ({ requirements, paths }: PlannedItem): boolean =>
-    requirements.length === 0 || requirements.some((id) => isOwed(id, session.branch !== null && paths.length > 0))
+  const isOwn = (item: PlannedItem): boolean =>
+    item.requirements.length === 0 || item.requirements.some((id) => isOwed(id, isToLand(item)))
   const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
   // `brief` compares the orders of the writers, and one claims a path only once it writes there.
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
