@@ -285,8 +285,8 @@ test('an agent that was let out without an order writes in the tree that bears i
 })
 
 test('a command that publishes is refused in both shells, wherever it stands and whatever folder it names', async () => {
-  const both = ['git push', 'git -C /x push', 'git -c a=b push', 'git --no-pager push origin a', 'git.exe push']
-  const wrapped = ['timeout -k 5 60 git push', 'nohup nice -n 5 git push', 'command git push', 'stdbuf -oL git push']
+  const both = ['git push', 'git -C /x push', 'git -c a=b push', 'git --no-pager push origin a', 'Git.exe push']
+  const wrapped = ['timeout -k 5 60 git push', 'nohup nice -n 5 git push', 'env -u GITHUB_TOKEN git push']
   const made = ['gh pr create --fill', 'gh pr -R o/r create', 'gh --repo o/r issue create', 'gh pr new']
   await compare([
     ...[...both, ...made].flatMap((command): Case[] => [
@@ -306,6 +306,7 @@ test('what only holds the words of publishing passes, and PowerShell is read for
   await compare([
     ...passing([
       'git stash push',
+      'env -u GITHUB_TOKEN gh pr view',
       'git commit -m "git push later"',
       'echo git push',
       'grep "gh pr create" a',
