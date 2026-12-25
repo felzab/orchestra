@@ -37,6 +37,7 @@ import { countLastReaders, describeFigures, describeWishes, findMade } from './e
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives, sortEntries } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
+import { isByScript } from './open.ts'
 import { readTable } from './plan-show.ts'
 import { printSections } from './sections.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
@@ -536,14 +537,14 @@ const notesOf = ({ lines, session }: EndFacts, kind: 'unasked' | 'by-hand'): rea
 const listOf = (heading: string, texts: readonly string[]): string | null => (texts.length === 0 ? null : part(heading, texts.map(line)))
 
 /**
- * The heading under which Claude writes the playback, where the person has read no reply since the start, or where nothing
- * says whether they have. A session that another conversation took up has none: `/orchestra:start` begins that count anew,
- * and the playback stood in the first one. Whoever typed `end` reads this answer as it stands.
+ * The heading under which Claude writes the playback, where the person had read no reply before the work was opened, or where
+ * nothing says whether they had. A playback belongs to the first conversation of the work's first session, so none of a later
+ * one has it. Whoever typed `end` reads this answer as it stands.
  */
-async function askPlayback($: EngineInterface, { call, session }: EndFacts): Promise<string | null> {
-  if (call.caller !== 'coordinator' || session.conversations.length > 1) return null
-  const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
-  return hasReplied ? null : part(headings.playback, [handbackTexts.playback])
+async function askPlayback($: EngineInterface, { call, work }: EndFacts): Promise<string | null> {
+  if (call.caller !== 'coordinator' || work.sessions.flatMap(({ conversations }) => conversations).length > 1) return null
+  const { value: hadReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hadReplied' })
+  return hadReplied ? null : part(headings.playback, [handbackTexts.playback(await isByScript($))])
 }
 
 function nextOf({ call, next }: EndFacts): string | null {

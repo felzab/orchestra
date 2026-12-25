@@ -339,10 +339,14 @@ export const handbackTexts = {
     return `- ${what.join(' ')} ${who} decided it: ${sentence(reason)}`
   },
 
-  /** For the coordinator, whose request held the yes. A small, clear wish has no playback at any level. */
-  playback:
+  /**
+   * For the coordinator, whose request held the yes. A small, clear wish has no playback at any level. `isLastRead` is where
+   * a script typed the start, so that nobody has read a reply before this one.
+   */
+  playback: (isLastRead: boolean): string =>
     'Claude: in place of this line, write the playback here as `guide/coordinator.md` has it, with the level and its reason, and ' +
-    'without its closing question. Of a small, clear wish, which needs none, leave out the heading too.',
+    `without its closing question. Leave the heading out ${isLastRead ? '' : 'where an earlier reply of yours holds the playback whole, and '}` +
+    'for a small, clear wish, which needs none.',
 
   /** The words are fixed. `builds` is `null` for a session whose plan does not say it. */
   next: (session: string, builds: string | null): string =>
