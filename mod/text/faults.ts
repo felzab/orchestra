@@ -2,7 +2,9 @@
 // model would read it as well.
 
 const broke = (operation: string | null, isAnswered = false): string => {
-  if (operation !== null) return `Orchestra had a fault of its own in "${operation}".`
+  if (operation !== null) {
+    return `Orchestra had a fault of its own in "${operation}". Your project is not the cause, and you need do nothing unless Claude asks you.`
+  }
   return isAnswered
     ? 'Orchestra had a fault of its own and could not answer this command.'
     : 'Orchestra had a fault of its own and left one step out; your work goes on.'
