@@ -5,6 +5,7 @@ import type { EndFacts } from '../mod/core/types.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
+import { agentFiles } from './caller.ts'
 import { planned, reviewed, shop } from './reviewed.ts'
 
 test('a requirement that is moved to an item counts as read there once a reader of that item has it in the order', async () => {
@@ -32,7 +33,7 @@ test('a requirement that is moved to an item counts as read there once a reader 
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
 })
 
-test('of an item that names a folder each file is read that changed since the session began, once, and again when it changes', async () => {
+test('of an item that names a folder each file of this session is read, once, and again when it changes', async () => {
   const lists = { '/plugin/checklists/sources.md': '---\napplies: research\nperspective: [proof]\n---\n\n1. Is it so?\n' }
   const made = await reviewed({
     kind: 'research',
@@ -44,24 +45,43 @@ test('of an item that names a folder each file is read that changed since the se
   const [part] = reviewParts(made.$)
   const session = { name: 'shop-1', end: null }
   const ask = async () => (part?.kind === 'bar' ? part.ask({ call: made.scope, folder: shop, session } as unknown as EndFacts) : null)
-  /** The coordinator writes it itself, and a Mac its own file beside it. */
-  const write = async (name: string): Promise<void> => {
+  /** The coordinator writes it itself, and beside it stands what programs write. */
+  const write = async (name: string, at?: number): Promise<void> => {
     await made.pass()
-    for (const path of [name, '.DS_Store'].map((one) => `/shop/docs/research/${one}`)) {
+    for (const path of [name, '.DS_Store', 'node_modules/one/index.js'].map((one) => `/shop/docs/research/${one}`)) {
       made.files.set(path, 'Tea.\n')
-      made.changedAt.set(path, Date.parse(made.now()))
+      made.changedAt.set(path, at ?? Date.parse(made.now()))
     }
   }
+  /** Whoever `review` orders for the whole reads these files, and reports. */
+  const read = async (): Promise<readonly string[]> => {
+    await made.pass()
+    const { text } = await made.call('review', { stage: 'whole' })
+    const [name = ''] = /(?<="name": ")[^"]+/.exec(text) ?? []
+    const path = `${shop}/briefs/${name}.md`
+    made.changedAt.set(path, Date.parse(made.now()))
+    const agent = { type: 'orchestra:reviewer', job: 'review-proof', item: 'S2', tree: null, branch: null, state: 'reported' } as const
+    for (const [file, record] of Object.entries(agentFiles(name.toLowerCase(), name, agent))) made.files.set(file, record)
+    const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+    made.write(`reports/${name}.1.json`, { name, round: 1, at: made.now(), status: 'done', summary: 'Done.', ...lists })
+    made.log('judged', { agent: name, round: 1, verdict: 'accepted', reason: null })
+    expect((await made.call('review', { stage: 'whole', end: true })).exitCode).toBe(0)
+    return readFacts(made.files.get(path) ?? '', name)?.reads.map((one) => one.replace('docs/research/', '')) ?? []
+  }
   const unread = texts.stays('shop-1', [texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' })])
+  const changed = texts.stays('shop-1', [texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: '' })])
   expect(await ask()).toBeNull()
   await write('green/tea.md')
   expect(await ask()).toBe(unread)
-  const { text } = await made.call('review', { stage: 'whole' })
-  const [name = ''] = /(?<="name": ")[^"]+/.exec(text) ?? []
-  expect(readFacts(made.files.get(`${shop}/briefs/${name}.md`) ?? '', name)?.reads).toEqual(['docs/research/green/tea.md'])
-  await made.call('review', { stage: 'whole', end: true })
-  await made.read(['W1'], made.began, { stage: 'whole', item: 'S2', job: 'review-proof', commit: null, base: null })
+  expect(await read()).toEqual(['green/tea.md'])
   expect(await ask()).toBeNull()
   await write('black.md')
-  expect(await ask()).toBe(texts.stays('shop-1', [texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: '' })]))
+  expect(await ask()).toBe(changed)
+  expect((await read()).toSorted()).toEqual(['black.md', 'green/tea.md'])
+  expect(await ask()).toBeNull()
+  // A picture that was copied in keeps the date it had before, and Git does not hold it.
+  await write('tea.png', 0)
+  expect(await ask()).toBe(changed)
+  expect((await read()).toSorted()).toEqual(['black.md', 'green/tea.md', 'tea.png'])
+  expect(await ask()).toBeNull()
 })
