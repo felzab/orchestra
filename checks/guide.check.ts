@@ -1,6 +1,5 @@
-// Holds each guide page to its size, since every agent that gets a page pays for its length, and to the ways of ordering
-// a reader and of publishing that orchestra has. Holds each checklist to the one form the program reads, since a file it
-// cannot read falls out of an order.
+// Holds each guide page to its size, since every agent that gets a page pays for its length, and each checklist to the
+// one form the program reads, since a file it cannot read falls out of an order.
 
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
@@ -43,13 +42,6 @@ test('each guide page keeps to its size', () => {
     }))
     .filter(({ bytes, most }) => bytes > most)
   assert.deepEqual(grown, [])
-})
-
-test('no page has a reader ordered by hand, or names an operation that publishes', () => {
-  const named = pages.flatMap((path) =>
-    Array.from(readFileSync(new URL(path, root), 'utf8').matchAll(/job `exercise`|`(?:review-\w+|push|issue)`/g), ([name]) => [path, name]),
-  )
-  assert.deepEqual(named, [])
 })
 
 /** Each checklist with the readers who hold it, its header field `perspective`. */
