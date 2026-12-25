@@ -18,7 +18,7 @@ import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
 import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
-import { isElsewhere } from '../core/ready.ts'
+import { acceptedOf, isElsewhere } from '../core/ready.ts'
 import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countCommit } from '../io/changed-count.ts'
@@ -42,7 +42,7 @@ import {
 import { findLiveSession } from '../io/holder.ts'
 import { readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
-import { coveredTexts as texts } from '../text/covered.ts'
+import { coveredTexts as texts, type SmallLeft } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
 import { findHolding, type Holding, letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
@@ -310,22 +310,7 @@ export async function lookAhead(
       const item = stand.plan.items?.find((one) => one.id === id)
       const agent = stand.helpers.find((one) => one.name === name)
       if (item === undefined || typeof agent?.branch !== 'string') continue
-      const work = { item, branch: agent.branch, landCommits: agent.landCommits ?? [] }
-      const gap = await gapOf($, scope, stand, { item, agent, branch: agent.branch })
-      const left = await leftOpenOn($, scope, stand, { item, agent, branch: agent.branch })
-      const held = await findHolding($, stand, left)
-      const holding = held.map(({ entry }) => entry)
-      // The landing closes what is mended a last time, though nobody has read that.
-      const unread = await unreadOf($, stand, agent, await closedOn($, scope, stand, { item, agent, branch: agent.branch }))
-      const others = left.filter((entry) => !holding.includes(entry) && !unread.includes(entry) && entry.holder === 'coordinator')
-      // Only what somebody has weighed waits for the repair before the end, so behind the first one the rest is named alone.
-      const unweighed = isMended(item, agent, stand) ? others.filter((entry) => entry.class === undefined) : []
-      const lesser = unweighed.length > 0 && item.face !== true ? unweighed : others
-      // A review ends with no repair of all that is small, so what this one was to mend is mended here.
-      const isWaiting = stand.work.kind !== 'review' && isMended(item, agent, stand) && unweighed.length === 0
-      const isFree = gap === null && holding.length === 0
-      const reason = isFree ? ((await sayUnmended($, scope, stand, { ...work, agent })) ?? (await otherReason($, scope, stand, { ...work, agent }))) : null
-      landings.set(id, { gap, holding, builtOn: builtOn(held), lesser, isMended: isWaiting, isSeen: item.face === true, reason })
+      landings.set(id, await lookAtLanding($, scope, stand, { item, agent, branch: agent.branch }))
     }
     const own = isOwnAsked ? await findUnreadItems($, scope, stand, true) : []
     const rounds: string[] = []
@@ -340,6 +325,52 @@ export async function lookAhead(
     if (error instanceof FileShut) return { landings: null }
     throw error
   }
+}
+
+async function lookAtLanding($: EngineInterface, scope: Scope, stand: Stand, work: Work): Promise<LandingStand> {
+  const { item, agent } = work
+  const gap = await gapOf($, scope, stand, work)
+  const left = await leftOpenOn($, scope, stand, work)
+  const held = await findHolding($, stand, left)
+  const holding = held.map(({ entry }) => entry)
+  // The landing closes what is mended a last time, though nobody has read that.
+  const unread = await unreadOf($, stand, agent, await closedOn($, scope, stand, work))
+  const others = left.filter((entry) => !holding.includes(entry) && !unread.includes(entry) && entry.holder === 'coordinator')
+  // Only what somebody has weighed waits for the repair before the end, so behind the first one the rest is named alone.
+  const unweighed = isMended(item, agent, stand) ? others.filter((entry) => entry.class === undefined) : []
+  const lesser = unweighed.length > 0 && item.face !== true ? unweighed : others
+  // A review ends with no repair of all that is small, so what this one was to mend is mended here.
+  const isWaiting = stand.work.kind !== 'review' && isMended(item, agent, stand) && unweighed.length === 0
+  const reason = gap === null && holding.length === 0 ? ((await sayUnmended($, scope, stand, work)) ?? (await otherReason($, scope, stand, work))) : null
+  return { gap, holding, builtOn: builtOn(held), lesser, isMended: isWaiting, isSeen: item.face === true, reason }
+}
+
+/** What is small and waits for the repair before the end on the work of this item that is accepted, or `null`. */
+export async function smallOnWork($: EngineInterface, scope: Scope, stand: Stand, id: string): Promise<SmallLeft | null> {
+  const item = stand.plan.items?.find((one) => one.id === id)
+  const agent = acceptedOf(id, stand)?.agent
+  if (item === undefined || typeof agent?.branch !== 'string') return null
+  const { gap, holding, lesser, isMended: isOver, reason } = await lookAtLanding($, scope, stand, { item, agent, branch: agent.branch })
+  if (!isOver || holding.length > 0 || lesser.length === 0) return null
+  return { item: id, ids: lesser.map((entry) => entry.id), agent: gap === null && reason === null ? agent.name : null }
+}
+
+/** The same on each part that this accepted report has read, also where the part has landed and no work on it waits. */
+export async function smallAfter($: EngineInterface, scope: Scope, folder: string, name: string, round: number): Promise<readonly SmallLeft[]> {
+  const stand = await letStand($, scope, await readStand($, folder))
+  const reading = stand.readings.find((one) => one.name === name && one.round === round)
+  const left: SmallLeft[] = []
+  for (const id of reading?.items ?? []) {
+    const own = await smallOnWork($, scope, stand, id)
+    if (own !== null) left.push(own)
+    const isLanded = stand.plan.items?.find((one) => one.id === id)?.landed !== undefined
+    if (acceptedOf(id, stand) !== null || !isLanded || reading?.isReread !== true || stand.work.kind === 'review') continue
+    const open = findingsOn(id, stand)
+    const isSmall = open.every((entry) => entry.class !== undefined) && (await findHolding($, stand, open)).length === 0
+    const ids = open.filter(({ holder }) => holder === 'coordinator').map((entry) => entry.id)
+    if (isSmall && ids.length > 0) left.push({ item: id, ids, agent: null })
+  }
+  return left
 }
 
 /** The sentence of the first other check that would refuse the landing, or `null`. */

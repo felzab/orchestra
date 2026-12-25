@@ -9,6 +9,15 @@ interface About {
   readonly isReview?: boolean
 }
 
+/** A part whose first repair is over and on which nothing is open but what is small. */
+export interface SmallLeft {
+  readonly item: string
+  /** The small findings, of which there is one at least. */
+  readonly ids: readonly string[]
+  /** Whose work is to land now, or `null` where none waits for that or something else comes before it. */
+  readonly agent: string | null
+}
+
 const [another, accept] = ['Another round', 'Accept what is left']
 
 /** How Claude puts the question on another round: its first line finds the answer, and a yes covers each finding whose id it names. */
@@ -125,6 +134,17 @@ export const coveredTexts = {
   openBelow: (item: string, builtOn: BuiltOn): string =>
     `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} Have ` +
     `${builtOn.ids.length === 1 ? 'it' : 'each'} mended and the repair read, or ask the person whether it may stay, and record a yes with \`settle\`.`,
+
+  /** `isHeld` is whether a message to the agent was held back for them. */
+  smallWait: ({ item, ids, agent }: SmallLeft, isHeld = false): string => {
+    const [them, one] = ids.length === 1 ? ['it', 'it'] : ['them', 'one of them']
+    return [
+      `Nothing that matters is open on ${item}, so ${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} for the one repair of all that is small, before the end${isHeld ? '' : `: send nobody a message about ${them}`}.`,
+      ...(agent === null ? [] : [`Land ${item} now: call \`land\` with the agent ${agent}.`]),
+      `Where ${one} cannot wait, since a later part rests on it or the person would see it in what you show them next, give it the class ` +
+        `\`important\` with "weigh" of \`settle\`, give it to ${item} with "fix" there, and ${agent === null ? 'have it mended first' : isHeld ? 'send the message again' : `send ${agent} a message to mend it first`}.`,
+    ].join(' ')
+  },
 
   // Why a session stays open
   stays: (session: string, whys: readonly string[]): string =>

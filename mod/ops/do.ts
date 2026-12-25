@@ -56,10 +56,10 @@ export async function answerTyped(
       return { text: listOperations(registry.operations), exitCode: exitCodes.ran }
     case 'fields': {
       const operation = findOperation(registry, typed.operation)
-      return operation === null ? unknown : { text: describe(operation), exitCode: exitCodes.ran }
+      return operation === null ? unknown() : { text: describe(operation), exitCode: exitCodes.ran }
     }
     case 'unknown':
-      return unknown
+      return unknown()
     case 'malformed':
       return malformed($, typed.operation, typed.reason, 'person')
     case 'call':
@@ -81,7 +81,7 @@ export async function answerCall(
   const { input, caller, agentId, origin } = incoming
   const { signal, know } = run
   const operation = findOperation(registry, incoming.operation)
-  if (operation === null) return unknown
+  if (operation === null) return unknown()
   let scope: Scope | null = null
   /** What stands in front of every answer, also of one the call does not come to the end for. */
   const notes: string[] = []
@@ -149,7 +149,8 @@ export function breakOff($: EngineInterface, operation: string | null, told: str
   return found && commandStrings.broke(found.name, told, null, found.byHand)
 }
 
-const unknown: Answer = { text: commandStrings.unknownOperation, exitCode: exitCodes.malformed }
+// A function, since this module and the registry load each other: `exitCodes` may not stand yet while this one loads.
+const unknown = (): Answer => ({ text: commandStrings.unknownOperation, exitCode: exitCodes.malformed })
 
 /**
  * A text that may quote a path, a name or a field as it was given, where somebody may have put a secret, with the secret
