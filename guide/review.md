@@ -59,8 +59,8 @@ first make such a proof. Where the proof does not hold, they change nothing and 
 among them, and that you are about to close as no defect. Order one with the job `check-finding` for all that
 stand so at that moment, on the item the finding is about, or one of them. The notes name each finding by its
 id in the ledger, such as L-7, with its report's path and its number, and leave out what you think of it. The
-report answers for each id in `verdicts`: close as no defect only what it calls `refuted`, and have fixed what
-it calls `confirmed` or `corrected`.
+report answers for each id in `verdicts`: close as no defect only what it calls `refuted` or corrects to
+`optional`, the latter with your reason too, and have the rest fixed.
 
 **A suggestion, a finding of class `optional`,** claims no fault. Have it done where it corrects or
 trims the work, ask the person where it would add something, or turn it down yourself, with no second
