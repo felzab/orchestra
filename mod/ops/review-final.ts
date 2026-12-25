@@ -24,8 +24,6 @@ import { blank, orderReaders, type OrderLists, type OwnReaders } from './review-
 import { findTarget, readStand, type Stand, type Target } from './review-span.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
 
-export { builtIn, whyNoFinal }
-
 export async function orderFinal($: EngineInterface, call: Call, lists: OrderLists): Promise<Outcome | Passable> {
   const live = await step(steps.look, () => findLiveSession($, call))
   // What is answered without a session, or in one that plans, is the same at each stage.
