@@ -28,7 +28,7 @@ import {
 import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsReaders } from '../core/savings.ts'
 import { timeAt } from '../core/time.ts'
 import type { BriefPart, Call, OrderFacts } from '../core/types.ts'
-import { isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste.ts'
+import { checkRuns, isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste.ts'
 import { type Filed, readOrders } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { historyOf } from '../io/history.ts'
@@ -140,11 +140,13 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
   const told = log.items.filter((one) => isOfKind(one, 'toldEnd')).find((one) => one.session === session.name)
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
+  const check = checkRuns(session.name, helpers, log.items)
   const bounds = [
     ...(told === undefined ? [] : [texts.toldEnd(told.end)]),
     ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(Number(limit) || mostAtOnce),
+    ...(check === null ? [] : [texts.check(asOneLine(check.command), check.first, check.last)]),
   ].join(' ')
   const sections: readonly (readonly [string, readonly string[]])[] = [
     [texts.openParts, [texts.asOf(planFile(folder)), ...open.map((part) => describePart(part, { plan, session, helpers }))]],

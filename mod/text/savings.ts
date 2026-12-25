@@ -48,6 +48,12 @@ export const savingsTexts = {
     'settle as "not a defect", with "applied" or "refused: " and the reason as its evidence, which the next reader is told.',
 }
 
+/** How long a run of the project's own check took, and how many agents were at work halfway through it. */
+export interface CheckRun {
+  readonly seconds: number
+  readonly agents: number
+}
+
 /** The order of the reader. A part, a requirement and an entry each stand on one line. */
 export const savingsOrder = {
   /** The title of the order's item, which stands in no plan. */
@@ -130,6 +136,10 @@ export const savingsOrder = {
       ? `${String(share)} % of the week is used. The stop at ${String(stop)} % is reached, and what is left of this work may still go out.`
       : `${String(share)} % of the week is used, and from ${String(stop)} % on no new agent starts.`,
   atOnce: (most: number): string => `At most ${String(most)} agents run at once.`,
+  /** Two runs of one command of the project's own check that passed, with the agents at work meanwhile. */
+  check: (command: string, first: CheckRun, last: CheckRun): string =>
+    `The project's own check \`${command}\` took ${count(Math.round(first.seconds), 'second', 'seconds')} when it first ran in this session, ` +
+    `with ${count(first.agents, 'agent', 'agents')} at work, and ${count(Math.round(last.seconds), 'second', 'seconds')} the last time, with ${String(last.agents)} at work.`,
   /** Each question stands on one line. */
   questions: (texts: readonly string[]): string => ['What waits for the person:', ...texts.map((text) => `- ${text}`)].join('\n'),
   earlier: 'What was proposed before',

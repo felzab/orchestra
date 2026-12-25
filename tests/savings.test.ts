@@ -440,6 +440,32 @@ test('beside the end first told the order names the likely one now, and what tha
   }
 })
 
+test("the order says how long the project's own check took first and takes now, with the agents at work at both", async () => {
+  const gate = (minutes: number, seconds: number, given: { readonly exitCode?: number; readonly command?: string } = {}, of = 'shop-2') =>
+    line('gateRan', minutes, { session: of, commit: 'abc', commands: [{ command: 'pnpm run gate', exitCode: 0, seconds, output: 'a.txt', ...given }] })
+  // S1 worked until minute 20 and again from 30 on. S2 has been at work since minute 25, and when S3 ended nobody knows.
+  const helpers = [
+    agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 }),
+    agent('S2-BUILD', 'build', { state: 'running', report: null, dispatchedAt: at(25) }),
+    agent('S3-BUILD', 'build', { state: 'stopped', report: null }),
+  ]
+  const rounds = [line('reported', 20, { agent: 'S1-BUILD', round: 1 }), line('messaged', 30, { agent: 'S1-BUILD', round: 2 })]
+  const opening = 'At most 64 agents run at once.'
+  const cases: readonly (readonly [string, readonly LogLine[], string])[] = [
+    [
+      'two that passed',
+      [gate(5, 50, {}, 'shop-1'), gate(6, 2, { command: 'pnpm run types' }), gate(8, 300, { exitCode: 1 }), gate(10, 61.4), gate(24, 70), gate(40, 180), gate(42, 3, { command: 'pnpm run types' }), gate(45, 400, { command: 'pnpm test' })],
+      `${opening} The project's own check \`pnpm run gate\` took 61 seconds when it first ran in this session, with 1 agent at work, and 180 seconds the last time, with 2 at work.\n`,
+    ],
+    ['one that passed', [gate(8, 300, { exitCode: 1 }), gate(10, 60)], `${opening}\n`],
+  ]
+  for (const [name, runs, says] of cases) {
+    const { files, planShow } = shopOf({ helpers, log: [...rounds, ...runs] })
+    await planShow()
+    expect([name, files.get(`${shop}/briefs/${reader}.md`)]).toEqual([name, expect.stringContaining(says)])
+  }
+})
+
 test('the typed estimate makes a reading due in the conversation that holds the folder, and says so by itself', async () => {
   const read = agent(reader, 'read-plan', { state: 'running', report: null, item: 'shop-2-SAVINGS' })
   const order = `Agent: ${reader}\nJob: read-plan\nItem: shop-2-SAVINGS · The plan\n\n## Checklists\n\n- \`/plugin/checklists/estimate.md\`\n`
