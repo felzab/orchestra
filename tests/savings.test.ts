@@ -443,19 +443,21 @@ test('beside the end first told the order names the likely one now, and what tha
 test("the order says how long the project's own check took first and takes now, with the agents at work at both", async () => {
   const gate = (minutes: number, seconds: number, given: { readonly exitCode?: number; readonly command?: string } = {}, of = 'shop-2') =>
     line('gateRan', minutes, { session: of, commit: 'abc', commands: [{ command: 'pnpm run gate', exitCode: 0, seconds, output: 'a.txt', ...given }] })
-  // S1 worked until minute 20 and again from 30 on. S2 has been at work since minute 25, and when S3 ended nobody knows.
+  // S1 worked until minute 20 and again from 30 on, S4 until 15, S2 from 25 and S5 from 30 on. When S3 ended nobody knows.
   const helpers = [
     agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 }),
     agent('S2-BUILD', 'build', { state: 'running', report: null, dispatchedAt: at(25) }),
     agent('S3-BUILD', 'build', { state: 'stopped', report: null }),
+    agent('S4-BUILD', 'build'),
+    agent('S5-BUILD', 'build', { state: 'running', report: null, dispatchedAt: at(30) }),
   ]
-  const rounds = [line('reported', 20, { agent: 'S1-BUILD', round: 1 }), line('messaged', 30, { agent: 'S1-BUILD', round: 2 })]
+  const rounds = [line('reported', 15, { agent: 'S4-BUILD', round: 1 }), line('reported', 20, { agent: 'S1-BUILD', round: 1 }), line('messaged', 30, { agent: 'S1-BUILD', round: 2 })]
   const opening = 'At most 64 agents run at once.'
   const cases: readonly (readonly [string, readonly LogLine[], string])[] = [
     [
       'two that passed',
       [gate(5, 50, {}, 'shop-1'), gate(6, 2, { command: 'pnpm run types' }), gate(8, 300, { exitCode: 1 }), gate(10, 61.4), gate(24, 70), gate(40, 180), gate(42, 3, { command: 'pnpm run types' }), gate(45, 400, { command: 'pnpm test' })],
-      `${opening} The project's own check \`pnpm run gate\` took 61 seconds when it first ran in this session, with 1 agent at work, and 180 seconds the last time, with 2 at work.\n`,
+      `${opening} The project's own check \`pnpm run gate\` took 61 seconds when it first ran in this session, with 2 agents at work, and 180 seconds the last time, with 3 at work.\n`,
     ],
     ['one that passed', [gate(8, 300, { exitCode: 1 }), gate(10, 60)], `${opening}\n`],
   ]
