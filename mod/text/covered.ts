@@ -72,7 +72,8 @@ export const coveredTexts = {
         return gap.isInNoCommit === true
           ? `${coveredTexts.of(gap.item)}changed after it was read, and it is in no Git commit. Where a fault found in it is still ` +
               `open, give that to ${gap.item} with "fix" of \`settle\` and have whoever found it read the repair, by a message of your ` +
-              'own that names the files and the findings. Otherwise call `review` with the stage `whole`.'
+              'own that names the files and the findings. Otherwise, and for a file that kept a date from before this session, call ' +
+              '`review` with the stage `whole`.'
           : `${coveredTexts.of(gap.item)}changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
               'fault was found, and send its reader the message. Where nobody found a fault, or that call finds nothing new, call ' +
               `\`review\` with the stage \`slice\`${naming(gap, isReview)}.`
