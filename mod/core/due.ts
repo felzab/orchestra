@@ -7,6 +7,7 @@ import { type Gap, isLetStand } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
+import { partsOf } from './readers.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
@@ -407,18 +408,24 @@ function findReady(
   const begun = [session, ...work.sessions].map(({ name }) => name)
   const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
   /**
-   * Evidence without a landing is taken only where nothing has to land, so such a one is shown to hold, as `proofOf` in
-   * `mod/core/requirement-table.ts` has it: by the kind the plan names alone. That the person took back what they said of
-   * a look is not known here.
+   * Evidence without a landing shows that it holds where nothing has to land, as `proofOf` in
+   * `mod/core/requirement-table.ts` has it: by the kind the plan names alone. What a review showed stands so still on an
+   * item that repairs what was found, and says nothing of the repair. That the person took back what they said of a look is
+   * not known here.
    */
-  const isOwed = (id: string): boolean => {
+  const isOwed = (id: string, isToLand: boolean): boolean => {
     const one = known.get(id)
     if (one === undefined) return true
     const isShown =
+      !isToLand &&
       one.evidence?.some(({ landing, kind }) => landing === null && (one.kind === undefined || kind === one.kind)) === true
     return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
   }
-  const isOwn = ({ requirements }: PlannedItem): boolean => requirements.length === 0 || requirements.some(isOwed)
+  const parts = partsOf(plan, work.kind)
+  const isOwn = (item: PlannedItem): boolean => {
+    const isToLand = session.branch !== null && item.paths.length > 0 && parts.includes(item)
+    return item.requirements.length === 0 || item.requirements.some((id) => isOwed(id, isToLand))
+  }
   const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
   // `brief` compares the orders of the writers, and one claims a path only once it writes there.
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
