@@ -41,11 +41,13 @@ export interface SaidEnd {
   at?: string
   /** Whether it was told as due any moment, which is news once. */
   isAnyMoment?: boolean
-  /** Whether the person heard that the work pauses at the weekly stop before it, and not since that it will probably not. */
+  /** Whether it was told as the end without a pause at the weekly stop, which then lay ahead. */
   hasPause?: boolean
+  /** Whether what the work takes of the week was told with it, or with one before it, which `status` leaves out. */
+  hasWeek?: boolean
 }
 
-/** What the project's newest ended work measured. `work` is the open one it is for, of the `kind` it had then. */
+/** What ended works of the project measured. `work` is the open one it is for, of the `kind` it had then. */
 export interface LastWork {
   work: string
   kind: string
@@ -53,7 +55,7 @@ export interface LastWork {
   factors: { minutes: number | null; agents: number | null } | null
   /** What one agent of each job took. */
   minutes: Record<string, number>
-  /** How many points of the week each agent took, `null` where no ended work measured it. */
+  /** How many points of the week each agent took in the newest work that measured it, `null` where none did. */
   points: number | null
 }
 

@@ -474,7 +474,9 @@ const thePlan = [
 ].join('\n')
 const reads = { job: 'review-code', item: 'S1' }
 const idle = 'No question waits for you. No agent is at work now.'
-const noEnd = ' When this is done is not known yet.'
+const notYet = 'When this is done is not known yet.'
+/** Nobody reads at `quick` and nobody has measured a build, so nothing says after what a time comes. */
+const noEnd = ` ${notYet}`
 /** Of the plan that `typeStatus` puts in. */
 const partsIn = '1 of 2 parts is done. '
 
@@ -619,6 +621,22 @@ test('status names the likely end in one sentence, as it was told last where it 
     if (wanted === null) expect([what, /probably be done|not known yet/.test(`${typed[0] ?? ''}${called ?? ''}`)]).toEqual([what, false])
     else expect([what, typed[0]?.endsWith(`. ${wanted}`), called?.split('\n').at(-1)]).toEqual([what, true, `- ${isNews ? estimateTexts.nameEnd(wanted) : wanted}`])
   }
+})
+
+test('where no end is known, status says after what a time comes', async () => {
+  const landed = { landed: 'b2b2b2b' }
+  const builder = { name: 'S1-BUILD', session: 'cart-1', state: 'reported', report: 'a.md', item: 'S1', job: 'build', dispatchedAt: timeAt(now - 3_600_000) }
+  const reported = { [`${data}/cart/agents/S1-BUILD.json`]: JSON.stringify(builder), [`${data}/cart/log/0001.jsonl`]: `${JSON.stringify({ at: today, kind: 'reported', session: 'cart-1', conversation: me, agent: 'S1-BUILD', round: 1 })}\n` }
+  const plan = (...parts: readonly object[]): Files => ({
+    [`${data}/cart/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: parts.map((given, index) => ({ ...{ id: `S${String(index + 1)}`, title: 'A part', paths: [`${String(index)}.ts`], requirements: [], premises: [] }, ...given })) }),
+  })
+  for (const [files, says] of [
+    [plan({}, {}), `${notYet} A time can come once the first part is done.`],
+    [plan(landed, {}), `${notYet} A time can come once the first part has been read.`],
+    [plan({}), 'When this is done is not known yet: with one part, no time comes before it is done.'],
+    // At `quick`, so that a builder's report is enough.
+    [{ ...plan(landed, {}, {}, {}, {}), ...reported, [`${data}/cart/work.json`]: work('cart', session('cart-1')) }, `${notYet} A likely time comes once 2 parts are done.`],
+  ] as const) expect([says, (await typeStatus({ [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'normal' })), ...files })).split('\n\n')[0]?.endsWith(` ${says}`)]).toEqual([says, true])
 })
 
 /** The block a typed `status` opens with, without the sentence on the end, which has a test of its own. */
@@ -1091,7 +1109,8 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
   })
   expect(beside).toStartWith(
-    '1 of 2 parts is done.\n1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. When this is done is not known yet.\n\n',
+    '1 of 2 parts is done.\n1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.' +
+      `${noEnd}\n\n`,
   )
   for (const line of [
     '- "Ask for the logo" (to do, waits for you, left by the work old)',
