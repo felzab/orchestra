@@ -132,9 +132,12 @@ const homeInWsl = new RegExp(
   'giu',
 )
 
-/** The text as the person is shown it, each entry a line. `last` is the one on an update. */
+/**
+ * The text as the person is shown it, each entry a line, and an empty one a space, since `showLines` draws no line without a
+ * sign. `last` is the one on an update.
+ */
 export const linesOf = ({ title, body, link }: IssueText, opening: readonly string[], last: string): readonly string[] =>
-  [...opening, link, texts.title(title), ...body.split(/\r?\n/), last].filter((line) => line !== '')
+  [...opening, link, texts.title(title), ...body.split(/\r?\n/).map((line) => (line === '' ? ' ' : line)), last]
 
 /** What a recorded fault says, out of its own fields and nothing else. */
 export function sectionsOf({ signature, versions, where, what }: FaultReport): IssueSections {

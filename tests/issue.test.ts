@@ -310,6 +310,8 @@ test('a report, a question and a wish each give the seven sections and a link of
       `Versions: ${versions}`,
       `Where: ${asked.where}`,
       'What happened or what is asked: We both open the folder.',
+      // An empty line is shown too, so that pasted paragraphs do not run together.
+      ' ',
       'What happens then?',
       `Expected: ${asked.expected}`,
       'Signature: none',
