@@ -309,6 +309,10 @@ interface Ended {
   readonly agent?: 'build' | 'research' | 'not accepted'
   /** The file its item names, written before the work began or in it. */
   readonly file?: 'old' | 'new'
+  /** Whether the item names the folder of that file in its place. */
+  readonly isFolder?: boolean
+  /** What becomes of the finding that it is not met, which the last run of its proof opened. */
+  readonly unmet?: 'open' | 'left as it is' | 'mended'
   readonly more?: Partial<PlannedRequirement>
 }
 
@@ -324,6 +328,10 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['taken out by the person, though it landed', { landed: before, more: { dropped: { ruling: 1 } } }, decided],
     ['taken out without a word of theirs', { more: { notBuilt: 'AM-1' } }, 'left out: Too much'],
     ['shown', { isPathless: true, more: { evidence } }, 'settled'],
+    ['shown, and not met at its last run', { isPathless: true, more: { evidence }, unmet: 'open' }, 'not met as planned, see below'],
+    ['the same, and the person leaves it so', { isPathless: true, more: { evidence }, unmet: 'left as it is' }, 'not met as planned, see below'],
+    ['the same, and it was mended', { isPathless: true, more: { evidence }, unmet: 'mended' }, 'settled'],
+    ['landed, and not met at its last run', { landed: before, unmet: 'open' }, 'not met as planned, see below'],
     ['landed', { landed: before }, shown],
     ['landed, then its proof changed', { landed: before, changed: 'its proof' }, shown],
     ['landed behind the change of its words', { landed: spring, changed: 'its words' }, shown],
@@ -345,13 +353,15 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['made by an agent, then its words changed', { agent: 'build', changed: 'its words' }, since],
     ['made by an agent, then put off to a session', { agent: 'build', ...putOff('shop-3') }, shown],
     ['made by Claude itself', { file: 'new' }, shown],
+    ['made by Claude itself in a folder', { file: 'new', isFolder: true }, shown],
+    ['a file in its folder was there before', { file: 'old', isFolder: true }, never],
     ['studied, then made by Claude itself', { file: 'new', agent: 'research' }, shown],
     ['studied alone', { agent: 'research' }, never],
     ['an agent wrote it and was not accepted', { file: 'new', agent: 'not accepted' }, never],
     ['its file was there before', { file: 'old' }, never],
   ]
   for (const [hasGit, rows] of [[true, inGit], [false, inNoGit]] as const) {
-    const all = rows.map(([name, given, ending], index) => ({ name, ...given, ending, number: String(index + 1), path: `src/made-${String(index + 1)}.ts` }))
+    const all = rows.map(([name, given, ending], index) => ({ name, ...given, ending, number: String(index + 1), path: `src/${given.isFolder === true ? `folder-${String(index + 1)}/` : ''}made-${String(index + 1)}.ts` }))
     const changes = all.flatMap(({ number, changed }) => {
       const old = { statement: changed === 'its words' ? 'It was another.' : `REQ-${number} holds.`, proof: 'npm run old' }
       return changed === undefined ? [] : [{ requirement: `REQ-${number}`, planned: old, built: { statement: `REQ-${number} holds.`, proof: 'npm test' } }]
@@ -360,14 +370,22 @@ test('each state a wish can end in has the one ending that the records bear out'
       hasGit,
       plan: {
         requirements: all.map(({ number, more }) => wants(`REQ-${number}`, more?.carried?.holder === 'shop-3' ? 'shop-3' : 'shop-2', { source: `sentence ${number}`, ...more })),
-        items: all.map(({ number, path, isPathless, landed }) => ({
-          ...item(`S${number}`, [`REQ-${number}`], isPathless === true ? [] : [path]),
+        items: all.map(({ number, path, isPathless, isFolder, landed }) => ({
+          ...item(`S${number}`, [`REQ-${number}`], isPathless === true ? [] : [isFolder === true ? path.replace(/\/[^/]*$/, '') : path]),
           ...(landed === undefined ? {} : { landed: `commit-${number}` }),
         })),
         sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }],
       },
       files: {
         ...Object.fromEntries(all.filter(({ file }) => file === 'old').map(({ path }) => [`/shop/${path}`, 'old\n'])),
+        [`${folder}/ledger/0001.jsonl`]: linesOf(
+          all.flatMap(({ number, unmet }) => {
+            const [id, requirement] = [`L-${number}`, `REQ-${number}`]
+            const opened = { id, at: before, event: 'open', kind: 'finding', class: 'important', text: 'It is rounded.', holder: 'coordinator', from: `R1 1 ${requirement}`, requirement }
+            const then = { 'left as it is': [{ event: 'change', holder: 'person', ruling: 1 }], mended: [{ event: 'close', how: 'fixed', evidence: 'npm test: 0' }], open: [] }
+            return unmet === undefined ? [] : [opened, ...then[unmet].map((one) => ({ id, at: before, ...one }))]
+          }),
+        ),
         [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { at: later })]),
         [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, id: 'AM-1' }, { ...amendment, id: 'AM-2', at: '2026-02-01T12:00:00+00:00', changes }]),
         [`${folder}/request.md`]: all.map(({ number, name }) => `${number}. ${name}\n`).join(''),

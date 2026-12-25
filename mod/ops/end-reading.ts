@@ -3,6 +3,7 @@
 // `end` writes the order itself, since no item of the plan is about it. The order's name tells a later call that the
 // reading went out, so what is corrected for its findings sends out no second one.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, amendmentsFile, noteFile, planFile } from '../core/paths.ts'
@@ -69,7 +70,7 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
   const ledger = await readOpen($, call, work.name)
   const [unread] = ledger.unreadable
   if (unread !== undefined) return nameFile(unread)
-  const open = ledger.items.filter(({ kind, from }) => kind === 'finding' && from?.startsWith(`${name} `))
+  const open = ledger.items.filter((one) => one.kind === 'finding' && !isLetStand(one) && one.from?.startsWith(`${name} `))
   return open.length === 0 ? null : readingTexts.openFindings(open)
 }
 

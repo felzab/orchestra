@@ -3,13 +3,14 @@
 // A long life of an agent or of a command says nothing, since sound ones run for hours. How long an agent gave no sign
 // says it: Claude Code moves the commands of an agent at work to the background, so that one soon sends its next request,
 // and only one that waits for such a command may rest for longer.
-import type { AgentInfo, EngineInterface } from 'claude-code'
+import type { AgentInfo, AgentStatus, EngineInterface } from 'claude-code'
+import { onOneLine } from '../core/order.ts'
 import { workFolder } from '../core/paths.ts'
 import { findRunning, hasEnded, isOwnType } from '../io/agents.ts'
 import { findRoots } from '../io/store.ts'
 import { waitsFor } from '../ops/agents-section.ts'
-import { opening } from '../text/due.ts'
 import { watchTexts } from '../text/watch.ts'
+import { lastPrompts } from './away.ts'
 import { workToLose } from './holder.ts'
 import { askPart } from './turn.ts'
 
@@ -24,9 +25,10 @@ const longest = { atWork: 20 * minute, waiting: 90 * minute }
 let timer: { readonly cancel: () => void } | null = null
 let lookedAt = 0
 
-/** One silence of an agent, from its last request on. */
+/** One silence of an agent, from its last sign on: a request it sent, or a prompt it raised for the person. */
 interface Silence {
   readonly last: number
+  readonly status: AgentStatus
   /** How much of it the computer was awake. */
   awake: number
   isNamed: boolean
@@ -46,7 +48,9 @@ async function look($: EngineInterface): Promise<void> {
   if (!listed.some(({ type, status }) => isOwnType(type) && !hasEnded(status))) {
     timer?.cancel()
     timer = null
+    lookedAt = 0
     silences.clear()
+    lastPrompts.clear()
     return
   }
   const now = await $.clock.now()
@@ -64,20 +68,34 @@ async function look($: EngineInterface): Promise<void> {
     // The agent it waits for is looked at itself.
     if (silence === undefined || silence.isNamed || awaited === 'agent') return []
     if (silence.awake < (awaited === null ? longest.atWork : longest.waiting)) return []
-    return [{ silence, sentence: watchTexts.silent(name, Math.floor(silence.awake / minute), awaited !== null) }]
+    const minutes = Math.floor(silence.awake / minute)
+    const prompt = lastPrompts.get(agentId)
+    const sentence =
+      prompt?.at === silence.last
+        ? watchTexts.asked(name, minutes, prompt.tool, onOneLine(prompt.about))
+        : watchTexts.silent(name, minutes, awaited !== null)
+    return [{ silence, sentence }]
   })
   if (found.length === 0) return
   for (const { silence } of found) silence.isNamed = true
-  const text = [opening, ...found.map(({ sentence }) => sentence)].join(' ')
+  const text = [watchTexts.opening, ...found.map(({ sentence }) => sentence)].join(' ')
   // A coordinator that is in a turn reads it there, after its calls under way.
   const { drop } = await $.prompt.submit({ text, wait: false })
   if (drop !== undefined) for (const { silence } of found) silence.isNamed = false
 }
 
-/** Adds what has passed to the agent's silence, or begins a new one where it has sent a request since the last look. */
-function measure({ id, lastRequest, startTime }: AgentInfo, now: number, passed: number): void {
-  const last = lastRequest?.at ?? startTime
+/**
+ * Adds what has passed to the agent's silence, or begins a new one where it gave a sign since the last look, or was started
+ * again. Claude Code gives its request of before until the API answers the first new one, so an older one counts nothing.
+ */
+function measure({ id, status, lastRequest, startTime }: AgentInfo, now: number, passed: number): void {
+  if (hasEnded(status)) {
+    silences.delete(id)
+    lastPrompts.delete(id)
+    return
+  }
+  const last = Math.max(lastRequest?.at ?? startTime, lastPrompts.get(id)?.at ?? 0)
   const silence = silences.get(id)
-  if (silence?.last === last) silence.awake += passed
-  else silences.set(id, { last, awake: Math.min(now - last, pause), isNamed: false })
+  if (silence?.last === last && silence.status === status) silence.awake += passed
+  else silences.set(id, { last, status, awake: now - last <= passed ? now - last : 0, isNamed: false })
 }

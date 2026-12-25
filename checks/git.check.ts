@@ -26,7 +26,7 @@ import { makeGit } from '../tests/git.ts'
 
 /**
  * One step in the folder `at` below the repository's own: a file that is written there, a file or folder that is deleted
- * without git, the time from which on commits are made, a branch that the remote alone loses, a hook that refuses with this
+ * without git, the time from which on commits are made, a branch that the remote alone loses or has at this commit, a hook that refuses with this
  * text or no longer does, or a call of git with `stdin`, whose output is compared where it is made for a program to read. An
  * argument or a `stdin` with `<commit 1>` has the id there that `numbered` calls so.
  */
@@ -35,6 +35,7 @@ type Step = { readonly at: string } & (
   | { readonly deleted: string }
   | { readonly time: number }
   | { readonly dropped: string }
+  | { readonly moved: string; readonly to: string }
   | { readonly hook: string; readonly says: string | null }
   | { readonly args: readonly string[]; readonly isRead?: true; readonly stdin?: string }
 )
@@ -787,7 +788,8 @@ const reading: readonly Step[] = [
   call(shop, 'config', '--get-regexp', '^push\\.'),
   call(shop, 'config', 'push.followTags', 'true'),
   read(shop, 'config', '--get-regexp', pushSettings),
-  read(shop, '-c', 'push.default=matching', '-c', 'remote.Hub.Mirror=yes', 'config', '--get-regexp', pushSettings),
+  call(shop, 'config', '--global', 'push.default', 'simple'),
+  read(shop, '-c', 'push.default=matching', '-c', 'remote.Hub.Mirror=yes', 'config', '--show-scope', '--get-regexp', pushSettings),
   read(shop, 'remote', 'get-url', '--push', '--all', 'origin'),
   call(shop, 'config', 'remote.origin.pushurl', '../fork.git'),
   read(shop, 'remote', 'get-url', '--push', '--all', 'origin'),
@@ -882,6 +884,58 @@ const reading: readonly Step[] = [
   read(shop, 'rev-parse', '--verify', '--quiet', 'HEAD'),
 ]
 
+const reflog = read(shop, 'log', '-g', '--branches', '--remotes', '--format=%gD %H')
+const written = (...range: readonly string[]): Step => read(shop, 'log', '--no-show-signature', '--no-merges', '--format=%s %at %ae %ct', ...range)
+
+/** What Git records of a change that its author rewrites, here or on the remote. */
+const rewriting: readonly Step[] = [
+  write(shop, 'till.txt', till('two')),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '-m', 'first'),
+  reflog,
+  wait(Date.UTC(2026, 0, 3)),
+  call(shop, 'switch', '-c', 'side'),
+  write(shop, 'till.txt', till('side')),
+  call(shop, 'commit', '-am', 'side'),
+  wait(Date.UTC(2026, 0, 4)),
+  call(shop, 'remote', 'add', 'origin', '../origin.git'),
+  call(shop, 'push', '-u', 'origin', 'side'),
+  wait(Date.UTC(2026, 0, 5)),
+  // An amended commit keeps when it was written, and its message where no other is given.
+  write(shop, 'till.txt', till('amended')),
+  call(shop, 'add', '-A'),
+  call(shop, 'commit', '--amend', '--no-edit'),
+  written('main..side'),
+  wait(Date.UTC(2026, 0, 6)),
+  call(shop, 'commit', '--amend', '-m', 'side again'),
+  written('main..side'),
+  reflog,
+  // Somebody else pushes anew what this one is not made from.
+  wait(Date.UTC(2026, 0, 7)),
+  { at: shop, moved: 'side', to: 'side' },
+  reflog,
+  call(shop, 'fetch', 'origin', '+refs/heads/side:refs/remotes/origin/side'),
+  reflog,
+  // A picked commit keeps it too, and so does one that takes its message from another. A branch that stays where it is notes nothing.
+  wait(Date.UTC(2026, 0, 8)),
+  call(shop, 'switch', '-c', 'picked', 'main'),
+  call(shop, 'cherry-pick', 'side'),
+  written('main..picked'),
+  wait(Date.UTC(2026, 0, 9)),
+  call(shop, 'reset', '--merge', 'main'),
+  wait(Date.UTC(2026, 0, 10)),
+  call(shop, 'reset', '--merge', 'main'),
+  call(shop, 'commit', '--allow-empty', '-C', 'side'),
+  written('main..picked'),
+  reflog,
+  // With a branch its reflog goes, and one of the same name begins anew.
+  wait(Date.UTC(2026, 0, 11)),
+  call(shop, 'switch', 'main'),
+  call(shop, 'branch', '-D', 'side'),
+  call(shop, 'switch', '--no-track', '-c', 'side', 'picked'),
+  reflog,
+]
+
 /** The output with each commit's id as its number among those this git has named, since the two never give the same id. */
 function numbered(output: string, named: string[]): string {
   return output.replace(/\b[0-9a-f]{40}\b/g, (id) => {
@@ -948,6 +1002,7 @@ function compare(steps: readonly Step[]): void {
       madeUp.clock.now = time
       // An hour ahead of UTC, as the made-up git writes each time.
       env.GIT_COMMITTER_DATE = `@${String(time / 1000)} +0100`
+      env.GIT_AUTHOR_DATE = env.GIT_COMMITTER_DATE
     }
     stand(madeUp.clock.now)
     madeUp.run('/shop', ['init', '-b', 'main'])
@@ -992,6 +1047,10 @@ function compare(steps: readonly Step[]): void {
         madeUp.dropOnRemote('origin', step.dropped)
         const gone = spawnSync('git', ['update-ref', '-d', `refs/heads/${step.dropped}`], { cwd: remote, env })
         assert.equal(gone.status, 0, said)
+      } else if ('moved' in step) {
+        madeUp.moveOnRemote('origin', step.moved, madeUp.commitOf(step.to) ?? '')
+        const given = spawnSync('git', ['fetch', '--force', root, `${step.to}:${step.moved}`], { cwd: remote, env })
+        assert.equal(given.status, 0, said)
       } else if ('hook' in step) {
         const file = join(root, '.git', 'hooks', step.hook)
         if (step.says === null) {
@@ -1025,7 +1084,7 @@ function compare(steps: readonly Step[]): void {
   }
 }
 
-const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading, freezing }
+const parts = { steps, overwriting, opening, locking, naming, comparing, following, undoing, losing, reading, freezing, rewriting }
 for (const [name, part] of Object.entries(parts)) {
   test(`the made-up git of the tests answers as the real one does: ${name}`, () => {
     compare(part)

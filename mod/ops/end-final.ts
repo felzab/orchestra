@@ -10,7 +10,8 @@ import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { builtIn, whyNoFinal } from '../io/last-reading.ts'
-import { FileShut, readStand } from '../io/readings.ts'
+import { readOpen } from '../io/ledger.ts'
+import { FileShut, filesAt, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readText } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile } from '../io/work.ts'
@@ -74,8 +75,9 @@ export async function findMade(
   const written = taken.filter(({ isWriter }) => isWriter).map(({ at }) => at)
   if (paths.length > 0 && !own.some(({ type }) => type === 'orchestra:writer')) {
     // Claude's own stands where the plan says, and nobody reports on it.
-    const stats = await Promise.all(paths.map((path) => $.fs.stat(`${place.workspace}/${path}`).catch(() => null)))
-    written.push(...stats.flatMap((stat) => (stat?.kind === 'file' && stat.mtimeMs >= Date.parse(work.createdAt) ? [stat.mtimeMs] : [])))
+    const since = Date.parse(work.createdAt)
+    const files = (await Promise.all(paths.map((path) => filesAt($, place.workspace, path, since)))).flat()
+    written.push(...files.flatMap(({ path, at }) => (at === null || (at < since && paths.includes(path)) ? [] : [Math.max(at, since)])))
   }
   if (written.length > 0) return { how: 'built', at: Math.max(...written) }
   return paths.length === 0 && taken.length > 0 ? { how: 'studied', at: 0 } : null
@@ -115,18 +117,22 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
     return at === undefined ? null : texts.leftOut(at)
   }
   const { items: helpers } = await readEntries($, agentsFolder(folder), asHelper)
+  // One that was put to the person is a question from then on. A step says who has it in hand, and not that it is not met.
+  const unmet = (await readOpen($, call)).items.flatMap(({ kind, requirement }) => (kind === 'step' ? [] : (requirement ?? [])))
   /** When its statement changed last, or 0. */
   const changedAt = (id: string): number => {
     const isIt = ({ requirement, planned, built }: Amendment['changes'][number]): boolean =>
       requirement === id && planned !== null && built !== null && planned.statement !== built.statement
     return Date.parse(amendments.items.findLast(({ changes }) => changes.some(isIt))?.at ?? '') || 0
   }
-  /** The first of these that holds: the person or the plan took it out, it was shown, something was made, somebody else has it. */
+  /** The first of these that holds: the person or the plan took it out, it is not met, it was shown, something was made, somebody else has it. */
   const endingOf = async (row: TableRow): Promise<string> => {
     const { id, carried, dropped, notBuilt } = row.requirement
     const amendment = amendments.items.find((one) => one.id === notBuilt)
     const takenOut = byRuling(dropped?.ruling ?? amendment?.ruling) ?? (amendment === undefined ? null : texts.leftOutFor(asOneLine(amendment.reason)))
     if (takenOut !== null) return takenOut
+    // Its proof held once, and the last run of it says that it holds no more.
+    if (unmet.includes(id)) return texts.unmet
     if (row.state === 'proven') return texts.settled
     const made = await findMade($, facts, helpers.map(({ value }) => value), row)
     if (made?.how === 'studied') return texts.studied

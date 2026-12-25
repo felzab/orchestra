@@ -71,14 +71,19 @@ function shop(setting: Setting = {}) {
     for (const text of log.match(/[^]{1,7}/g) ?? []) yield await Promise.resolve({ stream: 'stdout', text })
     return { code: logEnds, signal: null }
   }
-  // The made-up git has no tags.
+  // The made-up git has no tags, so `v2` is answered for here. It stands on `shop-1`.
   const id = '7a9'.padEnd(40, '0')
   const process = {
     ...engine.$.process,
     spawn,
     run: async (argv: readonly string[], init?: ProcessRunInit) => {
-      const answer = await Promise.resolve().then(() => made.run(init?.cwd ?? '/shop', argv.slice(1), init?.stdin))
-      const isListed = argv.includes(refForm) && argv.includes('refs/tags')
+      // Claude Code gives each git of a mod's this setting, in front of what the caller types.
+      const args = ['-c', 'submodule.recurse=false', ...argv.slice(1)]
+      const answer = await Promise.resolve().then(() => made.run(init?.cwd ?? '/shop', args, init?.stdin))
+      if (tag !== undefined && /^(?:(?:refs\/)?tags\/)?v2\^\{commit\}$/.test(argv.at(-1) ?? '')) {
+        return { ...answer, exitCode: 0, stdout: `${made.commitOf('shop-1') ?? ''}\n` }
+      }
+      const isListed = argv.includes(refForm) && argv.some((word) => /^refs\/tags(?:\/v2)?$/.test(word))
       const isAsked = argv.includes('ls-remote') && tag?.isThere === true
       const more = isListed ? `${id} refs/tags/v2\0${tag?.message ?? ''}\0\n` : isAsked ? `${id}\trefs/tags/v2\n` : ''
       return tag === undefined ? answer : { ...answer, stdout: `${answer.stdout}${more}` }
@@ -118,7 +123,7 @@ const unread = 'the look for keys could not run'
 const known = '^main'
 /** Each branch and tag, and the commit checked out, which can stand on none. */
 const everything = `--branches --tags shop-1 ${known}`
-const submodule = ['config', 'submodule.bread.url', 'https://example.com/bread.git']
+const submodule = ['config', 'submodule.my bread.url', 'https://example.com/bread.git']
 
 const rows: readonly Row[] = [
   // What `git push` sends
@@ -146,6 +151,7 @@ const rows: readonly Row[] = [
   ['git push origin tag v1', everything, null],
   ['git push "$REMOTE" shop-1', 'shop-1', null],
   ['GIVEN=(origin main); git push "${GIVEN[@]}"', '--branches --tags shop-1', null],
+  ['git push "${GIVEN[@]}" shop-1', '--branches --tags shop-1', null],
   // From another folder
   ['cd /shop/src && git push', `shop-1 ${known}`, null],
   ['git -C src push', `shop-1 ${known}`, null],
@@ -176,14 +182,18 @@ const rows: readonly Row[] = [
   ['gh pr edit 4 --body "See $TEXT"', null, unread],
   ["gh pr edit $PR --body 'See $TEXT'", null, null],
   ['gh pr close 4 -c "$(cat <<EOF\nSee $TEXT\nEOF\n)"', null, unread],
-  ['gh pr create "${GIVEN[@]}"', null, unread],
+  ['gh pr create $GIVEN', null, unread],
   ['gh pr comment 4 "${GIVEN[@]}"', null, unread],
+  ['gh pr close "${GIVEN[@]}"', null, unread],
+  ['gh pr merge 4 --squash $GIVEN', null, unread],
   ['gh release create v1 -F notes.md', null, unread],
   ['gh gist create notes.md', null, unread],
   ['gh pr create --title Shop --body-file -', null, unread],
   ['gh repo create shop --private --source=. --push', null, pushTexts.pushesToo],
   // Nothing of these becomes public.
   ['git switch main && gh pr merge 4 --squash', null, null],
+  ['git switch main && gh pr reopen 4', null, null],
+  ['git switch main && gh pr revert 4', null, null],
   ['gh pr view 4', null, null],
 ]
 
@@ -201,7 +211,17 @@ const setUp: readonly (readonly [settings: readonly (readonly string[])[], ...Ro
   [[['config', 'submodule.recurse', 'true']], 'git push', `shop-1 ${known}`, null],
   [[['config', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
   [[['config', 'submodule.recurse', 'true'], submodule], 'git push --recurse-submodules=no', `shop-1 ${known}`, null],
+  [[['config', 'submodule.recurse', 'true'], submodule], 'git push --recurse-submodules=check', `shop-1 ${known}`, null],
   [[submodule], 'git push --recurse-submodules=on-demand', null, pushTexts.submodules],
+  [[submodule], 'git push', `shop-1 ${known}`, null],
+  [[['config', '--global', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
+  [[['config', 'push.recurseSubmodules', 'on-demand'], submodule], 'git push', null, pushTexts.submodules],
+  [[['config', '--global', 'push.recurseSubmodules', 'only'], submodule], 'git push', null, pushTexts.submodules],
+  [[submodule], 'git -c submodule.recurse=true push', null, pushTexts.submodules],
+  [[submodule], 'git -c push.recurseSubmodules=on-demand push', null, pushTexts.submodules],
+  [[['config', 'submodule.recurse', 'true'], submodule], 'git -c submodule.recurse=false push', `shop-1 ${known}`, null],
+  // The name of a remote keeps its capitals.
+  [[['remote', 'add', 'Hub', 'https://example.com/hub.git']], 'git -c Remote.Hub.Mirror=true push Hub', '--all shop-1', null],
 ]
 
 test('each way to publish has looked through what would become public, and is refused where the call does not tell it', async () => {
@@ -216,7 +236,9 @@ test('each way to publish has looked through what would become public, and is re
   for (const [command, look, refusal] of [
     ['git push origin 2> $null shop-1', `shop-1 ${known}`, null],
     ['git push @given', '--branches --tags shop-1', null],
+    ['git push @given shop-1', '--branches --tags shop-1', null],
     ['gh issue edit 4 @given', null, unread],
+    ['gh pr review @given', null, unread],
     ['Set-Location src; git push', `shop-1 ${known}`, null],
     ['git add .; git push', null, pushTexts.notAlone],
     // A bracket of a call stands in its middle, and what is behind that is out of reach.
@@ -250,6 +272,12 @@ const everyday: readonly string[] = [
   'gh issue edit 4 7 --add-assignee "@me" --body-file a.txt',
   'gh pr comment 4 --body "> It sells bread."',
   'gh issue comment https://github.com/ada/shop/issues/4 --body-file a.txt',
+  'gh pr review $PR --approve',
+  'gh pr review 4 --comment --body x --attach $SHOT',
+  'gh pr merge $PR --squash --match-head-commit $COMMIT --delete-branch',
+  'gh issue close $ISSUE --reason $WHY',
+  'gh release create v1 ./dist/*.tgz $MORE --title x --notes y',
+  'gh release edit v1 --tag $TAG --discussion-category $NAME',
   'git push',
   'git push -u origin shop-1',
   'git push origin HEAD',
@@ -303,6 +331,9 @@ test('a key outside a commit stops the call without a question, and the answer n
     [`TEXT='${key}'; gh pr comment 4 -b "$TEXT"`, "the text, line 1 holds what looks like a key of Stripe's"],
     [`N=5; gh pr merge 4 --subject "$N ${key}"`, "the title holds what looks like a key of Stripe's"],
     [`gh issue close 4 --comment '${signed}'`, 'the text, line 1 holds what looks like a sign-in token, which works like a password'],
+    [`gh pr reopen 4 --comment '${key}'`, "in this pull request the text, line 1 holds what looks like a key of Stripe's"],
+    [`gh issue reopen 4 -c '${key}'`, "in this issue the text, line 1 holds what looks like a key of Stripe's"],
+    [`gh pr revert 4 --body '${key}'`, "the text, line 1 holds what looks like a key of Stripe's"],
     // Of a review this option says its kind.
     [`gh pr review 4 --comment --body '${key}'`, "the text, line 1 holds what looks like a key of Stripe's"],
     ['gh pr create --title x --body-file notes.md', `${notes}, line 3 holds what looks like a key of Stripe's`],
@@ -374,10 +405,12 @@ test('a push that met a key while the person was away is kept for them, and asks
 
 test('the message of a tag that goes along is looked through, and that of one the place has already is not', async () => {
   const tag = { message: `v2\n\npays ${key}`, isThere: false }
-  const engine = shop({ tag, answers: [pushTexts.no] })
-  const { deny } = await engine.call('git push --tags')
-  expect(deny).toContain("the message of the tag v2, line 3 holds what looks like a key of Stripe's.")
-  keepsBack(engine, deny)
+  for (const command of ['git push --tags', 'git push origin v2', 'git push origin tags/v2:refs/tags/v3']) {
+    const engine = shop({ tag, answers: [pushTexts.no] })
+    const { deny } = await engine.call(command)
+    expect([command, deny]).toEqual([command, expect.stringContaining("the message of the tag v2, line 3 holds what looks like a key of Stripe's.")])
+    keepsBack(engine, deny)
+  }
   const past = shop({ tag: { ...tag, isThere: true } })
   expect([(await past.call('git push --tags')).deny, past.asked]).toEqual([null, []])
 })
@@ -409,17 +442,21 @@ test('several keys are asked about in one question, each with its service, and a
 })
 
 test('where git gives no whole text the push is refused with what is ready, and nothing of it is a fault', async () => {
-  const { call } = shop({ log: clean, logEnds: 128 })
+  const { call, made } = shop({ log: clean, logEnds: 128, tag: { message: '', isThere: false } })
   for (const [command, ready] of [
     ['git push', 'the branch shop-1 with 1 commit.'],
     // Not the one that is checked out
     ['git push fork main', 'the branch main with 1 commit.'],
     ['git push fork main shop-1', '2 commits.'],
+    ['git push fork v2', 'the tag v2 with 2 commits.'],
+    [`git push fork ${made.commitOf('main') ?? ''}:refs/heads/old`, '1 commit.'],
   ] as const) {
     const { deny } = await call(command)
     expect(deny).toContain(unread)
     expect(deny).toContain(`Ready to publish: ${ready}`)
   }
+  made.run('/shop', ['push', 'origin', 'shop-1'])
+  expect((await call('git push origin v2')).deny).toContain('Ready to publish: the tag v2, whose commits are published already.')
   expect((await call('git status')).deny).toBeNull()
 })
 

@@ -594,9 +594,12 @@ export async function writeBrief(
   })
 
   const added = await askParts(parts, { ...facts, item: gathered.item, findings: due.findings })
-  const orderBefore = earlier === null ? undefined : (await facts.orders()).items.find((one) => one.name === earlier.name)
+  const orders = earlier === null ? [] : (await facts.orders()).items
+  const holdsNotes = (one: string): boolean =>
+    orders.some((order) => order.name === one && order.text.includes(`\n## ${briefTexts.notes}\n`))
+  const noted = earlier === null ? [] : lineOf(orders, earlier.name).filter(holdsNotes)
   const untold = [
-    orderBefore?.text.includes(`\n## ${briefTexts.notes}\n`) === true ? briefCallTexts.notesHold(orderBefore.name) : null,
+    noted.length === 0 ? null : briefCallTexts.notesHold(noted),
     isEmpty ? briefCallTexts.noFinding(item.id, earlier !== null) : null,
     due.leftOut.length === 0 ? null : briefCallTexts.leftOut(due.leftOut, item.id),
     ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, earlier !== null)),

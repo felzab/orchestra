@@ -118,6 +118,9 @@ function onlyReads(part: Part): boolean {
   switch (program) {
     case 'sed':
       return !args.some((arg) => /^-(?:[^-]*i|-in-place)/.test(arg))
+    case 'tail':
+      // One that follows a file waits for what is still to be written, and may do so for hours.
+      return !args.some((arg) => /^-(?:[^-]*[fF]|-follow)/.test(arg))
     case 'sort':
       return part.isAfterPipe || !args.some((arg) => /^-(?:[^-]*o|-output)/.test(arg))
     case 'git': {
