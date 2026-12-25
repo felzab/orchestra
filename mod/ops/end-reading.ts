@@ -7,6 +7,7 @@ import { isPlanning } from '../core/names.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, amendmentsFile, noteFile, planFile } from '../core/paths.ts'
 import { asAmendment, asHelper, type Helper, isOfKind, type PlannedItem, type PlannedSession } from '../core/records.ts'
+import { isSavingsOrder } from '../core/savings.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { type Filed, readOrders } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
@@ -124,11 +125,13 @@ async function findChanged(
   orders: readonly Ordered[],
 ): Promise<Gathered<string>> {
   const { items: amendments, unreadable } = await readLines($, amendmentsFile(folder), asAmendment)
-  const readings = orders.flatMap(({ name, text, agent }) =>
-    agent !== null && hasReportOfRound(folder, agent) && readFacts(text, name)?.job === job
-      ? [{ ids: [...text.matchAll(/\bREQ-\d+\b/g)].map(([id]) => id), at: Date.parse(agent.dispatchedAt ?? '') }]
-      : [],
-  )
+  const readings = orders.flatMap(({ name, text, agent }) => {
+    const order = readFacts(text, name)
+    // A reader of the plan for savings holds the lines and is not asked whether one can build from them.
+    const isReading = order?.job === job && !isSavingsOrder(order.checklists)
+    if (agent === null || !isReading || !hasReportOfRound(folder, agent)) return []
+    return [{ ids: [...text.matchAll(/\bREQ-\d+\b/g)].map(([id]) => id), at: Date.parse(agent.dispatchedAt ?? '') }]
+  })
   const isUnread = (id: string): boolean => {
     const last = amendments.findLast(({ changes }) => changes.some(({ requirement }) => requirement === id))
     return last !== undefined && !readings.some(({ ids, at }) => ids.includes(id) && at >= Date.parse(last.at))

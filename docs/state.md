@@ -223,8 +223,7 @@ are its own.
 
 ## Under the data root
 
-"Nothing yet" in the third column means that this version knows the file and has nothing that writes it.
-"You" means that you, or Claude at your word, write it with an editor.
+"You" in the third column means that you, or Claude at your word, write it with an editor.
 
 ### Beside the works
 
@@ -241,7 +240,6 @@ repository that orchestra set up stays while that repository stands.
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
 | `started/<agentId>.json` | [Which work an agent belongs to](#startedagentidjson), by Claude Code's id of it. Where it cannot be read, orchestra does not know the agent as its own: it records none of its messages, its result is not filed, and Claude Code asks before it reads the work's files | Orchestra, when the agent starts | When you delete it, or when [the work goes](#a-work-is-to-go-altogether). Delete none of an agent that still runs |
 | `issues/<signature>.json` | [One fault of orchestra's own](#issuessignaturejson) and how often it was met | Orchestra, at each fault | When you delete it. The report of the fault goes with it, so send it first if you mean to |
-| `issues/<id>.json` | [The draft of a question or a wish](#issuesidjson) to orchestra's makers | Nothing yet | When you delete it |
 | `doctor/` | Where `/orchestra:do doctor` tries whether this computer lets orchestra keep these files | Orchestra | What lies in it, at the end of that test. What a crash left there you can delete |
 
 ### In the folder of a work
@@ -324,8 +322,8 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 
 | Field | Takes | What it holds |
 | --- | --- | --- |
-| `kind` | one of `excludeLine`, `git`, `gitConfig`, `issue`, `pullRequest`, `comment` | What was made: in this order a line in Git's exclude file, a Git repository, a setting of Git, and on GitHub an issue, a pull request or a comment |
-| `target` | text | The path or the link of it, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
+| `kind` | one of `excludeLine`, `git`, `gitConfig` | What was made: in this order a line in Git's exclude file, a Git repository or a setting of Git |
+| `target` | text | Its path, such as `C:/Users/ada/shop/.git/config` for a setting of Git |
 | `value` | any value or `null` | What was written there, such as `core.longpaths=true` or the line itself, and `null` for a Git repository |
 | `work` | text or `null` | The work it was done for |
 | `session` | text or `null` | The session it was done in |
@@ -398,15 +396,8 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `report.where` | an object | At which event, and in which operation, it came up |
 | `report.where.step` | text or `null` | The step of the operation that broke, where it named one |
 | `report.what` | an object | The class of the error and where in orchestra's code it arose |
-| `filed` | text or `null` | The link of the report, or the word "draft". With `null` nothing was filed |
-
-### `issues/<id>.json`
-
-| Field | Takes | What it holds |
-| --- | --- | --- |
-| `kind` | text | Whether it is a question or a wish |
-| `title` | text | Its title |
-| `sections` | an object | The text of each section under its heading |
+| `isShown` | true, false or `null` | Whether you were shown the whole report of the fault |
+| `newer` | text or `null` | The newer release of orchestra that was named to you with this fault |
 
 ### `<work>/work.json`
 
@@ -674,16 +665,16 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `judged`: Claude judged an agent's report. `agent` is the agent's name, `round` its round, `verdict` is `accepted` or
   `sent-back`, and `reason` says why, or is `null`.
 - `noted`: something for the note a session leaves. `number` counts over the whole work, `note` is `most-important`,
-  `mishap`, `rejected`, `by-hand`, `unasked` or `savings`, `text` is the note itself, and `replaces` the number of an earlier one
+  `mishap`, `rejected`, `by-hand` or `unasked`, `text` is the note itself, and `replaces` the number of an earlier one
   that it takes the place of. A `mishap` also holds `mechanism`, `cost` and `rule`: how it came about, what it cost and
   the rule it leaves, and may hold `job`, the kind of work it came with. A `rejected` holds `reason` and `reopenedBy`: why the way was not taken and what would reopen it.
-  A `savings` is a change that a reading of the plan for savings proposed, and holds `fate`: what became of it.
 - `ending`: you answered a question that the end of a session asked, or said that the whole work ends. `step` names
   which of them, and `words` holds what you said.
 - `counted`: the first time the session's work was reckoned. `minutes` is the time its agents were expected to take,
   `agents` how many were still needed, and `parts` how many items of the plan were open. The next session uses it to
   tell a better end.
-- `toldEnd`: Claude was first told when the session's work would be done. `end` is that time.
+- `toldEnd`: Claude was first told when the session's work would be done. `end` is that time, and
+  `parts` how many parts the plan had then.
 - `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
   then, and `hasExtra` whether extra usage was on.
 - `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where

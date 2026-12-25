@@ -5,6 +5,7 @@ import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, isOfKind, openEntries } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
+import type { WasteSign } from '../core/waste.ts'
 import { findRunning, readOrders } from '../io/agents.ts'
 import { readAway } from '../io/away.ts'
 import type { Live } from '../io/holder.ts'
@@ -19,26 +20,38 @@ import { askPart } from './turn.ts'
 
 const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
 
+/** What is due in one text, or `null`, and the signs of waste it names, which `noteSigns` writes once it went in. */
+export interface DueLine {
+  readonly line: string | null
+  readonly signs: readonly WasteSign[]
+}
+
 /**
- * Names what is due, each thing once until its own state changes, or gives `null`. What it notes in `toldDue` counts as
+ * Names what is due, each thing once until its own state changes. What it notes in `toldDue` counts as
  * told only once the text went in: `noteTurnEnd` takes the note back otherwise. A file that cannot be read is named by the
  * health block and not here, since the line would then begin a turn after each turn. What such a file would have said is
  * not taken for nothing: where it could show that an item is not ready or a report is judged, neither is named. A single
  * broken line of the ledger or the log, which stays so, costs itself alone.
  */
-export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<string | null> {
+export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<DueLine> {
   const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
   const { value: told = [] } = await $.state.get(toldDue)
   const named = nameDue({ ...facts, ...(await readLandings($, scope, live, facts)), isWeekHeld: isHeld }, told)
   // One that could not be closed stays open and in `toldDue`, so the next end tries again.
   const close = named.closes.map((id) => ({ id, how: 'named', evidence: dueTexts.named }))
   if (close.length > 0) await enter($, scope, { close }, live.work)
-  const { savings } = named
+  const { savings, waste } = named
   if (savings !== null && !savings.isNoted) {
     await logLine($, scope, 'savings', { why: savings.why, agents: savings.agents }, live.work)
   }
+  await noteSigns($, scope, live.work, waste.filter(({ sentence }) => sentence === null))
   await $.state.set(toldDue, [...named.told])
-  return named.line
+  return { line: named.line, signs: waste.filter(({ sentence }) => sentence !== null) }
+}
+
+/** Writes the signs into the log of this work, after which none of them is named again in the session. */
+export async function noteSigns($: EngineInterface, scope: Scope, work: string, signs: readonly WasteSign[]): Promise<void> {
+  for (const { sign, job, parts } of signs) await logLine($, scope, 'waste', { sign, job, parts }, work)
 }
 
 /** What the line needs besides of the accepted work that waits for its landing, and of what the coordinator made itself. */
@@ -90,6 +103,7 @@ export async function readDue(
     isAway: away !== null,
     plan: planned,
     helpers,
+    isShut: agents.unreadable.length + orders.unreadable.length > 0,
     running: running.agents.map(({ name }) => name),
     filed: filed.kind === 'found' ? filed.value.map(({ name }) => name) : [],
     unlanded: isWhole ? (unlanded?.items ?? null) : null,

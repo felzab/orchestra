@@ -38,6 +38,7 @@ import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
+import { endInOneLine } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
@@ -94,6 +95,8 @@ async function describeHere(
   scope: Call,
   works: Promise<Gathered<Work>>,
 ): Promise<readonly string[]> {
+  // Begun before the other files are read, so that one that does not come back costs one wait.
+  const naming = nameEnd($, scope)
   const held = await readHeld($, scope)
   if (held.kind === 'missing') return [statusTexts.noWork]
   if (held.kind === 'unreadable') return [statusTexts.workNotKnown(heldFile(scope.place))]
@@ -118,15 +121,31 @@ async function describeHere(
       : null
   const isPlain = scope.caller === 'person'
   const isAlone = (await works).items.every((one) => one.name === name)
+  const [opening, state, end] = await Promise.all([
+    isPlain ? openPlainly($, scope, work.value, { title, isThisOne, isAlone, holds, naming }) : null,
+    readState($, scope, work.value),
+    naming,
+  ])
   return [
-    ...(isPlain ? [...(await openPlainly($, scope, work.value, { title, isThisOne, isAlone, holds })), ''] : []),
+    ...(opening === null ? [] : [...opening, '']),
     statusTexts.workHeading,
-    `- ${describeWork(await readState($, scope, work.value), scope)}`,
+    `- ${describeWork(state, scope)}`,
     statusTexts.worksHere(title, isThisOne),
-    ...(isPlain || holds === null ? [] : [`- ${holds}`]),
+    ...(isPlain ? [] : [holds, end].flatMap((one) => (one === null ? [] : [`- ${one}`]))),
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
+}
+
+/** When the work is done, or `null` where nothing is to be said of it. A fault in it costs the rest of the section nothing. */
+async function nameEnd($: EngineInterface, call: Call): Promise<string | null> {
+  try {
+    return await endInOneLine($, call)
+  } catch (error) {
+    // Where Claude Code has given up on the call there is no fault.
+    if (!call.signal.aborted) await tellFault($, call, error, call, 'status', false)
+    return null
+  }
 }
 
 /** What a typed `status` opens with needs beside the work. `isAlone` is whether no other work stands in the folder. */
@@ -135,6 +154,7 @@ interface Around {
   readonly isThisOne: boolean
   readonly isAlone: boolean
   readonly holds: string | null
+  readonly naming: Promise<string | null>
 }
 
 /** What the person who typed the command reads first, with what waits for them before all else. */
@@ -142,11 +162,12 @@ async function openPlainly(
   $: EngineInterface,
   scope: Call,
   work: Work,
-  { title, isThisOne, isAlone, holds }: Around,
+  { title, isThisOne, isAlone, holds, naming }: Around,
 ): Promise<readonly string[]> {
-  const [waits, agents] = await Promise.all([
+  const [waits, agents, end] = await Promise.all([
     findForPerson($, scope, work, isThisOne),
     isThisOne ? findJobs($, scope, work.name) : null,
+    naming,
   ])
   const { page, questions, steps } = waits
   const said = [
@@ -157,6 +178,7 @@ async function openPlainly(
     agents === null ? statusTexts.atWorkThere(work.name, title) : statusTexts.atWork(agents.jobs, agents.isWhole),
     waits.isWhole && agents?.isWhole !== false ? null : statusTexts.notAllRead,
     holds,
+    end,
   ]
   return [...(page === null ? [] : [page]), said.filter((one) => one !== null).join(' ')]
 }

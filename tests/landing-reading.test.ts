@@ -3,6 +3,7 @@
 import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
@@ -25,7 +26,6 @@ test('work lands only once it was read as it is now', async () => {
   const cases: readonly (readonly [string, Parameters<typeof reviewed>[0], (made: Reviewed) => Promise<unknown>, string | null])[] = [
     ['nobody read it', {}, () => Promise.resolve(), unread],
     ['at quick nobody has to', { session: { way: 'quick' } }, () => Promise.resolve(), null],
-    ['it was read', {}, (made) => made.read(['R1'], made.further('S1-BUILD', 'read')), null],
     [
       'one commit more',
       {},
@@ -151,7 +151,8 @@ test('in a review what an agent repairs lands once whoever found it has read it,
   // An open finding is the result of a review, and holds nothing.
   await made.find('L-1', 'R1', { item: 'S2' })
   const built = await made.build('S2-BUILD', { item: 'S2' })
-  await expectLanding(made, 'not read', 'S2-BUILD', texts.gap({ kind: 'changed', item: 'S2' }, { by: 'S2-BUILD', isReview: true }))
+  const span = { range: `${made.began.slice(0, 12)}..${built.slice(0, 12)}` }
+  await expectLanding(made, 'not read', 'S2-BUILD', texts.gap({ kind: 'changed', item: 'S2', span }, { by: 'S2-BUILD', isReview: true }))
   await made.readAgain('R1', built, ['L-9'])
   await expectLanding(made, 'read', 'S2-BUILD', null)
 })
@@ -164,6 +165,22 @@ test('a repair whose own reader calls the finding open does not land, and one of
   const other = await made.build('S1-FIX-B', { job: 'fix', findings: ['L-2'] })
   await made.readAgain('W1', other, ['L-2'])
   await expectLanding(made, 'another cause', 'S1-FIX-B', null)
+
+  // Who takes a failed repair up holds it too, whatever its own order names.
+  const heir = await landedOnce()
+  await heir.readAgain('W1', await heir.build('S1-FIX', { job: 'fix', findings: ['L-1', 'L-2'] }), ['L-1', 'L-2'], 'open')
+  const taken = await heir.build('S1-FIX-2', { job: 'fix', findings: ['L-2'] })
+  const order = `${shop}/briefs/S1-FIX-2.md`
+  heir.files.set(order, (heir.files.get(order) ?? '').replace('\n\n', `\n${briefTexts.succeeds('S1-FIX')}\n\n`))
+  await heir.readAgain('W1', taken, ['L-2'])
+  await expectLanding(heir, 'a repair taken up', 'S1-FIX-2', texts.open('S1', ['L-1']))
+
+  // And what the reader of a repair finds in it keeps it, though another order names it.
+  const broken = await landedOnce()
+  await broken.readAgain('W1', await broken.build('S1-FIX', { job: 'fix', findings: ['L-1'] }), ['L-1'])
+  await broken.find('L-7', 'W1', { from: 'W1 2 F1', stage: 'whole' })
+  await broken.build('S1-FIX-B', { job: 'fix', findings: ['L-7'] })
+  await expectLanding(broken, 'a fault the repair brought', 'S1-FIX', texts.open('S1', ['L-7']))
 })
 
 /** S1 was mended and read again so often, and L-1 is open on it each time. The dialog is given these answers. */
@@ -230,6 +247,13 @@ test('each answer of the person is followed, whichever way the next fix would be
   // With nothing left open the writer can be sent a message again, as to settle a conflict.
   expect(await holds(once)).toBeNull()
   await expectLanding(once, 'accepted', 'S1-BUILD', null)
+
+  // A message that was held for their answer asks for the very fix they decided against.
+  const held = { kind: 'message', trigger: 'rounds', agent: 'S1-BUILD', text: 'It waits.', holder: 'coordinator' }
+  once.append('ledger/0001.jsonl', { id: 'L-8', at: once.now(), event: 'open', ...held })
+  expect(await holds(once)).toEqual({ trigger: 'rounds', sentence: texts.accepted('S1', 2) })
+  once.append('ledger/0001.jsonl', { id: 'L-8', at: once.now(), event: 'close', how: 'moot', evidence: 'ruling 2' })
+  expect(await holds(once)).toBeNull()
 
   const own = await mended(2, ['Ask my sister'])
   expect(await holds(own)).toEqual({ trigger: 'rounds', sentence: texts.ownWords('S1', 1, 'Ask my sister') })

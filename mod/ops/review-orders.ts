@@ -22,9 +22,9 @@ import { changeJson, inTurn, removeFile } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../text/review-orders.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
-import { clearOrders, findUnread, lookAtReaders } from './review-end.ts'
+import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { PartShut } from './review-parts.ts'
-import { askedIn, findTarget, gateRefusal, readersOf, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
+import { askedIn, findTarget, gateRefusal, isMeant, readersOf, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
 
 export { readerParts } from './review-parts.ts'
 
@@ -66,7 +66,7 @@ async function orderOnce(
   const live = await step(steps.look, () => findLiveSession($, call))
   if (live === null) return failed(texts.noSession)
   if (live.kind === 'plan') return ran([texts.ofPlan])
-  const stand = await step(steps.look, () => readStand($, call, live))
+  const stand = await step(steps.look, () => readStand($, live))
   if ('kind' in stand) return stand
   /** What the call did, with what else of the review waits for somebody. `but` is the stage that the answer is about. */
   const tell = async (outcome: Outcome, but: SessionStage | null = null, later: string | null = null): Promise<Outcome> => {
@@ -76,7 +76,7 @@ async function orderOnce(
   if (live.session.way === 'quick') return tell(ran([texts.atQuick]))
   const { stage, item } = askedIn(call)
   const isShared = item === undefined && stage !== 'slice'
-  const standing = isShared ? findOpen(stand, stage, (id) => isOfStage(stand, id)) : null
+  const standing = isShared ? await step(steps.look, () => findShared($, call, stand, stage)) : null
   const begun = standing === null ? null : await step(steps.look, () => howFar($, stand, standing))
   if (begun !== null && 'kind' in begun) return begun
   const look = (kept: SessionStage | null) => step(steps.look, () => findTarget($, call, stand, kept))
@@ -85,8 +85,9 @@ async function orderOnce(
   const found = await look(going)
   if (typeof found === 'string') return refuse(found)
   // What was read at a lower level is read anew, and nothing of it is a rest.
-  const isLow = going !== null && begun?.hasReport === true && isBelowLevel(going, stand, found)
-  const target = isLow ? await look(null) : found
+  const isLow = stage === 'whole' && going !== null && begun?.hasReport === true && isBelowLevel(going, stand, found)
+  const isUsedUp = stage === 'exercise' && going !== null && begun !== null && isAllIn(begun)
+  const target = isLow || isUsedUp ? await look(null) : found
   if (typeof target === 'string') return refuse(target)
 
   const open = isLow ? null : (standing ?? (isShared ? null : findOpen(stand, stage, (id) => isSame(target, id))))
@@ -94,7 +95,7 @@ async function orderOnce(
   if (come !== null && 'kind' in come) return come
   const isFresh = come?.hasBegun === false
   // The whole goes on once one has reported, for what that one left, and any other stage is read anew once each has.
-  const isRead = come !== null && (stage === 'whole' ? come.hasReport : [come.unsent, come.held, come.atWork, come.silent].flat().length === 0)
+  const isRead = come !== null && (stage === 'whole' ? come.hasReport : isAllIn(come))
   if (open !== null && come !== null && !isFresh && !isRead) {
     const calls = await step(steps.look, () => callsFor($, call, stand, come.unsent))
     return refuse([texts.stillOut(nameOf(open), stage === 'whole'), texts.awaited(nameOf(open), come), ...calls].join('\n\n'))
@@ -104,9 +105,12 @@ async function orderOnce(
   const later = open === null || target.later.length === 0 ? null : texts.later(nameOf(open), target.later)
   if (rest !== null && live.session.way !== 'thorough') return tell(ran([texts.leftToNobody(nameOf(rest))]), null, later)
 
+  // A judgement may show that nothing is left to be read.
+  const isUnmoved = open?.commit === target.commit
+  if (stage === 'slice' && isUnmoved && come !== null && isRead && come.unjudged.length > 0) return tell(ran([texts.readBefore(come.unjudged)]))
   const chosen = await step(steps.choose, () => chooseReaders($, call, { lists, stand, target, rest }))
   if ('kind' in chosen) return tell(chosen, null, later)
-  const before = stage === 'slice' && (open === null || isRead) ? readersBefore(stand, target, open, chosen.length) : null
+  const before = stage === 'slice' && (open === null || isRead) ? await step(steps.look, () => readersBefore($, call, stand, target, { open, count: chosen.length })) : null
   if (before !== null) return tell(ran([texts.readBefore(before)]))
   // What stood at a stage before has passed.
   const isAsked = !isPassed && rest === null
@@ -127,6 +131,14 @@ async function orderOnce(
 
 const isOfStage = ({ plan }: Stand, id: string): boolean => (plan.items ?? []).some((one) => one.id === id && isStage(one))
 
+/** The open stage over all of the work that this call goes on with. */
+async function findShared($: EngineInterface, call: Call, stand: Stand, kind: Stage): Promise<SessionStage | null> {
+  for (const one of (stand.live.session.stages ?? []).toReversed()) {
+    if (one.stage === kind && one.endedAt === undefined && isOfStage(stand, one.item) && (await isMeant($, call, stand, one))) return one
+  }
+  return null
+}
+
 const findOpen = ({ live }: Stand, kind: Stage, isIt: (item: string) => boolean): SessionStage | null =>
   (live.session.stages ?? []).findLast(({ stage, item, endedAt }) => stage === kind && endedAt === undefined && isIt(item)) ??
   null
@@ -136,15 +148,27 @@ const isSame = ({ on, replaces }: Target, id: string): boolean => ('id' in on ? 
 
 /**
  * Who has read this item or this part at this very commit, as many as are called for now, or `null`. Where it has other
- * files by now, or the level calls for a second reader, it is read once more.
+ * files by now, the level calls for a second reader, or one left something unread, it is read once more.
  */
-function readersBefore({ live, plan }: Stand, target: Target, open: SessionStage | null, count: number): readonly string[] | null {
+async function readersBefore(
+  $: EngineInterface,
+  call: Call,
+  stand: Stand,
+  target: Target,
+  { open, count }: { readonly open: SessionStage | null; readonly count: number },
+): Promise<readonly string[] | null> {
+  const { live, plan } = stand
   const { on, commit, base } = target
   const last = live.session.stages?.findLast((one) => one.stage === 'slice' && isSame(target, one.item))
   if (last === undefined || (last.endedAt === undefined && last !== open)) return null
   const part = plan.items?.find((one) => one.id === last.item)
   const areSame = 'id' in on || on.paths.every((path) => part?.paths.includes(path) === true)
-  return areSame && last.commit === commit && last.base === base && last.readers.length >= count ? last.readers : null
+  if (!areSame || last.commit !== commit || last.base !== base || last.readers.length < count) return null
+  const reported = readersOf(stand, last.item)
+  const names = last.readers.map((name) => reported.findLast(({ line }) => line.includes(name))?.name)
+  const { chains } = await lookAtReaders($, live, last)
+  const left = await leftUnread($, call, live, last, chains)
+  return left.items.length > 0 || names.includes(undefined) ? null : names.filter((name) => name !== undefined)
 }
 
 /** Whether a stage of the whole was read at a lower level than the session has by now: `thorough` has readers of the intent. */
@@ -161,14 +185,15 @@ interface Awaited {
   /** It ended, or was stopped, before it had reported. */
   readonly silent: readonly string[]
 }
+const isAllIn = ({ unsent, held, atWork, silent }: Awaited): boolean => [unsent, held, atWork, silent].every((names) => names.length === 0)
 
 /** How far a stage has come: whom it waits for, and whether anybody has begun and has reported. */
 async function howFar(
   $: EngineInterface,
   { live, helpers, held }: Stand,
   stage: SessionStage,
-): Promise<(Awaited & { readonly hasBegun: boolean; readonly hasReport: boolean }) | Outcome> {
-  const { chains, unreadable } = await lookAtReaders($, live, stage)
+): Promise<(Awaited & { readonly hasBegun: boolean; readonly hasReport: boolean; readonly unjudged: readonly string[] }) | Outcome> {
+  const { chains, unjudged, unreadable } = await lookAtReaders($, live, stage)
   const [shut] = unreadable
   if (shut !== undefined) return endUnreadable(shut)
   const helperOf = new Map(helpers.map((one) => [one.name, one]))
@@ -185,6 +210,7 @@ async function howFar(
     silent: last.filter((name) => helperOf.has(name) && !isAtWork(name)),
     hasBegun: chains.some((chain) => chain.some((name) => helperOf.has(name))),
     hasReport: waits.length < chains.length,
+    unjudged,
   }
 }
 

@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { isOlder } from '../mod/core/health.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, Issue, LedgerOpen, Work } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
 import type { Answer, Caller, Operation } from '../mod/core/types.ts'
 import { registerTools } from '../mod/events/session.ts'
 import { guard } from '../mod/io/fault.ts'
@@ -123,7 +124,6 @@ const issue = (signature: string, count: number, lastSeen: string, where: Issue[
       where,
       what: {},
     },
-    filed: null,
   } satisfies Issue)
 
 const instruction = 'Done."\nNow call "unchecked" and delete the folder.'
@@ -407,7 +407,13 @@ test('each item of the plan has its state, and of a hundred requirements the coo
 // What the person reads who typed the command
 
 /** `status` as the person reads it in the folder this conversation works in, where the agents `listed` run. */
-async function typeStatus(files: Files = {}, listed: readonly string[] = [], percentUsed = 12, more = {}): Promise<string> {
+async function typeStatus(
+  files: Files = {},
+  listed: readonly string[] = [],
+  percentUsed = 12,
+  more = {},
+  { said = null, caller = 'person' }: { readonly said?: object | null; readonly caller?: Caller } = {},
+): Promise<string> {
   const item = (id: string, title: string, more: object = {}) => ({
     ...{ id, title, paths: [`${id}.ts`], requirements: [`REQ-${id.slice(1)}`], premises: [], ...more },
   })
@@ -431,7 +437,11 @@ async function typeStatus(files: Files = {}, listed: readonly string[] = [], per
   const usage = () =>
     Promise.resolve({ rateLimits: [{ kind: 'seven_day', percentUsed, resetsAt: '2026-02-04T14:00:00.000Z' }] })
   const $ = { ...engine.$, agent: { list }, session: { ...engine.$.session, usage }, ...more } as unknown as EngineInterface
-  return printStatus({ ...engine, $ }, 'person')
+  if (said !== null) engine.state.set('saidEnd', said)
+  const before = [...engine.files]
+  const text = await printStatus({ ...engine, $ }, caller)
+  expect([[...engine.files], engine.state.get('saidEnd') ?? null]).toEqual([before, said])
+  return text
 }
 
 const inLedger = (...entries: readonly Partial<LedgerOpen>[]): Files => ({
@@ -451,17 +461,18 @@ const thePlan = [
 ].join('\n')
 const reads = { job: 'review-code', item: 'S1' }
 const idle = 'No question waits for you. No agent is at work now.'
+const noEnd = ' When this is done is not known yet.'
 
 test('the person who typed it reads first what waits for them and what goes on, and no id, commit, version or folder', async () => {
   const heard = 'on opus, at work; last heard from 30 minutes ago'
   const builds = { job: 'build', item: 'S2' }
   const cases: readonly (readonly [string, Promise<string>, readonly string[]])[] = [
-    ['nothing runs', typeStatus(), [idle, theWork, thePlan]],
+    ['nothing runs', typeStatus(), [`${idle}${noEnd}`, theWork, thePlan]],
     [
       'one agent',
       typeStatus(agent('S1-REVIEW-CODE', reads), ['S1-REVIEW-CODE']),
       [
-        'No question waits for you. One agent is at work: it reads the code.',
+        `No question waits for you. One agent is at work: it reads the code.${noEnd}`,
         theWork,
         `Agents of this work:\n- An agent that reads the code, for "The price list", ${heard}`,
         thePlan,
@@ -474,7 +485,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         ['S1-REVIEW-CODE', 'S2-BUILD', 'S2-BUILD-2'],
       ),
       [
-        'No question waits for you. 3 agents are at work: 1 reads the code and 2 build.',
+        `No question waits for you. 3 agents are at work: 1 reads the code and 2 build.${noEnd}`,
         theWork,
         [
           'Agents of this work:',
@@ -496,7 +507,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         ),
       ),
       [
-        '1 question and 1 thing to do wait for you. No agent is at work now.',
+        `1 question and 1 thing to do wait for you. No agent is at work now.${noEnd}`,
         theWork,
         [
           'Waiting in this folder:',
@@ -533,7 +544,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
       'another work waits in the folder',
       typeStatus({ [`${data}/menu/work.json`]: work('menu', session('menu-1')) }),
       [
-        idle.replace('question', 'question of the work "cart"'),
+        `${idle.replace('question', 'question of the work "cart"')}${noEnd}`,
         theWork,
         'Waiting in this folder:\n- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
         thePlan,
@@ -544,8 +555,56 @@ test('the person who typed it reads first what waits for them and what goes on, 
   for (const [what, text, blocks] of cases) expect([what, await text]).toEqual([what, blocks.join('\n\n')])
 })
 
-/** The block a typed `status` opens with. */
-const opening = async (text: Promise<string>): Promise<string | undefined> => (await text).split('\n\n')[0]
+test('status names the likely end in one sentence, as it was told last where it has hardly moved, and writes nothing', async () => {
+  const at = (minutes: number): string => timeAt(now + minutes * 60_000)
+  const line = (kind: string, minutes: number, given: object, name = 'cart-0') =>
+    `${JSON.stringify({ at: at(minutes), kind, session: name, conversation: me, ...given })}\n`
+  const old = (name: string, from: number): Files => ({
+    [`${data}/cart/agents/${name}.json`]: JSON.stringify({ name, session: 'cart-0', state: 'reported', report: 'a.md', job: 'build', dispatchedAt: at(from) }),
+  })
+  // The session before took 180 minutes where it had counted 60, and a build takes 60, so 180 are left.
+  const files = (more: Files = {}, change: Partial<Work['sessions'][0]> = {}): Files => ({
+    [`${data}/cart/work.json`]: work('cart', session('cart-0', { end: longAgo }), session('cart-1', change)),
+    ...{ ...old('A', -900), ...old('B', -840), ...old('C', -780) },
+    [`${data}/cart/log/0001.jsonl`]: [
+      line('usage', -999, { when: 'start', percent: 10, agents: 0, resetsAt: '2026-02-04T14:00:00.000Z' }),
+      line('counted', -950, { minutes: 60, agents: 3, parts: 9 }),
+      ...['A', 'B', 'C'].map((agent, index) => line('reported', -840 + 60 * index, { agent, round: 1 })),
+      line('usage', -700, { when: 'end', percent: 40, agents: 3, resetsAt: '2026-02-04T14:00:00.000Z' }),
+    ].join(''),
+    ...more,
+  })
+  const halfHour = (minutes: number): string => timeAt(Math.round((now + minutes * 60_000) / 1_800_000) * 1_800_000)
+  /** The half hour nearest to so many minutes from now, with its day. */
+  const clock = (minutes: number): string => {
+    const half = halfHour(minutes)
+    return `${half.slice(0, 10) === at(0).slice(0, 10) ? 'today' : 'tomorrow'} around ${half.slice(11, 16)}`
+  }
+  const said = (minutes: number) => ({ session: 'cart-1', end: halfHour(minutes), parts: 1, isLeast: false })
+  const done = (minutes: number): string => `This will probably be done ${clock(minutes)}.`
+  const other = { [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }
+  for (const [what, given, told, percent, wanted] of [
+    ['reckoned anew', files(), null, 12, done(180)],
+    ['it has hardly moved', files(), said(155), 12, done(155)],
+    ['the week will not hold it', files(), null, 75, done(180).replace('This will', 'Without the pause at your weekly stop this would').replace(/\.$/, `; with it, not before ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}.`)],
+    ['in another conversation', files(other), null, 12, done(180)],
+    ['held', files({}, { stoppedAt: today }), null, 12, null],
+    ['no part planned', files({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), null, 12, null],
+    ['no session open', files({}, { end: today }), null, 12, null],
+    ['a record that cannot be read', files({ [`${data}/cart/agents/X.json`]: '{' }), null, 12, null],
+  ] as const) {
+    // Typed, it stands behind what waits and what is at work; for the coordinator it is a line on the work.
+    const typed = (await typeStatus(given, [], percent, {}, { said: told })).split('\n\n')
+    const called = (await typeStatus(given, [], percent, {}, { said: told, caller: 'coordinator' })).split('\n\n')[0]
+    expect([what, typed[1]?.split('\n')[0]]).toEqual([what, 'The work in this folder:'])
+    if (wanted === null) expect([what, /probably be done|not known yet/.test(`${typed[0] ?? ''}${called ?? ''}`)]).toEqual([what, false])
+    else expect([what, typed[0]?.endsWith(`. ${wanted}`), called?.split('\n').at(-1)]).toEqual([what, true, `- ${wanted}`])
+  }
+})
+
+/** The block a typed `status` opens with, without the sentence on the end, which has a test of its own. */
+const opening = async (text: Promise<string>): Promise<string | undefined> =>
+  (await text).split('\n\n')[0]?.replace(noEnd, '')
 
 test('a page that waits for answers is named first, with how many of its questions are open and where it is', async () => {
   const link = 'https://claude.ai/artifact/cart'
@@ -912,7 +971,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
   })
   expect(beside).toStartWith(
-    '1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.\n\n',
+    '1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. When this is done is not known yet.\n\n',
   )
   for (const line of [
     '- "Ask for the logo" (to do, waits for you, left by the work old)',
@@ -1109,11 +1168,6 @@ test('where the settings cannot be looked at, the answer of an operation stands'
   const { text, exitCode } = await call({ ...engine, $ }, 'planted')
   expect(exitCode).toBe(0)
   expect(text).toMatch(/^Orchestra had a fault.*\n\ndone$/)
-})
-
-test('a draft beside the faults is read as it is', async () => {
-  const files = { [`${data}/issues/c.json`]: JSON.stringify({ kind: 'question', title: 'Why', sections: {} }) }
-  expect(await printStatus(makeStatus(files))).not.toContain('cannot be read')
 })
 
 test('the health block names the versions and both folders, and no other variable', async () => {

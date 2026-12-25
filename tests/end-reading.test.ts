@@ -133,11 +133,14 @@ test('one reader gets the note and each unread changed line, and the session sta
 test('a line that was read is read again once a later amendment changed it, and with none left the note alone is', async () => {
   const path = `${shop}/amendments.jsonl`
   const read = amendment('AM-2', '2025-12-02T00:00:00+00:00', 'REQ-5')
-  for (const [text, ids] of [
-    [read + amendment('AM-3', '2025-12-04T00:00:00+00:00', 'REQ-5'), ['REQ-5']],
-    [read, []],
+  // A reader of the plan for savings holds the line too, and was not asked whether one can build from it.
+  const saving = 'Agent: S1-READ-PLAN\nJob: read-plan\nItem: S1 · The plan\n\n## Checklists\n\n- `/plugin/checklists/estimate.md`\n\nREQ-5\n'
+  for (const [text, ids, more] of [
+    [read + amendment('AM-3', '2025-12-04T00:00:00+00:00', 'REQ-5'), ['REQ-5'], {}],
+    [read, [], {}],
+    [read, ['REQ-5'], { [`${shop}/briefs/S1-READ-PLAN.md`]: saving }],
   ] as const) {
-    const one = readable({ [path]: text })
+    const one = readable({ [path]: text, ...more })
     await one.end()
     expect([ids, one.orders()[0]?.match(/REQ-\d+/g) ?? []]).toEqual([ids, ids])
   }

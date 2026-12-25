@@ -23,7 +23,8 @@ import {
   reportsFolder,
   workFile,
 } from '../core/paths.ts'
-import { isOneOfOnePart, isUsedAlone, planReaders, type ReadersAsked } from '../core/readers.ts'
+import { hasNothingLeft } from '../core/ready.ts'
+import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import {
   asHelper,
   asLedgerLine,
@@ -31,20 +32,23 @@ import {
   asPlan,
   asReport,
   asWork,
+  type Helper,
+  isOfKind,
   type LedgerLine,
   type LogLine,
   openEntries,
   type Plan,
   type PlannedItem,
   type Session,
+  type SessionStage,
   type Work,
 } from '../core/records.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import { type Filed, readOrders } from './agents.ts'
-import { treeAt } from './changed-count.ts'
+import { changedPaths, treeAt } from './changed-count.ts'
 import { dataPaths } from './checklists.ts'
 import { spanOf } from './frozen-copy.ts'
-import { ask } from './git.ts'
+import { ask, isIn } from './git.ts'
 import { reach, readEntries, readJson, readLines } from './store.ts'
 
 /** A file that could not be read, so that nobody takes what stands in it for nothing. */
@@ -68,7 +72,7 @@ export interface Stand extends Readings, FindingFacts {
   readonly log: readonly LogLine[]
   readonly ledger: readonly LedgerLine[]
   /** What each accepted report says its reader did not read, but for what one more reader was given. */
-  readonly left: readonly { readonly what: string; readonly left: string }[]
+  readonly left: readonly { readonly stage: SessionStage; readonly what: string; readonly left: string }[]
 }
 
 /** Reads it for the open session of the work in this folder, or for its last. It throws `FileShut`. */
@@ -104,7 +108,7 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
   const names = new Set(filed.kind === 'found' ? filed.value.map(({ name }) => name) : [])
   const readings: Reading[] = []
   const ordered: Ordered[] = []
-  const left: { what: string; left: string }[] = []
+  const leaves: { stage: SessionStage; what: string; left: string }[] = []
   for (const stage of work.sessions.flatMap(({ stages = [] }) => stages)) {
     const chains = stage.readers.map((reader) => ({ reader, chain: chainOf(reader) }))
     ordered.push({
@@ -125,12 +129,24 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
           const mended = (reread ?? []).flatMap(({ entry }) => itemAt(ledger.items, entry, at) ?? [])
           const items = mended.length === 0 ? [stage.item] : [...new Set(mended)]
           const open = (reread ?? []).flatMap(({ entry, state }) => (state === 'open' ? [entry] : []))
-          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, open })
+          readings.push({ stage, reader, name, round, isReread: reread !== undefined, items, commit, at, open })
           unread = report.value.unread ?? unread
         }
       }
-      if (session.stages?.includes(stage) === true && stage.further?.some(({ of }) => chain.includes(of)) !== true) left.push(...unread)
+      if (session.stages?.includes(stage) === true && stage.further?.some(({ of }) => chain.includes(of)) !== true) {
+        leaves.push(...unread.map((one) => ({ stage, ...one })))
+      }
     }
+  }
+  const left: Stand['left'][number][] = []
+  for (const { stage, what, left: rest } of leaves) {
+    // Whoever read the same once more behind it read that too.
+    const isReadBy = (later: SessionStage): boolean =>
+      later.readers.every((reader) => readings.some((one) => one.stage === later && one.reader === reader && !one.isReread))
+    const all = ordered.map((one) => one.stage)
+    let isRead = false
+    for (const later of all.slice(all.indexOf(stage) + 1)) isRead ||= isReadBy(later) && (await isSameReading($, { work, orders: orders.items }, later, stage))
+    if (!isRead) left.push({ stage, what, left: rest })
   }
   return {
     ...{ folder, work, session, readings, ordered, left },
@@ -138,6 +154,36 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
     ...{ orders: orders.items, log: log.items, ledger: ledger.items, entries: openEntries(ledger.items) },
   }
 }
+
+/**
+ * Whether the later of two stages read what the earlier one did: the same part, or in a review the same range, and of an item
+ * every file that still differs. It can have landed work and more on a branch, each of which is read by itself.
+ */
+export async function isSameReading(
+  $: EngineInterface,
+  { work: { workspace, kind }, orders }: { readonly work: Pick<Work, 'workspace' | 'kind'>; readonly orders: readonly Filed[] },
+  later: SessionStage,
+  { stage, item, base, commit, readers }: SessionStage,
+): Promise<boolean> {
+  if (later.stage !== stage) return false
+  if (stage === 'slice') {
+    const isOfItem = later.item === item
+    if (isOfItem && (kind === 'review' || commit === null || later.commit === null)) return true
+    // A part of a review that was cut anew takes in what others held.
+    if ((!isOfItem && kind !== 'review') || commit === null || later.commit === null) return false
+    if (!(await isIn($, workspace, commit, later.commit, 'no'))) return false
+    if (later.base !== null && (await isIn($, workspace, commit, later.base, 'no'))) return false
+    const given = readsOf(later, orders)
+    const missing = readsOf({ readers }, orders).filter((path) => !given.includes(path))
+    return missing.length === 0 || (await changedPaths($, workspace, base ?? commit, later.commit, missing)).length === 0
+  }
+  if (commit === null || later.base === base || later.base === null || later.commit === null) return true
+  return isOfRange($, workspace, { commit }, { base: later.base, commit: later.commit })
+}
+
+/** The files that the orders of a stage gave its readers. */
+export const readsOf = ({ readers }: Pick<SessionStage, 'readers'>, orders: readonly Filed[]): readonly string[] =>
+  orders.filter(({ name }) => readers.includes(name)).flatMap(({ name, text }) => readFacts(text, name)?.reads ?? [])
 
 /** The item an entry was given to last at this time, also where `judge` took it off again since, or `null`. */
 function itemAt(lines: readonly LedgerLine[], id: string, at: string): string | null {
@@ -160,6 +206,7 @@ export async function neededFor(
   { plan, session, work }: Stand,
   item: PlannedItem,
   count: () => Promise<Changed>,
+  isOnePart = work.kind !== 'review' && isOneOfOnePart(plan, item, work.kind),
 ): Promise<Pick<ItemAsked, 'needed' | 'isUsed'>> {
   const { paths, changedLines } = session.way === 'thorough' ? await count() : { paths: [], changedLines: 0 }
   const high = paths.length === 0 ? { items: [], unreadable: [] } : await dataPaths($, place.workspace, paths)
@@ -168,7 +215,7 @@ export async function neededFor(
   const asked: ReadersAsked = {
     ...{ stage: 'slice', way: session.way, kind: work.kind, items: [item], item, changed: paths, outside: [], changedLines },
     ...{ isHighByPath: high.items.length > 0, isInCommit: true, hasRemote: work.remote !== null, left: [] },
-    isOnePart: isOneOfOnePart(plan, item, work.kind),
+    isOnePart,
   }
   return { needed: planReaders(asked).length, isUsed: isUsedAlone(asked) }
 }
@@ -203,14 +250,140 @@ export async function gapOfBranch(
     const base = (await ask($, workspace, ['merge-base', session, newest])).trim()
     return spanOf($, workspace, { base, commit: newest })
   })
-  return findGap(
+  const gap = findGap(
     {
       ...{ item: item.id, parts: partsAround(stand, item), isRepair: isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
       trees: await treesOf($, scope, readingsOn(stand, item)),
     },
     stand,
   )
+  return gap === null ? null : withSpan($, scope, stand, { gap, item, commit: newest })
 }
+
+// The ranges of a review
+
+/** A range of commits that is reviewed, from where it begins to the newest commit somebody was given of it. */
+export interface Range {
+  readonly base: string
+  readonly commit: string
+  /** The parts it was cut into. */
+  readonly parts: readonly PlannedItem[]
+}
+
+/** The stage that gave a part of a review to readers last. */
+const cutOf = ({ stages = [] }: Session, { id }: PlannedItem): SessionStage | undefined =>
+  stages.findLast((one) => one.stage === 'slice' && one.item === id && one.base !== null && one.commit !== null)
+
+/**
+ * Whether what a stage read lies in this range. The commits say it, since the range of a branch grows, and begins elsewhere
+ * once another branch was merged into it.
+ */
+export async function isOfRange(
+  $: EngineInterface,
+  workspace: string,
+  { commit }: Pick<SessionStage, 'commit'>,
+  range: Pick<Range, 'base' | 'commit'>,
+): Promise<boolean> {
+  return commit !== null && (await isIn($, workspace, commit, range.commit, 'no')) && !(await isIn($, workspace, commit, range.base, 'no'))
+}
+
+/** The parts of a review that were given to readers in this range, and each that a call broke off at before it was. */
+export async function partsIn(
+  $: EngineInterface,
+  scope: Scope,
+  { plan, session }: Pick<Stand, 'plan' | 'session'>,
+  range: Pick<Range, 'base' | 'commit'>,
+): Promise<readonly { readonly part: PlannedItem; readonly cut: SessionStage | undefined }[]> {
+  const found: { part: PlannedItem; cut: SessionStage | undefined }[] = []
+  for (const part of plan.items ?? []) {
+    if (part.stage !== 'slice' || part.dropped !== undefined) continue
+    const cut = cutOf(session, part)
+    if (cut === undefined || (await isOfRange($, scope.place.workspace, cut, range))) found.push({ part, cut })
+  }
+  return found
+}
+
+/** The ranges the session reviewed, by the stages that read their parts, the newest first. */
+export async function findRanges($: EngineInterface, scope: Scope, stand: Pick<Stand, 'plan' | 'session'>): Promise<readonly Range[]> {
+  const ranges: Range[] = []
+  for (const { base, commit } of (stand.session.stages ?? []).toReversed()) {
+    if (base === null || commit === null) continue
+    const parts = (await partsIn($, scope, stand, { base, commit })).filter(({ cut }) => cut !== undefined).map(({ part }) => part)
+    const isKnown = ({ id }: PlannedItem): boolean => ranges.some((one) => one.parts.some((part) => part.id === id))
+    if (!parts.every(isKnown)) ranges.push({ base, commit, parts })
+  }
+  return ranges
+}
+
+/** What a range changes, the files of it that no part holds, and whether one part holds all of it. */
+export async function readRange($: EngineInterface, { place: { workspace } }: Scope, { base, commit, parts }: Range) {
+  const changed = await changedPaths($, workspace, base, commit)
+  const outside = changed.filter((path) => !parts.some(({ paths }) => paths.includes(path)))
+  return { changed, outside, isOnePart: parts.length === 1 && outside.length === 0 }
+}
+
+const short = (commit: string): string => commit.slice(0, 12)
+export const rangeOf = ({ base, commit }: Pick<Range, 'base' | 'commit'>): string => `${short(base)}..${short(commit)}`
+
+/**
+ * The gap with what the call of `review` for it names in a review: the range that holds this commit, and the files of
+ * each part around those the item changed, since a file goes into one part.
+ */
+export async function withSpan(
+  $: EngineInterface,
+  scope: Scope,
+  stand: Pick<Stand, 'plan' | 'session'> & { readonly work: Pick<Work, 'kind'> },
+  { gap, item, commit }: { readonly gap: Gap; readonly item: PlannedItem; readonly commit: string },
+): Promise<Gap> {
+  if (stand.work.kind !== 'review') return gap
+  const ranges = await findRanges($, scope, stand)
+  const { workspace } = scope.place
+  let range: Range | undefined
+  let end = commit
+  for (const one of ranges) {
+    // The range as it was read last, or as this commit has brought it on.
+    const isBehind = await isOfRange($, workspace, { commit }, one)
+    if (range !== undefined || !(isBehind || (await isOfRange($, workspace, one, { base: one.base, commit })))) continue
+    range = one
+    if (isBehind) end = one.commit
+  }
+  const base = range?.base ?? stand.session.beganAt
+  if (base === undefined) return gap
+  const changed = await changedPaths($, workspace, base, end)
+  const own = changed.filter((path) => isDeclared(item, path))
+  const around = (range?.parts ?? []).filter(({ paths }) => paths.some((path) => own.includes(path))).flatMap(({ paths }) => paths)
+  const paths = changed.filter((path) => own.includes(path) || around.includes(path))
+  const span = { range: rangeOf({ base, commit: end }), ...(paths.length === 0 || paths.length === changed.length ? {} : { paths }) }
+  return { ...gap, span }
+}
+
+// A result in no commit
+
+/** The items whose result is there though it is in no commit, each with when it was made first and when it changed last. */
+export async function findResults(
+  $: EngineInterface,
+  { place: { workspace } }: Scope,
+  { plan, work, session, helpers, log }: Stand,
+): Promise<readonly { readonly item: PlannedItem; readonly first: number; readonly last: number }[]> {
+  const found: { item: PlannedItem; first: number; last: number }[] = []
+  const begun = work.sessions.map(({ name }) => name)
+  for (const item of partsOf(plan, work.kind).filter((one) => !isStage(one) && !hasNothingLeft(one, plan, begun))) {
+    const own = helpers.filter((one) => one.item === item.id && one.session === session.name)
+    const reports = acceptedOf(own, log)
+    const isWaiting = own.length > 0 && !own.some(({ name }) => log.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === name)?.verdict === 'accepted')
+    if (isWaiting) continue
+    const stats = await Promise.all(item.paths.map((path) => $.fs.stat(`${workspace}/${path}`).catch(() => null)))
+    const written = stats.flatMap((stat) => (stat?.kind === 'file' ? [stat.mtimeMs] : []))
+    const [first = Math.min(...written)] = reports
+    // The coordinator's own stands where the plan says, and nobody reports on it.
+    if (Number.isFinite(first)) found.push({ item, first, last: Math.max(first, ...reports, ...written) })
+  }
+  return found
+}
+
+/** When each report of these agents was accepted. */
+const acceptedOf = (agents: readonly Helper[], log: readonly LogLine[]): readonly number[] =>
+  log.flatMap((line) => (isOfKind(line, 'judged') && line.verdict === 'accepted' && agents.some(({ name }) => name === line.agent) ? [Date.parse(line.at)] : []))
 
 /** The parts of a review that hold every file of the item, in their order. */
 export const partsAround = ({ plan, work }: Pick<Stand, 'plan' | 'work'>, { paths }: PlannedItem): readonly string[] =>

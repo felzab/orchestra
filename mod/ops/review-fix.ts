@@ -195,6 +195,8 @@ async function otherFix(
   for (const stage of stages) {
     // Without a tree, or before the first fix, there is none that could move on under anybody.
     if (stage.tree === null || stage.endedAt !== undefined || stage.fixes === undefined) continue
+    // One that is missing, as where it could not be made, moves on under nobody.
+    if (!(await $.fs.exists(`${folderOf(call, live, stage)}/tree/.git`))) continue
     const at = await commitAt($, `${folderOf(call, live, stage)}/tree`, 'HEAD')
     if (at === null || at === stage.commit || at === fix.commit) continue
     const other = await findFix($, call, live, at)

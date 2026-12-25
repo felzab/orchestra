@@ -8,12 +8,21 @@ interface About {
   readonly isReview?: boolean
 }
 
+const [another, accept] = ['Another round', 'Accept what is left']
+
 /** How Claude puts the question on another round itself: its first line finds the answer, and a yes covers what it names. */
 const anew =
-  'put the question to them once more with the ask tool, with the same first line, and below it each finding that is open on ' +
-  'the item now, in the words of the ledger'
+  'put the question to them once more with the ask tool: the same first line, below it each finding that is open on the item ' +
+  `now, word for word as the ledger has it, and exactly the two answers "${another}" and "${accept}", each with what it means`
 
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
+
+/** What a call of `review` names beside its stage. */
+export const naming = ({ item, span }: Pick<Gap, 'span'> & { readonly item: string | null }, isReview = false): string => {
+  if (span !== undefined) return ` and "span" as ${JSON.stringify(span)}`
+  if (isReview) return ' and the range in "span"'
+  return item === null ? '' : ` and the item ${item}`
+}
 
 export const coveredTexts = {
   /** How each sentence of `gap` on an item begins, by which the log's line of a refusal is told. */
@@ -23,11 +32,13 @@ export const coveredTexts = {
     const what = gap.item ?? (gap.kind !== 'changed' && gap.stage === 'exercise' ? 'The result of the session' : 'The whole of the session')
     switch (gap.kind) {
       case 'changed':
-        return (
-          `${coveredTexts.of(gap.item)}changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
-          'fault was found, and send its reader the message. Where nobody found a fault, or that call finds nothing new, call ' +
-          `\`review\` with the stage \`slice\` and ${isReview ? 'the range in "span" that ends with that change' : `the item ${gap.item}`}.`
-        )
+        return gap.isInNoCommit === true
+          ? `${coveredTexts.of(gap.item)}changed after it was read, and it is in no Git commit. Have whoever found a fault in it read ` +
+              'the repair, by a message of your own that names the files and the findings. Where nobody found a fault, call ' +
+              '`review` with the stage `whole`.'
+          : `${coveredTexts.of(gap.item)}changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
+              'fault was found, and send its reader the message. Where nobody found a fault, or that call finds nothing new, call ' +
+              `\`review\` with the stage \`slice\`${naming(gap, isReview)}.`
       case 'waits':
         return (
           `${what} was ${gap.stage === 'exercise' ? 'not tried out' : 'not read'} yet: no accepted report of ${listed(gap.names)} ` +
@@ -36,14 +47,14 @@ export const coveredTexts = {
         )
       case 'unread': {
         const verb = gap.stage === 'exercise' ? 'tried out by anybody' : 'read by all that its level asks for'
-        const range = gap.stage === 'slice' ? 'and the range in "span", with "paths" only where it is one part of several' : 'and the same range in "span"'
-        const call = isReview ? ` ${range}` : gap.item === null ? '' : ` and the item ${gap.item}`
-        return `${what} was not ${verb} yet. Call \`review\` with the stage \`${gap.stage}\`${call}.`
+        return `${what} was not ${verb} yet. Call \`review\` with the stage \`${gap.stage}\`${naming(gap, isReview)}.`
       }
     }
   },
+  /** How the refusal of work without an item begins, by which the log's line of it is told. */
+  ofNobody: (agent: string): string => `The work of ${agent} `,
   noItem: (agent: string): string =>
-    `The work of ${agent} belongs to no item of the plan, so nobody can be asked to read it. Order it anew on an item with ` +
+    `${coveredTexts.ofNobody(agent)}belongs to no item of the plan, so nobody can be asked to read it. Order it anew on an item with ` +
     '`brief`, or land it by `override` where the person agrees to that.',
   /** `told` names each file. */
   unreadable: (told: string): string => `Whether this work was read cannot be told. ${told}`,
@@ -57,8 +68,8 @@ export const coveredTexts = {
   // Why a session stays open
   stays: (session: string, whys: readonly string[]): string =>
     [
-      `The session ${session} was not ended yet, since something is still to be read, mended or checked. Claude does the ` +
-        'following, and then ends it:',
+      `The session ${session} was not ended, since something is still to be read, mended or checked. Nothing of it has begun. ` +
+        'If you typed this yourself, tell Claude to do the following and then to end the session:',
       ...whys,
     ].join(' '),
   outside: (paths: readonly string[]): string =>
@@ -89,7 +100,7 @@ export const coveredTexts = {
   wholeNotTried: 'Nobody has tried out the result as a whole.',
   outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
   /** What a reader itself said it had not read. `what` is the title of an item, or the reader's own words. */
-  notToItsEnd: (what: string, left: string): string => `${what} was not read to its end. What is missing: ${closed(left)}`,
+  notToItsEnd: (what: string, left: string): string => `Not read to its end: ${closed(what)} What is missing: ${closed(left)}`,
 
   // The question behind the last round of fixes
   /** The first line of the question, by which its answer is found again. */
@@ -109,13 +120,13 @@ export const coveredTexts = {
   means:
     'Another round: Claude has it mended and looked at once more. Accept what is left: it stays as it is, noted as open, and ' +
     'the work goes on.',
-  another: 'Another round',
-  accept: 'Accept what is left',
+  another,
+  accept,
 
   // What the coordinator reads where no further fix begins
   unanswered: (item: string, entry: string | null): string =>
     `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
-    `of it starts. ${entry === null ? '' : `It is ${entry}: ${anew}. `}` +
+    `of it starts. ${entry === null ? '' : `Their question stands in the ledger as ${entry}: ${anew}. `}` +
     'Go on with what does not need it.',
   accepted: (item: string, ruling: number): string =>
     `The person lets what is open on ${item} stay (ruling ${String(ruling)}), so no further fix of it starts. Go on with the ` +
@@ -123,7 +134,7 @@ export const coveredTexts = {
     'has to be mended later, order that as usual, and orchestra asks the person anew.',
   ownWords: (item: string, ruling: number, words: string): string =>
     `Asked whether another round of fixes of ${item} begins, the person answered in their own words (ruling ${String(ruling)}): ` +
-    `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of the two answers: ` +
+    `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of two answers: ` +
     `${anew}.`,
   unrecorded: (item: string, why: string): string =>
     `The person was asked about another round of fixes of ${item}, and their answer could not be written down, so no further ` +

@@ -6,11 +6,13 @@ import { countsAsTyped, noteStart } from '../io/holder.ts'
 import { answerTyped, type Run } from '../ops/do.ts'
 import { exitCodes, findOperation, makeRegistry } from '../ops/registry.ts'
 import { awaySteps } from '../text/away.ts'
+import { savingsSteps } from '../text/savings.ts'
 import { stopTexts } from '../text/stop.ts'
 import { endAway } from './away.ts'
 import { workToLose } from './holder.ts'
 import { setOffered } from './offer.ts'
 import { makeScope } from './session.ts'
+import { noteEstimateTyped } from './turn-end.ts'
 import { askPart } from './turn.ts'
 
 interface Page {
@@ -62,6 +64,9 @@ export async function answerCommand($: EngineInterface, e: CommandRunInput, run:
     const isBack = isFromPerson(e.origin.kind) && operationTyped($, e) !== 'away'
     const back = isBack ? await comeBack($, run) : null
     const answer = await answerTyped($, makeRegistry($), e.args, e.origin.kind, run, { command, words })
+    if (answer.exitCode === exitCodes.ran && isFromPerson(e.origin.kind) && operationTyped($, e) === 'estimate') {
+      await askPart($, { event: 'command.run', signal: run.signal }, savingsSteps.noteTyped, () => noteEstimateTyped($, run))
+    }
     const isMisread = alone !== undefined && answer.exitCode === exitCodes.malformed
     const text = isMisread ? `${answer.text} ${alone}` : answer.text
     // Claude Code writes "orchestra: " in front of the answer, in whose line a heading would be none.

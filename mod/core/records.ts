@@ -28,12 +28,12 @@ export interface Policy {
   readonly digest?: string
 }
 
-export const writtenKinds = ['excludeLine', 'git', 'gitConfig', 'issue', 'pullRequest', 'comment'] as const
+export const writtenKinds = ['excludeLine', 'git', 'gitConfig'] as const
 
 /** One thing orchestra made or changed outside its two roots. */
 export interface WrittenThing {
   readonly kind: (typeof writtenKinds)[number]
-  /** A path or a link. */
+  /** A path. */
   readonly target: string
   readonly value: JsonValue
   /** `null` where it was written with no work in the folder, as a project's setting can be. */
@@ -83,16 +83,10 @@ export interface Issue {
   readonly firstSeen: string
   readonly lastSeen: string
   readonly report: FaultReport
-  /** A link, `draft`, or `null` where nothing was filed. */
-  readonly filed: string | null
-}
-
-/** A draft of a question or a wish. It lies beside the faults and has no `signature`. */
-export interface IssueDraft {
-  readonly kind: string
-  readonly title: string
-  /** Each section's text by its heading. */
-  readonly sections: JsonObject
+  /** Whether the person was shown the whole report. Without it a later conversation can still show it. */
+  readonly isShown?: boolean
+  /** The newer release of orchestra that was named with this fault, so that no other fault names it again. */
+  readonly newer?: string
 }
 
 // In the folder of a work
@@ -702,7 +696,7 @@ interface Judged {
 type Noted = JsonObject & {
   /** Counted over the work. */
   readonly number: number
-  readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked' | 'savings'
+  readonly note: 'most-important' | 'mishap' | 'rejected' | 'by-hand' | 'unasked'
   readonly text: string
   /** The job a mishap came with, whose later orders of the session then hold its rule. */
   readonly job?: string
@@ -730,6 +724,8 @@ interface Counted {
 /** The end the coordinator was first told once the plan held work of the session, by which a session's end is measured. */
 interface ToldEnd {
   readonly end: string
+  /** The parts the plan had then. A line from before this was noted holds none. */
+  readonly parts?: number
 }
 
 /**
@@ -910,21 +906,23 @@ const held = object<Held>({ conversation: text, title: textOrNull, work: text })
 
 const started = object<Started>({ work: text, name: text, type: text, session: text, conversation: text })
 
-const issue = object<Issue>({
-  signature: text,
-  count: ordinal,
-  firstSeen: time,
-  lastSeen: time,
-  report: object<FaultReport>({
+const issue = object<Issue>(
+  {
     signature: text,
-    versions: object<FaultReport['versions']>({ plugin: text, claudeCode: text, system: text }),
-    where: { type: 'object', properties: { step: takesNull(text) } },
-    what: { type: 'object' },
-  }),
-  filed: textOrNull,
-})
-
-const issueDraft = object<IssueDraft>({ kind: text, title: text, sections: { type: 'object' } })
+    count: ordinal,
+    firstSeen: time,
+    lastSeen: time,
+    report: object<FaultReport>({
+      signature: text,
+      versions: object<FaultReport['versions']>({ plugin: text, claudeCode: text, system: text }),
+      where: { type: 'object', properties: { step: takesNull(text) } },
+      what: { type: 'object' },
+    }),
+    isShown: { type: 'boolean' },
+    newer: text,
+  },
+  ['isShown', 'newer'],
+)
 
 const work = object<Work>(
   {
@@ -1150,7 +1148,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   noted: object<Noted>(
     {
       number: ordinal,
-      note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked', 'savings'] },
+      note: { enum: ['most-important', 'mishap', 'rejected', 'by-hand', 'unasked'] },
       text,
       job: text,
       replaces: ordinal,
@@ -1163,7 +1161,7 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
     agents: { type: 'integer', minimum: 0 },
     parts: { type: 'integer', minimum: 0 },
   }),
-  toldEnd: object<ToldEnd>({ end: time }),
+  toldEnd: object<ToldEnd>({ end: time, parts: { type: 'integer', minimum: 0 } }, ['parts']),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },
     hasExtra: { type: 'boolean' },
@@ -1362,7 +1360,6 @@ export const fileSchemas: Readonly<Record<string, Schema>> = {
   'held/<workspace>.json': held,
   'started/<agentId>.json': started,
   'issues/<signature>.json': issue,
-  'issues/<id>.json': issueDraft,
   '<work>/work.json': work,
   '<work>/plan.json': plan,
   '<work>/rulings.jsonl': ruling,
@@ -1435,7 +1432,6 @@ export const asWaitingEntry: Form<WaitingEntry> = formOf(waitingEntry)
 export const asHeld: Form<Held> = formOf(held)
 export const asStarted: Form<Started> = formOf(started)
 export const asIssue: Form<Issue> = formOf(issue)
-export const asIssueDraft: Form<IssueDraft> = formOf(issueDraft)
 export const asWork: Form<Work> = versioned(formOf(work))
 export const asPlan: Form<Plan> = versioned((value) => {
   const read = asFilledPlan(value)
