@@ -6,21 +6,25 @@
 // fields the program does not know stay. A secret in any text the call stores is taken out before anything is compared or
 // written, since every order rendered from the plan would carry it.
 //
-// `plan.json` is written first, and behind it the file `from` and the level in `work.json`. A call that is cut off between
-// them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps the id it has
-// there, in the call and in the file.
+// `plan.json` is written first, and behind it the amendments, the file `from` and the level in `work.json`. A call that is
+// cut off between them is made good by the same call as far as its requirements go: one whose words stand in the plan keeps
+// the id it has there, in the call and in the file, and is recorded as added where no amendment names it. A line of the
+// file that bears its id is matched no more, so the amendments come before the file.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { lineBreaks } from '../core/order.ts'
-import { planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
+import { isPlanning } from '../core/names.ts'
+import { agentsFolder, amendmentsFile, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
-import { asPlan, asRuling, asWork, proofKinds, stages } from '../core/records.ts'
+import { type Amendment, asAmendment, asHelper, asPlan, asRuling, asWork, proofKinds, stages, type Work } from '../core/records.ts'
 import { giveId, readRequirementLine } from '../core/requirement-lines.ts'
+import { readSource, standingRulings } from '../core/sources.ts'
+import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Schema, Scope, Written } from '../core/types.ts'
 import { findOrdered } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
-import { changeJson, changeText, readJson, readLines, readText } from '../io/store.ts'
+import { appendLines, changeJson, changeText, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
@@ -241,6 +245,10 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
 
   const unsaved: string[] = []
   const said = [...change.said]
+  const unrecorded = await findFault($, call, () =>
+    step(planSteps.writeAdded, () => recordAdded($, call, folder, work.value, change, said)),
+  )
+  if (unrecorded !== null) unsaved.push(unrecorded, planTexts.addedNotRecorded)
   if (from !== undefined && file !== null) {
     if (lines.length === 0) said.push(planTexts.noNewLine(from))
     else {
@@ -285,6 +293,64 @@ async function runPlan($: EngineInterface, call: Call): Promise<Outcome> {
     ...told,
   ])
   return { kind: unsaved.length === 0 ? 'ran' : 'failed', text }
+}
+
+/**
+ * Records each requirement of the call that rests on a ruling given after the first writer went out and that no amendment
+ * names, in one amendment for each ruling, as `amend` does with "added": the plan the person knew then lacked it. What was
+ * recorded goes into `said`.
+ */
+async function recordAdded(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  work: Work,
+  change: PlanChange,
+  said: string[],
+): Promise<Written | null> {
+  const open = findOpenSession(work)
+  const cites = change.given.map((one) => ({ one, cited: readSource(one.source)?.rulings ?? [] }))
+  if (open === null || isPlanning(work, open.name) || cites.every(({ cited }) => cited.length === 0)) return null
+  const [agents, rulings, amendments] = await Promise.all([
+    readEntries($, agentsFolder(folder), asHelper),
+    readLines($, rulingsFile(folder), asRuling),
+    readLines($, amendmentsFile(folder), asAmendment),
+  ])
+  // A writer of the plan's own documents builds nothing. Their paths alone are absolute.
+  const documents = (change.fields.items ?? []).filter(({ paths }) => paths.length > 0 && paths.every(isAbsolute))
+  const sent = agents.items
+    .filter(({ value: { type, session } }) => type === 'orchestra:writer' && !isPlanning(work, session))
+    .filter(({ value: { item } }) => !documents.some(({ id }) => id === item))
+    .map(({ value }) => Date.parse(value.dispatchedAt ?? ''))
+  const first = Math.min(...sent.filter((time) => !Number.isNaN(time)))
+  if (first === Infinity && agents.unreadable.length === 0) return null
+  // The record of an agent nobody can read may be the first writer's.
+  const [shut] = [...agents.unreadable, ...rulings.unreadable, ...amendments.unreadable]
+  if (shut !== undefined) return { kind: 'unreadable', file: shut }
+  const named = new Set(amendments.items.flatMap(({ changes }) => changes.map(({ requirement }) => requirement)))
+  const given = cites.filter(({ one }) => !named.has(one.id))
+  // One that was widened is as old as its first number.
+  const late = standingRulings(rulings.items).filter(({ numbers: [oldest] }) =>
+    rulings.items.some(({ number, at }) => number === oldest && Date.parse(at) > first),
+  )
+  const highest = Math.max(0, ...amendments.items.map(({ id }) => Number(id.slice('AM-'.length))))
+  const at = timeAt(await $.clock.now())
+  const lateOf = (cited: readonly number[]) => late.find(({ numbers }) => numbers.some((number) => cited.includes(number)))
+  const entries = late
+    .map((ruled) => ({ ...ruled, own: given.filter(({ cited }) => lateOf(cited) === ruled).map(({ one }) => one) }))
+    .filter(({ own }) => own.length > 0)
+    .map(({ ruling: { number, question, answer }, own }, index): Amendment => ({
+      ...{ id: `AM-${String(highest + index + 1)}`, at, ruling: number, decidedBy: 'person', specificationLines: [] },
+      changes: own.map(({ id, statement, proof, kind = 'test' }) => ({
+        ...{ requirement: id, planned: null, added: true },
+        built: { statement, proof: `${kind}: ${proof}` },
+      })),
+      ...{ reason: planTexts.addedOn(question, answer), evidence: `ruling ${String(number)}` },
+      costOfReversal: planTexts.nothingBuilt,
+    }))
+  const written = await appendLines($, call, amendmentsFile(folder), entries)
+  if (written.kind === 'written') said.push(...entries.map(planTexts.addedRecorded))
+  return written
 }
 
 /**

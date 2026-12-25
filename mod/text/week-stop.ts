@@ -39,14 +39,15 @@ export const weekStopTexts = {
   /** The message on the stop. `wasReckoned` says that the person heard before that the rest would fit. */
   stopped: (share: number, stop: number, after: After, wasReckoned: boolean): string =>
     [
-      ...(wasReckoned ? ['What is left takes more of the week than I reckoned.'] : []),
+      ...(wasReckoned ? ['The week has filled up faster than I reckoned.'] : []),
       `${used(share)}, and orchestra stops at ${String(stop)} %. So no new agent starts, and the rest of the work waits.`,
       ...(share < 100 ? ['To go on now all the same, say "run to the limit".'] : []),
       whatFollows(after),
     ].join(' '),
   /** That the session goes on above the stop. `end` is the share it ends at at most. */
   goesOn: (share: number, stop: number, end: number): string =>
-    `${used(share)}, and your stop is ${String(stop)} %. The rest should bring the week to ${String(Math.ceil(end))} % at the most, so I finish it.`,
+    `${used(share)}, and your stop is ${String(stop)} %. If nothing else uses Claude meanwhile, the rest should bring the ` +
+    `week to ${String(Math.ceil(end))} % at the most, so I finish it.`,
   /** Below the stop, once the week has begun anew, for a person who had no message on the stop. */
   waits: 'The week has begun anew, and what is left waits for you: write a message and I go on.',
   /** On the phone of a person who is away, where a longer one is cut off before what they can do. */

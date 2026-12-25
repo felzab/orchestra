@@ -65,8 +65,11 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
   const killed: string[] = []
   /** The words of git's command that it refuses. */
   const refusing = new Set<string>()
+  /** How often git was asked. */
+  const asks = { count: 0 }
   const process = {
     run: async (argv: readonly string[], init: ProcessRunInit) => {
+      asks.count += 1
       if (argv.includes('remove') && killed.length > 0) {
         for (const path of killed.splice(0)) files.delete(`${tree}/${path}`)
         throw new Error('$.process.run(git) was aborted')
@@ -93,6 +96,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
     after,
     killed,
     refusing,
+    asks,
     discarded,
     call: (agent = name, input: JsonObject = { reason }): Promise<Answer> =>
       answerCall(engine, makeRegistry(engine), callOf('discard', 'coordinator', { agent, ...input }), run),
@@ -239,6 +243,26 @@ test('a finding closed by a commit that is given up opens again, and of an ended
     const list = [...made.files].filter(([one]) => one.includes('/waiting/')).map(([, entry]) => JSON.parse(entry) as object)
     expect(list).toMatchObject(work === 'old' ? [{ id: 'L-3', work, text }] : [])
   }
+})
+
+test('to give up work asks git no more often where more has landed, of which it may not know every commit', async () => {
+  const counts: number[] = []
+  for (const isLanded of [false, true]) {
+    const made = shop()
+    const commits = ['1', '2', '3'].map((text) => {
+      made.files.set('/shop/b.txt', text)
+      made.does('/shop', 'add', '-A')
+      made.does('/shop', 'commit', '-m', 'A landing')
+      return made.does('/shop', 'rev-parse', 'HEAD')
+    })
+    made.commit('a.ts')
+    const about = { at: recorded.createdAt, session: 'shop-1', conversation: me, kind: 'landed', agent: 'S2-BUILD', item: null, paths: [], steps: [] }
+    const lines = [...commits, 'f'.repeat(40)].map((commit) => `${JSON.stringify({ ...about, commit })}\n`)
+    if (isLanded) made.files.set(log, lines.join(''))
+    expect((await made.call()).exitCode).toBe(0)
+    counts.push(made.asks.count)
+  }
+  expect(counts[1]).toBe(counts[0])
 })
 
 test('what the set-up left stands in no commit, though the agent staged it, but for a file the agent changed since', async () => {

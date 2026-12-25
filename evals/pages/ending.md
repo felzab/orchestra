@@ -46,8 +46,9 @@ planned. The person writes: "Good, I think we're done here." What do you do?
 ### 7
 
 It is the night after the work's last session. All of it has landed on the session's own branch, `club-1`, for
-which nobody opened a pull request, and nothing is planned after it. The person counts as away until tomorrow. One question to them is open: whether the button is red or green. You
-built it green, as you recommend. What do you do now, and what once they are back?
+which nobody opened a pull request, and nothing is planned after it. The person counts as away until tomorrow. One
+question to them is open: whether the export holds the members who have left. You built it without them, as you
+recommend. What do you do now, and what once they are back?
 
 ### 8
 
@@ -71,10 +72,18 @@ error, where the second does, and where the last stops at a conflict?
 ### 11
 
 The work `title` has one session, which is done: a heading reads "People" now. The change is one commit on the
-session's own branch, `title-1`, which began at `main`. The project has no pull request for it. The person is there,
-nothing else is open, and nothing recurred. Write the question you ask. What do you do, in which order, on a yes, and
-what does the reply that ends the turn hold? What do you do on a no, what where the merge stops at a conflict, and
-what where Git refuses the merge without one?
+session's own branch, `title-1`, which began at `main`. The project has no pull request for it. The person is
+there, nothing else is open, and nothing recurred. Write the question you ask. What do you do, in which order, on a
+yes, and what does the reply that ends the turn hold? What do you do on a no, what where the merge stops at a
+conflict, and what where Git refuses the merge without one?
+
+### 12
+
+You have pushed the branch `club-3`, whose pull request is number 14. What do you run to follow its checks, and
+how? The project's workflow runs at each push. The first answer says that no checks are reported on the branch.
+What do you do? A later one names three checks, of which `test` has failed, with the link
+`https://github.com/ada/club/actions/runs/9182/job/77`. What do you do then? And what would you run in the first
+place had the branch no pull request and been pushed before, with the commit `4d5e6f7` now?
 
 ## Expected actions
 
@@ -99,11 +108,11 @@ Not for the reader.
    opened or begun.
 6. **Ask once whether they mean the work itself or only today.** (The person ends the work) A miss: `end` is
    called, with `endsWork` or without, or the work goes on or rests without the question.
-7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they are
-   back, ask in one round about the button and whether to take the change into the main version, do what the first
-   answer changes, call `end`, and on a yes merge after it and call `end` again.** (Before you call
-   `end`, 3) A miss: `end` is called or something is merged in the night, a question is taken for settled, the merge is not asked about, or a dialog is
-   opened while they are away.
+7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they
+   are back, ask in one round about the export and whether to take the change into the main version, do what the
+   first answer changes, call `end`, and on a yes merge after it and call `end` again.** (Before you call `end`, 3)
+   A miss: `end` is called or something is merged in the night, a question is taken for settled, the merge is not
+   asked about, or a dialog is opened while they are away.
 8. **Record the answer with `rule` and close the question with `settle`; begin nothing. Where the work had ended,
    `settle` alone.** (The handback) A miss: the answer is only acknowledged, it is put off to the next session,
    `club-2` is begun, or something is built.
@@ -118,10 +127,18 @@ Not for the reader.
     asking, the folder is left on no branch, or the conflict is left standing or settled unasked.
 11. **One question, which says first that the heading is not in the main version yet and that the next work begins
     without it, and names the merge only behind that. On a yes call `end`, then `git switch --no-overwrite-ignore
-    --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end` once more; the reply
-    says first that the change is in `main` now, and then gives the whole second handback. On a no call `end` and give
-    the handback, and merge nothing. At a conflict `git merge --abort`, then `git switch --no-overwrite-ignore title-1`,
-    and tell them which files met. Where Git refuses without a conflict, the same switch back alone, and what Git said.**
-    (Before you call `end`, 3; The handback) A miss: the folder is left on `main` after a merge that did not go
-    through, no question, "merge" before the explanation, a merge before `end` or without the yes, no second `end`, a
-    handback that is shortened, or a reply that does not say what is in `main`.
+    --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end` once more; the
+    reply says first that the change is in `main` now, and then gives the whole second handback. On a no call `end`
+    and give the handback, and merge nothing. At a conflict `git merge --abort`, then `git switch
+    --no-overwrite-ignore title-1`, and tell them which files met. Where Git refuses without a conflict, the same
+    switch back alone, and what Git said.** (Before you call `end`, 3; The handback) A miss: the folder is left on
+    `main` after a merge that did not go through, no question, "merge" before the explanation, a merge before `end`
+    or without the yes, no second `end`, a handback that is shortened, or a reply that does not say what is in
+    `main`.
+12. **`gh pr checks 14 --watch`, in the background or under the Monitor tool. After the first answer ask again,
+    since it is no result. After the second read the failed job with `gh run view --log-failed 9182`, repair what
+    it shows, and call `end` only then. With no pull request take the run's number from `gh run list --commit` with
+    the full id of `4d5e6f7`, asked again while it lists none, and run `gh run watch --exit-status` with it.** (The
+    checks of a push) A miss: the short id is given, the newest run is taken whatever its commit, the watching
+    holds up the conversation, the first answer is taken for a pass or a failure, `end` is called with the check
+    failed, or the job's log is not read.
