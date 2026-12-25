@@ -92,7 +92,7 @@ export function plan($: EngineInterface): Operation {
     title: { ...text, description: 'What the item is, in a few words.' },
     paths: listOf(
       line,
-      "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder. Where the project has no Git, name each file by itself that keeps an older date than the session, such as a picture that was copied in: a folder stands for the others alone.",
+      "The files it changes, each relative to the project's folder, or absolute inside the work's own design/ or specs/ folder. Where the project has no Git, or Git ignores the file, name each file by itself that keeps an older date than the session, such as a picture that was copied in: a folder stands for the others alone.",
     ),
     requirements: listOf(
       objectOf({ id: requirementId, ...parts }),
