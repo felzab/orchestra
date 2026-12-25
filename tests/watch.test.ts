@@ -1,5 +1,6 @@
-// What an agent leaves running: what `status` says of one that waits for it, and the end of a command of its own that
-// Claude Code moved to the background.
+// What an agent leaves hanging: the notice about one that gives no sign, what `status` says of one that waits, and the end
+// of a command of its own that Claude Code moved to the background. The dear mistake of the first is a word on sound work,
+// and of the last a stop of a command that was started in the background on purpose or by somebody else.
 import type { AgentReportInput, AgentSpawnInput, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
@@ -9,6 +10,7 @@ import { answerReport } from '../mod/events/end.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { opening } from '../mod/text/due.ts'
 import { watchTexts } from '../mod/text/watch.ts'
 import { agentFiles, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
@@ -94,6 +96,17 @@ async function pass({ $ }: Folder, minutes: number): Promise<void> {
   }
 }
 
+/** The minutes, in steps of five, at which something was said while the clock went on, each with what was said. */
+async function watch(folder: Folder, minutes: number): Promise<readonly (readonly [number, string])[]> {
+  const said: [number, string][] = []
+  for (let at = 5; at <= minutes; at += 5) {
+    const before = folder.submitted.length
+    await pass(folder, 5)
+    for (const { text } of folder.submitted.slice(before)) said.push([at, text])
+  }
+  return said
+}
+
 /** Runs the test with S1-BUILD just started again, and lets the timer end, which the tests of this file share. */
 async function watched(work: (folder: Folder) => Promise<void>): Promise<void> {
   const folder = folderOf()
@@ -106,6 +119,87 @@ async function watched(work: (folder: Folder) => Promise<void>): Promise<void> {
     await pass(folder, 5)
   }
 }
+
+const said = (...sentences: readonly string[]): string => [opening, ...sentences].join(' ')
+
+test('an agent at work is named once at 20 minutes without a request and not at 19, and again in its next silence', () =>
+  watched(async (folder) => {
+    const agent = folder.add('a1')
+    folder.add('a2', { lastRequest: { at: began + minute } })
+    const first = said(watchTexts.silent('S1-BUILD', 20, false))
+    const second = said(watchTexts.silent('S2-BUILD', 24, false))
+    expect(await watch(folder, 60)).toEqual([
+      [20, first],
+      [25, second],
+    ])
+    // A coordinator in a long turn reads it there.
+    expect(folder.submitted.map(({ wait }) => wait)).toEqual([false, false])
+    agent.lastRequest = { at: began + 60 * minute }
+    expect(await watch(folder, 60)).toEqual([[20, first]])
+  }))
+
+test('an agent that waits for a command of its own is named at 90 minutes and not at 89, and one that waits for another agent never', () =>
+  watched(async (folder) => {
+    const waiting = { status: 'waiting' }
+    folder.add('a1', waiting)
+    const other = folder.add('a2', { ...waiting, lastRequest: { at: began + minute } })
+    expect(await watch(folder, 120)).toEqual([
+      [90, said(watchTexts.silent('S1-BUILD', 90, true))],
+      [95, said(watchTexts.silent('S2-BUILD', 94, true))],
+    ])
+    other.lastRequest = { at: began + 120 * minute }
+    folder.add('a3', { type: 'general-purpose', parentId: 'a2', lastRequest: { at: began + 300 * minute } })
+    expect(await watch(folder, 120)).toEqual([])
+  }))
+
+test('the hours in which the computer slept count for no silence', () =>
+  watched(async (folder) => {
+    folder.add('a1')
+    folder.add('a2', { status: 'waiting' })
+    await pass(folder, 5)
+    await pass(folder, 8 * 60)
+    expect(folder.submitted).toEqual([])
+    expect(await watch(folder, 5)).toEqual([[5, said(watchTexts.silent('S1-BUILD', 20, false))]])
+    // The other had waited 15 minutes by the look after the sleep.
+    expect(await watch(folder, 80)).toEqual([[70, said(watchTexts.silent('S2-BUILD', 90, true))]])
+  }))
+
+test('two found by one look stand in one text, and one that could not be sent is said at the next look', () =>
+  watched(async (folder) => {
+    folder.add('a1')
+    folder.add('a2')
+    folder.claude.drop = 'The person pressed Stop.'
+    const both = said(...['S1-BUILD', 'S2-BUILD'].map((name) => watchTexts.silent(name, 20, false)))
+    expect(await watch(folder, 20)).toEqual([[20, both]])
+    folder.claude.drop = undefined
+    expect(await watch(folder, 30)).toEqual([[5, both.replaceAll('20 minutes', '25 minutes')]])
+  }))
+
+test('nothing is said of an agent that is not of the work this conversation holds, and after a clear until it holds it again', () =>
+  watched(async (folder) => {
+    folder.add('a1')
+    folder.add('a9', { type: 'general-purpose' })
+    folder.state.set('heldWork', null)
+    expect(await watch(folder, 40)).toEqual([])
+    folder.state.set('heldWork', 'shop')
+    expect(await watch(folder, 40)).toEqual([[5, said(watchTexts.silent('S1-BUILD', 45, false))]])
+  }))
+
+test('the timer ends with the last agent and begins with the next', async () => {
+  await watched(async (folder) => {
+    const agent = folder.add('a1')
+    folder.add('a9', { type: 'general-purpose' })
+    await pass(folder, 5)
+    agent.status = 'idle'
+    await pass(folder, 5)
+    const { looks } = folder.claude
+    await pass(folder, 60)
+    expect(folder.claude.looks).toBe(looks)
+    await resume(folder, 'a1')
+    Object.assign(agent, { status: 'running', lastRequest: { at: began + 70 * minute } })
+    expect(await watch(folder, 25)).toEqual([[20, said(watchTexts.silent('S1-BUILD', 20, false))]])
+  })
+})
 
 // What `status` says
 
