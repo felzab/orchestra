@@ -273,6 +273,7 @@ test('at each dispatch the agents that run, those to come and the dearest rate d
   }
   const done = helper('S1-BUILD', { state: 'reported', report: 'a.md' })
   const [one, two] = [helper('S1-BUILD'), helper('S2-BUILD')]
+  const last: Given = { week: 95, settings: { usageStopPercent: 95 }, items: [item('S2')], helpers: [two] }
   const cases: readonly (readonly [string, Given, string, boolean])[] = [
     ['two run and one is to come', { helpers: [one, two] }, 'S3-BUILD', true],
     ['the same, let through and not listed yet', { helpers: [one, { ...two, state: 'dispatched' }] }, 'S3-BUILD', true],
@@ -286,6 +287,9 @@ test('at each dispatch the agents that run, those to come and the dearest rate d
     ['a plan that cannot be read', { files: { ...orders, [`${shop}/plan.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
     ['a log that cannot be read', { files: { ...orders, [`${shop}/log/0002.jsonl`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
     ['a record that cannot be read', { files: { ...orders, [`${shop}/agents/S4-BUILD.json`]: '{' }, log: measured(0.01) }, 'S3-BUILD', true],
+    // Ten agents took 9 points in one session and 3 in another: three more bring the week to 97.7 or to 95.9.
+    ['after a dear session and a cheap one', { ...last, log: [...measured(0.9), ...measured(0.3)] }, 'S9-BUILD', true],
+    ['after the cheap one alone', { ...last, log: measured(0.3) }, 'S9-BUILD', false],
   ]
   for (const [what, given, agent, isBack] of cases) {
     expect([what, (await folderOf({ ...base, ...given }).ask(agent)) !== null]).toEqual([what, isBack])
@@ -495,12 +499,15 @@ test('where the week begins anew before the message on the stop came, the person
 test('a session that goes on above the stop says so once, and where it takes more after all the message opens with that', async () => {
   const folder = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
   expect(await folder.turn()).toBe(
-    passOn("98 % of this week's Claude allowance is used, and your stop is 98 %. The rest should bring the week to 99 % at the most, so I finish it."),
+    passOn(
+      "98 % of this week's Claude allowance is used, and your stop is 98 %. If nothing else uses Claude meanwhile, the rest " +
+        'should bring the week to 99 % at the most, so I finish it.',
+    ),
   )
   expect(await folder.turn()).toBeNull()
   folder.change(`${shop}/plan.json`, { items: [item('S1'), item('S2'), item('S3'), item('S4')] as unknown as JsonObject[] })
   const message = await folder.turn()
-  expect(message).toContain('"What is left takes more of the week than I reckoned. 98 % of this')
+  expect(message).toContain('"The week has filled up faster than I reckoned. 98 % of this')
   expect(await folder.turn()).toBeNull()
   // Where something is due as well, one prompt says both, and once who wrote it.
   const both = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
