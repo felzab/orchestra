@@ -138,7 +138,7 @@ export const estimateTexts = {
   /** `jobs` are those of the agents nobody has a time for. `isGone` says that a time told before stands in front. */
   notMeasured: (jobs: readonly string[], isGone = false): string => {
     const why = `${unmeasuredOnes(jobs)} still ${jobs.length === 1 ? 'has' : 'have'} to finish, and nobody has measured how long that takes.`
-    return isGone ? `${why} So I cannot give a new one yet. The work goes on.` : `${noEnd}: ${why}`
+    return isGone ? `${why} So I cannot give a new one yet. That alone holds nothing up.` : `${noEnd}: ${why}`
   },
   /** Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes before it is done. */
   firstFigure: ({ all, planned }: Parts): string =>
