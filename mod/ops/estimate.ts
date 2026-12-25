@@ -108,8 +108,11 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
 }
 
 /** Why no time can be told, behind the one told before where there was one. */
-const noTime = (outlook: Outlook): string =>
-  `${movedBy(outlook)}${outlook.hasFigures ? estimateTexts.notMeasured(outlook.forecast.unmeasured) : estimateTexts.firstFigure(outlook.parts)}`
+function noTime(outlook: Outlook): string {
+  const before = movedBy(outlook)
+  const { hasFigures, forecast, parts } = outlook
+  return `${before}${hasFigures ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts)}`
+}
 
 /** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */
 function tell(outlook: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {

@@ -135,9 +135,11 @@ export const estimateTexts = {
 
   noItem: `${noEnd}, since the plan has no item for this session.`,
   noSession: `${noEnd}, since no session of the work is open.`,
-  /** `jobs` are those on which no agent of the work has reported. */
-  notMeasured: (jobs: readonly string[]): string =>
-    `${noEnd}, since no agent of this work has reported yet that ${[...new Set(jobs)].map((job) => doing(job, 1)).join(' or that ')}.`,
+  /** `jobs` are those of the agents nobody has a time for. `isGone` says that a time told before stands in front. */
+  notMeasured: (jobs: readonly string[], isGone = false): string => {
+    const why = `${unmeasuredOnes(jobs)} still ${jobs.length === 1 ? 'has' : 'have'} to finish, and nobody has measured how long that takes.`
+    return isGone ? `${why} So I cannot give a new one yet. The work goes on.` : `${noEnd}: ${why}`
+  },
   /** Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes before it is done. */
   firstFigure: ({ all, planned }: Parts): string =>
     `There is no measured figure yet of when this is done. The plan calls for ${agents(planned)} on ${all === 1 ? '1 part' : `${String(all)} parts`} so far, ` +

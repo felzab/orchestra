@@ -182,12 +182,12 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
     ['held by the week', { change: quick, percent: 96 }, [estimateTexts.held(twice(28), false), estimateTexts.toCome(build, unknownShare)]],
     ['held by the person', { change: { ...quick, ...stopped } }, [estimateTexts.held(twice(28), true), estimateTexts.toCome(build, unknownShare)]],
     ['a job nobody has measured', { lines: unread }, [ends(28), estimateTexts.toCome([...reads, 'review-code'], unknownShare, readers)]],
-    ['no job measured', { lines: [] }, [estimateTexts.notMeasured(['review-code', 'build'])]],
+    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build')])]],
     // The minutes of S2 are those of an agent at work, which no stop holds.
     [
       'only the agent at work measured, while the stop stands',
       { change: stopped, lines: unread, plan: some('S1', 'S2') },
-      [estimateTexts.noEndNow(true), estimateTexts.notMeasured(['review-code'])],
+      [estimateTexts.noEndNow(true), estimateTexts.notMeasured(['review-code', 'review-code'])],
     ],
     // S5 is due now, and its reader and that of the whole take 10 each. A work of two parts can take three times as long.
     ['one that is late', { plan: some('S1', 'S5') }, [ends(20, 2, 1), estimateTexts.toCome(['review-code', 'review-code'], unknownShare)]],
@@ -466,7 +466,8 @@ test('an end that moved says from which one, by the clock of the day it was told
     helpers: [measures[1], measures[3]].flatMap((past) => (past === undefined ? [] : [past.helper])).concat(agent('S1', 'build', { ...running, dispatchedAt: at(-90) })),
     lines: [before, ...[measures[1], measures[3]].flatMap((past) => (past === undefined ? [] : [past.line])), line('toldEnd', { at: at(-40), end: at(-5) })],
   })
-  expect(await late.estimate()).toStartWith('The time I said (around 11:55) no longer holds: There is no measured figure yet of when the work ends')
+  expect(await late.estimate()).toStartWith('The time I said (around 11:55) no longer holds: 1 agent that reads the code still has to finish, and nobody has measured')
+  expect(await late.estimate()).toStartWith('There is no measured figure yet of when the work ends: 1 agent that reads the code still has to finish, and nobody has measured')
 })
 
 test('an end that hardly moved is told as this conversation told it, and one that another told is reckoned anew', async () => {
