@@ -111,9 +111,11 @@ export const judgeTexts = {
   },
   /** For the job check-finding. */
   verdicts: 'What it says of the findings it was to check:',
-  /** Those whose class a verdict changed in the ledger. */
-  regraded: (findings: readonly { readonly id: string; readonly class: string }[]): string =>
-    `Its verdicts changed the class of these in the ledger: ${idsOf(findings.map((one) => `${one.id} is now ${one.class}`))}.`,
+  /** Those verdicts of the report that count for nothing. */
+  past: (ids: readonly string[]): string => `A newer verdict or a later class counts for these: ${idsOf(ids)}.`,
+  /** Each finding that got another class by this judgement, or that the answer lists under another. */
+  rated: (findings: readonly { readonly id: string; readonly class?: string | undefined }[]): string =>
+    `By the checks that count, the ledger holds these classes now: ${idsOf(findings.map((one) => `${one.id} is ${one.class ?? 'without one'}`))}.`,
   unmended: (ids: readonly string[]): string =>
     `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks:

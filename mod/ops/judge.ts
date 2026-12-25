@@ -37,7 +37,7 @@ import { isSavingsOrder } from '../core/savings.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
-import { enter, givenItems, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
+import { enter, givenItems, chainOf, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
@@ -48,7 +48,7 @@ import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
-import { checkedIn, readAccepted } from './settle.ts'
+import { foundAs, readFiled, weighing } from './settle.ts'
 import { findGone } from './undo-findings.ts'
 
 export function judge($: EngineInterface): Operation {
@@ -182,11 +182,9 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
   const asked = given === null ? [] : questionsOf(given, helper, ledger.items)
   const open = [...named, ...again.map(({ entry }) => entry), ...asked]
-  const regraded = said === null ? [] : await regradedBy($, call, folder, [report, ...earlier], ledger.items)
   const change = [
     ...placed.flatMap(({ changed }) => (changed === null ? [] : [changed])),
     ...(reread?.freed ?? []).map((id) => ({ id, fields: { item: null } })),
-    ...regraded.map((one) => ({ id: one.id, fields: { class: one.class } })),
   ]
   const met = given === null || verdict === 'sent-back' ? [] : closesOf(given, ledger.items, page)
   const close = [...(reread?.close ?? []), ...met.filter(({ id }) => reread?.close.some((one) => one.id === id) !== true)]
@@ -213,10 +211,16 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const [last, older] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
   const head = texts.judged(name, round, verdict === 'accepted')
   const verdicts = verdictsIn([report, ...earlier])
+  const shown = new Map(told.map(({ id }, index) => [id, [...own, ...before][index]?.class]))
+  const { rated, counts, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
+  if (unrated !== null) return unrated
+  call.notes.push(...unreadable.map(nameFile))
+  const past = verdict === 'accepted' ? verdicts.map(({ entry }) => entry).filter((entry) => !counts(entry)) : []
   const tail = [
     ...(settled.length === 0 ? [] : [texts.settled(settled)]),
     ...(verdicts.length === 0 ? [] : [texts.verdicts, ...verdicts.flatMap(sayVerdict)]),
-    ...(regraded.length === 0 ? [] : [texts.regraded(regraded)]),
+    ...(past.length === 0 ? [] : [texts.past(past)]),
+    ...(rated.length === 0 ? [] : [texts.rated(rated)]),
     ...(reread === null
       ? []
       : texts.reread({ ...reread, again: again.map(({ of, evidence }, index) => ({ of, id: ids[index] ?? '', evidence })) })),
@@ -338,7 +342,7 @@ interface Placed {
   /** Whether it was closed and stays so, or the person lets it stand. */
   readonly isSettled: boolean
   /** What a later round changes of an entry that stands open. */
-  readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly item?: null } } | null
+  readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly classBy?: string; readonly item?: null } } | null
 }
 
 const isOf = (from: string | undefined, name: string): boolean => from?.startsWith(`${name} `) ?? false
@@ -375,9 +379,11 @@ function findPlaces(
     }
     const now = standing.find(({ id }) => id === last.id)
     const kept = mine === undefined ? now : undefined
-    const isRegraded = kept !== undefined && entry.class !== undefined && kept.class !== entry.class
+    // The class the entry holds may be a check's, which the finder's old one said again does not take off.
+    const isRegraded =
+      kept !== undefined && entry.class !== undefined && foundAs(lines, chainOf(lines, last.id)).class !== entry.class
     const isGiven = kept?.item !== undefined && kept.item === ownItem
-    const fields = { ...(isRegraded ? { class: entry.class } : {}), ...(isGiven ? { item: null } : {}) }
+    const fields = { ...(isRegraded ? { class: entry.class, classBy: entry.from } : {}), ...(isGiven ? { item: null } : {}) }
     const changed = isRegraded || isGiven ? { id: last.id, fields } : null
     return { id: last.id, entry: null, isSettled: how !== undefined || (now !== undefined && isLetStand(now)), changed }
   })
@@ -449,23 +455,40 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
   }
 }
 
-/** The class of each open finding on which one of these reports has the newest verdict of the work, where that gives it another. */
-async function regradedBy(
+/**
+ * Gives each open finding the class it has by all that is filed, now that the log has this judgement, and names those that
+ * got another or that the answer lists under another in `shown`. Cut off before that, the next judgement does it. Where no
+ * check gives a class any more, it goes by the report judged, and stays while a file cannot be read, which may be that check's.
+ * `counts` is whether a verdict of this agent on an entry is the newest there or rates it.
+ */
+async function rate(
   $: EngineInterface,
   call: Call,
-  folder: string,
-  reports: readonly Report[],
-  lines: readonly LedgerLine[],
-): Promise<readonly { readonly id: string; readonly class: NonNullable<LedgerOpen['class']> }[]> {
-  const named = reports.flatMap((one) => ('unstructured' in one ? [] : (one.verdicts ?? []).map(({ entry }) => entry)))
-  if (named.length === 0) return []
-  const accepted = await step(judgeSteps.readReport, () => readAccepted($, folder))
-  call.notes.push(...accepted.unreadable.map(nameFile))
-  const checked = checkedIn([...accepted.items, ...reports], lines)
-  return openEntries(lines).flatMap(({ id, kind, class: weight }) => {
-    const now = named.includes(id) && (kind === 'finding' || weight !== undefined) ? checked.get(id)?.class : undefined
-    return now === undefined || now === weight ? [] : [{ id, class: now }]
-  })
+  { folder, work }: { readonly folder: string; readonly work: string },
+  { name, round }: Report,
+  shown: ReadonlyMap<string, LedgerOpen['class']>,
+) {
+  const [filed, { items: lines }] = await step(judgeSteps.readReport, () =>
+    Promise.all([readFiled($, folder), readLines($, ledgerFolder(folder), asLedgerLine)]),
+  )
+  const weigh = weighing({ ...filed, lines })
+  const now = openEntries(lines)
+    .filter((one) => one.kind === 'finding' || one.class !== undefined)
+    .map((one) => ({ id: one.id, held: one.class, ...weigh(one.id) }))
+    .filter(({ rated }) => rated !== undefined || filed.unreadable.length === 0)
+  const change = now
+    .filter((one) => one.class !== one.held)
+    .map((one) => ({ id: one.id, fields: { class: one.class ?? null, classBy: one.rated?.by ?? `${name} ${String(round)}` } }))
+  const entered = change.length === 0 ? null : ((await step(judgeSteps.enter, () => enter($, call, { change }, work))) ?? stopped)
+  return {
+    unreadable: filed.unreadable,
+    unentered: entered === null || entered.kind === 'entered' ? null : endUnwritten(entered),
+    rated: now.filter((one) => one.class !== one.held || (shown.has(one.id) && shown.get(one.id) !== one.class)),
+    counts: (entry: string): boolean => {
+      const { newest, rated } = weigh(entry)
+      return [newest, rated].some((one) => isOf(one?.by, name))
+    },
+  }
 }
 
 /** Closes the findings of agents that these requirements are not met. The sentence names those that were open. */

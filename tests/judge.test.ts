@@ -42,6 +42,12 @@ const finding = (title: string, weight: Finding['class'] = 'minor'): Finding => 
   proof: 'pnpm test cart',
 })
 
+type Verdict = NonNullable<GivenReport['verdicts']>[number]
+const say = (entry: string, verdict: Verdict['verdict'], weight?: Finding['class']): Verdict => ({
+  ...{ entry, verdict, proof: `I ran ${entry}.` },
+  ...(weight === undefined ? {} : { class: weight }),
+})
+
 /** The lines of the answer on a finding. */
 const saidOf = (id: string, title: string, weight: Finding['class']): readonly string[] => [
   `- ${id}, ${weight}: ${title} (src/cart.ts :: total)`,
@@ -217,12 +223,6 @@ test('the class a verdict gives a finding stands in the ledger, for its landing 
   write(...given.map(([id, weight]) => ({ ...found, id, at: recorded.createdAt, text: `${id ?? ''} is wrong.`, class: weight })))
   const classes = () => openEntries(lines()).map(({ class: weight }) => weight)
   const changes = () => lines().filter(({ event }) => event === 'change').length
-  type Verdict = NonNullable<GivenReport['verdicts']>[number]
-  const say = (entry: string, verdict: Verdict['verdict'], weight?: Finding['class']): Verdict => ({
-    ...{ entry, verdict, proof: `I ran ${entry}.` },
-    ...(weight === undefined ? {} : { class: weight }),
-  })
-  const hour = (round: number, minute = '00'): string => `2026-01-02T1${String(round)}:${minute}:00+00:00`
   // As the landing and the end ask.
   const holding = async () => {
     const stand = await readStand(made.$, shop)
@@ -235,7 +235,7 @@ test('the class a verdict gives a finding stands in the ledger, for its landing 
     // The last is one that an ended work left.
     ...[say('L-4', 'corrected', 'minor'), say('L-5', 'corrected', 'optional'), say('L-6', 'refuted', 'important'), say('old-L-1', 'corrected', 'minor')],
   ]
-  report({ verdicts, at: hour(1) })
+  report({ verdicts, at: '2026-01-02T11:00:00+00:00' })
   const before = classes()
   await judge({ verdict: 'sent-back', reason: 'Try L-1 out.' })
   expect(classes()).toEqual(before)
@@ -245,25 +245,61 @@ test('the class a verdict gives a finding stands in the ledger, for its landing 
     judgeTexts.verdicts,
     ...['L-1: corrected, of class important', 'L-2: corrected, of class minor', 'L-3: corrected', 'L-4: corrected, of class minor'],
     ...['L-5: corrected, of class optional', 'L-6: refuted, of class important', 'old-L-1: corrected, of class minor'],
-    'Its verdicts changed the class of these in the ledger: L-1 is now important, L-2 is now minor, L-4 is now minor, L-5 is now optional.',
+    'By the checks that count, the ledger holds these classes now: L-1 is important, L-2 is minor, L-4 is minor, L-5 is optional.',
   ].flatMap((line) => (/^(?:old-)?L-/.test(line) ? [`- ${line}`, `  - Evidence: I ran ${line.split(':')[0] ?? ''}.`] : [line])))
   expect(await holding()).toEqual(['L-1'])
-  // Once more, also behind a later word of whoever found it, it changes nothing.
+  // Once more it changes nothing, also behind a later word of whoever found it, which the answer then says.
   expect([(await judge()).exitCode, changes()]).toEqual([0, 4])
   write({ id: 'L-2', at: '2099-01-01T00:00:00+00:00', event: 'change', class: 'important' })
-  expect([(await judge()).text.includes('is now'), changes(), await holding()]).toEqual([false, 5, ['L-1', 'L-2']])
+  expect((await judge()).text.split('\n').at(-1)).toBe('A newer verdict or a later class counts for these: L-2.')
+  expect([changes(), await holding()]).toEqual([5, ['L-1', 'L-2']])
 
-  // The later word counts, whichever was judged first: two rounds at once, and a report of another agent that was filed before.
-  report({ verdicts: [say('L-1', 'corrected', 'optional'), say('L-5', 'confirmed')], at: hour(2) }, 2)
-  report({ verdicts: [say('L-1', 'confirmed')], at: hour(3) }, 3)
-  const both = (await judge()).text.split('\n').filter((line) => line.startsWith('- '))
-  expect(both).toEqual(['- L-1: confirmed', '- L-5: confirmed'])
-  expect(classes()).toEqual(['minor', 'important', 'minor', 'minor', 'minor', 'minor'])
-  const other = { ...(JSON.parse(made.files.get(reportFile(shop, name, 2)) ?? '') as object), name: 'S1-CHECK-FINDING', round: 1 }
-  made.files.set(reportFile(shop, 'S1-CHECK-FINDING', 1), JSON.stringify(other))
-  for (const [path, file] of Object.entries(agentFiles('a8', 'S1-CHECK-FINDING', { state: 'reported' }))) made.files.set(path, file)
-  expect((await judge({ agent: 'S1-CHECK-FINDING' })).exitCode).toBe(0)
-  expect(classes()).toEqual(['minor', 'important', 'minor', 'minor', 'minor', 'minor'])
+})
+
+test('the class in force is the same in whatever order reports are judged, sent back or judged again', async () => {
+  const [finder, sound, other, late, wrong] = ['S1-READ', 'S1-CHECK-1', 'S1-CHECK-2', 'S1-CHECK-3', 'S1-CHECK-4'] as const
+  const first = [finding('Said again'), finding('Taken back', 'important'), finding('Raised by all'), finding('Not judged later')]
+  const more = [finding('Confirmed later'), finding('Lowered, then checked'), finding('Mended, then said again')]
+  // Each report by the hour it was filed. The ids are those of the first one's entries: seven findings, two things beside its task.
+  const filed: Readonly<Record<string, readonly [agent: string, hour: number, fields: Partial<GivenReport>]>> = {
+    A: [sound, 2, { verdicts: [...['L-1', 'L-3', 'L-4', 'L-5', 'L-7'].map((id) => say(id, 'corrected', 'important')), say('L-8', 'confirmed', 'important')] }],
+    B: [other, 3, { verdicts: [say('L-3', 'corrected', 'optional')] }],
+    F: [finder, 4, { findings: [finding('Said again'), finding('Raised by all', 'important'), finding('Lowered, then checked', 'optional'), finding('Mended, then said again')] }],
+    C: [late, 5, { verdicts: [say('L-4', 'not-judged'), say('L-5', 'confirmed'), say('L-6', 'corrected', 'important')] }],
+    S: [wrong, 6, { verdicts: [say('L-2', 'corrected', 'optional'), say('L-9', 'corrected', 'optional')] }],
+  }
+  const inForce = {
+    ...{ 'Said again': 'important', 'Taken back': 'important', 'Raised by all': 'important', 'Not judged later': 'important' },
+    ...{ 'Confirmed later': 'minor', 'Lowered, then checked': 'important', 'Mended, then said again': 'important' },
+    ...{ 'The till is slow.': 'important', 'The lamp is off.': undefined },
+  }
+  // `s` sends S back, which was accepted before. In the last one each is judged twice.
+  for (const order of ['ABFCSs', 'SsCFBA', 'CASFsB', 'FSBsAC', 'SCBAsF', 'CCSSFFssAABB']) {
+    const { files, judge, lines, report, write } = makeShop()
+    const file = (agent: string, round: number, hour: number, fields: Partial<GivenReport>): void => {
+      report({ ...fields, at: `2026-01-02T1${String(hour)}:00:00+00:00` })
+      const given = JSON.parse(files.get(reportFile(shop, name, 1)) ?? '') as object
+      files.set(reportFile(shop, agent, round), JSON.stringify({ ...given, name: agent, round }))
+      for (const [path, text] of Object.entries(agentFiles(`of-${agent}`, agent, { state: 'reported', rounds: round }))) files.set(path, text)
+    }
+    file(finder, 1, 1, { findings: [...first, ...more], besides: ['The till is slow.', 'The lamp is off.'] })
+    expect((await judge({ agent: finder })).exitCode).toBe(0)
+    write({ id: 'L-7', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: '4d5e6f7' })
+    for (const step of order) {
+      const [agent, hour, fields] = filed[step.toUpperCase()] ?? [finder, 4, {}]
+      file(agent, agent === finder ? 2 : 1, hour, fields)
+      const { exitCode } = await judge({ agent, ...(step === 's' ? { verdict: 'sent-back', reason: 'It tried nothing.' } : {}) })
+      expect([order, step, exitCode]).toEqual([order, step, 0])
+    }
+    const titleOf = (text: string): string => Object.keys(inForce).find((title) => text.includes(title)) ?? text
+    expect([order, Object.fromEntries(openEntries(lines()).map((one) => [titleOf(one.text), one.class]))]).toEqual([order, inForce])
+    // What its report rates otherwise is listed so, and the answer says what counts.
+    expect((await judge({ agent: finder })).text).toContain('L-1 is important')
+    // A check whose report cannot be read may still count, so nothing is taken off.
+    files.set(reportFile(shop, sound, 1), '{')
+    expect((await judge({ agent: finder })).exitCode).toBe(0)
+    expect([order, openEntries(lines()).find(({ id }) => id === 'L-1')?.class]).toEqual([order, 'important'])
+  }
 })
 
 test('a long report is answered whole, so that nobody has to open its page to decide', async () => {

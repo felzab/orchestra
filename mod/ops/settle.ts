@@ -26,6 +26,7 @@ import {
   type GivenReport,
   type LedgerEntry,
   type LedgerLine,
+  type LogLine,
   type Plan,
   type Report,
   stages,
@@ -34,7 +35,7 @@ import {
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
-import { commitsIn, enter, type NewEntry, readOpen } from '../io/ledger.ts'
+import { commitsIn, enter, chainOf, type NewEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
 import { closeLeft, leftName, readLeft } from '../io/waiting.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
@@ -260,44 +261,73 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, stands, ha
   })
 }
 
-/** The accepted reports of a work, and the files without which one of them may be missing. */
-export async function readAccepted($: EngineInterface, folder: string): Promise<Gathered<Report>> {
+/** What the class of a finding and its verdicts follow from. */
+interface Filed {
+  /** Every report of the work, sent back ones too. */
+  readonly reports: readonly Report[]
+  readonly log: readonly LogLine[]
+  readonly lines: readonly LedgerLine[]
+}
+
+/** The reports and the log of a work, and the files without which one of them may be missing. */
+export async function readFiled($: EngineInterface, folder: string): Promise<Omit<Filed, 'lines'> & Pick<Gathered<Report>, 'unreadable'>> {
   const [reports, log] = await Promise.all([
     readEntries($, reportsFolder(folder), asReport),
     readLines($, logFolder(folder), asLogLine),
   ])
-  const items = reports.items.map(({ value }) => value).filter(({ name, round }) => isAccepted(name, round, log.items))
-  return { items, unreadable: [...reports.unreadable, ...log.unreadable] }
+  return { reports: reports.items.map(({ value }) => value), log: log.items, unreadable: [...reports.unreadable, ...log.unreadable] }
 }
 
-/** The newest verdict on a finding. */
-interface Checked {
-  readonly verdict: NonNullable<GivenReport['verdicts']>[number]['verdict']
-  readonly at: string
-  /** Where it calls the finding a fault, the corrected class, or that of whoever found it where it corrects none. */
+/** A verdict on a finding, with the agent and the round that gave it. */
+type Said = NonNullable<GivenReport['verdicts']>[number] & { readonly at: string; readonly by: string }
+
+/** What counts of all that was said on a finding. */
+interface Weighed {
+  /** The newest verdict on it, by which it may close as no defect. */
+  readonly newest: Said | undefined
+  /** The one its class is by. Without it the class is that of whoever found it. */
+  readonly rated: Said | undefined
   readonly class: LedgerEntry['class']
 }
 
 /**
- * The newest verdict in these reports on each finding, by the name they have for it. One is left out where whoever found it
- * gave it another class since, so that the verdict was on another claim. `lines` are the ledger's.
+ * The class whoever found an entry gave it last, and since when. `ids` are those of `chainOf`. A line that a check caused has
+ * its name and round alone in `classBy`, and one of whoever found it the place in its report too.
  */
-export function checkedIn(reports: readonly Report[], lines: readonly LedgerLine[]): ReadonlyMap<string, Checked> {
+export function foundAs(lines: readonly LedgerLine[], ids: readonly string[]): { readonly class: LedgerEntry['class']; readonly at: string; readonly from: string } {
+  let last: ReturnType<typeof foundAs> = { class: undefined, at: '', from: '' }
+  for (const line of lines) {
+    if (line.event === 'close' || !ids.includes(line.id) || line.class === undefined) continue
+    // What is opened again at the class it had says nothing new.
+    if (/^\S+ \d+$/.test(line.classBy ?? '') || (line.event === 'open' && line.class === last.class)) continue
+    last = { class: line.class ?? undefined, at: line.at, from: line.classBy ?? (line.event === 'open' ? (line.from ?? '') : '') }
+  }
+  return last
+}
+
+/**
+ * What counts on a finding, by its id or the name a report has for it. It follows from what is filed alone, so it is the
+ * same in whatever order the reports were judged. A verdict counts once its report is accepted, and until whoever found the
+ * finding gives it another class. The class is that of the newest one that rates it, which neither `refuted` nor
+ * `not-judged` does. One on an entry that ended rates what that was opened again as.
+ */
+export function weighing({ reports, log, lines }: Filed): (id: string) => Weighed {
+  const filedAt = new Map(reports.map(({ name, round, at }) => [`${name} ${String(round)}`, at]))
   const all = reports
-    .flatMap((one) => ('unstructured' in one ? [] : (one.verdicts ?? []).map((said) => ({ ...said, at: one.at }))))
+    .filter(({ name, round }) => isAccepted(name, round, log))
+    .flatMap((one): readonly Said[] =>
+      'unstructured' in one ? [] : (one.verdicts ?? []).map((said) => ({ ...said, at: one.at, by: `${one.name} ${String(one.round)}` })),
+    )
     .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
-  const newest = new Map(all.map((one) => [one.entry, one]))
-  const checked = [...newest].flatMap(([entry, { verdict, at, class: corrected }]) => {
-    // The ledger holds the classes that verdicts gave beside those of whoever found it.
-    const given = all.flatMap((one) => (one.entry === entry && one.verdict === 'corrected' ? [one.class] : []))
-    const found = lines
-      .filter((line) => line.event !== 'close')
-      .findLast((line) => line.id === entry && line.class !== undefined && !given.includes(line.class))
-    if (Date.parse(found?.at ?? '') > Date.parse(at)) return []
-    const weight = verdict === 'corrected' ? (corrected ?? found?.class) : verdict === 'confirmed' ? found?.class : undefined
-    return [[entry, { verdict, at, class: weight }] as const]
-  })
-  return new Map(checked)
+  return (id) => {
+    const ids = chainOf(lines, id)
+    const found = foundAs(lines, ids)
+    const since = Date.parse(filedAt.get(found.from.split(' ', 2).join(' ')) ?? found.at)
+    const said = all.filter(({ entry, at }) => ids.includes(entry) && !(since > Date.parse(at)))
+    const rated = said.findLast(({ verdict }) => verdict === 'corrected' || verdict === 'confirmed')
+    const [first, second] = rated?.verdict === 'corrected' ? [rated.class, found.class] : [found.class, rated?.class]
+    return { newest: said.findLast(({ entry }) => entry === id), rated, class: first ?? second }
+  }
 }
 
 /**
@@ -313,21 +343,20 @@ async function findTurnedDown(
   if (!closes.some(({ how }) => how === 'not a defect')) return { items: [], unreadable: [] }
   const read = await Promise.all(
     works.map(async ({ folder, nameOf }) => {
-      const [{ items, unreadable }, ledger] = await Promise.all([
-        readAccepted($, folder),
-        readLines($, ledgerFolder(folder), asLedgerLine),
-      ])
-      return { checked: [...checkedIn(items, ledger.items)].map(([entry, one]) => ({ ...one, name: nameOf(entry) })), unreadable }
+      const [filed, ledger] = await Promise.all([readFiled($, folder), readLines($, ledgerFolder(folder), asLedgerLine)])
+      const weigh = weighing({ ...filed, lines: ledger.items })
+      const named = filed.reports.flatMap((one) => ('unstructured' in one ? [] : (one.verdicts ?? []).map(({ entry }) => entry)))
+      const checked = [...new Set(named)].flatMap((entry) => {
+        const { newest, class: weight } = weigh(entry)
+        return newest === undefined ? [] : [{ ...newest, class: weight, name: nameOf(entry) }]
+      })
+      return { checked, unreadable: filed.unreadable }
     }),
   )
   const all = read.flatMap(({ checked }) => checked).sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
   const newest = new Map(all.map((one) => [one.name, one]))
-  const isTurnedDown = ({ verdict, class: weight }: Checked): boolean =>
-    verdict === 'refuted' || (verdict === 'corrected' && weight === 'optional')
-  return {
-    items: [...newest].flatMap(([name, one]) => (isTurnedDown(one) ? [name] : [])),
-    unreadable: read.flatMap(({ unreadable }) => unreadable),
-  }
+  const turnedDown = [...newest.values()].filter(({ verdict, class: weight }) => verdict === 'refuted' || (verdict === 'corrected' && weight === 'optional'))
+  return { items: turnedDown.map(({ name }) => name), unreadable: read.flatMap(({ unreadable }) => unreadable) }
 }
 
 const twiceIn = (ids: readonly string[]): readonly string[] =>
