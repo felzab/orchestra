@@ -21,6 +21,7 @@ import { endUnreadable, endUntaken, endUnwritten, nameFile, ran, refuse, step } 
 import { isClosedByStart } from '../text/dispatch.ts'
 import { stopSteps, stopTexts } from '../text/stop.ts'
 import type { Run } from './do.ts'
+import { endBeside } from './estimate.ts'
 import { weekHold } from './week-hold.ts'
 
 /** What the registry's entry of `stop` says, from which its reply and the page of commands take it. */
@@ -140,12 +141,16 @@ async function runStop($: EngineInterface, call: Call, words: StopWords): Promis
   }
 }
 
-/** Lifts the stop by `goOn`. The model can call it unasked, as it can `override`, so the person sees each lift it made. */
+/**
+ * Lifts the stop by `goOn`. The model can call it unasked, as it can `override`, so the person sees each lift it made. Whoever
+ * goes on so reads whether the end they were told still holds, as a typed start says it.
+ */
 async function goOnHere($: EngineInterface, call: Call, folder: string): Promise<Outcome> {
   const lifted = await lift($, call, folder)
   if (lifted === null) return ran([stopTexts.noStop])
   if (lifted.isLifted && call.caller === 'coordinator') $.ui.log(stopTexts.liftedByClaude)
-  return lifted.outcome
+  if (!lifted.isLifted) return lifted.outcome
+  return { ...lifted.outcome, text: ran([lifted.outcome.text, await endBeside($, call, 'stop')]).text }
 }
 
 /**

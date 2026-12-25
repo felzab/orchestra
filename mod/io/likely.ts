@@ -1,15 +1,18 @@
 // What the likely end is reckoned from, the work's earlier sessions among it, and what the log keeps of what was told.
 import type { EngineInterface } from 'claude-code'
-import { type Forecast, forecastOf, minutesByJob, pointsForEach } from '../core/forecast.ts'
+import { type AskedPoint, askedPoints } from '../core/due.ts'
+import { type Forecast, forecastOf, minutesByJob, mostAtOnce, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import {
   asTold,
   endIn,
   factorsOf,
   firstOf,
-  hadPause,
+  fullIn,
+  hasPaused,
   inTheirRounds,
   isDue,
+  isSameStop,
   isTooMuch,
   type Likely,
   likelyOf,
@@ -17,28 +20,30 @@ import {
   moveOf,
   type Parts,
   partsIn,
+  type PauseStand,
+  pauseOf,
   saidIn,
-  wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
 import type { LastWork, SaidEnd } from '../../types/index.d.ts'
-import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
+  asLedgerLine,
   asLogLine,
   asPlan,
   asWork,
   type Helper,
   type LedgerEntry,
   type LogLine,
+  openEntries,
   type Plan,
   type Session,
   type Work,
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Scope, Unreadable } from '../core/types.ts'
+import type { Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
-import { readOpen } from './ledger.ts'
 import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
 import { readEntries, readJson, readLines } from './store.ts'
@@ -52,6 +57,8 @@ export interface Records {
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
   readonly ledger: readonly LedgerEntry[]
+  /** The open questions to the person that a part waits for. Left out, none is named. */
+  readonly asked?: readonly AskedPoint[]
 }
 
 /** The records of the work that stands in the folder, whichever conversation holds it. */
@@ -73,7 +80,7 @@ export async function readRecords(
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
-    readOpen($, scope, held.value.work),
+    readLines($, ledgerFolder(folder), asLedgerLine),
   ])
   // A figure from half of the records would be a wrong one.
   const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
@@ -88,7 +95,8 @@ export async function readRecords(
       plan: plan.kind === 'found' ? plan.value : null,
       helpers: agents.items.map(({ value }) => value),
       lines: log.items,
-      ledger: ledger.items,
+      ledger: openEntries(ledger.items),
+      asked: askedPoints(ledger.items),
     },
   }
 }
@@ -112,18 +120,25 @@ export interface Outlook {
   readonly isHeld: boolean
   /** Whether the person has heard that no further agent is planned, and nothing was planned or told since. */
   readonly isLeftHeard: boolean
-  /** The end last told in this session, and how this one differs from it. */
+  /** Whether the person has heard what the session takes of the week, or that nobody can say. */
+  readonly isWeekHeard: boolean
+  /**
+   * The end last told in this session, and how this one differs from it. One told with a pause at the weekly stop named no
+   * moment behind it, so once that pause has been it counts as taken back.
+   */
   readonly said: SaidEnd | null
   readonly move: Move
-  /** What is new of the pause at the weekly stop beside the end last told: that one comes, or that it probably will not. */
-  readonly pauseMove: 'comes' | 'goes' | null
+  /** The pause at the weekly stop, from which every place that names the end takes its words. */
+  readonly pause: PauseStand & { readonly resetsAt: string | null }
   /** That the work takes the week past the stop, or `null` where it fits or that is not known. */
   readonly tooMuch: {
     readonly need: WeekNeed
     readonly points: number
-    readonly resetsAt: string | null
     /** Whether the work then goes on by itself, as the person set it and as the time of the reset lets it. */
     readonly goesOn: boolean
+    /** Whether several parts are still to begin, of which the person can say what comes first. At 100 nothing can. */
+    readonly canAsk: boolean
+    /** Whether the person has heard it, and was asked where they can be. */
     readonly wasTold: boolean
   } | null
 }
@@ -131,13 +146,13 @@ export interface Outlook {
 /** The points of the week measured for each agent. */
 export interface WeekRate {
   readonly points: number
-  /** Whether the project's last work measured them, since this one has not yet. */
+  /** Whether an earlier work of the project measured them, since this one has not yet. */
   readonly isOfOtherWork: boolean
 }
 
 /**
- * What an agent takes of the week, as this work measured it, or else the project's last one. A session that ran over the
- * week's new beginning measures nothing. The weekly stop itself goes by this work alone.
+ * What an agent takes of the week, as this work measured it, or else the newest of the project's that did. A session that
+ * ran over the week's new beginning measures nothing. The weekly stop itself goes by this work alone.
  */
 export async function readRate($: EngineInterface, scope: Scope, { work, lines }: Pick<Records, 'work' | 'lines'>): Promise<WeekRate | null> {
   const own = pointsForEach(lines)
@@ -145,21 +160,27 @@ export async function readRate($: EngineInterface, scope: Scope, { work, lines }
   return points === null ? null : { points, isOfOtherWork: own === null }
 }
 
+/** How many agents Claude Code runs at once, as the person set it. */
+export async function readAtOnce($: EngineInterface): Promise<number> {
+  return Number(await $.env.get('CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS')) || mostAtOnce
+}
+
 /** `null` where the session has no item. */
 export async function readOutlook(
   $: EngineInterface,
   scope: Scope,
-  { work, plan, helpers, lines, ledger }: Records,
+  { work, plan, helpers, lines, ledger, asked = [] }: Records,
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
   const known = { kind: work.kind, plan, session, helpers, final }
-  const parts = partsIn(known)
+  const parts = partsIn(known, asked)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
   const ownMinutes = minutesByJob(helpers, lines, session.name)
-  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now)
+  const atOnce = await readAtOnce($)
+  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now, atOnce)
   const own = forecastBy(ownMinutes)
   if (own === null || parts === null) return null
   const last = ownFactors !== null && own.unmeasured.length === 0 ? null : await readLastWork($, scope, work)
@@ -179,7 +200,11 @@ export async function readOutlook(
     ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
   const { value: left = null } = await $.state.get({ plugin: 'orchestra', key: 'saidNothingLeft' })
-  const said = saidIn(kept, lines.toReversed(), session.name, scope.place.conversation)
+  const told = saidIn(kept, lines.toReversed(), session.name, scope.place.conversation)
+  const lastFull = fullIn(lines, session.name)
+  const hasExtra = session.mayUseCredits === true
+  const isOver = told !== null && hasPaused(told, stand === null ? null : { ...stand, hasExtra }, lastFull, now)
+  const said = isOver ? { ...told, isLeast: true, hasPause: false } : told
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
   const stands = wasNamed && !isDue(said, now, least)
@@ -213,36 +238,38 @@ export async function readOutlook(
   const outlook = {
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move, isLeftHeard: left?.session === session.name && left.planned >= parts.planned },
+    isWeekHeard: said?.hasWeek === true || firstOf(lines, session.name, 'counted') !== null,
   }
-  if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null, pauseMove: null }
+  const resetsAt = stand?.resetsAt ?? null
+  if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null, pause: { ...pauseOf(said, null, null), resetsAt } }
   const { points } = rate
+  // By the moment that is told, so that the next answer, which goes by that one, finds the same.
+  const ends = end === null ? now + endIn(likely) * 60_000 : Date.parse(end)
   const need: WeekNeed = {
     share: stand.share,
     stop: stand.stop,
     need: (likely.agents.likely ?? likely.agents.from) * points,
-    within: endIn(likely) < 1 || stand.resetsAt === null ? 1 : Math.min(1, (Date.parse(stand.resetsAt) - now) / 60_000 / endIn(likely)),
-    hasExtra: session.mayUseCredits === true,
+    within: resetsAt === null || Date.parse(resetsAt) >= ends ? 1 : (Date.parse(resetsAt) - now) / (ends - now),
+    hasExtra,
   }
-  if (!isTooMuch(need)) {
-    // A pause that was told goes only where the far end of the range fits as well, or it would go and come back. Above the
-    // stop and with extra usage the week is no longer what decides.
-    const most = likely.agents.to
-    const isFit = most !== null && !isTooMuch({ ...need, need: most * points }) && need.share < need.stop && !(need.stop === 100 && need.hasExtra)
-    return { ...outlook, tooMuch: null, pauseMove: isFit && end !== null && hadPause(said, now) ? 'goes' : null }
-  }
-  const { resetsAt } = stand
+  const most = likely.agents.to
+  const pause = { ...pauseOf(said, need, most === null ? null : most * points), resetsAt }
+  if (!isTooMuch(need)) return { ...outlook, tooMuch: null, pause }
   // It goes on by itself where the reset lies at most a day ahead as the work pauses, which is before the whole need is met.
   const pausesAt = now + ((endIn(likely) * (stand.stop - stand.share)) / need.need) * 60_000
   const goesOn = stand.continueAfterReset && resetsAt !== null && Date.parse(resetsAt) - pausesAt <= 24 * 60 * 60_000
-  const comes = said?.hasPause === false && !said.isLeast
-  const full = { need, points, resetsAt, goesOn, wasTold: wasTold(need, lines, session.name) && !comes }
-  return { ...outlook, tooMuch: full, pauseMove: comes ? 'comes' : null }
+  // With a stop of 100 the person let the work run to the limit already.
+  const canAsk = need.stop !== 100 && parts.toBegin >= 2
+  // No line stands before they could be asked. What was told of a week that is over says nothing of this one.
+  const isHeard = lastFull === null ? said?.hasPause === true && !canAsk : !isOver && isSameStop(lastFull, need) && pause.move !== 'comes'
+  return { ...outlook, tooMuch: { need, points, goesOn, canAsk, wasTold: isHeard }, pause }
 }
 
 /**
  * What the newest ended work of the project measured, of those that measured a job. One that measured what the open work is
  * about comes before any other, since one the coordinator built itself measures no build. Then comes one of the same kind,
  * and then one that left a factor, which none does after a single agent. Where none left one, the minutes go by a fixed one.
+ * The share of the week comes from the newest work that measured one, whatever it is about, since many measure none.
  * The state keeps it, so that the works are looked through once in a conversation. It holds results and no records, since
  * agents of two works can have one name. A work of which a file cannot be read is passed over.
  */
@@ -256,7 +283,13 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
   const isMain = (job: string): boolean => (kind === 'build' ? job === 'build' : kind !== 'review' || job.startsWith('review-'))
-  let found: LastWork = { ...own, factors: null, minutes: {}, points: null }
+  let found: Omit<LastWork, 'points'> = { ...own, factors: null, minutes: {} }
+  const logs = new Map<string, Promise<Gathered<LogLine>>>()
+  const logOf = (name: string): Promise<Gathered<LogLine>> => {
+    const log = logs.get(name) ?? readLines($, logFolder(workFolder(place.roots, name)), asLogLine)
+    logs.set(name, log)
+    return log
+  }
   /** How well it fits, where what it measured counts for more than its kind, and its kind for more than a factor. */
   let fit = -1
   const isAlike = (one: Pick<Work, 'kind'>): number => (one.kind === kind ? 1 : 0)
@@ -264,8 +297,7 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     const { name, sessions } = one
     // Those of the same kind stand in front, so no later one can fit better.
     if (fit >= 5 + 2 * isAlike(one)) break
-    const folder = workFolder(place.roots, name)
-    const [agents, log] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, logFolder(folder), asLogLine)])
+    const [agents, log] = await Promise.all([readEntries($, agentsFolder(workFolder(place.roots, name)), asHelper), logOf(name)])
     if (agents.unreadable.length + log.unreadable.length > 0) continue
     const helpers = agents.items.map(({ value }) => value)
     const minutes = Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? ''))
@@ -274,10 +306,17 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     const its = 4 * Number(Object.keys(minutes).some(isMain)) + 2 * isAlike(one) + Number(factors !== null)
     if (its <= fit) continue
     fit = its
-    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes, points: pointsForEach(log.items) }
+    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes }
   }
-  await $.state.set(key, found)
-  return found
+  let points: number | null = null
+  for (const { name } of ended.sort((some, other) => other.endedAt - some.endedAt)) {
+    const { items, unreadable } = await logOf(name)
+    points = unreadable.length > 0 ? null : pointsForEach(items)
+    if (points !== null) break
+  }
+  const last = { ...found, points }
+  await $.state.set(key, last)
+  return last
 }
 
 export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boolean> {
@@ -286,7 +325,7 @@ export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boo
 
 /**
  * Notes what the coordinator was told beside the end: once a session what was first counted, and that the work does not fit
- * into the week. A line that cannot be written is written by the next answer, so nobody is told.
+ * into the week, with the question what comes first. A line that cannot be written is written by the next answer, so nobody is told.
  */
 export async function noteTold(
   $: EngineInterface,
@@ -298,7 +337,8 @@ export async function noteTold(
     const counted = { minutes: Math.round(forecast.minutes ?? 0), agents: forecast.toCome.length, parts: parts.open }
     await logLine($, scope, 'counted', counted, work.name)
   }
-  if (tooMuch !== null && !tooMuch.wasTold) {
+  // Left out where nobody can be asked yet, so that the question still comes once parts have come into the plan.
+  if (tooMuch !== null && !tooMuch.wasTold && (tooMuch.canAsk || fullIn(lines, session.name) !== null)) {
     const { stop, hasExtra } = tooMuch.need
     await logLine($, scope, 'weekFull', { stop, hasExtra }, work.name)
   }
@@ -307,13 +347,15 @@ export async function noteTold(
 /**
  * Keeps the end an answer in this conversation told, by which the next one says that it has moved, or that nobody is planned
  * any more. Whoever asked, all that was new of the end stands in the log: the first is held against the real end, and the
- * last is what the next conversation goes by, and this one once Claude Code was closed and opened again.
+ * last is what the next conversation goes by, and this one once Claude Code was closed and opened again. `hasWeek` is
+ * whether the answer named the week as well.
  */
 export async function keepSaid(
   $: EngineInterface,
   scope: Scope,
   { work }: Records,
-  { session, now, forecast, parts, likely, end, said, move, isHeld, tooMuch, pauseMove }: Outlook,
+  { session, now, forecast, parts, likely, end, said, move, isHeld, pause }: Outlook,
+  hasWeek = true,
 ): Promise<void> {
   const key = { plugin: 'orchestra', key: 'saidEnd' } as const
   const nothingLeft = { plugin: 'orchestra', key: 'saidNothingLeft' } as const
@@ -329,9 +371,10 @@ export async function keepSaid(
   // An end told again goes with the parts it was first told for.
   const toldFor = move === 'same' && said?.end === end ? said.parts : parts.all
   const kept: SaidEnd = { session: session.name, end: end ?? least, parts: toldFor, isLeast: end === null, at: timeAt(now) }
-  const hasPause = tooMuch !== null || (hadPause(said, now) && pauseMove !== 'goes')
+  // Beside a least the person hears of the week alone, which counts until an end is told.
+  const hasPause = pause.isAhead || (end === null && said?.hasPause === true)
   const isAnyMoment = endIn(likely) < 1
-  await $.state.set(key, { ...kept, isAnyMoment, hasPause })
+  await $.state.set(key, { ...kept, isAnyMoment, hasPause, hasWeek: hasWeek || said?.hasWeek === true })
   const isNew = move !== 'same' || isAnyMoment !== (said?.isAnyMoment === true) || hasPause !== (said?.hasPause === true)
   if (end === null || !isNew) return
   const as = isAnyMoment ? 'anyMoment' : hasPause ? 'paused' : null

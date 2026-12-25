@@ -47,7 +47,7 @@ import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
 import { sortEntries } from './end-waiting.ts'
-import { endInOneLine } from './estimate.ts'
+import { endBeside } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
@@ -108,7 +108,7 @@ async function describeHere(
   works: Promise<Gathered<Work>>,
 ): Promise<readonly string[]> {
   // Begun before the other files are read, so that one that does not come back costs one wait.
-  const naming = nameEnd($, scope)
+  const naming = endBeside($, scope, 'status')
   const held = await readHeld($, scope)
   if (held.kind === 'missing') return [statusTexts.noWork]
   if (held.kind === 'unreadable') return [statusTexts.workNotKnown(heldFile(scope.place))]
@@ -150,17 +150,6 @@ async function describeHere(
     // In a conversation that lost the folder the rules refuse again.
     ...(isThisOne && (await isUnchecked($, work.value)) ? [statusTexts.holdsUnchecked] : []),
   ]
-}
-
-/** When the work is done, or `null` where nothing is to be said of it. A fault in it costs the rest of the section nothing. */
-async function nameEnd($: EngineInterface, call: Call): Promise<string | null> {
-  try {
-    return await endInOneLine($, call)
-  } catch (error) {
-    // Where Claude Code has given up on the call there is no fault.
-    if (!call.signal.aborted) await tellFault($, call, error, call, 'status', false)
-    return null
-  }
 }
 
 /** What a typed `status` opens with needs beside the work. `isAlone` is whether no other work stands in the folder. */
