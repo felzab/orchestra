@@ -15,7 +15,7 @@ const cases: readonly (readonly [Job, readonly string[], boolean, readonly strin
   ['build', both, false, ['method', 'traps', 'code', 'writing']],
   ['build', [], false, ['method', 'traps', 'code', 'writing']],
   ['build', code, true, ['goals', 'method', 'traps', 'code']],
-  ['build', ['design/a.mdx', 'notes.txt', 'a.rst', 'b.adoc', 'c.docx', 'd.odt', 'e.pdf', 'f.pptx', 'g.odp'], false, ['method', 'traps', 'writing']],
+  ['build', ['design/a.mdx', 'notes.txt', 'a.rst', 'b.adoc', 'c.docx', 'd.odt', 'e.pdf', 'f.pptx', 'g.odp', 'h.doc', 'i.ppt'], false, ['method', 'traps', 'writing']],
   ['fix', words, true, ['goals', 'method', 'traps', 'writing']],
   ['review-proof', both, true, ['method', 'traps']],
   ['review-code', words, false, ['method', 'code']],

@@ -153,7 +153,7 @@ test('each stage at each level gives the orders written down beforehand', () => 
       { ...normal, ...whole, ...noCommit, items: [words] },
       [
         order({
-          ...{ job: 'review-proof', perspectives: ['proof'], items: ids(1), holds: requirements(1) },
+          ...{ job: 'review-proof', perspectives: ['proof', 'words'], items: ids(1), holds: requirements(1) },
           ...{ questions: ['intent', 'unmentioned'], carries: ['projectRules', 'intent', 'proof'] },
         }),
       ],

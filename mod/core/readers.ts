@@ -168,10 +168,13 @@ const pathsOf = ({ changed }: ReadersAsked, items: readonly PlannedItem[]): read
 const areTexts = (paths: readonly string[]): boolean => paths.length > 0 && paths.every(isReaderText)
 const isCode = (path: string): boolean => !isReaderText(path)
 /**
- * Whether a shell is needed to see what the file holds, since the tool `Read` refuses it
+ * Whether a shell is needed to see what the file holds. The tool `Read` refuses a file of an office program, and of a PDF
+ * it opens more than ten pages only with a program that Windows and macOS lack
  * (https://code.claude.com/docs/en/tools-reference, "Read").
  */
-export const needsShell = (path: string): boolean => /\.(docx|odt|xlsx|ods|pptx|odp)$/i.test(path)
+export const needsShell = (path: string): boolean => isOffice(path) || isPdf(path)
+export const isPdf = (path: string): boolean => /\.pdf$/i.test(path)
+export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm|ods|pptx?|pptm|odp)$/i.test(path)
 
 /**
  * One reader, or two who are not told of each other. Over a change that holds code the two share the questions out, so that
@@ -218,10 +221,14 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
   const isLast = !isThorough && isOnePart
   const isTwice = isHighTier(asked) || (isThorough && changedLines > mostLinesForOne)
   const holdsText = read.some(isReaderText)
-  const lists = [...(isText ? [] : ['logic', 'contract', 'data', 'security']), ...(holdsText ? ['words'] : [])]
-  const reader = orderOver([item], job, isText ? ['words'] : holdsText ? ['code', 'words'] : ['code'], {
+  // What a person sees holds words, in a page too. Whoever judges its look has the lists of whoever uses the result.
+  const perspectives: readonly Perspective[] = [
+    ...(isText ? [] : (['code'] as const)),
+    ...(holdsText || seesLook ? (['words'] as const) : []),
+    ...(seesLook ? (['exercise'] as const) : []),
+  ]
+  const reader = orderOver([item], job, perspectives, {
     ...own,
-    checklists: seesLook ? [...lists, 'visual', 'accessibility'] : null,
     questions: [
       ...(['statements', 'evidence'] as const),
       ...spareTest,
@@ -255,7 +262,9 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
   if (way !== 'thorough' || isRead) {
     const intent = ['intent', 'unmentioned'] as const
     if (!isInCommit) {
-      return [orderOver(items, 'review-proof', ['proof'], { questions: intent, carries: ['projectRules', 'intent', 'proof'] })]
+      // A part of such a result is always a report, which is words.
+      const perspectives = ['proof', 'words', ...(items.some(({ face }) => face === true) ? (['exercise'] as const) : [])] as const
+      return [orderOver(items, 'review-proof', perspectives, { questions: intent, carries: ['projectRules', 'intent', 'proof'] })]
     }
     const questions = items.length > 1 ? (['ways', ...intent] as const) : intent
     const carries: ReaderPlan['carries'] = [
@@ -289,7 +298,7 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
         ...{ questions: ['unmentioned'], carries: ['projectRules', 'intent'] },
       })
     }),
-    ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { checklists: lists, files: outside, carries: disclosure })]),
+    ...(isText ? [] : [orderOver(items, outside.some(needsShell) ? 'review-proof' : 'review-code', ['code'], { checklists: lists, files: outside, carries: disclosure })]),
     orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-words', ['words'], {
       carries: isInCommit ? ['words', 'messages'] : ['words'],
     }),

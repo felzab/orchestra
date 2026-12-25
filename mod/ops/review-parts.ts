@@ -16,7 +16,7 @@ import {
   isOfKind,
   type Plan,
 } from '../core/records.ts'
-import { needsShell } from '../core/readers.ts'
+import { isOffice, needsShell } from '../core/readers.ts'
 import { fenceOf } from '../core/report.ts'
 import { typeOf, type Job } from '../core/jobs.ts'
 import { standingRulings } from '../core/sources.ts'
@@ -152,7 +152,7 @@ async function findReadings($: EngineInterface, folder: string, items: readonly 
 }
 
 /**
- * Each of these files that only a program opens, with the accepted reports of those who were given it to read and had a
+ * Each of these files that only a program opens, a PDF where somebody has read it since `Read` may open a short one, with the accepted reports of those who were given it to read and had a
  * shell, in the order the work was read.
  */
 export async function findOpened(
@@ -172,7 +172,9 @@ export async function findOpened(
       return facts?.job === 'review-proof' ? facts.reads : []
     })
   const pages = readings.map(({ name, round }) => ({ page: reportPage(folder, name, round), reads: readBy(name) }))
-  return files.map((path) => ({ path, pages: pages.filter(({ reads }) => reads.includes(path)).map(({ page }) => page) }))
+  return files
+    .map((path) => ({ path, pages: pages.filter(({ reads }) => reads.includes(path)).map(({ page }) => page) }))
+    .filter(({ path, pages }) => isOffice(path) || pages.length > 0)
 }
 
 async function describeWriter($: EngineInterface, { folder, item, reading }: Facts): Promise<string> {

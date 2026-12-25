@@ -88,9 +88,9 @@ function isAsked({ name, perspective, origin }: Settled, facts: Facts): boolean 
 
 /** Whether `applies` holds for what is read. */
 function holds(one: Checklist, facts: Facts): boolean {
-  const { item, job, work, checklists: named = [], isFace = item.face === true } = facts
+  const { item, job, work, checklists: named = [], perspectives: asked = [readingJobs[job]], isFace = item.face === true } = facts
   // Whoever judges what a person sees asks whether everybody can use it too, also where the project declares nothing.
-  if ((job === 'exercise' || named.includes('visual')) && one.name === 'accessibility' && isFace) return true
+  if ((asked.includes('exercise') || named.includes('visual')) && one.name === 'accessibility' && isFace) return true
   if (one.applies.kind !== 'word') return matchesGlob(one, facts)
   switch (one.applies.word) {
     case 'always':

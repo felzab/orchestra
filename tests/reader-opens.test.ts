@@ -11,7 +11,7 @@ import { readerParts } from '../mod/ops/review-parts.ts'
 import { readerTexts } from '../mod/text/review-orders.ts'
 import { makeCaller, recorded } from './caller.ts'
 
-const text = ['md', 'mdx', 'txt', 'rst', 'adoc', 'docx', 'odt', 'pdf', 'pptx', 'odp'].map((ending) => `"!**/*.${ending}"`)
+const text = ['md', 'mdx', 'txt', 'rst', 'adoc', 'doc', 'docx', 'docm', 'odt', 'pdf', 'ppt', 'pptx', 'pptm', 'odp'].map((ending) => `"!**/*.${ending}"`)
 const code = `["**", ${text.join(', ')}]`
 const noPage = '["**", "!**/*.md"]'
 /** The headers of the checklists as the plugin ships them. */
@@ -78,7 +78,7 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
     ['both', { item: item(['a.ts', 'a.md']) }, [`review-code: ${forCode} words | code writing`]],
     ['code a person sees, thorough', { item: item(['a.ts'], face), way: 'thorough' }, [`review-code: ${forCode} | code`]],
 
-    ['a page', { item: item(['a.html'], face) }, [`review-proof: accessibility ${forCode} visual | traps code`]],
+    ['a page', { item: item(['a.html'], face) }, [`review-proof: accessibility ${forCode} visual words | traps code`]],
     ['a text shown as a page', { item: item(['a.md'], face) }, ['review-proof: accessibility visual words | traps writing']],
     [
       'a page and a text',
@@ -87,12 +87,11 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
     ],
     ['a poster', { item: item(['a.pdf'], face) }, ['review-proof: accessibility visual words | traps writing']],
 
-    // `Read` opens a PDF.
-    ['a PDF', { item: item(['a.pdf']) }, ['review-words: words | writing']],
-    ...['docx', 'odt', 'pptx', 'odp'].map(
+    // `Read` opens a PDF of more than ten pages only with a program that may be missing.
+    ...['pdf', 'doc', 'docx', 'docm', 'odt', 'ppt', 'pptx', 'pptm', 'odp'].map(
       (ending) => [ending, { item: item([`a.${ending}`]) }, ['review-proof: words | traps writing']] as const,
     ),
-    ...['xlsx', 'ods'].map(
+    ...['xls', 'xlsx', 'xlsm', 'ods'].map(
       (ending) => [ending, { item: item([`a.${ending}`]) }, [`review-proof: ${forCode} | traps code`]] as const,
     ),
     [
@@ -125,6 +124,27 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
         'review-proof: words | traps writing',
         'review-proof: operations tests | traps',
       ],
+    ],
+    [
+      'the whole, thorough, a workbook outside the code',
+      { item: item(['a.ts']), way: 'thorough', stage: 'whole', changed: ['a.ts', 'a.xlsx'], outside: ['a.xlsx'] },
+      [
+        'review-intent: conformance essential practice | goals',
+        `review-proof: ${forCode} | traps code`,
+        'review-proof: words | traps writing',
+        'review-proof: operations tests | traps',
+      ],
+    ],
+    // Its report is a part of it.
+    [
+      'a workbook in no commit',
+      { item: item(['a.xlsx']), stage: 'whole', isInCommit: false, changed: ['/r/S1.1.md', 'a.xlsx'] },
+      ['review-proof: operations tests words | traps writing'],
+    ],
+    [
+      'a page in no commit',
+      { item: item(['a.html'], face), stage: 'whole', isInCommit: false, changed: ['/r/S1.1.md', 'a.html'] },
+      ['review-proof: accessibility operations tests visual words | traps writing'],
     ],
     [
       'what either of these two left',

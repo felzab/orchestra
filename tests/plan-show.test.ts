@@ -169,6 +169,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { bare: [{ id: 'S2', unknown: [] }] },
     ],
     ['at normal the one mark its reader goes by', { items: unsaid, session: { way: 'normal' } }, { unsaid: [['face', ['S1', 'S4']]] }],
+    ['the same mark for a research', { items: unsaid, files: { [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind: 'research', sessions: recorded.sessions.map((one) => ({ ...one, way: 'normal' })) }) } }, { unsaid: [['face', ['S1', 'S4']]] }],
     [
       'nothing at normal in a review, whose parts bear their own',
       { items: unsaid, files: { [`${shop}/work.json`]: JSON.stringify(reviewing) } },

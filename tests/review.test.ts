@@ -445,7 +445,8 @@ test('a file that only a program opens is judged by the reports of who opened it
   expect(opener).toBe('S1-REVIEW-PROOF')
   shop.send(opener)
   shop.note('judged', { agent: opener, round: 1, verdict: 'accepted', reason: null })
-  landAll(shop, 2)
+  // Of a PDF nobody is told, since `Read` may open it.
+  shop.land('S2', { 'src/2.ts': 'one\n', 'docs/2.pdf': 'one\n' })
   shop.land('S3', { 'docs/3.xlsx': 'one\n' })
 
   const answer = await shop.review({ stage: 'whole' })

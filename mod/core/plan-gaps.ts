@@ -93,8 +93,8 @@ export function findGaps(facts: GapFacts): PlanGaps {
   const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number) || holding.has(number)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
   const isThorough = open?.way === 'thorough'
-  // At normal the one reader of what is built takes pictures only where a person sees it.
-  const isChosenBy = isThorough || (open?.way === 'normal' && work.kind === 'build')
+  // At normal the one reader looks only at what a person sees. The parts of a review are given out with their mark.
+  const isChosenBy = isThorough || (open?.way === 'normal' && work.kind !== 'review')
   // One without a path changes nothing that would be read, and in a session that plans no reader is chosen by a mark.
   const read = items.filter(
     ({ paths, requirements: held }) =>
