@@ -6,7 +6,7 @@ import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, wo
 import { findSteps, findWaiting } from '../core/due.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type PlannedItem, type Session, type Work } from '../core/records.ts'
 import { partsOf } from '../core/readers.ts'
-import { savingsItem } from '../core/savings.ts'
+import { isPlanShows } from '../core/plan-reading.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { readDue } from '../events/due.ts'
@@ -314,8 +314,8 @@ async function listAgents(
     const open = findOpenSession(work)
     if (open === null) continue
     const readers = left.filter(({ item }) => item === open.name)
-    // While the plan is still to be read for savings, `plan-show` gives the call of a new reader.
-    const others = left.filter(({ item }) => item !== open.name && item !== savingsItem(open.name))
+    // While the plan is still to be read by one of `plan-show`, that gives the call of a new reader.
+    const others = left.filter((one) => one.item !== open.name && !isPlanShows(one))
     if (others.length > 0) lines.push(workTexts.helpers(work.name, others))
     lines.push(...readers.map(({ name }) => workTexts.endCutOff(open.name, name)))
   }

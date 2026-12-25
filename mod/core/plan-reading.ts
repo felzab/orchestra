@@ -1,0 +1,80 @@
+// When one agent is to read the requirements before anybody builds from them, and how long that holds every item back.
+import { planReadingTexts as texts } from '../text/plan-reading.ts'
+import type { DueFacts } from './due.ts'
+import { isWriter } from './jobs.ts'
+import { type Helper, isOfKind, type LedgerEntry } from './records.ts'
+import { hasWriter, partsOfSession, savingsItem } from './savings.ts'
+
+/** The reading of the requirements, for as long as no item can begin for it. */
+export interface PlanReading {
+  /** Changes with what is due, so that the line at a turn's end names each state once. */
+  readonly key: string
+  /** The one next step, or `null` where another sentence of the line names it already or an agent is at it. */
+  readonly sentence: string | null
+  /** Whether an agent is to go out for it, whose order `plan-show` writes. */
+  readonly isOrderDue: boolean
+}
+
+type ReadingFacts = Pick<
+  DueFacts,
+  'work' | 'session' | 'plan' | 'helpers' | 'running' | 'entries' | 'log' | 'orders' | 'takenBack' | 'isShut'
+>
+
+/** With one part there is no line of another that could contradict it, and one builder holds them all. */
+const fewestParts = 2
+
+/** The item in the order of whoever reads the requirements of a session, which stands in no plan. */
+export const requirementsItem = (session: string): string => `${session}-REQUIREMENTS`
+
+/**
+ * Whether this agent read a plan by an order of `plan-show`, which stands on no item of the plan. No other agent takes its
+ * work up: where it is still due, `plan-show` writes a new order.
+ */
+export const isPlanShows = ({ item, session }: Pick<Helper, 'item' | 'session'>): boolean =>
+  item === savingsItem(session) || item === requirementsItem(session)
+
+/**
+ * `null` where nothing is held back: in every work but one that builds in its first session at `thorough`, with two parts
+ * or more, before its first writer, also one whose start waits, and its first landing. A plan session has had its readers, so the session after it asks for none.
+ *
+ * It stands until a report is accepted and each finding and question of it that is the coordinator's is settled, given to
+ * an item or put to the person, or until the order is taken back, which is how it is left out. `unjudged` are the names of
+ * the agents whose report waits to be judged.
+ */
+export function planReading(facts: ReadingFacts, unjudged: readonly string[]): PlanReading | null {
+  const { work, session, plan, helpers, running, entries, log, orders, takenBack, isShut } = facts
+  if (work === null || plan === null || log === null) return null
+  if (work.kind !== 'build' || work.sessions.length > 1 || session.way !== 'thorough') return null
+  if (partsOfSession(plan, work.kind, session.name).length < fewestParts) return null
+  const isHeldWriter = ({ name, job }: (typeof orders)[number]): boolean =>
+    isWriter(job) && entries.some(({ kind, agent }) => kind === 'dispatch' && agent === name)
+  if (hasWriter(facts) || orders.some(isHeldWriter) || log.some((line) => isOfKind(line, 'landed'))) return null
+
+  const isReader = (name = ''): boolean => name.startsWith(`${requirementsItem(session.name)}-`)
+  if (takenBack.some(isReader)) return null
+  const waits = (key: string, sentence: string | null = null): PlanReading => ({ key, sentence, isOrderDue: false })
+  const isStarting = ({ kind, agent }: LedgerEntry): boolean => (kind === 'dispatch' || kind === 'message') && isReader(agent)
+  // The file that cannot be read may be the reader's, and is named by the health block.
+  if (isShut) return waits('unknown')
+  // Each of these is named by itself, or comes by itself.
+  if (running.some(isReader) || unjudged.some(isReader) || entries.some(isStarting)) return waits('at work')
+
+  const judged = log.filter((line) => isOfKind(line, 'judged')).filter(({ agent }) => isReader(agent))
+  if (judged.some(({ verdict }) => verdict === 'accepted')) {
+    const own = entries.filter(({ holder, item }) => holder === 'coordinator' && item === undefined)
+    // What it met beside its task has no class and is no point of the plan.
+    const points = own.filter(({ kind, class: weight, from }) => kind === 'finding' && weight !== undefined && isReader(from))
+    const ids = points.map(({ id }) => id)
+    if (ids.length > 0) return waits(`points ${ids.join(' ')}`, texts.points(ids))
+    return own.some(({ kind, agent }) => kind === 'question' && isReader(agent)) ? waits('asks') : null
+  }
+
+  const began = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
+  const last = helpers.filter(({ name }) => isReader(name)).toSorted((one, other) => began(one) - began(other)).at(-1)
+  const isWritten = orders.some(({ name }) => isReader(name) && !helpers.some((one) => one.name === name))
+  const due = (state: string, sentence: string): PlanReading => ({ key: `${state}${isWritten ? ' ordered' : ''}`, sentence, isOrderDue: true })
+  if (last === undefined) return due('due', texts.due)
+  const { name, rounds = 1 } = last
+  const isBack = judged.some((line) => line.agent === name && line.round === rounds)
+  return due(`${name} ${String(rounds)}`, isBack ? texts.sentBack(name) : texts.brokeOff(name))
+}

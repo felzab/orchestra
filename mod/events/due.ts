@@ -141,5 +141,6 @@ export async function readDue(
       const facts = readFacts(text, name)
       return facts === null ? [] : [{ ...facts, name }]
     }),
+    takenBack: orders.items.filter(({ name, text }) => readFacts(text, name) === null).map(({ name }) => name),
   }
 }

@@ -7,6 +7,7 @@ import type { Gap, Group } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
+import { planReading } from './plan-reading.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
@@ -44,6 +45,8 @@ export interface DueFacts {
   /** `null` where a part of it could not be read, since what was judged is then unknown. */
   readonly log: readonly LogLine[] | null
   readonly orders: readonly (Pick<OrderFacts, 'job' | 'item' | 'paths' | 'succeeds' | 'checklists'> & { readonly name: string })[]
+  /** The names of the orders that were taken back before anybody started on them. */
+  readonly takenBack: readonly string[]
   /**
    * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
    * where it could not be told, so that no landing is named then.
@@ -107,7 +110,7 @@ export function nameDue(
   readonly waste: readonly WasteSign[]
 } {
   const entries = findCome(facts)
-  const { reports, accepted, sentBack, ready, unsent } = findSteps(facts)
+  const { reports, accepted, sentBack, reading, ready, unsent } = findSteps(facts)
   const unread = findUnreadOwn(facts, reports)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
@@ -125,13 +128,19 @@ export function nameDue(
   // One thing too: what is left of the proposals is named again once some of them were answered.
   const proposals = isLooked ? unanswered(facts.entries, savingsReaders(facts)).map(({ id }) => id) : []
   const proposed = proposals.length === 0 ? [] : [{ key: `proposed ${proposals.join(' ')}` }]
-  const savings = facts.isShut ? null : savingsDue(facts)
-  // Its reader is an agent, so it is named only once one may start.
+  // Its reader goes out beside the agents that build, so not before the reading that comes ahead of them.
+  const savings = facts.isShut || reading !== null ? null : savingsDue(facts)
+  // Each reader is an agent, so it is named only once one may start.
   const isSilent = facts.isWeekHeld || facts.session.stoppedAt !== null
   const saving =
     savings === null || savings.sentence === null || isSilent
       ? []
       : [{ key: `savings ${savings.key}`, sentence: savings.sentence }]
+  const isReadingSilent = reading?.isOrderDue === true ? isSilent : facts.session.stoppedAt !== null
+  const requirements =
+    reading === null || reading.sentence === null || isReadingSilent
+      ? []
+      : [{ key: `requirements ${reading.key}`, sentence: reading.sentence }]
 
   const { together = [], session } = facts
   const groups = isSilent || together.length === 0 ? [] : [{ key: `together ${together.flatMap(({ ids }) => ids).join(' ')}` }]
@@ -142,6 +151,7 @@ export function nameDue(
   const sentences = [
     ...fresh(reports).map(({ name, round }) => dueTexts.unjudged(name, round)),
     ...fresh(entries).map(({ entry, why }) => dueTexts.entry(entry.id, why, asOneLine(entry.text))),
+    ...fresh(requirements).map(({ sentence }) => sentence),
     ...(begin.length === 0 ? [] : [dueTexts.ready(begin)]),
     ...fresh(unsent).map(({ name, items }) => dueTexts.unsent(name, items)),
     ...fresh([...accepted, ...unread]).map(({ sentence }) => sentence),
@@ -153,7 +163,7 @@ export function nameDue(
     ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
     ...fresh(signs).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
+  const due: readonly Due[] = [...reports, ...entries, ...requirements, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -167,12 +177,15 @@ export function nameDue(
 }
 
 /**
- * What of the work has a next step: a report to judge, one that was judged, and an item that can begin.
+ * What of the work has a next step: a report to judge, one that was judged, the reading of the requirements before anybody
+ * builds, and an item that can begin, which none can before that reading.
  */
 export function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
   const { accepted, sentBack } = findJudged(facts, reports)
-  return { reports, accepted, sentBack, ...findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item))) }
+  const reading = planReading(facts, reports.map(({ name }) => name))
+  const { ready, unsent } = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
+  return { reports, accepted, sentBack, reading, ready: reading === null ? ready : [], unsent }
 }
 
 /** What an agent goes out for as soon as the week lets one start. */
@@ -181,8 +194,8 @@ export interface Waiting {
   /** The ids of the items that can begin. */
   readonly items: readonly string[]
   /**
-   * A sentence for each other thing: an order nobody started on that keeps items back, and the small findings that are left
-   * to be mended together.
+   * A sentence for each other thing: the reading of the requirements, an order nobody started on that keeps items back, and
+   * the small findings that are left to be mended together.
    */
   readonly others: readonly string[]
 }
@@ -196,7 +209,7 @@ export const isAnyWaiting = ({ entries, items, others }: Waiting): boolean => en
  */
 export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
   const isLifted = facts.session.stoppedAt === null
-  const { ready, unsent } = findSteps({ ...facts, isWeekHeld: false })
+  const { reading, ready, unsent } = findSteps({ ...facts, isWeekHeld: false })
   const { together = [], session } = facts
   return {
     entries: facts.entries.filter(
@@ -205,6 +218,7 @@ export function findWaiting(facts: Omit<DueFacts, 'isWeekHeld'>): Waiting {
     items: ready.map(({ item }) => item),
     others: isLifted
       ? [
+          ...(reading?.sentence == null ? [] : [reading.sentence]),
           ...unsent.map(({ name, items }) => dueTexts.unsent(name, items)),
           ...(together.length === 0 ? [] : [coveredTexts.together(together, session.way !== 'quick')]),
         ]

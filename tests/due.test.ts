@@ -65,7 +65,7 @@ const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sess
 const nothing: DueFacts = {
   work: { name: 'shop', kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: null, helpers: [], running: [], filed: [] },
-  ...{ unlanded: [], entries: [], log: [], orders: [], isShut: false },
+  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], isShut: false },
 }
 const nameIn = (facts: Partial<DueFacts>, told: readonly string[] = []) => nameDue({ ...nothing, ...facts }, told)
 const said = (sentences: readonly string[]): string | null =>
@@ -476,7 +476,7 @@ test('what a reader proposed to save is named until each proposal has an answer,
   expect(nameIn({ helpers, orders, entries: all.slice(1) }, first.told).line).toBe(said([savingsTexts.unanswered(['L-2'])]))
   // Where a record or an order cannot be read, nobody can tell which readings there were.
   const four = planOf(...['S1', 'S2', 'S3', 'S4'].map((id) => item(id, { after: ['S9'] })), item('S9', { after: ['S1'] }))
-  const thorough = { session: { ...session, way: 'thorough' as const }, plan: four, helpers, orders, entries: all }
+  const thorough = { session: { ...session, way: 'thorough' as const }, plan: four, helpers, orders, entries: all, takenBack: ['shop-1-REQUIREMENTS-READ-PLAN'] }
   expect(nameIn(thorough)).toMatchObject({ savings: { why: 'plan' }, waste: [{ sign: 'firstLook' }] })
   expect(nameIn({ ...thorough, isShut: true })).toMatchObject({ line: null, savings: null, waste: [] })
 })

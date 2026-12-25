@@ -1,0 +1,67 @@
+// What the coordinator reads of the one agent who reads the requirements before anybody builds, and what that one's order
+// holds. The person sees the first four too, in the line at a turn's end.
+import { listed } from './stop.ts'
+
+/** How it is left out: the program writes the order, so there is one to take back. */
+const leaveOut = 'Where that is not worth it here, take its order back with discard, which asks for the reason.'
+
+export const planReadingTexts = {
+  due:
+    "Before anybody builds, somebody fresh reads the requirements for what a builder would have to guess. Call plan-show, which writes the reader's order, make " +
+    `the call it gives, and send out nobody else before its report is judged. ${leaveOut}`,
+  /** `name` is of a reader that was cut off, died or ended without a report. */
+  brokeOff: (name: string): string =>
+    `Nobody builds yet, since ${name} ended without a report on the requirements. Call plan-show, which writes the order of a new reader, and make the call it gives. ${leaveOut}`,
+  sentBack: (name: string): string =>
+    `Nobody builds yet, since the report of ${name} on the requirements was sent back. Send ${name} a message, or call plan-show, which writes the order of a new reader.`,
+  /** `ids` are the entries of what the reader found. */
+  points: (ids: readonly string[]): string =>
+    `${listed(ids)} ${ids.length === 1 ? 'names' : 'name'} what is open in the requirements, and nobody builds before each is settled. ` +
+    'Put it right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
+    'What only the person can decide becomes a question to them, by the field "ask" of settle.',
+
+  /** The `Agent` call follows it. */
+  goesOut:
+    'Somebody fresh reads the requirements before anybody builds. Make the call below, and send out nobody else and build nothing yourself before its report is ' +
+    `judged and what it found is settled. ${leaveOut}`,
+  /** The same call follows it, for an order that stands already. */
+  waits:
+    'The reader of the requirements has not gone out yet. Make the call below, and send out nobody else and build nothing yourself before its report is judged ' +
+    `and what it found is settled. ${leaveOut}`,
+  /** In front of either, where the plan leaves something out. */
+  gapsFirst: 'First add to the plan what is missing above, and then call plan-show again, so that the reader gets it whole.',
+}
+
+/** The order of the reader. A part, a requirement and a ruling each stand on one line. */
+export const requirementsOrder = {
+  /** The title of the order's item, which stands in no plan. */
+  title: 'The requirements, read before anybody builds from them',
+  aim: 'What to look for',
+  questions: [
+    'Nothing of this work is built yet. The agents that build it get the lines of their own part and can ask nobody, so read all of them first as the one who builds, ' +
+      'and then as the one who asked for it. Each checklist you hold asks here about these lines, since there is no result yet. Three things count:',
+    [
+      '- What would a builder have to guess, or could read in two ways?',
+      '- Which two lines cannot both hold, also one of a part and one of another, or a line and what the person said?',
+      '- Which state does no line name, such as nothing there yet, a wrong entry, a step that fails halfway, or the same thing done twice?',
+    ].join('\n'),
+  ].join('\n\n'),
+  words: "The person's words",
+  /** `path` is the file of the request, whose text follows in a block. */
+  asSaid: (path: string): string => `As \`${path}\` holds them.`,
+  answers: 'What they decided since',
+  /** `question` is `null` where they said it unasked. */
+  answer: (number: number, question: string | null, answer: string): string =>
+    question === null ? `- Ruling ${String(number)}: ${answer}` : `- Ruling ${String(number)}, asked "${question}": ${answer}`,
+  parts: 'The parts and their requirements',
+  /** `plan` is the file of the plan. */
+  asOf: (plan: string): string =>
+    `As they stood when this order was written. \`${plan}\` holds the plan as it stands now. You read these lines and give no verdict on them.`,
+  unplaced: '### On no part yet',
+}
+
+/** The names of the steps, as the answer gives them where one breaks. */
+export const planReadingSteps = {
+  readPlan: 'read the requirements for their reader',
+  writeOrder: 'write the order of the reader of the requirements',
+}
