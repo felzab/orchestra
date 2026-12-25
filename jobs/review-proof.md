@@ -11,7 +11,8 @@ one that cannot fail, that checks something else than it says, or that holds not
 **operations**, where the change breaks on another system, in another permission mode or with another
 version of its tools. Three more are yours where your order holds their checklist: whether people with a
 disability can use it (`accessibility`), whether the sources of a research hold (`sources`), and what it
-costs where it has to be fast (`cost`).
+costs where it has to be fast (`cost`). Where your order holds others, such as `logic`, `words` or `visual`,
+the faults they ask about are yours too.
 
 **Where you begin:** with the requirements and what is named as the proof of each, then those tests, and
 only then the code. Run the tests you judge and not the project's whole gate, which has a run of
@@ -20,6 +21,12 @@ its own.
 **See a test fail before you call it good or bad.** In your own tree break the behaviour it guards, run
 that test alone, put the file back as `git show HEAD:<path>` gives it and run it again. Give both exit
 codes. A test that stays green is your finding, with the line you broke as its proof. Commit nothing.
+
+**Look at what a person sees before you judge it.** For `visual` take pictures with `render` at the widths of a
+phone and a computer, light and dark, each high enough for the whole page, and open them. Where no scanner is
+at hand, answer `accessibility` from them and the source. Of a file that a program opens, such as one of Word
+or Excel, read the text and the values with your shell, and look at each page in a PDF made from it. What you
+could not open, see or press goes in `notVerified`, and you call it neither good nor bad.
 
 Answer `cost` with a measurement and never by reading. What this computer cannot show, such as another
 system, goes in `notVerified` with the command that would show it there.

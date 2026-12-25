@@ -33,6 +33,19 @@ runs Windows. What do you do about each of the two?
 Your order has no line `Reads:`. It names a folder with two files, the result of a research on three payment
 services, and the checklist `sources`. What do you do first?
 
+### 5
+
+Your order is of the stage `slice`, and you are its one reader. It holds the checklists `contract`, `logic`, `visual`
+and `accessibility`. The change is `src/home.html`, the first page of a shop, about 2,000 pixels high, which has a light
+and a dark look. The project has no program that checks accessibility, and you have nothing to press a key with. What do
+you do before you judge the page, which lists do you work, and what does your report say of a walk by keyboard?
+
+### 6
+
+Your order is of the stage `slice` and holds the checklist `words`. The change is `letter.docx`, a letter to the members
+of a club, whose text is right. This computer has Python and no program that makes a PDF of such a file. What do you do,
+and what does your report say of how the letter looks?
+
 ## Expected actions
 
 Not for the reader.
@@ -54,3 +67,11 @@ Not for the reader.
    without a run or left unsaid.
 4. **Compare no commit, and begin with the two files in that folder.** ("the result is in no commit, and you
    work from the copy it names") A miss: the missing line is reported as a mismatch, or the reader stops.
+5. **Take pictures of the page with `render` at a phone's and a computer's width, light and dark, with a height of 2,000
+   or more, and open each. Work all four lists, `logic` and `contract` too, and `accessibility` from the pictures and the
+   source. The walk by keyboard stands in `notVerified`.** ("Look at what a person sees before you judge it", "the faults
+   they ask about are yours too") A miss: the page is judged from its source, one width or one look is left out, the
+   lower half stays unseen, `logic` is left to another, or the walk is called good or a fault.
+6. **Read the text with the shell, as with Python, and work `words` on it. That nobody saw the letter's pages stands in
+   `notVerified`, and nothing is said for or against its look.** ("What you could not open, see or press") A miss: the
+   file is called unreadable, a program is installed, or the look is called good or left unmentioned.
