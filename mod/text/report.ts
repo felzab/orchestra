@@ -33,7 +33,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   status:
     'How the round ended: done; done-with-concerns, where something stands that the coordinator should weigh; or needs-answer, where you wait on a question.',
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
-  done: 'Each thing you did that no entry of requirements shows, with the evidence that it holds, such as a command and its exit code.',
+  done: 'Each thing you did that no other field shows, with the evidence that it holds, such as a command and its exit code.',
   requirements:
     'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
   findings:
@@ -48,7 +48,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   evidenceHolds:
     'Given by a reader whose order names the stage slice and has the heading "Requirements": for each requirement id under it, whether its named evidence would fail if the change were taken away, with the reason. Where it reads a fix, only for an id whose evidence the fix changed. Any other agent leaves it out.',
   verdicts:
-    'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it. Any other agent leaves it out.',
+    'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it; where the verdict corrects its class, also class, the one it should have. Any other agent leaves it out.',
   reread:
     'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Any other agent leaves it out.',
   checks:
@@ -93,8 +93,8 @@ export const reportTexts = {
       : `- ${id}: no, its proof would pass even if the change were taken away, so it shows nothing`,
   why: '  - Reason: ',
   verdicts: '## Findings it checked',
-  judged: ({ entry, verdict }: Answer<'verdicts'>) =>
-    `- ${entry}: ${verdict === 'not-judged' ? 'not judged' : verdict}`,
+  judged: ({ entry, verdict, class: weight }: Answer<'verdicts'>) =>
+    `- ${entry}: ${verdict === 'not-judged' ? 'not judged' : verdict}${weight === undefined ? '' : `, of class ${weight}`}`,
   reread: '## Findings after the fix',
   reads: ({ entry, state }: Answer<'reread'>) => `- ${entry}: ${state === 'closed' ? 'closed' : 'still open'}`,
   checks: '## Checks',

@@ -49,9 +49,6 @@ import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
 import { findGone } from './undo-findings.ts'
 
-/** The most the answer holds, in bytes of UTF-8, but where the ids not met alone take more. */
-const mostBytes = 1500
-
 export function judge($: EngineInterface): Operation {
   return {
     name: 'judge',
@@ -169,7 +166,8 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     verdict === 'met' || !leftOut.includes(id)
   const given = 'unstructured' in report ? null : { ...report, requirements: report.requirements.filter(isOwed) }
   const own = given === null ? [] : entriesOf(given, helper, planned)
-  const placed = findPlaces([...own, ...lateEntries(earlier, helper, own)], ledger.items, helper)
+  const before = lateEntries(earlier, helper, own)
+  const placed = findPlaces([...own, ...before], ledger.items, helper)
   const named = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
   // A claim that is sent back closes nothing.
   const said = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
@@ -201,19 +199,22 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
 
   const ids = entered.kind === 'entered' ? [...entered.ids] : []
   const told = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
-  const late = told.slice(own.length).filter(({ isSettled }) => !isSettled)
+  const late = before.flatMap((entry, index) => {
+    const { id = '', isSettled = false } = told[own.length + index] ?? {}
+    return isSettled ? [] : sayEntry(id, entry, earlier)
+  })
   const untried = untriedIn([report, ...earlier]).map((one) => ({ ...one, page: reportPage(folder, name, one.round) }))
-  const [last, before] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
+  const [last, older] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
   const head = texts.judged(name, round, verdict === 'accepted')
   const tail = [
     ...(reread === null
       ? []
       : texts.reread({ ...reread, again: again.map(({ of }, index) => ({ of, id: ids[index] ?? '' })) })),
     ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
-    ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
-    ...(asked.length === 0 ? [] : [texts.asks(ids.slice(again.length))]),
+    ...(late.length === 0 ? [] : [texts.earlier, ...late]),
+    ...(asked.length === 0 ? [] : [texts.asks, ...asked.map(({ text }, index) => texts.item(ids[again.length + index] ?? '', text))]),
     ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
-    ...(before.length === 0 ? [] : [texts.untriedBefore(before, verdict === 'accepted')]),
+    ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
   ]
   // The order the agent was given and not the plan, which may have moved a requirement since.
@@ -223,7 +224,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const { requirements = [], checklists = [] } = (order?.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
   if (given === null) return ran([[head, texts.unanswered(requirements, page), ...tail].join('\n')])
   const isSavings = isSavingsOrder(checklists)
-  return ran([tell(given, told, { head, tail, page, ledger: ledgerFolder(folder), isReview, isSavings })])
+  return ran([tell(given, told, { head, tail, isReview, isSavings })])
 }
 
 const stopped = { kind: 'stopped' } as const
@@ -456,95 +457,75 @@ export async function closeUnmet(
 
 // The answer
 
+/** The lines on a finding, with what is needed to decide on it: of an important one its proof too. */
+function sayFinding(id: string, finding: GivenReport['findings'][number]): readonly string[] {
+  const { title, class: weight, place, harm, likelihood, repair, proof, unproven = false } = finding
+  const said = proof === null || proof.trim() === '' ? null : proof
+  return [
+    texts.item(`${id}, ${weight}`, texts.finding(title, reportTexts.where(place))),
+    ...[
+      reportTexts.harm + asOneLine(harm),
+      reportTexts.likelihood + asOneLine(likelihood),
+      reportTexts.repair + asOneLine(repair),
+      ...(weight !== 'important'
+        ? []
+        : [
+            ...(unproven || said === null ? [reportTexts.unproven] : []),
+            ...(said === null ? [] : [(unproven ? reportTexts.instead : reportTexts.proof) + asOneLine(said)]),
+          ]),
+    ].map((line) => `  ${line}`),
+  ]
+}
+
+/** The lines on an entry that one of these reports left, which its place in the report leads back to. */
+function sayEntry(id: string, { from, text }: Reported, reports: readonly Report[]): readonly string[] {
+  const [, round, number] = / (\d+) F(\d+)$/.exec(from) ?? []
+  const report = reports.find((one) => one.round === Number(round))
+  const finding = report === undefined || 'unstructured' in report ? undefined : report.findings[Number(number) - 1]
+  return finding === undefined ? [texts.item(id, text)] : sayFinding(id, finding)
+}
+
 interface Around {
   readonly head: string
-  /** The sentences behind the lists, each of which always stands. */
+  /** The sentences behind the lists. */
   readonly tail: readonly string[]
-  readonly page: string
-  /** The ledger's folder, whose entries bear the numbers. */
-  readonly ledger: string
   readonly isReview: boolean
   /** Whether the agent read the plan for savings, so that its optional findings are proposals. */
   readonly isSavings: boolean
 }
 
 /**
- * The answer on a report with fields. `named` begins with the ids of its entries in the order of `entriesOf`. Where it would pass
- * `mostBytes`, a finding is given by its number alone and a wrong claim is counted: the important findings are taken first, then the
- * claims, then the others, and none of those where an important one is left out.
+ * The answer on a report with fields. `named` begins with the ids of its entries in the order of `entriesOf`. Nothing of it is
+ * cut short: whoever misses one thing opens the report's page, and pays for both.
  */
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, page, ledger, isReview, isSavings }: Around,
+  { head, tail, isReview, isSavings }: Around,
 ): string {
-  const unmet = unmetIn(report).map(({ id, verdict }, index) => ({ id, verdict, entry: named[index]?.id ?? '' }))
+  const unmet = unmetIn(report).map((one, index) => texts.unmetItem(one, named[index]?.id ?? ''))
   const behind = named.slice(unmet.length)
-  const findings = report.findings.map(({ title, class: weight, place }, index) => {
+  const findings = report.findings.map((finding, index) => {
     const { id = '', isSettled = false } = behind[index] ?? {}
-    return { id, isSettled, weight, line: `- ${id}, ${weight}: ${asOneLine(texts.finding(title, reportTexts.where(place)))}` }
+    return { id, isSettled, weight: finding.class, lines: sayFinding(id, finding) }
   })
-  const besides = behind.slice(findings.length, findings.length + report.besides.length).map(({ id }) => id)
+  const besides = report.besides.map((text, index) => texts.item(behind[findings.length + index]?.id ?? '', text))
   const settled = findings.filter(({ isSettled }) => isSettled).map(({ id }) => id)
-  const due = findings.filter(({ isSettled }) => !isSettled)
-  const claims = report.wrongInBrief.map((claim) => ({ line: `- ${asOneLine(claim)}` }))
-  const ofClass = (weight: string) => due.filter((finding) => finding.weight === weight)
+  const ofClass = (weight: string) => findings.filter((one) => !one.isSettled && one.weight === weight)
   const [optional, proposals] = isSavings ? [[], ofClass('optional')] : [ofClass('optional'), []]
-
-  const draw = (shown: ReadonlySet<object>): string => {
-    const list = (heading: string, all: readonly { readonly line: string }[]): readonly string[] => {
-      const lines = all.filter((one) => shown.has(one)).map(({ line }) => line)
-      return lines.length === 0 ? [] : [heading, ...lines]
-    }
-    const count = (all: readonly object[]): number => all.filter((one) => !shown.has(one)).length
-    const left = (['important', 'minor', 'optional'] as const).map(
-      (weight) => [weight, ofClass(weight).filter((one) => !shown.has(one)).map(({ id }) => id)] as const,
-    )
-    return [
-      head,
-      ...(unmet.length === 0 ? [] : [texts.unmet(unmet)]),
-      ...list(texts.wrong, claims),
-      ...(count(claims) === 0 ? [] : [texts.moreWrong(count(claims), page)]),
-      ...(isReview
-        ? list(texts.result, [...ofClass('important'), ...ofClass('minor'), ...optional])
-        : [
-            ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
-            ...list(texts.fixOrTurnDown, optional),
-          ]),
-      ...(proposals.length === 0 ? [] : [savingsTexts.unanswered(proposals.map(({ id }) => id))]),
-      ...proposals.filter((one) => shown.has(one)).map(({ line }) => line),
-      ...(count(due) === 0 ? [] : [texts.leftOut(left, { page, ledger })]),
-      ...(settled.length === 0 ? [] : [texts.settled(settled)]),
-      ...(besides.length === 0 ? [] : [texts.besides(besides)]),
-      ...tail,
-    ].join('\n')
-  }
-  return fit(draw, ofClass('important'), claims, [...ofClass('minor'), ...ofClass('optional')])
-}
-
-/**
- * The text with everything in it, or with as much as `mostBytes` leaves room for, the first before the others. Where one of
- * `important` finds none, none of `lesser` is shown, so that nobody mends the lesser first.
- */
-function fit(
-  draw: (shown: ReadonlySet<object>) => string,
-  important: readonly object[],
-  claims: readonly object[],
-  lesser: readonly object[],
-): string {
-  const fits = (shown: ReadonlySet<object>): boolean => new TextEncoder().encode(draw(shown)).length <= mostBytes
-  const whole = new Set([...important, ...claims, ...lesser])
-  if (fits(whole)) return draw(whole)
-  const shown = new Set<object>()
-  const take = (some: readonly object[]): void => {
-    for (const one of some) {
-      shown.add(one)
-      if (!fits(shown)) shown.delete(one)
-    }
-  }
-  take(important)
-  const isEachShown = important.every((one) => shown.has(one))
-  take(claims)
-  if (isEachShown) take(lesser)
-  return draw(shown)
+  const mended = [...ofClass('important'), ...ofClass('minor')]
+  const list = (heading: string, items: readonly string[]): readonly string[] => (items.length === 0 ? [] : [heading, ...items])
+  const linesOf = (some: typeof findings): readonly string[] => some.flatMap(({ lines }) => lines)
+  return [
+    head,
+    ...list(texts.unmet, unmet),
+    ...list(texts.wrong, report.wrongInBrief.map((claim) => `- ${asOneLine(claim)}`)),
+    ...(isReview
+      ? list(texts.result, linesOf([...mended, ...optional]))
+      : [...list(texts.fix, linesOf(mended)), ...list(texts.fixOrTurnDown, linesOf(optional))]),
+    ...list(savingsTexts.unanswered(proposals.map(({ id }) => id)), linesOf(proposals)),
+    ...(settled.length === 0 ? [] : [texts.settled(settled)]),
+    ...list(texts.besides, besides),
+    ...tail,
+  ].join('\n')
 }

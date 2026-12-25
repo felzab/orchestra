@@ -23,6 +23,7 @@ interface Setting {
 /** What tells each guard's sentence from the others: how to write it right, or what would be lost. */
 const signs = {
   python: 'give it a script file, or the code behind -c',
+  cat: 'name the file, or hand it its text by a pipe or a heredoc',
   backtick: "literal text in single quotes or through a file, and a command's output as $(...)",
   environment: 'read the one you need by its name',
   reset: 'every change to the files that is in no Git commit yet',
@@ -84,6 +85,31 @@ test('on Windows a Python with nothing to run is refused in Bash, and every othe
   await holds([], [...fed, ...given, 'which python', 'pip install py', 'node -p 1', 'node'], windows)
   await holds([], ['python'], { ...windows, tool: 'PowerShell' })
   for (const platform of ['wsl', 'macos'] as const) await holds([], waiting, { platform })
+})
+
+test('on Windows a Python with options or arguments beside its empty input is refused, and one with a program runs', async () => {
+  const windows = { platform: 'windows', cwd: 'C:\\shop' } as const
+  const options = ['python -I -', 'python3 -u', 'python -X utf8 -', 'python -W ignore', 'py -3.10 -', 'python -Iu - a']
+  const given = ['python - "$PWD"', 'python - a b', "python -I - a <<'E'\nE", 'timeout 9 python - a']
+  await holds(['python'], [...options, ...given], windows)
+  const fed = ["python -I - a <<'E'\nprint(1)\nE", 'echo 1 | python - a', 'python -u - < a.py', 'python - a 0< a.py']
+  const called = ["check() { python -I - a; }\ncheck <<'E'\nprint(1)\nE"]
+  const named = ["python -Ic 'print(1)'", 'python -m http', 'python -um json.tool a', 'python -X utf8 a.py', 'python a.py -']
+  const ending = ['python -V', 'python -h', 'py -0p', 'py --list', 'python -W ignore a.py -', 'python "$FILE"']
+  await holds([], [...fed, ...called, ...named, ...ending], windows)
+  await holds([], [...options, ...given], { platform: 'wsl' })
+})
+
+test('on Windows a `cat` with no file and no input is refused, and one that has either runs', async () => {
+  const windows = { platform: 'windows', cwd: 'C:\\shop' } as const
+  const waiting = ['cat', 'cat > /dev/null', 'cat -', 'cat -n > a', 'a; cat | head', 'timeout 9 cat', 'x=$(cat)']
+  await holds(['cat'], waiting, windows)
+  const fed = ['a | cat', 'cat < a', "cat <<'E' > a\nx\nE", "cat <<'E' > a\nE", "cat <<< 'x'", 'cat < /dev/null']
+  const around = ['a | { cat; }', 'a | while read l; do cat; done', '{ cat; } < a', "keep() { cat > b; }\na | keep"]
+  const inText = "git commit -m \"$(cat <<'E'\nx\nE\n)\""
+  await holds([], [...fed, ...around, inText, 'cat a', 'cat -n a', 'cat "$FILE"', 'cat --help'], windows)
+  await holds([], waiting, { platform: 'wsl' })
+  await holds([], ['cat'], { ...windows, tool: 'PowerShell' })
 })
 
 test('a backtick that the shell would run as part of a text is refused, and in PowerShell it is an escape', async () => {

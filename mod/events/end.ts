@@ -30,6 +30,8 @@ import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, markReportFault } from '../ops/report.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { endSteps, endTexts } from '../text/report.ts'
+import { watchTexts } from '../text/watch.ts'
+import { endMoved } from './search-limit.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** The agent whose end this is, in its own work. */
@@ -123,13 +125,14 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
 
 /**
  * The one way an end that was not sent back goes: it writes the record, and gives `text` with what follows it, which is
- * nothing where another conversation took the folder. Where a session is open and no stop of the person's stands, that is
- * that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
+ * nothing where another conversation took the folder. That is first how many of the agent's commands were stopped. Where a
+ * session is open and no stop of the person's stands, it is that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
  * `/orchestra:switch`, what `whileStopped` gives; the session's end where it has moved; and last what changed outside the agents' places while they worked. The
  * last end after a switch notifies the person too. It throws nothing.
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {
   const { text, isContinued = false } = said
+  const count = await orFault($, ending, watchTexts.stopMoved, () => endMoved($, ending.agentId))
   if (await settle($, ending, change)) return { text }
   const { scope, work, name, agentId } = ending
   await orFault($, ending, endSteps.endClaims, () => endClaims($, scope, { work, name, why: 'ended' }))
@@ -144,7 +147,8 @@ async function closeEnd($: EngineInterface, ending: Ending, change: Change, said
       .call({ tool: 'PushNotification', message: endTexts.canChangeNow, status: 'proactive' })
       .catch(() => null)
   }
-  return { text: [own, ...lines, ...[waiting, end, changes].filter((line) => line !== null)].join('\n') }
+  const stopped = count === null || count === 0 ? null : watchTexts.stopped(count)
+  return { text: [own, stopped, ...lines, waiting, end, changes].filter((line) => line !== null).join('\n') }
 }
 
 /** What the step gives, or `null` where it breaks, which is one fault and costs the end nothing else. */

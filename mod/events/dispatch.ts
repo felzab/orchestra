@@ -47,6 +47,7 @@ import { takeoverStrings } from '../text/takeover.ts'
 import { workToLose } from './holder.ts'
 import { startInTurn } from './isolate.ts'
 import { makeScope, scopeFor } from './session.ts'
+import { watchAgents } from './watch.ts'
 
 /** The tool's name, which stands for the dispatch in a refusal, a pass and the log's line on either. */
 const tool = 'Agent'
@@ -948,6 +949,7 @@ const heard = new Map<string, boolean>()
  */
 async function hear($: EngineInterface, agentId: string, at: string, isFirstDue: boolean): Promise<void> {
   heard.set(agentId, isFirstDue)
+  watchAgents($)
   await $.state.set({ plugin: 'orchestra', key: 'lastEventAt', id: agentId }, at)
 }
 
