@@ -367,7 +367,7 @@ test('whoever found something in a repair is asked about it too, also where the 
     const made = await landedOnce()
     const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
     await made.read(['R2'], fix)
-    await made.find('L-5', 'R2')
+    await made.find('L-5', 'R2', { item: undefined })
     made.further('S1-FIX', 'mended')
     made.raise(() => ({ branch }))
     const { text } = await made.call('review', { stage: 'slice', item: 'S1', fix: 'S1-FIX' })
