@@ -8,16 +8,17 @@ const leaveOut = 'Where that is not worth it here, take its order back with disc
 export const planReadingTexts = {
   due:
     "Before anybody builds, somebody fresh reads the requirements for what a builder would have to guess. Call plan-show, which writes the reader's order, make " +
-    `the call it gives, and send out nobody else before its report is judged. ${leaveOut}`,
+    `the call it gives, and send out nobody else before its report is judged and what it found is settled. ${leaveOut}`,
   /** `name` is of a reader that was cut off, died or ended without a report. */
   brokeOff: (name: string): string =>
     `Nobody builds yet, since ${name} ended without a report on the requirements. Call plan-show, which writes the order of a new reader, and make the call it gives. ${leaveOut}`,
   sentBack: (name: string): string =>
     `Nobody builds yet, since the report of ${name} on the requirements was sent back. Send ${name} a message, or call plan-show, which writes the order of a new reader.`,
-  /** `ids` are the entries of what the reader found. */
+  /** `ids` are the entries of what the reader found and asked. */
   points: (ids: readonly string[]): string =>
-    `${listed(ids)} ${ids.length === 1 ? 'names' : 'name'} what is open in the requirements, and nobody builds before each is settled. ` +
-    'Put it right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
+    `Nobody builds yet, since ${listed(ids)} ${ids.length === 1 ? 'is an open point' : 'are open points'} on the requirements. ` +
+    'Put each right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
+    'One that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
     'What only the person can decide becomes a question to them, by the field "ask" of settle.',
 

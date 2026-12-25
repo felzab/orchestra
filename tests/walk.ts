@@ -871,7 +871,7 @@ async function play(walk: Walk, told: string[]) {
       const [first = '', ...rest] = (some.length === 0 ? all : some).map(({ id }) => id)
       const isQuestion = (id: string): boolean => all.some((one) => one.id === id && one.kind === 'question')
       const [fix, ask, close]: string[][] = [[], [], []]
-      for (const id of [first, ...rest]) (isQuestion(id) || chance(0.6) ? close : isTurn(0.5) ? fix : ask)?.push(id)
+      for (const id of [first, ...rest]) (chance(0.6) ? close : !isQuestion(id) && isTurn(0.5) ? fix : ask)?.push(id)
       const { exitCode, text } = await call('settle', {
         fix: (fix ?? []).map((id) => ({ id, item: itemsOf()[0]?.id ?? '' })),
         ask: (ask ?? []).map((id) => ({ id, text: `What of ${id}?`, options: ['This', 'That'], recommended: 'This' })),
@@ -892,7 +892,7 @@ async function play(walk: Walk, told: string[]) {
       const isToCall = /call plan-show/i.test(line)
       if (isToCall && /call plan-show/i.test(nameDue({ ...facts, isWeekHeld: true }, []).line ?? '')) throw new Fault('refused', 'a reader is to go out while the week holds')
       if (isToCall !== findWaiting(facts).others.some((one) => /call plan-show/i.test(one))) throw new Fault('circle', 'the reading does not wait for the week as it is named')
-      const own = /Judge the report of|call plan-show|nobody builds before each is settled/i.exec(line)?.[0]
+      const own = /Judge the report of|call plan-show|open points? on the requirements/i.exec(line)?.[0]
       if (own !== undefined && nameDue({ ...facts, isWeekHeld: false, isAway: true }, []).line?.includes(own) !== true) throw new Fault('circle', 'while the person is away the step is not named')
       if (itemsOf().length < 4 && isTurn(0.2)) addItem()
       const report = /Judge the report of (\S+), round/.exec(line)?.[1]
@@ -914,7 +914,7 @@ async function play(walk: Walk, told: string[]) {
           if (exitCode !== 0) throw new Fault('refused', refused)
           isLeftOut = true
         } else goesOut(name)
-      } else if (/nobody builds before each is settled|Answer the question of/.test(line)) await answerSome()
+      } else if (/open points? on the requirements/.test(line)) await answerSome()
       else {
         const name = names('agents').find((one) => isReader(one) && running.some(({ id }) => id === recordOf(one)?.agentId))
         if (name === undefined) throw new Fault('circle', `nobody is at work, and the line names no step: ${line}`)

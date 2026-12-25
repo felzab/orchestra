@@ -114,7 +114,7 @@ export function nameDue(
   const unread = findUnreadOwn(facts, reports)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
-    .filter(({ holder }) => holder === 'coordinator')
+    .filter(({ id, holder }) => holder === 'coordinator' && reading?.names.includes(id) !== true)
     .map(({ id, agent = '' }) => ({ key: `question ${id}`, id, agent, hasEnded: hasEnded(facts, agent) }))
   const isHeld = facts.isAway || facts.session.stoppedAt !== null
   const open = questions

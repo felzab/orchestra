@@ -366,11 +366,11 @@ test('what the reader of the requirements found is to be put right in the plan, 
   const found = [finding('No line names an empty cart', 'optional'), finding('Two lines cannot both hold', 'important')]
   const [important, optional] = [saidOf('L-2', 'Two lines cannot both hold', 'important'), saidOf('L-1', 'No line names an empty cart', 'optional')]
   for (const [item, says] of [
-    [requirementsItem('shop-1'), [planReadingTexts.points(['L-2', 'L-1']), ...important, ...optional]],
-    ['S1', [judgeTexts.fix, ...important, judgeTexts.fixOrTurnDown, ...optional]],
+    [requirementsItem('shop-1'), [planReadingTexts.points(['L-2', 'L-1', 'L-3']), ...important, ...optional, '- L-3: Whose money is it?']],
+    ['S1', [judgeTexts.fix, ...important, judgeTexts.fixOrTurnDown, ...optional, judgeTexts.asks, '- L-3: Whose money is it?']],
   ] as const) {
     const made = makeShop({ job: 'read-plan', item })
-    made.report({ findings: found })
+    made.report({ findings: found, questions: ['Whose money is it?'] })
     expect([item, (await made.judge()).text.split('\n').slice(1)]).toEqual([item, says])
   }
 })

@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { type DueFacts, findWaiting, nameDue } from '../mod/core/due.ts'
 import type { Helper, LedgerEntry, LogLine, PlannedItem, Session } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
-import { dueLine } from '../mod/events/due.ts'
+import { dueLine, readWaiting } from '../mod/events/due.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -15,6 +15,7 @@ import { coveredTexts } from '../mod/text/covered.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { planReadingTexts as texts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
+import { startViewTexts } from '../mod/text/start-view.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
 import { agentFiles, callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { reviewed } from './reviewed.ts'
@@ -96,7 +97,9 @@ test('in each state of the reading the line names one next step, and nobody begi
     ['one is asked', { ...read, entries: [point('L-1', { holder: 'person', askedAt: at })] }, ready('S1', 'S2')],
     ['one is given to a part, which it would keep from landing', { ...read, entries: [point('L-1', { item: 'S1' })] }, said(texts.points(['L-1']))],
     ['something beside its task is open', { ...read, entries: [point('L-1', { class: undefined })] }, ready('S1', 'S2')],
-    ['a question of its report is open', { ...read, entries: [question] }, said(dueTexts.question('L-3', reader, true))],
+    ['a question of its report is open', { ...read, entries: [question] }, said(texts.points(['L-3']))],
+    ['the same while the person is away, beside what it found', { ...read, isAway: true, entries: [point('L-1'), question] }, said(texts.points(['L-1', 'L-3']))],
+    ['its question is with the person', { ...read, entries: [{ ...question, holder: 'person', askedAt: at }] }, ready('S1', 'S2')],
     ['the plan grew after it', { ...read, plan: planOf('S1', 'S2', 'S3') }, ready('S1', 'S2', 'S3')],
     ['it broke off', { helpers: [cut] }, said(texts.brokeOff(reader))],
     // As after a restart, when no agent of the last run is left.
@@ -130,6 +133,8 @@ test('what waits for the week counts the reading, so that the work goes on after
   expect(waiting).toEqual({ entries: [], items: [], others: [texts.due] })
   expect(weekStopTexts.begun(waiting).split('\n').at(-1)).toBe(texts.due)
   expect(findWaiting({ ...two, session: { ...session, stoppedAt: at } }).others).toEqual([])
+  // Its own question holds them back as what it found does.
+  expect(findWaiting({ ...two, ...read, entries: [entry('L-3', 'question', { agent: reader })] }).others).toEqual([texts.points(['L-3'])])
 })
 
 test('plan-show writes the order of the reader with the answers given before it, and nobody begins until its report is settled or it is left out', async () => {
@@ -167,6 +172,17 @@ test('plan-show writes the order of the reader with the answers given before it,
     if (live === null) throw new Error('no live session')
     engine.state.set('toldDue', [])
     return (await dueLine($, scope, live)).line
+  }
+  /** Whether a turn's end, `plan-show`, `begin` and what waits for the week name this step, and no item that can begin. */
+  const isNamedByAll = async (sentence: string): Promise<void> => {
+    const scope = await makeScope($, run)
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no live session')
+    expect(await end()).toBe(said(sentence))
+    expect(await readWaiting($, scope, live)).toEqual({ entries: [], items: [], others: [sentence] })
+    expect((await call('plan-show')).text).toContain(`\n\n${sentence}`)
+    const { text } = await call('begin')
+    expect([text.split(sentence).length, text.includes(startViewTexts.noneReady)]).toEqual([2, false])
   }
   const written = new Map(engine.files)
 
@@ -207,7 +223,7 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
   // Passed over, or lost with a compaction, the call is given again.
   expect((await call('plan-show')).text).toContain(`\n\n${texts.waits}\n\n`)
 
-  // Its report leaves two points: one is put right in the plan, and one only the person can decide.
+  // Its report leaves three points: one is put right in the plan, one it asks is answered there, and one only the person can decide.
   for (const [path, held] of Object.entries(
     agentFiles('a1', reader, { state: 'reported', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null }),
   ))
@@ -216,14 +232,17 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
     ...{ title, class: 'important', place: { path: 'plan.json', symbol: 'REQ-2' }, harm: 'It guesses.', likelihood: 'high', repair: 'Say it.', proof: 'REQ-2' },
   })
   const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-  const report = { name: reader, round: 1, at, status: 'done', summary: 'Two.', ...lists, findings: [finding('No rounding'), finding('Whose money?')] }
+  const report = { name: reader, round: 1, at, status: 'done', summary: 'Three.', ...lists, findings: [finding('No rounding'), finding('Whose money?')], questions: ['Is there a drawer?'] }
   engine.files.set(`${shop}/reports/${reader}.1.json`, JSON.stringify(report))
   expect(await end()).toBe(said(dueTexts.unjudged(reader, 1)))
   expect((await call('judge', { agent: reader, verdict: 'accepted' })).exitCode).toBe(0)
-  expect(await end()).toBe(said(texts.points(['L-1', 'L-2'])))
-  expect((await call('plan-show')).text).toContain(`\n\n${texts.points(['L-1', 'L-2'])}`)
+  const found = engine.files.get(`${shop}/ledger/0001.jsonl`) ?? ''
+  await isNamedByAll(texts.points(['L-1', 'L-2', 'L-3']))
+  await call('settle', { close: ['L-1', 'L-2'].map((id) => ({ id, how: 'moot', evidence: 'REQ-2 says it now' })) })
+  await isNamedByAll(texts.points(['L-3']))
+  engine.files.set(`${shop}/ledger/0001.jsonl`, found)
   const settled = await call('settle', {
-    close: [{ id: 'L-1', how: 'moot', evidence: 'REQ-2 says it now' }],
+    close: ['L-1', 'L-3'].map((id) => ({ id, how: 'moot', evidence: 'REQ-2 says it now' })),
     ask: [{ id: 'L-2', text: 'Whose money is it?', options: ['Theirs', 'Ours'], recommended: 'Theirs' }],
   })
   expect([settled.exitCode, settled.text]).toEqual([0, settled.text])
