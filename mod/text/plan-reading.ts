@@ -30,7 +30,7 @@ export const planReadingTexts = {
     `${item} waits for the person's answer to ${listed(ids)}, which can change what ${item} has to meet. Go on with the parts that do not wait for it, and put it to the person with the ask tool where they have not been asked yet.`,
   /** Of an accepted report that is the last text alone, of which nothing stands in the ledger. */
   asText:
-    'Nobody builds before you have read it: send the agent a message to file its report, or settle each gap the text names first, with plan, amend or a question to the person.',
+    'Nobody builds before what it found is filed: send the agent a message to file its report.',
 
   /** The `Agent` call follows it. */
   goesOut:
@@ -60,7 +60,7 @@ export const requirementsOrder = {
       '- What the person will judge by seeing or reading it, such as a look or the form of a report, that no line settles and no part shows them as a draft before the rest is built on it.',
     ].join('\n'),
     'A point that only the person can settle is one finding, with the answers you see in its repair, and does not stand in `questions` again. Name in the place of each finding, by its id, ' +
-      'every requirement whose words its answer could change, and no other: the parts that hold one of these wait for the answer.',
+      'every requirement whose words its answer could change, and where it would add a line, those of each part that would have to meet it, and no other: the parts that hold one of these wait for the answer.',
   ].join('\n\n'),
   words: "The person's words",
   /** `path` is the file of the request, whose text follows in a block. */
