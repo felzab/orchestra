@@ -352,8 +352,9 @@ export const handbackTexts = {
     `This is the short version, and the full one could not be kept. ${why} To try once more, type \`/orchestra:do end\`.`,
   /** For the coordinator, in front of whom the person reads no path. */
   fullAt: (path: string): string =>
-    `Claude: the full version stands in \`${path}\`, also once the work is over. Read it and give it whole where the person ` +
-    'asks for it, and leave this line out.',
+    'Claude: your reply to the person is the text above in their language, under its headings and in their order. What else they ' +
+    `need, such as what you decided for them, goes under the heading it belongs to. The full version stands in \`${path}\`, also ` +
+    'once the work is over: read it and give it whole where they ask for it. Leave these lines out.',
 }
 
 /** The names of the parts, as the stored report of a fault gives them. */
