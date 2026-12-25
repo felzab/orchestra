@@ -14,7 +14,8 @@ export const discardTexts = {
   noSession: `No session of a work is open in this conversation. ${unchanged} Call "begin": it goes on with a session that is open, or says how the operation "open" begins one.`,
   notEnded: (work: string): string =>
     `No work "${work}" of this folder has ended. ${unchanged} An agent of the work that goes on here is named without "work".`,
-  noAgent: `No agent of this name has started in this work. ${unchanged} Give the name as the agent's order has it.`,
+  noAgent: `No agent of this name has started in this work. ${unchanged} Give the name as the agent's order has it. ` +
+    'Where it is right and that order was taken back already, the first line of its file in `briefs/` says so.',
   /** `told` is the sentence on the file. */
   unread: (told: string): string => `${told} So the agent counts as running. ${unchanged}`,
   nothing: (name: string): string =>
@@ -39,12 +40,16 @@ export const discardTexts = {
   takenBackAt: (at: string, reason: string): string =>
     `Taken back at ${at}, before an agent had started on it: ${reason}`,
   takenBack: (name: string): string =>
-    `The order of ${name} is taken back. No agent had started on it, so no work was given up, and the paths it named are free for another order.`,
+    `The order of ${name} is taken back. No agent had started on it, so no work was given up, and it keeps no other order from its paths any more.`,
   /** Behind it. `name` is the agent whose work the order was to take up. */
   askedAgain: (name: string, count: number): string =>
     count === 1
       ? `The question of ${name} that it carried is open again.`
       : `The ${String(count)} questions of ${name} that it carried are open again.`,
+  /** Behind both. `ids` are the entries of the ledger whose trigger is a report of this agent. */
+  waitsForIt: (ids: readonly string[], name: string): string =>
+    `What waits for a report of ${name}, which will not come: ${ids.join(', ')}. Close each with \`settle\`, or enter it ` +
+    'anew for the agent that takes its place.',
 
   // Where it does not come to its end
   /** `told` is the sentence on why the line of the log was not written. */
