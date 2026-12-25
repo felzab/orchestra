@@ -114,6 +114,14 @@ const notIn = 'Not counted: time spent waiting for your answers, with the comput
 /** The parts that wait for the person themselves, as `1 part waits for your answer`. */
 const waitsForYou = (count: number): string => `${count === 1 ? '1 part waits' : `${String(count)} parts wait`} for your answer`
 
+/** After what a first time comes. Where parts are done, nobody has read one. */
+const firstTime = ({ all, open }: Parts): string => `A time can come once the first part ${open < all ? 'has been read' : 'is done'}.`
+/** After what a likely time takes the place of the least. */
+const likelyTime = ({ all }: Parts): string => {
+  const quarter = Math.ceil(all / 4)
+  return `A likely time comes once ${quarter === 1 ? '1 part is' : `${String(quarter)} parts are`} done.`
+}
+
 const partsDone = ({ all, open }: Parts): string =>
   `${String(all - open)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${all - open === 1 ? 'is' : 'are'} done`
 
@@ -193,10 +201,10 @@ export const estimateTexts = {
    * Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes
    * before it is done. Where parts are done, nobody has read one. `isGone` is as `notMeasured` takes it.
    */
-  firstFigure: ({ all, open, planned }: Parts, isGone = false): string =>
+  firstFigure: (parts: Parts, isGone = false): string =>
     `${isGone ? 'I cannot give a new one yet.' : 'There is no measured figure yet of when this is done.'} ` +
-    `The plan calls for ${agents(planned)} on ${all === 1 ? '1 part' : `${String(all)} parts`} so far, and repairs usually add more.` +
-    (all === 1 ? '' : ` A time can come once the first part ${open < all ? 'has been read' : 'is done'}.`),
+    `The plan calls for ${agents(parts.planned)} on ${parts.all === 1 ? '1 part' : `${String(parts.all)} parts`} so far, and repairs usually add more.` +
+    (parts.all === 1 ? '' : ` ${firstTime(parts)}`),
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
    * agent, and `null` leaves the share out. `end` is the moment it is told as. `isPauseNamed` says whether the end with
@@ -216,11 +224,7 @@ export const estimateTexts = {
     const share = shareOf(count, points)
     const { from, likely, to } = minutes
     if (likely === null || to === null || end === null) {
-      const quarter = Math.ceil(parts.all / 4)
-      return (
-        `${partsDone(parts)}. The rest takes at least ${span(from)}, with repairs often several times that.${share} ` +
-        `A likely time comes once ${quarter === 1 ? '1 part is' : `${String(quarter)} parts are`} done.`
-      )
+      return `${partsDone(parts)}. The rest takes at least ${span(from)}, with repairs often several times that.${share} ${likelyTime(parts)}`
     }
     const range = likely < 1 ? '' : `${isNear(end, now) ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
     const soFar = 'the measured times of the agents so far'
@@ -244,7 +248,14 @@ export const estimateTexts = {
     const later = why.length === 0 ? '' : `, or later, since ${listed(why)}`
     return `${doneIn(basis, minutes, end, now, pause)}${later}${withPause(pause, end, '; with it, ') || '.'}`
   },
-  noEndYet: 'When this is done is not known yet.',
+  /** `waitsFor` is what a time waits for: the first figures, or as many parts as a likely one takes, or `null` for a job nobody measured. */
+  noEndYet: (parts: Parts, waitsFor: 'first' | 'likely' | null): string => {
+    const opening = 'When this is done is not known yet'
+    if (waitsFor === null) return `${opening}.`
+    if (waitsFor === 'likely') return `${opening}. ${likelyTime(parts)}`
+    // Of one part no time ever comes before it is done.
+    return parts.all === 1 ? `${opening}: with one part, no time comes before it is done.` : `${opening}. ${firstTime(parts)}`
+  },
   /** In front of `ends`, how it differs from the end last told, or nothing where it does not. */
   moved: (move: Move, { end }: SaidEnd, now: number, hasGrown: boolean): string => {
     if (move === 'same' || move === 'first') return ''

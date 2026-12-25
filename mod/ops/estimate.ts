@@ -168,7 +168,7 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   if (read.kind !== 'read' || session === null) return null
   const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null
-  const { likely, end, forecast, parts, now, move, pause } = outlook
+  const { likely, end, forecast, parts, hasFigures, now, move, pause } = outlook
   const isHere = await holdsFolder($, call)
   if (forecast.isDone) {
     if (isHere && call.caller === 'person') await keepSaid($, call, read.records, outlook)
@@ -179,7 +179,8 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const isNews = isHere && call.caller === 'coordinator' && (isNamed ? move !== 'same' || pause.move !== null : move === 'gone')
   if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null }, false)
   const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
-  if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet}`)
+  const waitsFor = likely !== null ? 'likely' : hasFigures ? null : 'first'
+  if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet(parts, waitsFor)}`)
   const told = { minutes: likely.minutes.likely, end, now, pause, unmeasured: forecast.unmeasured, waiting: parts.waiting }
   return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
 }
