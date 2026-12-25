@@ -1230,7 +1230,8 @@ test('who found a fault in code reads its fix as new code is read, and a fix of 
     ['src/1.html', true, true],
     ['docs/1.docx', false, true],
   ] as const) {
-    const shop = project({ way: 'normal', items: [{ paths: [path], face }, {}] })
+    const brand = '/shop/.claude/orchestra/checklists/brand.md'
+    const shop = project({ way: 'normal', items: [{ paths: [path], face }, {}], files: { [brand]: headerOf('face', 'exercise') } })
     const read = shop.builds('S1', { [path]: 'one\n' }, built)
     await shop.review({ stage: 'slice', item: 'S1' })
     const [reader = ''] = shop.stages()[0]?.readers ?? []
@@ -1244,8 +1245,9 @@ test('who found a fault in code reads its fix as new code is read, and a fix of 
     const has = [...lists, questionTexts.shown, questionTexts.misuse].map((part) => page.includes(part))
     expect([path, exitCode, page !== '', has]).toEqual([path, 0, true, [isCode, isCode, isCode, isCode]])
     // Whoever judged the look of the first version judges it again.
-    const forLook = ['visual', 'accessibility'].map((name) => page.includes(`/plugin/checklists/${name}.md`))
-    expect([path, forLook, page.includes('changes code')]).toEqual([path, [face, face], isCode])
+    const lookLists = [...['visual', 'accessibility'].map((name) => `/plugin/checklists/${name}.md`), brand]
+    const forLook = [...lookLists, fixMessageTexts.forLook].map((part) => page.includes(part))
+    expect([path, forLook, page.includes('changes code')]).toEqual([path, [face, face, face, face], isCode])
     // Git shows nothing of what changed in a letter, so its reader gets the one it read before.
     const isShut = path === 'docs/1.docx'
     expect([path, page.includes('git show'), page.includes(fixMessageTexts.unseen([{ path, commit: read }]))]).toEqual([path, isShut, isShut])

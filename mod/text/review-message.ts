@@ -34,8 +34,11 @@ export const fixMessageTexts = {
     [
       `${isCode ? 'The fix changes code. ' : ''}Hold what it wrote, and what it may break elsewhere, against these too:`,
       listed([...checklists.map((path) => `\`${path}\``), ...(isCode ? [questionTexts.shown, questionTexts.misuse] : [])]),
+      ...(checklists.some((path) => path.endsWith('/visual.md')) ? [fixMessageTexts.forLook] : []),
       'What it breaks elsewhere is a finding of the fix as well.',
     ].join('\n'),
+  /** The program cannot tell from the paths whether what the fix changed shows. */
+  forLook: 'Work those on the look and on `accessibility` only where the fix changes what a person sees.',
   /** For the coordinator, before the message, where the reader has no shell. */
   noShell: (reader: string, files: readonly string[]): string =>
     `${reader} has no program for ${files.join(', ')}, which this fix changed, and cannot see whether the fault there is gone. ` +

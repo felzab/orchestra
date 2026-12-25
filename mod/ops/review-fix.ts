@@ -418,7 +418,8 @@ async function heldIn($: EngineInterface, { folder }: Live, paths: readonly stri
   if (work.kind !== 'found') return work.kind === 'unreadable' ? nameFile(work.file) : texts.noSession
   const item = { id: '', title: '', paths, requirements: [], premises: [] }
   const names = [...(isCode ? ['logic', 'data'] : []), ...(seesLook ? ['visual', 'accessibility'] : [])]
-  const facts = { item, job: 'review-code', work: work.value, isFace: seesLook, checklists: names }
+  const perspectives = [...(isCode ? (['code'] as const) : []), ...(seesLook ? (['exercise'] as const) : [])]
+  const facts = { item, job: 'review-code', work: work.value, isFace: seesLook, checklists: names, perspectives }
   const { items, unreadable } = await checklistsOf([appliesRule($)], facts)
   const [shut] = unreadable
   return shut === undefined ? { checklists: items, isCode } : nameFile(shut)
