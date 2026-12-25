@@ -522,13 +522,21 @@ test('an end that moved says from which one, by the clock of the day it was told
     'The time I said (around 13:00) no longer holds, since the plan has grown: ',
   ])
 
-  // Three parts are told a rough time, and with six it goes, since a quarter of them has to land first.
+  // Three parts are told a rough time. With six a first one would wait for a quarter of them to land, and one that was told
+  // moves instead.
   const one = shop({ ...first(0, both), plan: { items: ['S1', 'S2', 'S3'].map((id) => item(id)) } })
   // The person who types it has been told it as well.
   expect(await one.estimate('person')).toStartWith('As a rough guess, this is done today around 14:30')
   one.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], ...first(0, []).plan }))
-  expect(await one.estimate()).toStartWith('The time I said (around 14:30) no longer holds, since the plan has grown: 0 of 6 parts are done.')
-  expect(await one.estimate()).toStartWith('0 of 6 parts')
+  expect(await one.estimate()).toStartWith('Later than I said (around 14:30), since the plan has grown: As a rough guess, this is done today around 20:30')
+  expect(await one.estimate()).toStartWith('As a rough guess, this is done today around 20:30')
+
+  // Two of eight parts have landed, and a ninth leaves fewer than a quarter. The end told is as likely as before.
+  const nine = first(2, both)
+  const grown = shop({ ...nine, plan: { items: [...(nine.plan?.items ?? []), item('S7'), item('S8'), item('S9')] } })
+  grown.state.set('saidEnd', { session: 'shop-2', end: at(510), parts: 8, isLeast: false })
+  expect(await grown.notice()).toBeNull()
+  expect(await grown.estimate()).toStartWith('As a rough guess, this is done today around 20:30')
 
   // Behind a told time no figure is left, since nobody has read yet and the builder is late.
   const late = shop({
@@ -1015,8 +1023,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     const own = standing()
     const isReadWhole = whole.state === 'reading' || (way === 'normal' && own.length > 1)
     const isLeft = own.some(({ state }) => state !== 'read' && !(state === 'built' && way === 'quick')) || (isReadWhole && whole.state !== 'read')
-    const landed = own.filter(({ isLanded }) => isLanded).length
-    const guess = own.length <= 3 ? 1.5 : landed * 4 >= own.length ? 5 : null
+    const guess = own.length <= 3 ? 1.5 : 5
     const isUnbuilt = own.some(({ state }) => (state === 'open' || state === 'building') && !known.has('build'))
     const isUnknown = isUnbuilt || (isReadWhole && whole.state !== 'read' && !known.has('review-code')) || (way === 'normal' && isLeft && !known.has('review-code'))
     return { minutes: Math.max(0, ...own.map(left)) + (isReadWhole ? left(whole) : 0), isLeft, isUnbuilt, isUnknown, factor: isLater ? 2 : guess }
@@ -1091,12 +1098,12 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     const clock = end === null ? null : momentIn(end, now + minute * 60_000)
     const from = move === '' ? null : momentIn(move, now + minute * 60_000)
     if (heard !== null && goneBy === null && !isStopped && isLeft) {
-      const isEarly = heard.clock !== null && heard.clock > minute + minutes + 15 && factor !== null && !isUnbuilt
+      const isEarly = heard.clock !== null && heard.clock > minute + minutes + 15 && !isUnbuilt
       if (move.endsWith('no longer holds') && isEarly) say('taken back before it was due', reference)
       if (move === '' && end === null) say('no word on the time told', reference)
       if (move === '' && clock !== null && heard.clock !== null && clock !== heard.clock) say('another end without a word', reference)
       if (from !== null && heard.clock !== null && from !== heard.clock) say('against another end than the person heard', reference)
-      if (move.startsWith('Later') && factor !== null && heard.clock !== null && heard.clock > minute + minutes - 2.5 && minute + factor * minutes < heard.clock + 12) say('later for no reason', reference)
+      if (move.startsWith('Later') && heard.clock !== null && heard.clock > minute + minutes - 2.5 && minute + factor * minutes < heard.clock + 12) say('later for no reason', reference)
       if (move.startsWith('Earlier') && ((minutes < 1 && isUnknown) || (!isLater && way === 'normal' && !known.has('review-code')))) say('earlier with nothing counted', reference)
     }
     if ((heard === null || goneBy === holder) && move !== '') say('a move from an end that nobody told', reference)

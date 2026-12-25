@@ -177,11 +177,11 @@ export async function readOutlook(
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
   const stands = wasNamed && !isDue(said, now, least)
-  // A time that still lies ahead is told again where nobody left was measured, and where the level calls for readers of whom
-  // none has reported yet.
+  // A time that still lies ahead is told again where nobody left was measured, where the level calls for readers of whom
+  // none has reported yet, and where the plan has grown so far that a first one would wait for more parts to land.
   const counted = { ...forecast, minutes: stands ? least : forecast.minutes }
   const begun = stands ? { ...parts, isBegun: true } : parts
-  const reckoned = likelyOf({ forecast: counted, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
+  const reckoned = likelyOf({ forecast: counted, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld, stands })
   const rate = await readRate($, scope, { work, lines })
   // Nothing is left of what was counted, and somebody without a time is still at work or to come. The end first told can lift
   // the time reckoned from it, so the count itself says so.

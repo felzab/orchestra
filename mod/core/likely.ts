@@ -186,14 +186,16 @@ export interface Asked {
   readonly now: number
   /** Whether a stop holds the work, so that nothing goes on before the end first told. */
   readonly isHeld: boolean
+  /** Whether a time that was told still lies ahead. It moves then where the plan grows, and waits for no part to land. */
+  readonly stands?: boolean
 }
 
 /** The likely end, or `null` where nothing measured says one. */
-export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, now, isHeld }: Asked): Likely | null {
+export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, now, isHeld, stands = false }: Asked): Likely | null {
   const { minutes, toCome: called } = forecast
   if (minutes === null || (factors === null && !parts.isBegun)) return null
   const isSmall = parts.all <= few
-  if (factors === null && !isSmall && (parts.all - parts.open) * 4 < parts.all) {
+  if (factors === null && !isSmall && !stands && (parts.all - parts.open) * 4 < parts.all) {
     const least = (from: number): Reach => ({ from, likely: null, to: null })
     return { basis: 'count', minutes: least(minutes), agents: least(called.length) }
   }
