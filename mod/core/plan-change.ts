@@ -96,6 +96,8 @@ export interface PlanChange {
   readonly said: readonly string[]
   /** The id of each of `facts.lines`, in their order. */
   readonly lineIds: readonly string[]
+  /** The requirements that are new. */
+  readonly added: readonly PlannedRequirement[]
   /** The level the open session is checked at from now on, or `null` where the call changes none. */
   readonly way: Pick<Session, 'way' | 'wayReason'> | null
   /** The standing items the call changed, and the requirements each held, by which the orders that are old are found. */
@@ -154,6 +156,7 @@ export function changePlan(
     fields: { format: 1, sessions, requirements, items, ...(context.length === 0 ? {} : { context }) },
     said: marks.length === 0 ? draft.said : [...draft.said, planTexts.marked(marks)],
     lineIds,
+    added: requirements.filter(({ id }) => old?.requirements?.some((one) => one.id === id) !== true),
     way,
     outdated: { requirements: changed.flatMap((item) => item.requirements), items: changed.map(({ id }) => id) },
   }

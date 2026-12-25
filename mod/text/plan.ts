@@ -1,5 +1,5 @@
 // What the coordinator or the person reads where `plan` is called.
-import { proofKinds, type ProofKind, type Session } from '../core/records.ts'
+import { type Amendment, proofKinds, type ProofKind, type Session } from '../core/records.ts'
 
 /** A text of the caller's, on one line in quotes, so that a line break in it cannot word a line of orchestra's own. */
 const quoted = (words: string): string => JSON.stringify(words)
@@ -132,6 +132,13 @@ export const planTexts = {
       ? ' Where a ruling in its source does not say that the person wants it later, give it back to the open session by ' +
         '"sessions" and ask them.'
       : ''),
+  addedRecorded: ({ id, changes, ruling }: Pick<Amendment, 'id' | 'changes' | 'ruling'>): string =>
+    `${id} records ${listed(changes.map(({ requirement }) => requirement))} as added on ruling ${String(ruling)}, which ` +
+    'came after the first agent went out, so the handback names it.',
+  /** The reason in that amendment, which the handback gives behind the word that the person decided it. */
+  addedOn: (question: string | null, answer: string): string =>
+    question === null ? quoted(answer) : `${quoted(question)} ${quoted(answer)}`,
+  nothingBuilt: 'Nothing was built on it yet.',
   /** `place` is the entry of the call in quotes, or what `line` gives. */
   matched: (found: readonly { readonly id: string; readonly place: string }[]): string =>
     'Not added, since the plan holds it with the same statement, source and proof: ' +
@@ -160,6 +167,9 @@ export const planTexts = {
   idsNotWritten: (path: string): string =>
     `The plan holds the requirements, and their ids are missing in ${path}. Call plan again with "from" alone: each line ` +
     'then gets the id it has.',
+  addedNotRecorded:
+    'The plan was written, but not that something was added to it after the first agent went out. Record it with `amend`, ' +
+    'each new requirement by "added", with the ruling that asked for it.',
   wayNotWritten:
     'The plan was written, but the level this session is checked at was not changed. Call plan again with the name of the ' +
     'open session, "way" and "wayReason", and nothing else.',
@@ -199,6 +209,7 @@ export const planSteps = {
   readNumbers: 'read the numbers of the sentences and the rulings',
   writePlan: 'write the plan',
   writeIds: 'write the ids into the file of requirements',
+  writeAdded: 'record what was added after the first agent went out',
   writeWay: 'write the level of the session',
   findOrders: 'look for orders that are older than the plan now',
 }
