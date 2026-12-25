@@ -75,22 +75,33 @@ export const inTheirRounds = (helpers: readonly Helper[], lines: readonly LogLin
     return last === undefined ? one : { ...one, dispatchedAt: last.at }
   })
 
+/** The rounds of an agent in milliseconds, each with its end, or `null` where the log holds none. */
+function roundsOf({ name, dispatchedAt = '' }: Helper, lines: readonly LogLine[]): readonly { readonly from: number; readonly to: number | null }[] {
+  const own = lines.filter(({ agent }) => agent === name)
+  const ends = new Map(
+    own.flatMap(({ kind, round, at }) => (kind === 'reported' || kind === 'ended' ? [[round, Date.parse(at)] as const] : [])),
+  )
+  const begins = own.flatMap(({ kind, round, at }) => (kind === 'messaged' ? [[round, Date.parse(at)] as const] : []))
+  return [[1, Date.parse(dispatchedAt)] as const, ...begins].map(([round, from]) => ({ from, to: ends.get(round) ?? null }))
+}
+
+/** How many of these agents were at work at a moment. One that is no longer at work and has no end in the log counts as none. */
+export const atWork = (helpers: readonly Helper[], lines: readonly LogLine[], moment: number): number =>
+  helpers.filter((one) =>
+    roundsOf(one, lines).some(({ from, to }) => from <= moment && (to === null ? isUnderWay(one) : to > moment)),
+  ).length
+
 /**
  * The minutes since then in which an agent ran, with the short gaps between them. A round whose end the log does not hold
  * counts nothing: Claude Code was closed while the agent worked, and nobody knows when.
  */
 function minutesAtWork(helpers: readonly Helper[], lines: readonly LogLine[], since: number): number {
-  const spans = helpers.flatMap(({ name, dispatchedAt = '' }) => {
-    const own = lines.filter(({ agent }) => agent === name)
-    const ends = new Map(
-      own.flatMap(({ kind, round, at }) => (kind === 'reported' || kind === 'ended' ? [[round, Date.parse(at)] as const] : [])),
-    )
-    const begins = own.flatMap(({ kind, round, at }) => (kind === 'messaged' ? [[round, Date.parse(at)] as const] : []))
-    return [[1, Date.parse(dispatchedAt)] as const, ...begins].flatMap(([round, from]) => {
-      const to = Math.min(ends.get(round) ?? 0, from + longestRound * 60_000)
+  const spans = helpers.flatMap((one) =>
+    roundsOf(one, lines).flatMap(({ from, to: end }) => {
+      const to = Math.min(end ?? 0, from + longestRound * 60_000)
       return to > Math.max(from, since) ? [{ from: Math.max(from, since), to }] : []
-    })
-  })
+    }),
+  )
   let whole = 0
   let until = -Infinity
   for (const { from, to } of spans.sort((one, other) => one.from - other.from)) {
@@ -152,8 +163,8 @@ export interface Reach {
 }
 
 export interface Likely {
-  /** What it goes by: the count alone, the count by a fixed factor, or what the session before took. */
-  readonly basis: 'count' | 'parts' | 'last'
+  /** What it goes by: the count alone, the count by a fixed factor, what the session before took, or the project's last work. */
+  readonly basis: 'count' | 'parts' | 'last' | 'work'
   /** From now on. */
   readonly minutes: Reach
   /** The agents still to come. */
@@ -165,6 +176,8 @@ export interface Asked {
   readonly forecast: Pick<Forecast, 'minutes' | 'toCome'>
   readonly parts: Parts
   readonly factors: Factors | null
+  /** Whether the factors are those of another work, whose time is a rough one. */
+  readonly isOfOtherWork: boolean
   readonly session: string
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
@@ -174,7 +187,7 @@ export interface Asked {
 }
 
 /** The likely end, or `null` where nothing measured says one. */
-export function likelyOf({ forecast, parts, factors, session, helpers, lines, now, isHeld }: Asked): Likely | null {
+export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, now, isHeld }: Asked): Likely | null {
   const { minutes, toCome: called } = forecast
   if (minutes === null || (factors === null && !parts.isBegun)) return null
   const isSmall = parts.all <= few
@@ -201,7 +214,7 @@ export function likelyOf({ forecast, parts, factors, session, helpers, lines, no
       ? 0
       : counted.agents * heldFor(parts.all, factor.agents) - sentSince(own, Date.parse(counted.at))
   return {
-    basis: (factors?.minutes ?? null) === null ? 'parts' : 'last',
+    basis: isOfOtherWork ? 'work' : (factors?.minutes ?? null) === null ? 'parts' : 'last',
     minutes: reach(minutes, factor.minutes, isFloored ? (Date.parse(told.end) - now) / 60_000 : 0),
     agents: reach(called.length, factor.agents, agentsLeft),
   }

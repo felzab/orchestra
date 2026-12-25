@@ -93,7 +93,7 @@ const readers = {
 
 const { name, round, at, ...fields } = report
 const call = JSON.parse(JSON.stringify(fields)) as JsonObject
-const order: Filer['order'] = { job: 'build', requirements: ['REQ-3', 'REQ-4'], stage: null, commit: null }
+const order: Filer['order'] = { job: 'build', requirements: ['REQ-3', 'REQ-4'], holds: [], stage: null, commit: null }
 const writer: Filer = { name, round, at, isWriter: true, order, fix: null, plan: null }
 
 /** The call without these fields. */
@@ -132,11 +132,14 @@ const plain = without(...special)
 const everywhere = [null, ...stages] as const
 const reading = ['review-code', 'review-words', 'review-intent', 'review-proof'] as const
 const others = ['research', 'exercise', 'proof', 'measure', 'read-plan'] as const
-/** Of which jobs, at which stages of their order, which of the special fields are asked: in a plain round, and where a fix is read. */
+/**
+ * Of which jobs, at which stages of their order, which of the special fields are asked: in a plain round, and where a fix is
+ * read. There `evidenceHolds` may be given at the stage `slice` and is not owed, which the next case holds.
+ */
 const table: readonly (readonly [readonly Job[], readonly (Stage | null)[], readonly Special[], readonly Special[]])[] = [
   [['build', 'fix'], everywhere, ['notTested', 'riskiestLine', 'checks'], ['notTested', 'riskiestLine', 'reread', 'checks']],
   [['check-finding'], everywhere, ['verdicts'], ['verdicts', 'reread']],
-  [reading, ['slice'], ['evidenceHolds'], ['evidenceHolds', 'reread']],
+  [reading, ['slice'], ['evidenceHolds'], ['reread']],
   [reading, ['whole', 'final'], ['unread'], ['reread']],
   [reading, [null, 'exercise'], [], ['reread']],
   [others, everywhere, [], ['reread']],
@@ -158,10 +161,11 @@ test('each job is asked at each stage, and in the reading of a fix, for its own 
     const read = stage === null ? { stage, commit: null } : { stage: { stage, number: 1 }, commit: '4d5e6f7' }
     const filer: Filer = {
       ...{ ...writer, isWriter: typeOf(job) === 'writer', fix: row.fix },
-      order: { job, requirements: ['REQ-3', 'REQ-4'], ...read },
+      order: { job, requirements: ['REQ-3', 'REQ-4'], holds: [], ...read },
     }
     const own = Object.fromEntries(owed.map((field) => [field, specials[field]]))
-    const strange = special.filter((field) => !owed.includes(field))
+    const mayJudge = row.fix !== null && stage === 'slice' && reading.some((one) => one === job)
+    const strange = special.filter((field) => !owed.includes(field) && !(mayJudge && field === 'evidenceHolds'))
     expect([row, faultsOf(plain, filer)]).toEqual([row, owed.length === 0 ? 'taken' : owed.map(missing)])
     expect([row, faultsOf({ ...plain, ...specials }, filer)]).toEqual([row, strange.map(reportTexts.notAsked)])
     // What one gives empty is not kept, so its page shows no section of it.
@@ -215,13 +219,13 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
   const { evidenceHolds, reread, verdicts } = specials
   const onFix = { ...plain, evidenceHolds, reread }
   const first: Filer = { ...slice, fix: null }
-  const checker: Filer = { ...first, order: { ...order, job: 'check-finding' } }
+  const checker: Filer = { ...first, order: { ...order, job: 'check-finding', requirements: [], holds: ['REQ-3', 'REQ-4'] } }
   for (const [field, key, why, given, filer, ids, stranger] of [
     ['requirements', 'id', null, { ...plain, evidenceHolds }, first, ['REQ-3', 'REQ-4'], 'REQ-9'],
-    ['evidenceHolds', 'id', 'reason', onFix, slice, ['REQ-3', 'REQ-4'], 'REQ-9'],
+    ['evidenceHolds', 'id', 'reason', { ...plain, evidenceHolds }, first, ['REQ-3', 'REQ-4'], 'REQ-9'],
     ['reread', 'entry', 'evidence', onFix, slice, ['L-6', 'L-7'], 'L-9'],
     // The program knows no id its order names, which stand in the notes.
-    ['verdicts', 'entry', 'proof', { ...plain, verdicts }, checker, null, null],
+    ['verdicts', 'entry', 'proof', { ...plain, requirements: [], verdicts }, checker, null, null],
   ] as const) {
     const [one = {}, other = {}] = (given as Readonly<Record<string, unknown>>)[field] as readonly Readonly<Record<string, string>>[]
     const faults = (...answers: readonly JsonObject[]) => faultsOf({ ...given, [field]: answers }, filer)
@@ -235,10 +239,26 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
     if (why !== null) expect(faults({ ...one, [why]: ' ' }, ...all.slice(1))).toEqual([reportTexts.blank(`${field}[0].${why}`)])
   }
   // The reading of a fix goes through the fix alone, and an id it names all the same is one of the order's.
-  expect(faultsOf({ ...onFix, requirements: [] }, slice)).toBe('taken')
   const [met = {}] = plain.requirements as readonly JsonObject[]
-  expect(faultsOf({ ...onFix, requirements: [{ ...met, id: 'REQ-9' }] }, slice)).toEqual([
+  const [holding = {}] = evidenceHolds as readonly JsonObject[]
+  expect(faultsOf({ ...plain, requirements: [], reread }, slice)).toBe('taken')
+  expect(faultsOf({ ...onFix, requirements: [], evidenceHolds: [holding] }, slice)).toBe('taken')
+  const stray = { requirements: [{ ...met, id: 'REQ-9' }], evidenceHolds: [{ ...holding, id: 'REQ-9' }] }
+  expect(faultsOf({ ...onFix, ...stray }, slice)).toEqual([
     reportTexts.notNamed('requirements[0].id', 'REQ-9'),
+    reportTexts.notNamed('evidenceHolds[0].id', 'REQ-9'),
+  ])
+
+  // The order of whoever checks a finding holds the lines of the item the finding is on, which others answer.
+  expect(faultsOf({ ...plain, requirements: [], verdicts }, checker)).toBe('taken')
+  expect(faultsOf({ ...plain, verdicts }, checker)).toEqual([reportTexts.onlyHeld('requirements', ['REQ-3', 'REQ-4'])])
+
+  // The same of a reader who holds each line as text alone.
+  const second: Filer = { ...first, order: { ...order, job: 'review-code', stage: { stage: 'slice', number: 1 }, requirements: [], holds: ['REQ-3', 'REQ-4'] } }
+  expect(faultsOf({ ...plain, requirements: [] }, second)).toBe('taken')
+  expect(faultsOf({ ...plain, evidenceHolds }, second)).toEqual([
+    reportTexts.notAsked('evidenceHolds'),
+    reportTexts.onlyHeld('requirements', ['REQ-3', 'REQ-4']),
   ])
 
   // Of an item it did not read a reader owes no verdict.

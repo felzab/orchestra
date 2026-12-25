@@ -62,37 +62,120 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
 }
 
 /**
- * The text with `~` in the place of the home folder, whose name is mostly the person's, however it is written: with either
- * slash, in an address (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), by its short name on Windows (`ANNALE~1`), and
- * as Claude Code names its folder of a project (`C--Users-anna-bakery`). A folder whose name only begins so stays.
+ * The text with `~` in the place of the home folder, whose name is mostly the person's. `beside` is that of Windows where this
+ * is a Linux within it. Without it, and on Windows for a Linux within it, nobody knows the name of the other side, so each
+ * home folder there goes, and whoever a prompt names.
  */
-export function withoutHome(text: string, home: string, isWindows: boolean): string {
-  const [drive = '', ...parts] = home.replace(/[\\/]+$/, '').split(/[\\/]+/)
-  const name = parts.pop()
-  if (name === undefined) return text
-  const letter = drive.replace(':', '')
-  const start = letter === '' ? '' : `(?:${letter}(?::|%3A)|/(?:mnt/)?${letter})`
-  const last = isWindows ? String.raw`(?:${spell(name)}|[^\\/\s~]{1,8}~\d(?:\.\w{1,3})?)` : spell(name)
-  const path = [start, ...parts.map(spell), last].join(String.raw`(?:[\\/]|%5C|%2F)+`)
-  const flags = isWindows ? 'giu' : 'gu'
-  return text
-    .replace(new RegExp(path + nameEnds, flags), '~')
-    .replace(new RegExp(`(?<![A-Za-z0-9])${[drive, ...parts, name].join('/').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`, flags), '~')
-    .replace(/\/mnt\/[a-z]\/Users\/[\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}_-]/giu, '~')
+export function withoutHome(text: string, home: string, beside: string | null = null): string {
+  const own = withoutFolder(text, home)
+  if (isOfWindows(home)) {
+    return own
+      .replace(homeOfLinux, '~')
+      .replace(/(?:--wsl-(?:localhost)?-[A-Za-z0-9-]{1,40}|(?<=[\\/]))-home-[A-Za-z0-9-]+/gi, '~')
+      .replace(/(?<![\w.-])[\w.-]+@[\w.-]+(?=:(?:~|\/(?!\/)))/g, '~')
+  }
+  return (beside === null ? own : withoutFolder(own, beside))
+    .replace(homeOfWindows, '~')
+    .replace(/(?<![A-Za-z0-9])(?:-mnt-[a-z]|[a-z]-)-Users-[A-Za-z0-9-]+/gi, '~')
 }
 
-/** Each sign of a name as it is and as an address has it. */
+const isOfWindows = (home: string): boolean => /^[a-z]:/i.test(home)
+
+/**
+ * Without one known home folder, found by its own parts, whatever wrote it: with either slash, in an address
+ * (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), cut at the first space of the name, without the backslashes, which
+ * Bash takes out, and as Claude Code names its folder of a project (`C--Users-anna-bakery`). A folder whose name only begins
+ * so stays. The name goes from a prompt too (`anna@laptop`), and from a list of files.
+ */
+function withoutFolder(text: string, home: string): string {
+  const [drive = '', ...parts] = home.replace(/[\\/]+$/, '').split(/[\\/]+/)
+  const name = parts.pop()
+  // One right below the root is `/root`, or `/app` in a container, which name nobody.
+  if (name === undefined || (parts.length === 0 && !isOfWindows(home))) return text
+  const folders = parts.map(spell)
+  const [first = '', ...more] = name.split(' ')
+  const whole = more.length === 0 ? spell(name) : `${spell(first)}(?:${spell(` ${more.join(' ')}`)})?`
+  const dashed = `-${[...parts, name].join('-').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`
+  // The computer is often named after the person too. A version, as in `left-pad@1.2.3`, is no computer.
+  const prompt = String.raw`(?<![\p{L}\p{N}._-])${whole}@(?:\d*\p{L}[\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*|\d+(?:\.\d+){3})`
+  // The owner or the group of a file, as `ls -l` lists it.
+  const owner = String.raw`(?<= )${whole}(?= )(?<=^[-dlbcps][-rwxsStT]{9}[.+@]? +\d+ +(?:\S+ +)?${whole})`
+  if (!isOfWindows(home)) return text.replace(new RegExp([`${slash}${[...folders, whole].join(`${slash}+`)}${nameEnds}`, dashed, prompt, owner].join('|'), 'gmu'), '~')
+
+  const letter = drive.replace(':', '')
+  // A path from another folder names no drive.
+  const start = String.raw`(?:${letter}(?::|%3A)|(?:${slash}mnt)?${slash}${letter}|\.\.)`
+  const orShort = String.raw`(?:[^\\/\s~]{1,8}~\d(?:\.\w{1,3})?|${whole})`
+  const ways = [
+    `${[start, ...folders, orShort].join(`${slash}+`)}${nameEnds}`,
+    `${letter}:${folders.join('')}${whole}`,
+    `(?:${letter}-|(?:-mnt)?-${letter})${dashed}`,
+    prompt,
+    owner,
+  ]
+  return text.replace(new RegExp(ways.join('|'), 'gimu'), '~')
+}
+
+/** The home folder of Windows by the `PATH` of a Linux within it, which holds folders of the person's programs. */
+export function homeBeside(path: string): string | null {
+  const [, letter, name] = /\/mnt\/([a-z])\/Users\/([^/:]+)\/AppData\//.exec(path) ?? []
+  return letter === undefined || name === undefined ? null : `${letter}:/Users/${name}`
+}
+
+/** Between two folders, also in an address. */
+const slash = String.raw`(?:[\\/]|%5[Cc]|%2[Ff])`
+
+/**
+ * Each sign of a name as it is and as an address has it, also where it is written as two, and a space or a quotation mark
+ * behind backslashes too. Two ways to read one sign alike would double with each sign what is tried on a name that only
+ * begins so.
+ */
 const spell = (name: string): string =>
-  Array.from(name, (sign) => `(?:${[sign, encodeURIComponent(sign)].map(escape).join('|')})`).join('')
+  Array.from(name.normalize('NFC'), (sign) => {
+    const ways = [sign, sign.normalize('NFD')].flatMap((way) => [way, encodeURIComponent(way)])
+    // In a name of another script each sign could be any other then.
+    const isBroken = sign > '~' && /\p{Script=Latin}/u.test(sign)
+    return `${/[ ']/.test(sign) ? String.raw`\\{0,4}` : ''}(?:${[...new Set(ways)].map(escape).join('|')}${isBroken ? broken : ''})`
+  }).join('')
+
+/** A letter beyond ASCII that a program printed in the wrong character set, or as JSON in ASCII alone. */
+const broken = String.raw`|[^\0-\x7F]{1,4}|\?|\\{1,4}u[0-9A-Fa-f]{4}`
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** No name goes on here. The scripts named are written without a space, so that a word of theirs can follow a path. */
-const nameEnds = String.raw`(?!\.?(?![\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}])[\p{L}\p{M}\p{N}_-])`
+/** The scripts written without a space, so that a word of theirs can follow a path. */
+const unspaced = String.raw`[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}]`
 
-/** The text as the person is shown it, each entry a line. `last` is the one on an update. */
+/** No name goes on here. */
+const nameEnds = String.raw`(?!\.?(?!${unspaced})[\p{L}\p{M}\p{N}_-])`
+
+/** A name nobody knows: up to a word in one of those scripts, unless it begins in one. */
+const anyName = [`(?!${unspaced})`, '']
+  .map((but) => String.raw`(?:\.?(?!${slash})${but}[\p{L}\p{M}\p{N}%_-])+`)
+  .join('|')
+
+/** Any home folder of Windows, as Windows or Linux has it. A word behind a space that a shell keeps is of the name too. */
+const homeOfWindows = new RegExp(
+  `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})(?:\\\\{1,4} (?:${anyName}))*`,
+  'giu',
+)
+
+/**
+ * Any home folder of a Linux within Windows, behind `\\wsl.localhost` or `\\wsl$` as Windows has it, or as Linux prints it.
+ * Git Bash puts its own folder in front of such a path before a program gets it:
+ * https://www.msys2.org/docs/filesystem-paths/
+ */
+const homeOfLinux = new RegExp(
+  String.raw`(?:(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+|(?:(?<![\p{L}\p{N}._~@-])|(?<=(?:Files|Programs)[\\/]Git))(?:/|%2F))home${slash}+(?:${anyName})`,
+  'giu',
+)
+
+/**
+ * The text as the person is shown it, each entry a line, and an empty one a space, since `showLines` draws no line without a
+ * sign. `last` is the one on an update.
+ */
 export const linesOf = ({ title, body, link }: IssueText, opening: readonly string[], last: string): readonly string[] =>
-  [...opening, link, texts.title(title), ...body.split(/\r?\n/), last].filter((line) => line !== '')
+  [...opening, link, texts.title(title), ...body.split(/\r?\n/).map((line) => (line === '' ? ' ' : line)), last]
 
 /** What a recorded fault says, out of its own fields and nothing else. */
 export function sectionsOf({ signature, versions, where, what }: FaultReport): IssueSections {

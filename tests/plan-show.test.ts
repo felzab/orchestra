@@ -110,6 +110,8 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   const planning = { ...recorded, kind: 'plan', sessions: recorded.sessions.map((one) => ({ ...one, name: 'shop-plan' })) }
   const bare = (id: string, held: readonly string[], change = {}): PlannedItem =>
     item(id, held, { ...{ tier: undefined, face: undefined, flows: undefined }, ...change })
+  const onStage = (change: Partial<PlannedItem> = {}) => [item('S1', ['REQ-1'], { stage: 'slice', ...change })]
+  const ofKind = (kind: Work['kind']) => ({ [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind }) })
   // The second belongs to a later session, and the third changes no file.
   const unsaid = [
     ...[bare('S1', ['REQ-1']), bare('S2', ['REQ-2']), bare('S3', ['REQ-1'], { paths: [] })],
@@ -210,6 +212,18 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { bare: [{ id: 'S2', unknown: [] }, { id: 'S3', unknown: ['REQ-9'] }] },
     ],
     ['the item of a stage of the review', { items: [item('S1', ['REQ-1']), item('S2', [], { stage: 'whole', paths: [] })] }, {}],
+    // The parts of a review are stages, and `plan` takes a requirement on them. In no other work is anything done there.
+    ['a requirement on a part of a review alone', { items: onStage(), files: ofKind('review') }, {}],
+    ['the same on a part that was given up', { items: onStage({ dropped: 'Not wanted' }), files: ofKind('review') }, { unplaced: ['REQ-1'] }],
+    ['a requirement of a review on nothing', { items: [], files: ofKind('review') }, { unplaced: ['REQ-1'] }],
+    ...(['build', 'research', 'question'] as const).map(
+      (kind) => [`one on a stage alone, in a work of the kind ${kind}`, { items: onStage(), files: ofKind(kind) }, { unplaced: ['REQ-1'] }] as const,
+    ),
+    [
+      'the same where the review before had shown it to hold',
+      { items: onStage(), requirements: [requirement(1, { evidence }), ...both.slice(1)], session: { branch: null } },
+      {},
+    ],
     // As `open` leaves a small work: its plan names no session.
     ['a work of one session', { plan: { sessions: [] }, requirements: [loose(1, 'sentence 1, sentence 2')] }, {}],
     [
@@ -261,6 +275,24 @@ test('an answer nobody cites and a mark nobody said keep no session open, since 
   const building = shopOf({ items: [item('S1', ['REQ-1'], { tier: undefined })], session: { way: 'thorough' } }, me)
   const says = gapLines({ ...none, unsaid: [['tier', ['S1']]] }).join('')
   expect([(await building.show()).text.includes(says), (await building.end()).text.includes(says)]).toEqual([true, false])
+})
+
+test('what a review showed to hold stays so once its session builds, on whatever item it stands, and what is to be built has to land', async () => {
+  // As `prove` took it while the session had no branch.
+  const evidence = [{ at, kind: 'test', what: 'pnpm test', result: '0', commit: null, landing: null }] as const
+  const requirements = [requirement(1, { evidence }), requirement(2, { session: 'shop-2' })]
+  const part = item('S2', [], { stage: 'slice', paths: ['src/till.ts', 'src/tax.ts'] })
+  const cases: readonly (readonly [string, readonly PlannedItem[], boolean])[] = [
+    ['on a part of the review', [item('S1', ['REQ-1'], { stage: 'slice' })], true],
+    ['on an item named beforehand, which was cut as such a part', [item('S1', ['REQ-1']), part], true],
+    ['on an item that repairs what was found there', [part, item('S3', ['REQ-1'])], false],
+    ['on an item no reader was given', [item('S1', ['REQ-1'], { paths: ['src/sign.ts'] }), part], false],
+  ]
+  for (const [name, items, holds] of cases) {
+    const { show, end } = shopOf({ requirements, items, session: { branch: 'shop-1', base: 'main' } }, me)
+    const line = (await show()).text.split('\n').find((one) => one.startsWith('- REQ-1 ')) ?? ''
+    expect([name, line.includes(': shown to hold · '), (await end()).exitCode]).toEqual([name, holds, holds ? 0 : 1])
+  }
 })
 
 test('only a requirement still to be built here is said to be on no part of the plan, and no stage of the review is listed', async () => {

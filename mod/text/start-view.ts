@@ -24,6 +24,11 @@ export const startViewTexts = {
     'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +
     'and auto mode both.',
 
+  // A work that waits and is not gone on with
+  /** Without it Claude searches the whole data root for the plan of such a work. */
+  filesOf: (work: string, folder: string): string =>
+    `  The files of "${work}" stand in ${folder}, and reading them does not take the work over.`,
+
   // The session
   stopStands:
     'Nothing new starts until the person goes on, since their stop stands. They go on by typing /orchestra:start, or by ' +

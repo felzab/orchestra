@@ -24,7 +24,7 @@ export const proveFields = {
   result: 'What was read or seen, on one line. A reading and a look need it.',
   commit:
     'The commit it ran on, by its digits, such as 4d5e6f7. It is needed where the session has a Git branch, and is not ' +
-    'kept for a reading, for a look and where nothing has to be merged.',
+    'kept for a reading, for a look and where the item changes no file.',
 }
 
 export const proveTexts = {

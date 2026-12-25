@@ -88,6 +88,7 @@ function listWorks(scope: Scope, { states }: View): readonly string[] {
   return states.flatMap((state) => [
     describeWork(state, scope),
     ...(state.next === null ? [] : [workTexts.next(state.next.name)]),
+    startViewTexts.filesOf(state.work.name, workFolder(scope.place.roots, state.work.name)),
   ])
 }
 

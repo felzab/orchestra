@@ -467,6 +467,30 @@ test('a planned session does not begin in the conversation that holds a whole on
   }
 })
 
+test('begin says where the files of each work stand that waits and is not gone on with', async () => {
+  const till = `${data}/till`
+  const works = {
+    [`${shop}/work.json`]: recordOf({ sessions: [session({ ...inOther, end: at })] }),
+    [`${till}/work.json`]: JSON.stringify({ ...recorded, name: 'till', sessions: [session({ ...inOther, name: 'till-1', end: at })] }),
+  }
+  const shops = startViewTexts.filesOf('shop', shop)
+  const tills = startViewTexts.filesOf('till', till)
+  const cases: [string, Readonly<Record<string, string>>, JsonObject, readonly boolean[]][] = [
+    ['new work beside them', works, { new: true }, [true, true]],
+    ['several, and none is named', works, {}, [true, true]],
+    [
+      'the one this conversation works on already',
+      { ...works, [held]: JSON.stringify({ conversation: me, title: null, work: 'shop' }) },
+      {},
+      [false, true],
+    ],
+  ]
+  for (const [name, files, input, said] of cases) {
+    const lines = (await begin(engineOf(files), input)).text.split('\n')
+    expect([name, ...[shops, tills].map((line) => lines.includes(line))]).toEqual([name, ...said])
+  }
+})
+
 test('begin names accept-edits and auto mode in default mode, and in no other', async () => {
   for (const mode of ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'auto', 'plan', undefined]) {
     const folder = engineOf({})

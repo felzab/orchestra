@@ -1,6 +1,6 @@
 // Writes a text for orchestra's own tracker, with the link the person sends it by. It sends nothing itself.
 import type { EngineInterface } from 'claude-code'
-import { type IssueKind, type IssueText, issueText, linesOf, sectionsOf, withoutHome } from '../core/issue-text.ts'
+import { homeBeside, type IssueKind, type IssueText, issueText, linesOf, sectionsOf, withoutHome } from '../core/issue-text.ts'
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
@@ -78,10 +78,10 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
   const { value, fields, fault } = await step(steps.maskTexts, () => maskValue($, call, call.input, ''))
   const notKept = fields.length === 0 ? null : secretStrings.notKept
   const versions = await step(steps.readVersions, () => readVersions($))
-  const home = await step(steps.findHome, () => readHome($))
-  const isWindows = versions.system.startsWith('windows')
+  const [home, path] = await step(steps.findHome, () => Promise.all([readHome($), $.env.get('PATH')]))
+  const beside = homeBeside(path ?? '')
   const given = value as unknown as Given
-  const said = (field: Field): string => withoutHome(given[field], home, isWindows)
+  const said = (field: Field): string => withoutHome(given[field], home, beside)
   const text = issueText(kind, {
     line: said('line'),
     versions,

@@ -15,8 +15,9 @@ $ARGUMENTS
 
 Where nothing was typed, take what they told you of orchestra in this conversation. Where that is nothing
 either, ask in one sentence what it is about, and go on once they have said it. Where it is a fault
-orchestra told them of, ask for the twelve digits that stand in brackets behind `/orchestra:issue` in the
-line on the fault, which you do not see. Where the person has none, take what they say of it.
+orchestra told them of, ask for its twelve hex digits, which you do not see: they stand behind the word
+"fault" at the end of the line on it, or behind "Signature:" where they were shown the whole report. Where
+the person has none, take what they say of it.
 
 ## What goes into the text
 
