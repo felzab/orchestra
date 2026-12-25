@@ -33,6 +33,7 @@ import { claimRefusal } from './brief-claims.ts'
 import { findingsPart } from './brief-findings.ts'
 import { gitRefusal, gitSincePart } from './brief-git.ts'
 import { lessonsPart } from './brief-lessons.ts'
+import { askedRefusal } from './brief-requirements.ts'
 import { savingsPart } from './brief-savings.ts'
 import { brief, pathRefusal, successorRefusal } from './brief.ts'
 import { config } from './config.ts'
@@ -127,7 +128,7 @@ function briefParts($: EngineInterface): readonly BriefPart[] {
 
 /** The reasons for which `brief` refuses an order. */
 function briefRefusals($: EngineInterface): readonly BriefRefusal[] {
-  return [pathRefusal($), gitRefusal($), successorRefusal, claimRefusal($), fixRefusal($)]
+  return [pathRefusal($), gitRefusal($), successorRefusal, claimRefusal($), fixRefusal($), askedRefusal($)]
 }
 
 /** The rules that name an order's checklists. The first one reads the header `applies` of each checklist. */

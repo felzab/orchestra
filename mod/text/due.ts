@@ -22,7 +22,7 @@ export const dueTexts = {
   unreported: (name: string): string => `${name} has ended without a report`,
   weekFree: "the week's usage lets new agents start again",
   wentOn: 'the person went on after their stop',
-  roundsAnswered: 'the person has answered whether another round of fixes begins',
+  roundsAnswered: 'nothing holds back another round of fixes any more',
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
     `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or leave it where it waits for something, and write the person nothing about it. Where a page waits for the person's answers, give its link or its file again in your reply.`,

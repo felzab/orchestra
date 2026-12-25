@@ -25,15 +25,20 @@ export const fixMessage = ({ commit, tree, diff, entries }: FixReading): string 
 /**
  * What the reader is asked, as a page that the message names, with the words of the `findings` asked about and none of how
  * they stand. `held` has the paths of the checklists that hold for what the fix changed, where any does, and whether that is
- * more than texts for readers, and `soFar` is the page with what was found and decided, where there is one.
+ * more than texts for readers, `unseen` are the files whose change no diff shows, and `soFar` is the page with what was found
+ * and decided, where there is one.
  */
 export const fixPage = (
   findings: readonly LedgerEntry[],
   held: { readonly checklists: readonly string[]; readonly isCode: boolean } | null,
+  unseen: Parameters<typeof texts.unseen>[0],
   soFar: string | null,
 ): string => {
   const named = findings.map(({ id, class: weight = null, text }) => texts.finding(id, weight, asOneLine(text)))
-  const parts = [texts.asks, texts.named(named), held && texts.heldTo(held.checklists, held.isCode), soFar && soFarTexts.named(soFar)]
+  const parts = [
+    ...[texts.asks, unseen.length === 0 ? null : texts.unseen(unseen), texts.named(named)],
+    ...[held && texts.heldTo(held.checklists, held.isCode), soFar && soFarTexts.named(soFar)],
+  ]
   return `${parts.filter((one) => one !== null).join('\n\n')}\n`
 }
 

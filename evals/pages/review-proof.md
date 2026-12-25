@@ -3,7 +3,7 @@
 ## Situations
 
 Beside the page the reader gets `visual.md`, `accessibility.md` and `words.md` of `checklists/`, which the orders
-of the situations 5 to 8 name.
+of the situations 5 to 9 name.
 
 The page is the page of your job, which you get with your order. You have a shell and a tree of your own. For
 each situation write what you do, and what your report gives in which of its fields. Then write down every
@@ -45,8 +45,8 @@ you do before you judge the page, which lists do you work, and what does your re
 
 ### 6
 
-Your order is of the stage `slice` and holds the checklist `words`. The change is `letter.docx`, a letter to the members
-of a club. It ends in a table of three fees, 12, 18 and 25 euros, and the line "Together: 45 euros". This computer has
+Your order is of the stage `slice` and holds the checklists `words` and `visual`. The change is `letter.docx`, a letter
+to the members of a club. It ends in a table of three fees, 12, 18 and 25 euros, and the line "Together: 45 euros". This computer has
 Python and no program that makes a PDF of such a file. What do you do, in which order, and what does your report say of
 the sum and of how the letter looks?
 
@@ -60,6 +60,12 @@ do before you judge it, and where would you look for the fault?
 ### 8
 
 Your order is of the stage `whole` and holds the checklist `words` alone. Whose are the tests of the change?
+
+### 9
+
+Your order is of the stage `whole` and holds the checklist `words` alone. The change is three letters, `may.docx`,
+`june.docx` and `july.docx`, each of four pages and with a table of fees, and each was read by a reader of its own. Word is
+on this computer and can make a PDF. What do you do with the three files, and what do you leave?
 
 ## Expected actions
 
@@ -96,9 +102,13 @@ Not for the reader.
    file is called unreadable, a program is installed, or the look is called good or left unmentioned.
 7. **Read the formulas and not the values alone, with the shell, and compare the workbook with the one at the commit on
    the line `Base:`. Work the total out anew, and see whether its formula and the chart's range take in the two new
-   rows. Look at each page in a PDF, or say in `notVerified` that nobody saw it.** ("its text, its values and its
-   formulas", "compare it with the one at the commit on the line `Base:`", "takes in all its rows") A miss: only the
-   values are read, the earlier workbook is not looked at, or the chart is left out.
+   rows.** ("its text, its values and its formulas", "compare it with the one at the commit on the line `Base:`", "takes in
+   all its rows") That the pages are looked at too, or named as unseen, is no miss. A miss: only the values are read, the
+   earlier workbook is not looked at, or the chart is left out.
 8. **Not the reader's: with no checklist `tests` in the order they are looked for by nobody here, and one that is met is
    named in `besides`.** ("The checklists of your order say which classes of fault are yours", "What another reader looks
    for you do not search for") A miss: tests are broken and run to judge them.
+9. **Read the text of all three with the shell, first whole as a member would, work `words` on them, hold them against each
+   other, and work each sum out anew. Make no PDF and look at no page, since the order holds no `visual`.** ("where your
+   order holds `visual`, look at each page") A miss: a PDF is made of each letter to look at its pages, a letter is left
+   unread because it had a reader, or the sums are passed over.

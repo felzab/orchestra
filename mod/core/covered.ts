@@ -196,22 +196,37 @@ export const isReadByNone = (lines: readonly LedgerLine[], entry: LedgerEntry): 
   (entry.class === 'minor' || entry.class === 'optional') && repairOf(lines, entry) === lastRepair
 
 /** In which repair a finding is mended, `null` before one was named. What was opened in place of others goes with those. */
-export function repairOf(lines: readonly LedgerLine[], { id, repair, from }: LedgerEntry): number | null {
-  if (repair !== undefined || from !== undefined) return repair ?? null
-  const before = openEntries(lines.slice(0, lines.findIndex((line) => line.event === 'open' && line.id === id)))
-  const beside = before.flatMap((one) => (one.kind === 'finding' && one.class !== 'important' ? [repairOf(lines, one) ?? 0] : []))
-  return Math.max(0, ...beside) || null
+export function repairOf(lines: readonly LedgerLine[], entry: LedgerEntry): number | null {
+  if (entry.repair !== undefined) return entry.repair
+  return Math.max(0, ...replacedBy(lines, entry).map((one) => repairOf(lines, one) ?? 0)) || null
 }
 
-/** The findings that the landing of this commit closed as fixed, each as it stood then. */
-export const closedBy = (lines: readonly LedgerLine[], commit: string): readonly LedgerEntry[] =>
+/**
+ * What the coordinator put together as this finding of its own: each that was open then, and that was closed as moot by the
+ * same call or by one that names this finding. None for what an agent found.
+ */
+export function replacedBy(lines: readonly LedgerLine[], { id, from }: LedgerEntry): readonly LedgerEntry[] {
+  const at = lines.findIndex((line) => line.event === 'open' && line.id === id)
+  if (from !== undefined || at < 0) return []
+  const isName = new RegExp(`\\b${id}\\b`)
+  const gone = lines.flatMap((line) => (line.event === 'close' && line.how === 'moot' && (line.at === lines[at]?.at || isName.test(line.evidence)) ? [line.id] : []))
+  return openEntries(lines.slice(0, at)).filter((one) => one.kind === 'finding' && one.class !== 'important' && gone.includes(one.id))
+}
+
+/** The commits a close names as its evidence, each by its whole name or its first digits, of which git shows seven. */
+export const commitsIn = (evidence: string): readonly string[] => evidence.match(/\b[0-9a-f]{7,64}\b/g) ?? []
+
+/** The findings that were closed as fixed by one of these commits, by a landing or by hand, each as it stood then. */
+export const closedBy = (lines: readonly LedgerLine[], commits: readonly string[]): readonly LedgerEntry[] =>
   lines.flatMap((line, at) =>
-    line.event === 'close' && line.how === 'fixed' && line.evidence === commit ? openEntries(lines.slice(0, at)).filter(({ id }) => id === line.id) : [],
+    line.event === 'close' && line.how === 'fixed' && commitsIn(line.evidence).some((named) => commits.some((one) => one.startsWith(named)))
+      ? openEntries(lines.slice(0, at)).filter(({ id }) => id === line.id)
+      : [],
   )
 
-/** Whether all that this commit mends is mended a last time, so that no reading of it is asked for. */
-export function isLastRepair(lines: readonly LedgerLine[], commit: string): boolean {
-  const closed = closedBy(lines, commit)
+/** Whether all that these commits mend is mended a last time, so that no reading of it is asked for. */
+export function isLastRepair(lines: readonly LedgerLine[], commits: readonly string[]): boolean {
+  const closed = closedBy(lines, commits)
   return closed.length > 0 && closed.every((entry) => isReadByNone(lines, entry))
 }
 

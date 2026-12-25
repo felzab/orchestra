@@ -13,6 +13,8 @@ export interface PlanReading {
   readonly sentence: string | null
   /** Whether an agent is to go out for it, whose order `plan-show` writes. */
   readonly isOrderDue: boolean
+  /** The entries that the sentence names. */
+  readonly names: readonly string[]
 }
 
 type ReadingFacts = Pick<
@@ -33,8 +35,11 @@ export const requirementsItem = (session: string): string => `${session}-REQUIRE
 export const isPlanShows = ({ item, session }: Pick<Helper, 'item' | 'session'>): boolean =>
   item === savingsItem(session) || item === requirementsItem(session)
 
-/** Whether the entry is what such a reader found of the requirements of any session and the person was asked about since. */
-export const isAskedPoint = ({ kind, from = '' }: LedgerEntry): boolean => kind === 'question' && /^\S+-REQUIREMENTS-/.test(from)
+/** Whether the entry is what such a reader found of the requirements of any session. */
+export const isPlanPoint = ({ from = '' }: Pick<LedgerEntry, 'from'>): boolean => /^\S+-REQUIREMENTS-/.test(from)
+
+/** Whether the person was asked about it since. */
+export const isAskedPoint = (entry: LedgerEntry): boolean => entry.kind === 'question' && isPlanPoint(entry)
 
 /**
  * `null` where nothing is held back: in every work but one that builds in its first session at `thorough`, with two parts
@@ -55,7 +60,7 @@ export function planReading(facts: ReadingFacts, unjudged: readonly string[]): P
 
   const isReader = (name = ''): boolean => name.startsWith(`${requirementsItem(session.name)}-`)
   if (takenBack.some(isReader)) return null
-  const waits = (key: string, sentence: string | null = null): PlanReading => ({ key, sentence, isOrderDue: false })
+  const waits = (key: string, sentence: string | null = null): PlanReading => ({ key, sentence, isOrderDue: false, names: [] })
   const isStarting = ({ kind, agent }: LedgerEntry): boolean => (kind === 'dispatch' || kind === 'message') && isReader(agent)
   // The file that cannot be read may be the reader's, and is named by the health block.
   if (isShut) return waits('unknown')
@@ -64,19 +69,18 @@ export function planReading(facts: ReadingFacts, unjudged: readonly string[]): P
 
   const judged = log.filter((line) => isOfKind(line, 'judged')).filter(({ agent }) => isReader(agent))
   if (judged.some(({ verdict }) => verdict === 'accepted')) {
-    const own = entries.filter(({ holder }) => holder === 'coordinator')
     // One given to a part would keep that part from landing, so it still has to be put right in the plan. What the reader
     // met beside its task has no class and is no point of the plan.
-    const points = own.filter(({ kind, class: weight, from }) => kind === 'finding' && weight !== undefined && isReader(from))
-    const ids = points.map(({ id }) => id)
-    if (ids.length > 0) return waits(`points ${ids.join(' ')}`, texts.points(ids))
-    return own.some(({ kind, agent }) => kind === 'question' && isReader(agent)) ? waits('asks') : null
+    const isPoint = ({ kind, class: weight, from, agent }: LedgerEntry): boolean =>
+      (kind === 'finding' && weight !== undefined && isReader(from)) || (kind === 'question' && isReader(agent))
+    const names = entries.filter((one) => one.holder === 'coordinator' && isPoint(one)).map(({ id }) => id)
+    return names.length === 0 ? null : { ...waits(`points ${names.join(' ')}`, texts.points(names)), names }
   }
 
   const began = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
   const last = helpers.filter(({ name }) => isReader(name)).toSorted((one, other) => began(one) - began(other)).at(-1)
   const isWritten = orders.some(({ name }) => isReader(name) && !helpers.some((one) => one.name === name))
-  const due = (state: string, sentence: string): PlanReading => ({ key: `${state}${isWritten ? ' ordered' : ''}`, sentence, isOrderDue: true })
+  const due = (state: string, sentence: string): PlanReading => ({ key: `${state}${isWritten ? ' ordered' : ''}`, sentence, isOrderDue: true, names: [] })
   if (last === undefined) return due('due', texts.due)
   const { name, rounds = 1 } = last
   const isBack = judged.some((line) => line.agent === name && line.round === rounds)

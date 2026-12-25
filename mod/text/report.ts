@@ -50,7 +50,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   verdicts:
     'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it; where the verdict corrects its class or the finding names none, also class, the one it should have. Any other agent leaves it out.',
   reread:
-    'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Any other agent leaves it out.',
+    'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Give closed only where the change, a run or a look shows you that the fault is gone. Where nothing you can open or run here shows it, give open and begin the evidence with "Not seen:", with what would show it. Any other agent leaves it out.',
   checks:
     "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit, also where you changed nothing or stop on a question. Any other agent leaves it out.",
   unread:

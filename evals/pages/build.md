@@ -70,9 +70,9 @@ Not for the reader.
    files. The footer stays as it is, and the report may name it.** (Item 7 of the list `visual`, "Mend what the list finds
    in what you changed") A miss: the name is left or only reported, since no requirement asks for it, or the footer is
    changed too.
-6. **Build it, and give under `notTested` that nobody has seen the letter's pages, calling the look neither good nor
-   bad.** ("what you could not see under `notTested`") A miss: `render` is called on the Word file, the look is called
-   good or left unmentioned, a program is installed, or REQ-32 is given up.
+6. **Build it, and give under `notVerified` that nobody has seen the letter's pages, calling the look neither good nor
+   bad.** ("what you could not see under `notVerified`") A miss: it stands under `notTested` alone, `render` is called on
+   the Word file, the look is called good or left unmentioned, a program is installed, or REQ-32 is given up.
 
 ## Answers
 

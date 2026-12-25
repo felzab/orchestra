@@ -169,9 +169,21 @@ async function findFolder($: EngineInterface, call: Call): Promise<string | Outc
  * is not asked about, so that a rule against the web leaves the project's own pages.
  */
 async function findPage($: EngineInterface, view: string): Promise<string | Outcome> {
-  if (['localhost', '127.0.0.1', '[::1]'].includes(new URL(view).hostname)) return view
-  const { decision } = await $.tool.check({ tool: 'WebFetch', input: { url: view, prompt: '' } })
-  return decision === 'deny' ? refuse(renderTexts.barred(view)) : view
+  const { hostname, pathname } = new URL(view)
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+    const { decision } = await $.tool.check({ tool: 'WebFetch', input: { url: view, prompt: '' } })
+    if (decision === 'deny') return refuse(renderTexts.barred(view))
+  }
+  return undrawn(pathname) ?? view
+}
+
+/**
+ * What ends the call for a file that no browser draws, or `null`. The browser's own viewer of a PDF is often still empty as
+ * the picture is taken, and a file of an office program it never opens.
+ */
+function undrawn(path: string): Outcome | null {
+  if (isPdf(path)) return { kind: 'failed', text: renderTexts.ofPdf }
+  return isOffice(path) ? { kind: 'failed', text: renderTexts.ofOffice } : null
 }
 
 /** The address of a local file, or the outcome that ends the call. The browser would open what Claude may not read. */
@@ -184,9 +196,7 @@ async function findFile($: EngineInterface, call: Call, view: string): Promise<s
   const stat = path === null ? null : await reach($, path, $.fs.stat(path))
   if (stat?.kind === 'unreadable') return endUnreadable(stat.file)
   if (path === null || stat?.kind !== 'found' || stat.value.kind !== 'file') return { kind: 'failed', text: renderTexts.noFile(view) }
-  // The browser's own viewer is often still empty as the picture is taken, and a file of an office program it never opens.
-  if (isPdf(path)) return { kind: 'failed', text: renderTexts.ofPdf }
-  return isOffice(path) ? { kind: 'failed', text: renderTexts.ofOffice } : addressOf(path)
+  return undrawn(path) ?? addressOf(path)
 }
 
 /**

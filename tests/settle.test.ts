@@ -2,13 +2,14 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf, logFolder, reportFile, waitingFolder } from '../mod/core/paths.ts'
-import type { GivenReport, LedgerEntry, Plan } from '../mod/core/records.ts'
+import { asLedgerLine, type GivenReport, type LedgerEntry, type Plan, type Report } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { closeFixed, readOpen, reopenFixed } from '../mod/io/ledger.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { weighing } from '../mod/ops/settle.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -139,6 +140,16 @@ test('a finding to be fixed ends with the next landing of its item, and one that
   ])
   await one.settle({ fix: [{ id: 'L-4', item: 'S1' }] })
   expect((await holders())[1]).toEqual(['L-4', 'coordinator'])
+})
+
+test('a question of whoever read the requirements goes on to the person like what that one found, and that of another agent does not', async () => {
+  const [reader, other] = ['shop-1-REQUIREMENTS-READ-PLAN', 'S1-BUILD']
+  const one = shopWith([reader, other].map((agent) => ({ kind: 'question', text: 'Whose money is it?', holder: 'coordinator', agent })))
+  const question = { text: 'Whose money is it, theirs or ours?', options: ['Theirs', 'Ours'], recommended: 'Theirs' }
+  expect((await one.settle({ ask: [{ id: 'L-1', ...question }] })).exitCode).toBe(0)
+  expect((await one.open())[0]).toMatchObject({ id: 'L-1', kind: 'question', holder: 'person', from: reader, ...question })
+  // It is the person's now, and no more the coordinator's to put.
+  for (const id of ['L-1', 'L-2']) expect((await one.settle({ ask: [{ id, ...question }] })).text).toContain(settleTexts.notTaken('ask', id, 'question', ['finding']))
 })
 
 test('each kind is opened with its holder, listed by status and closed, and what waits for an agent closes as moot', async () => {
@@ -420,6 +431,63 @@ test('a verdict closes nothing before its report is accepted, nor once whoever f
     const lines = linesOf([openLine({ ...finding, text: 'The till is slow.' }, 0), ...changes])
     const one = shopWith([], { ...files, [ledger]: lines })
     expect([state, (await one.settle({ close: [no] })).exitCode, one.closes().length]).toEqual([state, isClosed ? 0 : 1, isClosed ? 1 : 0])
+  }
+})
+
+test('a finding is weighed higher under its own id, and never lower than whoever found it or a check of it said', async () => {
+  const [found, unclassed] = [{ ...finding, from: 'S1-READ 1 F1', stage: 'whole', item: 'S1' }, { kind: 'finding', holder: 'coordinator', from: 'S1-READ 1 B1' }]
+  const one = shopWith(
+    [
+      { ...found, text: 'The sum is off.' },
+      { ...unclassed, text: 'A name is in Git.' },
+      { ...found, text: 'The till is slow.' },
+      { kind: 'step', text: 'Renew the certificate.', holder: 'person' },
+    ],
+    checked(shop, 1, 'Checked.', [verdict('L-3', 'corrected', { class: 'important' })]),
+  )
+  const weigh = (id: string, weight: string) => one.settle({ weigh: [{ id, class: weight }] })
+  const refusals: readonly (readonly [string, string, string])[] = [
+    ['L-1', 'optional', settleTexts.tooLow('L-1', 'optional', 'minor')],
+    ['L-2', 'optional', settleTexts.tooLow('L-2', 'optional', undefined)],
+    ['L-3', 'minor', settleTexts.tooLow('L-3', 'minor', 'important')],
+    ['L-4', 'minor', settleTexts.notTaken('weigh', 'L-4', 'step', ['finding'])],
+  ]
+  for (const [id, weight, refusal] of refusals) expect([id, await weigh(id, weight)]).toEqual([id, refusedFor(refusal)])
+  expect(await one.settle({ weigh: [{ id: 'L-1', class: 'important' }, { id: 'L-1', class: 'minor' }] })).toEqual(refusedFor(settleTexts.twice('L-1')))
+
+  const both = [{ id: 'L-1', class: 'important' }, { id: 'L-2', class: 'minor' }]
+  expect(await one.settle({ weigh: both })).toEqual({ text: settleTexts.weighed(both), exitCode: 0 })
+  expect(await one.open()).toMatchObject([{ ...found, class: 'important' }, { ...unclassed, class: 'minor' }, {}, {}])
+  // What it raised it takes back, down to what was said, and no lower.
+  expect(await weigh('L-1', 'optional')).toEqual(refusedFor(settleTexts.tooLow('L-1', 'optional', 'minor')))
+  expect((await weigh('L-1', 'minor')).exitCode).toBe(0)
+  // Behind a report that cannot be read, which may hold a check, nothing gets lower.
+  await weigh('L-1', 'important')
+  one.files.set(reportFile(shop, 'CHECK', 1), '{')
+  expect(await weigh('L-1', 'minor')).toEqual(refusedFor('CHECK.1.json'))
+})
+
+test('what the coordinator raised holds against the same said again, until whoever found it or a check says something new', () => {
+  const hourOf = (hour: number): string => `2026-01-02T1${String(hour)}:00:00+00:00`
+  const opened = { id: 'L-1', at: hourOf(1), event: 'open', text: 'The sum is off.', ...finding, from: 'S1-READ 1 F1' }
+  const change = (hour: number, weight: string, classBy: string) => ({ id: 'L-1', at: hourOf(hour), event: 'change', class: weight, classBy })
+  const raised = change(3, 'important', 'coordinator')
+  const reopened = { ...opened, id: 'L-2', at: hourOf(4), text: `${workTexts.openAgain('L-1')}The sum is off.`, class: 'important', classBy: 'coordinator' }
+  const cases: readonly (readonly [string, readonly object[], Readonly<Record<string, string>>, string])[] = [
+    ['raised', [opened, raised], {}, 'important'],
+    ['open again under another id', [opened, raised, { id: 'L-1', at: hourOf(4), event: 'close', how: 'fixed', evidence: '4d5e6f7' }, reopened], {}, 'important'],
+    ['a check before it', [opened, raised], checked(shop, 2, 'Checked.', [verdict('L-1', 'corrected', { class: 'minor' })]), 'important'],
+    ['a check since that names no class', [opened, raised], checked(shop, 4, 'Checked.', [verdict('L-1', 'confirmed')]), 'important'],
+    ['a check since that names one', [opened, raised], checked(shop, 4, 'Checked.', [verdict('L-1', 'corrected', { class: 'minor' })]), 'minor'],
+    ['its finder gives another since', [opened, raised, change(4, 'optional', 'S1-READ 2 F1')], {}, 'optional'],
+    // Filed before it was weighed, and judged only behind it.
+    ['a check calls it more than it was weighed as', [{ ...opened, class: undefined }, change(3, 'minor', 'coordinator')], checked(shop, 2, 'Checked.', [verdict('L-1', 'confirmed', { class: 'important' })]), 'important'],
+  ]
+  for (const [state, all, files, expected] of cases) {
+    const lines = all.flatMap((line) => { const read = asLedgerLine(JSON.parse(JSON.stringify(line)) as JsonObject); return read.kind === 'fits' ? [read.value] : [] })
+    const reports = Object.entries(files).flatMap(([path, text]) => (path.includes('/reports/') ? [JSON.parse(text) as Report] : []))
+    const log = [{ at, session: 'shop-1', conversation: me, kind: 'judged', agent: 'CHECK', round: 9, verdict: 'accepted', reason: null }] as const
+    expect([state, lines.length, weighing({ reports, log, lines })(lines.at(-1)?.id ?? '').class]).toEqual([state, all.length, expected])
   }
 })
 

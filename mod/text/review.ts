@@ -56,7 +56,9 @@ export const reviewTexts = {
     'each the files of one thing that works alone, whatever its number of lines. A file that several of them share goes ' +
     'into one part. Left out, the whole range is one part: right where one reader can hold it, about 200 changed lines, ' +
     'and a mistake in it does no lasting harm. Such a range needs `normal`, and no stage after `slice`.',
-  face: 'For `slice` alone: true where a person sees what this part changes.',
+  face:
+    'For `slice` alone: true where a person sees what this part changes, a page as well as a letter, a workbook, slides or a ' +
+    'PDF, so that its look is judged.',
   flows:
     'For `slice` alone: the flows that run through this part, each by one name that every part uses alike. A flow is one ' +
     'thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the ' +

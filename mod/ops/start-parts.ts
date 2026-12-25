@@ -20,6 +20,7 @@ import type { Masked } from '../io/words.ts'
 import { commandStrings } from '../text/commands.ts'
 import { dueTexts } from '../text/due.ts'
 import { namedAtMost } from '../text/end-waiting.ts'
+import { planReadingTexts } from '../text/plan-reading.ts'
 import { startViewTexts } from '../text/start-view.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
@@ -204,7 +205,7 @@ async function planParts(
     // Told as it is once the person goes on. The view opens with their stop where it stands.
     const session = { ...open, stoppedAt: null }
     const facts = await readDue($, call, { work: work.name, folder, kind: work.kind, session })
-    const { reports, sentBack } = findSteps({ ...facts, isWeekHeld: false })
+    const { reports, sentBack, reading, waiting } = findSteps({ ...facts, isWeekHeld: false })
     const { entries: held, items: canBegin, others } = findWaiting(facts)
     const reported = (facts.unlanded ?? []).filter((one) => one.session === open.name && !helpers.includes(one.name))
     const starts = [...new Set(held.flatMap(({ agent }) => agent ?? []))].map((name) => ({
@@ -217,7 +218,7 @@ async function planParts(
     ]
     said.push(...sentBack.map(({ item, name }) => dueTexts.sentBack(item, name)))
     if (starts.length > 0) said.push(startViewTexts.held(starts))
-    said.push(...others)
+    said.push(...others, ...(waiting.length === 0 ? [] : [planReadingTexts.waitsForAnswer(waiting)]))
     if ((plan?.items ?? []).length === 0) return [...said, startViewTexts.noItem]
     if (plan?.items?.every(({ dropped }) => dropped !== undefined) === true) return [...said, startViewTexts.allLanded]
     if (items.length === 0 || (isReview && left.length === 0)) return said
@@ -228,9 +229,11 @@ async function planParts(
     const ready = left.find(({ id }) => canBegin.includes(id) && !silent.includes(id))
     if (ready !== undefined) return [...said, startViewTexts.ready(ready)]
     if (isReview) return said
-    // Of an item whose report is to be judged or was sent back, or whose start waits, the sentence would be untrue.
+    // Of an item whose report is to be judged or was sent back, that waits for its start or for the person, or whose
+    // requirements are being read, the sentence would be untrue.
     const isElse =
-      reports.length + sentBack.length + others.length > 0 ||
+      reading !== null ||
+      waiting.length + reports.length + sentBack.length + others.length > 0 ||
       facts.entries.some(({ kind }) => kind === 'dispatch' || kind === 'message')
     return isElse ? said : [...said, startViewTexts.noneReady]
   }

@@ -14,4 +14,4 @@ cause shows, also a place no finding names. Report which findings that change cl
 finding names that it changes, with the command that showed the fault there.
 
 Where a repair changes what a person sees, look at it before and after as the checklist `visual` says, at a
-page with `render`, and mend what your repair made worse.
+page with `render`, and mend what your repair made worse. Give what you could not see under `notVerified`.

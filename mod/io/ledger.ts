@@ -1,5 +1,6 @@
 // The ledger of a work: what is still open in it. Its lines are written here alone, and only here is an id given.
 import type { EngineInterface } from 'claude-code'
+import { commitsIn } from '../core/covered.ts'
 import { ledgerFolder, workFile, workFolder } from '../core/paths.ts'
 import {
   asLedgerLine,
@@ -207,8 +208,7 @@ export function givenItems(
   return given
 }
 
-/** The commits a close names as its evidence, each by its whole name or its first digits, of which git shows seven. */
-export const commitsIn = (evidence: string): readonly string[] => evidence.match(/\b[0-9a-f]{7,64}\b/g) ?? []
+export { commitsIn }
 
 /**
  * Whether an entry was ever opened again, by whichever of the two that do so. What it became has a close of its own, by

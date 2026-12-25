@@ -2,7 +2,7 @@
 // until nothing does. So the states of a review are found by the program and not by a reader.
 //
 // Three things hold in every walk. What is called ready to begin, `brief` gives an order for at that moment. It ends: no call that an answer names is refused, and no answer comes a second time with
-// nothing changed. And each line that stands in the result was seen by somebody who did not write it, or stands in the
+// nothing changed. No part is built while the person is asked about a requirement of it. And each line that stands in the result was seen by somebody who did not write it, or stands in the
 // handback as unread. The walk knows both from its own steps: each change is one line of its own in a file, and a reader has
 // seen the lines that its order or its message put before it.
 import type { EngineInterface } from 'claude-code'
@@ -10,6 +10,7 @@ import { readFacts } from '../mod/core/order.ts'
 import { findSteps, findWaiting, nameDue } from '../mod/core/due.ts'
 import { findOpenSession } from '../mod/core/holder.ts'
 import type { Helper, LedgerEntry, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
+import { lastRepair } from '../mod/core/covered.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { Answer, EndFacts, JsonObject, RefusalFacts } from '../mod/core/types.ts'
 import { readDue } from '../mod/events/due.ts'
@@ -20,6 +21,7 @@ import { describeUnread, findTogether, reviewParts } from '../mod/ops/end-review
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
+import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { agentFiles, cutAt } from './caller.ts'
 import { planned, reviewed, shop } from './reviewed.ts'
 
@@ -197,6 +199,10 @@ async function play(walk: Walk, told: string[]) {
   const foundAt = new Map<string, Edit>()
   const drawSmall = drawer(walk.seed + 1)
   const isSmall = (): boolean => walk.hasSmall && drawSmall() < 0.5
+  const drawUnmended = drawer(walk.seed + 2)
+  const unmendedLuck = { left: 2 }
+  /** The findings that the report of a writer says it did not mend. */
+  const unmended = new Map<string, readonly string[]>()
   const isIn = (commit: string, other: string): boolean => made.made.run('/shop', ['merge-base', '--is-ancestor', commit, other]).exitCode === 0
 
   /** Waits, and has git and the program agree on the time. */
@@ -355,6 +361,7 @@ async function play(walk: Walk, told: string[]) {
 
   /** How much may still go wrong while the answers are followed, so that a walk comes to its end. */
   const luck = { left: 2 }
+  const smallLuck = { left: 3 }
   /** A reader goes out, or goes on, and reports, unless it breaks off or stays at work. */
   const reads = async (name: string, isCalm: boolean): Promise<void> => {
     if (orderOf(name) === '') throw new Fault('refused', `${name} is to go out, and it has no order`)
@@ -415,8 +422,11 @@ async function play(walk: Walk, told: string[]) {
     await pass()
     sees(name, [...seen, ...(reread.get(name) ?? [])])
     reread.set(name, [])
-    const isOpen = isCalm ? luck.left > 0 && chance(0.15) : chance(0.3)
-    if (isOpen && isCalm) luck.left -= 1
+    // What is small is called open often, so that a session comes to the last repair of it.
+    const isSmallFix = isCalm && fix.entries.length > 0 && fix.entries.every((id) => openedAs(id)?.class === 'minor')
+    const bad = isSmallFix ? smallLuck : luck
+    const isOpen = isCalm ? bad.left > 0 && chance(isSmallFix ? 0.6 : 0.15) : chance(0.3)
+    if (isOpen && isCalm) bad.left -= 1
     say(`${name} reads the fix ${seen.map(({ line }) => line).join(' ')} for ${fix.entries.join(' ')} as ${isOpen ? 'open' : 'closed'}`)
     await file(name, { ...(fix.commit === undefined ? {} : { commit: fix.commit }), reread: fix.entries.map((entry) => ({ entry, state: isOpen ? 'open' : 'closed', evidence: 'Seen.' })) })
     await judge(name)
@@ -465,10 +475,10 @@ async function play(walk: Walk, told: string[]) {
     branches.push(branch)
     return branch
   }
-  const works = async (branch: Branch, about: string): Promise<void> => {
+  const works = async (branch: Branch, about: string, left: readonly string[] = []): Promise<void> => {
     branch.edits.push(await edit(branch.tree, pathsOf(branch.item), branch.item, about))
     await pass()
-    await file(branch.name, { checks: [{ check: 'the tests', exitCode: 0 }] })
+    await file(branch.name, { checks: [{ check: 'the tests', exitCode: 0 }], notVerified: left.map((id) => `${id}: no proof of it could be made.`) })
     await judge(branch.name)
   }
   const land = (name: string): Promise<Answer> => call('land', { agent: name })
@@ -537,11 +547,21 @@ async function play(walk: Walk, told: string[]) {
   }
   /** What a reader of this session found is over once a reader says so, and not because its item lands. */
   const checkClosed = (name: string, ids: readonly string[]): void => {
-    const isUnread = (id: string): boolean => openedAs(id)?.stage !== undefined && recordOf(finderOf(id) ?? '')?.session === session().name
+    const isUnread = (id: string): boolean => !isMendedLast(id) && openedAs(id)?.stage !== undefined && recordOf(finderOf(id) ?? '')?.session === session().name
     const lost = session().way === 'quick' ? [] : ids.filter(isUnread)
     if (lost.length > 0) throw new Fault('unread', `the landing of ${name} closed ${lost.join(' ')}, and whoever found it has not looked`)
+    const left = ids.filter((id) => unmended.get(name)?.includes(id))
+    if (left.length > 0) throw new Fault('unread', `the landing of ${name} closed ${left.join(' ')}, which its report says it did not mend`)
   }
   const lands = new Set<string>()
+  /** Whether the end named the finding for the last repair of what is small, which nobody reads. */
+  const isMendedLast = (id: string): boolean =>
+    (files.get(`${shop}/ledger/0001.jsonl`) ?? '')
+      .split('\n')
+      .flatMap((line) => (line === '' ? [] : [JSON.parse(line) as Partial<LedgerEntry>]))
+      .findLast((one) => one.id === id && one.repair !== undefined)?.repair === lastRepair
+  /** What such a repair wrote and nobody was sent to read, of which the handback says so. */
+  const lastEdits = new Set<Edit>()
   /** What the ledger says of a finding as it was opened. */
   const openedAs = (id: string): Partial<LedgerEntry> | undefined =>
     (files.get(`${shop}/ledger/0001.jsonl`) ?? '')
@@ -571,18 +591,21 @@ async function play(walk: Walk, told: string[]) {
       return answers(entry.from?.split(' ')[0] ?? '', { entries: [entry.id] }, edits.filter(({ path }) => path === written.path), true)
     }
     const open = branches.findLast((one) => one.item === item)
+    // Whoever mends the item is told of all that was given to it, since the next answers name each as that one's to mend.
+    const given = (await made.entries()).filter((one) => one.kind === 'finding' && one.item === item).map(({ id }) => id)
+    const ids = [...new Set([...given, entry.id])]
     // Behind the last round of fixes the person says whether another begins, and what was held is noted as it is.
     const hold = open === undefined ? null : await roundsHold($).ask(scope, open.name)
     if (open !== undefined && hold !== null) {
       say(`the message to ${open.name} is held: ${hold.sentence.slice(0, 120)}`)
-      const waits = { kind: 'message', trigger: hold.trigger, agent: open.name, text: `Mend ${entry.id}.`, holder: 'coordinator' }
+      const waits = { kind: 'message', trigger: hold.trigger, agent: open.name, text: `Mend ${ids.join(', ')}.`, holder: 'coordinator' }
       made.append('ledger/0001.jsonl', { id: `L-${String(Math.max(0, ...ledgerIds().map((id) => Number(id.slice(2)))) + 1)}`, at: made.now(), event: 'open', ...waits })
       return
     }
     if (open !== undefined) {
       message(open.name)
-      mends.set(open.name, [...(mends.get(open.name) ?? []), entry.id])
-      return works(open, `${open.name} mends ${entry.id}`)
+      mends.set(open.name, [...(mends.get(open.name) ?? []), ...ids])
+      return works(open, `${open.name} mends ${ids.join(' ')}`)
     }
     if (chance(0.6)) {
       const branch = await send(item, 'fix', [entry.id])
@@ -590,6 +613,20 @@ async function play(walk: Walk, told: string[]) {
       return works(branch, `${branch.name} mends ${entry.id}`)
     }
     mends.set(await change(item, `the coordinator mends ${entry.id}`, chance(0.5)), [entry.id])
+  }
+
+  /** The requirements that each open question to the person on what the reader of them found is about, by its entry. */
+  const asked = new Map<string, readonly string[]>()
+  /** The questions whose answer an item waits for, in the order of the ledger. */
+  const askedOf = ({ requirements }: PlannedItem): readonly string[] =>
+    ledgerIds().filter((id, at, all) => all.indexOf(id) === at && asked.get(id)?.some((one) => requirements.includes(one)) === true)
+  const waiting = (): readonly PlannedItem[] => itemsOf().filter((one) => askedOf(one).length > 0)
+  /** The person answers one of them. */
+  const answerPerson = async (id: string): Promise<void> => {
+    await pass()
+    made.append('ledger/0001.jsonl', { id, at: made.now(), event: 'close', how: 'answered', evidence: 'ruling 1' })
+    asked.delete(id)
+    say(`the person answers ${id}`)
   }
 
   /** Has `brief` write these orders one behind the other, takes them back, and gives why it refused the first that it did, or `null`. */
@@ -615,7 +652,13 @@ async function play(walk: Walk, told: string[]) {
       if (exitCode !== 0) throw new Error(text)
     }
     if (walk.work === 'question') {
-      for (const entry of all) await mend({ ...entry, item })
+      if (!ids.every(isMendedLast)) {
+        for (const entry of all) await mend({ ...entry, item })
+        return
+      }
+      for (const { id } of all) lastEdits.add(await edit('/shop', pathsOf(item), item, `the coordinator mends ${id} a last time`))
+      const { exitCode, text } = await call('settle', { close: all.map(({ id }) => ({ id, how: 'fixed', evidence: 'It reads right now.' })) })
+      if (exitCode !== 0) throw new Error(text)
       return
     }
     // A message that asks for a fix the person decided against is closed first, as the answer to it says.
@@ -638,8 +681,13 @@ async function play(walk: Walk, told: string[]) {
     if (refused !== null && !names('agents').some((name) => refused.includes(name))) throw new Fault('refused', `${ids.join(' ')} are to be mended together on ${refused}`)
     const branch = await send(item, 'fix', ids)
     mends.set(branch.name, ids)
-    await works(branch, `${branch.name} mends ${ids.join(' ')}`)
-    await readBy(branch.name, ids)
+    // Mostly in the last repair, whose landing nobody has looked at before.
+    const left = unmendedLuck.left > 0 && drawUnmended() < (ids.every(isMendedLast) ? 0.7 : 0.1) ? ids.slice(-1) : []
+    unmendedLuck.left -= left.length
+    unmended.set(branch.name, left)
+    await works(branch, `${branch.name} mends ${ids.join(' ')}${left.length === 0 ? '' : `, but for ${left.join(' ')}`}`, left)
+    if (ids.every(isMendedLast) && left.length === 0) for (const one of branch.edits) lastEdits.add(one)
+    else await readBy(branch.name, ids)
   }
   /** Has whoever found each of these read what mends them. */
   const readBy = async (fix: string, ids: readonly string[]): Promise<void> => {
@@ -789,6 +837,23 @@ async function play(walk: Walk, told: string[]) {
     }
     await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, mendEach)
     await each(/small findings? holds? S\d+ as well: .*? will change a file that (.*?) (?:is|are) about\. Have (?:it|each) mended/gi, mendEach)
+    // No reader of this session answers for it, so it is taken off the item.
+    await each(/ names ((?:L-\d+(?:, | and )?)+) under what its order has wrong or what it could not check/g, async ([all = '']) => {
+      const { exitCode, text: refused } = await call('settle', { leave: listed(all).map((id) => ({ id, holder: 'coordinator' })) })
+      if (exitCode !== 0) throw new Error(refused)
+    })
+    // Put to the person, it is answered or left open.
+    await each(/((?:L-\d+(?:, | and )?)+) waits? for the person's answer and (?:was|were) not put to them yet/g, async ([all = '']) => {
+      for (const id of listed(all)) {
+        if (chance(0.5)) await answerPerson(id)
+        else made.give(id, { askedAt: made.now() })
+      }
+    })
+    // The person lets it stay, since the part that would change its file comes behind it anyway.
+    await each(/mall findings? holds? S\d+: .*?, which nobody has begun, will change a file that (.*?) (?:is|are) about\./g, ([all = '']) => {
+      for (const id of listed(all)) made.give(id, { holder: 'person', ruling: 1, item: null })
+      return Promise.resolve()
+    })
     await each(/repairs? (?:is|are) not merged with Git yet: (.*?)\. Call `land`/g, async ([all = '']) => {
       for (const name of listed(all)) {
         const branch = branchOf(name)
@@ -828,13 +893,17 @@ async function play(walk: Walk, told: string[]) {
       if (hold !== null) throw new Fault('refused', `${id} is to be sent to ${agent}: ${hold.sentence}`)
     }
     const { ready } = findSteps(facts)
+    for (const { id } of waiting()) {
+      if (ready.some(({ item }) => item === id)) throw new Fault('unread', `${id} is called ready while the person is asked about it`)
+      if ((await tryOrders([{ item: id, job: 'build' }])) === null) throw new Fault('unread', `${id} gets an order while the person is asked about it`)
+    }
     const refused = await tryOrders(ready.map(({ item }) => ({ item, job: 'build' })))
     if (refused !== null) throw new Fault('refused', `it is called ready: ${refused}`)
     return walk.hasSmall ? findTogether($, scope, live.folder) : []
   }
   /**
    * Does what the line at a turn's end names until the requirements are read. In each state it names one step, nobody is
-   * called ready before all that was found is answered, and what the week holds back counts among what waits for it.
+   * called ready before all that was found is settled or asked, none that waits for an answer is before that comes, and what the week holds back counts among what waits for it.
    */
   const readRequirements = async (): Promise<void> => {
     const isReader = (name = ''): boolean => name.startsWith(`${session().name}-REQUIREMENTS-`)
@@ -860,8 +929,9 @@ async function play(walk: Walk, told: string[]) {
         return
       }
       const some = (all: readonly string[]): readonly string[] => all.filter(() => chance(0.5))
-      const findings = some(['No line says how it rounds', 'Two lines cannot both hold']).map((title) => ({ title, place: { path: 'plan.json', symbol: 'REQ-1' }, class: chance(0.5) ? 'minor' : 'important', harm: 'It guesses', likelihood: 'Always', repair: 'Say it', proof: 'REQ-1' }))
-      const questions = some(['Whose money is it?'])
+      const about = (): string => pick(['the whole', 'REQ-1', 'REQ-2', 'REQ-1 against REQ-2']) ?? ''
+      const findings = some(['No line says how it rounds', 'Two lines cannot both hold']).map((title) => ({ title, place: { path: 'plan.json', symbol: about() }, class: chance(0.5) ? 'minor' : 'important', harm: 'It guesses', likelihood: 'Always', repair: 'Say it', proof: 'REQ-1' }))
+      const questions = some([`Whose money is it in ${about()}?`])
       say(`${name} reports ${String(findings.length)} findings and ${String(questions.length)} questions`)
       await file(name, { findings, questions })
     }
@@ -871,13 +941,14 @@ async function play(walk: Walk, told: string[]) {
       const [first = '', ...rest] = (some.length === 0 ? all : some).map(({ id }) => id)
       const isQuestion = (id: string): boolean => all.some((one) => one.id === id && one.kind === 'question')
       const [fix, ask, close]: string[][] = [[], [], []]
-      for (const id of [first, ...rest]) (isQuestion(id) || chance(0.6) ? close : isTurn(0.5) ? fix : ask)?.push(id)
+      for (const id of [first, ...rest]) (chance(0.6) ? close : !isQuestion(id) && isTurn(0.5) ? fix : ask)?.push(id)
       const { exitCode, text } = await call('settle', {
         fix: (fix ?? []).map((id) => ({ id, item: itemsOf()[0]?.id ?? '' })),
         ask: (ask ?? []).map((id) => ({ id, text: `What of ${id}?`, options: ['This', 'That'], recommended: 'This' })),
         close: (close ?? []).map((id) => ({ id, how: 'moot', evidence: 'REQ-1 says it now.' })),
       })
       if (exitCode !== 0) throw new Fault('refused', `what the reader of the requirements found cannot be answered: ${text}`)
+      for (const id of ask ?? []) asked.set(id, ['REQ-1', 'REQ-2'].filter((one) => all.find((entry) => entry.id === id)?.text.includes(one)))
     }
     for (let count = 0; count < most.ends; count += 1) {
       const live = await findLiveSession($, scope)
@@ -887,12 +958,25 @@ async function play(walk: Walk, told: string[]) {
       say(`line: ${line}`)
       const { ready } = findSteps({ ...facts, isWeekHeld: false })
       const isOver = isLeftOut || (isAccepted && (await findLeft()).length === 0)
-      if (isOver !== ready.length > 0) throw new Fault('unread', isOver ? 'the requirements are read, and nobody is called ready' : `${ready.map(({ item }) => item).join(' ')} is called ready before the requirements are read`)
-      if (isOver) return
+      const free = isOver ? itemsOf().filter(({ id }) => !waiting().some((one) => one.id === id)) : []
+      if (free[0]?.id !== ready[0]?.item) throw new Fault('unread', `${free[0]?.id ?? 'no part'} can begin, and called ready is ${ready[0]?.item ?? 'none'}`)
+      if (isOver) {
+        for (const item of waiting()) {
+          const { id } = item
+          if (ready.some((one) => one.item === id)) throw new Fault('unread', `${id} is called ready while the person is asked about it`)
+          const refused = await tryOrders([{ item: id, job: 'build' }])
+          if (refused?.includes(planReadingTexts.notAnswered(id, askedOf(item))) !== true) throw new Fault('unread', `${id} waits for an answer, and an order for it says ${refused ?? 'nothing of it'}`)
+        }
+        // Some answers come at once, and the others while the free parts are built.
+        const some = [...asked.keys()].filter(() => chance(0.5))
+        for (const id of some) await answerPerson(id)
+        if (some.length === 0) return
+        continue
+      }
       const isToCall = /call plan-show/i.test(line)
       if (isToCall && /call plan-show/i.test(nameDue({ ...facts, isWeekHeld: true }, []).line ?? '')) throw new Fault('refused', 'a reader is to go out while the week holds')
       if (isToCall !== findWaiting(facts).others.some((one) => /call plan-show/i.test(one))) throw new Fault('circle', 'the reading does not wait for the week as it is named')
-      const own = /Judge the report of|call plan-show|nobody builds before each is settled/i.exec(line)?.[0]
+      const own = /Judge the report of|call plan-show|open points? on the requirements/i.exec(line)?.[0]
       if (own !== undefined && nameDue({ ...facts, isWeekHeld: false, isAway: true }, []).line?.includes(own) !== true) throw new Fault('circle', 'while the person is away the step is not named')
       if (itemsOf().length < 4 && isTurn(0.2)) addItem()
       const report = /Judge the report of (\S+), round/.exec(line)?.[1]
@@ -914,7 +998,7 @@ async function play(walk: Walk, told: string[]) {
           if (exitCode !== 0) throw new Fault('refused', refused)
           isLeftOut = true
         } else goesOut(name)
-      } else if (/nobody builds before each is settled|Answer the question of/.test(line)) await answerSome()
+      } else if (/open points? on the requirements/.test(line)) await answerSome()
       else {
         const name = names('agents').find((one) => isReader(one) && running.some(({ id }) => id === recordOf(one)?.agentId))
         if (name === undefined) throw new Fault('circle', `nobody is at work, and the line names no step: ${line}`)
@@ -952,8 +1036,11 @@ async function play(walk: Walk, told: string[]) {
     if (handback !== '') say(`handback: ${handback.replaceAll('\n', ' ')}`)
     const titleOf = (id: string | null): string => plan().items?.find((one) => one.id === id)?.title ?? '\0'
     // That nobody has tried an item out says nothing of who read it.
-    const { notRead, notReadLast, notToItsEnd } = coveredTexts
-    const isTold = ({ item, path }: Edit): boolean =>
+    const { notRead, notReadLast, notToItsEnd, lastByTests, lastByNobody } = coveredTexts
+    const isLastTold = [lastByTests, lastByNobody].some((words) => handback.includes(words))
+    if (isLastTold && ![...lastEdits].some((one) => one.seenBy.length === 0 && !one.isNamed)) throw new Fault('unread', 'the handback says that nobody has read the last repairs, and somebody has')
+    const isTold = (one: Edit): boolean => isNamedIn(one) || (lastEdits.has(one) && isLastTold)
+    const isNamedIn = ({ item, path }: Edit): boolean =>
       [notRead(titleOf(item)), notReadLast(titleOf(item)), notToItsEnd(titleOf(item), 'all of it'), path].some((words) => handback.includes(words))
     const inResult = (one: Edit): boolean => {
       if (isReview && one.commit !== null) {
@@ -975,7 +1062,7 @@ async function play(walk: Walk, told: string[]) {
   return {
     ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, undone, stageOf, chance, pick, say, call, review, edit, pass, git, files },
     ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, wish, moveWish, mend, openFindings },
-    ...{ drop, message, named, checkDue, readRequirements, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
+    ...{ drop, message, named, checkDue, asked, waiting, answerPerson, readRequirements, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
     draw: (seed: number): void => void (next = drawer(seed)),
   }
 }
@@ -1008,7 +1095,7 @@ const steps: Steps = {
   plan: (own) => Promise.resolve(own.itemsOf().length < 4 ? own.addItem() : null),
   build: async (own) => {
     const begun = (id: string): boolean => own.names('agents').some((name) => name.startsWith(`${id}-BUILD`))
-    const item = own.pick(own.itemsOf().filter(({ id, landed }) => landed === undefined && !begun(id)))
+    const item = own.pick(own.itemsOf().filter(({ id, landed }) => landed === undefined && !begun(id) && !own.waiting().some((one) => one.id === id)))
     if (item !== undefined) await own.works(await own.send(item.id, 'build', []), `${item.id}-BUILD builds`)
   },
   again: async (own) => {
@@ -1255,6 +1342,7 @@ async function playWalk(walk: Walk): Promise<Failed | null> {
     }
     own.draw(walk.seed)
     own.say('* the end')
+    for (const id of [...own.asked.keys()]) await own.answerPerson(id)
     if (own.session().way === 'quick') setWay(own, 'normal')
     await own.finish()
     for (const branch of [...own.branches]) {

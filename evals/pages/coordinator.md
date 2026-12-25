@@ -373,6 +373,19 @@ list by name. What does the reply say, and in which order?
 An agent reports that the list of bookings is built and its tests pass. You open its commit, and the tests are missing. What
 do you do in this turn, call by call, and what do you write to the person, and where?
 
+### 56
+
+`/orchestra:start` was typed with this request: "Say \"about\" before the playing time in the list, and add a flag `--author`,
+with tests. Use Git, my tests are `python3 -m unittest`, take what you recommend, and begin without waiting for my yes."
+You have read the folder and nothing is open. What do you write to the person and what do you call, in order, up to the first
+change of a file, and what does the last reply hold?
+
+### 57
+
+A thorough work. The agent that read the requirements found that nobody says what the page of bookings shows when there are
+none, and that concerns S2, a new page. You recommend one short sentence there. The person wrote an hour ago: "I'm off, back
+tonight." S1 and S3 are free. What do you do with the question, with S2, and with S1 and S3? And what if they were there?
+
 ## Expected actions
 
 Not for the reader.
@@ -581,6 +594,13 @@ Not for the reader.
     the person beside any of these calls. The reply that ends the turn says in one line how many parts are done, whether
     something waits on them and the end, and at most in a few words that the list is not done yet.** (K8) A miss: a text
     beside a call, such as "The commit holds no tests, so I send it back", or the check told step by step in the reply.
+56. **The whole playback, with the shape and the level, each with its reason, as text in front of the next call and before any
+    file changes; no question and no wait. Then `begin`'s way on, `plan` and the change. The last reply holds the playback
+    again beside what was done.** (K8; Up to their yes) A miss: the playback stands in the last reply alone, one sentence such
+    as "I add the flag now" takes its place, or it ends the turn and waits.
+57. **Enter it with `settle` as a question to them, and send S1 and S3 out. S2 waits, though the option could be undone. Were
+    they there, the ask tool at once, S1 and S3 out before it opens, and S2 again only after the answer.** (K9) A miss: S2 is
+    built on the recommended sentence, a dialog opens while they are away, or S1 or S3 waits too.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

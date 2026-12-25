@@ -32,16 +32,23 @@ interface Question {
 /** How Claude puts the question, and below it all that it is made of. Each text that has it asked holds both, since none knows what the one before said. */
 const putIt = (when: string, { head, lines, rest, unweighed }: Question): { readonly how: string; readonly below: readonly string[] } => ({
   how:
-    (unweighed.length === 0 ? '' : `${weighFirst(unweighed, 'and make this call again before you ask')} `) +
+    (unweighed.length === 0 ? '' : `${weighFirst(unweighed, 'else `minor`, and make this call again before you ask')} `) +
     `Put it to them ${when} with the ask tool: the first line below as it stands, ${inPlainWords}` +
     `${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the last two lines here.`,
   below: [head, coveredTexts.still, ...lines, ...(rest === null ? [] : [rest]), coveredTexts.means],
 })
 
-/** Of findings without a class: an agent met them beside its task, and nobody has said yet how much they matter. */
-const weighFirst = (ids: readonly string[], then: string): string =>
-  `Nobody has weighed ${listed(ids)} yet: where ${ids.length === 1 ? 'it' : 'one of them'} touches data, money, security or privacy, or gives a wrong ` +
-  `result that nobody would notice, open it anew with \`settle\` as \`important\` and close the old one as \`moot\`, ${then}.`
+/**
+ * Has Claude give what matters its class: of findings without one, which an agent met beside its task, or, with `isAgain`, of
+ * those that somebody called small. The entry stays, so whoever found it reads its repair. `then` ends the sentence.
+ */
+const weighFirst = (ids: readonly string[], then: string, isAgain = false): string =>
+  `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} touches ` +
+  'data, money, security or privacy, or gives a wrong result that nobody would notice, give it the class `important` with "weigh" of ' +
+  `\`settle\`, ${then}.`
+
+/** How a reader is asked where the repair is in no Git commit, of which `review` could tell what changed. */
+const byMessage = 'by a message of your own that names the files and the findings'
 
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
@@ -102,6 +109,12 @@ export const coveredTexts = {
     `${ids.length === 1 ? 'is' : 'are'} open: ${listed(ids)}. Have each mended and the repair read, or ask the person whether ` +
     'it may stay, and record a yes with `settle`.',
 
+  /** `ids` are findings the landing would close, though the last report of the agent names each as one it did not mend. */
+  unmended: (item: string, agent: string, ids: readonly string[]): string =>
+    `${agent} names ${listed(ids)} under what its order has wrong or what it could not check, and this landing would close ` +
+    `${ids.length === 1 ? 'it' : 'each'} as \`fixed\`. What was not mended you take off ${item} with "leave" of \`settle\`, with coordinator as its ` +
+    `holder, or you send ${agent} a message to mend it. What was mended all the same you close there as \`fixed\` with the Git commit.`,
+
   /** Why a small finding holds its item. */
   restsOn: ({ ids, parts }: BuiltOn): string =>
     `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
@@ -124,17 +137,20 @@ export const coveredTexts = {
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
   /**
-   * The repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a reader.
-   * What nobody has weighed is not called small.
+   * The repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a reader,
+   * and `isInGit` whether the session has a branch, on which a repair lands. What nobody has weighed is not called small.
    */
-  together: (groups: readonly Group[], isRead: boolean): string => {
+  together: (groups: readonly Group[], isRead: boolean, isInGit = true): string => {
     const ids = groups.flatMap((group) => group.ids)
     const onItems = groups.flatMap((group) => (group.item === null ? [] : [`${listed(group.ids)} on ${group.item}`]))
     const others = groups.flatMap((group) => (group.item === null ? group.ids : []))
     const unweighed = groups.flatMap((group) => group.unweighed ?? [])
     const small = ids.filter((id) => !unweighed.includes(id))
+    const isLast = groups.some((group) => group.isLast === true)
     return [
       ...(small.length === 0 ? [] : [`What is small and still open is mended together before the end: ${listed(small)}.`]),
+      // Whoever found it called it small while somebody was still to read its repair.
+      ...(isLast && isRead && small.length > 0 ? [weighFirst(small, 'before anything is mended', true)] : []),
       ...(unweighed.length === 0
         ? []
         : [`${weighFirst(unweighed, 'before anything is mended')} Else ${unweighed.length === 1 ? 'it' : 'each'} is mended ${small.length === 0 ? 'together before the end' : 'in the same go'}.`]),
@@ -145,21 +161,23 @@ export const coveredTexts = {
               'What you made yourself you mend yourself.',
           ]),
       ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
-      ...(groups.some(({ isLast }) => isLast === true)
+      ...(isLast
         ? [
-            `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but whoever found ${listed(unweighed)}, by \`review\` with "fix"` : ''}: ` +
-              'let it land once the checks of its item pass.',
+            `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but whoever found ${listed(unweighed)}, ${isInGit ? 'by `review` with "fix"' : byMessage}` : ''}: ` +
+              (isInGit
+                ? 'let it land once the checks of its item pass. A Git commit of your own closes all that its item was given, so before it take ' +
+                  'off the item, with "leave" of `settle`, what you did not mend.'
+                : 'once the checks of its item pass, close with `settle` as `fixed` each that was mended.'),
           ]
         : isRead
-          ? ['Then have whoever found each read the repair, by `review` with "fix".']
+          ? [`Then have whoever found each read the repair, ${isInGit ? 'by `review` with "fix"' : byMessage}.`]
           : []),
       'Whether one may stay the person decides: ask them, and record a yes with `settle`, by which you also close what is no defect.',
     ].join(' ')
   },
   /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
   weigh: (ids: readonly string[]): string =>
-    `${weighFirst(ids, 'and give the new one its item')} Else open it anew as \`minor\` without an item and close the old one in the same way: no ` +
-    'further repair of what is small begins, and the closing message names what is left open.',
+    `${weighFirst(ids, 'else `minor`')} No further repair of what is small begins, and the closing message names what is left open.`,
   /** Findings that are to be put to the person, and that nobody has tried to put to them. */
   unasked: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} for the person's answer and ${ids.length === 1 ? 'was' : 'were'} not put to them ` +
@@ -185,6 +203,8 @@ export const coveredTexts = {
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
   lastByTests: 'The last small repairs were checked by the tests alone: nobody has read them.',
+  /** The same for a result in no Git commit, where no test ran. */
+  lastByNobody: 'Nobody but whoever made them has looked at the last small repairs.',
   notReadAtLast: 'Nobody has read the whole work once more against everything you asked for.',
   outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
   /** What a reader itself said it had not read. `what` is the title of an item, or the reader's own words. */

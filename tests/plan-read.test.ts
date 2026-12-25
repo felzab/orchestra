@@ -1,20 +1,21 @@
 // The reading of the requirements before anybody builds: when it is due, what it holds back, and what its order holds.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, findWaiting, nameDue } from '../mod/core/due.ts'
 import type { Helper, LedgerEntry, LogLine, PlannedItem, Session } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
-import { dueLine } from '../mod/events/due.ts'
+import { dueLine, readWaiting } from '../mod/events/due.ts'
+import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { end as endWork } from '../mod/ops/end.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { coveredTexts } from '../mod/text/covered.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { planReadingTexts as texts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
+import { startViewTexts } from '../mod/text/start-view.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
 import { agentFiles, callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { reviewed } from './reviewed.ts'
@@ -50,7 +51,7 @@ const order = (name: string): DueFacts['orders'][number] => ({
 const two: DueFacts = {
   work: { name: 'shop', kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: planOf('S1', 'S2'), helpers: [], running: [], filed: [] },
-  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], isShut: false },
+  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], asked: [], isShut: false },
 }
 const said = (...sentences: readonly string[]): string => [dueTexts.opening, ...sentences].join(' ')
 const ready = (...ids: readonly string[]): string => said(dueTexts.ready(ids))
@@ -87,6 +88,10 @@ test('in each state of the reading the line names one next step, and nobody begi
   const again = `${reader}-2`
   const start = entry('L-1', 'dispatch', { trigger: 'reset', agent: reader })
   const question = entry('L-3', 'question', { agent: reader })
+  const forgotten: Partial<DueFacts> = {
+    plan: { format: 1, sessions: [], items: [item('S1', { dropped: 'No.' }), item('S2', { paths: ['src/S1.ts'] }), item('S3')] },
+    orders: [{ ...order('S1-BUILD'), item: 'S1', job: 'build', paths: ['src/S1.ts'] }],
+  }
   const cases: readonly (readonly [string, Partial<DueFacts>, string | null])[] = [
     ['the reader is at work', running, null],
     ['it asks', { ...running, entries: [question] }, said(dueTexts.question('L-3', reader))],
@@ -96,7 +101,9 @@ test('in each state of the reading the line names one next step, and nobody begi
     ['one is asked', { ...read, entries: [point('L-1', { holder: 'person', askedAt: at })] }, ready('S1', 'S2')],
     ['one is given to a part, which it would keep from landing', { ...read, entries: [point('L-1', { item: 'S1' })] }, said(texts.points(['L-1']))],
     ['something beside its task is open', { ...read, entries: [point('L-1', { class: undefined })] }, ready('S1', 'S2')],
-    ['a question of its report is open', { ...read, entries: [question] }, said(dueTexts.question('L-3', reader, true))],
+    ['a question of its report is open', { ...read, entries: [question] }, said(texts.points(['L-3']))],
+    ['the same while the person is away, beside what it found', { ...read, isAway: true, entries: [point('L-1'), question] }, said(texts.points(['L-1', 'L-3']))],
+    ['its question is with the person', { ...read, entries: [{ ...question, holder: 'person', askedAt: at }] }, ready('S1', 'S2')],
     ['the plan grew after it', { ...read, plan: planOf('S1', 'S2', 'S3') }, ready('S1', 'S2', 'S3')],
     ['it broke off', { helpers: [cut] }, said(texts.brokeOff(reader))],
     // As after a restart, when no agent of the last run is left.
@@ -113,6 +120,8 @@ test('in each state of the reading the line names one next step, and nobody begi
     ['the week holds, and its points are open', { ...read, isWeekHeld: true, entries: [point('L-1')] }, said(texts.points(['L-1']))],
     ['a record or an order cannot be read', { isShut: true }, null],
     ['the person stopped the work', { session: { ...session, stoppedAt: at } }, null],
+    ['an order nobody started on holds a part back', { ...forgotten }, said(texts.due)],
+    ['the same once it was read', { ...forgotten, ...read }, said(dueTexts.ready(['S3']), dueTexts.unsent('S1-BUILD', ['S2']))],
     // Whoever looks for savings goes out beside those who build.
     ['the plan is due to be read for savings too', { plan: planOf('S1', 'S2', 'S3', 'S4') }, said(texts.due)],
     ['the same once it was read', { ...read, plan: planOf('S1', 'S2', 'S3', 'S4') }, said(dueTexts.ready(['S1', 'S2', 'S3', 'S4']), savingsTexts.due)],
@@ -130,6 +139,8 @@ test('what waits for the week counts the reading, so that the work goes on after
   expect(waiting).toEqual({ entries: [], items: [], others: [texts.due] })
   expect(weekStopTexts.begun(waiting).split('\n').at(-1)).toBe(texts.due)
   expect(findWaiting({ ...two, session: { ...session, stoppedAt: at } }).others).toEqual([])
+  // Its own question holds them back as what it found does.
+  expect(findWaiting({ ...two, ...read, entries: [entry('L-3', 'question', { agent: reader })] }).others).toEqual([texts.points(['L-3'])])
 })
 
 test('plan-show writes the order of the reader with the answers given before it, and nobody begins until its report is settled or it is left out', async () => {
@@ -145,7 +156,7 @@ test('plan-show writes the order of the reader with the answers given before it,
   const plan = {
     ...{ format: 1, sessions: [] },
     requirements: [requirement(1, 'A sale is added up.', 'sentence 1, ruling 2'), requirement(2, 'A refund is taken off.', 'sentence 2')],
-    items: ['S1', 'S2'].map((id, index) => item(id, { requirements: [`REQ-${String(index + 1)}`], after: index === 0 ? [] : ['S1'], tier: false, face: false, flows: [] })),
+    items: ['S1', 'S2'].map((id, index) => item(id, { requirements: [`REQ-${String(index + 1)}`], after: index === 0 ? [] : ['S1'], tier: false, face: false, flows: [], premises: index === 0 ? [] : [{ claim: 'Each sale stands on a row of its own.', source: 'sales.csv' }] })),
   }
   const checklist = (name: string) => ({ [`/plugin/checklists/${name}.md`]: `---\napplies: always\nperspective: [plan]\n---\n\n# ${name}\n\n1. Is it so?\n` })
   const engine = makeCaller({
@@ -153,7 +164,7 @@ test('plan-show writes the order of the reader with the answers given before it,
       ...worked(me, { way: 'thorough' }).files,
       ...{ ...checklist('conformance'), ...checklist('words') },
       [`${shop}/request.md`]: '1. Add up each sale.\n2. Take off each ```refund```.\n',
-      [`${shop}/rulings.jsonl`]: `${[ruling(1, { answer: 'Euro' }), ruling(2, { replaces: 1 })].map((one) => JSON.stringify(one)).join('\n')}\n`,
+      [`${shop}/rulings.jsonl`]: `${[ruling(1, { answer: 'Euro' }), ruling(2, { replaces: 1, note: 'Pence too,\nplease.' })].map((one) => JSON.stringify(one)).join('\n')}\n`,
       [`${shop}/plan.json`]: JSON.stringify(plan),
     },
   })
@@ -167,6 +178,17 @@ test('plan-show writes the order of the reader with the answers given before it,
     if (live === null) throw new Error('no live session')
     engine.state.set('toldDue', [])
     return (await dueLine($, scope, live)).line
+  }
+  /** Whether a turn's end, `plan-show`, `begin` and what waits for the week name this step, and no item that can begin. */
+  const isNamedByAll = async (sentence: string): Promise<void> => {
+    const scope = await makeScope($, run)
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no live session')
+    expect(await end()).toBe(said(sentence))
+    expect(await readWaiting($, scope, live)).toEqual({ entries: [], items: [], others: [sentence] })
+    expect((await call('plan-show')).text).toContain(`\n\n${sentence}`)
+    const { text } = await call('begin')
+    expect([text.split(sentence).length, text.includes(startViewTexts.noneReady)]).toEqual([2, false])
   }
   const written = new Map(engine.files)
 
@@ -188,7 +210,7 @@ As \`${shop}/request.md\` holds them.
 
 ## What they decided since
 
-- Ruling 2, asked "Which currency?": Pound
+- Ruling 2, asked "Which currency?": Pound · their note: "Pence too,\\nplease."
 
 ## The parts and their requirements
 
@@ -203,11 +225,12 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
 
 - Writes \`src/S2.ts\`
 - Waits for S1, with no shared file
-- REQ-2 · A refund is taken off. · source: sentence 2 · proof: test: pnpm test`)
+- REQ-2 · A refund is taken off. · source: sentence 2 · proof: test: pnpm test
+- Premise: Each sale stands on a row of its own. · source: sales.csv`)
   // Passed over, or lost with a compaction, the call is given again.
   expect((await call('plan-show')).text).toContain(`\n\n${texts.waits}\n\n`)
 
-  // Its report leaves two points: one is put right in the plan, and one only the person can decide.
+  // Its report leaves three points: one is put right in the plan, one it asks is answered there, and one only the person can decide.
   for (const [path, held] of Object.entries(
     agentFiles('a1', reader, { state: 'reported', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null }),
   ))
@@ -216,14 +239,17 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
     ...{ title, class: 'important', place: { path: 'plan.json', symbol: 'REQ-2' }, harm: 'It guesses.', likelihood: 'high', repair: 'Say it.', proof: 'REQ-2' },
   })
   const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
-  const report = { name: reader, round: 1, at, status: 'done', summary: 'Two.', ...lists, findings: [finding('No rounding'), finding('Whose money?')] }
+  const report = { name: reader, round: 1, at, status: 'done', summary: 'Three.', ...lists, findings: [finding('No rounding'), finding('Whose money?')], questions: ['Is there a drawer?'] }
   engine.files.set(`${shop}/reports/${reader}.1.json`, JSON.stringify(report))
   expect(await end()).toBe(said(dueTexts.unjudged(reader, 1)))
   expect((await call('judge', { agent: reader, verdict: 'accepted' })).exitCode).toBe(0)
-  expect(await end()).toBe(said(texts.points(['L-1', 'L-2'])))
-  expect((await call('plan-show')).text).toContain(`\n\n${texts.points(['L-1', 'L-2'])}`)
+  const found = engine.files.get(`${shop}/ledger/0001.jsonl`) ?? ''
+  await isNamedByAll(texts.points(['L-1', 'L-2', 'L-3']))
+  await call('settle', { close: ['L-1', 'L-2'].map((id) => ({ id, how: 'moot', evidence: 'REQ-2 says it now' })) })
+  await isNamedByAll(texts.points(['L-3']))
+  engine.files.set(`${shop}/ledger/0001.jsonl`, found)
   const settled = await call('settle', {
-    close: [{ id: 'L-1', how: 'moot', evidence: 'REQ-2 says it now' }],
+    close: ['L-1', 'L-3'].map((id) => ({ id, how: 'moot', evidence: 'REQ-2 says it now' })),
     ask: [{ id: 'L-2', text: 'Whose money is it?', options: ['Theirs', 'Ours'], recommended: 'Theirs' }],
   })
   expect([settled.exitCode, settled.text]).toEqual([0, settled.text])
@@ -245,17 +271,85 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
   expect((await call('plan-show')).text).toContain(`\n\n${texts.gapsFirst} ${texts.goesOut}\n\n`)
 })
 
-test('a point the person was asked about keeps no session open, and one on what was built does', async () => {
-  const cases: readonly (readonly [string, string, boolean])[] = [
-    ['of the requirements', reader, false],
-    ['of the requirements of a session before', 'shop-0-REQUIREMENTS-READ-PLAN-2', false],
-    ['of a part', 'S1-REVIEW-CODE', true],
+test('a part waits for the answer to what the reader found of its own requirement, and no other part does', async () => {
+  const requirement = (number: number) => ({ id: `REQ-${String(number)}`, statement: `It does ${String(number)}.`, source: `sentence ${String(number)}`, proof: 'pnpm test', kind: 'test' as const, session: 'shop-1' })
+  const all = [1, 2, 3]
+  /** The work with three parts, whose reader found this and whom the person is asked about it. */
+  const askedAbout = async (symbol: string) => {
+    const made = await reviewed({
+      session: { way: 'thorough' },
+      plan: { requirements: all.map(requirement), items: all.map((number) => item(`S${String(number)}`, { requirements: [`REQ-${String(number)}`], tier: false, face: false, flows: [] })) },
+      files: { '/plugin/checklists/logic.md': '---\napplies: always\nperspective: [code]\n---\n\n1. Is it so?\n' },
+    })
+    made.state.set('heldWork', 'shop')
+    const files = agentFiles('a1', reader, { state: 'reported', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null })
+    for (const [path, held] of Object.entries(files)) made.files.set(path, held)
+    const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+    const found = { title: 'Two readings', class: 'important', place: { path: 'plan.json', symbol }, harm: 'It guesses, also in REQ-1.', likelihood: 'high', repair: 'Say it.', proof: 'REQ-3 says so too.' }
+    made.write(`reports/${reader}.1.json`, { name: reader, round: 1, at, status: 'done', summary: 'One.', ...lists, findings: [found] })
+    expect((await made.call('judge', { agent: reader, verdict: 'accepted' })).exitCode).toBe(0)
+    const question = { text: 'Which of the two?', options: ['This', 'That'], recommended: 'This' }
+    expect((await made.call('settle', { ask: [{ id: 'L-1', ...question }] })).exitCode).toBe(0)
+    /** The items called ready as a turn ends, and those `brief` writes an order for, each of which goes again. */
+    const canBegin = async () => {
+      const live = await findLiveSession(made.$, made.scope)
+      if (live === null) throw new Error('no live session')
+      made.state.set('toldDue', [])
+      const { line } = await dueLine(made.$, made.scope, live)
+      const before = new Map(made.files)
+      const refused: string[] = []
+      for (const { id } of all.map((number) => ({ id: `S${String(number)}` }))) {
+        const { exitCode, text } = await made.call('brief', { item: id, job: 'build' })
+        if (exitCode !== 0) refused.push(text)
+        made.files.clear()
+        for (const [path, held] of before) made.files.set(path, held)
+      }
+      return { line, refused }
+    }
+    const answer = async (): Promise<void> => {
+      const e = { tool: 'AskUserQuestion', questions: [{ question: question.text, options: question.options.map((label) => ({ label })) }] }
+      const goOn = () => Promise.resolve({ result: { answers: { [question.text]: 'That' } } } as unknown as ToolCallResult)
+      made.state.set('toldDue', ['S1', 'S2', 'S3'].map((id) => `ask shop ready ${id}`))
+      const { deny } = await answerAsk(made.$, e as unknown as ToolCallInput, { ...run, goOn }, { plugin: 'engine' })
+      expect(deny).toBeUndefined()
+    }
+    return { ...made, canBegin, answer }
+  }
+
+  const second = await askedAbout('REQ-2, its proof')
+  const held = { line: said(dueTexts.ready(['S1', 'S3']), dueTexts.unasked(1)), refused: [expect.stringContaining(texts.notAnswered('S2', ['L-1']))] }
+  expect(await second.canBegin()).toEqual(held)
+  // As over a night in which they are away, when no question is put to them.
+  const work = second.files.get(`${data}/shop/work.json`) ?? ''
+  second.files.set(`${data}/shop/work.json`, JSON.stringify({ ...(JSON.parse(work) as object), away: { since: at } }))
+  expect(await second.canBegin()).toEqual({ ...held, line: ready('S1', 'S3') })
+  second.files.set(`${data}/shop/work.json`, work)
+  await second.answer()
+  expect(await second.canBegin()).toEqual({ line: ready('S1', 'S2', 'S3'), refused: [] })
+
+  const none = await askedAbout('the whole of it')
+  expect(await none.canBegin()).toEqual({ line: said(dueTexts.ready(['S1', 'S2', 'S3']), dueTexts.unasked(1)), refused: [] })
+})
+
+test('what was found of the requirements before anybody built keeps no session open, and what was found of a part does', async () => {
+  const isUnasked = { kind: 'question', holder: 'person' }
+  const isAsked = { ...isUnasked, askedAt: at }
+  const cases: readonly (readonly [string, string, Partial<LedgerEntry>, boolean])[] = [
+    ['asked, of the requirements', reader, isAsked, false],
+    ['asked, of the requirements of a session before', 'shop-0-REQUIREMENTS-READ-PLAN-2', isAsked, false],
+    // Only the person can decide it, and they have not seen it.
+    ['still to be put to them, of the requirements', reader, isUnasked, true],
+    ['asked, of a part', 'S1-REVIEW-CODE', isAsked, true],
+    ['left open, of the requirements', reader, {}, false],
+    ['left open, of a part', 'S1-REVIEW-CODE', {}, true],
+    ['met beside, of the requirements', reader, { class: undefined }, false],
+    ['met beside, of a part', 'S1-REVIEW-CODE', { class: undefined }, true],
   ]
-  for (const [what, from, isNamed] of cases) {
+  for (const [what, from, given, isNamed] of cases) {
     const made = await reviewed()
-    await made.find('L-1', from, { kind: 'question', holder: 'person', item: undefined })
+    await made.find('L-1', from, { item: undefined, ...given })
     const own = { operations: [endWork(made.$, reviewParts(made.$))], holds: [] }
     const { text: answer } = await answerCall(made.$, own, callOf('end', 'coordinator'), run)
-    expect([what, answer.includes(coveredTexts.openAtEnd(['L-1']))]).toEqual([what, isNamed])
+    expect([what, answer.includes('L-1')]).toEqual([what, isNamed])
   }
 })

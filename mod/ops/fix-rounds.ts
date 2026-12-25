@@ -254,7 +254,7 @@ async function findOpen($: EngineInterface, stand: Stand, id: string, of: Rounds
  * other one, since Claude has read none of it by then. Only a call that was held back before for the same findings opens the
  * program's own dialog.
  */
-async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item, head, ...left }: Left, call: string): Promise<string | null> {
+async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item, head, ...left }: Left, given: string): Promise<string | null> {
   const { id } = item
   const said = sayLeft(head, left)
   const { lines, rest: others } = said
@@ -262,6 +262,8 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   const waiting = matchQuestion(stand.entries, head)
   // With other findings it is another question, which Claude has not read yet.
   const calls = JSON.stringify(waiting?.about) === JSON.stringify(about) ? (waiting?.calls ?? []) : []
+  // Claude is told to weigh these first and to call again, which is then no call that asked nobody.
+  const call = left.unweighed.length === 0 ? given : `${given} before ${left.unweighed.join(', ')} had a class`
   const note = async (entry: string): Promise<void> => {
     if (calls.includes(call)) return
     const written = await changeEntry($, scope, entry, { about, calls: [...calls, call] }, stand.work.name)
