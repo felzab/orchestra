@@ -225,6 +225,7 @@ function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCal
   const started = startedBy(part.words)
   const { args, folders, settings, namesCheckout } = gitCallOf(started.args)
   const isElsewhere =
+    started.isElsewhere ||
     namesCheckout ||
     ['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(variables, name)) ||
     // It says what goes and where, and the command does not tell it.
@@ -335,7 +336,8 @@ function postOf(
   }
   if (thing === 'release' && named[0] !== undefined) addTexts('tag', named[0])
   if (thing === 'gist') for (const file of named.length === 0 ? ['-'] : named) addFile(file)
-  const paths = files.map((file) => pathFrom(part.folder, file, tool))
+  const folder = started.isElsewhere ? null : part.folder
+  const paths = files.map((file) => pathFrom(folder, file, tool))
   return {
     kind: 'post',
     thing,

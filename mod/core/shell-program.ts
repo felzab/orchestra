@@ -16,6 +16,12 @@ const wrappers: ReadonlyMap<string, RegExp> = new Map([
   ['sudo', /^-(?:[A-Za-z]*[CDghpRTUu]|-(?:user|group|host|prompt|chdir|chroot|close-from|command-timeout))$/],
 ])
 
+/** The options by which one starts the program in another folder. */
+const movers: ReadonlyMap<string, RegExp> = new Map([
+  ['env', /^-(?:[0iv]*C|-chdir)/],
+  ['sudo', /^-(?:[ABbEeHiKklNnPSsVv]*D|-chdir)/],
+])
+
 interface Started {
   /**
    * Its name as `programName` gives it, in small letters, since Windows and macOS tell no case apart. Empty where the
@@ -23,6 +29,8 @@ interface Started {
    */
   readonly program: string
   readonly args: readonly string[]
+  /** Whether what starts it names another folder or another checkout of git's. */
+  readonly isElsewhere: boolean
 }
 
 /** The last part of the path a word names a program by, without `.exe`. */
@@ -32,18 +40,23 @@ export const programName = (word: string): string => word.replace(/^.*[\\/]/, ''
 export function startedBy([first = '', ...args]: readonly string[]): Started {
   const program = programName(first).toLowerCase()
   const valued = wrappers.get(program)
-  if (valued === undefined) return { program, args }
+  if (valued === undefined) return { program, args, isElsewhere: false }
   let at = 0
+  let isElsewhere = false
   // `env` and `sudo` take variables between their options and the program.
   while (/^(?:-|\w+=)/.test(args[at] ?? '')) {
+    const word = args[at] ?? ''
     // `command -v git` says where the program lies and starts none.
-    if (program === 'command' && /^-p*[vV]/.test(args[at] ?? '')) return { program: '', args: [] }
-    at += valued.test(args[at] ?? '') ? 2 : 1
+    if (program === 'command' && /^-p*[vV]/.test(word)) return { program: '', args: [], isElsewhere }
+    if (movers.get(program)?.test(word) === true || /^GIT_(?:DIR|WORK_TREE)=/.test(word)) isElsewhere = true
+    at += valued.test(word) ? 2 : 1
   }
   // `timeout` names its duration before the program.
   const rest = args.slice(program === 'timeout' ? at + 1 : at)
   // Alone it prints the environment.
-  return program === 'env' && rest.length === 0 ? { program, args } : startedBy(rest)
+  if (program === 'env' && rest.length === 0) return { program, args, isElsewhere }
+  const started = startedBy(rest)
+  return { ...started, isElsewhere: isElsewhere || started.isElsewhere }
 }
 
 /** Each of git's own options whose value may be the next word (https://git-scm.com/docs/git, "OPTIONS"). */

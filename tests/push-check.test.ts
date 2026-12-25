@@ -142,6 +142,10 @@ const rows: readonly Row[] = [
   ['git --git-dir=/other/.git push', null, unread],
   ['GIT_DIR=/other/.git git push', null, unread],
   ['git -C /nowhere push', null, unread],
+  ['env -C /other git push', null, unread],
+  ['sudo -nD /other git push', null, unread],
+  ['timeout 60 env GIT_DIR=/other/.git git push', null, unread],
+  ['env --chdir=/other gh pr create --title x --body-file a.txt', null, unread],
   // Behind what starts it, and with a setting of its own
   ['env -u GITHUB_TOKEN GIT_TRACE=1 git push', `shop-1 ${known}`, null],
   ['exec sudo -u ada Git push', `shop-1 ${known}`, null],
