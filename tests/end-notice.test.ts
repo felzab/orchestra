@@ -120,9 +120,14 @@ test('the last end says that nobody is planned any more, and one that leaves age
   const reader = { items: ['S2'], way: 'normal' } as const
   expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it can take longer. The share of the week is measured')
   expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
-  // A time that was told and holds no more is taken back once.
-  const gone = shop({ ...reader, late: 130, said: 300 })
-  expect(await gone.end()).toContain(`${opening}The time I said (around 17:00) no longer holds: 1 agent that checks the proofs still has to finish, and nobody has measured how long that takes. So I cannot give a new one yet. That alone holds nothing up."`)
+  // A time that still lies ahead stands though nobody measured who is left, and whoever asks hears it with who that is.
+  const stands = shop({ ...reader, late: 130, said: 15 })
+  expect(await stands.end()).not.toContain(opening)
+  const answer = await stands.estimate()
+  for (const words of ['done today around 12:15, in about 15 minutes; it can take', 'Not counted yet: 1 agent that checks the proofs']) expect(answer).toContain(words)
+  // Once it is due it is taken back, and once only.
+  const gone = shop({ ...reader, late: 130, said: 0 })
+  expect(await gone.end()).toContain(`${opening}The time I said (around 12:00) no longer holds: 1 agent that checks the proofs still has to finish, and nobody has measured how long that takes. So I cannot give a new one yet. That alone holds nothing up."`)
   expect(gone.state.get('saidEnd')).toMatchObject({ isLeast: true })
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }

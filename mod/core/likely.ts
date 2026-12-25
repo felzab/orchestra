@@ -253,6 +253,9 @@ export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
 /** What is counted, in `least` minutes from now, as it would be told. */
 const leastAt = (least: number, now: number): number => Date.parse(toldAt(now + least * 60_000, least))
 
+/** Whether the end last told is no later than what is counted now, in `least` minutes. */
+export const isDue = ({ end }: SaidEnd, now: number, least: number): boolean => Date.parse(end) <= leastAt(least, now)
+
 /**
  * Whether the end has moved so far that the person has to hear it, both ends taken as they are told. A later one counts from
  * a quarter of an hour on, or where the one told lies before what is counted now, in `least` minutes. An earlier one is

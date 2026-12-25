@@ -8,6 +8,7 @@ import {
   factorsOf,
   firstOf,
   inTheirRounds,
+  isDue,
   isTooMuch,
   type Likely,
   likelyOf,
@@ -150,23 +151,28 @@ export async function readOutlook(
   // One that counted before anything was measured leaves no factor, so its minutes alone can be what the time comes from.
   const isOfOtherWork =
     ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
-  const reckoned = likelyOf({ forecast, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
+  const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
+  const said = saidIn(kept, lines.toReversed(), session.name)
+  const least = forecast.minutes ?? 0
+  const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
+  const stands = wasNamed && !isDue(said, now, least)
+  // A time that still lies ahead is told again where nobody left was measured.
+  const counted = { ...forecast, minutes: stands ? least : forecast.minutes }
+  const reckoned = likelyOf({ forecast: counted, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
+  const points = pointsForEach(lines)
+  // Nothing is left of what was counted, and somebody without a time is still at work or to come.
+  const isOpen = reckoned !== null && endIn(reckoned) < 1 && unmeasured.length > 0
   // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
-  // only those at work now were measured and a stop holds the rest back, or where nothing is left of what was counted and
-  // somebody without a time is still at work or to come.
-  const isLate = reckoned !== null && endIn(reckoned) < 1
+  // only those at work now were measured and a stop holds the rest back, or where the end is open and no time told before
+  // still lies ahead.
   const isUnknown =
     isDone ||
     unmeasured.includes('build') ||
     (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
-    (isLate && unmeasured.length > 0)
-  const points = pointsForEach(lines)
-  const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
-  const said = saidIn(kept, lines.toReversed(), session.name)
-  // A time that was told goes where none can be told any more, unless a stop or the end of all is why.
-  const isGone = !isHeld && !isDone && said !== null && !said.isLeast
+    (isOpen && !stands)
   const isKnown = reckoned !== null && !isUnknown
-  const move = isKnown ? moveOf(reckoned, said, now, forecast.minutes ?? 0, parts.isBegun) : isGone ? 'gone' : 'same'
+  // A time that was told goes where none can be told any more, once it is due, unless a stop or the end of all is why.
+  const move = !isKnown ? (wasNamed && !stands ? 'gone' : 'same') : isOpen ? 'same' : moveOf(reckoned, said, now, least, parts.isBegun)
   // What a stop holds is told from its end on, and as no moment.
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
