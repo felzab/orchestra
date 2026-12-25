@@ -32,16 +32,20 @@ interface Question {
 /** How Claude puts the question, and below it all that it is made of. Each text that has it asked holds both, since none knows what the one before said. */
 const putIt = (when: string, { head, lines, rest, unweighed }: Question): { readonly how: string; readonly below: readonly string[] } => ({
   how:
-    (unweighed.length === 0 ? '' : `${weighFirst(unweighed, 'and make this call again before you ask')} `) +
+    (unweighed.length === 0 ? '' : `${weighFirst(unweighed, 'else `minor`, and make this call again before you ask')} `) +
     `Put it to them ${when} with the ask tool: the first line below as it stands, ${inPlainWords}` +
     `${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the last two lines here.`,
   below: [head, coveredTexts.still, ...lines, ...(rest === null ? [] : [rest]), coveredTexts.means],
 })
 
-/** Of findings without a class: an agent met them beside its task, and nobody has said yet how much they matter. */
-const weighFirst = (ids: readonly string[], then: string): string =>
-  `Nobody has weighed ${listed(ids)} yet: where ${ids.length === 1 ? 'it' : 'one of them'} touches data, money, security or privacy, or gives a wrong ` +
-  `result that nobody would notice, open it anew with \`settle\` as \`important\` and close the old one as \`moot\`, ${then}.`
+/**
+ * Has Claude give what matters its class: of findings without one, which an agent met beside its task, or, with `isAgain`, of
+ * those that somebody called small. The entry stays, so whoever found it reads its repair. `then` ends the sentence.
+ */
+const weighFirst = (ids: readonly string[], then: string, isAgain = false): string =>
+  `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} touches ` +
+  'data, money, security or privacy, or gives a wrong result that nobody would notice, give it the class `important` with "weigh" of ' +
+  `\`settle\`, ${then}.`
 
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
@@ -158,8 +162,7 @@ export const coveredTexts = {
   },
   /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
   weigh: (ids: readonly string[]): string =>
-    `${weighFirst(ids, 'and give the new one its item')} Else open it anew as \`minor\` without an item and close the old one in the same way: no ` +
-    'further repair of what is small begins, and the closing message names what is left open.',
+    `${weighFirst(ids, 'else `minor`')} No further repair of what is small begins, and the closing message names what is left open.`,
   /** Findings that are to be put to the person, and that nobody has tried to put to them. */
   unasked: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} for the person's answer and ${ids.length === 1 ? 'was' : 'were'} not put to them ` +
