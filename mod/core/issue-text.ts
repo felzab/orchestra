@@ -62,47 +62,75 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
 }
 
 /**
- * The text with `~` in the place of the home folder, whose name is mostly the person's, however it is written: with either
- * slash, in an address (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), with a space as a shell has it (`Anna\ Lee`), by
- * its short name on Windows (`ANNALE~1`), and as Claude Code names its folder of a project (`C--Users-anna-bakery`). A
- * folder whose name only begins so stays. Each home folder of the other side of WSL goes too, whose name can be another one.
+ * The text with `~` in the place of the home folder, whose name is mostly the person's. `beside` is that of Windows where this
+ * is a Linux within it. Without it, and on Windows for a Linux within it, nobody knows the name of the other side, so each
+ * home folder there goes, and whoever a prompt names.
  */
-export function withoutHome(text: string, home: string, isWindows: boolean): string {
+export function withoutHome(text: string, home: string, beside: string | null = null): string {
+  const own = withoutFolder(text, home)
+  if (isOfWindows(home)) {
+    return own
+      .replace(homeOfLinux, '~')
+      .replace(/(?:--wsl-(?:localhost)?-[A-Za-z0-9-]{1,40}|(?<=[\\/]))-home-[A-Za-z0-9-]+/gi, '~')
+      .replace(/(?<![\w.-])[\w.-]+(?=@[\w.-]+:[~/])/g, '~')
+  }
+  return (beside === null ? own : withoutFolder(own, beside))
+    .replace(homeOfWindows, '~')
+    .replace(/(?<![A-Za-z0-9])(?:-mnt-[a-z]|[a-z]-)-Users-[A-Za-z0-9-]+/gi, '~')
+}
+
+const isOfWindows = (home: string): boolean => /^[a-z]:/i.test(home)
+
+/**
+ * Without one known home folder, found by its own parts, whatever wrote it: with either slash, in an address
+ * (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), cut at the first space of the name, without the backslashes, which
+ * Bash takes out, and as Claude Code names its folder of a project (`C--Users-anna-bakery`). A folder whose name only begins
+ * so stays. The name goes from a prompt too (`anna@laptop`).
+ */
+function withoutFolder(text: string, home: string): string {
   const [drive = '', ...parts] = home.replace(/[\\/]+$/, '').split(/[\\/]+/)
   const name = parts.pop()
-  if (name === undefined) return text
+  // One right below the root is `/root`, which names nobody.
+  if (name === undefined || parts.length === 0) return text
+  const folders = parts.map(spell)
+  const [first = '', ...more] = name.split(' ')
+  const whole = more.length === 0 ? spell(name) : `${spell(first)}(?:${spell(` ${more.join(' ')}`)})?`
+  const dashed = `-${[...parts, name].join('-').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`
+  const prompt = String.raw`(?<![\p{L}\p{N}._-])${whole}(?=@\p{L})`
+  if (!isOfWindows(home)) return text.replace(new RegExp([`${slash}${[...folders, whole].join(`${slash}+`)}${nameEnds}`, dashed, prompt].join('|'), 'gu'), '~')
+
   const letter = drive.replace(':', '')
   // A path from another folder names no drive.
-  const start = letter === '' ? slash : String.raw`(?:${letter}(?::|%3A)|/(?:mnt/)?${letter}|\.\.)${slash}+`
-  const last = isWindows ? String.raw`(?:${spell(name)}|[^\\/\s~]{1,8}~\d(?:\.\w{1,3})?)` : spell(name)
-  const path = start + [...parts.map(spell), last].join(`${slash}+`)
-  const flags = isWindows ? 'giu' : 'gu'
-  const own = text
-    .replace(new RegExp(path + nameEnds, flags), '~')
-    .replace(new RegExp(`(?<![A-Za-z0-9])${[drive, ...parts, name].join('/').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`, flags), '~')
-  // Bash takes the backslashes out of a path that stands without quotation marks.
-  if (isWindows) {
-    const eaten = new RegExp(`${letter}:${[...parts, name].map(spell).join('')}`, flags)
-    return own.replace(eaten, '~').replace(homeInWsl, '~').replace(/(?<![A-Za-z0-9])--wsl-(?:localhost)?-[A-Za-z0-9-]{1,40}-home-[A-Za-z0-9-]+/gi, '~')
-  }
-  return own.replace(homeOfWindows, '~').replace(/(?<![A-Za-z0-9])(?:-mnt-[a-z]|[a-z]-)-Users-[A-Za-z0-9-]+/gi, '~')
+  const start = String.raw`(?:${letter}(?::|%3A)|(?:${slash}mnt)?${slash}${letter}|\.\.)`
+  const orShort = String.raw`(?:[^\\/\s~]{1,8}~\d(?:\.\w{1,3})?|${whole})`
+  const ways = [
+    `${[start, ...folders, orShort].join(`${slash}+`)}${nameEnds}`,
+    `${letter}:${folders.join('')}${whole}`,
+    `(?:${letter}-|(?:-mnt)?-${letter})${dashed}`,
+    prompt,
+  ]
+  return text.replace(new RegExp(ways.join('|'), 'giu'), '~')
+}
+
+/** The home folder of Windows by the `PATH` of a Linux within it, which holds folders of the person's programs. */
+export function homeBeside(path: string): string | null {
+  const [, letter, name] = /\/mnt\/([a-z])\/Users\/([^/:]+)\/AppData\//.exec(path) ?? []
+  return letter === undefined || name === undefined ? null : `${letter}:/Users/${name}`
 }
 
 /** Between two folders, also in an address. */
 const slash = String.raw`(?:[\\/]|%5[Cc]|%2[Ff])`
 
 /**
- * Each sign of a name as it is and as an address has it, also where it is written as two, and a space behind backslashes
- * too. Two ways to read one sign alike would double with each sign what is tried on a name that only begins so.
+ * Each sign of a name as it is and as an address has it, also where it is written as two, and a space or a quotation mark
+ * behind backslashes too. Two ways to read one sign alike would double with each sign what is tried on a name that only
+ * begins so.
  */
 const spell = (name: string): string =>
   Array.from(name.normalize('NFC'), (sign) => {
-    if (sign === ' ') return space
     const ways = [sign, sign.normalize('NFD')].flatMap((way) => [way, encodeURIComponent(way)])
-    return `(?:${[...new Set(ways)].map(escape).join('|')})`
+    return `${/[ ']/.test(sign) ? String.raw`\\{0,4}` : ''}(?:${[...new Set(ways)].map(escape).join('|')})`
   }).join('')
-
-const space = String.raw`(?:\\{0,4} |%20)`
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -117,18 +145,15 @@ const anyName = [`(?!${unspaced})`, '']
   .map((but) => String.raw`(?:\.?(?!${slash})${but}[\p{L}\p{M}\p{N}%_-])+`)
   .join('|')
 
-/**
- * Any home folder of Windows, as Windows or Linux has it. A second word is of the name where the path goes on behind it or
- * its quotation ends.
- */
+/** Any home folder of Windows, as Windows or Linux has it. */
 const homeOfWindows = new RegExp(
-  `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})(?:${space}(?:${anyName})(?=${slash}|["']))?`,
+  `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})`,
   'giu',
 )
 
-/** Any home folder of a Linux within Windows, as Windows has it, behind `\\wsl.localhost` or `\\wsl$`. */
-const homeInWsl = new RegExp(
-  String.raw`(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+home${slash}+(?:${anyName})`,
+/** Any home folder of a Linux within Windows, behind `\\wsl.localhost` or `\\wsl$` as Windows has it, or as Linux prints it. */
+const homeOfLinux = new RegExp(
+  String.raw`(?:(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+|(?<![\p{L}\p{N}._~-])(?:/|%2F))home${slash}+(?:${anyName})`,
   'giu',
 )
 
