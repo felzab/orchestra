@@ -778,7 +778,7 @@ async function play(walk: Walk, told: string[]) {
       const [, others = ''] = /No item holds (.*?), so add one for/.exec(told) ?? []
       if (others !== '') await mendTogether(addItem(undefined, `derived: ${listed(others)[0] ?? ''}`), listed(others))
     })
-    await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, async ([all = '']) => {
+    const mendEach = async ([all = '']: readonly string[]): Promise<void> => {
       for (const id of listed(all)) {
         const entry = (await openFindings()).find((one) => one.id === id)
         if (entry === undefined) continue
@@ -786,7 +786,9 @@ async function play(walk: Walk, told: string[]) {
         const [by] = [...mends].findLast(([, all]) => all.includes(id)) ?? []
         if (by !== undefined && branchOf(by) !== undefined) await named('review', { stage: stageOf(id), fix: by }, isNothingNew)
       }
-    })
+    }
+    await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, mendEach)
+    await each(/small findings? holds? S\d+ as well: .*? will change a file that (.*?) (?:is|are) about\. Have (?:it|each) mended/gi, mendEach)
     await each(/repairs? (?:is|are) not merged with Git yet: (.*?)\. Call `land`/g, async ([all = '']) => {
       for (const name of listed(all)) {
         const branch = branchOf(name)

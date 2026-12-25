@@ -16,7 +16,9 @@ const small = { 'that builds': [1630, 74, 10078], 'whose result is in no commit'
 // In these the requirements are read first: by one who breaks off or is sent back, by nobody since the reading was left out,
 // and with points that are settled, asked or given to a part.
 const reading = { 'that builds after its requirements were read': [1, 2, 3, 4, 15, 19] }
-for (const [all, hasSmall, hasReading] of [[seeds, false, false], [small, true, false], [reading, false, true]] as const) {
+// Here a landing is held by a small finding, since a part not yet begun changes the same file.
+const both = { 'that builds after its requirements were read': [5159] }
+for (const [all, hasSmall, hasReading] of [[seeds, false, false], [small, true, false], [reading, false, true], [both, true, true]] as const) {
   for (const [name, own] of Object.entries(all)) {
     // One test for each, so that each has its own time. Some take three seconds alone, and more on a busy computer.
     for (const seed of own) {
