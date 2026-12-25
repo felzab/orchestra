@@ -391,6 +391,17 @@ test('an end told with a pause is no end to be late for, and that the pause will
   early.seen.percent = 69
   expect([await early.notice(), await early.notice()].map((text) => text?.includes('will probably not fit into your week'))).toEqual([true, false])
 
+  // It is news to Claude, with the question what comes first, also where the person looked up the end before.
+  for (const [place, caller] of [['status', 'coordinator'], ['estimate', 'person']] as const) {
+    const looked = begin(69)
+    await looked.notice()
+    await looked.$.clock.sleep(3 * 86_400_000)
+    Object.assign(looked.seen, { resetsAt: at(10 * 1440) })
+    expect(await answerOf(looked, place, caller)).toMatch(/without the pause at your weekly stop/i)
+    const isAsked = async () => (await looked.notice())?.includes(estimateTexts.askFirst)
+    expect([place, await isAsked(), await isAsked()]).toEqual([place, true, false])
+  }
+
   // So it is where nobody asked in between.
   const anew = begin(69)
   await anew.notice()

@@ -261,8 +261,10 @@ export async function readOutlook(
   const goesOn = stand.continueAfterReset && resetsAt !== null && Date.parse(resetsAt) - pausesAt <= 24 * 60 * 60_000
   // With a stop of 100 the person let the work run to the limit already.
   const canAsk = need.stop !== 100 && parts.toBegin >= 2
-  // No line stands before they could be asked. What was told of a week that is over says nothing of this one.
-  const isHeard = lastFull === null ? said?.as.includes('paused') === true && !canAsk : !isOver && isSameStop(lastFull, need) && pause.move !== 'comes'
+  // No line stands before they could be asked. What was told of a week that is over says nothing of this one, though the end
+  // was told since by an answer that asks nobody.
+  const full = fullIn(lines, session.name, resetsAt)
+  const isHeard = full === null ? said?.as.includes('paused') === true && !canAsk : isSameStop(full, need) && pause.move !== 'comes'
   return { ...outlook, tooMuch: { need, points, goesOn, canAsk, wasTold: isHeard }, pause }
 }
 
@@ -332,14 +334,14 @@ export async function noteTold(
   $: EngineInterface,
   scope: Scope,
   { work, lines }: Records,
-  { session, forecast, parts, tooMuch }: Outlook,
+  { session, forecast, parts, tooMuch, pause }: Outlook,
 ): Promise<void> {
   if (linesIn(lines, session.name, 'counted').length === 0) {
     const counted = { minutes: Math.round(forecast.minutes ?? 0), agents: forecast.toCome.length, parts: parts.open }
     await logLine($, scope, 'counted', counted, work.name)
   }
   // Left out where nobody can be asked yet, so that the question still comes once parts have come into the plan.
-  if (tooMuch !== null && !tooMuch.wasTold && (tooMuch.canAsk || fullIn(lines, session.name) !== null)) {
+  if (tooMuch !== null && !tooMuch.wasTold && (tooMuch.canAsk || fullIn(lines, session.name, pause.resetsAt) !== null)) {
     const { stop, hasExtra } = tooMuch.need
     await logLine($, scope, 'weekFull', { stop, hasExtra }, work.name)
   }

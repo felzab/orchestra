@@ -332,19 +332,25 @@ export interface WeekNeed {
 export const isTooMuch = ({ share, stop, need, within, hasExtra }: WeekNeed): boolean =>
   share < stop && share + need * within > stop && !(stop === 100 && hasExtra)
 
-/** What the stop and the extra usage were as the coordinator was last told that in this session, or `null`. */
-export const fullIn = (lines: readonly LogLine[], session: string) => linesIn(lines, session, 'weekFull').at(-1) ?? null
+/**
+ * What the stop and the extra usage were as the coordinator was last told that in this session, or `null`: in the week that
+ * ends at `resetsAt`, or in any where it is left out.
+ */
+export const fullIn = (lines: readonly LogLine[], session: string, resetsAt?: string | null) =>
+  linesIn(lines, session, 'weekFull').findLast(({ at }) => resetsAt === undefined || isOfWeek(at, resetsAt)) ?? null
 
 type Stop = Pick<WeekNeed, 'share' | 'stop' | 'hasExtra'>
 export const isSameStop = (one: LogFields<'weekFull'>, { stop, hasExtra }: Stop): boolean => one.stop === stop && one.hasExtra === hasExtra
 
-const aWeek = 7 * 24 * 60 * 60_000
+/** Whether a moment lies in the week that ends at `resetsAt`, which is `null` right after a reset. */
+const isOfWeek = (at: string, resetsAt: string | null): boolean =>
+  resetsAt !== null && Date.parse(resetsAt) - 7 * 24 * 60 * 60_000 <= Date.parse(at)
 
 /**
  * Whether the pause at the weekly stop with which the end was last told has been since. It has once the week began anew, and
  * once the share is past the stop of that time where another one counts now, by which the person let the work go on. Where
  * nobody knows, one whose moment has passed lies behind it: where the week is not known, and where the work runs to the
- * limit and no stop before that is on record. `resetsAt` is `null` right after a reset.
+ * limit and no stop before that is on record.
  */
 export function hasPaused(
   { as, end, at }: SaidEnd,
@@ -353,7 +359,7 @@ export function hasPaused(
   now: number,
 ): boolean {
   if (!as.includes('paused')) return false
-  if (week !== null && (week.resetsAt === null || Date.parse(week.resetsAt) - aWeek > Date.parse(at))) return true
+  if (week !== null && !isOfWeek(at, week.resetsAt)) return true
   if (week === null || (full === null && week.stop === 100)) return Date.parse(end) < now
   return full !== null && week.share >= full.stop && !isSameStop(full, week)
 }
