@@ -250,31 +250,37 @@ export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session:
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
 
+/** What is counted, in `least` minutes from now, as it would be told. */
+const leastAt = (least: number, now: number): number => Date.parse(toldAt(now + least * 60_000, least))
+
 /**
- * It has moved where it lies elsewhere by a quarter of the minutes left, both ends taken as they are told, or where the one
- * told lies before what is counted now, in `least` minutes.
+ * Whether the end has moved so far that the person has to hear it, both ends taken as they are told. A later one counts from
+ * a quarter of an hour on, or where the one told lies before what is counted now, in `least` minutes. An earlier one is
+ * seldom right, so it counts from half an hour on and only where even the far end of its range lies before the one told.
+ * As long as the time rests on another session alone, which is until this one has begun, a quarter of an hour is enough.
+ * Either way it has to be a quarter of the minutes left.
  */
-export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least = 0): Move {
+export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least = 0, isBegun = true): Move {
   // Behind a least alone the first time is no other time than one told before.
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
   const end = toldEndOf(likely, now)
   const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
-  const isTooEarly = moved > 0 && Date.parse(said.end) < Date.parse(toldAt(now + least * 60_000, least))
-  // The nearest times that differ as they are told lie five minutes apart.
-  if (Math.abs(moved) < Math.max(5, minutes / 4) && !isTooEarly) return 'same'
-  return moved > 0 ? 'later' : 'earlier'
+  const isFar = (from: number): boolean => Math.abs(moved) >= Math.max(from, minutes / 4)
+  if (moved > 0) return isFar(15) || Date.parse(said.end) < leastAt(least, now) ? 'later' : 'same'
+  const isBeyond = Date.parse(said.end) > now + (likely.minutes.to ?? minutes) * 60_000
+  return (isBegun ? isFar(30) && isBeyond : isFar(15)) ? 'earlier' : 'same'
 }
 
 /**
  * What an answer tells, with the moment it names: the end told last where it has hardly moved, so that every answer names one
- * end. A time so near that no moment is named is told as it is reckoned.
+ * end. Where that moment has just passed the work is due any time.
  */
 export function asTold(likely: Likely, said: SaidEnd | null, move: Move, now: number): { readonly likely: Likely; readonly end: string | null } {
   const { from, likely: reckoned, to } = likely.minutes
-  const minutes = said === null || said.isLeast || move !== 'same' ? 0 : (Date.parse(said.end) - now) / 60_000
-  if (said === null || reckoned === null || to === null || Math.min(minutes, reckoned) < 5) return { likely, end: toldEndOf(likely, now) }
+  if (said === null || said.isLeast || move !== 'same' || reckoned === null || to === null) return { likely, end: toldEndOf(likely, now) }
+  const minutes = Math.max((Date.parse(said.end) - now) / 60_000, Math.min(reckoned, 1))
   return { likely: { ...likely, minutes: { from: Math.min(from, minutes), likely: minutes, to: Math.max(to, minutes) } }, end: said.end }
 }
 

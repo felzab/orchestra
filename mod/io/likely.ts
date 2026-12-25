@@ -166,7 +166,7 @@ export async function readOutlook(
   // A time that was told goes where none can be told any more, unless a stop or the end of all is why.
   const isGone = !isHeld && !isDone && said !== null && !said.isLeast
   const isKnown = reckoned !== null && !isUnknown
-  const move = isKnown ? moveOf(reckoned, said, now, forecast.minutes ?? 0) : isGone ? 'gone' : 'same'
+  const move = isKnown ? moveOf(reckoned, said, now, forecast.minutes ?? 0, parts.isBegun) : isGone ? 'gone' : 'same'
   // What a stop holds is told from its end on, and as no moment.
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
