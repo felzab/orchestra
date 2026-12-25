@@ -226,6 +226,25 @@ test('two prompts that stand open are told in one text, and one that was answere
     expect(await watch(folder, 40)).toEqual([[20, said(watchTexts.silent('S1-BUILD', 20, false))]])
   }))
 
+test('a prompt that is answered before the program has looked at its files is not taken for an open one', () =>
+  watched(async (folder) => {
+    const agent = folder.add('a1')
+    await pass(folder, 5)
+    const { fs, clock } = folder.$
+    const read = async (path: string): Promise<string> => {
+      // Another program has said yes meanwhile, and the agent went on.
+      if (agent.lastRequest?.at === began) {
+        await clock.sleep(1000)
+        agent.lastRequest = { at: await clock.now() }
+        await clock.sleep(1000)
+      }
+      return fs.read(path)
+    }
+    await ask({ ...folder, $: { ...folder.$, fs: { ...fs, read } } as unknown as EngineInterface }, 'a1', 'git push')
+    expect(agent.lastRequest?.at).toBe(began + 5 * minute + 1000)
+    expect((await watch(folder, 30)).map(([, text]) => text)).toEqual([said(watchTexts.silent('S1-BUILD', 20, false))])
+  }))
+
 test('a prompt counts no more for an agent that has ended since and was started again', () =>
   watched(async (folder) => {
     const agent = folder.add('a1')

@@ -147,6 +147,8 @@ export async function holdPrompt(
   { tool_name: tool, tool_input: input, agent_id: agentId }: PromptOf,
   run: Run,
 ): Promise<string | null> {
+  // First of all, since the answer and the agent's next request may come while the files below are read.
+  const at = await $.clock.now()
   // The state is asked before any file, so that a plain chat costs none.
   const isHeld = (await workToLose($)) !== null
   if (!isHeld && agentId === undefined) return null
@@ -159,7 +161,6 @@ export async function holdPrompt(
     ? (await readAway($, scope)) !== null
     : agent !== null && (await isAwayFor($, scope, agent))
   if (!isAway && (agentId === undefined || agent === null)) return null
-  const at = await $.clock.now()
   const { value } = await maskValue($, scope, aboutOf(input), '')
   const whole = typeof value === 'string' ? value : JSON.stringify(value)
   const about = whole.length > longest ? `${whole.slice(0, longest)}…` : whole
