@@ -721,7 +721,7 @@ interface Counted {
   readonly parts: number
 }
 
-/** The end the coordinator was first told once the plan held work of the session, by which a session's end is measured. */
+/** An end that somebody was told, one line for each new one. The first of a session is held against its real end. */
 interface ToldEnd {
   readonly end: string
   /** The parts the plan had then. A line from before this was noted holds none. */

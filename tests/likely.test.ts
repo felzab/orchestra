@@ -1,6 +1,6 @@
 // The likely end, reckoned by hand: what the session before took, how it is held, and what a first session may say.
 import { expect, test } from 'claude-code/testing'
-import { type Asked, factorsOf, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn, wasTold } from '../mod/core/likely.ts'
+import { type Asked, asTold, endIn, factorsOf, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn, wasTold } from '../mod/core/likely.ts'
 import { forecastOf, minutesByJob } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, PlannedItem } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -73,11 +73,12 @@ test('the likely end and its range, with a session before and in a first one', (
     })
   const parts = (all: number, open: number, isBegun = true) => ({ all, open, planned: 2 * all, isBegun })
   const factors = { minutes: 2, agents: 4 }
-  const told = (end: number) => ({ lines: [line('toldEnd', 'now', -30, { end: at(end) }), line('counted', 'now', -30, { minutes: 90, agents: 3, parts: 6 })] })
+  const reported = line('reported', 'now', -40, { agent: 'B', round: 1 })
+  const told = (end: number) => ({ lines: [reported, line('toldEnd', 'now', -30, { end: at(end) }), line('counted', 'now', -30, { minutes: 90, agents: 3, parts: 6 })] })
   /** Told at 440 minutes with other parts than were counted. */
   const changed = (counted: number, then: number) => ({
     factors: { minutes: 3, agents: 1 },
-    lines: [line('counted', 'now', -60, { minutes: 90, agents: 2, parts: counted }), line('toldEnd', 'now', -30, { end: at(440), parts: then })],
+    lines: [reported, line('counted', 'now', -60, { minutes: 90, agents: 2, parts: counted }), line('toldEnd', 'now', -30, { end: at(440), parts: then })],
   })
   const least = (from: number) => ({ from, likely: null, to: null })
   const cases: readonly (readonly [string, ReturnType<typeof ask>, object | null])[] = [
@@ -86,13 +87,15 @@ test('the likely end and its range, with a session before and in a first one', (
     ['not before the end first told', ask({ parts: parts(6, 6), factors, ...told(200), helpers: [helper('A', 'now', -20)] }), { basis: 'last', minutes: { from: 100, likely: 200, to: 300 }, agents: { from: 5.5, likely: 11, to: 16.5 } }],
     // With nobody to come, or while a stop holds the work, the end first told is no reason to name a later one.
     ['the last one at work', ask({ parts: parts(6, 1), factors: { minutes: 5, agents: 1 }, forecast: { minutes: 5, toCome: [] }, ...told(320) }), { basis: 'last', minutes: { from: 12.5, likely: 25, to: 37.5 }, agents: { from: 0, likely: 0, to: 0 } }],
-    ['under a stop', ask({ parts: parts(6, 6), factors: { minutes: 2, agents: 1 }, lines: told(200).lines.slice(0, 1), isHeld: true }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 1, likely: 2, to: 3 } }],
+    ['under a stop', ask({ parts: parts(6, 6), factors: { minutes: 2, agents: 1 }, lines: told(200).lines.slice(0, 2), isHeld: true }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 1, likely: 2, to: 3 } }],
     ['a small work behind one that had measured nothing', ask({ parts: parts(1, 1), factors: { minutes: null, agents: null }, count: 50 }), { basis: 'parts', minutes: { from: 50, likely: 75, to: 150 }, agents: { from: 2, likely: 3, to: 6 } }],
     // Of the parts there were as it was told some were given up, and what was told for them holds nothing back. What
     // changed between the count and that is no reason.
     ['a plan that was cut', ask({ parts: parts(7, 7), ...changed(6, 12) }), { basis: 'last', minutes: { from: 90, likely: 180, to: 270 }, agents: { from: 1, likely: 2, to: 3 } }],
     ['a plan that was cut before it was told', ask({ parts: parts(8, 8), ...changed(12, 8) }), { basis: 'last', minutes: { from: 220, likely: 440, to: 660 }, agents: { from: 1, likely: 2, to: 3 } }],
-    ['once that has passed', ask({ parts: parts(6, 6), factors, lines: told(-1).lines.slice(0, 1) }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
+    ['once that has passed', ask({ parts: parts(6, 6), factors, lines: told(-1).lines.slice(0, 2) }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
+    // Somebody who asks early hears a time that rests on another session alone, and the first one told behind it holds.
+    ['told before anybody here had reported', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), ...told(200).lines.slice(0, 2)] }), { basis: 'last', minutes: { from: 100, likely: 200, to: 300 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['a small work behind a large one', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 1 } }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['no job measured', ask({ parts: parts(6, 6), factors, count: null }), null],
     ['a first session, before both have reported', ask({ parts: parts(6, 6, false) }), null],
@@ -103,20 +106,92 @@ test('the likely end and its range, with a session before and in a first one', (
   for (const [name, found, wanted] of cases) expect([name, found]).toEqual([name, wanted])
 })
 
-test('the end has moved by a quarter of the minutes left, and not by a tenth', () => {
+test('a later end counts from a quarter of an hour on, and an earlier one only where its whole range lies before the one told', () => {
   const told = (minutes: number, isLeast = false) => ({ session: 'now', end: at(minutes), parts: 6, isLeast })
-  const likely = (minutes: number) => ({ basis: 'last', minutes: { from: 0, likely: minutes, to: 0 }, agents: { from: 0, likely: 0, to: 0 } }) as const
+  const likely = (minutes: number, to = minutes) => ({ basis: 'last', minutes: { from: 0, likely: minutes, to }, agents: { from: 0, likely: 0, to: 0 } }) as const
   const least = { ...likely(0), minutes: { from: 100, likely: null, to: null } }
-  for (const [minutes, wanted] of [[110, 'same'], [130, 'same'], [136, 'later'], [70, 'earlier'], [80, 'same']] as const) {
-    expect([minutes, moveOf(likely(minutes), told(100), now)]).toEqual([minutes, wanted])
+  for (const [name, move, wanted] of [
+    ['later by ten minutes', moveOf(likely(40), told(30), now), 'same'],
+    ['by fifteen', moveOf(likely(45), told(30), now), 'later'],
+    ['by less than a quarter', moveOf(likely(180), told(150), now), 'same'],
+    ['earlier by 25 minutes', moveOf(likely(10), told(35), now), 'same'],
+    ['by 30, and its range ends before that', moveOf(likely(10, 30), told(40), now), 'earlier'],
+    ['by 30, and it can take as long', moveOf(likely(10, 40), told(40), now), 'same'],
+    // Until a builder and a reader have reported, the time told rests on another session.
+    ['by 15 before this session has begun', moveOf(likely(10, 40), told(25), now, 0, false), 'earlier'],
+    // What is counted now says that the time told cannot hold.
+    ['due, with ten minutes counted', moveOf(likely(10), told(5), now, 10), 'later'],
+    ['nothing told yet', moveOf(likely(5), null, now), 'first'],
+    // A least is no time of the clock, so behind it the first time is told anew, and a time goes where only it is left.
+    ['a time behind a least', moveOf(likely(100), told(100, true), now), 'first'],
+    ['a least behind a time', moveOf(least, told(100), now), 'gone'],
+    ['a least behind one', moveOf(least, told(100, true), now), 'same'],
+  ] as const) {
+    expect([name, move]).toEqual([name, wanted])
   }
-  // Two times that are told alike are no move, however little is left.
-  expect([moveOf(likely(2), told(0), now), moveOf(likely(5), told(0), now), moveOf(likely(5), null, now)]).toEqual(['same', 'later', 'first'])
-  // A new run has forgotten the end last told and takes the first one out of the log as it was told, and another session's end is none.
-  const lines = [line('toldEnd', 'now', -30, { end: at(50) })]
-  expect([saidIn(told(100), lines, 'now')?.end, saidIn(null, lines, 'now')?.end, saidIn(told(100), [], 'next')]).toEqual([at(100), at(60), null])
-  // A least is no time of the clock, so behind it the first time is told anew, and a time goes where only it is left.
-  expect([moveOf(likely(100), told(100, true), now), moveOf(least, told(100), now), moveOf(least, told(100, true), now)]).toEqual(['first', 'gone', 'same'])
+  // What stands is told again by its own moment, and one whose moment has just passed is due any time.
+  const again = (minutes: number, said: number) => asTold(likely(minutes), told(said), 'same', now)
+  expect([again(3, 15), again(8, -1)]).toMatchObject([
+    { likely: { minutes: { from: 0, likely: 15, to: 15 } }, end: at(15) },
+    { likely: { minutes: { from: 0, likely: 1, to: 8 } }, end: at(-1) },
+  ])
+  // The log has the first in front and the last behind, each taken as it was told, and another session's end is none.
+  const lines = [line('toldEnd', 'now', -30, { end: at(50) }), line('toldEnd', 'now', -20, { end: at(118) })]
+  expect([saidIn(told(100), lines, 'now'), saidIn(null, lines, 'now'), saidIn(null, lines.toReversed(), 'now'), saidIn(told(100), [], 'next')].map((one) => one?.end)).toEqual([at(100), at(60), at(120), undefined])
+})
+
+test('two real works name a new end only where it is news', () => {
+  // Each moment at which an agent ended, or somebody asked, with the minutes counted then, a repair by half of its job's, and
+  // how many agents were still to come. The work of the table's name ended at 18:34, and of the first no end is known.
+  const parts = (all: number, isBegun = true) => ({ all, open: all, planned: 13, isBegun })
+  const works: Readonly<Record<string, readonly (readonly [string, number, number, Asked['parts'], string?])[]>> = {
+    'a plan that grew from three parts to four': [
+      ['17:30:35', 30.2, 11, parts(3, false), '18:15'],
+      ['17:35:50', 8.9, 7, parts(3)],
+      ['17:39:00', 9.7, 13, parts(4), '18:30'],
+      ['17:45:34', 10.8, 13, parts(4)],
+      ['17:47:52', 9.7, 13, parts(4)],
+      ['17:54:49', 6.1, 11, parts(4)],
+      ['18:05:53', 5.9, 7, parts(4)],
+      ['18:09:29', 4.5, 7, parts(4)],
+      ['18:11:13', 6.7, 7, parts(4), '18:45'],
+      ['18:12:53', 3.5, 7, parts(4)],
+      ['18:17:48', 3.5, 7, parts(4)],
+      ['18:22:22', 4.7, 7, parts(4)],
+      ['18:28:44', 3.5, 7, parts(4)],
+      ['18:32:03', 1.8, 0, parts(4)],
+      ['18:33:09', 0.5, 0, parts(4)],
+      ['18:42:34', 5.2, 0, parts(4), '19:10'],
+    ],
+    'one of two parts': [
+      ['17:43:49', 54.4, 13, parts(2, false), '19:00'],
+      ['17:46:59', 31, 13, parts(2, false), '18:35'],
+      ['17:59:00', 4.4, 9, parts(2)],
+      ['18:08:05', 7.2, 9, parts(2)],
+      ['18:20:20', 1.8, 2, parts(2)],
+      ['18:26:59', 0.6, 0, parts(2)],
+      ['18:27:25', 2.4, 0, parts(2)],
+      ['18:30:45', 2.8, 0, parts(2)],
+    ],
+  }
+  for (const [name, moments] of Object.entries(works)) {
+    const lines: LogLine[] = []
+    const told = moments.map(([clock, minutes, left, given]) => {
+      const moment = new Date(`2026-01-02T${clock}`).getTime()
+      const since = (moment - now) / 60_000
+      // The first moment of the second work is somebody's question, before any agent had reported.
+      if (clock !== '17:43:49') lines.push(line('reported', 'now', since, { agent: 'A', round: 1 }))
+      const forecast = { minutes, toCome: Array<'build'>(left).fill('build') }
+      const likely = likelyOf({ forecast, parts: given, factors: { minutes: null, agents: null }, isOfOtherWork: false, session: 'now', helpers: [], lines, now: moment, isHeld: false })
+      if (likely === null) return undefined
+      const said = saidIn(null, lines.toReversed(), 'now')
+      const move = moveOf(likely, said, moment, minutes, given.isBegun)
+      if (move === 'same') return undefined
+      lines.push(line('toldEnd', 'now', since, { end: timeAt(moment + endIn(likely) * 60_000), parts: given.all }))
+      return asTold(likely, said, move, moment).end?.slice(11, 16)
+    })
+    expect([name, told]).toEqual([name, moments.map(([, , , , end]) => end)])
+  }
 })
 
 test('what the week holds is reckoned up to its new beginning, and told once in each session', () => {

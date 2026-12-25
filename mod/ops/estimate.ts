@@ -52,7 +52,10 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const failed = (text: string): Outcome => ({ kind: 'failed', text })
   const read = await readRecords($, call)
   if (read.kind === 'unreadable') return failed(read.files.map(nameFile).join('\n'))
-  if (read.kind === 'noWork') return failed(statusTexts.noWork)
+  if (read.kind === 'noWork') {
+    const { name, end } = read.ended ?? { name: '', end: null }
+    return failed(end === null ? statusTexts.noWork : statusTexts.workEnded(name, end.at))
+  }
   const { records } = read
 
   // The dispatch has held the field to its schema.
@@ -74,7 +77,7 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const isNoted = isHere && !isPerson
   if (isNoted) await noteTold($, call, records, outlook)
   // The person who typed it here has read the end too, so the next line speaks of this one.
-  if (isHere) await keepSaid($, outlook)
+  if (isHere) await keepSaid($, call, records, outlook)
   return ran([...describe(outlook, await readPaid($, call, records.lines), isNoted), ...besides])
 }
 
@@ -135,7 +138,7 @@ function movedBy({ said, move, parts, likely, now }: Outlook): string {
 /**
  * The end in one sentence, as `status` names it, or `null` where there is none to name: with no part planned, while a stop
  * holds the work, which `status` says itself, and where a record cannot be read. It says how many agents that end
- * leaves out, and writes nothing.
+ * leaves out. Where this conversation works in the folder, the end is kept as one that was told.
  */
 export async function endInOneLine($: EngineInterface, scope: Scope): Promise<string | null> {
   const read = await readRecords($, scope)
@@ -145,7 +148,10 @@ export async function endInOneLine($: EngineInterface, scope: Scope): Promise<st
   if (outlook === null || outlook.isHeld) return null
   const { likely, end, forecast, now, tooMuch } = outlook
   if (forecast.isDone) return estimateTexts.nothingLeft
-  if (likely === null || likely.minutes.likely === null || end === null) return `${movedBy(outlook)}${estimateTexts.noEndYet}`
+  const isNamed = likely !== null && likely.minutes.likely !== null && end !== null
+  // The least it can take is not named here, so it is not kept as told either.
+  if (await holdsFolder($, scope)) await keepSaid($, scope, read.records, isNamed ? outlook : { ...outlook, likely: null })
+  if (!isNamed) return `${movedBy(outlook)}${estimateTexts.noEndYet}`
   const pause = tooMuch === null ? null : { resetsAt: tooMuch.resetsAt, isNamed: true }
   const told = { minutes: likely.minutes.likely, end, now, pause, unmeasured: forecast.unmeasured }
   return `${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`
@@ -166,15 +172,15 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   const { records, outlook } = own
   const { likely, isHeld, tooMuch, move, forecast } = outlook
   const isTold = likely !== null && !isHeld && (move !== 'same' || (tooMuch !== null && !tooMuch.wasTold))
-  // Where the line is left out, the end last told stays the one a later move is measured by.
-  await noteTold($, scope, records, isTold ? outlook : { ...outlook, likely: null })
+  await noteTold($, scope, records, outlook)
   if (forecast.isDone && !isHeld) return estimateTexts.nameEnd(estimateTexts.nothingLeft)
   if (likely === null && move === 'gone') {
-    await keepSaid($, outlook)
+    await keepSaid($, scope, records, outlook)
     return estimateTexts.nameEnd(noTime(outlook))
   }
+  // Where the line is left out, the end last told stays the one a later move is measured by.
   if (!isTold) return null
-  await keepSaid($, outlook)
+  await keepSaid($, scope, records, outlook)
   const points = pointsForEach(records.lines)
   const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : []
   const told = [...tell(outlook, likely, true, points), ...estimateTexts.leftOut(forecast.unmeasured), ...source].join(' ')

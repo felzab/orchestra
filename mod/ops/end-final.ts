@@ -9,6 +9,7 @@ import type { TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
+import { builtIn, whyNoFinal } from '../io/last-reading.ts'
 import { FileShut, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readText } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
@@ -16,7 +17,7 @@ import { nameFile } from '../io/work.ts'
 import { coveredTexts } from '../text/covered.ts'
 import { askAboutFinal, finalTexts as texts } from '../text/final.ts'
 import { judgePlan } from './plan-show.ts'
-import { builtIn, holdsAll, whyNoFinal } from './review-final.ts'
+import { holdsAll } from './review-final.ts'
 
 export function finalParts($: EngineInterface): readonly EndPart[] {
   return [{ kind: 'bar', name: askAboutFinal, ask: (facts) => askFinal($, facts) }]

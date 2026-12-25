@@ -448,7 +448,8 @@ async function typeStatus(
   if (said !== null) engine.state.set('saidEnd', said)
   const before = [...engine.files]
   const text = await printStatus({ ...engine, $ }, caller, isFull)
-  expect([[...engine.files], engine.state.get('saidEnd') ?? null]).toEqual([before, said])
+  // The end it names is kept in the log as one that was told, and nothing else is written.
+  expect([...engine.files].map(([path, held]) => [path, held.replace(/^.*"kind":"toldEnd".*\n/gm, '')])).toEqual(before)
   return text
 }
 
@@ -565,7 +566,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
   }
 })
 
-test('status names the likely end in one sentence, as it was told last where it has hardly moved, and writes nothing', async () => {
+test('status names the likely end in one sentence, as it was told last where it has hardly moved, and writes nothing else', async () => {
   const at = (minutes: number): string => timeAt(now + minutes * 60_000)
   const line = (kind: string, minutes: number, given: object, name = 'cart-0') =>
     `${JSON.stringify({ at: at(minutes), kind, session: name, conversation: me, ...given })}\n`
