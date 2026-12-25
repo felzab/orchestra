@@ -129,6 +129,9 @@ export interface Outlook {
     readonly points: number
     /** Whether the work then goes on by itself, as the person set it and as the time of the reset lets it. */
     readonly goesOn: boolean
+    /** Whether several parts are still to begin, of which the person can say what comes first. At 100 nothing can. */
+    readonly canAsk: boolean
+    /** Whether the person has heard it, and was asked where they can be. */
     readonly wasTold: boolean
   } | null
 }
@@ -239,9 +242,11 @@ export async function readOutlook(
   // It goes on by itself where the reset lies at most a day ahead as the work pauses, which is before the whole need is met.
   const pausesAt = now + ((endIn(likely) * (stand.stop - stand.share)) / need.need) * 60_000
   const goesOn = stand.continueAfterReset && resetsAt !== null && Date.parse(resetsAt) - pausesAt <= 24 * 60 * 60_000
-  // What was told of a week that is over says nothing of this one.
-  const isHeard = !isOver && lastFull !== null && isSameStop(lastFull, need) && pause.move !== 'comes'
-  return { ...outlook, tooMuch: { need, points, goesOn, wasTold: isHeard }, pause }
+  // With a stop of 100 the person let the work run to the limit already.
+  const canAsk = need.stop !== 100 && parts.toBegin >= 2
+  // No line stands before they could be asked. What was told of a week that is over says nothing of this one.
+  const isHeard = lastFull === null ? said?.hasPause === true && !canAsk : !isOver && isSameStop(lastFull, need) && pause.move !== 'comes'
+  return { ...outlook, tooMuch: { need, points, goesOn, canAsk, wasTold: isHeard }, pause }
 }
 
 /**
@@ -304,7 +309,7 @@ export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boo
 
 /**
  * Notes what the coordinator was told beside the end: once a session what was first counted, and that the work does not fit
- * into the week. A line that cannot be written is written by the next answer, so nobody is told.
+ * into the week, with the question what comes first. A line that cannot be written is written by the next answer, so nobody is told.
  */
 export async function noteTold(
   $: EngineInterface,
@@ -316,7 +321,8 @@ export async function noteTold(
     const counted = { minutes: Math.round(forecast.minutes ?? 0), agents: forecast.toCome.length, parts: parts.open }
     await logLine($, scope, 'counted', counted, work.name)
   }
-  if (tooMuch !== null && !tooMuch.wasTold) {
+  // Left out where nobody can be asked yet, so that the question still comes once parts have come into the plan.
+  if (tooMuch !== null && !tooMuch.wasTold && (tooMuch.canAsk || fullIn(lines, session.name) !== null)) {
     const { stop, hasExtra } = tooMuch.need
     await logLine($, scope, 'weekFull', { stop, hasExtra }, work.name)
   }

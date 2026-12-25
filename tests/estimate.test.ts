@@ -544,7 +544,9 @@ test('the first order of a session names its end and what the week does not hold
   const first = await one.order('S1')
   expect(first).toContain(`${opening}This will probably not fit into your week: 79 % is used, and the rest needs about 7 % more`)
   expect(first).toContain('As a rough guess and without the pause at your weekly stop, this is done today around 14:00')
-  expect(first).toContain(estimateTexts.askFirst)
+  // The order that has just been written waits for the answer as well.
+  const waits = 'What is ordered above waits for that too: make the call once it is settled what comes first, and where another part does, take its order back with `discard`.'
+  expect(first).toContain(`${estimateTexts.askFirst} ${waits}`)
   expect(told(one)).toEqual(['counted', 'weekFull', 'toldEnd'])
   expect(saidIn(null, linesOf(one), 'shop-2')).toMatchObject({ end: at(120), parts: 3, hasPause: true })
   expect(await one.order('S2')).not.toContain(opening)
@@ -552,9 +554,20 @@ test('the first order of a session names its end and what the week does not hold
 
   // Where the week holds the work there is nothing to ask, and with one part neither.
   const fits = await begin({ percent: 20 }, { took: 2 }).order('S1')
-  expect([fits.includes(`${opening}As a rough guess, this is done today around 14:00`), fits.includes(estimateTexts.askFirst)]).toEqual([true, false])
-  const single = await begin({ percent: 79, plan: { items: items.slice(0, 1) } }, { took: 4 }).order('S1')
-  expect([single.includes('will probably not fit into your week'), single.includes(estimateTexts.askFirst)]).toEqual([true, false])
+  expect([fits.includes(`${opening}As a rough guess, this is done today around 14:00`), fits.includes(estimateTexts.askFirst), fits.includes(waits)]).toEqual([true, false, false])
+  // Once parts have come into the plan there is, also behind a conversation that was closed, and that is asked once.
+  for (const [goes, closes] of [['order', false], ['order', true], ['notice', false]] as const) {
+    const single = begin({ percent: 79, plan: { items: items.slice(0, 1) } }, { took: 4 })
+    const has = (text: string | null) => [text?.includes('will probably not fit into your week'), text?.includes(estimateTexts.askFirst)]
+    expect(has(await single.order('S1'))).toEqual([true, false])
+    expect(has(await single.notice())).toEqual([false, false])
+    single.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], items }))
+    if (closes) single.state.clear()
+    const next = goes === 'order' ? await single.order('S2') : await single.notice()
+    expect([goes, closes, has(next), next?.includes(waits)]).toEqual([goes, closes, [true, true], goes === 'order'])
+    expect(has(await single.notice())).toEqual([false, false])
+    expect(has(await single.order('S3'))).toEqual([false, false])
+  }
 
   // Who typed for the end before has read it. What comes first nobody has asked them.
   for (const [percent, wanted] of [[20, false], [79, true]] as const) {

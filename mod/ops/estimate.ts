@@ -183,12 +183,9 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
 }
 
-/**
- * What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already, and with
- * fewer than two parts to begin there is no order to choose.
- */
-const toAsk = ({ tooMuch, parts }: Outlook): readonly string[] =>
-  tooMuch === null || tooMuch.wasTold || tooMuch.need.stop === 100 || parts.toBegin < 2 ? [] : [estimateTexts.askFirst]
+/** What the coordinator does about it, once. `isAtOrder` is whether an order stands above that has to wait for the answer. */
+const toAsk = ({ tooMuch }: Outlook, isAtOrder = false): readonly string[] =>
+  tooMuch?.canAsk !== true || tooMuch.wasTold ? [] : [estimateTexts.askFirst, ...(isAtOrder ? [estimateTexts.holdOrder] : [])]
 
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
@@ -235,16 +232,16 @@ export async function estimateAtOrder($: EngineInterface, scope: Scope): Promise
   const isNew = (said === null && end !== null) || (tooMuch !== null && !tooMuch.wasTold)
   if (likely === null || isHeld || !isNew) return null
   await noteTold($, scope, records, outlook)
-  return nameNew($, scope, records, outlook, likely)
+  return nameNew($, scope, records, outlook, likely, true)
 }
 
 /** Hands the coordinator what is new of the end for the person, and keeps it as told. */
-async function nameNew($: EngineInterface, scope: Scope, records: Records, outlook: Outlook, likely: Likely): Promise<string> {
+async function nameNew($: EngineInterface, scope: Scope, records: Records, outlook: Outlook, likely: Likely, isAtOrder = false): Promise<string> {
   const { forecast, move } = outlook
   await keepSaid($, scope, records, outlook)
   const paid = await readPaid($, scope, records)
   const points = paid.kind === 'share' ? paid.points : null
   const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : move === 'first' ? unknownWeek(outlook, paid) : []
   const told = [...tell(outlook, likely, true, points), ...estimateTexts.leftOut(forecast.unmeasured), ...source].join(' ')
-  return [estimateTexts.nameEnd(told), ...toAsk(outlook)].join(' ')
+  return [estimateTexts.nameEnd(told), ...toAsk(outlook, isAtOrder)].join(' ')
 }

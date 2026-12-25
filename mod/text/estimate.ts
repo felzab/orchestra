@@ -275,6 +275,9 @@ export const estimateTexts = {
     'Where the dialog is held back for a part that can begin, make the same call again at once. ' +
     'Then order the parts still to begin so that what is finished before the pause can be used by itself, and go on. ' +
     'While they are away, take the order you recommend and tell them.',
+  /** Behind it in the answer that holds an order. */
+  holdOrder:
+    'What is ordered above waits for that too: make the call once it is settled what comes first, and where another part does, take its order back with `discard`.',
   /** At an agent's end, with what `estimate` would say to the person. */
   nameEnd: (said: string): string => `Name this end to the person in your reply: "${said}"`,
   /** At an agent's end that moves nothing, for the coordinator alone: the end its replies go on naming, and that there is none. */
