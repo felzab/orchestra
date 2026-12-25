@@ -75,14 +75,14 @@ const written: Required<WrittenThing> = {
   at,
   takenBack: at,
 }
-/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `leaves`, `item` and `ruling`. */
+/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `leaves`, `class`, `item` and `ruling`. */
 const besideEntry = {
   trigger: 'reported:CART',
   agent: 'CART',
   options: ['Yes', 'No'],
   recommended: 'Yes',
   note: 'It costs nothing.',
-  class: 'minor',
+  classBy: 'S1-CHECK 1',
   harm: 'A bill is too low.',
   likelihood: 'Every cart with taxes.',
   proof: 'grep -n tax src/cart.ts',
@@ -97,6 +97,7 @@ const waiting: Required<WaitingEntry> = {
   text: 'Publish the page.',
   holder: 'person',
   ...besideEntry,
+  class: 'minor',
   askedAt: at,
   leaves: 'No',
   item: 'S1',
@@ -292,8 +293,8 @@ const unstructured: Required<UnstructuredReport> = {
   stage: 'slice',
   commit: '0123abc',
 }
-/** Without the four fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
-const changed: Omit<Required<LedgerChange>, 'askedAt' | 'leaves' | 'item' | 'ruling'> = {
+/** Without the five fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
+const changed: Omit<Required<LedgerChange>, 'askedAt' | 'leaves' | 'class' | 'item' | 'ruling'> = {
   id: 'L-1',
   at,
   event: 'change',
@@ -302,7 +303,7 @@ const changed: Omit<Required<LedgerChange>, 'askedAt' | 'leaves' | 'item' | 'rul
   holder: 'coordinator',
   ...besideEntry,
 }
-const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, leaves: 'No', item: 'S1', ruling: 3 }
+const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, leaves: 'No', class: 'minor', item: 'S1', ruling: 3 }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
 /** What `logLine` is given for each kind whose fields the program reads again. */
@@ -443,7 +444,7 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
-    optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'item', 'ruling'],
+    optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'class', 'item', 'ruling'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
@@ -515,7 +516,7 @@ const cases: readonly Case[] = [
     form: asLeftBySetUp,
     value: left,
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'item', 'ruling'] },
+  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'class', 'item', 'ruling'] },
   {
     file: ledger,
     form: asLedgerLine,

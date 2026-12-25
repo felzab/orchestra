@@ -48,7 +48,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   evidenceHolds:
     'Given by a reader whose order names the stage slice and has the heading "Requirements": for each requirement id under it, whether its named evidence would fail if the change were taken away, with the reason. Where it reads a fix, only for an id whose evidence the fix changed. Any other agent leaves it out.',
   verdicts:
-    'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it; where the verdict corrects its class, also class, the one it should have. Any other agent leaves it out.',
+    'Given on the job check-finding alone: for each finding your order names, its ledger id, such as L-7 or shop-L-7, and confirmed, corrected, refuted or not-judged, with the command or the quoted passage that shows it; where the verdict corrects its class or the finding names none, also class, the one it should have. Any other agent leaves it out.',
   reread:
     'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Any other agent leaves it out.',
   checks:

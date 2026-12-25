@@ -73,7 +73,7 @@ export function findGaps(facts: GapFacts): PlanGaps {
     ...requirements.map(({ carried }) => carried?.ruling),
     ...amendments.map(({ ruling }) => ruling),
   ])
-  // By such an answer a finding that was asked stays as it is, so its entry says what came of it.
+  // By such an answer a finding that was asked stays as it is, so its entry says what came of it, but of no note beside it.
   const holding = new Set(ledger.flatMap((line) => (line.event === 'change' && line.kind === 'finding' ? (line.ruling ?? []) : [])))
   const isCited = (number: number): boolean => citedRulings.has(number) || context.includes(`ruling ${String(number)}`)
 
@@ -85,9 +85,9 @@ export function findGaps(facts: GapFacts): PlanGaps {
   const uncited = standing
     // The program acts on a value it sets and on a withdrawal by itself.
     .filter(({ ruling: { sets, withdraws } }) => sets === null && withdraws === null)
-    .filter(({ ruling, numbers }) => !holding.has(ruling.number) && !numbers.some(isCited))
+    .filter(({ ruling, numbers }) => !(holding.has(ruling.number) && ruling.note === null) && !numbers.some(isCited))
     .map(({ ruling }) => ruling)
-  const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number)
+  const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number) || holding.has(number)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
   // One without a path changes nothing that would be read, and in a session that plans no reader is chosen by a mark.
   const read = items.filter(
