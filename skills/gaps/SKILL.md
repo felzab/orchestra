@@ -38,8 +38,8 @@ of it is left, stop there.
 
 ## 2. Have one fresh agent read them
 
-Tell the person that Claude Code may ask whether the agent may read its folder `projects/` and orchestra's
-own. Then start one agent of the type `general-purpose`. Its prompt is the path of each file and each
+In the message in which you start the agent, first write to the person that Claude Code may ask whether the
+agent may read its folder `projects/` and orchestra's own. Start one agent of the type `general-purpose`. Its prompt is the path of each file and each
 folder `subagents` you found, and the text between the two lines, word for word:
 
 ---

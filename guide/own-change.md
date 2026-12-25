@@ -1,8 +1,7 @@
 # A change you make yourself
 
 Read by the coordinator before it changes a file of the project itself. The person works in the same folder,
-so what is theirs stays as it is. Use no `git stash`, which takes their changes along: see a test fail before
-you make the change, or in a copy.
+so what is theirs stays as it is. See a test fail before you make the change, or in a copy.
 
 1. Before each commit look with `git status --porcelain` and `git diff`. Where a file you changed also holds
    a change that is not yours, commit nothing and ask once whether that belongs to yours.
