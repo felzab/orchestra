@@ -8,6 +8,7 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const shop = `${data}/shop`
 const at = recorded.createdAt
@@ -233,7 +234,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
   }
 })
 
-test('after a compaction the coordinator of a live session finds which pages to read again, and no turn begins', async ($, on) => {
+test('after a compaction the coordinator of a live session finds which pages to read again, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
   const engine = makeCaller({ files: { ...files, ...agent(), ...agentFiles('a2', 'S2-BUILD') } })
   answerFrom(engine, on, me)

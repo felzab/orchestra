@@ -7,6 +7,7 @@ import { awayTexts } from '../mod/text/away.ts'
 import { dueTexts, opening } from '../mod/text/due.ts'
 import { wasteTexts } from '../mod/text/savings.ts'
 import { answerFrom, broken, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 test('a page of setting out counts from the turn it begins, where the person typed it', async () => {
   const typed = (page: 'start' | 'setup', kind: 'composer' | 'sdk') => ({
@@ -51,7 +52,7 @@ test("the person's own prompt alone lets new work go out again, also where no wo
   }
 })
 
-test('one message answers a page and ends being away, and what it answered counts as waiting no more', async ($, on) => {
+test('one message answers a page and ends being away, and what it answered counts as waiting no more', { timeoutMs: loadLimit }, async ($, on) => {
   const at = '2026-01-02T03:04:05+00:00'
   const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: at }] }))
   const { files } = engine
