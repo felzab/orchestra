@@ -328,7 +328,7 @@ export const handbackTexts = {
       if (planned.statement !== built.statement) {
         return `Planned: ${sentence(planned.statement)} Now: ${sentence(built.statement)}`
       }
-      return `${sentence(built.statement)} It is now shown to hold in another way: ${sentence(built.proof)}`
+      return `${sentence(built.statement)} It is now shown to hold in another way: ${sentence(built.proof)} Before: ${sentence(planned.proof)}`
     })
     const who = decidedBy === 'person' ? 'You' : 'Claude'
     return `- ${what.join(' ')} ${who} decided it: ${sentence(reason)}`
