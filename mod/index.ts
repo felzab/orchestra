@@ -21,7 +21,7 @@ import { answerIsolate } from './events/isolate.ts'
 import { answerMessage, ownPlugin } from './events/messages.ts'
 import { answerToolOffer, isOffered, setOffered } from './events/offer.ts'
 import { noteOwnWindow } from './events/own-window.ts'
-import { publishes, refuseUnread } from './events/push-check.ts'
+import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
 import { answerCompact } from './events/seam.ts'
@@ -74,7 +74,7 @@ const placeOfCall = (e: { readonly tool: string; readonly agentId?: string }): F
 /** Where the call publishes, a fault is told as one of the look, which stops it, and not as a step left out. */
 const placeOfShell = (e: { readonly tool: string; readonly agentId?: string }): FaultPlace => ({
   ...placeOfCall(e),
-  operation: publishes(e) ? pushTexts.check : null,
+  operation: publishedIn(e) !== null ? pushTexts.check : null,
 })
 
 /** The rest of the chain for a handler that goes on by itself, whose failure is marked as Claude Code's own. */
@@ -339,7 +339,7 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     const recorded = afterFault($, placeOfShell(e), next.error)
-    const unread = await refuseUnread($, e, recorded)
+    const unread = await refuseUnread($, e, recorded, next.error.kind)
     if (unread !== null) return { deny: unread }
     await recorded
     return next(e)

@@ -1,11 +1,18 @@
 // What the person is asked and Claude reads where a call would publish a key, or may not publish yet.
 import type { Hit, Place, Post } from '../core/pushed.ts'
 
-const things: Readonly<Record<Post['thing'], string>> = { pr: 'pull request', issue: 'issue', release: 'release' }
+const things: Readonly<Record<Post['thing'], string>> = {
+  pr: 'pull request',
+  issue: 'issue',
+  release: 'release',
+  gist: 'gist',
+}
 
 /** `Stripe` is a service, and the other two are shapes. */
-const keyOf = (kind: string, word = 'key'): string =>
-  ['private key', 'signed token'].includes(kind) ? `a ${kind}` : `a ${word} of ${kind}'s`
+function keyOf(kind: string, word = 'key'): string {
+  if (kind === 'private key') return `a ${kind}`
+  return kind === 'sign-in token' ? `a ${kind}, which works like a password` : `a ${word} of ${kind}'s`
+}
 
 const lineOf = (line: number): string => `line ${String(line)}`
 
@@ -23,6 +30,8 @@ function placeOf(place: Place): string {
       return `${place.file}, ${lineOf(place.line)}`
     case 'branch':
       return 'the name of a branch or a tag'
+    case 'tag':
+      return `the message of the tag ${place.tag}, ${lineOf(place.line)}`
   }
 }
 
@@ -53,6 +62,7 @@ function questionWith(hits: readonly Hit[], list: string, isCut: boolean): strin
     `Claude is about to publish your work with Git (git push). It holds what looks like ${found}${isCut ? '. Each stands in the conversation above' : ''}:`,
     list,
     `Anyone who sees the project could use ${one}, and deleting ${one} later does not help. Publish ${one} only if ${isOne ? 'it is' : 'they are'} made up, meant to be public, or already replaced.`,
+    'If you do not publish, nothing goes out and your work stays on this computer.',
     `Should this push go out with the ${isOne ? 'key' : 'keys'} in it?`,
   ].join('\n\n')
 }
@@ -62,12 +72,12 @@ const noOtherWay = 'Try no other way to publish it, and rewrite no Git commit.'
 
 export const pushTexts = {
   /** What broke, where the look had a fault of its own. */
-  check: 'the look for keys before a push',
+  check: 'the look for keys before something is published',
 
   // The question
   header: 'Key found',
-  yes: 'Publish it here',
-  no: 'Leave the push',
+  no: 'Do not publish',
+  yes: 'Publish it with the key',
   list: (hits: readonly Hit[]): string => named(hits),
   question: (hits: readonly Hit[]): string => {
     const [first] = hits
@@ -83,9 +93,10 @@ export const pushTexts = {
       `${nothing}, since the person did not let this push go out: ${holds(hits)}`,
       noOtherWay,
       'Tell the person where it stands and what they can do: a real key they replace at its service, the new one stays out of Git,',
-      'and then you push again. The same question comes, and "Publish it here" is right then, since the old key no longer works.',
+      'and then you push again. The same question comes, and "Publish it with the key" is right then, since the old key no longer works.',
       'Where they ask why: deleting the line does not help, since Git keeps every earlier version, and an answer counts for one push alone',
     ].join(' '),
+  moved: `${nothing}: the branch got new commits while the question was open. Make the call again`,
   unanswered: (hits: readonly Hit[]): string =>
     `${nothing}: ${holds(hits)} The person was to say whether it may go out, and no answer came. ${noOtherWay} Tell the person, and push again once they are there to answer`,
   inName: `${nothing}: the name of a branch or a tag that would go out holds what looks like a key. Give it another name and make the call again`,
@@ -95,6 +106,7 @@ export const pushTexts = {
   notAlone: `${nothing}, and no part of the call ran: before the command that publishes, only one change of folder may stand in the same call, since a commit made there would go out unread. Publish in a call of its own, with each name written out and a long text in a file that --body-file or --notes-file names`,
   skipsHooks: `${nothing}: --no-verify leaves out the project's own Git hooks, which may look for keys too. Push without it`,
   pushesToo: `${nothing}: "gh repo create --push" sends every commit before anybody has looked through them. Create the repository without --push, and then run "git push" in a call of its own`,
+  submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push each submodule in a call of its own, and then this project with --recurse-submodules=no`,
   gateFailed: (command: string, exitCode: number | null, commit: string): string =>
     `${nothing}: the project's gate ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
   gateDue: (commands: readonly string[], commit: string): string =>
@@ -106,6 +118,8 @@ export const pushTexts = {
   /** `ready` says what would have gone out, or is `null` where Git does not tell. */
   unread: (ready: string | null): string =>
     `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready, and that they can publish it themselves with the same command, when nobody has looked for keys in it, or wait until the look runs again`,
+  tooLarge: (ready: string | null): string =>
+    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. Where one commit alone is too large, tell the person that they can push it themselves, when nobody has looked for keys in it`,
   readyPush: (branch: string | null, count: number): string =>
     `Ready to publish: ${branch === null ? '' : `the branch ${branch} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
   readyPost: (thing: Post['thing']): string => `Ready to publish: the ${things[thing]} as the call has it`,

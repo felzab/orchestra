@@ -1,6 +1,6 @@
 // The look before Claude publishes: `git push`, and what `gh` writes. It is the one part of orchestra where a fault stops the
 // call, since nobody can take back what is public.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, HookFailure } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { cleanPath, type Hit, mayPublish, type Publishing, publishingIn } from '../core/pushed.ts'
 import { findSecrets, takeOut } from '../core/secrets.ts'
@@ -8,7 +8,7 @@ import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { askWhole } from '../io/long-question.ts'
-import { countCommits, hitsInPush, type Outgoing, outgoingOf, readPost, tipOf, Unread } from '../io/push-check.ts'
+import { countCommits, hitsInPush, isSame, type Outgoing, outgoingOf, readPost, tipOf, Unread } from '../io/push-check.ts'
 import { gateStand } from '../ops/gate-stand.ts'
 import { commandStrings } from '../text/commands.ts'
 import { pushTexts } from '../text/push-check.ts'
@@ -20,21 +20,22 @@ interface Call {
   readonly agentId?: string
 }
 
-/** Whether the call publishes. It never throws, since a `.catch` rests on it. */
-export function publishes(e: Call): boolean {
+/** What the call publishes, or `null`. It never throws, since a `.catch` rests on it. */
+export function publishedIn(e: Call): 'push' | 'other' | null {
   const call = shellCallOf(e.tool, e, e.agentId)
-  if (call === null) return false
+  if (call === null) return null
   try {
-    return publishingIn(call, '/') !== null
+    const publishing = publishingIn(call, '/')
+    return publishing === null ? null : publishing.what?.kind === 'push' ? 'push' : 'other'
   } catch {
-    return mayPublish.test(call.command)
+    return mayPublish.test(call.command) ? 'other' : null
   }
 }
 
-/** What a call publishes, with what Git knows of a push: `null` where that only deletes. */
+/** What a call publishes, with what Git knows of a push: `null` where that only deletes, and for any other call. */
 export interface Prepared {
   readonly what: Publishing['what']
-  readonly outgoing: Outgoing | 'unread' | null
+  readonly outgoing: Outgoing | 'submodules' | 'unread' | null
 }
 
 export async function prepare($: EngineInterface, { what }: Publishing): Promise<Prepared> {
@@ -44,7 +45,7 @@ export async function prepare($: EngineInterface, { what }: Publishing): Promise
 
 /** Why a push of the live session's branch has to wait for the project's gate, or `null`. */
 export async function ungated($: EngineInterface, scope: Scope, { outgoing }: Prepared): Promise<string | null> {
-  if (outgoing === null || outgoing === 'unread') return null
+  if (outgoing === null || typeof outgoing === 'string') return null
   const live = await findLiveSession($, scope).catch((error: unknown): 'unsure' => {
     if (error instanceof StepFailed) return 'unsure'
     throw error
@@ -80,11 +81,19 @@ export async function lookThrough($: EngineInterface, prepared: Prepared): Promi
     const hits = texts.flatMap((one) => one.hits)
     return hits.length === 0 ? null : pushTexts.inPost(what.thing, hits)
   }
-  if (outgoing === null) return null
+  if (what === null || outgoing === null) return null
+  if (outgoing === 'submodules') return pushTexts.submodules
   const hits = outgoing === 'unread' ? outgoing : await orUnread(hitsInPush($, outgoing))
-  if (hits === 'unread') return pushTexts.unread(await describeReady($, prepared).catch(() => null))
+  if (hits === 'unread' || outgoing === 'unread') {
+    return pushTexts.unread(await describeReady($, prepared).catch(() => null))
+  }
   if (hits.some(({ place }) => place.at === 'branch')) return pushTexts.inName
-  return hits.length === 0 ? null : askPerson($, onceEach(hits))
+  if (hits.length === 0) return null
+  const refusal = await askPerson($, onceEach(hits))
+  if (refusal !== null) return refusal
+  // The person may have thought about it for a while, and the answer counts for the commits they were asked about.
+  const now = await orUnread(outgoingOf($, what))
+  return now !== null && typeof now !== 'string' && isSame(outgoing, now) ? null : pushTexts.moved
 }
 
 const orUnread = <T>(work: Promise<T>): Promise<T | 'unread'> =>
@@ -105,7 +114,8 @@ async function askPerson($: EngineInterface, hits: readonly Hit[]): Promise<stri
     count: hits.length,
     short: (shown: number) => pushTexts.shortQuestion(hits, shown),
   }
-  const asked = await askWhole($, question, { options: [pushTexts.yes, pushTexts.no], header: pushTexts.header })
+  // The dialog opens with the first answer marked.
+  const asked = await askWhole($, question, { options: [pushTexts.no, pushTexts.yes], header: pushTexts.header })
   // Claude Code's reason stays out: it can tell the model to go on by its own judgment.
   if (asked.kind === 'notOpened') return pushTexts.unanswered(hits)
   if (asked.kind === 'closed' || asked.words === pushTexts.no) return pushTexts.left(hits, null)
@@ -115,7 +125,7 @@ async function askPerson($: EngineInterface, hits: readonly Hit[]): Promise<stri
 
 async function describeReady($: EngineInterface, { what, outgoing }: Prepared): Promise<string | null> {
   if (what?.kind === 'post') return pushTexts.readyPost(what.thing)
-  if (outgoing === null || outgoing === 'unread') return null
+  if (outgoing === null || typeof outgoing === 'string') return null
   return pushTexts.readyPush(outgoing.branch === null ? null : cleanPath(outgoing.branch), await countCommits($, outgoing))
 }
 
@@ -136,13 +146,21 @@ async function forAWhile<T>($: EngineInterface, work: Promise<T>): Promise<T | n
  * chat. Where a hook and its `.catch` both fail, Claude Code runs the call, so this never rejects, whatever becomes of
  * `recorded`, the writing down of the fault.
  */
-export async function refuseUnread($: EngineInterface, e: Call, recorded: Promise<unknown>): Promise<string | null> {
-  if (!publishes(e)) return null
+export async function refuseUnread(
+  $: EngineInterface,
+  e: Call,
+  recorded: Promise<unknown>,
+  failure: HookFailure['kind'],
+): Promise<string | null> {
+  const published = publishedIn(e)
+  if (published === null) return null
   const isWritten = forAWhile($, recorded)
   const ready = forAWhile($, readyIn($, e))
   if (!(await isOffered($).catch(() => true))) return null
   await isWritten
-  const refusal = { reason: pushTexts.unread(await ready), instead: null, isPassable: false }
+  // What takes the whole time is the look through the commits.
+  const say = failure === 'timeout' && published === 'push' ? pushTexts.tooLarge : pushTexts.unread
+  const refusal = { reason: say(await ready), instead: null, isPassable: false }
   return commandStrings.refused(e.tool, refusal, e.agentId === undefined ? 'coordinator' : 'agent')
 }
 

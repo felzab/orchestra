@@ -1,9 +1,9 @@
 // The look before Claude publishes: which part of what would become public each call has looked through, what a key in it
 // does, and what the person and Claude read then. What git prints of a commit is held to the real one in
 // checks/git.check.ts.
-import type { EngineInterface, ToolCallInput } from 'claude-code'
+import type { EngineInterface, ProcessRunInit, ProcessSpawnRequest, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { logArgs, publishingIn } from '../mod/core/pushed.ts'
+import { logArgs, publishingIn, refForm } from '../mod/core/pushed.ts'
 import { refuseUnread } from '../mod/events/push-check.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { pushTexts } from '../mod/text/push-check.ts'
@@ -12,6 +12,7 @@ import type { Given } from './engine.ts'
 
 // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
 const key = ['sk', 'live', 'Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb4'].join('_')
+const signed = [`eyJ${'Zq7Rw2'.repeat(3)}`, `eyJ${'Lx9Tb4'.repeat(3)}`, 'Kp3Vn8'.repeat(4)].join('.')
 
 /** A commit as git's log shows it by `logArgs`. */
 const shown = (commit: string, message: string, patch = ''): string => `\0commit ${commit.padEnd(40, '0')}\n${message}\n\0\n\n${patch}`
@@ -26,6 +27,10 @@ interface Setting extends Pick<Given, 'answers' | 'files'> {
   readonly log?: string
   readonly logEnds?: number
   readonly isOffered?: boolean
+  /** The message of the one tag `v2`, and whether `origin` has it. */
+  readonly tag?: { readonly message: string; readonly isThere: boolean }
+  /** What somebody does with git while a question is open. */
+  readonly meanwhile?: readonly string[]
 }
 
 /**
@@ -33,7 +38,8 @@ interface Setting extends Pick<Given, 'answers' | 'files'> {
  * tools, as from the typed page on. `call` gives what the call was refused with, or `null` where it ran, and what git's log
  * was asked for: the revisions, with a name for each commit, or `null` where nobody looked.
  */
-function shop({ answers, files = {}, log = clean, logEnds = 0, isOffered = true, tool: usual = 'Bash' }: Setting = {}) {
+function shop(setting: Setting = {}) {
+  const { answers, files = {}, log = clean, logEnds = 0, isOffered = true, tool: usual = 'Bash', tag, meanwhile } = setting
   const engine = inProject(makeCaller({ files, ...(answers === undefined ? {} : { answers }) }))
   const { made } = engine
   for (const args of [
@@ -47,31 +53,55 @@ function shop({ answers, files = {}, log = clean, logEnds = 0, isOffered = true,
   engine.state.set('offered', isOffered)
   const looks: string[] = []
   const places: string[] = []
-  const spawn = async function* ({ argv, cwd: at = '' }: { readonly argv: readonly string[]; readonly cwd?: string }) {
-    const revisions = argv.slice(logArgs([]).length, -1).join(' ')
-    looks.push(['shop-1', 'main'].reduce((text, name) => text.replaceAll(made.commitOf(name) ?? '', name), revisions))
+  const spawn = async function* ({ argv, cwd: at = '', input = '' }: ProcessSpawnRequest) {
+    const asked = [...argv.slice(logArgs([]).length, -1), ...input.split('\n').filter((line) => line !== '')].join(' ')
+    looks.push(['shop-1', 'main'].reduce((text, name) => text.replaceAll(made.commitOf(name) ?? '', name), asked))
     places.push(at)
-    // In pieces that part a line, as a pipe hands it on.
-    for (const text of log.match(/[^]{1,50}/g) ?? []) yield await Promise.resolve({ stream: 'stdout', text })
+    // In pieces that part a line and the sign between two commits, as a pipe hands them on.
+    for (const text of log.match(/[^]{1,7}/g) ?? []) yield await Promise.resolve({ stream: 'stdout', text })
     return { code: logEnds, signal: null }
   }
-  const $ = { ...engine.$, process: { ...engine.$.process, spawn } } as unknown as EngineInterface
-  const call = async (command: string, tool = usual) => {
+  // The made-up git has no tags.
+  const id = '7a9'.padEnd(40, '0')
+  const process = {
+    ...engine.$.process,
+    spawn,
+    run: async (argv: readonly string[], init?: ProcessRunInit) => {
+      const answer = await Promise.resolve().then(() => made.run(init?.cwd ?? '/shop', argv.slice(1), init?.stdin))
+      const isListed = argv.includes(refForm) && argv.includes('refs/tags')
+      const isAsked = argv.includes('ls-remote') && tag?.isThere === true
+      const more = isListed ? `${id} refs/tags/v2\0${tag?.message ?? ''}\0\n` : isAsked ? `${id}\trefs/tags/v2\n` : ''
+      return tag === undefined ? answer : { ...answer, stdout: `${answer.stdout}${more}` }
+    },
+  }
+  const choices: string[][] = []
+  const ask = (question: string, { options }: { readonly options: string[] }) => {
+    choices.push(options)
+    if (meanwhile !== undefined) made.run('/shop', meanwhile)
+    return engine.$.ui.ask(question, options)
+  }
+  const agent = { list: () => Promise.resolve([{ id: 'a1', type: 'orchestra:writer' }]) }
+  const $ = { ...engine.$, agent, process, ui: { ...engine.$.ui, ask } } as unknown as EngineInterface
+  const call = async (command: string, tool = usual, agentId?: string) => {
     looks.length = 0
     let ran = 0
-    const e = { tool, command, tool_use_id: 'u1' } as unknown as ToolCallInput
+    const e = { tool, command, tool_use_id: 'u1', ...(agentId === undefined ? {} : { agentId }) } as unknown as ToolCallInput
     const goOn = () => ((ran += 1), Promise.resolve({ result: 'done' }))
     const { deny = null } = await answerShellCall($, e, { ...run, goOn })
     expect(ran).toBe(deny === null ? 1 : 0)
     return { deny, look: looks[0] ?? null }
   }
-  return { ...engine, $, call, places }
+  return { ...engine, $, call, places, choices }
 }
 
 /** The command, what git's log is asked for, or `null`, and why the call is refused, or `null`. */
 type Row = readonly [command: string, look: string | null, refusal: string | null]
 const unread = 'the look for keys could not run'
-const known = '--not --remotes=origin'
+/** What `origin` has. */
+const known = '^main'
+/** Each branch and tag, and the commit checked out, which can stand on none. */
+const everything = `--branches --tags shop-1 ${known}`
+const submodule = ['config', 'submodule.bread.url', 'https://example.com/bread.git']
 
 const rows: readonly Row[] = [
   // What `git push` sends
@@ -79,16 +109,18 @@ const rows: readonly Row[] = [
   ['timeout 60 git push -u origin HEAD 2>&1 | tail -3', `shop-1 ${known}`, null],
   ['git push --force-with-lease origin main shop-1:refs/heads/new', `main shop-1 ${known}`, null],
   ['git push --follow-tags', `shop-1 --tags ${known}`, null],
-  ['git push --all', `--branches --tags ${known}`, null],
-  ['git push --mirror origin', `--all ${known}`, null],
-  ['git push fork +shop-1', 'shop-1 --not --remotes=fork', null],
+  ['git push origin --tags', `--tags ${known}`, null],
+  ['git push --all', everything, null],
+  ['git push --mirror origin', `--all shop-1 ${known}`, null],
+  ['git push fork +shop-1', 'shop-1', null],
+  ['git push https://example.com/shop.git shop-1', `shop-1 ${known}`, null],
   ['git push https://example.com/other.git shop-1', 'shop-1', null],
   ['git push origin --delete old', null, null],
   ['git push origin :old', null, null],
   // Where the call does not say it: a name in a variable, a pattern, and one that git does not know.
-  ['git push origin "$BRANCH"', `--branches --tags ${known}`, null],
-  ["git push origin 'refs/heads/*'", `--branches --tags ${known}`, null],
-  ['git push origin tag v1', `--branches --tags ${known}`, null],
+  ['git push origin HEAD:"$BRANCH"', everything, null],
+  ["git push origin 'refs/heads/*'", everything, null],
+  ['git push origin tag v1', everything, null],
   ['git push "$REMOTE" shop-1', 'shop-1', null],
   // From another folder
   ['cd /shop/src && git push', `shop-1 ${known}`, null],
@@ -98,6 +130,12 @@ const rows: readonly Row[] = [
   ['git --git-dir=/other/.git push', null, unread],
   ['GIT_DIR=/other/.git git push', null, unread],
   ['git -C /nowhere push', null, unread],
+  // Behind what starts it, and with a setting of its own
+  ['env -u GITHUB_TOKEN GIT_TRACE=1 git push', `shop-1 ${known}`, null],
+  ['exec sudo -u ada Git push', `shop-1 ${known}`, null],
+  ['env -u GITHUB_TOKEN git status', null, null],
+  ['git -c push.default=matching push', everything, null],
+  ['git -c "url.$MIRROR.insteadOf=x" push', null, unread],
   // Not in a call of its own, or past the hooks
   ['git commit -am x && git push', null, pushTexts.notAlone],
   ['git push origin main; git push fork main', null, pushTexts.notAlone],
@@ -107,33 +145,58 @@ const rows: readonly Row[] = [
   // What `gh` sends, where the text cannot be read
   ['gh pr create --draft --title Shop --body "It sells bread."', null, null],
   ['gh issue comment 4 --body "$(cat notes.md)"', null, pushTexts.notAlone],
-  ['gh pr edit 4 --body "$TEXT"', null, unread],
+  ['gh pr edit 4 --body "See $TEXT"', null, unread],
+  ["gh pr edit $PR --body 'See $TEXT'", null, null],
+  ['gh pr close 4 -c "$(cat <<EOF\nSee $TEXT\nEOF\n)"', null, unread],
+  ['gh pr create "${GIVEN[@]}"', null, unread],
   ['gh release create v1 -F notes.md', null, unread],
+  ['gh gist create notes.md', null, unread],
   ['gh pr create --title Shop --body-file -', null, unread],
   ['gh repo create shop --private --source=. --push', null, pushTexts.pushesToo],
-  // Nothing of these is seen, or becomes public.
-  ['bash publish.sh', null, null],
-  ['gh api repos/ada/shop/issues -f body=x', null, null],
-  ['gh gist create notes.md', null, null],
-  ['gh repo sync', null, null],
+  // Nothing of these becomes public.
+  ['git switch main && gh pr merge 4 --squash', null, null],
   ['gh pr view 4', null, null],
-  ['git status', null, null],
+]
+
+/** What was set up in the shop before the call. */
+const setUp: readonly (readonly [settings: readonly (readonly string[])[], ...Row])[] = [
+  [[['config', 'push.default', 'matching']], 'git push', everything, null],
+  [[['config', 'push.default', 'matching']], 'git push origin shop-1', `shop-1 ${known}`, null],
+  [[['config', 'remote.origin.push', 'refs/heads/main']], 'git push', everything, null],
+  [[['config', 'remote.origin.mirror', 'true']], 'git push', `--all shop-1 ${known}`, null],
+  [[['config', 'push.followTags', 'true']], 'git push', `shop-1 --tags ${known}`, null],
+  // Another place under the same name, which has nothing yet, though git notes here what the one before had
+  [[['remote', 'set-url', 'origin', 'https://example.com/new.git']], 'git push', 'shop-1', null],
+  // Commits of submodules
+  [[['config', 'submodule.recurse', 'true']], 'git push', `shop-1 ${known}`, null],
+  [[['config', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
+  [[['config', 'submodule.recurse', 'true'], submodule], 'git push --recurse-submodules=no', `shop-1 ${known}`, null],
+  [[submodule], 'git push --recurse-submodules=on-demand', null, pushTexts.submodules],
 ]
 
 test('each way to publish has looked through what would become public, and is refused where the call does not tell it', async () => {
-  for (const [command, look, refusal] of rows) {
-    const { call } = shop({ files: { '/shop/src/a.ts': '' } })
+  for (const [settings, command, look, refusal] of [...rows.map((row) => [[], ...row] as const), ...setUp]) {
+    const { call, made } = shop({ files: { '/shop/src/a.ts': '' } })
+    for (const args of settings) expect(made.run('/shop', args).exitCode).toBe(0)
     const got = await call(command)
     const isRefused = refusal === null ? got.deny === null : got.deny?.includes(refusal) === true
-    expect([command, got.look, isRefused ? refusal : got.deny]).toEqual([command, look, refusal])
+    expect([settings, command, got.look, isRefused ? refusal : got.deny]).toEqual([settings, command, look, refusal])
   }
   const powerShell = shop({ tool: 'PowerShell', files: { '/shop/src/a.ts': '' } })
   for (const [command, look, refusal] of [
     ['git push origin shop-1 2> $null', `shop-1 ${known}`, null],
     ['Set-Location src; git push', `shop-1 ${known}`, null],
     ['git add .; git push', null, pushTexts.notAlone],
+    // A bracket of a call stands in its middle, and what is behind that is out of reach.
     ['gh pr create --title Shop --body (Get-Content notes.md -Raw)', null, unread],
-    ["gh pr create --title Shop --body @'\nIt sells $5 bread.\n'@", null, null],
+    ["gh pr create --head (git branch --show-current) --title x --body 'y'", null, unread],
+    ['git push origin (Get-Content branch.txt)', everything, null],
+    ['git -C (Get-Location) push', null, pushTexts.notAlone],
+    ['git -C (Get-Location) status', null, null],
+    ['gh pr create --title x --body "Notes: $(Get-Content notes.md -Raw)"', null, unread],
+    ['gh pr create --title x --body @"\nIt sells $5 bread, `$env:SHOP is its name.\n"@', null, null],
+    ["gh pr create --title x --body 'It is $env:SHOP.'", null, null],
+    ['gh issue create --title x --body ""', null, null],
   ] as const) {
     const got = await powerShell.call(command)
     expect([command, got.look, got.deny === null]).toEqual([command, look, refusal === null])
@@ -146,7 +209,8 @@ test('the look goes to the folder the call names, and to the remote the branch i
   await call('git -C src push')
   expect(places).toEqual(['/shop/src'])
   made.run('/shop', ['push', '-u', 'fork', 'shop-1'])
-  expect((await call('git push')).look).toBe('shop-1 --not --remotes=fork')
+  // What the fork has is not what `origin` has.
+  expect((await call('git push')).look).toBe('shop-1 ^shop-1')
   // Git Bash hands git `/d/bread` as a folder of the drive.
   const onWindows = (command: string) => publishingIn({ tool: 'Bash', command }, 'C:/shop')?.what
   expect(onWindows('git -C /d/bread push')).toMatchObject({ folder: 'd:/bread' })
@@ -168,7 +232,12 @@ test('a key outside a commit stops the call without a question, and the answer n
     [`gh release edit v1 --notes "$(cat <<'EOF'\none\n${key}\nEOF\n)"`, "in this release the text, line 2 holds what looks like a key of Stripe's"],
     [`gh pr comment 4 -F - <<'EOF'\n${key}\nEOF`, "the text, line 1 holds what looks like a key of Stripe's"],
     [`TEXT='${key}'; gh pr comment 4 -b "$TEXT"`, "the text, line 1 holds what looks like a key of Stripe's"],
+    [`N=5; gh pr merge 4 --subject "$N ${key}"`, "the title holds what looks like a key of Stripe's"],
+    [`gh issue close 4 --comment '${signed}'`, 'the text, line 1 holds what looks like a sign-in token, which works like a password'],
+    // Of a review this option says its kind.
+    [`gh pr review 4 --comment --body '${key}'`, "the text, line 1 holds what looks like a key of Stripe's"],
     ['gh pr create --title x --body-file notes.md', `${notes}, line 3 holds what looks like a key of Stripe's`],
+    ['gh gist create --desc x notes.md', `in this gist ${notes}, line 3 holds what looks like a key of Stripe's`],
     [`git push origin shop-1:${key}`, pushTexts.inName],
   ]
   for (const [command, place] of cases) {
@@ -187,14 +256,17 @@ test('a text over the length GitHub takes for a pull request is refused, and one
 
 test('a key in a commit goes out on the answer to its one question alone, and the next push asks again', async () => {
   const engine = shop({ log: `${clean}${leaking}`, answers: [pushTexts.yes, pushTexts.no, 'Ask Bea first.'] })
-  const { call, asked, state, made } = engine
+  const { call, asked, choices, state, made } = engine
   const before = [made.commitOf('main'), made.commitOf('shop-1')]
   expect((await call('git push')).deny).toBeNull()
+  // The dialog opens with the first one marked.
+  expect(choices).toEqual([['Do not publish', 'Publish it with the key']])
   expect(asked).toEqual([
     [
       "Claude is about to publish your work with Git (git push). It holds what looks like a secret key of Stripe's:",
       'shop/payments.js, line 14, in the commit 4c21e90',
       'Anyone who sees the project could use it, and deleting it later does not help. Publish it only if it is made up, meant to be public, or already replaced.',
+      'If you do not publish, nothing goes out and your work stays on this computer.',
       'Should this push go out with the key in it?',
     ].join('\n\n'),
   ])
@@ -211,6 +283,30 @@ test('a key in a commit goes out on the answer to its one question alone, and th
   expect(alone).not.toContain('nobody can answer')
   expect([asked.length, made.commitOf('main'), made.commitOf('shop-1')]).toEqual([4, ...before])
   for (const deny of [left, typed, alone]) keepsBack(engine, deny)
+})
+
+test('the message of a tag that goes along is looked through, and that of one the place has already is not', async () => {
+  const tag = { message: `v2\n\npays ${key}`, isThere: false }
+  const engine = shop({ tag, answers: [pushTexts.no] })
+  const { deny } = await engine.call('git push --tags')
+  expect(deny).toContain("the message of the tag v2, line 3 holds what looks like a key of Stripe's.")
+  keepsBack(engine, deny)
+  const past = shop({ tag: { ...tag, isThere: true } })
+  expect([(await past.call('git push --tags')).deny, past.asked]).toEqual([null, []])
+})
+
+test('a commit made while the question is open stays, whatever the answer was to', async () => {
+  for (const command of ['git push', 'git push --all']) {
+    const meanwhile = ['commit', '--allow-empty', '-m', 'later']
+    const { deny } = await shop({ log: leaking, answers: [pushTexts.yes], meanwhile }).call(command)
+    expect([command, deny?.includes(pushTexts.moved)]).toEqual([command, true])
+  }
+})
+
+test('the person is asked about no push that an agent makes, since that is refused in any case', async () => {
+  const { call, asked } = shop({ log: leaking, answers: [pushTexts.yes] })
+  const { deny } = await call('git push', 'Bash', 'a1')
+  expect([deny?.includes('"git push" publishes work, which an agent never does'), asked]).toEqual([true, []])
 })
 
 test('several keys are asked about in one question, each with its service, and a long list stands above it', async () => {
@@ -237,11 +333,15 @@ test('past a fault a push is refused whatever becomes of the record of the fault
   const { $ } = shop()
   const call = (command: string) => ({ tool: 'Bash', command })
   const never = new Promise(() => undefined)
-  for (const recorded of [broken(), never]) expect(await refuseUnread($, call('git push'), recorded)).toContain(unread)
+  for (const recorded of [broken(), never])
+    expect(await refuseUnread($, call('git push'), recorded, 'throw')).toContain(unread)
   const mute = { ...$, state: { ...$.state, get: broken }, clock: { ...$.clock, sleep: broken } } as unknown as EngineInterface
-  expect(await refuseUnread(mute, call('git push'), never)).toContain(unread)
-  expect(await refuseUnread($, call('git status'), never)).toBeNull()
-  expect(await refuseUnread(shop({ isOffered: false }).$, call('git push'), never)).toBeNull()
+  expect(await refuseUnread(mute, call('git push'), never, 'throw')).toContain(unread)
+  expect(await refuseUnread($, call('git status'), never, 'throw')).toBeNull()
+  expect(await refuseUnread(shop({ isOffered: false }).$, call('git push'), never, 'throw')).toBeNull()
+  // Out of its time it says what helps then.
+  expect(await refuseUnread($, call('git push'), never, 'timeout')).toContain(pushTexts.tooLarge(null))
+  expect(await refuseUnread($, call('gh pr create --title x --body y'), never, 'timeout')).toContain(unread)
 })
 
 test('in a plain chat a push runs unread', async () => {
@@ -280,5 +380,8 @@ test('while a session is live its branch goes out once the gate has passed on th
     engine.gated(0)
     expect([command, (await engine.call(command)).deny]).toEqual([command, null])
   }
-  expect((await live().call('git push origin main')).deny).toBeNull()
+  // Neither sends that branch.
+  for (const command of ['git push origin main', 'git push --tags']) {
+    expect([command, (await live().call(command)).deny]).toEqual([command, null])
+  }
 })

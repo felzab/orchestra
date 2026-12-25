@@ -52,7 +52,7 @@ const keys: Readonly<Record<string, string>> = {
   'a job token of GitLab': ['glcbt', `64_${body(20)}`].join('-'),
   'a token of npm': ['npm', body(36)].join('_'),
   'an API key of SendGrid': ['SG', body(22), body(43)].join('.'),
-  'a signed token': signed,
+  'a sign-in token': signed,
 }
 
 test('a key of each kind is found whole, alone and wherever it stands, with the service it belongs to', () => {
@@ -128,7 +128,7 @@ const nearMisses: Readonly<Record<string, string>> = {
   'names that begin as a token of npm': 'npm_config_registry, npm_package_json and npm_lifecycle_event.',
   'names with dots that begin as a key of SendGrid': 'SG.Form.Field and SG.shop_settings_of_all_pages.title',
   'a name that ends as a key of Stripe begins': 'The folder ask_live_internationalization and desk_test_notes.',
-  'a signed token without its signature': signed.split('.').slice(0, 2).join('.'),
+  'a sign-in token without its signature': signed.split('.').slice(0, 2).join('.'),
   'names with dots': 'See app.example.internationalization.settings and orchestra.example.com.',
   'a public key': `${dashes}BEGIN PUBLIC KEY${dashes}\n${body(64)}\n${dashes}END PUBLIC KEY${dashes}`,
   'words on a private key': 'It starts with BEGIN PRIVATE KEY between dashes -----, and the body follows.',

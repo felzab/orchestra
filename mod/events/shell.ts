@@ -11,9 +11,10 @@ import { type Run, settleRefusal, withContext } from '../ops/do.ts'
 import { pushTexts } from '../text/push-check.ts'
 import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
-import { lookThrough, prepare, publishes, ungated } from './push-check.ts'
+import { lookThrough, prepare, publishedIn, ungated } from './push-check.ts'
 import { limitSearch, endSearch } from './search-limit.ts'
 import { makeScope } from './session.ts'
+import { fenceShell } from './shell-fence.ts'
 import { guardShell } from './shell-guards.ts'
 
 /**
@@ -47,14 +48,17 @@ export async function answerShellCall<E extends ToolCallInput>(
   if (call === null) return run.goOn(e)
   const isOwn = call.agentId !== null && (await isOwnAgent($, call.agentId))
   const isHeld = isOwn || (await holdsSession($, run))
-  const publishing = publishes(e) && (await isOffered($)) ? publishingIn(call, await $.session.cwd()) : null
+  const publishing = publishedIn(e) !== null && (await isOffered($)) ? publishingIn(call, await $.session.cwd()) : null
   if (!isHeld && publishing === null) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
 
   const settle = (reason: string | null, isPassable: boolean) =>
     settleRefusal($, scope, e.tool, call.agentId, reason === null ? null : { reason, instead: null, isPassable })
-  // What no word of the person's passes comes first, so that nobody is asked for one in vain.
+  // What no word of the person's passes comes first, so that nobody is asked for one in vain. The fence refuses an agent's
+  // push only behind this handler, once the person would have answered.
+  const fenced = isOwn && publishing !== null ? await fenceShell($, scope, call) : null
+  if (fenced !== null) return { deny: fenced }
   const { deny: malformed } = await settle(publishing?.refusal ? pushTexts[publishing.refusal] : null, false)
   if (malformed !== null) return { deny: malformed }
   const prepared = publishing === null ? null : await prepare($, publishing)

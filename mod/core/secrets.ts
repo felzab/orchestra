@@ -106,7 +106,7 @@ export function findKeys(text: string): readonly FoundKey[] {
     found.push({ start, end, kind: 'AWS' })
   }
   for (const match of text.matchAll(signedShape)) {
-    found.push({ start: match.index, end: match.index + match[0].length, kind: 'signed token' })
+    found.push({ start: match.index, end: match.index + match[0].length, kind: 'sign-in token' })
   }
   found.push(...findPrivateKeys(text).map((span) => ({ ...span, kind: 'private key' })))
   let end = 0
