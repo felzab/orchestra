@@ -1,3 +1,4 @@
+import { dueTexts } from './due.ts'
 import { secretStrings } from './secrets.ts'
 import { listed } from './stop.ts'
 
@@ -15,6 +16,14 @@ const recordedAs = (numbers: readonly number[]): string =>
 
 /** What the model reads beside the result of a dialog, or in the answer of `open`. */
 export const dialogTexts = {
+  /** In the place of a dialog, once for each report and each item. */
+  notYet: (reports: readonly { readonly name: string; readonly round: number }[], ready: readonly string[]): string =>
+    [
+      'The dialog did not open, since nothing goes out while it waits for the person. First do this:',
+      ...reports.map(({ name, round }) => dueTexts.unjudged(name, round)),
+      ...(ready.length === 0 ? [] : [`Send out ${listed(ready)}, which can begin.`]),
+      'Then make the same call again. Where one of these needs their answer first, make it at once: the dialog then opens.',
+    ].join(' '),
   recorded: (numbers: readonly number[]): string =>
     `Orchestra recorded ${numbers.length === 1 ? 'this answer' : 'these answers,'} ${recordedAs(numbers)}`,
   unrecorded:

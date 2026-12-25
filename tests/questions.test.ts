@@ -1,7 +1,9 @@
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { matchQuestion } from '../mod/core/questions.ts'
+import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
+import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { openEntry, readOpen } from '../mod/io/ledger.ts'
 import {
@@ -11,8 +13,9 @@ import {
   type PersonQuestion,
   readForPerson,
 } from '../mod/io/questions.ts'
+import { dialogTexts } from '../mod/text/dialog.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { data, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, cutAt, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const sketch = '\n\n+------+\n| Blue |\n+------+'
@@ -132,4 +135,46 @@ test('while the ledger cannot be read, no second entry is opened for a question 
   const shut = { ...$, fs: { ...$.fs, read: readFile } } as EngineInterface
   expect(await holdForPerson(shut, scope, asked('Is it blue?'))).toMatchObject({ kind: 'unreadable' })
   expect([...files]).toEqual(before)
+})
+
+test('a dialog waits once for a report nobody judged and for an item that can begin, and opens where it is asked again', async () => {
+  const item = (id: string, change: object = {}) => ({ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [], ...change })
+  const report = { [`${data}/shop/reports/S1-BUILD.1.json`]: '{}' }
+  const isOut = agentFiles('a1', 'S1-BUILD', { state: 'reported', rounds: 1 })
+  const plan = (...items: readonly object[]) => ({ [`${data}/shop/plan.json`]: JSON.stringify({ format: 1, sessions: [], items }) })
+  const unjudged = { name: 'S1-BUILD', round: 1 }
+  const both = { ...isOut, ...report, ...plan(item('S1'), item('S2'), item('S3', { after: ['S2'] })) }
+  const stopped = { stoppedAt: timeAt(now) }
+  interface Setting {
+    readonly session?: Partial<Session>
+    readonly isSetUp?: boolean
+    readonly plugin?: string
+  }
+  const cases: readonly (readonly [string, Readonly<Record<string, string>>, string | null, Setting?])[] = [
+    ['both', both, dialogTexts.notYet([unjudged], ['S2'])],
+    ['a report alone', { ...isOut, ...report }, dialogTexts.notYet([unjudged], [])],
+    ['an item alone', plan(item('S2')), dialogTexts.notYet([], ['S2'])],
+    ['nothing', plan(item('S2', { dropped: 'Nobody needs it.' })), null],
+    ['an item behind the stop of the person', plan(item('S2')), null, { session: stopped }],
+    ["the set-up's own dialog", both, null, { isSetUp: true }],
+    ['a dialog of another plugin', both, null, { plugin: 'other' }],
+  ]
+  for (const [name, files, first, { session = {}, isSetUp = false, plugin = 'engine' } = {}] of cases) {
+    const mine = worked(me, { ...cutAt('0a1b2c3'), ...session })
+    const engine = inProject(makeCaller({ now, ...mine, files: { ...mine.files, ...files } }))
+    engine.state.set('heldWork', 'shop')
+    engine.state.set('setUpOpen', isSetUp)
+    const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) }, plugin: { name: 'orchestra', root: '/plugin' } } as unknown as EngineInterface
+    const ask = async (): Promise<string | null> => {
+      const e = { tool: 'AskUserQuestion', questions: [{ question: 'Is it blue?', options: [{ label: 'Yes' }] }] }
+      const goOn = () => Promise.resolve({ result: { answers: { 'Is it blue?': 'Yes' } } } as unknown as ToolCallResult)
+      return (await answerAsk($, e as unknown as ToolCallInput, { ...run, goOn }, { plugin })).deny ?? null
+    }
+    expect([name, await ask()]).toEqual([name, first])
+    if (first === null) continue
+    expect([name, await ask()]).toEqual([name, null])
+    // What has come since is another state.
+    for (const [path, text] of Object.entries(plan(item('S9')))) engine.files.set(path, text)
+    expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet([], ['S9']), null])
+  }
 })

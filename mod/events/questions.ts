@@ -1,11 +1,12 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
+import { findSteps } from '../core/due.ts'
 import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { isFinding, matchQuestion } from '../core/questions.ts'
 import { asRuling, asWork } from '../core/records.ts'
 import { unmarkedFor } from '../core/standing-answers.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
-import { countsAsTyped, look } from '../io/holder.ts'
+import { countsAsTyped, findLiveSession, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
 import {
   closeByRuling,
@@ -17,17 +18,20 @@ import {
 } from '../io/questions.ts'
 import { type NewRuling, recordRulings } from '../io/rulings.ts'
 import { readJson, readLines } from '../io/store.ts'
+import { isWeekHeld } from '../io/week-held.ts'
 import { maskWords } from '../io/words.ts'
 import { type Run, withContext } from '../ops/do.ts'
 import { dialogSteps, dialogTexts } from '../text/dialog.ts'
 import { holdAsk } from './away.ts'
+import { readDue } from './due.ts'
 import { workToLose } from './holder.ts'
 import { ownPlugin } from './messages.ts'
 import { makeScope } from './session.ts'
 import { askPart } from './turn.ts'
 
 /**
- * The answer to a call of the ask tool: a refusal while the person is away, and otherwise the dialog's own. Beside it
+ * The answer to a call of the ask tool: a refusal while the person is away, one where the coordinator has something to do
+ * first, and otherwise the dialog's own. Beside it
  * stands under which number each answer was recorded, or what could not be written. A dialog that orchestra opens from a
  * handler comes through here too, as `origin` names it. One it opens from a timer reaches no hook at all, so code that
  * would do so asks by itself whether the person is away.
@@ -44,6 +48,9 @@ export async function answerAsk<E extends ToolCallInput>(
     run.know(scope)
     const deny = await holdAsk($, scope, e, ownPlugin.test(origin.plugin))
     if (deny !== null) return { deny }
+    // A look that breaks holds no dialog back. The turn's end makes the same look and reports the fault.
+    const first = origin.plugin === 'engine' ? await holdForDue($, scope).catch(() => null) : null
+    if (first !== null) return { deny: first }
   }
   const result = await run.goOn(e)
   if (origin.plugin !== 'engine') return result
@@ -56,6 +63,28 @@ export async function answerAsk<E extends ToolCallInput>(
     void askPart($, ask, dialogSteps.take, () => takeDialog($, e, result, later))
   })
   return result
+}
+
+const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
+
+/**
+ * Names each finished report nobody judged and each item that can begin, or gives `null`: nothing goes out while a dialog
+ * waits. Each is named once and stays in `toldDue`, which the text at a turn's end keeps under keys of its own. So the call
+ * made again opens the dialog, as where the judging needs the answer. The set-up's own dialog is held by nothing.
+ */
+async function holdForDue($: EngineInterface, scope: Scope): Promise<string | null> {
+  const { value: isSetUp = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpOpen' })
+  const live = isSetUp ? null : await findLiveSession($, scope)
+  if (live === null) return null
+  const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
+  const { value: told = [] } = await $.state.get(toldDue)
+  const steps = findSteps({ ...facts, isWeekHeld: isHeld })
+  const fresh = <T extends { readonly key: string }>(all: readonly T[]): readonly T[] =>
+    all.filter(({ key }) => !told.includes(`ask ${key}`))
+  const [reports, ready] = [fresh(steps.reports), fresh(steps.ready)]
+  if (reports.length + ready.length === 0) return null
+  await $.state.set(toldDue, [...told, ...[...reports, ...ready].map(({ key }) => `ask ${key}`)])
+  return dialogTexts.notYet(reports, ready.map(({ item }) => item))
 }
 
 /**
