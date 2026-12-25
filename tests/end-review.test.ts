@@ -266,6 +266,22 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       },
       () => wholeUnread,
     ],
+    ...([['S1', 'S2'], ['S1']] as const).map((changed): Case => [
+      `a research with ${String(changed.length)} of two results changed since, and one repair read that names no item`,
+      { kind: 'research', files },
+      async (made) => {
+        for (const item of ['S1', 'S2']) {
+          await made.build(`${item}-LOOK`, { type: 'orchestra:reviewer', job: 'research', item })
+          made.commit('/shop', `src/${item}.ts`)
+        }
+        await made.read(['W1'], tip(made), whole)
+        await made.find('L-1', 'W1', { stage: 'whole', item: undefined, class: 'minor' })
+        await made.pass()
+        for (const item of changed) made.changedAt.set(`/shop/src/${item}.ts`, Date.parse(made.now()))
+        await made.readAgain('W1', tip(made), ['L-1'])
+      },
+      () => (changed.length === 1 ? null : stays(...changed.map((item) => texts.gap({ kind: 'changed', item, isInNoCommit: true }, { by: `${item}-LOOK` })))),
+    ]),
     ['a review with a repair that is planned and not begun', { kind: 'review', plan: repaired }, reviewAll, () => null],
     [
       'a review with a repair that has not landed',
@@ -286,6 +302,27 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       },
       (made) => stays(texts.gap({ kind: 'unread', item: null, stage: 'whole', span: { range: `${made.began.slice(0, 12)}..${tip(made).slice(0, 12)}` } }, { by: '' })),
     ],
+    // The parts are S1 and S2, or the second is in the change no more.
+    ...[['src/S1.ts', 'src/S2.ts'], ['src/S1.ts']].map((paths): Case => [
+      `a review of a change that was rewritten since, with ${String(paths.length)} of its files, and one part read anew`,
+      { kind: 'review', files, plan: { items: [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The drawer', { stage: 'slice' })] } },
+      async (made) => {
+        const at = '/shop/.claude/worktrees/feature'
+        made.git('/shop', 'worktree', 'add', '-b', 'feature', at)
+        const write = (all: readonly string[], text: string): string => all.map((path) => made.commit(at, path, path === 'src/S1.ts' ? text : 'b\n')).at(-1) ?? ''
+        const old = write(['src/S1.ts', 'src/S2.ts'], 'a\n')
+        await made.read(['R1'], old)
+        await made.read(['R2'], old, { item: 'S2' })
+        made.git(at, 'switch', '--detach', made.began)
+        made.git('/shop', 'update-ref', '-d', 'refs/heads/feature', old)
+        made.git(at, 'switch', '-c', 'feature')
+        await made.read(['R3'], write(paths, 'c\n'))
+      },
+      (made) => {
+        const range = `${made.began.slice(0, 12)}..${made.git('/shop', 'rev-parse', 'feature').slice(0, 12)}`
+        return paths.length === 1 ? null : stays(texts.gap({ kind: 'unread', item: null, stage: 'whole', span: { range } }, { by: '' }))
+      },
+    ]),
     [
       'a review whose reader has read the repair of what it found',
       { kind: 'review', plan: repaired },

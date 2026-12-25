@@ -2,9 +2,12 @@
 // word after the last round of fixes is asked for and followed.
 import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
+import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
+import { landTexts } from '../mod/text/land.ts'
+import { faultsIn } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
 /** The tip of the session's branch. */
@@ -34,6 +37,14 @@ test('work lands only once it was read as it is now', async () => {
         made.further('S1-BUILD', 'more')
       },
       changedBy('S1-BUILD'),
+    ],
+    [
+      'the coordinator changed the same item, and only that was read',
+      {},
+      async (made) => {
+        await made.read(['R1'], await made.change('src/S1/own.ts'))
+      },
+      unread,
     ],
     [
       'a commit made anew with the same content',
@@ -102,12 +113,49 @@ test('work lands only once it was read as it is now', async () => {
   await expectLanding(passed, 'passed', 'S1-BUILD', null)
 })
 
+test('a requirement that an item was given behind its reading keeps it from landing until a reader has it in the order', async () => {
+  const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0' }
+  const cases: readonly (readonly [string, object, boolean, string | null])[] = [
+    ['in no order', {}, false, unread],
+    ['in the order of its reader', {}, true, null],
+    ['dropped again', { dropped: { ruling: 1 } }, false, null],
+  ]
+  for (const [name, fields, isNamed, refusal] of cases) {
+    const made = await reviewed()
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    const items = [planned('S1', 'The till', { requirements: [wish.id] }), planned('S2', 'The drawer')]
+    made.write('plan.json', { format: 1, sessions: [], items, requirements: [{ ...wish, ...fields }] })
+    const path = `${shop}/briefs/R1.md`
+    if (isNamed) made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${wish.id} · ${wish.statement}\n\n`)
+    await expectLanding(made, name, 'S1-BUILD', refusal)
+  }
+})
+
+test('a fault in the question whether work was read lets it land and is told once, and a file that cannot be read does not', async () => {
+  const made = await reviewed()
+  await made.build('S1-BUILD')
+  const { run: goOn } = made.$.process
+  const process = Object.assign(made.$.process, {
+    run: (...given: Parameters<typeof goOn>) =>
+      given[0].includes('rev-list') && given[0].some((word) => word.startsWith('refs/heads/shop-1..')) ? Promise.reject(new Error('planted')) : goOn(...given),
+  })
+  made.files.set(`${shop}/agents/S9-BUILD.json`, '{')
+  await expectLanding(made, 'shut', 'S1-BUILD', 'S9-BUILD.json')
+  made.files.delete(`${shop}/agents/S9-BUILD.json`)
+  const before = tipOf(made)
+  const { exitCode, text } = await made.call('land', { agent: 'S1-BUILD' })
+  Object.assign(process, { run: goOn })
+  expect([exitCode, tipOf(made) === before, text]).toEqual([0, false, expect.stringContaining('The check "not read" broke and was skipped.')])
+  expect(faultsIn(made).length).toBe(1)
+})
+
 test('an important finding keeps work from landing until it is mended and read, or the person lets it stand', async () => {
   const cases: readonly (readonly [string, object, string | null])[] = [
     ['open', {}, texts.open('S1', ['L-1'])],
     ['asked and not answered', { holder: 'person' }, texts.open('S1', ['L-1'])],
     ['decided and not left so', { ruling: 1 }, texts.open('S1', ['L-1'])],
     ['let stand', { holder: 'person', ruling: 1 }, null],
+    ['a minor one', { class: 'minor' }, null],
   ]
   for (const [name, fields, refusal] of cases) {
     const made = await reviewed()
@@ -144,6 +192,46 @@ test("a repair of what has landed waits for the finder's own reading, and its la
   }
 })
 
+test('a change to what somebody was sent to try out before asks for its flow once more, and nothing else does', async () => {
+  const exercise = { stage: 'exercise', job: 'exercise', item: 'S9' } as const
+  const items = [planned('S1', 'The till', { flows: ['Buy'] }), planned('S2', 'The drawer', { flows: ['Count'] })]
+  /** S1 has landed, and somebody was sent to try out all of the session unless `isTried` says otherwise. */
+  const begin = async (isTried = true, plan = { items }): Promise<Reviewed> => {
+    const made = await landedOnce({ session: { way: 'thorough' }, plan })
+    if (isTried) await made.read(['U1'], tipOf(made), { ...exercise, silent: ['U1'] })
+    return made
+  }
+  const mend = async (made: Reviewed): Promise<string> => {
+    await made.readAgain('W1', await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] }), ['L-1'])
+    return (await made.call('land', { agent: 'S1-FIX' })).text
+  }
+  const change = async (made: Reviewed, item: string): Promise<string> =>
+    (await made.call('land', { commit: made.commit('/shop', `src/${item}.ts`, 'more\n'), item })).text
+  const cases: readonly (readonly [string, () => Promise<string>, boolean])[] = [
+    ['a repair', async () => mend(await begin()), true],
+    ["the coordinator's own", async () => change(await begin(), 'S1'), true],
+    ['nobody was sent', async () => mend(await begin(false)), false],
+    ['an item on no flow', async () => mend(await begin(true, { items: [planned('S1', 'The till'), planned('S2', 'The drawer')] })), false],
+    // The end asks for all of it to be tried out then.
+    ['an item that came since', async () => change(await begin(), 'S2'), false],
+    [
+      'its writer went on after it was tried out by itself',
+      async () => {
+        const made = await reviewed({ session: { way: 'thorough' }, plan: { items } })
+        await made.read(['U1'], await made.build('S1-BUILD'), { ...exercise, item: 'S1' })
+        await made.read(['R1'], made.further('S1-BUILD', 'more'))
+        return (await made.call('land', { agent: 'S1-BUILD' })).text
+      },
+      true,
+    ],
+  ]
+  for (const [name, land, isAsked] of cases) {
+    const text = await land()
+    expect([name, text]).toEqual([name, expect.stringMatching(/ is in your project now: | is recorded as your own /)])
+    expect([name, text.includes(landTexts.tryAgain('S1')) || text.includes(landTexts.tryAgain('S2'))]).toEqual([name, isAsked])
+  }
+})
+
 test('in a review what an agent repairs lands once whoever found it has read it, also outside the part', async () => {
   const items = [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The sum')]
   const made = await reviewed({ kind: 'review', plan: { items } })
@@ -160,6 +248,20 @@ test('in a review what an agent repairs lands once whoever found it has read it,
 test('a repair whose own reader calls the finding open does not land, and one of another cause does', async () => {
   const made = await landedOnce()
   const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
+  // Its reader is asked for what this order names, and for what the agent was given behind it.
+  const askedFor = async (): Promise<readonly string[] | undefined> => {
+    const { text } = await made.call('review', { stage: 'whole', fix: 'S1-FIX' })
+    return fixReadingOf(text)?.entries
+  }
+  expect(await askedFor()).toEqual(['L-1'])
+  await made.find('L-3', 'W1', { stage: 'whole' })
+  expect(await askedFor()).toEqual(['L-1', 'L-3'])
+  made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'close', how: 'moot', evidence: 'It was none.' })
+  // A reading that was sent back read nothing, so the same is asked again.
+  await made.readAgain('W1', fix, [])
+  expect(await askedFor()).toBeUndefined()
+  made.log('judged', { agent: 'W1', round: 2, verdict: 'sent-back', reason: 'Look once more.' })
+  expect(await askedFor()).toEqual(['L-1'])
   await made.readAgain('W1', fix, ['L-1'], 'open')
   await expectLanding(made, 'read as open', 'S1-FIX', texts.open('S1', ['L-1']))
   const other = await made.build('S1-FIX-B', { job: 'fix', findings: ['L-2'] })

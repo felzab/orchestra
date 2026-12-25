@@ -70,7 +70,7 @@ function factsOf({ parts = 4, agents, way = 'thorough', helpers = [], checklist 
   return {
     ...{ work: planning, session: { ...session, way }, plan, log },
     helpers: [...helpers, ...upTo(others).map((number) => agent(`S9-MEASURE-${String(number)}`, 'measure'))],
-    orders: [{ name: reader, item: null, succeeds: null, checklists: [`/plugin/checklists/${checklist}.md`] }],
+    orders: [{ name: reader, item: null, succeeds: null, job: 'read-plan' as const, paths: [], checklists: [`/plugin/checklists/${checklist}.md`] }],
   }
 }
 

@@ -39,6 +39,12 @@ export function typeOf(job: Job): AgentType {
   return table[job]
 }
 
+/** Whether this name is a job of a writer's. */
+export function isWriter(job: string): boolean {
+  const found = findJob(job)
+  return found.kind === 'job' && found.type === 'writer'
+}
+
 /**
  * Whether an agent of this job changes files, and so works in a tree of its own where the project's folder has git: a
  * writer, and a runner on any job but `research`.

@@ -1,9 +1,9 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
-import { begunAt, findGap, findHolding, type Gap, tipsOf } from '../core/covered.ts'
+import { begunAt, findGap, findLeftOpen, type Gap, tipsOf } from '../core/covered.ts'
 import type { DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
-import { comesFromLedger, isOneOfOnePart } from '../core/readers.ts'
+import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
 import { type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countCommit, treeAt } from '../io/changed-count.ts'
@@ -16,6 +16,7 @@ import {
   neededFor,
   partsAround,
   readingsOn,
+  type Range,
   readStand,
   type Stand,
   treesOf,
@@ -24,9 +25,10 @@ import {
 import { findLiveSession } from '../io/holder.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
+import { landTexts } from '../text/land.ts'
 import { letStand } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
-import { askChecks, tellBroken } from './landing-checks.ts'
+import { askChecks } from './landing-checks.ts'
 import { deniedCheck } from './landing-denied.ts'
 import { isStanding, type Landed, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
 
@@ -44,7 +46,8 @@ export function unreadCheck($: EngineInterface): LandingCheck {
 export function openFindingCheck($: EngineInterface): LandingCheck {
   return checkOf($, 'important finding open', async ({ scope, agent, item, branch }, before) => {
     if (item === null) return null
-    const ids = (await holdingOn($, scope, await letStand($, scope, before), { item, agent, branch })).map(({ id }) => id)
+    const left = await leftOpenOn($, scope, await letStand($, scope, before), { item, agent, branch })
+    const ids = left.filter(isImportant).map(({ id }) => id)
     return ids.length === 0 ? null : texts.open(item.id, ids)
   })
 }
@@ -56,8 +59,10 @@ interface Work {
   readonly branch: string
 }
 
-/** The important findings that keep what this agent made of the item from landing. */
-async function holdingOn(
+const isImportant = (entry: LedgerEntry): boolean => entry.class === 'important'
+
+/** The findings that the landing of what this agent made of the item would leave open. */
+async function leftOpenOn(
   $: EngineInterface,
   scope: Scope,
   stand: Stand,
@@ -68,30 +73,55 @@ async function holdingOn(
   const given = givenItems(stand.ledger)
   const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
   const elsewhere = isRepair(item, stand) ? await mendedElsewhere($, scope, stand, { item, agent, branch }) : []
-  return findHolding({ item: item.id, begun, elsewhere, way: stand.session.way, session: stand.session.name }, { ...stand, given })
+  return findLeftOpen({ item: item.id, begun, elsewhere, way: stand.session.way, session: stand.session.name }, { ...stand, given })
 }
 
+/** The findings that each order names. */
+const namedIn = ({ orders }: Pick<Stand, 'orders'>) => orders.map(({ name, text }) => ({ name, ids: readFacts(text, name)?.findings ?? [] }))
+
 /**
- * Where the agent's order names the findings of one cause, those of another: each that another order names, also where the
- * reader of that fix called it open, and each the item had when the agent was sent out. What an agent named before it whose
- * work it took up is its own too, and so is what whoever read this very branch found.
+ * What an agent mends whose order names the findings of one cause, or `null` where it names none: those, with what an agent
+ * named before it whose work it took up, what whoever read this very branch found, and what its item was given since it was
+ * sent out, which reaches it by a message, unless another order names that.
  */
-async function mendedElsewhere($: EngineInterface, { place: { workspace } }: Scope, stand: Stand, { agent, branch }: Work): Promise<readonly string[]> {
+export async function mendedBy(
+  $: EngineInterface,
+  { place: { workspace } }: Scope,
+  stand: Stand,
+  { agent, branch }: Pick<Work, 'agent' | 'branch'>,
+): Promise<readonly string[] | null> {
   const line = lineOf(stand.orders, agent.name)
-  const named = stand.orders.map(({ name, text }) => ({ name, ids: readFacts(text, name)?.findings ?? [] }))
-  const own = named.filter(({ name }) => line.includes(name)).flatMap(({ ids }) => ids)
-  if (own.length === 0) return []
+  const own = namedIn(stand).filter(({ name }) => line.includes(name)).flatMap(({ ids }) => ids)
+  if (own.length === 0) return null
   const isHere = new Map<string, boolean>()
   const [session, tip] = [`refs/heads/${stand.session.branch ?? ''}`, `refs/heads/${branch}`]
   for (const { name, round, commit } of stand.readings) {
     if (commit === null) continue
     isHere.set(`${name} ${String(round)}`, (await isIn($, workspace, commit, tip, 'no')) && !(await isIn($, workspace, commit, session, 'no')))
   }
-  const found = stand.entries.filter(({ from = '' }) => isHere.get(from.split(' ').slice(0, 2).join(' ')) === true).map(({ id }) => id)
-  const others = named.filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
+  const opened = stand.ledger.flatMap((entry) => (entry.event === 'open' && entry.from !== undefined ? [{ id: entry.id, from: entry.from }] : []))
+  // One that was closed and is open again has another id.
+  const theirs = opened.flatMap(({ id, from }) => (own.includes(id) ? [from] : []))
+  const isFound = ({ from }: { readonly from: string }): boolean => theirs.includes(from) || isHere.get(from.split(' ').slice(0, 2).join(' ')) === true
   const sent = Date.parse(agent.dispatchedAt ?? '')
-  const before = [...givenItems(stand.ledger)].flatMap(([id, { at }]) => (Date.parse(at) < sent ? [id] : []))
-  return [...others, ...before].filter((id) => !own.includes(id) && !found.includes(id))
+  const others = namedIn(stand).filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
+  const since = [...givenItems(stand.ledger)].flatMap(([id, { item, at }]) => (item === agent.item && Date.parse(at) >= sent && !others.includes(id) ? [id] : []))
+  return [...own, ...opened.filter(isFound).map(({ id }) => id), ...since]
+}
+
+/**
+ * Where the agent's order names the findings of one cause, those of another: each that another order names, also where the
+ * reader of that fix called it open, and each that was known when the agent was sent out.
+ */
+async function mendedElsewhere($: EngineInterface, scope: Scope, stand: Stand, work: Work): Promise<readonly string[]> {
+  const { agent } = work
+  const own = await mendedBy($, scope, stand, work)
+  if (own === null) return []
+  const line = lineOf(stand.orders, agent.name)
+  const others = namedIn(stand).filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
+  const sent = Date.parse(agent.dispatchedAt ?? '')
+  const before = stand.ledger.flatMap(({ id, event, at }) => (event === 'open' && Date.parse(at) < sent ? [id] : []))
+  return [...others, ...before].filter((id) => !own.includes(id))
 }
 
 /**
@@ -114,9 +144,11 @@ export async function lookAhead(
       if (item === undefined || typeof agent?.branch !== 'string') continue
       const work = { item, branch: agent.branch, landCommits: agent.landCommits ?? [] }
       const gap = await gapOfBranch($, scope, stand, work)
-      const holding = await holdingOn($, scope, stand, { item, agent, branch: agent.branch })
+      const left = await leftOpenOn($, scope, stand, { item, agent, branch: agent.branch })
+      const holding = left.filter(isImportant)
+      const lesser = left.filter((entry) => !isImportant(entry) && entry.holder === 'coordinator')
       const isFree = gap === null && holding.length === 0
-      landings.set(id, { gap, holding, reason: isFree ? await otherReason($, scope, stand, { ...work, agent }) : null })
+      landings.set(id, { gap, holding, lesser, reason: isFree ? await otherReason($, scope, stand, { ...work, agent }) : null })
     }
     const own = isOwnAsked ? await findUnreadItems($, scope, stand, true) : []
     return { landings, own: own.flatMap(({ gap, by }) => (gap === null ? [] : [{ gap, by }])) }
@@ -142,7 +174,7 @@ async function otherReason(
   return refusal?.reason ?? null
 }
 
-/** Where it cannot be told nothing lands, as beside the person's changes: a check that breaks would be passed over. */
+/** Behind a file that cannot be read nothing lands, since that may say what keeps it. Any other fault passes the check over. */
 function checkOf(
   $: EngineInterface,
   name: string,
@@ -157,10 +189,8 @@ function checkOf(
         if (live === null) throw new Error('no session is open')
         return await look(facts, await readStand($, live.folder))
       } catch (error) {
-        if (facts.scope.signal.aborted) throw error
         if (error instanceof FileShut) return texts.unreadable(nameFile(error.file))
-        await tellBroken($, facts, name, error)
-        return texts.unknown
+        throw error
       }
     },
   }
@@ -204,20 +234,66 @@ export async function landingsAt(
 }
 
 /**
- * The files of a part of a review that changed behind the commit it was last given to readers at. What a repair changed is
- * asked about by its landing.
+ * What the answer of a landing says where somebody was sent to try the item out before this change was made, or `null`. At
+ * the end such a reading counts for the whole session, since nothing here can tell which flow a change touches.
+ */
+export async function askToTryAgain($: EngineInterface, scope: Scope, folder: string, id: string, change: string): Promise<string | null> {
+  const stand = await readStand($, folder).catch((error: unknown) => {
+    // The landing stands by now, and the next landing or the end names the file.
+    if (error instanceof FileShut) return null
+    throw error
+  })
+  const items = stand?.plan.items ?? []
+  const hasFlows = (items.find((one) => one.id === id)?.flows ?? []).length > 0
+  if (stand === null || !hasFlows || stand.session.way !== 'thorough' || stand.work.kind !== 'build') return null
+  const { workspace } = scope.place
+  const holds = async (stage: SessionStage, commit: string): Promise<boolean> =>
+    stage.commit !== null && (await isIn($, workspace, commit, stage.commit, 'no'))
+  let isTried = false
+  for (const { stage, readers } of stand.ordered) {
+    const isHere = stage.stage === 'exercise' && stand.session.stages?.includes(stage) === true
+    if (!isHere || !readers.some(({ reader }) => stand.helpers.some(({ name }) => name === reader))) continue
+    if (await holds(stage, change)) return null
+    if (stage.item === id) isTried = true
+    if (items.some((one) => one.id === stage.item && !isStage(one))) continue
+    for (const one of landedHere(stand)) if (one.item === id && (await holds(stage, one.commit))) isTried = true
+  }
+  return isTried ? landTexts.tryAgain(id) : null
+}
+
+/**
+ * The files of a part of a review that the range still changes and that changed behind the commit the part was last given to
+ * readers at. One that repairs alone have changed since is none: their landings ask about them.
  */
 export async function movedSince(
   $: EngineInterface,
   { place }: Scope,
   stand: Stand,
   { part, cut }: { readonly part: PlannedItem; readonly cut: { readonly commit: string | null } | undefined },
-  commit: string,
+  { base, commit }: Pick<Range, 'base' | 'commit'>,
 ): Promise<readonly string[]> {
+  const { workspace } = place
   const seen = cut?.commit ?? commit
   if (seen === commit) return []
-  const mended = landedHere(stand).flatMap(({ paths }) => paths)
-  return (await changedPaths($, place.workspace, seen, commit, part.paths)).filter((path) => !mended.includes(path))
+  const moved: string[] = []
+  for (const path of await changedPaths($, workspace, seen, commit, part.paths)) {
+    const isSame = async (from: string, to: string): Promise<boolean> => (await changedPaths($, workspace, from, to, [path])).length === 0
+    if (await isSame(base, commit)) continue
+    const repairs: string[] = []
+    for (const one of landedHere(stand)) {
+      const isSince = one.paths.includes(path) && (await isIn($, workspace, one.commit, commit, 'no')) && !(await isIn($, workspace, one.commit, seen, 'no'))
+      if (isSince) repairs.push(one.commit)
+    }
+    // Between two of them, and before the first and behind the last, the file has to have stayed as it was.
+    let last = seen
+    let isRepaired = repairs.length > 0
+    for (const repair of (await newestFirst($, workspace, repairs)).toReversed()) {
+      isRepaired &&= await isSame(last, `${repair}^1`)
+      last = repair
+    }
+    if (!isRepaired || !(await isSame(last, commit))) moved.push(path)
+  }
+  return moved
 }
 
 /**

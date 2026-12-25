@@ -52,8 +52,9 @@ const line = (kind: string, given: object): LogLine => ({
 })
 const judged = (agent: string, verdict: 'accepted' | 'sent-back', round = 1): LogLine =>
   line('judged', { agent, round, verdict, reason: null })
-const order = (name: string, succeeds: string | null = null): DueFacts['orders'][number] => ({
-  ...{ name, item: name.split('-')[0] ?? '', succeeds, checklists: [] },
+const order = (name: string, succeeds: string | null = null, given: Partial<DueFacts['orders'][number]> = {}): DueFacts['orders'][number] => ({
+  ...{ name, item: name.split('-')[0] ?? '', succeeds, checklists: [], job: 'build', paths: [] },
+  ...given,
 })
 const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sessions: [], items })
 
@@ -193,6 +194,20 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
       { plan: planOf(item('S1')), entries: [entry('L-1', 'claim', { text: 'src/S1.ts', holder: 'S2-BUILD' })] },
       false,
     ],
+    // `brief` compares the orders, long before a first write claims a path.
+    ...([
+      ['one of its paths', { paths: ['docs/till.md', 'src/S1.ts'] }, {}, false],
+      ['a folder above one', { paths: ['src'] }, {}, false],
+      ['a file below one', { paths: ['src/S1.ts/part.ts'] }, {}, false],
+      ['one of its paths, and never went out', { paths: ['src/S1.ts'] }, { helpers: [], unlanded: [] }, false],
+      ['one of its paths, and has landed', { paths: ['src/S1.ts'] }, { unlanded: [] }, true],
+      ['other paths', { paths: ['src/S2.ts'] }, {}, true],
+      ['one of its paths, and only reads', { job: 'review-code', paths: ['src/S1.ts'] }, {}, true],
+    ] as const).map(([what, given, more, isReady]): readonly [string, Partial<DueFacts>, boolean] => [
+      `another's order holds ${what}`,
+      { plan: planOf(item('S1')), helpers: [helper('S2-BUILD')], unlanded: [helper('S2-BUILD')], orders: [order('S2-BUILD', null, given)], ...more },
+      isReady,
+    ]),
     ['each of its requirements left out', { plan: holding(...left) }, false],
     ['one still to be built', { plan: holding(...left, {}) }, true],
     // A session that has begun owes what was carried to it.
@@ -239,10 +254,11 @@ test('a judged report is named until its next step has begun', () => {
   // What the checks of the landing say, which landing-reading.test.ts holds.
   const barred = (given: Partial<LandingStand>, more: Partial<DueFacts> = {}) => ({
     ...accepted,
-    landings: new Map([['S1', { gap: null, holding: [], reason: null, ...given }]]),
+    landings: new Map([['S1', { gap: null, holding: [], lesser: [], reason: null, ...given }]]),
     ...more,
   })
   const open = entry('L-4', 'finding', { class: 'important', item: 'S1', from: 'W1 1 F1' })
+  const small = entry('L-5', 'finding', { class: 'minor', from: 'S1-REVIEW-CODE 1 F2' })
   const asked = { ...open, kind: 'question', holder: 'person', askedAt: at }
   const unread: Gap = { kind: 'unread', item: 'S1', stage: 'slice' }
   const changed: Gap = { kind: 'changed', item: 'S1' }
@@ -266,6 +282,8 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, with an important finding open', barred({ holding: [open] }), kept],
     ['accepted, with one that waits for the person alone', barred({ holding: [asked] }), []],
     ['accepted, with one the person holds that nobody asks', barred({ holding: [{ ...open, holder: 'person' }] }), kept],
+    ['accepted, with an important finding and a lesser one open', barred({ holding: [open], lesser: [small] }), kept],
+    ['accepted and not read, with a lesser one open', barred({ gap: unread, lesser: [small] }), names(unread)],
     ['accepted and not read', barred({ gap: unread }), names(unread)],
     ['accepted and not read, with a finding of its own open', barred({ gap: unread, holding: [open] }), kept],
     // Its finder says next whether what was found is gone.
@@ -280,7 +298,13 @@ test('a judged report is named until its next step has begun', () => {
     ["the coordinator's own change not read", { own: [{ gap: unread, by: '0a1b2c3' }] }, names(unread)],
     ['the same, while its reader reads it', { own: [{ gap: unread, by: '0a1b2c3' }], helpers: [reader], running: [reader.name] }, []],
     ['a fix held behind its last round, while the person is asked', { helpers: [work], entries: [held, question] }, []],
-    ['the same, once they have answered', { helpers: [work], entries: [held] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
+    ['the same, once they let all of it stay', { helpers: [work], entries: [held, { ...open, item: undefined, holder: 'person', ruling: 1 }] }, []],
+    [
+      'the same, while a finding on another item is open that was given to none',
+      { helpers: [work, helper('S9-REVIEW-CODE', { item: 'S9' })], entries: [held, { ...small, from: 'S9-REVIEW-CODE 1 F1' }] },
+      [],
+    ],
+    ['the same, once they have answered', { helpers: [work], entries: [held, { ...open, item: undefined }] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
     [
       'accepted, with a message held',
       { ...accepted, entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })] },
@@ -445,14 +469,14 @@ test('an important finding holds the landing of its item while it is asked about
     const { exitCode, text } = await answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
     expect([operation, exitCode, text]).toEqual([operation, 0, text])
   }
-  /** Both are in this round, which a message began but for the first, and this one's report on it is judged. */
-  const reports = async (agent: string, round: number, titles: readonly string[] = []): Promise<void> => {
+  /** Both are in this round, which a message began but for the first, and this one's report on it is judged. `lesser` are minor findings. */
+  const reports = async (agent: string, round: number, titles: readonly string[] = [], lesser: readonly string[] = []): Promise<void> => {
     await folder.$.clock.sleep(60_000)
     for (const [path, text] of Object.entries(recordsOf(round))) folder.files.set(path, text)
     if (round > 1) await logLine($, scope, 'messaged', { agent, round })
     const lists = { done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
     const about = { class: 'important', place: { path: 'till.ts', symbol: 'total' }, harm: 'A sale is lost.', likelihood: 'high', repair: 'Mend it.' }
-    const findings = titles.map((title) => ({ ...about, title, proof: 'pnpm test' }))
+    const findings = [...titles, ...lesser].map((title) => ({ ...about, title, proof: 'pnpm test', ...(lesser.includes(title) ? { class: 'minor' } : {}) }))
     const report = { name: agent, round, at, status: 'done', summary: 'Done.', ...lists, findings }
     folder.files.set(`${shop}/reports/${agent}.${String(round)}.json`, JSON.stringify(report))
     await call('judge', { agent, verdict: 'accepted' })
@@ -469,9 +493,10 @@ test('an important finding holds the landing of its item while it is asked about
   const question = { text: 'It still rounds twice. Another round?', options: ['Another round', 'Leave it'], recommended: 'Another round' }
   const steps: readonly (readonly [string, () => Promise<unknown>, string | null])[] = [
     ['built', () => reports('S1-BUILD', 1), lands],
-    ['found', () => reports('S1-REVIEW-CODE', 1, ['Rounds twice']), kept('L-1')],
+    ['found', () => reports('S1-REVIEW-CODE', 1, ['Rounds twice'], ['Reads badly']), kept('L-1')],
     ['given', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
-    ['repaired', () => reports('S1-BUILD', 2), lands],
+    ['repaired', () => reports('S1-BUILD', 2), said([dueTexts.lesser('S1', 'S1-BUILD', ['L-2'])])],
+    ['the smaller one turned down', () => call('settle', { close: [{ id: 'L-2', how: 'moot', evidence: 'git show HEAD:till.ts names it no more' }] }), lands],
     ['named again', () => reports('S1-REVIEW-CODE', 2, ['Rounds twice']), kept('L-1')],
     ['given once more', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
     ['asked', () => call('settle', { ask: [{ id: 'L-1', ...question }] }), said([dueTexts.unasked(1)])],
@@ -492,7 +517,7 @@ test('an important finding holds the landing of its item while it is asked about
   expect(shown.text).toContain('ruling 1')
   await reports('S1-BUILD', 3)
   await reports('S1-REVIEW-CODE', 3, ['Rounds twice'])
-  expect(await end()).toBe(kept('L-2'))
+  expect(await end()).toBe(kept('L-3'))
 })
 
 test("a turn's end reads the work's files, and closes a dispatch no start closes once its name was taken in", async () => {

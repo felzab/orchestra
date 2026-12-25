@@ -133,11 +133,11 @@ export const reviewAnswers = {
     'and nobody has to read it once more.',
   oneUnread: (id: string, isReview: boolean): string =>
     isReview
-      ? `The change was given out as the one part ${id}, and no reader of it has reported yet. No order was written. Send its ` +
-        'reader out or wait for its report, and make the same call then. Where its stage was closed, call the stage "slice" ' +
+      ? `The change was given out as the one part ${id}, and no report of a reader of it is accepted yet. No order was written. ` +
+        'Send its reader out, or wait for its report and judge it, and make the same call then. Where its stage was closed, call the stage "slice" ' +
         'again with the same range.'
-      : `The work has the one item ${id}, and nobody has read it yet. No order was written. Where nobody reads it now, call the ` +
-        `stage "slice" with "item" as "${id}".`,
+      : `The work has the one item ${id}, and no report of a reader of it is accepted yet. No order was written. Where nobody ` +
+        `reads it now, call the stage "slice" with "item" as "${id}".`,
   oneUsed: (id: string): string =>
     `The work has the one item ${id}, which is tried out by itself: call this stage with "item" as "${id}". No order was written.`,
   nothingLanded: 'No item has landed in this session, so there is nothing to read together. No order was written.',

@@ -3,7 +3,9 @@ import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { coveredTexts } from '../text/covered.ts'
-import type { Gap } from './covered.ts'
+import { type Gap, isLetStand } from './covered.ts'
+import { isDeclared } from './declared.ts'
+import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
@@ -41,7 +43,7 @@ export interface DueFacts {
   readonly entries: readonly LedgerEntry[]
   /** `null` where a part of it could not be read, since what was judged is then unknown. */
   readonly log: readonly LogLine[] | null
-  readonly orders: readonly (Pick<OrderFacts, 'item' | 'succeeds' | 'checklists'> & { readonly name: string })[]
+  readonly orders: readonly (Pick<OrderFacts, 'job' | 'item' | 'paths' | 'succeeds' | 'checklists'> & { readonly name: string })[]
   /**
    * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
    * where it could not be told, so that no landing is named then.
@@ -56,6 +58,8 @@ export interface LandingStand {
   readonly gap: Gap | null
   /** The important findings on it that are open. */
   readonly holding: readonly LedgerEntry[]
+  /** The other open ones that are the coordinator's to decide on, which hold no landing. */
+  readonly lesser: readonly LedgerEntry[]
   /** The sentence of any other check, or of one that could not be asked. */
   readonly reason: string | null
 }
@@ -203,7 +207,7 @@ function findCome(facts: DueFacts) {
   })
 }
 
-function whyCome({ kind, trigger = '', agent: held = '' }: LedgerEntry, facts: DueFacts): string | null {
+function whyCome({ kind, trigger = '', agent: held = '', at }: LedgerEntry, facts: DueFacts): string | null {
   const { isWeekHeld, running, plan, helpers, orders, entries } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
@@ -213,7 +217,13 @@ function whyCome({ kind, trigger = '', agent: held = '' }: LedgerEntry, facts: D
   if (trigger === 'rounds') {
     const item = [...helpers, ...orders].find(({ name }) => name === held)?.item ?? ''
     const isAsked = entries.some((entry) => isForPerson(entry) && entry.text.includes(coveredTexts.mended(item)))
-    return isAsked || isWeekHeld ? null : dueTexts.roundsAnswered
+    // Where the person lets all stay that was open then, the message asks for the very fix they decided against.
+    // One given to no item is of the item that whoever reported it worked on, and of any where that was none.
+    const itemOf = ({ item: given, from }: LedgerEntry): string => given ?? helpers.find(({ name }) => name === from?.split(' ')[0])?.item ?? item
+    const isLeft = entries
+      .filter((entry) => entry.kind === 'finding' && entry.class !== undefined && Date.parse(entry.at) <= Date.parse(at))
+      .some((entry) => !isLetStand(entry) && itemOf(entry) === item)
+    return isAsked || isWeekHeld || !isLeft ? null : dueTexts.roundsAnswered
   }
   // `landed:<agent>` on a dispatch or a message is the hold of a landing that runs.
   if (kind !== 'action') return null
@@ -325,7 +335,7 @@ function landingOf(
 ) {
   if (facts.landings === null) return null
   const { name } = agent
-  const { gap = null, holding = [], reason = null } = facts.landings?.get(item) ?? {}
+  const { gap = null, holding = [], lesser = [], reason = null } = facts.landings?.get(item) ?? {}
   const state = `${item} ${name} ${String(round)}`
   const isOut = gap !== null && isBeingRead(gap, facts, reports)
   // It was mended already, so its reader says next whether what was found is gone.
@@ -336,6 +346,9 @@ function landingOf(
   if (gap !== null) return isOut ? null : unreadStep(facts, gap, name, state)
   if (holding.length > 0) return null
   if (reason !== null) return { key: `held ${state} ${reason}`, sentence: dueTexts.heldBack(item, reason) }
+  // Once it has landed its writer's tree is gone, and a repair takes an agent of its own.
+  const small = lesser.map(({ id }) => id)
+  if (small.length > 0) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small) }
   // The program files the last text of an agent that ended without the call.
   const isText = agent.state === 'ended'
   return {
@@ -406,7 +419,15 @@ function findReady(
     return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
   }
   const isOwn = ({ requirements }: PlannedItem): boolean => requirements.length === 0 || requirements.some(isOwed)
+  const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
+  // `brief` compares the orders of the writers, and one claims a path only once it writes there.
+  const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
+  const isTaken = (item: PlannedItem): boolean =>
+    ordered.some(
+      ({ item: other, paths }) =>
+        other !== item.id && (paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))),
+    )
   return readyItems(plan, unlanded, claimed)
-    .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
+    .filter((item) => !isTaken(item) && !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
     .map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id }))
 }

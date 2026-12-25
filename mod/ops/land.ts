@@ -1,10 +1,11 @@
 // Brings an agent's work from its tree onto the session's branch, as one commit that `undo` takes back.
 import type { EngineInterface } from 'claude-code'
+import { begunAt } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
 import { readFacts } from '../core/order.ts'
 import { briefFile, logFolder, planFile } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type LogLine } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, isOfKind, type Helper } from '../core/records.ts'
 import type {
   AgentTree,
   Call,
@@ -18,6 +19,7 @@ import type {
   Refusal,
   Scope,
 } from '../core/types.ts'
+import { timeAt } from '../core/time.ts'
 import { clearLanded } from '../io/after-landing.ts'
 import { isName, ownTypeOf, recordFile, runs } from '../io/agents.ts'
 import { changedPaths } from '../io/changed-count.ts'
@@ -41,6 +43,7 @@ import { noteByHand } from '../text/work.ts'
 import { landDirect } from './land-direct.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
+import { askToTryAgain } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 import { noteLanded } from './undo-parts.ts'
 
@@ -446,19 +449,23 @@ async function settle(
   const isOver = known !== -1 && landings.slice(known + 1).some((line) => line.item === item?.id)
   // A message behind the landing's own line began a round that this landing holds nothing of.
   const at = lines.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
-  const begun = begunAt(at === -1 ? lines : lines.slice(0, at), agent)
+  // Where the line of a message is missing the earlier time counts, by which a finding stays open rather than closes unmended.
+  const begun = begunAt(at === -1 ? lines : lines.slice(0, at), agent, agent.rounds ?? 1)
   const unwritten =
     item === null || isOver
       ? []
       : await step(landSteps.record, async () => [
           await noteLanded($, scope, planFile(folder), item.id, () => commit),
-          begun === null ? null : await closeFixed($, scope, item.id, commit, begun, await namedBy($, folder, name)),
+          Number.isNaN(begun) ? null : await closeFixed($, scope, item.id, commit, timeAt(begun), await namedBy($, folder, name)),
         ])
   const unplanned = unwritten.flatMap((written) => endUnwritten(written)?.text ?? [])
   await step(landSteps.record, () => steps.endClaims(scope, { work, name, why: 'landed' }))
   // Without its line the landing is found by the branch alone, so the branch stands until a later call has written it.
   const cleared = unlogged === null ? await step(landSteps.clear, () => steps.clearLanded(landing)) : []
 
+  const [change] = landing.ownCommits
+  const again =
+    item === null || change === undefined ? null : await step(landSteps.record, () => askToTryAgain($, scope, folder, item.id, change))
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
     isOfOther
@@ -468,6 +475,7 @@ async function settle(
         : null,
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
+    again,
     ...said,
     ...cleared,
     ...new Set([unlogged?.text ?? null, ...unplanned]),
@@ -481,13 +489,4 @@ async function namedBy($: EngineInterface, folder: string, name: string): Promis
   // Else findings of another cause would close with this one.
   if (order.kind === 'unreadable') throw new Error(nameFile(order.file))
   return order.kind === 'found' ? (readFacts(order.value, name)?.findings ?? []) : []
-}
-
-/**
- * When the agent's last round began: a message that started it again has a line in the log, and its record says when it was
- * sent out. Where the line is missing the earlier time counts, by which a finding stays open rather than closes unmended.
- */
-function begunAt(lines: readonly LogLine[], { name, rounds, dispatchedAt }: Helper): string | null {
-  const again = lines.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === rounds)
-  return again?.at ?? dispatchedAt ?? null
 }

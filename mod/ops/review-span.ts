@@ -1,12 +1,14 @@
 // What a call of `review` has read: the branch of a writer, a change of the coordinator's own, what the session changed, a
 // range of commits that stands already, or files in no commit.
 import type { EngineInterface } from 'claude-code'
-import { findJob } from '../core/jobs.ts'
+import { isDeclared } from '../core/declared.ts'
+import { isWriter } from '../core/jobs.ts'
 import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { liesIn } from '../core/places.ts'
 import { reportFile, reportPage } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
+import { isOfSession } from '../core/ready.ts'
 import {
   asReport,
   type Helper,
@@ -136,10 +138,6 @@ export async function isMeant($: EngineInterface, call: Call, { live }: Stand, s
   return ends?.base != null && (await isOfRange($, call.place.workspace, stage, { base: ends.base, commit: ends.tip }))
 }
 
-const isWriter = ({ job }: Helper): boolean => {
-  const found = findJob(job ?? '')
-  return found.kind === 'job' && found.type === 'writer'
-}
 const isBuilt = ({ live }: Stand, { paths }: PlannedItem): boolean =>
   live.kind === 'build' && live.session.branch !== null && paths.length > 0
 
@@ -199,7 +197,7 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   const landings = isUse ? landedHere(stand).filter((one) => one.item === id) : await landingsToRead($, call, stand, item)
   const own = { ...nothing, on: item, item: read, items: [read], isInCommit: true, isOnePart: isOneOfOnePart(plan, item, live.kind) }
 
-  const writers = helpers.filter((one) => one.item === id && isWriter(one))
+  const writers = helpers.filter((one) => one.item === id && isWriter(one.job ?? ''))
   const open = writers.length === 0 ? [] : await unlandedWork($, call, live.work)
   const sentAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatchedAt) || 0
   const leftOf = new Map(open.map((one) => [one.agent, one]))
@@ -295,14 +293,8 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
     studies: parts
       .filter((one) => !isBuilt(stand, one))
       .flatMap(({ id }) => acceptedOn(stand, id).map(({ name, round }) => reportPage(live.folder, name, round))),
-    ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(stand, one)).map(({ id }) => id),
+    ahead: parts.filter((one) => isBuilt(stand, one) && one.landed === undefined && isOfSession(plan, one, live.session.name)).map(({ id }) => id),
   }
-}
-
-/** Whether the item is this session's: one of its requirements is, or none names a session. */
-function isOfSession({ plan, live }: Stand, { requirements }: PlannedItem): boolean {
-  const owners = (plan.requirements ?? []).filter(({ id }) => requirements.includes(id)).flatMap(({ session }) => session ?? [])
-  return owners.length === 0 || owners.includes(live.session.name)
 }
 
 /** A path as a report can name one, in the letters of any language: in backticks, where a line may follow, or as a word. */
@@ -451,8 +443,9 @@ async function ofRange(
       if (both.length > 0) replaced.push(part)
     }
     const isOnePart = paths.length === all.paths.length
-    // It stands for each item of the plan whose paths it holds, and the whole range for all of them.
-    const named = isOnePart ? partsOf(plan, live.kind).filter((one) => !isStage(one)).flatMap((one) => one.paths) : only
+    // It stands for each item of the plan whose paths it holds, and the whole range for each that it changes a file of.
+    const isTouched = (one: PlannedItem): boolean => !isStage(one) && all.paths.some((path) => isDeclared(one, path))
+    const named = isOnePart ? partsOf(plan, live.kind).filter(isTouched).flatMap((one) => one.paths) : only
     // A part that is read anew stays what it was said to be.
     const isFace = face ?? replaced.some((one) => one.face === true)
     const on = flows ?? replaced.flatMap((one) => one.flows ?? [])
@@ -464,7 +457,7 @@ async function ofRange(
   if (parts.length === 0) return texts.noParts
   // The commit of a stage that somebody reads at stays, whatever came since.
   for (const { part, cut } of kept === null ? cuts : []) {
-    const moved = await movedSince($, call, stand, { part, cut }, commit)
+    const moved = await movedSince($, call, stand, { part, cut }, { base, commit })
     if (moved.length > 0) return texts.movedOn(part.id, moved)
   }
   const whole: Range = { base, commit, parts }

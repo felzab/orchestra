@@ -2,7 +2,7 @@
 import { type Job, jobs } from './jobs.ts'
 import { lineOf } from './order.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReaderPlan, type ReadersAsked } from './readers.ts'
-import { hasNothingLeft } from './ready.ts'
+import { hasNothingLeft, isOfSession } from './ready.ts'
 import type { Helper, LogLine, Plan, PlannedItem, PlannedSession, Session, Stage, Work } from './records.ts'
 
 /** An agent the level of a session calls for. */
@@ -66,16 +66,10 @@ export const jobOf = (item: string, name: string): Job | null =>
 function placesOf(stand: Stand): Places | null {
   const { plan, session } = stand
   if (plan === null) return null
-  const { requirements = [] } = plan
   const { name } = session
-  const parts = partsOf(plan, stand.kind)
-  const known = new Map(requirements.map((one) => [one.id, one]))
-  const isOfSession = (item: PlannedItem): boolean => {
-    const owners = item.requirements.flatMap((id) => known.get(id)?.session ?? [])
-    return owners.length === 0 || owners.includes(name)
-  }
-  const own = parts.filter((item) => isOfSession(item) && !hasNothingLeft(item, plan, [name]))
-  if (own.length === 0) return parts.some(isOfSession) ? { rows: [], whole: [] } : null
+  const parts = partsOf(plan, stand.kind).filter((item) => isOfSession(plan, item, name))
+  const own = parts.filter((item) => !hasNothingLeft(item, plan, [name]))
+  if (own.length === 0) return parts.length > 0 ? { rows: [], whole: [] } : null
   // The kind of a work is `plan` for as long as its one session only plans, as `isPlanning` has it.
   if (stand.kind === 'plan') return { rows: rowsOfPlanning(stand, own), whole: [] }
   return placesOfBuilding(stand, plan, own)
