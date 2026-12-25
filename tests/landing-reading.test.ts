@@ -349,6 +349,19 @@ test('a turn that ends asks git as often about a repair, however much was read b
   expect(await count(30)).toBe(await count(3))
 })
 
+test('whoever found something in a repair is asked about it too, also where the session has no branch', async () => {
+  for (const branch of ['shop-1', null]) {
+    const made = await landedOnce()
+    const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
+    await made.read(['R2'], fix)
+    await made.find('L-5', 'R2')
+    made.further('S1-FIX', 'mended')
+    made.raise(() => ({ branch }))
+    const { text } = await made.call('review', { stage: 'slice', item: 'S1', fix: 'S1-FIX' })
+    expect([branch, fixReadingOf(text)?.entries]).toEqual([branch, ['L-5']])
+  }
+})
+
 test("a commit of the coordinator's own is read for each thing it closed, also for what no reader found", async () => {
   const made = await reviewed()
   await made.read(['R1', 'R2'], await made.build('S1-BUILD'))

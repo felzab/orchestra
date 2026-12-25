@@ -212,7 +212,7 @@ async function whatIsRead($: EngineInterface, scope: Scope, stand: Stand, { item
   const own = readingsOn(stand, item).filter(({ at }) => Date.parse(at) >= begun)
   if (own.length === 0) return null
   const ends = tipsOf(await commitsOn($, scope, stand, branch), agent.landCommits ?? [])
-  const tips = await Promise.all(ends.map((end) => treeOf($, scope.place.workspace, end)))
+  const tips = await Promise.all(ends.map((end) => treeOf($, scope, end)))
   const trees = await treesOf($, scope, own)
   const read = own.filter(({ commit }) => tips.includes(trees.get(commit ?? '') ?? ''))
   if (read.some(({ isReread, stage }) => !isReread && stage.stage === 'slice')) return 'item'
@@ -225,9 +225,9 @@ async function commitsOn($: EngineInterface, scope: Scope, { session }: Stand, b
   return listed.split('\n').filter((id) => id !== '')
 }
 
-/** What the branch of an agent brings, as git names a range: without a branch of the session all that it holds. */
+/** What the branch of an agent brings, as git names a range. A session without a branch stands where the project's folder does. */
 export const broughtBetween = (session: string | null, branch: string): string =>
-  `${session === null ? '' : `refs/heads/${session}..`}refs/heads/${branch}`
+  `${session === null ? 'HEAD' : `refs/heads/${session}`}..refs/heads/${branch}`
 
 /** The findings that each order names. */
 const namedIn = ({ orders }: Pick<Stand, 'orders'>) => orders.map(({ name, text }) => ({ name, ids: readFacts(text, name)?.findings ?? [] }))
@@ -644,10 +644,9 @@ async function missedOfWritten(
   const { commit, agent } = landing
   const { commits, end } = await broughtWith($, scope, landing)
   if (isLastLanding(stand, landing, commits)) return null
-  const { workspace } = scope.place
   const { landCommits = [] } = stand.helpers.find(({ name }) => name === agent) ?? {}
   const ends = tipsOf(commits.slice(1), landCommits)
-  const tips = end === null ? null : await Promise.all((ends.length === 0 ? [end] : ends).map((id) => treeOf($, workspace, id)))
+  const tips = end === null ? null : await Promise.all((ends.length === 0 ? [end] : ends).map((id) => treeOf($, scope, id)))
   const trees = new Map(await treesOf($, scope, readingsOn(stand, item)))
   // Read on the session's branch, where it stands among all else.
   for (const reader of (await readersOf($, scope, stand, item, commit)).keys()) trees.set(reader, tips?.[0] ?? '')
