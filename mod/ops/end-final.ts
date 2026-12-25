@@ -79,17 +79,24 @@ export async function findMade(
     const files = (await Promise.all(paths.map((path) => filesAt($, place.workspace, path, since)))).flat()
     const isOld = files.some(({ at }) => at !== null && at < since)
     // One with an older date can have been copied in or have stood there before, and only what a reader was given is known.
-    const isGiven = isOld ? await whatWasRead($, folder) : () => false
+    const isGiven = isOld ? await whatWasRead($, folder, row.session) : () => false
     written.push(...files.flatMap(({ path, at }) => (at === null || (at < since && !isGiven(path)) ? [] : [Math.max(at, since)])))
   }
   if (written.length > 0) return { how: 'built', at: Math.max(...written) }
   return paths.length === 0 && taken.length > 0 ? { how: 'studied', at: 0 } : null
 }
 
-/** As `handedOver` tells it. Behind a file that cannot be read, which another part of the handback names, nobody was given anything. */
-async function whatWasRead($: EngineInterface, folder: string): Promise<(path: string) => boolean> {
+/**
+ * As `handedOver` tells it, by the readings since the session that was to make it began: one before that was given what stood
+ * there already. Behind a file that cannot be read, which another part of the handback names, nobody was given anything.
+ */
+async function whatWasRead($: EngineInterface, folder: string, owner: string | null): Promise<(path: string) => boolean> {
   try {
-    return handedOver(await readStand($, folder))
+    const stand = await readStand($, folder)
+    const { sessions } = stand.work
+    const from = sessions.findIndex(({ name }) => name === owner)
+    const since = from === -1 ? [] : sessions.slice(from).flatMap(({ stages = [] }) => stages)
+    return handedOver(owner === null ? stand : { ...stand, ordered: stand.ordered.filter(({ stage }) => since.includes(stage)) })
   } catch (error) {
     if (error instanceof FileShut) return () => false
     throw error

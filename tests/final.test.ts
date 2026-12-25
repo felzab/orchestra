@@ -429,6 +429,11 @@ test('a file that kept an older date counts as made once a reading of the whole 
     shop.report(reader)
     shop.note('judged', 'shop-2', { agent: reader, round: 1, verdict, reason: null })
     expect([paths, verdict, await said()]).toEqual([paths, verdict, `1. "Show the tea.": ${ending}.`])
+    // Read before the session began that was to make it, it stood there already.
+    const work = JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
+    const [first, last] = work.sessions
+    shop.files.set(`${folder}/work.json`, JSON.stringify({ ...work, sessions: [{ ...first, stages: last?.stages }, { ...last, stages: [] }] }))
+    expect([paths, verdict, await said()]).toEqual([paths, verdict, `1. "Show the tea.": ${texts.unbuilt}.`])
   }
 })
 
