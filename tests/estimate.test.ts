@@ -577,6 +577,25 @@ test('the first count stands in the log once, and each new end that was told, wh
   expect(linesOf(one, 'toldEnd')).toMatchObject([{ end: at(150) }, { end: at(270), parts: 3 }])
 })
 
+test('who takes a stopped session up again hears at once that the end told before has passed, and once', async () => {
+  // Told the evening before as 23:00. S2 has the report of its first builder, so S3, S4 and S5 are built side by side, for
+  // twice 20 minutes.
+  const cut = planted.helpers.map((one) => (one.state === 'running' ? { ...one, state: 'stopped' } as const : one))
+  const one = shop({
+    ...{ plan: planted.plan, helpers: cut, change: { way: 'quick', stoppedAt: at(-700) } },
+    lines: [...planted.lines, line('toldEnd', { at: at(-880), end: at(-780), parts: 5 })],
+  })
+  const project = inProject(one)
+  project.made.run('/shop', ['switch', '-c', 'shop-2'])
+  one.state.set('typedStart', { page: 'start', turnId: 'one' })
+  const $ = { ...project.$, plugin: { root: '/plugin' } } as unknown as EngineInterface
+  const begin = async () => (await answerCall($, makeRegistry($), callOf('begin', 'coordinator'), run)).text
+  expect(await begin()).toContain(`\n\n${estimateTexts.nameEnd('Later than I said (yesterday around 23:00): This will probably be done today around 12:40.')}`)
+  // Claude's own look names none, and the first agent's end says it no second time.
+  expect(await begin()).not.toContain('This will probably')
+  expect(await one.notice()).toBe('The end last told stands: around 12:40.')
+})
+
 test('while a stop holds the work, the answer says what lets it go on, also where that is the reset itself or a message', async () => {
   const none = 'There is no end to tell now: '
   const limit = ' Before that, "run to the limit" lets it go on, as long as less than 100 % of the week is used.'
