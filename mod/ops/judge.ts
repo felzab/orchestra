@@ -204,6 +204,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
 
   const ids = entered.kind === 'entered' ? [...entered.ids] : []
   const told = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
+  const settled = told.flatMap(({ id, isSettled }, index) => (isSettled ? [{ id, class: placed[index]?.changed?.fields.class }] : []))
   const late = before.flatMap((entry, index) => {
     const { id = '', isSettled = false } = told[own.length + index] ?? {}
     return isSettled ? [] : sayEntry(id, entry, earlier)
@@ -211,11 +212,14 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const untried = untriedIn([report, ...earlier]).map((one) => ({ ...one, page: reportPage(folder, name, one.round) }))
   const [last, older] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
   const head = texts.judged(name, round, verdict === 'accepted')
+  const verdicts = verdictsIn([report, ...earlier])
   const tail = [
+    ...(settled.length === 0 ? [] : [texts.settled(settled)]),
+    ...(verdicts.length === 0 ? [] : [texts.verdicts, ...verdicts.flatMap(sayVerdict)]),
     ...(regraded.length === 0 ? [] : [texts.regraded(regraded)]),
     ...(reread === null
       ? []
-      : texts.reread({ ...reread, again: again.map(({ of }, index) => ({ of, id: ids[index] ?? '' })) })),
+      : texts.reread({ ...reread, again: again.map(({ of, evidence }, index) => ({ of, id: ids[index] ?? '', evidence })) })),
     ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier, ...late]),
     ...(asked.length === 0 ? [] : [texts.asks, ...asked.map(({ text }, index) => texts.item(ids[again.length + index] ?? '', text))]),
@@ -413,10 +417,10 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
   const closed = new Map(lines.flatMap((line) => (line.event === 'close' ? [[line.id, line.how]] : [])))
   // Each entry as it was when it ended.
   const all = openEntries(lines.filter(({ event }) => event !== 'close'))
-  const said = new Map<string, { readonly isClosed: boolean; readonly evidence: string; readonly at: string }>()
+  const said = new Map<string, { readonly isClosed: boolean; readonly commit: string; readonly evidence: string; readonly at: string }>()
   for (const report of reports) {
-    for (const { entry, state } of 'unstructured' in report ? [] : (report.reread ?? [])) {
-      if (!said.has(entry)) said.set(entry, { isClosed: state === 'closed', evidence: report.commit ?? page, at: report.at })
+    for (const { entry, state, evidence } of 'unstructured' in report ? [] : (report.reread ?? [])) {
+      if (!said.has(entry)) said.set(entry, { isClosed: state === 'closed', commit: report.commit ?? page, evidence, at: report.at })
     }
   }
   const standing = [...said].filter(([id]) => open.includes(id))
@@ -424,24 +428,24 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
   const ended = [...said].filter(([id]) => !open.includes(id))
   const calledOpen = ended.filter(([, { isClosed }]) => !isClosed)
   const isGivenSince = (id: string, at: string): boolean => Date.parse(given.get(id)?.at ?? '') > Date.parse(at)
-  const again = calledOpen.flatMap(([of, { at }]) => {
+  const again = calledOpen.flatMap(([of, { at, evidence }]) => {
     const entry = all.find(({ id }) => id === of)
     if (entry === undefined || closed.get(of) !== 'fixed') return []
     if (isGivenSince(of, at) || isOpenedAgain(lines, of)) return []
     const text = `${texts.openAgain(of)}${entry.text}`
     // Neither the item that did not mend it nor an earlier word of the person's holds on.
     const kept = Object.entries(entry).filter(([field]) => field !== 'item' && field !== 'ruling')
-    return [{ of, entry: { ...(Object.fromEntries(kept) as unknown as NewEntry), text, holder: 'coordinator' } }]
+    return [{ of, evidence, entry: { ...(Object.fromEntries(kept) as unknown as NewEntry), text, holder: 'coordinator' } }]
   })
   return {
-    close: standing.flatMap(([id, { isClosed, evidence }]) => (isClosed ? [{ id, how: 'fixed', evidence }] : [])),
-    left: left.map(([id]) => id),
+    close: standing.flatMap(([id, { isClosed, commit }]) => (isClosed ? [{ id, how: 'fixed', evidence: commit }] : [])),
+    left: left.map(([id, { evidence }]) => ({ id, evidence })),
     freed: left.flatMap(([id, { at }]) => (given.has(id) && !isGivenSince(id, at) ? [id] : [])),
     again,
     gone: ended.filter(([, { isClosed }]) => isClosed).map(([id]) => id),
     settled: [...standing.filter((one) => !one[1].isClosed && !left.includes(one)), ...calledOpen]
-      .map(([id]) => id)
-      .filter((id) => !again.some(({ of }) => of === id)),
+      .map(([id, { evidence }]) => ({ id, evidence }))
+      .filter(({ id }) => !again.some(({ of }) => of === id)),
   }
 }
 
@@ -487,7 +491,7 @@ export async function closeUnmet(
 
 // The answer
 
-/** The lines on a finding, with what is needed to decide on it: of an important one its proof too. */
+/** The lines on a finding, with what is needed to decide on it: whether it is unproven, and of an important one its proof. */
 function sayFinding(id: string, finding: GivenReport['findings'][number]): readonly string[] {
   const { title, class: weight, place, harm, likelihood, repair, proof, unproven = false } = finding
   const said = proof === null || proof.trim() === '' ? null : proof
@@ -497,12 +501,8 @@ function sayFinding(id: string, finding: GivenReport['findings'][number]): reado
       reportTexts.harm + asOneLine(harm),
       reportTexts.likelihood + asOneLine(likelihood),
       reportTexts.repair + asOneLine(repair),
-      ...(weight !== 'important'
-        ? []
-        : [
-            ...(unproven || said === null ? [reportTexts.unproven] : []),
-            ...(said === null ? [] : [(unproven ? reportTexts.instead : reportTexts.proof) + asOneLine(said)]),
-          ]),
+      ...(unproven || said === null ? [reportTexts.unproven] : []),
+      ...(weight !== 'important' || said === null ? [] : [(unproven ? reportTexts.instead : reportTexts.proof) + asOneLine(said)]),
     ].map((line) => `  ${line}`),
   ]
 }
@@ -514,6 +514,15 @@ function sayEntry(id: string, { from, text }: Reported, reports: readonly Report
   const finding = report === undefined || 'unstructured' in report ? undefined : report.findings[Number(number) - 1]
   return finding === undefined ? [texts.item(id, text)] : sayFinding(id, finding)
 }
+
+/** What these reports, the newest first, say of the findings they were to check; of one named twice the newest counts. */
+function verdictsIn(reports: readonly Report[]): readonly Verdict[] {
+  const said = reports.flatMap((one) => ('unstructured' in one ? [] : (one.verdicts ?? [])))
+  return said.filter((one, index) => said.findIndex(({ entry }) => entry === one.entry) === index)
+}
+type Verdict = NonNullable<GivenReport['verdicts']>[number]
+
+const sayVerdict = (one: Verdict): readonly string[] => [reportTexts.judged(one), reportTexts.evidence + asOneLine(one.proof)]
 
 interface Around {
   readonly head: string
@@ -540,7 +549,6 @@ function tell(
     return { id, isSettled, weight: finding.class, lines: sayFinding(id, finding) }
   })
   const besides = report.besides.map((text, index) => texts.item(behind[findings.length + index]?.id ?? '', text))
-  const settled = findings.filter(({ isSettled }) => isSettled).map(({ id }) => id)
   const ofClass = (weight: string) => findings.filter((one) => !one.isSettled && one.weight === weight)
   const [optional, proposals] = isSavings ? [[], ofClass('optional')] : [ofClass('optional'), []]
   const mended = [...ofClass('important'), ...ofClass('minor')]
@@ -554,7 +562,6 @@ function tell(
       ? list(texts.result, linesOf([...mended, ...optional]))
       : [...list(texts.fix, linesOf(mended)), ...list(texts.fixOrTurnDown, linesOf(optional))]),
     ...list(savingsTexts.unanswered(proposals.map(({ id }) => id)), linesOf(proposals)),
-    ...(settled.length === 0 ? [] : [texts.settled(settled)]),
     ...list(texts.besides, besides),
     ...tail,
   ].join('\n')
