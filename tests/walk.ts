@@ -199,6 +199,10 @@ async function play(walk: Walk, told: string[]) {
   const foundAt = new Map<string, Edit>()
   const drawSmall = drawer(walk.seed + 1)
   const isSmall = (): boolean => walk.hasSmall && drawSmall() < 0.5
+  const drawUnmended = drawer(walk.seed + 2)
+  const unmendedLuck = { left: 2 }
+  /** The findings that the report of a writer says it did not mend. */
+  const unmended = new Map<string, readonly string[]>()
   const isIn = (commit: string, other: string): boolean => made.made.run('/shop', ['merge-base', '--is-ancestor', commit, other]).exitCode === 0
 
   /** Waits, and has git and the program agree on the time. */
@@ -471,10 +475,10 @@ async function play(walk: Walk, told: string[]) {
     branches.push(branch)
     return branch
   }
-  const works = async (branch: Branch, about: string): Promise<void> => {
+  const works = async (branch: Branch, about: string, left: readonly string[] = []): Promise<void> => {
     branch.edits.push(await edit(branch.tree, pathsOf(branch.item), branch.item, about))
     await pass()
-    await file(branch.name, { checks: [{ check: 'the tests', exitCode: 0 }] })
+    await file(branch.name, { checks: [{ check: 'the tests', exitCode: 0 }], notVerified: left.map((id) => `${id}: no proof of it could be made.`) })
     await judge(branch.name)
   }
   const land = (name: string): Promise<Answer> => call('land', { agent: name })
@@ -546,6 +550,8 @@ async function play(walk: Walk, told: string[]) {
     const isUnread = (id: string): boolean => !isMendedLast(id) && openedAs(id)?.stage !== undefined && recordOf(finderOf(id) ?? '')?.session === session().name
     const lost = session().way === 'quick' ? [] : ids.filter(isUnread)
     if (lost.length > 0) throw new Fault('unread', `the landing of ${name} closed ${lost.join(' ')}, and whoever found it has not looked`)
+    const left = ids.filter((id) => unmended.get(name)?.includes(id))
+    if (left.length > 0) throw new Fault('unread', `the landing of ${name} closed ${left.join(' ')}, which its report says it did not mend`)
   }
   const lands = new Set<string>()
   /** Whether the end named the finding for the last repair of what is small, which nobody reads. */
@@ -554,7 +560,7 @@ async function play(walk: Walk, told: string[]) {
       .split('\n')
       .flatMap((line) => (line === '' ? [] : [JSON.parse(line) as Partial<LedgerEntry>]))
       .findLast((one) => one.id === id && one.repair !== undefined)?.repair === lastRepair
-  /** What such a repair wrote, of which the handback says that nobody has read it. */
+  /** What such a repair wrote and nobody was sent to read, of which the handback says so. */
   const lastEdits = new Set<Edit>()
   /** What the ledger says of a finding as it was opened. */
   const openedAs = (id: string): Partial<LedgerEntry> | undefined =>
@@ -646,7 +652,13 @@ async function play(walk: Walk, told: string[]) {
       if (exitCode !== 0) throw new Error(text)
     }
     if (walk.work === 'question') {
-      for (const entry of all) await mend({ ...entry, item })
+      if (!ids.every(isMendedLast)) {
+        for (const entry of all) await mend({ ...entry, item })
+        return
+      }
+      for (const { id } of all) lastEdits.add(await edit('/shop', pathsOf(item), item, `the coordinator mends ${id} a last time`))
+      const { exitCode, text } = await call('settle', { close: all.map(({ id }) => ({ id, how: 'fixed', evidence: 'It reads right now.' })) })
+      if (exitCode !== 0) throw new Error(text)
       return
     }
     // A message that asks for a fix the person decided against is closed first, as the answer to it says.
@@ -669,8 +681,11 @@ async function play(walk: Walk, told: string[]) {
     if (refused !== null && !names('agents').some((name) => refused.includes(name))) throw new Fault('refused', `${ids.join(' ')} are to be mended together on ${refused}`)
     const branch = await send(item, 'fix', ids)
     mends.set(branch.name, ids)
-    await works(branch, `${branch.name} mends ${ids.join(' ')}`)
-    if (ids.every(isMendedLast)) for (const one of branch.edits) lastEdits.add(one)
+    const left = unmendedLuck.left > 0 && drawUnmended() < 0.3 ? ids.slice(-1) : []
+    unmendedLuck.left -= left.length
+    unmended.set(branch.name, left)
+    await works(branch, `${branch.name} mends ${ids.join(' ')}${left.length === 0 ? '' : `, but for ${left.join(' ')}`}`, left)
+    if (ids.every(isMendedLast) && left.length === 0) for (const one of branch.edits) lastEdits.add(one)
     else await readBy(branch.name, ids)
   }
   /** Has whoever found each of these read what mends them. */
@@ -821,6 +836,11 @@ async function play(walk: Walk, told: string[]) {
     }
     await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, mendEach)
     await each(/small findings? holds? S\d+ as well: .*? will change a file that (.*?) (?:is|are) about\. Have (?:it|each) mended/gi, mendEach)
+    // No reader of this session answers for it, so it is taken off the item.
+    await each(/ names ((?:L-\d+(?:, | and )?)+) under what its order has wrong or what it could not check/g, async ([all = '']) => {
+      const { exitCode, text: refused } = await call('settle', { leave: listed(all).map((id) => ({ id, holder: 'coordinator' })) })
+      if (exitCode !== 0) throw new Error(refused)
+    })
     // Put to the person, it is answered or left open.
     await each(/((?:L-\d+(?:, | and )?)+) waits? for the person's answer and (?:was|were) not put to them yet/g, async ([all = '']) => {
       for (const id of listed(all)) {
@@ -1015,8 +1035,10 @@ async function play(walk: Walk, told: string[]) {
     if (handback !== '') say(`handback: ${handback.replaceAll('\n', ' ')}`)
     const titleOf = (id: string | null): string => plan().items?.find((one) => one.id === id)?.title ?? '\0'
     // That nobody has tried an item out says nothing of who read it.
-    const { notRead, notReadLast, notToItsEnd } = coveredTexts
-    const isTold = (one: Edit): boolean => isNamedIn(one) || (lastEdits.has(one) && handback.includes(coveredTexts.lastByTests))
+    const { notRead, notReadLast, notToItsEnd, lastByTests, lastByNobody } = coveredTexts
+    const isLastTold = [lastByTests, lastByNobody].some((words) => handback.includes(words))
+    if (isLastTold && ![...lastEdits].some((one) => one.seenBy.length === 0 && !one.isNamed)) throw new Fault('unread', 'the handback says that nobody has read the last repairs, and somebody has')
+    const isTold = (one: Edit): boolean => isNamedIn(one) || (lastEdits.has(one) && isLastTold)
     const isNamedIn = ({ item, path }: Edit): boolean =>
       [notRead(titleOf(item)), notReadLast(titleOf(item)), notToItsEnd(titleOf(item), 'all of it'), path].some((words) => handback.includes(words))
     const inResult = (one: Edit): boolean => {
