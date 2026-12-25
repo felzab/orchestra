@@ -2,14 +2,17 @@
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
-import type { Helper, LedgerLine, SessionStage, Work } from '../mod/core/records.ts'
+import type { Helper, LedgerLine, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { EndPart, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { review } from '../mod/ops/review.ts'
+import { readerParts } from '../mod/ops/review-parts.ts'
 import { frozenTexts as texts } from '../mod/text/frozen-copy.ts'
+import { fixMessageTexts } from '../mod/text/review-message.ts'
+import { readerTexts, soFarTexts } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shopFolder = `${data}/shop`
@@ -83,12 +86,12 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
   agent('w1', 'S1-FIX', { item: 'S1' })
   if (ledger.length > 0) files.set(`${shopFolder}/ledger/0001.jsonl`, ledger.map((one) => `${JSON.stringify({ at, ...one })}\n`).join(''))
   const running: { id: string; status: AgentStatus; type: string }[] = []
-  const $ = { ...engine.$, agent: { list: () => Promise.resolve(running) } } as unknown as EngineInterface
+  const $ = { ...engine.$, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve(running) } } as unknown as EngineInterface
   return {
     ...engine,
     ...{ $, git, commit, read, write, agent, reader, report, judge, note, running },
     review: (input: JsonObject) =>
-      answerCall($, { operations: [review($, { parts: [], rules: [] })], holds: [] }, callOf('review', 'coordinator', input), run),
+      answerCall($, { operations: [review($, { parts: readerParts($), rules: [] })], holds: [] }, callOf('review', 'coordinator', input), run),
     /** `end` with its bar, and what stays in place of the handback. */
     end: (input: JsonObject = {}) => {
       const left: EndPart = {
@@ -105,6 +108,28 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
 type Project = ReturnType<typeof project>
 
 const closing = { stage: 'whole', end: true } as const
+
+test('a part of a review that is read anew keeps its requirements, and takes those of a part it replaces', async () => {
+  const shop = project({ stages: [] })
+  shop.write('work.json', { ...(JSON.parse(shop.files.get(`${shopFolder}/work.json`) ?? '') as Work), kind: 'review' })
+  for (const path of ['1.txt', '2.txt']) shop.commit('/shop', path, 'one\n')
+  const read = async (...paths: readonly string[]): Promise<readonly PlannedItem[]> => {
+    const { text, exitCode } = await shop.review({ stage: 'slice', span: { range: 'main..shop-1', paths } })
+    if (exitCode !== 0) throw new Error(text)
+    return (JSON.parse(shop.files.get(`${shopFolder}/plan.json`) ?? '') as Plan).items ?? []
+  }
+  await read('1.txt')
+  const items = (await read('2.txt')).map((one, index) => ({ ...one, requirements: [`REQ-${String(index + 1)}`] }))
+  shop.write('plan.json', { format: 1, sessions: [], items })
+  shop.commit('/shop', '1.txt', 'two\n')
+  const kept = (all: readonly PlannedItem[]) => all.map(({ id, requirements, dropped }) => [id, requirements, dropped !== undefined])
+  expect(kept(await read('1.txt'))).toEqual([['S1', ['REQ-1'], false], ['S2', ['REQ-2'], false]])
+  // One that holds the files of both takes the place of one of them, and nothing stays on the one given up.
+  expect(kept(await read('1.txt', '2.txt')).sort((one, other) => Number(one[2]) - Number(other[2]))).toEqual([
+    [expect.any(String), ['REQ-1', 'REQ-2'], false],
+    [expect.any(String), [], true],
+  ])
+})
 
 test('a stage closes once each reader was judged and what one left was given to another, and says who holds it open', async () => {
   const unread = [{ what: 'S4', left: 'all of it' }]
@@ -225,6 +250,11 @@ test('the finder is asked to read what the fix changed since it last read there,
   const answer = await shop.review(reading)
   const diff = (number: number): string => `${folderOf('whole-1')}/fix-${String(number)}.diff`
   expect(answer.text).toStartWith('Send R1 this message as it stands')
+  // The coordinator types the message, so what the reader is asked stands in a page of its own.
+  const page = `${folderOf('whole-1')}/fix-1.md`
+  const message = answer.text.slice(answer.text.indexOf('\n\n') + 2).split('\n')
+  expect([message.length, message[0]]).toEqual([7, fixMessageTexts.readFirst(page)])
+  expect(shop.files.get(page)).toContain(fixMessageTexts.asks)
   expect([answer.exitCode, fixReadingOf(answer.text)]).toEqual([0, { commit: first, tree: writersTree, diff: diff(1), entries: ['L-1'] }])
   expect(shop.files.get(diff(1))).toBe('diff --git a/till.txt b/till.txt\n-one\n+ONE\n')
 
@@ -260,6 +290,128 @@ test('the finder is asked to read what the fix changed since it last read there,
   expect((await shop.review({ ...reading, fix: merge })).text).toBe(texts.noFindings('whole'))
 })
 
+test("a reader is asked about what the fix's item was given, and about what nobody was given only where that is nothing", async () => {
+  const landed = async (ledger: Given['ledger']) => {
+    const shop = project({ ledger })
+    const commit = shop.commit('/shop', 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+    shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
+    return (await shop.review({ ...reading, fix: commit })).text
+  }
+  // One of seven that one reader found, beside one of another reader's.
+  const seven = [1, 2, 3, 4, 5, 6, 7].map((number) => finding(`L-${String(number)}`, 'R1', number === 7 ? { item: 'S1' } : {}))
+  const own = await landed([...seven, finding('L-8', 'R2')])
+  expect([fixReadingOf(own)?.entries, own.includes('Send R2')]).toEqual([['L-7'], false])
+  const ofNobody = await landed([finding('L-1', 'R1'), finding('L-2', 'R1', { item: 'S2' })])
+  expect(fixReadingOf(ofNobody)?.entries).toEqual(['L-1'])
+
+  // What readers of a real work were told was mended, with the findings nobody had given to its writer. The order of the
+  // third writer names findings of an earlier reading.
+  for (const [stage, given, others, isNamed] of [
+    ['slice', ['L-45', 'L-46', 'L-55'], ['L-57'], false],
+    ['exercise', ['L-33', 'L-42'], ['L-43'], false],
+    ['exercise', ['L-113', 'L-114', 'L-117'], ['L-118', 'L-119', 'L-120'], true],
+    ['slice', ['L-121'], ['L-124', 'L-126'], false],
+  ] as const) {
+    const opened = [...given, ...others].map((id) => finding(id, 'R1'))
+    // The first of them was called open before, which took it off its item.
+    const [first = ''] = given
+    const changes = [...given.map((id) => ({ id, item: 'S1' })), { id: first, item: null }].map((one) => ({ ...one, event: 'change' as const }))
+    const shop = project({ ledger: [...opened, ...changes] })
+    const built = shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+    const work = JSON.parse(shop.files.get(`${shopFolder}/work.json`) ?? '') as Work
+    const stages = [{ stage, number: 1, item: 'S1', commit: built, base: shop.read, tree: null, readers: ['R1'] }]
+    shop.write('work.json', { ...work, sessions: work.sessions.map((one) => ({ ...one, stages })) })
+    shop.report('R1', { commit: built })
+    shop.files.set(`${shopFolder}/briefs/R1.md`, 'Agent: R1\nJob: review-code\nItem: S1 · The till\n\n')
+    const names = isNamed ? 'Findings: L-44\n' : ''
+    shop.files.set(`${shopFolder}/briefs/S1-FIX.md`, `Agent: S1-FIX\nJob: build\nItem: S1 · The till\n${names}\n`)
+    shop.commit(writersTree, 'till.txt', 'ONE\nTWO\nthree\nfour\nfive\n')
+    const { text } = await shop.review({ stage, fix: 'S1-FIX' })
+    expect([others, fixReadingOf(text)?.entries]).toEqual([others, given])
+  }
+})
+
+test('what was found so far stands in short on a page, which leaves out what the other reader of the part found', async () => {
+  const at = recorded.createdAt
+  const ruling = { at, options: [], recommended: null, source: 'dialog', withdraws: null, sets: null, note: null, replaces: null }
+  const rulings = [
+    { ...ruling, number: 1, session: 'shop-1', question: 'Which tea?', answer: 'Green', reach: 'work' },
+    { ...ruling, number: 2, session: 'shop-0', question: 'Which till?', answer: 'The old one', reach: 'session' },
+  ]
+  const ledger = [
+    finding('L-1', 'R1', { item: 'S1', class: 'minor' }),
+    finding('L-2', 'R2'),
+    finding('L-3', 'S1-BUILD', { text: `It is slow.\n${'x'.repeat(300)}` }),
+    finding('L-4', 'S1-BUILD'),
+    { id: 'L-4', event: 'close', how: 'not a defect', evidence: 'The till is meant to do so' } as Partial<LedgerLine>,
+    // Of another part.
+    finding('L-5', 'R9'),
+  ]
+  const wrong = 'It adds up wrong.'
+  const lines = {
+    'L-1': soFarTexts.finding('L-1', 'minor', wrong, soFarTexts.open('S1')),
+    'L-2': soFarTexts.finding('L-2', null, wrong, soFarTexts.open(null)),
+    'L-4': soFarTexts.finding('L-4', null, wrong, soFarTexts.closed('not a defect', 'The till is meant to do so')),
+    'L-5': soFarTexts.finding('L-5', null, wrong, soFarTexts.open(null)),
+  }
+  for (const [stage, isAlone, shown] of [
+    ['slice', true, ['L-1', 'L-4']],
+    ['exercise', true, ['L-1', 'L-2', 'L-4']],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5']],
+  ] as const) {
+    const shop = project({ ledger, stages: [{ stage, item: isAlone ? 'S1' : 'S9' }] })
+    const items = ['S1', 'S9'].map((id) => ({ id, title: 'A part', paths: [], requirements: [], premises: [], ...(id === 'S9' ? { stage: 'whole' } : {}) }))
+    shop.write('plan.json', { format: 1, sessions: [], items })
+    shop.agent('b1', 'S1-BUILD', { item: 'S1' })
+    shop.agent('r9', 'R9', { item: 'S2' })
+    if (isAlone) for (const [id, name] of [['r1', 'R1'], ['r2', 'R2']] as const) shop.agent(id, name, { item: 'S1', tree: null, branch: null })
+    shop.files.set(`${shopFolder}/rulings.jsonl`, rulings.map((one) => `${JSON.stringify(one)}\n`).join(''))
+    shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+    const page = `${folderOf(`${stage}-1`)}/so-far-R1.md`
+    await shop.review({ stage, fix: 'S1-FIX' })
+    expect([stage, shop.files.get(`${folderOf(`${stage}-1`)}/fix-1.md`)?.includes(soFarTexts.named(page))]).toEqual([stage, true])
+    const text = shop.files.get(page) ?? ''
+    expect([stage, Object.entries(lines).flatMap(([id, line]) => (text.includes(`- ${line}\n`) ? [id] : []))]).toEqual([stage, shown])
+    // A long text is one line and is cut.
+    expect([stage, /^- L-3: "It is slow\.\\nx{150,}… · open$/m.test(text)]).toEqual([stage, true])
+    expect([text.includes(readerTexts.ruling(1, 'Which tea?', 'Green', null)), text.includes('Which till?')]).toEqual([true, false])
+
+    // It is written anew with each such message.
+    shop.files.set(`${shopFolder}/ledger/0002.jsonl`, `${JSON.stringify({ at, ...finding('L-6', 'S1-BUILD') })}\n`)
+    shop.commit(writersTree, 'till.txt', 'ONE\nTWO\nthree\nfour\nfive\n')
+    await shop.review({ stage, fix: 'S1-FIX' })
+    expect([stage, shop.files.get(page)?.includes('- L-6: ')]).toEqual([stage, true])
+  }
+})
+
+test('the order of a reader names what was found so far in its last block, and that of whoever tries the work out does not', async () => {
+  const shop = project({ stages: [], ledger: [finding('L-1', 'S1-BUILD')] })
+  const flow = 'wait for a boat, and get it'
+  const items = ['S1', 'S2'].map((item) => {
+    const paths = [`${item}.ts`]
+    const landed = shop.commit('/shop', `${item}.ts`, 'one\n')
+    shop.note('landed', { agent: null, commit: landed, item, paths, steps: [] })
+    return { id: item, title: 'A part', paths, requirements: [], premises: [], flows: [flow], landed }
+  })
+  shop.write('plan.json', { format: 1, sessions: [], items })
+  shop.agent('b1', 'S1-BUILD', { item: 'S1' })
+  for (const stage of ['whole', 'exercise'] as const) {
+    const { text, exitCode } = await shop.review({ stage })
+    expect([stage, exitCode, text]).toEqual([stage, 0, expect.stringContaining(`${stage}-1`)])
+    const own = shop.stages().find((one) => one.stage === stage)?.readers ?? []
+    expect([stage, own.length > 0]).toEqual([stage, true])
+    for (const name of own) {
+      const page = `${folderOf(`${stage}-1`)}/so-far-${name}.md`
+      const order = shop.files.get(`${shopFolder}/briefs/${name}.md`) ?? ''
+      // The comma in its name parts nothing.
+      expect([name, order.includes(`${readerTexts.flows([`"${flow}"`])}\n`)]).toEqual([name, true])
+      const last = order.split('\n## ').at(-1) ?? ''
+      const isTold = stage === 'whole'
+      expect([name, last.includes(soFarTexts.named(page)), shop.files.has(page)]).toEqual([name, isTold, isTold])
+    }
+  }
+})
+
 test('where the tree of the readers is gone, the next fix has it made anew', async () => {
   const shop = project({ stages: [{ fixes: 1 }] })
   shop.git('/shop', 'worktree', 'remove', tree)
@@ -291,7 +443,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   // The first of the two has closed the finding, and nobody was asked about the other yet.
   const lines = [
     finding('L-1', 'R1', { item: 'S1' }),
-    finding('L-2', 'R2'),
+    finding('L-2', 'R2', { item: 'S1' }),
     { id: 'L-1', event: 'close', how: 'fixed', evidence: first.slice(0, 7) } as Partial<LedgerLine>,
   ]
   shop.files.set(`${shopFolder}/ledger/0001.jsonl`, lines.map((one) => `${JSON.stringify({ at: recorded.createdAt, ...one })}\n`).join(''))
@@ -337,6 +489,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   reads('r2', 'R2', fourth, 3)
   // Of two that are prepared at once the first one goes.
   const sixth = shop.commit('/shop', 'other.txt', 'more\n')
+  for (const commit of [fifth, sixth]) shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
   const { process } = shop.$
   // A digest is worked out beside the program, so the other call goes on while git moves the tree.
   const moves: typeof process.run = async (command, options) => {

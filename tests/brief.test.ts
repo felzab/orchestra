@@ -865,6 +865,17 @@ test('an agent whose record reads running and that does not run is taken up by t
   expect(order).not.toContain(earlierFiles.second)
 })
 
+test('the answer says that the notes of the order before hold on, where it had some', async () => {
+  for (const notes of ['Mind the till.', undefined]) {
+    const first = folderOf()
+    await callBrief(first, { item: 'S1', job: 'build', ...(notes === undefined ? {} : { notes }) })
+    const folder = earlierOf('ended', { [earlierFiles.order]: first.files.get(earlierFiles.order) ?? '' })
+    const { text } = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+    expect([notes, text.includes(briefCallTexts.notesHold('S1-BUILD'))]).toEqual([notes, notes !== undefined])
+    expect(successorOrder(folder)).toContain(earlierFiles.order)
+  }
+})
+
 test('the merge stands only where both have a tree, and a file or a tree that is not there is not named', async () => {
   // S1-FIX left no order, no report, no messages and no tree; the successor takes the next free name of its own job.
   const bare = earlierOf('ended', { [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX') })

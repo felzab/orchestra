@@ -10,6 +10,8 @@ import { endTexts } from '../mod/text/end.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
 import { settleTexts } from '../mod/text/settle.ts'
+import { plainText, statusTexts } from '../mod/text/status.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const { headings, updates } = handbackTexts
@@ -793,4 +795,11 @@ test('the first handback on a computer alone says how updates come by themselves
   // The person ends the work between two sessions, so the last one had its handback already.
   const between = partsOf(await project({ session: { end: at } }).stop())
   expect(between.get(headings.yours)).toBe(handbackTexts.nothingYours)
+})
+
+test('a finding that is open once more says why, without the id it had before', () => {
+  const plain = (text: string) => plainText({ text })
+  expect(plain(`${workTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.undone}The total rounds down`)
+  expect(plain(`${workTexts.openAgain('L-12')}${judgeTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.undone}The total rounds down`)
+  expect(plain(`${judgeTexts.openAgain('L-12')}${workTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.foundAgain}The total rounds down`)
 })

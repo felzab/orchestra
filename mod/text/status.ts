@@ -73,13 +73,18 @@ const until = (trigger: string | null, isPlain: boolean): string => {
   return `, until ${quoted(trigger)}`
 }
 
-/** What orchestra puts before a finding that a later report names again, as often as it was opened. */
-const namedAgain = new RegExp(`^(?:${judgeTexts.openAgain('L-\\d+')})+`)
+const anyId = String.raw`L-\d+`
+const undone = workTexts.openAgain(anyId).replace(/[()]/g, String.raw`\$&`)
+
+/** What orchestra puts before a finding that is open once more, as often as it was opened. */
+const openedAgain = new RegExp(`^(?:${undone}|${judgeTexts.openAgain(anyId)})+`)
 
 /** The words of an entry as the person reads them, without the ids that orchestra itself puts before and behind them. */
 export const plainText = ({ text, requirement }: Pick<LedgerEntry, 'text' | 'requirement'>): string => {
   const end = [` (${requirement ?? ''})`, `: ${requirement ?? ''}`].find((one) => requirement !== undefined && text.endsWith(one)) ?? ''
-  return text.slice(0, text.length - end.length).replace(namedAgain, statusTexts.foundAgain)
+  return text.slice(0, text.length - end.length).replace(openedAgain, (words) =>
+    new RegExp(`^${undone}`).test(words) ? statusTexts.undone : statusTexts.foundAgain,
+  )
 }
 
 /** The kinds of an entry as the person who typed the command reads them. Any other is a plain word as it stands. */
@@ -177,6 +182,7 @@ export const statusTexts = {
   anotherAgent: 'another agent',
   /** Before a finding that was settled once and that a later report names again. */
   foundAgain: 'Found again after it had been settled: ',
+  undone: 'Open again, because the change that had fixed it was taken out of the project: ',
   /** An agent by what it does and for which part of the plan, in place of its name, with a verb to follow. */
   agentFor: (job: string | null, title: string | null): string =>
     `an agent${job === null ? '' : ` that ${doing(job, 1)}`}${title === null ? '' : `, for ${quoted(title)},`}`,
