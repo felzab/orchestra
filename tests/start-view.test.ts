@@ -12,6 +12,7 @@ import { awayTexts } from '../mod/text/away.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { folderTexts } from '../mod/text/folder.ts'
+import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -247,8 +248,9 @@ test('of a session that stopped the view says what landed, what is left, who lef
     ['a0', 'S0-BUILD', { state: 'stopped', session: 'shop-1', item: 'S0' }],
     // The reader `end` had sent out, whose item is no item of the plan.
     ['a1', 'shop-2-READ-PLAN', { ...silent, item: 'shop-2', type: 'orchestra:reviewer', job: 'read-plan' }],
-    // One who read the plan for savings, whose work a new order takes up.
+    // Those who read the plan by an order of `plan-show`, whose work a new order takes up.
     ['a3', 'shop-2-SAVINGS-READ-PLAN', { ...silent, item: 'shop-2-SAVINGS', type: 'orchestra:reviewer', job: 'read-plan' }],
+    ['a4', 'shop-2-REQUIREMENTS-READ-PLAN', { ...silent, item: 'shop-2-REQUIREMENTS', type: 'orchestra:reviewer', job: 'read-plan' }],
   ]
   for (const [id, name, change] of agents) {
     if (change.tree !== null) {
@@ -348,6 +350,7 @@ test('a session that stopped with nothing to send out says why', async () => {
   const isHeld = startViewTexts.held([{ name: 'S1-BUILD', item: 'S1' }])
   const none = startViewTexts.landed([])
   const over = planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', dropped: 'not wanted' }])
+  const circle = planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }])
   const isOver = startViewTexts.landed([{ id: 'S1', title: 'the S1' }])
   const began = startViewTexts.began(at)
   const read = { state: 'reported', report: 'reports/S1-READ.1.json', type: 'orchestra:reviewer', job: 'review-code' } as const
@@ -365,7 +368,9 @@ test('a session that stopped with nothing to send out says why', async () => {
     [planOf([], [{ id: 'S1', dropped: 'not wanted' }]), [began, startViewTexts.allLanded]],
     [planOf([], [{ id: 'S1', landed: '4d5e6f7' }, { id: 'S2', stage: 'whole' }]), [isOver, startViewTexts.allLanded]],
     [over, [isOver, isHeld, startViewTexts.allLanded], waits('reset')],
-    [planOf([], [{ id: 'S1', after: ['S2'] }, { id: 'S2', after: ['S1'] }]), [none, startViewTexts.noneReady]],
+    [circle, [none, startViewTexts.noneReady], { [`${shop}/work.json`]: recordOf({ sessions: [session({ way: 'normal' })] }) }],
+    // Before anybody builds at `thorough`, that is not what keeps them back.
+    [circle, [none, planReadingTexts.due]],
     // Of a review the parts are named that nobody has read, and what a stage left behind is no part of a work that builds.
     [planOf([], [{ id: 'S1', stage: 'slice' }, { id: 'S2', stage: 'slice' }]), [began, startViewTexts.unread([{ id: 'S2', title: 'the S2' }])], review],
     [planOf([], [{ id: 'S1', stage: 'whole' }]), [began]],

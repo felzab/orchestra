@@ -1,6 +1,6 @@
 // Whether the week holds new work back, and what waits for it. Whoever has to know asks here alone.
 import type { EngineInterface } from 'claude-code'
-import { findWaiting, type Waiting } from '../core/due.ts'
+import { isAnyWaiting } from '../core/due.ts'
 import { type CalledFor, dearestRate, isUnderWay, toCome } from '../core/forecast.ts'
 import { type OrderFacts, readFacts } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, planFile, workFile } from '../core/paths.ts'
@@ -8,7 +8,7 @@ import { isStage } from '../core/readers.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type Plan } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { endAbove, isHeld, type WeekFacts } from '../core/week-stop.ts'
-import { readDue } from '../events/due.ts'
+import { readWaiting } from '../events/due.ts'
 import { findRunning } from './agents.ts'
 import { readSettings } from './config.ts'
 import { findLiveSession, type Live } from './holder.ts'
@@ -156,11 +156,9 @@ export async function isWeekHeld($: EngineInterface, scope: Scope): Promise<bool
   return (await readStand($, scope))?.isHeld === true
 }
 
-/** Whether the week holds and something waits for its end: a start that was held, or an item that is ready. */
+/** Whether the week holds and something waits for its end. */
 export async function holdsWorkBack($: EngineInterface, scope: Scope): Promise<boolean> {
   if (!(await isWeekHeld($, scope))) return false
   const live = await findLiveSession($, scope)
-  return live !== null && isAny(findWaiting(await readDue($, scope, live)))
+  return live !== null && isAnyWaiting(await readWaiting($, scope, live))
 }
-
-export const isAny = ({ entries, items }: Waiting): boolean => entries.length + items.length > 0
