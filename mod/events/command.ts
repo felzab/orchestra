@@ -22,12 +22,14 @@ interface Page {
   readonly words: string | null
   /** For a page that is typed alone, what ends the answer where words typed after it could not be read. */
   readonly alone?: string
+  /** What a word stands for that is typed behind the page and nothing else. */
+  readonly short?: Readonly<Record<string, string>>
 }
 
 /** Every command page. */
 const pages: readonly Page[] = [
   { command: 'orchestra:do', words: '' },
-  { command: 'orchestra:status', words: 'status ' },
+  { command: 'orchestra:status', words: 'status ', short: { full: 'full=true' } },
   { command: 'orchestra:stop', words: 'stop ', alone: stopTexts.typeStopAlone },
   { command: 'orchestra:switch', words: 'stop finish=true ', alone: stopTexts.typeSwitchAlone },
   { command: 'orchestra:estimate', words: 'estimate ' },
@@ -59,11 +61,11 @@ export function operationTyped($: EngineInterface, { command, args }: CommandRun
 export async function answerCommand($: EngineInterface, e: CommandRunInput, run: Run): Promise<Answer | null> {
   const page = findPage(e.command)
   if (page === undefined) return null
-  const { command, words, alone } = page
+  const { command, words, alone, short = {} } = page
   if (words !== null) {
     const isBack = isFromPerson(e.origin.kind) && operationTyped($, e) !== 'away'
     const back = isBack ? await comeBack($, run) : null
-    const answer = await answerTyped($, makeRegistry($), e.args, e.origin.kind, run, { command, words })
+    const answer = await answerTyped($, makeRegistry($), short[e.args.trim()] ?? e.args, e.origin.kind, run, { command, words })
     if (answer.exitCode === exitCodes.ran && isFromPerson(e.origin.kind) && operationTyped($, e) === 'estimate') {
       await askPart($, { event: 'command.run', signal: run.signal }, savingsSteps.noteTyped, () => noteEstimateTyped($, run))
     }

@@ -252,6 +252,34 @@ test('a call goes on once past a handler that breaks before it, and one fault is
   }
 })
 
+test('past a handler that breaks a push stays here and is told as that, and any other command runs', async ($, on) => {
+  const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }))
+  let isBroken = false
+  on('session.root', () => ({ value: isBroken ? (null as unknown as string) : '/shop' }))
+  const shown: string[] = []
+  on('ui.log', (_$, e) => {
+    if (e.to !== 'debug') shown.push(e.text)
+    return { value: undefined }
+  })
+  const others = ((event: string, ...rest: []) =>
+    event === 'ui.log' ? undefined : (on as (...args: unknown[]) => unknown)(event, ...rest)) as unknown as typeof on
+  answerFrom(engine, others, me, ['session.root'])
+  mock.env(on, { HOME: '/home/ada' })
+  mock.clock(on, { now })
+  on('agent.list', () => ({ value: [] }))
+  on('tool.register', () => ({ deny: 'it is only listed' }))
+  const ran: string[] = []
+  on('tool.call', { tool: /^(Bash|PowerShell)$/ }, (_$, e) => (ran.push(String((e as { readonly command?: unknown }).command)), { result: 'done' }))
+  const denied = async (tool: 'Bash' | 'PowerShell', command: string) => (await $.tool.call({ tool, command })).deny
+  await $.session.start({ cwd: '/shop', surface: null, isInteractive: true })
+  isBroken = true
+  expect(await denied('Bash', 'git push')).toContain('since the look for keys could not run')
+  expect(shown.join()).toContain('Orchestra had a fault of its own in "the look for keys before something is published".')
+  expect(shown.join()).not.toContain('your work goes on')
+  expect(await denied('PowerShell', 'git push')).toContain('since the look for keys could not run')
+  expect([await denied('Bash', 'git status'), ran]).toEqual([undefined, ['git status']])
+})
+
 test("the ask tool and a turn's end go on once past a handler that breaks, and each fault is recorded", async ($, on) => {
   const engine = makeCaller(worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] }))
   let isBroken = false

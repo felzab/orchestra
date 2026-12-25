@@ -4,6 +4,7 @@ import type { AgentInfo, EngineInterface, ToolCheckInput, ToolCheckResult } from
 import { expect, mock, test } from 'claude-code/testing'
 import { answerCheck } from '../mod/events/check.ts'
 import { answerFrom, data, faultsIn, makeCaller, me, recorded, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const work = `${data}/shop`
 const session = '/home/ada/.cache/orchestra/shop/shop-1'
@@ -397,7 +398,7 @@ test('an agent the list does not name reads and writes its own places by what it
   expect((await check('Read', brief, other)).verdict).toEqual(asked)
 })
 
-test('where what the spawn noted cannot be read, the rule fails, so that Claude Code asks and one fault is recorded', async ($, on) => {
+test('where what the spawn noted cannot be read, the rule fails, so that Claude Code asks and one fault is recorded', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, ...placed, [`${data}/started/a1.json`]: '{' } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })

@@ -139,10 +139,10 @@ test("override passes the coordinator's change of the main checkout and each gua
 
 test("override leaves an agent's guarded command refused and passes the coordinator's next one, and unchecked passes both", async () => {
   const made = await shop()
-  const command = 'git push --force'
+  const command = 'git clean -fd'
   await pass(made, 'override')
   const refused = await shell(made, command, 'a7')
-  expect(refused).toContain('A forced push')
+  expect(refused).toContain('git clean')
   expect(refused).not.toContain('override')
   expect(await shell(made, command)).toBeNull()
   await pass(made, 'unchecked')

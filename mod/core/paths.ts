@@ -88,6 +88,8 @@ export const reportPage = (folder: string, name: string, round: number): string 
 export const messagesFile = (folder: string, name: string): string => `${folder}/messages/${name}.md`
 /** What a session leaves for the next one. */
 export const noteFile = (folder: string, session: string): string => `${folder}/notes/${session}.md`
+/** The closing message of a session with nothing left out, as it stood when the session ended. */
+export const handbackFile = (folder: string, session: string): string => `${folder}/handbacks/${session}.md`
 export const askedFolder = (folder: string): string => `${folder}/asked`
 /** What a page put to the person, in each of its rounds. */
 export const askedFile = (folder: string, page: string): string => `${askedFolder(folder)}/${page}.json`

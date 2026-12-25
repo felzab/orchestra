@@ -184,8 +184,10 @@ test("the stash, which every worktree shares, is refused everywhere, an agent's 
 
 test('a program is judged behind each word that only starts it', async () => {
   const starters = ['timeout 20', 'timeout -k 5 20', 'nohup', 'nice -n 5', 'stdbuf -o0', 'command', 'builtin']
-  const behind = starters.map((starter) => `${starter} git clean -fd`)
+  const others = ['exec', 'env', 'env -i -u HOME A=1', 'sudo -n', 'sudo -u ada A=1']
+  const behind = [...starters, ...others].map((starter) => `${starter} git clean -fd`)
   await holds(['clean'], [...behind, 'nohup nice timeout --signal=KILL 9 git clean -fd'])
+  await holds([], [...others.map((starter) => `${starter} git clean -nd`), 'exec 3>&1', 'sudo -v'])
   await holds(['push'], ['timeout 60 git push -f'])
   await holds(['environment'], ['timeout 3 printenv'])
   await holds(['python'], ['timeout 3 python'], { platform: 'windows', cwd: 'C:\\shop' })

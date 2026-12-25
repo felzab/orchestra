@@ -38,6 +38,7 @@ import { readStand } from '../io/week-held.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { briefTexts } from '../text/brief.ts'
 import { savingsOrder as texts, savingsSteps, savingsTexts } from '../text/savings.ts'
+import { savingsItem } from './agents-section.ts'
 import { lessonsPart } from './brief-lessons.ts'
 import { once, writeBrief } from './brief.ts'
 
@@ -66,7 +67,7 @@ export async function giveReading(
   orders: readonly Filed[],
   helpers: readonly Helper[],
 ): Promise<string> {
-  const item: PlannedItem = { id: `${session.name}-SAVINGS`, title: texts.title, paths: [], requirements: [], premises: [] }
+  const item: PlannedItem = { id: savingsItem(session.name), title: texts.title, paths: [], requirements: [], premises: [] }
   const waiting = orders.find(
     ({ name, text }) => readFacts(text, name)?.item === item.id && !helpers.some((one) => one.name === name),
   )

@@ -18,7 +18,8 @@ Do these in this order.
    - **An entry of the ledger,** for anything else that recurred: open it with `settle` as a finding, the
      kind that outlives the work.
    - **Such an entry whose text says that it is one to report,** for a fault of orchestra's own, met even
-     once. Send nothing: a later session makes the report from it.
+     once. Send nothing: the entry and your reply say that the person can report it by typing
+     `/orchestra:issue`.
 3. **Ask everything in one round.** Put what is still open to the person through the ask tool, the
    proposed sentence with it, also at the work's last session. Save that on their yes, and finish what the
    other answers change, before you go on. Where they are away and a question to them is open, do not call

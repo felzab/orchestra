@@ -10,6 +10,7 @@ import { holdTexts } from '../mod/text/dispatch.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { stopTexts } from '../mod/text/stop.ts'
 import { answerFrom, data, faultsIn, held, makeCaller, me, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const shop = `${data}/shop`
 const agentId = 'a0000000000000001'
@@ -389,7 +390,7 @@ test('an agent that the conversation before a clear sent out is sent nothing, an
   }
 })
 
-test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', async ($, on) => {
+test('where the handler throws, the end reaches the coordinator as Claude Code made it, with one fault', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller({ files: { ...worked(me).files, [`${data}/started/${agentId}.json`]: '{"agentId":' } })
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })

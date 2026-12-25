@@ -12,6 +12,14 @@ interface ShellPart {
    */
   readonly words: readonly string[]
   /**
+   * The words once more, with a NUL in front of the `$` of each variable that the shell puts in, and in PowerShell of
+   * each `$(...)` in a string too: a `$` in single quotes has none. One of Bash's own, such as `$1` or `$?`, has none
+   * either.
+   */
+  readonly filled: readonly string[]
+  /** In PowerShell, whether an opening bracket ended it in its middle, so that more of it stands behind that bracket. */
+  readonly isParted: boolean
+  /**
    * In Bash, each with its operator as it is written, its number included, such as `2>`. For `2>&1` that is `2>&` with
    * the target `1`. A heredoc is `<<` with its text as the target, empty where it has none. PowerShell has none here: its
    * `>` stands among the words.
@@ -32,6 +40,8 @@ interface ShellPart {
 interface Redirect {
   readonly operator: string
   readonly target: string
+  /** The target as `ShellPart.filled` gives a word. */
+  readonly filled: string
 }
 
 export interface ShellCommand {
@@ -136,6 +146,12 @@ const newWord = (inner: Node[] = [], text = ''): Word => ({
   inner,
 })
 
+/** The word as `ShellPart.filled` gives it. */
+const filledOf = ({ text, names }: Word): string =>
+  names
+    .filter(({ at, name }) => name !== null || text[at + 1] === '{')
+    .reduceRight((filled, { at }) => `${filled.slice(0, at)}\0${filled.slice(at)}`, text)
+
 interface Setting {
   readonly name: string
   /** `null` where the shell computes them. */
@@ -190,7 +206,7 @@ const settingNode = (settings: readonly Setting[], inner: readonly Node[]): Node
 
 /** A heredoc whose text begins behind the line it is named in. */
 interface Heredoc {
-  readonly redirect: { readonly operator: string; target: string }
+  readonly redirect: { readonly operator: string; target: string; filled: string }
   readonly delimiter: string
   readonly isQuoted: boolean
   readonly hasTabs: boolean
@@ -533,10 +549,11 @@ class BashReader {
     if (operator === undefined) return false
     this.blank()
     if (!/<<-?$/.test(operator) || operator.endsWith('<<<')) {
-      redirects.push({ operator, target: this.wordHere(inner).text })
+      const word = this.wordHere(inner)
+      redirects.push({ operator, target: word.text, filled: filledOf(word) })
       return true
     }
-    const redirect = { operator: '<<', target: '' }
+    const redirect = { operator: '<<', target: '', filled: '' }
     const { text: delimiter, isQuoted } = this.wordHere([])
     redirects.push(redirect)
     this.waiting.push({ redirect, delimiter, isQuoted, hasTabs: operator.endsWith('-'), inner })
@@ -563,22 +580,25 @@ class BashReader {
         isContinued = !isQuoted && slashes % 2 === 1
       }
       redirect.target = lines.join('')
+      redirect.filled = redirect.target
       if (isQuoted) continue
       const { read } = this.notes
       const from = read.length
-      new BashReader(redirect.target, this.notes).expandAll(inner)
+      redirect.filled = filledOf(new BashReader(redirect.target, this.notes).expandAll(inner))
       // They stand in `inner`, which the command with the heredoc holds.
       read.length = from
     }
   }
 
-  /** The commands the shell runs in the text of a heredoc. */
-  private expandAll(inner: Node[]): void {
+  /** The text of a heredoc as it is written, with what the shell puts into it. */
+  private expandAll(inner: Node[]): Word {
     const word = newWord(inner)
     while (this.char !== undefined) {
-      if (this.char === '\\') this.at += 2
-      else if (this.take(/[^\\$`]+/y) === null) this.isExpanded(word, true)
+      const plain = this.take(/\\[^]?|[^\\$`]+/y)
+      if (plain === null) this.isExpanded(word, true)
+      else word.text += plain[0]
     }
+    return word
   }
 
   private simple(): Node {
@@ -807,11 +827,15 @@ function settingOf(word: Word): Setting | null {
 const powerShellString = /'([^']*(?:''[^']*)*)'|"([^"`]*(?:(?:""|`[\s\S])[^"`]*)*)"/y
 const powerShellMove = /^(?:(?:set|push|pop)-location|cd|chdir|sl|pushd|popd)$/i
 
+/** A text of PowerShell outside single quotes, with a NUL where `ShellPart.filled` has one. */
+const withFilled = (text: string): string => text.replace(/\$(?=[A-Za-z_{(])/g, '\0$')
+
 /** The commands of PowerShell, told apart by what ends one, with no knowledge of its keywords. */
 function readPowerShell(text: string, start: string | null, isWindows: boolean): ShellCommand {
-  const commands: { words: string[]; isInner: boolean }[] = []
+  const commands: { filled: string[]; isInner: boolean; isParted: boolean }[] = []
   let [at, depth] = [0, 0]
-  let words: string[] = []
+  /** The words of the command that is read, as `ShellPart.filled` gives them. */
+  let filled: string[] = []
   /** The pieces of the word that is read. */
   let pieces: string[] = []
   /** What each plain variable is set to, `null` for a value the command works out. */
@@ -826,16 +850,19 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     const quoted = take(powerShellString)
     if (quoted === null) return null
     const [, single, double = ''] = quoted
-    return single?.replaceAll("''", "'") ?? double.replace(/["`]([\s\S])/g, '$1')
+    return (
+      single?.replaceAll("''", "'") ??
+      withFilled(double).replace(/["`]\0?([\s\S])/g, '$1')
+    )
   }
   const endWord = (): void => {
-    if (pieces.length > 0) words.push(pieces.join(''))
+    if (pieces.length > 0) filled.push(pieces.join(''))
     pieces = []
   }
-  const endCommand = (): void => {
+  const endCommand = (isParted: boolean): void => {
     endWord()
-    if (words.length > 0) commands.push({ words, isInner: depth > 0 })
-    words = []
+    if (filled.length > 0) commands.push({ filled, isInner: depth > 0, isParted })
+    filled = []
   }
   /** Reads one thing and answers whether it could. */
   const step = (): boolean => {
@@ -846,10 +873,10 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
       return true
     }
     // What a variable is set to can be a command.
-    const setting = isStart && words.length === 0 ? take(/\$(?:(\w+)|[\w:]+)\s*=\s*/y) : null
+    const setting = isStart && filled.length === 0 ? take(/\$(?:(\w+)|[\w:]+)\s*=\s*/y) : null
     if (setting !== null) {
       const from = at
-      const value = takeString()
+      const value = takeString()?.replaceAll('\0', '') ?? null
       const isAlone = take(/[^\S\n]*(?=[;\n})#]|$)/y) !== null
       at = from
       const name = setting[1]?.toLowerCase()
@@ -858,9 +885,11 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     }
     const opener = isStart ? take(/@(['"])[^\S\n]*\n/y) : null
     if (opener !== null) {
-      const end = text.indexOf(`\n${opener[1] ?? ''}@`, at - 1)
+      const [, quote = ''] = opener
+      const end = text.indexOf(`\n${quote}@`, at - 1)
       if (end < 0) return false
-      pieces.push(text.slice(at, end))
+      const written = text.slice(at, end)
+      pieces.push(quote === '"' ? withFilled(written).replaceAll('`\0', '`') : written)
       at = end + 3
       return true
     }
@@ -872,20 +901,20 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     const variable = take(/\$\{[^{}]*\}/y)
     const bracket = variable === null ? take(/[$@]?[({]|[)}\n;|&]/y)?.[0] : undefined
     if (bracket !== undefined) {
-      endCommand()
+      endCommand(/[({]/.test(bracket))
       if (/[({]/.test(bracket)) depth += 1
       if (/[)}]/.test(bracket)) depth -= 1
       return depth >= 0
     }
-    const plain = variable ?? take(/`([\s\S])|[$@#`]|<(?!#)|[^\s'"`$@#(){};|&<]+/y)
+    const plain = variable ?? take(/`([\s\S])|\$[A-Za-z_]?|[@#`]|<(?!#)|[^\s'"`$@#(){};|&<]+/y)
     if (plain === null) return false
-    pieces.push(plain[1] ?? plain[0])
+    pieces.push(plain[1] ?? withFilled(plain[0]))
     return true
   }
   let isWhole = true
   while (at < text.length && isWhole) isWhole = step()
   if (isWhole) {
-    endCommand()
+    endCommand(false)
     isWhole = depth === 0
   }
   /** The one value of a variable, or `null`. */
@@ -894,8 +923,9 @@ function readPowerShell(text: string, start: string | null, isWindows: boolean):
     return values.length === 1 ? (values[0] ?? null) : null
   }
   let folder = start
-  const parts = commands.map(({ words, isInner }): ShellPart => {
-    const part = { words, redirects: [], folder, isAfterPipe: false }
+  const parts = commands.map(({ filled: read, isInner, isParted }): ShellPart => {
+    const words = read.map((word) => word.replaceAll('\0', ''))
+    const part = { words, filled: read, isParted, redirects: [], folder, isAfterPipe: false }
     if (powerShellMove.test(words[0] ?? '')) {
       const [given = '', ...more] = words.slice(1).filter((word) => !/^-(?:Path|LiteralPath)$/i.test(word))
       const target = given.replace(
@@ -992,6 +1022,8 @@ class Walk {
         const outcome = this.run(node.node, from, isFed || node.redirects.some(({ operator }) => /^0?</.test(operator)))
         this.parts.push({
           words: [],
+          filled: [],
+          isParted: false,
           redirects: node.redirects,
           folder: from ?? null,
           isAfterPipe: isFed,
@@ -1028,6 +1060,8 @@ class Walk {
     if (node.words.length + node.redirects.length > 0) {
       this.parts.push({
         words: node.words.map(({ text }) => text),
+        filled: node.words.map(filledOf),
+        isParted: false,
         redirects: node.redirects,
         folder: from ?? null,
         isAfterPipe: isFed,

@@ -97,6 +97,7 @@ const given: Readonly<Record<Exclude<keyof typeof paths, 'rootsOf' | 'keyOf' | '
     reportPage: paths.reportPage(work, '<NAME>', 0).replace('.0.', '.<round>.'),
     messagesFile: paths.messagesFile(work, '<NAME>'),
     noteFile: paths.noteFile(work, '<session>'),
+    handbackFile: paths.handbackFile(work, '<session>'),
     askedFolder: paths.askedFolder(work),
     askedFile: paths.askedFile(work, '<page>'),
     doctorFolder: paths.doctorFolder(roots),

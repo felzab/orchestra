@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { answerCommand } from '../mod/events/command.ts'
 import { awayTexts } from '../mod/text/away.ts'
 import { broken as breaks, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 /** What a script's typed command carries beside its name and words: checks/payloads/windows/command.run.page.json. */
 const typed = (command: string, args = ''): CommandRunInput => ({
@@ -25,12 +26,12 @@ const measured: SessionMeasureInput = {
   changed: ['rateLimits'],
 }
 
-test('/orchestra:remove is the operation of this name, whose field it takes', async ($) => {
+test('/orchestra:remove is the operation of this name, whose field it takes', { timeoutMs: loadLimit }, async ($) => {
   const { text, exitCode } = await $.command.run(typed('orchestra:remove', '?'))
   expect([exitCode, text?.includes('- work: ')]).toEqual([0, true])
 })
 
-test('a tool and an agent of another plugin are left as they are', async ($, on) => {
+test('a tool and an agent of another plugin are left as they are', { timeoutMs: loadLimit }, async ($, on) => {
   on('tool.offer', () => ({ isOffered: true }))
   on('agent.offer', () => ({ isOffered: true }))
   const other = { plugin: 'orchestra-helper@inline', tier: 'user' } as const
@@ -43,14 +44,14 @@ const noOrigin = undefined as unknown as CommandRunInput['origin']
 
 // No test here gives the mod a disk, a clock or a process, so each of its handlers breaks at its first call.
 
-test('a broken command ends with 1 and prints how its work is done by hand', async ($) => {
+test('a broken command ends with 1 and prints how its work is done by hand', { timeoutMs: loadLimit }, async ($) => {
   const { text, exitCode } = await $.command.run(typed('orchestra:status'))
   expect(exitCode).toBe(1)
   expect(text).toStartWith('"status" did not finish.')
   expect(text).toContain('1. Read the state files that docs/state.md names')
 })
 
-test('a fault outside an operation ends a command with 1 too, and not as if it had run', async ($) => {
+test('a fault outside an operation ends a command with 1 too, and not as if it had run', { timeoutMs: loadLimit }, async ($) => {
   const broken = (args: string) => $.command.run({ ...typed('orchestra:do', args), origin: noOrigin })
   const listing = await broken('')
   expect(listing.exitCode).toBe(1)
@@ -63,7 +64,7 @@ test('a fault outside an operation ends a command with 1 too, and not as if it h
   expect((await broken('a-secret')).text).not.toContain('a-secret')
 })
 
-test('a fault behind a page that goes on to a model, which holds no word of it, is shown beside the page', async ($, on) => {
+test('a fault behind a page that goes on to a model, which holds no word of it, is shown beside the page', { timeoutMs: loadLimit }, async ($, on) => {
   const shown: string[] = []
   on('ui.log', (_$, e) => {
     if (e.to !== 'debug') shown.push(e.text)
@@ -74,13 +75,13 @@ test('a fault behind a page that goes on to a model, which holds no word of it, 
   expect([text, shown]).toEqual(['the page', [expect.stringContaining('Orchestra had a fault of its own')]])
 })
 
-test('a tool that bears the prefix and is none of the operations goes on', async ($, on) => {
+test('a tool that bears the prefix and is none of the operations goes on', { timeoutMs: loadLimit }, async ($, on) => {
   on('tool.call', () => ({ result: 'from a server of that name' }))
   const answer = await $.tool.call({ tool: 'mcp__orchestra__no-such-operation' })
   expect(answer.result).toBe('from a server of that name')
 })
 
-test('what a broken handler stands in front of goes on', async ($, on) => {
+test('what a broken handler stands in front of goes on', { timeoutMs: loadLimit }, async ($, on) => {
   on('state.get', () => ({ deny: 'broken' }))
   on('state.set', () => ({ deny: 'broken' }))
   on('tool.offer', () => ({ isOffered: true }))
@@ -113,6 +114,14 @@ test('words typed after /orchestra:stop that are no field end with saying to typ
   const status = await answerCommand($, { ...typed, command: 'orchestra:status', presentation, args: 'shop' }, run)
   expect(status?.text).not.toContain('alone')
   expect(status?.text).toMatch(/^\S/)
+  // Of `status` one word stands for a field, and only where nothing else is typed.
+  const short = 'This is the short version. For everything in detail, type `/orchestra:status full`.'
+  const said = async (args: string) =>
+    (await answerCommand(makeCaller(worked(me)).$, { ...typed, command: 'orchestra:status', presentation, args }, run))?.text
+  expect((await said(''))?.endsWith(short)).toBe(true)
+  expect(await said(' full ')).toStartWith('No question')
+  expect(await said('full')).not.toContain('short version')
+  expect(await said('full stop')).toContain('did not run')
   const { files } = worked(me, { end: recorded.createdAt })
   const ended = makeCaller({ files: { ...files, [`${data}/shop/request.md`]: '' } })
   Object.assign(ended.$, { agent: { list: () => Promise.resolve([]) } })

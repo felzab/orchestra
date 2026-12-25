@@ -8,6 +8,7 @@ import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { answersTexts } from '../mod/text/answers.ts'
 import { agentFiles, answerFrom, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const shop = `${data}/shop`
 const at = recorded.createdAt
@@ -93,7 +94,7 @@ const reported = (round: number, filed: number, judged: number | null, session =
       }),
 })
 const asked = (holder: string, kind = 'question') => ({
-  [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at, event: 'open', kind, text: 'Which till?', holder })}\n`,
+  [`${shop}/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at, event: 'open', kind, text: 'Which till?', holder, agent: 'S1-BUILD' })}\n`,
 })
 
 test('the conversation is compacted at a seam past one of the two figures, and not while something waits for it', async () => {
@@ -112,7 +113,8 @@ test('the conversation is compacted at a seam past one of the two figures, and n
     ['an earlier round nobody judged, behind one without a report', 0, 301_000, own, reported(2, 1, null)],
     ['a judged report', 1, 301_000, own, reported(1, 1, 1)],
     ['a report of an earlier session', 1, 301_000, own, reported(1, 1, null, 'shop-0')],
-    ["an agent's question", 0, 301_000, own, asked('coordinator')],
+    ['a question of an agent at work', 0, 301_000, own, { ...agent(), ...asked('coordinator') }, 'a1'],
+    ['a question of one that has ended and was judged', 1, 301_000, own, { ...reported(1, 1, 1), ...asked('coordinator') }],
     ["the person's question", 1, 301_000, own, asked('person')],
     ['a finding', 1, 301_000, own, asked('coordinator', 'finding')],
   ]
@@ -129,7 +131,7 @@ test('all of it is judged once more as the timer fires', async () => {
     ['a question has come', 0, ({ files }) => Object.entries(asked('coordinator')).map(([path, text]) => files.set(path, text))],
   ]
   for (const [what, compactions, happen] of meanwhile) {
-    const one = await sessionWith(own)
+    const one = await sessionWith(own, agent(), 'a1')
     one.said.tokens = 0
     await noteTurnEnd(one.$, ended, run)
     one.said.tokens = 301_000
@@ -233,7 +235,7 @@ test('a page that waits for answers is named after a compaction, as long as one 
   }
 })
 
-test('after a compaction the coordinator of a live session finds which pages to read again, and no turn begins', async ($, on) => {
+test('after a compaction the coordinator of a live session finds which pages to read again, and no turn begins', { timeoutMs: loadLimit }, async ($, on) => {
   const { files } = worked(me, { conversations: [{ id: me, title: null, since: at }] })
   const engine = makeCaller({ files: { ...files, ...agent(), ...agentFiles('a2', 'S2-BUILD') } })
   answerFrom(engine, on, me)

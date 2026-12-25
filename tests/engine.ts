@@ -3,6 +3,12 @@
 // answers are given beforehand. A test that needs one call more spreads `$` and adds it.
 import type { EngineInterface } from 'claude-code'
 
+/**
+ * The time of a test that calls the `$` it is handed. The first such call loads the whole mod, which on a busy computer
+ * can take longer than the 5 seconds a test has otherwise.
+ */
+export const loadLimit = 30_000
+
 export interface Given {
   readonly files?: Readonly<Record<string, string>>
   /** Each symbolic link by its path, with where it leads, or `null` where it leads nowhere. */
