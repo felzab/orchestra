@@ -26,6 +26,9 @@ export const dueTexts = {
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
     `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or leave it where it waits for something, and write the person nothing about it. Where a page waits for the person's answers, give its link or its file again in your reply.`,
+  /** `name` is of an order that no agent was started on, though its item has landed, was given up or has another agent. */
+  unsent: (name: string, items: readonly string[]): string =>
+    `${listed(items)} can begin once the order of ${name} is out of the way, which holds the same files and on which no agent was ever started. Take it back with discard, or send it out where it is still wanted.`,
   accepted: (item: string, name: string): string =>
     `${item} waits to be merged with Git: the report of ${name} is accepted, so land it by calling land with the agent ${name}.`,
   /** For a writer that ended without a report, whose last text was filed in its place. */

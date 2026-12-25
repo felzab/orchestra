@@ -107,7 +107,7 @@ export function nameDue(
   readonly waste: readonly WasteSign[]
 } {
   const entries = findCome(facts)
-  const { reports, accepted, sentBack, ready } = findSteps(facts)
+  const { reports, accepted, sentBack, ready, unsent } = findSteps(facts)
   const unread = findUnreadOwn(facts, reports)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
@@ -143,6 +143,7 @@ export function nameDue(
     ...fresh(reports).map(({ name, round }) => dueTexts.unjudged(name, round)),
     ...fresh(entries).map(({ entry, why }) => dueTexts.entry(entry.id, why, asOneLine(entry.text))),
     ...(begin.length === 0 ? [] : [dueTexts.ready(begin)]),
+    ...fresh(unsent).map(({ name, items }) => dueTexts.unsent(name, items)),
     ...fresh([...accepted, ...unread]).map(({ sentence }) => sentence),
     ...fresh(groups).map(() => coveredTexts.together(together, session.way !== 'quick')),
     ...fresh(sentBack).map(({ item, name }) => dueTexts.sentBack(item, name)),
@@ -152,7 +153,7 @@ export function nameDue(
     ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
     ...fresh(signs).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...unread, ...groups, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
+  const due: readonly Due[] = [...reports, ...entries, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -169,8 +170,7 @@ export function nameDue(
 export function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
   const { accepted, sentBack } = findJudged(facts, reports)
-  const ready = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
-  return { reports, accepted, sentBack, ready }
+  return { reports, accepted, sentBack, ...findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item))) }
 }
 
 /** What an agent goes out for as soon as the week lets one start. */
@@ -403,15 +403,18 @@ function isBeingRead(gap: Gap, { helpers, running, entries }: DueFacts, reports:
  * requirement belongs to a session still to come is that session's to build. What an ended one left open is this one's. One
  * whose every requirement is shown to hold, was left out or is a step of the person's own has nothing for an agent. Without
  * the log nobody knows whose report is accepted, and without the work's record what is left, so then none is named either.
+ *
+ * `brief` refuses an item that shares a file with an open order, so of two that share one the first alone is given. `unsent`
+ * are the orders nobody started on, of an item that needs none any more, which alone keep others from beginning.
  */
 function findReady(
   { work, session, isWeekHeld, plan, helpers, unlanded, entries, log, orders }: DueFacts,
   others: ReadonlySet<string | null>,
 ) {
-  const waiting = entries.filter(({ kind }) => kind === 'dispatch')
-  const isFull = waiting.some(({ trigger }) => trigger === 'slot')
-  if (session.stoppedAt !== null || isWeekHeld || isFull) return []
-  if (work === null || plan === null || unlanded === null || log === null) return []
+  const isFull = entries.filter(({ kind }) => kind === 'dispatch').some(({ trigger }) => trigger === 'slot')
+  const none = { ready: [], unsent: [] }
+  if (session.stoppedAt !== null || isWeekHeld || isFull) return none
+  if (work === null || plan === null || unlanded === null || log === null) return none
   const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
   // One whose dispatch waits, or a message to its agent, is named by that entry.
   const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message')
@@ -439,12 +442,23 @@ function findReady(
   const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
   // `brief` compares the orders of the writers, and one claims a path only once it writes there.
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
-  const isTaken = (item: PlannedItem): boolean =>
-    ordered.some(
-      ({ item: other, paths }) =>
-        other !== item.id && (paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))),
-    )
-  return readyItems(plan, unlanded, claimed)
-    .filter((item) => !isTaken(item) && !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
-    .map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id }))
+  const isShared = (item: PlannedItem, { paths }: Pick<PlannedItem, 'paths'>): boolean =>
+    paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))
+  const free = readyItems(plan, unlanded, claimed)
+    .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
+    .map((item) => ({ item, takers: ordered.filter((one) => one.item !== item.id && isShared(item, one)) }))
+  const ready: PlannedItem[] = []
+  for (const { item, takers } of free) if (takers.length === 0 && !ready.some((one) => isShared(item, one))) ready.push(item)
+
+  const isOver = (id: string | null): boolean =>
+    plan.items?.some((one) => one.id === id && (one.landed !== undefined || one.dropped !== undefined)) === true ||
+    helpers.some(({ item, type }) => item === id && type === 'orchestra:writer')
+  const isUnsent = ({ name, item }: (typeof ordered)[number]): boolean =>
+    !helpers.some((one) => one.name === name) && !starts.some(({ agent }) => agent === name) && isOver(item)
+  const waiting = free.filter(({ takers }) => takers.length > 0 && takers.every(isUnsent))
+  const unsent = [...new Set(waiting.flatMap(({ takers }) => takers.map(({ name }) => name)))].map((name) => {
+    const items = waiting.filter(({ takers }) => takers.some((one) => one.name === name)).map(({ item }) => item.id)
+    return { key: `unsent ${name} ${items.join(' ')}`, name, items }
+  })
+  return { ready: ready.map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id })), unsent }
 }

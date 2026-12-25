@@ -236,6 +236,28 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
   }
 })
 
+test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
+  const shared = { paths: ['src/S2.ts', 'src/shared.ts'] }
+  const two = planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', shared), item('S3'))
+  expect(nameIn({ plan: two }).line).toBe(said([dueTexts.ready(['S1', 'S3'])]))
+
+  const free = order('S2-BUILD', null, { paths: shared.paths })
+  const heir = helper('S2-BUILD-2', { item: 'S2' })
+  const unsent = said([dueTexts.unsent('S2-BUILD', ['S1'])])
+  const waits = [entry('L-1', 'dispatch', { trigger: 'landed:S9-FIX', agent: 'S2-BUILD' })]
+  const alone = (given: Partial<PlannedItem>) => planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', { ...shared, ...given }))
+  const states: readonly (readonly [string, Partial<DueFacts>, string | null])[] = [
+    ['its item landed by another agent', { plan: alone({ landed: '0a1b2c3' }), helpers: [heir] }, unsent],
+    ['its item given up', { plan: alone({ dropped: 'No.' }) }, unsent],
+    ['another agent at work on its item, which holds the files too', { plan: alone({}), helpers: [heir], unlanded: [heir], orders: [free, order(heir.name, null, { paths: shared.paths })] }, null],
+    ['its item still to be built', { plan: alone({}) }, said([dueTexts.ready(['S2'])])],
+    ['its start waits', { plan: alone({ landed: '0a1b2c3' }), entries: waits }, null],
+    ['an agent has started on it', { plan: alone({ landed: '0a1b2c3' }), helpers: [helper('S2-BUILD', { item: 'S2' })] }, said([dueTexts.ready(['S1'])])],
+  ]
+  for (const [name, facts, line] of states) expect([name, nameIn({ orders: [free], ...facts }).line]).toEqual([name, line])
+  expect(nameIn({ plan: alone({ dropped: 'No.' }), orders: [free], isWeekHeld: true }).line).toBeNull()
+})
+
 test('a judged report is named until its next step has begun', () => {
   const work = helper('S1-BUILD')
   const plan = planOf(item('S1'))

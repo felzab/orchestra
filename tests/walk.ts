@@ -762,7 +762,7 @@ async function play(walk: Walk, told: string[]) {
     }
     return null
   }
-  /** Holds what a turn's end calls due against what then happens: each message it tells to send goes out, and each item it calls ready is ordered, which is taken back. */
+  /** Holds what a turn's end calls due against what then happens: each message it tells to send goes out, and all it calls ready are ordered one behind the other, which is taken back. */
   const checkDue = async (): Promise<Awaited<ReturnType<typeof findTogether>>> => {
     const live = await findLiveSession($, scope)
     if (live === null) throw new Error('no session is open')
@@ -776,14 +776,14 @@ async function play(walk: Walk, told: string[]) {
       if (hold !== null) throw new Fault('refused', `${id} is to be sent to ${agent}: ${hold.sentence}`)
     }
     const { ready } = findSteps(facts)
+    const [disk, times] = [new Map(files), new Map(made.changedAt)]
     for (const { item } of ready) {
-      const [disk, times] = [new Map(files), new Map(made.changedAt)]
       const { exitCode, text } = await made.call('brief', { item, job: 'build' })
-      for (const [now, before] of [[files, disk], [made.changedAt, times]] as const) {
-        now.clear()
-        for (const [path, held] of before) (now as Map<string, typeof held>).set(path, held)
-      }
       if (exitCode !== 0) throw new Fault('refused', `${item} is called ready: ${text}`)
+    }
+    for (const [now, before] of [[files, disk], [made.changedAt, times]] as const) {
+      now.clear()
+      for (const [path, held] of before) (now as Map<string, typeof held>).set(path, held)
     }
     return walk.hasSmall ? findTogether($, scope, live.folder) : []
   }
