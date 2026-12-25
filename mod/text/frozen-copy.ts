@@ -38,7 +38,7 @@ export const frozenTexts = {
   staysOpen: (name: string, whys: readonly string[]): string =>
     `The stage ${name} stays open, and nothing of it was removed. ${whys.join(' ')}`,
   notReported: (names: readonly string[]): string =>
-    `Not reported yet: ${listed(names)}. Wait for each that runs, and send out each that has not begun.`,
+    `Not reported yet: ${listed(names)}. Wait for each that runs, and send out each that has not begun, or take its order back with \`discard\` where it took up the work of another reader and nobody needs it.`,
   notJudged: (names: readonly string[]): string => `Not judged yet: ${listed(names)}. Call "judge" on each.`,
   /** What readers left, each with the name of the one that did. `names` is what the call names beside its stage. */
   notRead: (stage: string, left: readonly { readonly of: string; readonly what: string }[], names: string): string =>
