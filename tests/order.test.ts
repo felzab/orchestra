@@ -142,10 +142,14 @@ test('what a reading is of is read back from its order, with the ids it answers 
     ...{ holds: ['REQ-103'], findings: [] },
   })
   // Whoever checks a finding answers for that alone and holds each line of the item.
-  const check = readFacts(await render('check-finding'), 'S1-BUILD')
+  const checking = await render('check-finding')
+  const check = readFacts(checking, 'S1-BUILD')
   expect([check?.requirements, check?.holds]).toEqual([[], ownLines.map(({ id }) => id)])
   // The line it knows by stands whole all the same.
   expect(text).toContain(`## ${briefTexts.heldLines}\n\n- REQ-103 · ${requirement(103).statement} · source: `)
+  // Without it readers gave verdicts on such lines, and `report` refused each of those reports.
+  expect(text).toContain(`\n\n${briefTexts.onlyHeld}\n\n`)
+  expect(checking).toContain(`\n\n${briefTexts.onlyHeldAtCheck}\n\n`)
   // A result in no commit has none to name, and a reader that answers nothing gets no id from a proof.
   expect(await read({ reading: { ...reading, commit: null, reader: { ...reader, asks: [] } } })).toMatchObject({
     ...{ stage: { stage: 'whole', number: 12 }, commit: null, requirements: [] },

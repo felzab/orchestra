@@ -58,6 +58,11 @@ export const briefTexts = {
   readPaths: 'What you read',
   /** The lines of the plan that a reader knows by and gives no verdict on. */
   heldLines: 'Requirement lines you hold as text',
+  /** Behind those lines, since `readFacts` reads the ids from the first paragraph under the heading. */
+  onlyHeld:
+    'They tell you what was asked. Give no verdict on them in `requirements`: what you find wrong in one is a finding.',
+  /** The same for whoever checks findings, whose page says where another fault goes. */
+  onlyHeldAtCheck: 'They tell you what was asked. Give no verdict on them in `requirements`.',
   checklists: 'Checklists',
 
   // The findings that stand open
