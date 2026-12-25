@@ -50,7 +50,6 @@ const render = (job: Job, given: Partial<Order> = {}, added: readonly string[] =
       base: { branch: 'shop-1', commit: '0a1b2c3' },
       root,
       isPlanSession: false,
-      hasJobPage: true,
       goalAdditions: null,
       places: placesFor(job),
       requirements: [...ownLines, requirement(200)],
@@ -142,8 +141,15 @@ test('what a reading is of is read back from its order, with the ids it answers 
     ...{ reads: ['src/till.ts', 'docs/till.md'], requirements: ['REQ-101', 'REQ-102'], paths: ['src/cart.ts'] },
     ...{ holds: ['REQ-103'], findings: [] },
   })
+  // Whoever checks a finding answers for that alone and holds each line of the item.
+  const checking = await render('check-finding')
+  const check = readFacts(checking, 'S1-BUILD')
+  expect([check?.requirements, check?.holds]).toEqual([[], ownLines.map(({ id }) => id)])
   // The line it knows by stands whole all the same.
   expect(text).toContain(`## ${briefTexts.heldLines}\n\n- REQ-103 · ${requirement(103).statement} · source: `)
+  // Without it readers gave verdicts on such lines, and `report` refused each of those reports.
+  expect(text).toContain(`\n\n${briefTexts.onlyHeld}\n\n`)
+  expect(checking).toContain(`\n\n${briefTexts.onlyHeldAtCheck}\n\n`)
   // A result in no commit has none to name, and a reader that answers nothing gets no id from a proof.
   expect(await read({ reading: { ...reading, commit: null, reader: { ...reader, asks: [] } } })).toMatchObject({
     ...{ stage: { stage: 'whole', number: 12 }, commit: null, requirements: [] },
@@ -210,13 +216,12 @@ test('the notes stand last as one indented block, so that no line of them opens 
   expect(await render('build', { notes })).toBe(`${await render('build')}\n## Notes from the coordinator\n\n${block}`)
 })
 
-test("a reviewer's order says that it changes no file, tells of no question as a runner's does, and names no job page that is not there", async () => {
-  const text = await render('read-plan', { hasJobPage: false })
+test("a reviewer's order says that it changes no file, and tells of no question as a runner's does", async () => {
+  const text = await render('read-plan')
   expect(text).toContain(briefTexts.writeNothing)
   expect(text).toContain(briefTexts.report)
   expect(text).not.toContain(briefTexts.question)
   expect(await render('research')).toContain(briefTexts.question)
-  expect(text).not.toContain('/jobs/')
 })
 
 test('without git a build order differs in the line Base and in the place of its own tree', async () => {

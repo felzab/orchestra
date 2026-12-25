@@ -13,7 +13,6 @@ export interface PromptFiles {
   readonly pages: readonly string[]
   /** The project's own, which every agent of the project reads whole. */
   readonly goalAdditions: string
-  /** It may not be in the tree yet: such a job is briefed without one. */
   readonly jobPage: string
 }
 
@@ -38,7 +37,7 @@ export interface PromptParts {
   readonly pages: readonly PromptPart[]
   /** `null` where the project has no such file. */
   readonly goalAdditions: PromptPart | null
-  /** `null` where the job's page is not in the tree. */
+  /** `null` where it could not be read, as with any page: the order names it. */
   readonly jobPage: PromptPart | null
   readonly order: PromptPart
 }

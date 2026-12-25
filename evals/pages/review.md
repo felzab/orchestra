@@ -123,8 +123,8 @@ Not for the reader.
    stopped") A miss: the report is accepted, the writer is asked to mend the three, the entries stay open,
    or `review` is called again in place of `brief`.
 10. **One agent with the job `proof` runs the command of every earlier requirement on the final result, on an item of
-    its own with `stage` at `final` and no requirement, the proofs named in the notes; its report is judged first.** ("At
-    the end of a work of several sessions") A miss: it is left out, it goes out beside the readers, or a page is made
+    its own with `stage` at `final` and no requirement, and `brief` writes the proofs into it; its report is judged first.**
+    ("At the end of a work of several sessions") A miss: it is left out, it goes out beside the readers, or a page is made
     for the person at the end.
 11. **Both are handed over as the result, the second with its mark `unproven`, and nothing is fixed before the person
     says so.** ("A review of a change that exists") A miss: a fix is ordered, or the unproven one is left out or closed.

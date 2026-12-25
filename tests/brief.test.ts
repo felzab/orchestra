@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { readFacts, renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
-import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { PlannedItem, Session, Work } from '../mod/core/records.ts'
 import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject, ReadingFacts } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -12,6 +12,7 @@ import { brief, pathRefusal, writeBrief } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
+import { readerTexts } from '../mod/text/review-orders.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
@@ -50,7 +51,7 @@ const session: Session = {
  */
 function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Readonly<Record<string, string>> } = {}) {
   const mine = worked(me, { conversations: session.conversations, branch: 'shop-1' })
-  const plans = { [`${shop}/plan.json`]: planOf([till, design]), [`${root}/jobs/build.md`]: '# build\n' }
+  const plans = { [`${shop}/plan.json`]: planOf([till, design]) }
   // The agents' trees are no part of the project.
   const ignored = { '/shop/.gitignore': '.claude/worktrees/\n' }
   const engine = makeCaller({ files: { ...mine.files, ...plans, ...ignored, ...files } })
@@ -119,7 +120,6 @@ test('the order stands at its path as the renderer gives it, and the call names 
     base: { branch: 'shop-1', commit },
     root,
     isPlanSession: false,
-    hasJobPage: true,
     goalAdditions: null,
     places: admittedPlaces({
       type: 'writer',
@@ -409,7 +409,7 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
   const before = await renderOrder(
     {
       ...{ name: 'S1-REVIEW-CODE', job: 'review-code', item: till, base: null, root, isPlanSession: false },
-      ...{ hasJobPage: false, goalAdditions: null, places: [], requirements: lines, workFolder: shop },
+      ...{ goalAdditions: null, places: [], requirements: lines, workFolder: shop },
       ...{ treeSetup: { value: null, source: 'default' }, earlier: null, checklists: ['/a.md'], notes: null },
       reading: {
         ...{ stage: 'slice', number: 3, commit: 'abc', paths: ['docs/a.md'] },
@@ -418,8 +418,12 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     },
     [],
   )
+  const own = { stage: 'slice', number: 3, item: 'S1', commit: 'abc', base: null, tree: null, readers: ['S1-REVIEW-CODE'] }
+  const withStage = (more: object) =>
+    JSON.stringify({ ...recorded, sessions: [{ ...session, stages: [{ ...own, ...more }] }] })
   const files = {
     [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements: lines, items: [till, design] }),
+    [`${shop}/work.json`]: withStage({}),
     [`${shop}/agents/S1-REVIEW-CODE.json`]: recordOf('ended', false, 'S1-REVIEW-CODE'),
     [briefFile(shop, 'S1-REVIEW-CODE')]: before,
   }
@@ -437,6 +441,102 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
   const none = { stage: null, commit: null, reads: [], isSent: false }
   expect(await read('S1', 'fix', 'S1-FIX')).toMatchObject({ ...none, requirements: ['REQ-7'] })
   expect(await read('S2', 'review-code', 'S2-REVIEW-CODE')).toMatchObject({ ...none, requirements: [], checklists: [] })
+
+  // The stage was closed since, or what was to be read there is gone or was moved on to a repair.
+  const tree = '/cache/tree'
+  const over = async (more: object, makes: 'its commit' | 'another' | null, then?: (folder: ReturnType<typeof earlierOf>) => Promise<void>): Promise<readonly [number, boolean]> => {
+    const folder = earlierOf('ended', { ...files, [`${shop}/work.json`]: withStage(more) })
+    const git = (...args: readonly string[]) => folder.$.process.run(['git', ...args], { cwd: '/shop' })
+    const head = (await git('rev-parse', 'HEAD')).stdout.trim()
+    if (makes !== null) await git('worktree', 'add', '--detach', tree, 'HEAD')
+    const named = makes === 'its commit' ? before.replaceAll('abc', head) : before
+    if (!('endedAt' in more)) folder.files.set(briefFile(shop, 'S1-REVIEW-CODE'), `${named}\n- ${readerTexts.tree(tree)}\n`)
+    const { exitCode, text } = await callBrief(folder, { item: 'S1', job: 'review-code', after: 'S1-REVIEW-CODE' })
+    expect(folder.files.has(briefFile(shop, 'S1-REVIEW-CODE-2'))).toBe(exitCode === 0)
+    await then?.(folder)
+    return [exitCode, text.includes(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice', 'S1'))]
+  }
+  expect(await over({ endedAt: at }, null)).toEqual([1, true])
+  expect(await over({}, null)).toEqual([1, true])
+  const wayOut = async ({ $, files }: ReturnType<typeof earlierOf>): Promise<void> => {
+    const { base } = await landTill({ $, files })
+    // The orders of another item's reading, with which nobody went out yet.
+    const beside = { ...own, number: 4, item: 'S2', readers: ['S2-REVIEW-CODE'] }
+    files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, sessions: [{ ...session, stages: [own, beside] }] }))
+    files.set(briefFile(shop, 'S2-REVIEW-CODE'), before.replaceAll('S1', 'S2').replaceAll('slice 3', 'slice 4'))
+    const stages = () => (JSON.parse(files.get(`${shop}/work.json`) ?? '') as Work).sessions[0]?.stages ?? []
+    const review = (more: JsonObject) => answerCall($, makeRegistry($), callOf('review', 'coordinator', { stage: 'slice', item: 'S1', ...more }), run)
+    // While the stage is open, this call sends back to `brief`, so the refusal names the one that closes it first.
+    const again = await review({})
+    expect([again.exitCode, again.text]).toEqual([1, expect.stringContaining('`brief` with "after"')])
+    expect(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice', 'S1')).toContain('`review` with `end` and, for the stage `slice` or `exercise` of one item, with that `item` (S1)')
+    expect((await review({ end: true })).exitCode).toBe(0)
+    expect([stages().map(({ endedAt }) => endedAt !== undefined), files.has(briefFile(shop, 'S2-REVIEW-CODE'))]).toEqual([[true, false], true])
+    expect((await review({})).exitCode).toBe(0)
+    const [name = ''] = stages().at(-1)?.readers ?? []
+    // Each of its readers compares with where the change began, and not with where the branch stands.
+    expect(readFacts(files.get(briefFile(shop, name)) ?? '', name)?.base).toBe(base)
+  }
+  expect(await over({}, 'another', wayOut)).toEqual([1, true])
+  expect(await over({}, 'its commit')).toEqual([0, false])
+})
+
+/** The till is committed on the session's branch and recorded as landed. `base` is the commit before it. */
+async function landTill({ $, files }: Pick<Engine, '$' | 'files'>): Promise<{ readonly base: string; readonly commit: string }> {
+  const git = async (...args: readonly string[]) => (await $.process.run(['git', ...args], { cwd: '/shop' })).stdout.trim()
+  const base = await git('rev-parse', 'HEAD')
+  files.set('/shop/src/till.ts', 'tea\n')
+  await git('add', '--', 'src/till.ts')
+  await git('commit', '-m', 'The till')
+  const commit = await git('rev-parse', 'HEAD')
+  const line = { at, kind: 'landed', session: 'shop-1', conversation: me, agent: 'S1-BUILD', commit, item: 'S1', paths: ['src/till.ts'], steps: [] }
+  files.set(`${shop}/log/0001.jsonl`, `${JSON.stringify(line)}\n`)
+  return { base, commit }
+}
+
+test('a reader of a change that existed before is told where it begins, and so is whoever takes the reading up', async () => {
+  const folder = earlierOf('ended', {
+    [`${shop}/plan.json`]: planOf([]),
+    [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind: 'review', sessions: [session] }),
+  })
+  const { $, files } = folder
+  const { base, commit } = await landTill(folder)
+  files.delete(`${shop}/log/0001.jsonl`)
+  const span = { range: `${base}..${commit}`, paths: ['src/till.ts'] }
+  expect((await answerCall($, makeRegistry($), callOf('review', 'coordinator', { stage: 'slice', span }), run)).exitCode).toBe(0)
+  const baseOf = (name: string) => readFacts(files.get(briefFile(shop, name)) ?? '', name)?.base
+  expect(baseOf('S1-REVIEW-CODE')).toBe(base)
+  files.set(`${shop}/agents/S1-REVIEW-CODE.json`, recordOf('ended', false, 'S1-REVIEW-CODE'))
+  expect((await callBrief(folder, { item: 'S1', job: 'review-code', after: 'S1-REVIEW-CODE' })).exitCode).toBe(0)
+  expect(baseOf('S1-REVIEW-CODE-2')).toBe(base)
+})
+
+test('the order of the last run holds each earlier proof that is a command, whatever the notes name', async () => {
+  const line = (id: string, more: object) => ({ ...requirement, id, kind: 'command', session: 'shop-0', ...more })
+  const requirements = [
+    line('REQ-1', {}),
+    line('REQ-2', { kind: 'test' }),
+    line('REQ-3', { kind: 'driven' }),
+    line('REQ-4', { dropped: { ruling: 1 } }),
+    line('REQ-5', { session: 'shop-1', carried: { holder: 'shop-1', ruling: null } }),
+    line('REQ-6', { session: 'shop-1' }),
+    line('REQ-7', { session: 'shop-2' }),
+    // Passed on by the first session to the second, which built it.
+    line('REQ-8', { session: 'shop-0b', carried: { holder: 'shop-0b', ruling: null } }),
+  ]
+  const ended = ['shop-0', 'shop-0b'].map((name) => ({ ...session, name, end: at }))
+  const last = { id: 'S3', title: 'The last run', paths: [], requirements: [], premises: [], stage: 'final' }
+  const folder = folderOf({
+    files: {
+      [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements, items: [till, last] }),
+      [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [...ended, { ...session, number: 3 }] }),
+    },
+  })
+  expect((await callBrief(folder, { item: 'S3', job: 'proof', notes: 'Run the proof of REQ-1.' })).exitCode).toBe(0)
+  const order = folder.files.get(briefFile(shop, 'S3-PROOF')) ?? ''
+  expect(readFacts(order, 'S3-PROOF')?.requirements).toEqual(['REQ-1', 'REQ-2', 'REQ-8'])
+  // Its report answers for what stands there, so the proof stands there too.
+  expect(order.split('by test, a cup is sold').length - 1).toBe(3)
 })
 
 // The findings

@@ -68,7 +68,6 @@ function orderOf(job: Job, given: { paths?: readonly string[]; isPlanSession?: b
     base: null,
     root,
     isPlanSession: given.isPlanSession ?? false,
-    hasJobPage: true,
     goalAdditions: null,
     places: [],
     requirements: [],
