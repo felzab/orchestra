@@ -142,7 +142,7 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
   ])
   // The log has the first in front and the last behind, each taken as it was told, and another session's end is none.
   const lines = [line('toldEnd', 'now', -30, { end: at(50) }), line('toldEnd', 'now', -20, { end: at(118) })]
-  expect([saidIn(told(100), lines, 'now'), saidIn(null, lines, 'now'), saidIn(null, lines.toReversed(), 'now'), saidIn(told(100), [], 'next')].map((one) => one?.end)).toEqual([at(100), at(60), at(120), undefined])
+  expect([saidIn(told(100), lines, 'now', 'me'), saidIn(null, lines, 'now'), saidIn(null, lines.toReversed(), 'now'), saidIn(told(100), [], 'next')].map((one) => one?.end)).toEqual([at(100), at(60), at(120), undefined])
 })
 
 test('two real works name a new end only where it is news', () => {

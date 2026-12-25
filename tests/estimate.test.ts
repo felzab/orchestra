@@ -514,6 +514,35 @@ test('an end that hardly moved is told as it was told last, whichever conversati
   expect(one.state.get('saidEnd')).toMatchObject({ end: at(120), parts: 4 })
 })
 
+test('of two conversations that had the folder in turn the one that told an end last is gone by', async () => {
+  // 14:30 is reckoned, which is a move from neither end.
+  const first = line('toldEnd', { at: at(-90), end: at(120), parts: 5 })
+  const last = line('toldEnd', { at: at(-30), end: at(180), parts: 5 })
+  const lines = (conversation: string) => [...planted.lines, first, { ...last, conversation }]
+  for (const [name, by, keptAt, wanted] of [
+    ['the other told it since', 'other', at(-60), '15:00'],
+    ['in the same second', 'other', at(-30), '15:00'],
+    ['this one told it since', 'other', at(-10), '14:00'],
+    // From before the moment was kept nobody can say which is newer, and the log holds what was told for certain.
+    ['this one, who knows when', 'other', undefined, '15:00'],
+    ['this one alone, who knows when', me, undefined, '14:00'],
+  ] as const) {
+    const one = shop({ ...planted, change: { way: 'thorough' }, lines: lines(by) })
+    one.state.set('saidEnd', { session: 'shop-2', end: at(120), parts: 5, isLeast: false, ...(keptAt === undefined ? {} : { at: keptAt }) })
+    expect([name, (await one.estimate('person')).split(',')[0]]).toEqual([name, `This will probably be done today around ${wanted}`])
+  }
+
+  // What the other one told is taken back once, though the log holds no line of that.
+  const read = measured('S1-REVIEW-CODE', 'review-code', 20)
+  const back = shop({
+    ...{ plan: { items: [item('S1', { landed: '0a1b2c3' }), item('S2')] }, helpers: [read.helper] },
+    lines: [read.line, { ...line('toldEnd', { at: at(-30), end: at(60), parts: 2 }), conversation: 'other' }],
+  })
+  back.state.set('saidEnd', { session: 'shop-2', end: at(30), parts: 1, isLeast: false, at: at(-60) })
+  expect(await back.notice()).toContain('The time I said (around 13:00) no longer holds: ')
+  expect([await back.notice(), (await back.estimate()).includes('no longer holds')]).toEqual([null, false])
+})
+
 test('a told time goes at once where a build nobody measured comes in, and stands where only readers do', async () => {
   const said = { session: 'shop-2', end: at(30), parts: 2, isLeast: false }
   const landed = { landed: '0a1b2c3' }

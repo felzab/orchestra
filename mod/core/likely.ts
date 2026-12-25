@@ -239,12 +239,14 @@ const toldEndOf = (likely: Likely, now: number): string | null =>
   likely.minutes.likely === null ? null : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
 
 /**
- * An end told in this session: the one this conversation keeps, or else the first of these lines. The log has the first one
- * told in front, and the last where its lines come in reverse.
+ * An end told in this session: the one kept by the conversation whose id is `here`, or else the first of these lines. The log
+ * has the first one told in front, and the last where its lines come in reverse. What is kept gives way to the line of another
+ * conversation, unless it is known to be newer. Behind a line of its own it is never older, and may say that the end was
+ * taken back.
  */
-export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string): SaidEnd | null {
-  if (kept?.session === session) return kept
+export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string, here: string | null = null): SaidEnd | null {
   const told = firstOf(lines, session, 'toldEnd')
+  if (kept?.session === session && (told === null || told.conversation === here || Date.parse(kept.at ?? '') > Date.parse(told.at))) return kept
   if (told === null) return null
   const end = Date.parse(told.end)
   return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false }
