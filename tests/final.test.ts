@@ -312,8 +312,8 @@ interface Ended {
   readonly changed?: 'its words' | 'its proof'
   /** The agent whose report on it was accepted on 2 January, or with `not accepted` one whose report was not. */
   readonly agent?: 'build' | 'research' | 'not accepted'
-  /** The file its item names, written before the work began or in it. */
-  readonly file?: 'old' | 'new'
+  /** The file its item names, written before the work began or in it. Git does not hold one that is `not added`. */
+  readonly file?: 'old' | 'not added' | 'new'
   /** Whether the item names the folder of that file in its place. */
   readonly isFolder?: boolean
   /** What becomes of the finding that it is not met, which the last run of its proof opened. */
@@ -360,6 +360,7 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['made by Claude itself', { file: 'new' }, shown],
     ['made by Claude itself in a folder', { file: 'new', isFolder: true }, shown],
     ['a file in its folder was there before', { file: 'old', isFolder: true }, never],
+    ['the same, and Git does not hold it', { file: 'not added', isFolder: true }, never],
     ['studied, then made by Claude itself', { file: 'new', agent: 'research' }, shown],
     ['studied alone', { agent: 'research' }, never],
     ['an agent wrote it and was not accepted', { file: 'new', agent: 'not accepted' }, never],
@@ -399,6 +400,7 @@ test('each state a wish can end in has the one ending that the records bear out'
     for (const { number, path, landed, agent, file } of all) {
       if (landed !== undefined && landed !== 'nobody knows') shop.note('landed', 'shop-2', { at: landed, agent: null, commit: `commit-${number}`, item: `S${number}`, paths: [path], steps: [] })
       if (file === 'new') await shop.$.fs.write(`/shop/${path}`, 'new\n')
+      if (file === 'not added') shop.files.set(`/shop/${path}`, 'old\n')
       if (agent === undefined) continue
       const job = agent === 'research' ? 'research' : 'build'
       const name = `S${number}-${job.toUpperCase()}`
@@ -407,6 +409,26 @@ test('each state a wish can end in has the one ending that the records bear out'
     }
     const text = await describeWishes(shop.$, await shop.facts())
     expect(text?.split('\n').slice(2, -2)).toEqual(all.map(({ number, name, ending }) => `${number}. "${name}": ${ending}.`))
+  }
+})
+
+test('a file that kept an older date counts as made once a reading of the whole that was given it is over', async () => {
+  for (const [paths, verdict, ending] of [
+    [['docs/tea'], 'accepted', texts.unshown],
+    [['docs/tea/tea.png'], 'accepted', texts.unshown],
+    [['docs/tea'], 'sent-back', texts.unbuilt],
+  ] as const) {
+    const plan = { requirements: [wants('REQ-1', 'shop-2')], items: [item('S1', ['REQ-1'], [...paths])] }
+    const shop = project({ ways: ['normal', 'normal'], hasGit: false, plan, files: { [`${folder}/request.md`]: '1. Show the tea.\n' } })
+    // Nothing in its date says whether it was copied in or stood there before.
+    shop.files.set('/shop/docs/tea/tea.png', 'Tea.\n')
+    const said = async (): Promise<string | undefined> => (await describeWishes(shop.$, await shop.facts()))?.split('\n')[2]
+    expect([paths, await said()]).toEqual([paths, `1. "Show the tea.": ${texts.unbuilt}.`])
+    expect((await shop.call('review', { stage: 'whole' })).exitCode).toBe(0)
+    const [reader = ''] = shop.stage()?.readers ?? []
+    shop.report(reader)
+    shop.note('judged', 'shop-2', { agent: reader, round: 1, verdict, reason: null })
+    expect([paths, verdict, await said()]).toEqual([paths, verdict, `1. "Show the tea.": ${ending}.`])
   }
 })
 
