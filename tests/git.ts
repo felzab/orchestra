@@ -24,6 +24,26 @@ interface Commit {
   readonly message: string
   /** When it was made, in milliseconds. */
   readonly at: number
+  /** When its author wrote it first, which an amended commit and a picked one keep. */
+  readonly writtenAt: number
+}
+
+/** The branches of one place by their names, each with the commits it stood at, the newest first, as its reflog has them. */
+class Refs extends Map<string, string> {
+  readonly logs = new Map<string, { readonly commit: string; readonly at: number }[]>()
+  readonly #clock: { readonly now: number }
+  constructor(clock: { readonly now: number }) {
+    super()
+    this.#clock = clock
+  }
+  override set(name: string, commit: string): this {
+    if (this.get(name) !== commit) this.logs.set(name, [{ commit, at: this.#clock.now }, ...(this.logs.get(name) ?? [])])
+    return super.set(name, commit)
+  }
+  override delete(name: string): boolean {
+    this.logs.delete(name)
+    return super.delete(name)
+  }
 }
 
 type Kind = 'merge' | 'revert' | 'cherry-pick'
@@ -54,7 +74,7 @@ interface Remote {
   readonly url: string
   /** Its own branches, and what is known of them here, as `refs/remotes/<name>/` holds it. */
   readonly branches: Map<string, string>
-  readonly tracked: Map<string, string>
+  readonly tracked: Refs
   /** The branch `refs/remotes/<name>/HEAD` points to, or `null` where that was never set. */
   head: string | null
 }
@@ -91,6 +111,8 @@ export interface MadeUpGit {
   readonly hooks: Map<string, string>
   /** Takes a branch from the remote alone, as its host does after a merge: `refs/remotes/<remote>/<branch>` stands here still. */
   readonly dropOnRemote: (remote: string, branch: string) => void
+  /** Moves a branch of the remote alone, as somebody else does by a push, a forced one too: it is known here once it is fetched. */
+  readonly moveOnRemote: (remote: string, branch: string, commit: string) => void
   /** The time the next commit is made at, in milliseconds: it stands still until a test sets it. */
   readonly clock: { now: number }
   /** The commit a name stands for, or `null`. */
@@ -236,7 +258,8 @@ const linkSign = '\u0001link to '
  */
 export function makeGit(files: Map<string, string>, links = new Map<string, string | null>()): MadeUpGit {
   const commits = new Map<string, Commit>()
-  const branches = new Map<string, string>()
+  const clock = { now: Date.UTC(2026, 0, 2, 3, 4, 5) }
+  const branches = new Refs(clock)
   const config = { global: new Map<string, string>(), local: new Map<string, string>() }
   /** The settings that the call at hand gives by `-c`. */
   let typed: (readonly [key: string, value: string])[] = []
@@ -245,7 +268,6 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
   const held = new Set<string>()
   const submodules: MadeUpGit['submodules'] = new Map()
   const hooks = new Map<string, string>()
-  const clock = { now: Date.UTC(2026, 0, 2, 3, 4, 5) }
   const checkouts: Checkout[] = []
 
   const treeOf = (commit: string | null): Tree => commits.get(commit ?? '')?.tree ?? new Map<string, string>()
@@ -334,9 +356,9 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     )
   }
 
-  const commitTree = (parents: readonly string[], tree: Tree, message: string): string => {
+  const commitTree = (parents: readonly string[], tree: Tree, message: string, writtenAt = clock.now): string => {
     const id = (commits.size + 0xa0).toString(16).padEnd(40, 'e')
-    commits.set(id, { id, parents, tree: new Map(tree), message, at: clock.now })
+    commits.set(id, { id, parents, tree: new Map(tree), message, at: clock.now, writtenAt })
     return id
   }
 
@@ -595,6 +617,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         [headOf(at), isMerge ? commit : null].filter((one) => one !== null),
         at.index,
         message,
+        kind === 'cherry-pick' ? commits.get(commit)?.writtenAt : undefined,
       ),
     )
     return ok()
@@ -1002,7 +1025,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (action === undefined) return ok(printed([...remotes.keys()].sort()))
       if (action === 'add') {
         if (remote !== undefined) return ended(3, '', `error: remote ${name} already exists.\n`)
-        remotes.set(name, { url: given, branches: new Map(), tracked: new Map(), head: null })
+        remotes.set(name, { url: given, branches: new Map(), tracked: new Refs(clock), head: null })
         return ok()
       }
       if (action === 'get-url') {
@@ -1207,15 +1230,20 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         paths.filter((path) => names.some((name) => isBelow(path, name))).map((path) => ({ path, line: path })),
       )
     },
-    // "commit -- <path>" takes the paths as they stand on the disk, and what else is staged stays staged.
+    // "commit -- <path>" takes the paths as they stand on the disk, and what else is staged stays staged. "commit --amend"
+    // puts another commit in the place of the last one.
     commit: (at, given, stdin, folder, isLiteral) => {
       const { before: args, paths } = pathsOf(given, stdin)
       const messages = ['-m', '-am', '-C']
-      allow('commit', args, [...messages, '--no-edit', '--allow-empty', '--no-verify'], 0, messages)
+      allow('commit', args, [...messages, '--amend', '--no-edit', '--allow-empty', '--no-verify'], 0, messages)
       if (messages.filter((option) => args.includes(option)).length > 1) {
         throw new Error('The made-up git takes the message of a commit from one place.')
       }
       const isAll = args.includes('-am')
+      const amended = args.includes('--amend') ? commits.get(headOf(at) ?? '') : undefined
+      if (args.includes('--amend') && (amended === undefined || paths !== null || at.open !== null)) {
+        throw new Error('The made-up git amends a commit that is there, with nothing left open and no path named.')
+      }
       if (paths !== null && (args[0] !== '-m' || args.length > 2 || at.open !== null)) {
         throw new Error('The made-up git does not know a commit of paths but by "-m" alone and with nothing left open.')
       }
@@ -1238,13 +1266,13 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
               ...[...treeOf(head)].filter(([path]) => !isNamed(path)),
               ...[...own].filter(([path]) => isNamed(path) && at.index.has(path)),
             ])
-      if (at.open === null && !args.includes('--allow-empty') && same(treeOf(head), tree)) {
+      if (at.open === null && amended === undefined && !args.includes('--allow-empty') && same(treeOf(head), tree)) {
         return ended(1, 'nothing to commit\n')
       }
-      const kept = commits.get(resolve(valueOf(args, '-C') ?? '', at) ?? '')?.message
+      const kept = commits.get(resolve(valueOf(args, '-C') ?? '', at) ?? '') ?? amended
       if (args.includes('-C') && kept === undefined)
         return fatal(`could not lookup commit '${valueOf(args, '-C') ?? ''}'`)
-      const message = valueOf(args, '-m') ?? valueOf(args, '-am') ?? kept ?? at.open?.message
+      const message = valueOf(args, '-m') ?? valueOf(args, '-am') ?? kept?.message ?? at.open?.message
       if (message === undefined) return fatal('no message', 1)
       const isUnchecked = args.includes('--no-verify')
       const refusal = refusalOf(
@@ -1259,9 +1287,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       setHead(
         at,
         commitTree(
-          [head, at.open?.kind === 'merge' ? at.open.commit : null].filter((one) => one !== null),
+          amended?.parents ?? [head, at.open?.kind === 'merge' ? at.open.commit : null].filter((one) => one !== null),
           tree,
           message,
+          (at.open?.kind === 'cherry-pick' ? commits.get(at.open.commit) : kept)?.writtenAt,
         ),
       )
       if (paths !== null) stage(at, isNamed)
@@ -1462,12 +1491,24 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const commits = rangeOf(range, at, args)
       return commits === null ? fatal(`bad revision '${range}'`) : ok(printed(commits))
     },
+    // "log -g --branches --remotes" lists what the reflog of each branch holds, the newest first.
     log: (at, args) => {
       if (args.includes('--no-walk=unsorted')) return showInto(at, args)
+      if (args.includes('-g')) {
+        const known = ['-g', '--branches', '--remotes', '--format=%gD %H']
+        allow('log', args, known, 0)
+        if (args.length < known.length) throw new Error(`The made-up git shows its reflogs by "log ${known.join(' ')}" alone.`)
+        const all = [branches, ...[...remotes.values()].map(({ tracked }) => tracked)]
+        const places = ['', ...[...remotes.keys()].map((name) => `refs/remotes/${name}/`)]
+        const entries = all.flatMap(({ logs }, place) =>
+          [...logs].flatMap(([name, log]) => log.map((one, index) => ({ ...one, line: `${places[place] ?? ''}${name}@{${String(index)}} ${one.commit}` }))),
+        )
+        return ok(printed(entries.sort((one, other) => other.at - one.at).map(({ line }) => line)))
+      }
       const form = args.find((arg) => arg.startsWith('--format='))
       const words = args.find((arg) => arg.startsWith('--grep='))
       const most = args.find((arg) => /^-\d+$/.test(arg))
-      allow('log', args, [form ?? '', words ?? '', most ?? '', '-z', ...choosing], 1)
+      allow('log', args, [form ?? '', words ?? '', most ?? '', '-z', '--no-show-signature', ...choosing], 1)
       const [range = 'HEAD'] = wordsOf(args)
       if (form === undefined) {
         throw new Error('The made-up git logs one name or one range, in the form that "--format=" gives.')
@@ -1484,11 +1525,13 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
           tree,
           message,
           at: made,
+          writtenAt,
         } = commits.get(id) ?? {
           parents: [],
           tree: new Map<string, string>(),
           message: '',
           at: 0,
+          writtenAt: 0,
         }
         const known = {
           H: id,
@@ -1499,10 +1542,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
           // An hour ahead of UTC, since git writes UTC itself as "Z" or as "+00:00" by its release.
           cI: `${new Date(made + 3_600_000).toISOString().slice(0, 19)}+01:00`,
           ct: String(Math.floor(made / 1000)),
+          at: String(Math.floor(writtenAt / 1000)),
+          ae: 'ada@localhost',
           x00: '\0',
           n: '\n',
         }
-        return form.slice('--format='.length).replace(/%(x00|c[It]|.)/g, (sign, name: string) => {
+        return form.slice('--format='.length).replace(/%(x00|c[It]|a[et]|.)/g, (sign, name: string) => {
           if (!Object.hasOwn(known, name)) throw new Error(`The made-up git does not know "${sign}" of a log.`)
           return known[name as keyof typeof known]
         })
@@ -1761,6 +1806,10 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     hooks,
     dropOnRemote: (remote, branch) => {
       if (remotes.get(remote)?.branches.delete(branch) !== true) throw new Error(`${remote} holds no ${branch}.`)
+    },
+    moveOnRemote: (remote, branch, commit) => {
+      if (remotes.get(remote)?.branches.has(branch) !== true) throw new Error(`${remote} holds no ${branch}.`)
+      remotes.get(remote)?.branches.set(branch, commit)
     },
     clock,
     commitOf: (name) => resolve(name, checkouts[0] ?? null),
