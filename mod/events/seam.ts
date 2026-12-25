@@ -3,7 +3,7 @@
 import type { EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { ledgerFolder, rulingsFile, workFolder } from '../core/paths.ts'
-import { asHelper } from '../core/records.ts'
+import { asHelper, type LedgerEntry } from '../core/records.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
 import { findRunning, findStarted, recordFile } from '../io/agents.ts'
 import { tellWaiting } from '../io/asked.ts'
@@ -78,14 +78,22 @@ async function isFull($: EngineInterface, { work, folder }: Live): Promise<boole
   return totalTokens > ownLimit && (await isOwnWindow($))
 }
 
-/** Whether a report of this session is not judged yet, or an agent's question waits for the coordinator's answer. */
+/**
+ * Whether a report of this session is not judged yet, or an agent at work waits for the coordinator's answer. For the
+ * question of one that has ended and was judged nobody waits: the ledger holds it, which the text after a compaction names.
+ */
 async function waitsForCoordinator(
   $: EngineInterface,
   scope: Scope,
   live: Live,
 ): Promise<boolean> {
-  const { items: entries } = await readOpen($, scope, live.work)
-  if (entries.some(({ kind, holder }) => kind === 'question' && holder === 'coordinator')) return true
+  const [{ items: entries }, { agents }] = await Promise.all([
+    readOpen($, scope, live.work),
+    findRunning($, live.work, live.folder),
+  ])
+  const isAsking = ({ kind, holder, agent }: LedgerEntry): boolean =>
+    kind === 'question' && holder === 'coordinator' && agents.some(({ name }) => name === agent)
+  if (entries.some(isAsking)) return true
   return (await findUnread($, live)).items.length > 0
 }
 

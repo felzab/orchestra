@@ -1,13 +1,14 @@
 // What a session's page asked, in `asked/`: one file for each page, with all its rounds.
 import type { EngineInterface } from 'claude-code'
-import { askedFile, askedFolder } from '../core/paths.ts'
-import { asAsked, type LedgerEntry } from '../core/records.ts'
+import { askedFile, askedFolder, ledgerFolder, rulingsFile } from '../core/paths.ts'
+import { asAsked, asLedgerLine, asRuling, type LedgerEntry } from '../core/records.ts'
+import { standingRulings } from '../core/sources.ts'
 import { randomHex, timeAt } from '../core/time.ts'
 import type { Gathered, JsonObject, Scope, Unreadable, Written } from '../core/types.ts'
 import { answersTexts } from '../text/answers.ts'
 import type { Live } from './holder.ts'
 import { readOpen } from './ledger.ts'
-import { changeJson, readEntries, readJson } from './store.ts'
+import { changeJson, readEntries, readJson, readLines } from './store.ts'
 
 /** The session's one page, as its next round finds it. */
 interface NextRound {
@@ -53,6 +54,8 @@ export interface WaitingPage {
   readonly page: string
   readonly session: string
   readonly round: number
+  /** When the round was put to the person. */
+  readonly at: string
   readonly link: string | null
   readonly items: readonly JsonObject[]
 }
@@ -68,7 +71,7 @@ export async function findWaiting(
   return {
     items: own.flatMap(({ page, session, link, rounds }) => {
       const waiting = rounds.find(({ state }) => state === 'waiting')
-      return waiting === undefined ? [] : [{ page, session, round: waiting.round, link, items: waiting.items }]
+      return waiting === undefined ? [] : [{ page, session, round: waiting.round, at: waiting.at, link, items: waiting.items }]
     }),
     // A session has one page alone.
     unreadable: own.length === sessions.length ? [] : unreadable,
@@ -77,16 +80,68 @@ export async function findWaiting(
 
 /**
  * The questions of a page that still wait, by the open entries of the ledger. One that was answered elsewhere since, as in
- * the chat, waits no more, though the round itself stands as waiting until the next.
+ * the chat, waits no more, though the round itself stands as waiting until the next. One without an entry, as whether a
+ * page looks right, waits until the person's own words on that very question are on record.
  */
-export const stillOpen = (
-  { items }: WaitingPage,
+export async function stillOpen(
+  $: EngineInterface,
+  folder: string,
+  page: WaitingPage,
   { items: open, unreadable }: Gathered<LedgerEntry>,
-): readonly JsonObject[] =>
-  items.filter(
-    // What could not be read may hold an entry that is open.
-    ({ entry }) => typeof entry !== 'string' || unreadable.length > 0 || open.some(({ id }) => id === entry),
+): Promise<readonly JsonObject[]> {
+  const isAnswered = page.items.some(({ entry }) => typeof entry !== 'string') ? await findAnswered($, folder, page) : () => false
+  return page.items.filter((item) =>
+    typeof item.entry === 'string'
+      ? // What could not be read may hold an entry that is open.
+        unreadable.length > 0 || open.some(({ id }) => id === item.entry)
+      : !isAnswered(item),
   )
+}
+
+/**
+ * Whether the person answered an item of the page in the chat since its round was put to them. Either a question of the
+ * ledger that asks the same was closed by their ruling, or a ruling's question holds this item and no other one of the
+ * round: of several, nothing says which of them the answer speaks of. A line that cannot be read answers nothing, since a
+ * question that is named once too often costs a glance, and one that is not named costs a decision.
+ */
+async function findAnswered(
+  $: EngineInterface,
+  folder: string,
+  { page, at, items }: WaitingPage,
+): Promise<(item: JsonObject) => boolean> {
+  const [ledger, rulings] = await Promise.all([
+    readLines($, ledgerFolder(folder), asLedgerLine),
+    readLines($, rulingsFile(folder), asRuling),
+  ])
+  const isSince = (time: string): boolean => Date.parse(time) > Date.parse(at)
+  const texts = new Map(
+    ledger.items.flatMap((line) => (line.event !== 'close' && line.text !== undefined ? [[line.id, line.text] as const] : [])),
+  )
+  const ruled = ledger.items.flatMap((line) =>
+    line.event === 'close' && line.how === 'ruled' && isSince(line.at) ? [texts.get(line.id) ?? ''] : [],
+  )
+  const asked = standingRulings(rulings.items).flatMap(({ ruling }) =>
+    ruling.question !== null && isSince(ruling.at) ? [ruling.question] : [],
+  )
+  const holds = (text: string, item: JsonObject, isOfPage: boolean): boolean => {
+    const question = typeof item.question === 'string' ? item.question.trim() : ''
+    return question !== '' && startsOf(text, page, isOfPage).some((start) => isWholeAt(text, question, start))
+  }
+  return (item) =>
+    ruled.some((text) => holds(text, item, false)) ||
+    asked.some((text) => holds(text, item, true) && items.every((other) => other === item || !holds(text, other, true)))
+}
+
+/** Where a question can begin in a text: at its start, or as Claude quotes a page, behind the page's name or a number. */
+const startsOf = (text: string, page: string, isOfPage: boolean): readonly number[] => {
+  const [head = '', named] = (isOfPage ? /^Page (\w+)\b[^:\n]*: /.exec(text) : null) ?? []
+  if (named !== page) return [0]
+  return [head.length, ...[...text.matchAll(/\b\d+\. /g)].map(({ index, 0: number }) => index + number.length)]
+}
+
+/** Whether this question stands there with its last word, and is not the beginning of a longer one. */
+const isWholeAt = (text: string, question: string, start: number): boolean =>
+  text.startsWith(question, start) && (/[.?!]$/.test(question) ? /^(?:\s|$)/ : /^\s*(?:\n|$)/).test(text.slice(start + question.length))
 
 /** What is said of the session's page that waits for the person's answers, or `null` where none does. */
 export async function tellWaiting(
@@ -97,7 +152,7 @@ export async function tellWaiting(
   const [own] = (await findWaiting($, folder, [session.name])).items
   if (own === undefined) return null
   const { page, round, link } = own
-  const count = stillOpen(own, await readOpen($, scope, work)).length
+  const count = (await stillOpen($, folder, own, await readOpen($, scope, work))).length
   return count === 0 ? null : answersTexts.waits({ page, round, count, link, path: askedFile(folder, page) })
 }
 

@@ -17,6 +17,13 @@ import { statusTexts } from '../text/status.ts'
 /** The kinds of ledger entry this section names, as agents that wait; the section `waiting` names every other. */
 export const agentKinds: readonly string[] = ['dispatch', 'message']
 
+/** The item in the order of whoever reads a session's plan for savings, which stands in no plan. */
+export const savingsItem = (session: string): string => `${session}-SAVINGS`
+
+/** Whether the entry is what such a reader proposed, by the name its order gave it. What else it found is no proposal. */
+export const isSavingsProposal = ({ class: weight, from = '' }: LedgerEntry): boolean =>
+  weight === 'optional' && /^\S+-SAVINGS-READ-PLAN(?:-\d+)? /.test(from)
+
 export function agentsSection(
   $: EngineInterface,
   works: Promise<Gathered<Work>>,
@@ -66,7 +73,10 @@ async function describeAgents(
     const job = isPlain ? null : (record.job ?? null)
     const taker = successors.get(record.name) ?? null
     const successor = taker !== null && isPlain ? statusTexts.anotherAgent : taker
-    if (await runs($, record)) {
+    const isAtWork = await runs($, record)
+    // A new order takes the place of one that was cut off, and `plan-show` and the end of a turn name it while it is due.
+    if (!isAtWork && record.item === savingsItem(record.session)) continue
+    if (isAtWork) {
       const last = await lastHeard($, record)
       const { model = null, effort = null } = record
       running.push(

@@ -1,6 +1,7 @@
 /** What a person reads of `status`, of `doctor` and of the operations that pass a refusal. */
 import type { FaultCount } from '../core/health.ts'
 import { asOneLine, onOneLine } from '../core/order.ts'
+import { isLetStand } from '../core/covered.ts'
 import type { LedgerEntry, PlannedItem, PlannedRequirement, Policy, WaitingEntry } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Unreadable } from '../core/types.ts'
@@ -34,6 +35,8 @@ export interface Running {
 interface Waits {
   readonly questions: number
   readonly steps: number
+  /** What was found and is the person's to decide on. */
+  readonly findings: number
   readonly isWhole: boolean
   readonly isBesidePage: boolean
   readonly work: string | null
@@ -87,9 +90,15 @@ const inPlainWords = <T extends LedgerEntry>(entry: T): T => ({
   text: withoutId(entry),
 })
 
-const leftWords = ({ kind, text, holder, work, note }: WaitingEntry): string => {
-  const has =
-    holder === 'coordinator' ? 'for Claude, once you say so' : holder === 'person' ? 'waits for you' : `with: ${holder}`
+/** Who has an entry, or that the person let it stand and it waits for nobody. */
+const whoHas = (entry: LedgerEntry, ofClaude: string): string => {
+  if (isLetStand(entry)) return 'left as it is, as you decided'
+  return entry.holder === 'coordinator' ? ofClaude : entry.holder === 'person' ? 'waits for you' : `with: ${entry.holder}`
+}
+
+const leftWords = (entry: WaitingEntry): string => {
+  const { kind, text, work, note } = entry
+  const has = whoHas(entry, 'for Claude, once you say so')
   return `${quoted(text)} (${kind}, ${has}, left by the work ${work})${note === undefined ? '' : `, with the note ${quoted(note)}`}`
 }
 
@@ -126,13 +135,14 @@ export const statusTexts = {
     ].join('\n')
   },
   /** `isWhole` is whether every file was read that could name more. */
-  waitsForYou: ({ questions, steps, isWhole, isBesidePage, work }: Waits): string | null => {
+  waitsForYou: ({ questions, steps, findings, isWhole, isBesidePage, work }: Waits): string | null => {
     const parts = [
       ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
       ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
+      ...(findings === 0 ? [] : [`${String(findings)} ${findings === 1 ? 'thing' : 'things'} to decide on`]),
     ]
     if (parts.length > 0) {
-      const waits = `${listed(parts)} ${questions + steps === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
+      const waits = `${listed(parts)} ${questions + steps + findings === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
       return isWhole ? waits : `At least ${waits}`
     }
     if (!isWhole) return `Whether ${isBesidePage ? 'anything else' : 'a question'} waits for you is not known.`
@@ -162,9 +172,19 @@ export const statusTexts = {
   // Without the program. The page does not lie in the person's folder.
   readStateFiles: `Read the state files that docs/state.md names (${statePage})`,
 
+  /** Behind the short version, which the person gets. */
+  isShort: 'This is the short version. For everything in detail, type `/orchestra:status full`.',
+  fullField: 'True for everything in detail. Only the person who types the command gets the short version without it.',
+  /** In the full one. `path` is the file. */
+  handbackAt: (session: string, path: string): string =>
+    `The closing message of the session ${quoted(session)} with everything in detail: ${path}`,
+
   // The work
   workHeading: 'The work in this folder:',
   noWork: 'No conversation works in this folder. Type /orchestra:start to begin a work or to go on with one.',
+  /** In place of it, where the folder's last work is over. */
+  workEnded: (work: string, at: string): string =>
+    `The work "${work}" ended ${moment(at)}. Type /orchestra:start for something new.`,
   workNotKnown: (path: string): string =>
     `Which work stands in this folder is not known, since ${path} cannot be read.`,
   worksHere: (title: string | null, isThisOne: boolean): string =>
@@ -185,14 +205,27 @@ export const statusTexts = {
   // What waits, and what the person has settled
   waitsHeading: 'Waiting in this folder:',
   entry: (entry: LedgerEntry, isPlain = false): string => {
-    const { id, kind, text, holder, item } = isPlain ? inPlainWords(entry) : entry
-    const has = holder === 'coordinator' ? 'Claude has it' : holder === 'person' ? 'waits for you' : `with: ${holder}`
+    const { id, kind, text, item } = isPlain ? inPlainWords(entry) : entry
+    const has = whoHas(entry, 'Claude has it')
     const fixed = item === undefined ? '' : `, ${isPlain ? 'a part of the plan' : item} fixes it`
     return `${mark(isPlain ? null : id)}${quoted(text)} (${kind}, ${has}${fixed})`
   },
   /** Of a work that has ended, so nobody is at it. */
   leftEntry: (entry: WaitingEntry): string => `- ${entry.work}-${entry.id}: ${leftWords(entry)}`,
   plainLeftEntry: (entry: WaitingEntry): string => `- ${leftWords(inPlainWords(entry))}`,
+  /**
+   * What is Claude's alone, for the person who typed the command: `here` in the work at hand, and `left` by works that have
+   * ended, on which nobody goes on.
+   */
+  ofClaude: (here: number, left: number): readonly string[] => {
+    const things = (count: number): string => (count === 1 ? '1 thing is' : `${String(count)} things are`)
+    return [
+      ...(here === 0 ? [] : [`- ${things(here)} with Claude and ${here === 1 ? 'needs' : 'need'} nothing from you.`]),
+      ...(left === 0 ? [] : [`- ${things(left)} left by a work that has ended. Claude sees to ${left === 1 ? 'it' : 'them'} once you say so.`]),
+    ]
+  },
+  /** The heading of the same in the view of a start, which Claude reads. */
+  letStand: 'The person decided to leave these as they are, so nobody has to do anything about them:',
   policiesHeading: 'What you have said yes to, for later sessions too:',
   /**
    * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the

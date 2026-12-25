@@ -5,6 +5,9 @@ import type { Call, Scope, Section } from '../core/types.ts'
 import { recordFault, showFault } from '../io/fault.ts'
 import { commandStrings } from '../text/commands.ts'
 
+/** Whether the person typed `status` without asking for everything. Claude goes on by what it reads, so it gets everything. */
+export const isShort = ({ caller, input }: Call): boolean => caller === 'person' && input.full !== true
+
 /**
  * The sections in the order of the list, with an empty line between two. They are read side by side, so that a file that
  * does not come back costs the wait of one. One that throws leaves the others standing.
