@@ -1,12 +1,14 @@
 // The open questions to the person: entries of the ledger of the kind `question` with the holder `person`. An agent's
 // question to the coordinator has the same kind and another holder, and is none of them.
 import type { EngineInterface, ToolCallInput } from 'claude-code'
+import { ledgerFolder, workFolder } from '../core/paths.ts'
 import { addNote, holder, isForPerson, kind, matchQuestion } from '../core/questions.ts'
-import type { LedgerEntry } from '../core/records.ts'
+import { asLedgerLine, type LedgerEntry } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Gathered, Scope, Written } from '../core/types.ts'
 import { asWritten, changeEntry, enter, openEntry, type Opened, readOpen } from './ledger.ts'
-import { inTurn } from './store.ts'
+import { look } from './holder.ts'
+import { inTurn, readLines } from './store.ts'
 import { maskValue } from './words.ts'
 
 export interface PersonQuestion {
@@ -134,15 +136,45 @@ export async function markAsked(
   return asWritten(await enter($, scope, { change }))
 }
 
+/** An option without the mark that `readQuestions` finds the recommended one by. */
+const unmarked = (option: string): string => option.replace(/\s*\(recommended\)\s*$/i, '')
+
+/** Whether this answer is the option by which the finding that was asked stays as it is. */
+export const isLeaving = ({ leaves }: LedgerEntry, answer: string): boolean =>
+  leaves !== undefined && unmarked(answer) === unmarked(leaves)
+
+/** An answer to the question of an entry. `isLeft` is as `isLeaving` says. */
+export interface Answered {
+  readonly id: string
+  readonly ruling: number
+  readonly isLeft?: boolean
+}
+
 /**
- * Closes the entries of questions the person has answered, each with the number of its ruling as evidence, in one write:
- * all of them or none.
+ * Closes the entries of questions the person has answered, each with the number of its ruling as evidence. One that is
+ * left is a finding again, in the words it was opened with, and theirs by that ruling. It is one write: all or none.
  */
 export async function closeByRuling(
   $: EngineInterface,
   scope: Scope,
-  answered: readonly { readonly id: string; readonly ruling: number }[],
+  answered: readonly Answered[],
 ): Promise<Written | null> {
-  const close = answered.map(({ id, ruling }) => ({ id, how: 'answered', evidence: `ruling ${String(ruling)}` }))
-  return asWritten(await enter($, scope, { close }))
+  const left = answered.filter(({ isLeft = false }) => isLeft)
+  const close = answered
+    .filter((one) => !left.includes(one))
+    .map(({ id, ruling }) => ({ id, how: 'answered', evidence: `ruling ${String(ruling)}` }))
+  const words = left.length === 0 ? new Map<string, string>() : await readWords($, scope)
+  const change = left.map(({ id, ruling }) => {
+    const text = words.get(id)
+    return { id, fields: { kind: 'finding', ...(text === undefined ? {} : { text }), ruling } }
+  })
+  return asWritten(await enter($, scope, { change, close }))
+}
+
+/** The words each entry of the work this conversation holds was opened with, by its id. */
+async function readWords($: EngineInterface, scope: Scope): Promise<ReadonlyMap<string, string>> {
+  const standing = await look($, scope)
+  if (standing.kind !== 'holds') return new Map()
+  const { items } = await readLines($, ledgerFolder(workFolder(scope.place.roots, standing.held.work)), asLedgerLine)
+  return new Map(items.flatMap((line) => (line.event === 'open' ? [[line.id, line.text]] : [])))
 }

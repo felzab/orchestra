@@ -23,7 +23,9 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
   for (const part of command.parts) {
     const { program: name, args } = startedBy(part.words)
     const program = name.toLowerCase()
-    if (isBash && isWindows && waitsForKeyboard(program, args, part)) reasons.add(guardTexts.python)
+    if (isBash && isWindows && waitsForKeyboard(program, args, part, command)) {
+      reasons.add(program === 'cat' ? guardTexts.cat : guardTexts.python)
+    }
     if (isBash ? printsAll(program, args) : listsAll(program, args)) reasons.add(guardTexts.environment)
     const loss = program === 'git' ? lossOf(args) : null
     if (loss === null) continue
@@ -35,11 +37,29 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
   return reasons.size === 0 ? null : { reason: [...reasons].join('. '), instead: null, isPassable: true }
 }
 
-/** Python without a program, which on Windows never ends. The last redirect of its input counts, as in the shell. */
-function waitsForKeyboard(program: string, args: readonly string[], part: Part): boolean {
-  if (!/^(?:python3?|py)$/.test(program) || args.some((arg) => arg !== '-')) return false
-  const input = part.redirects.filter(({ operator }) => operator.startsWith('<')).at(-1)
-  return input === undefined ? !part.isAfterPipe : input.operator === '<<' && input.target === ''
+/**
+ * Python without a program and `cat` without a file, each with no input, which on Windows can wait for ever. The last
+ * redirect of the input counts, as in the shell. An empty heredoc ends `cat` and not Python.
+ */
+function waitsForKeyboard(program: string, args: readonly string[], part: Part, { joints }: ShellCommand): boolean {
+  const isPython = /^(?:python3?|py)$/.test(program)
+  if (!(isPython ? readsProgram(args) : program === 'cat' && args.every((arg) => /^-(?!-.)/.test(arg)))) return false
+  const input = part.redirects.filter(({ operator }) => /^0?</.test(operator)).at(-1)
+  if (input !== undefined) return isPython && input.operator === '<<' && input.target === ''
+  // What a function reads is handed to it where it is called. The reader gives its body no folder.
+  const isInFunction = part.folder === null && joints.includes('{')
+  return !part.isAfterPipe && !isInFunction
+}
+
+/**
+ * Whether Python with these arguments reads its program from its input: no script, code or module is named, nor an option
+ * that prints and ends (https://docs.python.org/3/using/cmdline.html).
+ */
+function readsProgram(args: readonly string[]): boolean {
+  // The word behind `-X` and `-W` is the option's own.
+  const at = args.findIndex((arg, index) => !/^-./.test(arg) && !/^-[A-Za-z]*[XW]$/.test(args[index - 1] ?? ''))
+  const options = at < 0 ? args : args.slice(0, at)
+  return (at < 0 || args[at] === '-') && !options.some((option) => /^-(?:-|0|[^-XW\d]*[cmhV?])/.test(option))
 }
 
 /** Whether a program of Bash prints the whole environment. */

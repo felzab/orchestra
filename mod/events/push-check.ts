@@ -9,7 +9,17 @@ import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { askWhole } from '../io/long-question.ts'
-import { countCommits, hitsInPush, isSame, type Outgoing, outgoingOf, readPost, tipOf, Unread } from '../io/push-check.ts'
+import {
+  countCommits,
+  hitsInPush,
+  isSame,
+  onlyRefOf,
+  type Outgoing,
+  outgoingOf,
+  readPost,
+  tipOf,
+  Unread,
+} from '../io/push-check.ts'
 import { gateStand } from '../ops/gate-stand.ts'
 import { commandStrings } from '../text/commands.ts'
 import { pushTexts } from '../text/push-check.ts'
@@ -127,9 +137,9 @@ async function askPerson($: EngineInterface, hits: readonly Hit[]): Promise<stri
 async function describeReady($: EngineInterface, { what, outgoing }: Prepared): Promise<string | null> {
   if (what?.kind === 'post') return pushTexts.readyPost(what.thing)
   if (outgoing === null || typeof outgoing === 'string') return null
-  const [first, second] = outgoing.tips ?? []
-  const branch = second === undefined ? first?.names[0] : undefined
-  return pushTexts.readyPush(branch === undefined ? null : cleanPath(branch), await countCommits($, outgoing))
+  const ref = await onlyRefOf($, outgoing)
+  const named = ref === null ? null : { ...ref, name: cleanPath(ref.name) }
+  return pushTexts.readyPush(named, await countCommits($, outgoing))
 }
 
 /** How long the `.catch` waits, in milliseconds: Claude Code gives it 15 seconds, and then lets the call run. */

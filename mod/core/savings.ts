@@ -109,6 +109,13 @@ export function savingsReaders({ session, helpers, orders }: {
   return helpers.filter((one) => one.session === session.name && one.job === 'read-plan' && names.includes(one.name))
 }
 
+/** The item in the order of whoever reads a session's plan for savings, which stands in no plan. */
+export const savingsItem = (session: string): string => `${session}-SAVINGS`
+
+/** Whether the entry is what such a reader proposed, by the name its order gave it. What else it found is no proposal. */
+export const isSavingsProposal = ({ class: weight, from = '' }: LedgerEntry): boolean =>
+  weight === 'optional' && /^\S+-SAVINGS-READ-PLAN(?:-\d+)? /.test(from)
+
 /** Whether an order with these files of checklists is one to look for savings. */
 export const isSavingsOrder = (checklists: readonly string[]): boolean =>
   checklists.length === 1 && checklists[0]?.endsWith(`/${savingsChecklist}.md`) === true

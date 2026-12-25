@@ -9,6 +9,18 @@ test('each operation says what it does and how its work is done by hand', () => 
   }
 })
 
+// Claude Code reads each form by JSON Schema and leaves out a tool whose form it cannot read, with no word to anybody.
+test('no form of an operation names a type twice', () => {
+  const twice = (value: unknown, at: string): readonly string[] => {
+    if (typeof value !== 'object' || value === null) return []
+    const inside = Object.entries(value).flatMap(([name, one]) => twice(one, `${at}.${name}`))
+    const { type } = value as { readonly type?: unknown }
+    return Array.isArray(type) && new Set(type).size < type.length ? [at, ...inside] : inside
+  }
+  const { operations } = makeRegistry(makeCaller().$)
+  expect(operations.flatMap(({ name, input }) => twice(input, name))).toEqual([])
+})
+
 test('each operation touches and is called by what the design says', () => {
   const { operations } = makeRegistry(makeCaller().$)
   const table = operations.map((one) => [one.name, changesOf(one, {}), one.callers, hasTool(one)])

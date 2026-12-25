@@ -114,6 +114,27 @@ export const readerTexts = {
     ].join('\n'),
 }
 
+/** The page with what was found and decided so far, for one reader. */
+export const soFarTexts = {
+  /** Where the order and the page of a fix name it. */
+  named: (path: string): string =>
+    `What was found and decided so far, in short: \`${path}\`. Open it once your own findings stand, so that you file nothing twice.`,
+  heading: '# What was found and decided so far',
+  cut: 'One line each. A long text is cut and ends with "…".',
+  findings: '## Findings',
+  finding: (id: string, weight: string | null, text: string, state: string): string =>
+    `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
+  open: (item: string | null): string => (item === null ? 'open' : `open, to be mended with ${item}`),
+  withPerson: 'open, and the person decides on it',
+  letStand: (ruling: number): string => `left as it is, as the person decided in ruling ${String(ruling)}`,
+  /** For whoever is asked just that, who must not read an answer here. */
+  asked: 'your message asks you whether it is mended',
+  /** For another one that a commit of that fix closed, which may be the same matter in other words. */
+  byThisFix: 'the fix you read is to mend it too',
+  closed: (how: string, evidence: string): string => `closed, ${how}: ${evidence}`,
+  rulings: '## What the person decided',
+}
+
 const again = 'Then make the same call again.'
 const exitCode = (code: number | null): string => (code === null ? 'was ended before it gave an exit code' : `ended with exit code ${String(code)}`)
 
@@ -192,7 +213,9 @@ export const reviewAnswers = {
   emptyRange: (range: string): string => `The range ${quoted(range)} changes no file, so there is nothing to read.`,
   notInRange: (paths: readonly string[], range: string): string =>
     `The range ${quoted(range)} does not change ${paths.map(quoted).join(', ')}. Name files it changes, each from the project's folder.`,
-  noParts: 'No part of this review has been given to a reader. Call the stage "slice" first, once for each part of the range.',
+  noParts:
+    'No part of this range has been given to a reader, or Git does not show that it is a newer state of one that was. Call the ' +
+    'stage "slice" first, once for each part of the range.',
   stillOut: (stage: string, isOneEnough: boolean): string =>
     `The stage ${stage} is not read to its end, so nothing was changed. See below whom it waits for, and make the same call ` +
     `once ${isOneEnough ? 'one' : 'each'} of them has reported.`,
@@ -224,8 +247,9 @@ export const reviewAnswers = {
     `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
     'report is judged, close the stage with "end".',
   leftToNobody: (stage: string): string =>
-    `The stage ${stage} was read. At the level "normal" nobody else is sent out for what its reader left, so no order was ` +
-    'written. Close the stage with "end".',
+    `The reader of the stage ${stage} has reported. At the level "normal" nobody else is sent out for what it left, so no ` +
+    'order was written. Close the stage with "end". Where that report was sent back, make this call again behind that, which ' +
+    'has the whole read anew.',
 
   // Why nobody may read yet, which `override` passes
   noChecks: (name: string): string =>

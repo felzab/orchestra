@@ -6,6 +6,7 @@ import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, wo
 import { findSteps, findWaiting } from '../core/due.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type PlannedItem, type Session, type Work } from '../core/records.ts'
 import { partsOf } from '../core/readers.ts'
+import { savingsItem } from '../core/savings.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { readDue } from '../events/due.ts'
@@ -92,10 +93,11 @@ function listWorks(scope: Scope, { states }: View): readonly string[] {
   ])
 }
 
-/** In default mode alone each edit of an agent asks the person. */
+/** Default mode asks the person about an agent's edits and its commands, and accept-edits mode about its commands. */
 async function nameMode($: EngineInterface): Promise<readonly string[]> {
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  return mode === 'default' ? [startViewTexts.defaultMode] : []
+  if (mode === 'default') return [startViewTexts.defaultMode]
+  return mode === 'acceptEdits' ? [startViewTexts.acceptEditsMode] : []
 }
 
 // The start view
@@ -132,8 +134,8 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
       persons,
       { lines: page === null ? [] : [page] },
       list(
-        startViewTexts.questions,
-        others.filter(({ kind }) => kind === 'question'),
+        startViewTexts.undecided,
+        others.filter((entry) => entry.kind === 'question' || (state.work.kind !== 'review' && isUndecided(entry))),
       ),
       letStand,
       ...(await planParts($, call, state, open)),
@@ -169,6 +171,10 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
     { lines: note !== null && hasNote?.kind === 'found' && hasNote.value ? [startViewTexts.note(note)] : [] },
   ])
 }
+
+/** Whether it is a finding of which nobody has said what becomes of it. Those of a review are its result. */
+const isUndecided = ({ kind, holder, item }: LedgerEntry): boolean =>
+  kind === 'finding' && holder === 'coordinator' && item === undefined
 
 /**
  * What has landed of a session that stopped, what has not, and, as the end of a turn finds it, what is next and what is
@@ -306,7 +312,9 @@ async function listAgents(
     // What the agents of an ended session left is asked about by `leftParts`.
     const open = findOpenSession(work)
     if (open === null) continue
-    const [readers, others] = [left.filter(({ item }) => item === open.name), left.filter(({ item }) => item !== open.name)]
+    const readers = left.filter(({ item }) => item === open.name)
+    // While the plan is still to be read for savings, `plan-show` gives the call of a new reader.
+    const others = left.filter(({ item }) => item !== open.name && item !== savingsItem(open.name))
     if (others.length > 0) lines.push(workTexts.helpers(work.name, others))
     lines.push(...readers.map(({ name }) => workTexts.endCutOff(open.name, name)))
   }

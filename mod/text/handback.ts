@@ -52,6 +52,9 @@ export const became: Readonly<Record<RequirementState, string>> = {
 const hasIt = (who: string): string =>
   who.startsWith('http') ? `It is reported at ${who}.` : `${who.slice(0, 1).toUpperCase()}${who.slice(1)} has this.`
 
+/** The same of several things. */
+const hasThem = (who: string): string => (who.startsWith('http') ? `They are reported at ${who}.` : `\`${who}\` has them.`)
+
 /** Claude begins nothing once the session has ended, so this is how the person asks for more. */
 const toChange = 'If you want something changed, type `/orchestra:start` and what it is.'
 
@@ -69,12 +72,12 @@ type Listed = Pick<LedgerEntry, 'kind' | 'holder' | 'text' | 'class'>
 /**
  * The lines on these entries. Each stands by itself, but that of one holder's findings, where they are many, only the first
  * few of those rated important do, behind the number of all. What is no finding, as a question or a step, is always named,
- * and with `isFull` so is each.
+ * and with `isFull` so is each. `isOver` is whether their work has ended, so that nobody goes on with it.
  */
 export function listEntries<T extends Listed>(
   entries: readonly T[],
   name: (entry: T) => string,
-  isFull = false,
+  { isFull = false, isOver = false }: { readonly isFull?: boolean; readonly isOver?: boolean } = {},
 ): readonly string[] {
   if (isFull) return entries.map(name)
   const counts = new Map<string, number>()
@@ -83,7 +86,7 @@ export function listEntries<T extends Listed>(
   const isOfMany = ({ kind, holder }: Listed): boolean => kind === 'finding' && many.includes(holder)
   return [
     ...entries.filter((entry) => !isOfMany(entry)).map(name),
-    ...many.map((holder) => handbackTexts.found(holder, entries.filter((entry) => isOfMany(entry) && entry.holder === holder))),
+    ...many.map((holder) => handbackTexts.found(holder, entries.filter((entry) => isOfMany(entry) && entry.holder === holder), isOver)),
   ]
 }
 
@@ -211,22 +214,30 @@ export const handbackTexts = {
   /** The same of what the person holds. */
   listedYours: (text: string, isQuestion: boolean, name: string): string =>
     [`- ${sentence(text)}`, ...(isQuestion ? [endWaitingTexts.answer] : []), endWaitingTexts.named(name)].join(' '),
-  /** The many findings of one holder. */
-  found: (holder: string, findings: readonly Listed[]): string => {
+  /**
+   * The many findings of one holder. Each agent files what it finds, so several of them can be one fault, and nothing says
+   * which. `isOver` is as for `listEntries`.
+   */
+  found: (holder: string, findings: readonly Listed[], isOver: boolean): string => {
     const important = findings.filter((one) => one.class === 'important')
     const named = important.slice(0, namedAtMost).map(({ text }) => `  - ${inBrief(text)}`)
     const [all, others, rest] = [findings.length, important.length - named.length, findings.length - important.length]
-    const what =
-      holder === 'person'
-        ? `${String(all)} things were found and are still open. You decide which are repaired.`
-        : `${holder === 'coordinator' ? 'Claude has' : `\`${asOneLine(holder)}\` has`} ${String(all)} things that were found and are still open.`
+    const isOutside = holder !== 'person' && holder !== 'coordinator'
+    const whose = isOutside
+      ? hasThem(asOneLine(holder))
+      : isOver
+        ? 'Nobody works on them now: if you want some repaired, type `/orchestra:start` and say which.'
+        : holder === 'person'
+          ? 'You decide which are repaired.'
+          : 'Claude has them.'
+    const what = `${String(all)} findings of agents are still open, and some may be about the same fault. ${whose}`
     if (important.length === 0) return `- ${what} None of them is rated important.`
     const rated = `${String(important.length)} of them ${important.length === 1 ? 'is' : 'are'} rated important`
     return [
       `- ${what} ${rated}` +
         (others === 0
           ? ':'
-          : `. The other ${String(others)} important ones count just as much as these ${String(namedAtMost)}, which were only found first:`),
+          : `. The other ${others === 1 ? 'important one counts' : `${String(others)} important ones count`} just as much as these ${String(namedAtMost)}, which were only found first:`),
       ...named,
       ...(rest === 0 ? [] : [`  The remaining ${String(rest)} ${rest === 1 ? 'is' : 'are'} not rated important.`]),
     ].join('\n')
@@ -337,6 +348,9 @@ export const handbackTexts = {
 
   // Behind every short text
   isShort: 'This is the short version. For everything in detail, say: "Show me the full version."',
+  /** Where it could not be kept. `why` says so in sentences of its own. */
+  notKept: (why: string): string =>
+    `This is the short version, and the full one could not be kept. ${why} To try once more, type \`/orchestra:do end\`.`,
   /** For the coordinator, in front of whom the person reads no path. */
   fullAt: (path: string): string =>
     `Claude: the full version stands in \`${path}\`, also once the work is over. Read it and give it whole where the person ` +

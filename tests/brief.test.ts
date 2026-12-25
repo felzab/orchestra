@@ -865,6 +865,32 @@ test('an agent whose record reads running and that does not run is taken up by t
   expect(order).not.toContain(earlierFiles.second)
 })
 
+test('the answer says that the notes of the order before hold on, where it had some', async () => {
+  for (const notes of ['Mind the till.', undefined]) {
+    const first = folderOf()
+    await callBrief(first, { item: 'S1', job: 'build', ...(notes === undefined ? {} : { notes }) })
+    const folder = earlierOf('ended', { [earlierFiles.order]: first.files.get(earlierFiles.order) ?? '' })
+    const { text } = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD' })
+    expect([notes, text.includes(briefCallTexts.notesHold(['S1-BUILD']))]).toEqual([notes, notes !== undefined])
+    expect(successorOrder(folder)).toContain(earlierFiles.order)
+    // The second in the line leads whoever comes behind it to those of the first too.
+    for (const own of [undefined, 'Mind the door.']) {
+      const second = await callBrief(first, { item: 'S1', job: 'build', ...(own === undefined ? {} : { notes: own }) })
+      expect(second.exitCode).toBe(0)
+      const order = briefFile(shop, 'S1-BUILD-2')
+      const text = (first.files.get(order) ?? '').replace('Agent: S1-BUILD-2\n', 'Agent: S1-BUILD-2\nSucceeds: S1-BUILD\n')
+      first.files.delete(order)
+      folder.files.set(order, text)
+      folder.files.set(`${shop}/agents/S1-BUILD-2.json`, recordOf('ended', false, 'S1-BUILD-2'))
+      const third = await callBrief(folder, { item: 'S1', job: 'build', after: 'S1-BUILD-2' })
+      folder.files.delete(briefFile(shop, 'S1-BUILD-3'))
+      const holding = [...(own === undefined ? [] : ['S1-BUILD-2']), ...(notes === undefined ? [] : ['S1-BUILD'])]
+      expect([notes, own, third.text.includes('notes hold on')]).toEqual([notes, own, holding.length > 0])
+      if (holding.length > 0) expect(third.text).toContain(briefCallTexts.notesHold(holding))
+    }
+  }
+})
+
 test('the merge stands only where both have a tree, and a file or a tree that is not there is not named', async () => {
   // S1-FIX left no order, no report, no messages and no tree; the successor takes the next free name of its own job.
   const bare = earlierOf('ended', { [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX') })

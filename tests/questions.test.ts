@@ -3,9 +3,10 @@ import { expect, test } from 'claude-code/testing'
 import { matchQuestion } from '../mod/core/questions.ts'
 import type { Session } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
+import type { JsonObject } from '../mod/core/types.ts'
 import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
-import { openEntry, readOpen } from '../mod/io/ledger.ts'
+import { changeEntry, openEntry, readOpen } from '../mod/io/ledger.ts'
 import {
   closeByRuling,
   holdForPerson,
@@ -13,9 +14,11 @@ import {
   type PersonQuestion,
   readForPerson,
 } from '../mod/io/questions.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { agentFiles, cutAt, data, held, inProject, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const sketch = '\n\n+------+\n| Blue |\n+------+'
@@ -80,6 +83,53 @@ test('open questions the person answers are closed in one write, each with its r
       evidence: `ruling ${String(ruling)}`,
     })),
   )
+})
+
+test('a finding the person leaves as it is stays open as theirs, by the option named for it alone, and by any other answer it closes', async () => {
+  const [question, leaves] = ['The till rounds down.\nShall it be mended?', 'Leave it']
+  const at = timeAt(now)
+  const found = { kind: 'finding', text: 'The sum is off.', class: 'important', harm: 'A sale is lost.', likelihood: 'low' }
+  const ledger = `${data}/shop/ledger/0001.jsonl`
+  const planning = JSON.parse(worked(me, { name: 'shop-plan' }).files?.[`${data}/shop/work.json`] ?? '') as object
+  // What each call of `settle` names in `leaves`, and what the person answers.
+  const cases: readonly (readonly [string, readonly (string | null)[], string, isLeft: boolean])[] = [
+    ['that option', [leaves], leaves, true],
+    ['that option with its mark in the dialog', [leaves], 'Leave it (Recommended)', true],
+    ['that option with its mark in the ledger', ['Leave it (recommended)'], leaves, true],
+    ['the other option', [leaves], 'Mend it', false],
+    ['words of their own', [leaves], 'Leave it until May', false],
+    ['no option was named', [null], leaves, false],
+    ['none was named when it was asked again', [leaves, null], leaves, false],
+  ]
+  for (const [name, asks, answer, isLeft] of cases) {
+    const mine = worked(me)
+    const files = {
+      ...mine.files,
+      [`${data}/shop/work.json`]: JSON.stringify({ ...planning, kind: 'plan' }),
+      [`${data}/shop/request.md`]: '',
+      [ledger]: `${JSON.stringify({ id: 'L-1', at, event: 'open', holder: 'coordinator', ...found })}\n`,
+    }
+    const engine = inProject(makeCaller({ now, files }))
+    engine.state.set('heldWork', 'shop')
+    const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) }, plugin: { name: 'orchestra', root: '/plugin' } } as unknown as EngineInterface
+    const call = (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
+    const scope = await makeScope($, run)
+    for (const one of asks) {
+      const options = ['Mend it', one ?? leaves]
+      const ask = { id: 'L-1', text: question, options, recommended: 'Mend it', ...(one === null ? {} : { leaves: one }) }
+      expect([name, (await call('settle', { ask: [ask] })).exitCode]).toEqual([name, 0])
+      // Asked once more it is a finding first, as where a later report names it again.
+      if (one !== asks.at(-1)) await changeEntry($, scope, 'L-1', { kind: 'finding' })
+    }
+    const e = { tool: 'AskUserQuestion', questions: [{ question, options: [{ label: 'Mend it' }, { label: answer }] }] }
+    const goOn = () => Promise.resolve({ result: { answers: { [question]: answer } } } as unknown as ToolCallResult)
+    const { context } = await answerAsk($, e as unknown as ToolCallInput, { ...run, goOn }, { plugin: 'engine' })
+    expect([name, context]).toEqual([name, [dialogTexts.recorded([1]), ...(isLeft ? [] : [dialogTexts.finding('L-1', 1)])]])
+    const { items } = await readOpen($, scope)
+    expect([name, items]).toMatchObject([name, isLeft ? [{ id: 'L-1', holder: 'person', ruling: 1, ...found }] : []])
+    // Its entry says what came of the answer, so the plan is asked for no more than that.
+    expect([name, (await call('plan-show')).text.includes('ruling 1')]).toEqual([name, !isLeft])
+  }
 })
 
 test('a question left open again keeps its one entry, with every note and with what is offered now', async () => {

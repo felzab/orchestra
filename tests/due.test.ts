@@ -225,6 +225,8 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['one shown by another kind than the plan names', { plan: holding({ kind: 'driven', evidence: shown(null) }) }, true],
     ['one shown by the kind the plan names', { plan: holding({ kind: 'command', evidence: shown(null) }) }, false],
     ["the person's own step, and a part for an agent", { plan: holding(own, {}) }, true],
+    // What a review showed says nothing of the item that repairs what it found.
+    ['one shown without a landing, where something has to land', { session: { ...session, branch: 'shop-1' }, plan: holding({ evidence: shown(null) }) }, true],
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],
@@ -232,6 +234,28 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
   for (const [what, facts, isReady] of states) {
     expect([what, nameIn(facts).line]).toEqual([what, said(isReady ? [dueTexts.ready(['S1'])] : [])])
   }
+})
+
+test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
+  const shared = { paths: ['src/S2.ts', 'src/shared.ts'] }
+  const two = planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', shared), item('S3'))
+  expect(nameIn({ plan: two }).line).toBe(said([dueTexts.ready(['S1', 'S3'])]))
+
+  const free = order('S2-BUILD', null, { paths: shared.paths })
+  const heir = helper('S2-BUILD-2', { item: 'S2' })
+  const unsent = said([dueTexts.unsent('S2-BUILD', ['S1'])])
+  const waits = [entry('L-1', 'dispatch', { trigger: 'landed:S9-FIX', agent: 'S2-BUILD' })]
+  const alone = (given: Partial<PlannedItem>) => planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', { ...shared, ...given }))
+  const states: readonly (readonly [string, Partial<DueFacts>, string | null])[] = [
+    ['its item landed by another agent', { plan: alone({ landed: '0a1b2c3' }), helpers: [heir] }, unsent],
+    ['its item given up', { plan: alone({ dropped: 'No.' }) }, unsent],
+    ['another agent at work on its item, which holds the files too', { plan: alone({}), helpers: [heir], unlanded: [heir], orders: [free, order(heir.name, null, { paths: shared.paths })] }, null],
+    ['its item still to be built', { plan: alone({}) }, said([dueTexts.ready(['S2'])])],
+    ['its start waits', { plan: alone({ landed: '0a1b2c3' }), entries: waits }, null],
+    ['an agent has started on it', { plan: alone({ landed: '0a1b2c3' }), helpers: [helper('S2-BUILD', { item: 'S2' })] }, said([dueTexts.ready(['S1'])])],
+  ]
+  for (const [name, facts, line] of states) expect([name, nameIn({ orders: [free], ...facts }).line]).toEqual([name, line])
+  expect(nameIn({ plan: alone({ dropped: 'No.' }), orders: [free], isWeekHeld: true }).line).toBeNull()
 })
 
 test('a judged report is named until its next step has begun', () => {
@@ -254,7 +278,7 @@ test('a judged report is named until its next step has begun', () => {
   // What the checks of the landing say, which landing-reading.test.ts holds.
   const barred = (given: Partial<LandingStand>, more: Partial<DueFacts> = {}) => ({
     ...accepted,
-    landings: new Map([['S1', { gap: null, holding: [], lesser: [], reason: null, ...given }]]),
+    landings: new Map([['S1', { gap: null, holding: [], builtOn: null, lesser: [], isMended: false, isSeen: false, reason: null, ...given }]]),
     ...more,
   })
   const open = entry('L-4', 'finding', { class: 'important', item: 'S1', from: 'W1 1 F1' })
@@ -264,7 +288,6 @@ test('a judged report is named until its next step has begun', () => {
   const changed: Gap = { kind: 'changed', item: 'S1' }
   const names = (gap: Gap) => [coveredTexts.gap(gap, { by: 'S1-BUILD' })]
   const held = entry('L-7', 'message', { trigger: 'rounds', agent: 'S1-BUILD' })
-  const question = entry('L-8', 'question', { holder: 'person', askedAt: at, text: coveredTexts.asks('S1', 'The till', 2) })
   const finder = helper('W1', { type: 'orchestra:reviewer', item: 'S9' })
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['accepted', accepted, lands],
@@ -281,6 +304,13 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, with nothing in the way of its landing', barred({}), lands],
     ['accepted, with an important finding open', barred({ holding: [open] }), kept],
     ['accepted, with one that waits for the person alone', barred({ holding: [asked] }), []],
+    [
+      'accepted, with a small one that a part builds on',
+      barred({ holding: [small], builtOn: { ids: ['L-5'], parts: ['S2'] } }),
+      [dueTexts.kept('S1', 'S1-BUILD', ['L-5'], { ids: ['L-5'], parts: ['S2'] })],
+    ],
+    ['accepted, with a lesser one open', barred({ lesser: [small] }), [dueTexts.lesser('S1', 'S1-BUILD', ['L-5'])]],
+    ['the same behind the first repair', barred({ lesser: [small], isMended: true }), lands],
     ['accepted, with one the person holds that nobody asks', barred({ holding: [{ ...open, holder: 'person' }] }), kept],
     ['accepted, with an important finding and a lesser one open', barred({ holding: [open], lesser: [small] }), kept],
     ['accepted and not read, with a lesser one open', barred({ gap: unread, lesser: [small] }), names(unread)],
@@ -297,14 +327,10 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, where nobody can say what keeps it', { ...accepted, landings: null }, []],
     ["the coordinator's own change not read", { own: [{ gap: unread, by: '0a1b2c3' }] }, names(unread)],
     ['the same, while its reader reads it', { own: [{ gap: unread, by: '0a1b2c3' }], helpers: [reader], running: [reader.name] }, []],
-    ['a fix held behind its last round, while the person is asked', { helpers: [work], entries: [held, question] }, []],
-    ['the same, once they let all of it stay', { helpers: [work], entries: [held, { ...open, item: undefined, holder: 'person', ruling: 1 }] }, []],
-    [
-      'the same, while a finding on another item is open that was given to none',
-      { helpers: [work, helper('S9-REVIEW-CODE', { item: 'S9' })], entries: [held, { ...small, from: 'S9-REVIEW-CODE 1 F1' }] },
-      [],
-    ],
-    ['the same, once they have answered', { helpers: [work], entries: [held, { ...open, item: undefined }] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
+    ['what is small and left once all else is done', { together: [{ item: 'S1', ids: ['L-5'] }] }, [coveredTexts.together([{ item: 'S1', ids: ['L-5'] }], true)]],
+    ['the same, while the week holds back who would mend it', { together: [{ item: 'S1', ids: ['L-5'] }], isWeekHeld: true }, []],
+    ["a message that waits for the person's word on another round of fixes", { helpers: [work], entries: [held], rounds: [] }, []],
+    ['the same, once it may go', { helpers: [work], entries: [held], rounds: ['L-7'] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
     [
       'accepted, with a message held',
       { ...accepted, entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })] },
@@ -495,8 +521,8 @@ test('an important finding holds the landing of its item while it is asked about
     ['built', () => reports('S1-BUILD', 1), lands],
     ['found', () => reports('S1-REVIEW-CODE', 1, ['Rounds twice'], ['Reads badly']), kept('L-1')],
     ['given', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
-    ['repaired', () => reports('S1-BUILD', 2), said([dueTexts.lesser('S1', 'S1-BUILD', ['L-2'])])],
-    ['the smaller one turned down', () => call('settle', { close: [{ id: 'L-2', how: 'moot', evidence: 'git show HEAD:till.ts names it no more' }] }), lands],
+    // What is small waits from here on for the one repair before the end.
+    ['repaired', () => reports('S1-BUILD', 2), lands],
     ['named again', () => reports('S1-REVIEW-CODE', 2, ['Rounds twice']), kept('L-1')],
     ['given once more', () => call('settle', { fix: [{ id: 'L-1', item: 'S1' }] }), kept('L-1')],
     ['asked', () => call('settle', { ask: [{ id: 'L-1', ...question }] }), said([dueTexts.unasked(1)])],

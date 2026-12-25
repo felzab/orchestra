@@ -30,6 +30,8 @@ import { stopWords } from '../ops/registry.ts'
 import { hasReportFault, markReportFault } from '../ops/report.ts'
 import { estimateSteps } from '../text/estimate.ts'
 import { endSteps, endTexts } from '../text/report.ts'
+import { watchTexts } from '../text/watch.ts'
+import { endMoved } from './search-limit.ts'
 import { makeScope, scopeFor } from './session.ts'
 
 /** The agent whose end this is, in its own work. */
@@ -42,6 +44,8 @@ interface Ending {
   readonly round: number
   readonly agentId: string
   readonly place: FaultPlace
+  /** Whether it only ended its turn, with no report filed by the call, so that it may wait for a command of its own. */
+  readonly mayWait: boolean
 }
 
 /**
@@ -75,7 +79,8 @@ export async function answerReport(
   // A hook beneath took the end, and the program has nothing to add to what nobody receives.
   if (beneath.consumed !== undefined) return beneath
   const place: FaultPlace = { event: 'agent.report', operation: null, tool: null, agentId: e.agentId }
-  const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place }
+  const mayWait = e.status === 'completed' && (stored.kind !== 'found' || 'unstructured' in stored.value)
+  const ending: Ending = { scope, work, folder, name, round, agentId: e.agentId, place, mayWait }
   const page = reportPage(folder, name, round)
   const close = (change: Change, said: Said): Promise<AgentReportResult> => closeEnd($, ending, change, said)
   /** Files its last text as it stands, as an unstructured report. */
@@ -123,13 +128,15 @@ type Change = { readonly state: Exclude<Helper['state'], 'dispatched' | 'running
 
 /**
  * The one way an end that was not sent back goes: it writes the record, and gives `text` with what follows it, which is
- * nothing where another conversation took the folder. Where a session is open and no stop of the person's stands, that is
- * that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
+ * nothing where another conversation took the folder. That is first how many of the agent's commands were stopped, which
+ * are none where it may wait for one: that goes on and starts it again, and a later report stops what then runs. Where a
+ * session is open and no stop of the person's stands, it is that a message continues the agent where `isContinued`, and the line on the dispatches that wait for a free place; after
  * `/orchestra:switch`, what `whileStopped` gives; the session's end where it has moved; and last what changed outside the agents' places while they worked. The
  * last end after a switch notifies the person too. It throws nothing.
  */
 async function closeEnd($: EngineInterface, ending: Ending, change: Change, said: Said): Promise<AgentReportResult> {
   const { text, isContinued = false } = said
+  const count = ending.mayWait ? null : await orFault($, ending, watchTexts.stopMoved, () => endMoved($, ending.agentId))
   if (await settle($, ending, change)) return { text }
   const { scope, work, name, agentId } = ending
   await orFault($, ending, endSteps.endClaims, () => endClaims($, scope, { work, name, why: 'ended' }))
@@ -144,7 +151,8 @@ async function closeEnd($: EngineInterface, ending: Ending, change: Change, said
       .call({ tool: 'PushNotification', message: endTexts.canChangeNow, status: 'proactive' })
       .catch(() => null)
   }
-  return { text: [own, ...lines, ...[waiting, end, changes].filter((line) => line !== null)].join('\n') }
+  const stopped = count === null || count === 0 ? null : watchTexts.stopped(count)
+  return { text: [own, stopped, ...lines, waiting, end, changes].filter((line) => line !== null).join('\n') }
 }
 
 /** What the step gives, or `null` where it breaks, which is one fault and costs the end nothing else. */
@@ -199,7 +207,7 @@ async function whileStopped($: EngineInterface, ending: Ending): Promise<WhileSt
  */
 async function findOther(
   $: EngineInterface,
-  { work, folder, agentId }: Ending,
+  { work, folder, agentId, mayWait }: Ending,
 ): Promise<
   { readonly kind: 'known'; readonly isAtWork: boolean } | { readonly kind: 'unreadable'; readonly file: Unreadable }
 > {
@@ -209,7 +217,8 @@ async function findOther(
   // One that Claude Code lists as waiting for its own background work still works, whatever its record says.
   const waiting = new Set((await $.agent.list()).flatMap(({ id, status }) => (status === 'waiting' ? [id] : [])))
   for (const agent of agents) {
-    if (agent.agentId === agentId) continue
+    // The one that ends here is still at work itself where it only waits for a command, which starts it again.
+    if (agent.agentId === agentId && !(mayWait && waiting.has(agentId))) continue
     const record = await readJson($, recordFile(folder, agent.name), asHelper)
     if (record.kind === 'unreadable') return record
     if (record.kind === 'found' && !isUnderWay(record.value) && !waiting.has(agent.agentId)) continue

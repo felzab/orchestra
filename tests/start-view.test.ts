@@ -212,10 +212,11 @@ test('of a session that stopped the view says what landed, what is left, who lef
         { kind: 'claim', text: 'S3/a.ts', holder: 'S2-BUILD' },
         { kind: 'step', text: 'Pay the invoice', holder: 'person' },
         { kind: 'question', text: 'Which till?', holder: 'coordinator' },
-        { kind: 'finding', text: 'The till is slow', holder: 'coordinator' },
+        { kind: 'finding', text: 'The till is slow', holder: 'coordinator', item: 'S6' },
         // Nothing the person has to do, since they decided on it.
         { kind: 'finding', text: 'The sign is grey', holder: 'person', ruling: 1 },
         { kind: 'dispatch', text: 'Send S7-BUILD', holder: 'coordinator', agent: 'S7-BUILD', trigger: 'reset' },
+        { kind: 'finding', text: 'The sign is crooked', holder: 'coordinator' },
       ]),
       [`${shop}/briefs/S7-BUILD.md`]: [
         briefTexts.agent('S7-BUILD'),
@@ -246,6 +247,8 @@ test('of a session that stopped the view says what landed, what is left, who lef
     ['a0', 'S0-BUILD', { state: 'stopped', session: 'shop-1', item: 'S0' }],
     // The reader `end` had sent out, whose item is no item of the plan.
     ['a1', 'shop-2-READ-PLAN', { ...silent, item: 'shop-2', type: 'orchestra:reviewer', job: 'read-plan' }],
+    // One who read the plan for savings, whose work a new order takes up.
+    ['a3', 'shop-2-SAVINGS-READ-PLAN', { ...silent, item: 'shop-2-SAVINGS', type: 'orchestra:reviewer', job: 'read-plan' }],
   ]
   for (const [id, name, change] of agents) {
     if (change.tree !== null) {
@@ -263,8 +266,9 @@ test('of a session that stopped the view says what landed, what is left, who lef
     workTexts.endCutOff('shop-2', 'shop-2-READ-PLAN'),
     startViewTexts.persons,
     '- L-2 (step): "Pay the invoice"',
-    startViewTexts.questions,
+    startViewTexts.undecided,
     '- L-3 (question, Claude has it): "Which till?"',
+    '- L-7 (finding, Claude has it): "The sign is crooked"',
     statusTexts.letStand,
     '- L-5 (finding): "The sign is grey"',
     'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
@@ -491,11 +495,13 @@ test('begin says where the files of each work stand that waits and is not gone o
   }
 })
 
-test('begin names accept-edits and auto mode in default mode, and in no other', async () => {
+test('begin names what spares the person questions in default and in accept-edits mode, and in no other', async () => {
+  const { defaultMode, acceptEditsMode } = startViewTexts
   for (const mode of ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'auto', 'plan', undefined]) {
     const folder = engineOf({})
     folder.state.set('mode', mode)
-    expect((await begin(folder)).text.includes(startViewTexts.defaultMode), String(mode)).toBe(mode === 'default')
+    const { text } = await begin(folder)
+    expect([mode, text.includes(defaultMode), text.includes(acceptEditsMode)]).toEqual([mode, mode === 'default', mode === 'acceptEdits'])
   }
 })
 

@@ -1,5 +1,7 @@
 // The line the program submits at the end of a turn where something is due. The coordinator reads it as a prompt, and the
 // person sees it in the conversation, so `opening` says first who wrote it.
+import type { BuiltOn } from '../core/due.ts'
+import { coveredTexts } from './covered.ts'
 import { listed } from './stop.ts'
 
 /** What follows on the same line begins a sentence of its own. */
@@ -24,6 +26,9 @@ export const dueTexts = {
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
     `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or leave it where it waits for something, and write the person nothing about it. Where a page waits for the person's answers, give its link or its file again in your reply.`,
+  /** `name` is of an order that no agent was started on, though its item has landed, was given up or has another agent. */
+  unsent: (name: string, items: readonly string[]): string =>
+    `${listed(items)} can begin once the order of ${name} is out of the way, which holds the same files and on which no agent was ever started. Take it back with discard, or send it out where it is still wanted.`,
   accepted: (item: string, name: string): string =>
     `${item} waits to be merged with Git: the report of ${name} is accepted, so land it by calling land with the agent ${name}.`,
   /** For a writer that ended without a report, whose last text was filed in its place. */
@@ -31,16 +36,19 @@ export const dueTexts = {
     `${item} is not merged with Git yet: ${name} filed no report, so only its last text says what it built. Read reports/${name}.${String(round)}.md in the work's folder and check each requirement of ${item} against the work, then land it by calling land with the agent ${name}, or send ${name} a message.`,
   /** `reason` is a sentence of a check of the landing. */
   heldBack: (item: string, reason: string): string => `${item} is not to be merged with Git yet. ${closed(reason)}`,
-  /** `ids` are the entries of the important findings, an unmet requirement among them. */
-  kept: (item: string, name: string, ids: readonly string[]): string =>
-    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. Say with settle what becomes of each, or send ${name} a message.`,
+  /** `ids` are the entries of the findings that hold it, an unmet requirement among them. */
+  kept: (item: string, name: string, ids: readonly string[], builtOn: BuiltOn | null = null): string =>
+    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} `}Say with settle what becomes of each, or send ${name} a message.`,
   /** The same of findings that keep no landing back. */
   lesser: (item: string, name: string, ids: readonly string[]): string =>
     `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
+  /** The same behind the first repair, on an item whose change a person sees. */
+  seen: (item: string, name: string, ids: readonly string[]): string =>
+    `${item} waits to be merged with Git, and ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} small and still open. Where the person would see ${ids.length === 1 ? 'it' : 'one of them'} in what you are about to show them, send ${name} a message to mend that first. Otherwise land it by calling land with the agent ${name}, since what is small is mended together before the end.`,
   sentBack: (item: string, name: string): string =>
     `${item} lies still: the report of ${name} was sent back and no agent has taken it up since, so send ${name} a message or call brief for a successor.`,
   question: (id: string, name: string, hasEnded = false): string =>
-    `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it.' : ' to it.'}`,
+    `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it. Where only the person can answer it, put it to them with the ask tool instead, and then close it as ruled with settle.' : ' to it.'}`,
   /** Every question that counts, those named before among them. */
   unasked: (count: number): string =>
     count === 1
@@ -55,3 +63,5 @@ export const unlandedStep = "find the agents' work that has not landed"
 
 /** The step in which it is asked what would keep accepted work from landing. */
 export const landingStep = 'see what keeps accepted work from being merged'
+/** The step in which it is asked what is left to be mended together before the end. */
+export const togetherStep = 'see what is left to be mended together'

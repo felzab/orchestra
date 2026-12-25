@@ -1,5 +1,6 @@
 // What is said where something was not read yet, or stands open after its rounds of fixes.
-import type { Gap } from '../core/covered.ts'
+import type { Gap, Group } from '../core/covered.ts'
+import type { BuiltOn } from '../core/due.ts'
 import { listed } from './stop.ts'
 
 /** What of a gap the sentence names besides: the agent or the Git commit that made the last change of the item. */
@@ -10,10 +11,12 @@ interface About {
 
 const [another, accept] = ['Another round', 'Accept what is left']
 
-/** How Claude puts the question on another round itself: its first line finds the answer, and a yes covers what it names. */
-const anew =
-  'put the question to them once more with the ask tool: the same first line, below it each finding that is open on the item ' +
-  `now, word for word as the ledger has it, and exactly the two answers "${another}" and "${accept}", each with what it means`
+/** How Claude puts the question on another round: its first line finds the answer, and a yes covers each finding whose id it names. */
+const inPlainWords =
+  'below it "Still open:" and then for each finding a line of its own: a hyphen, one plain sentence that says what the finding does to ' +
+  'them, in words that somebody follows who has never seen code, with no name of a file, and at the end its id in brackets, such as (L-7)'
+const answers = `exactly the two answers "${another}" and "${accept}", each with what it does`
+const anew = `put the question to them once more with the ask tool: the same first line, ${inPlainWords}, and ${answers}`
 
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
@@ -32,6 +35,13 @@ export const coveredTexts = {
     const what = gap.item ?? (gap.kind !== 'changed' && gap.stage === 'exercise' ? 'The result of the session' : 'The whole of the session')
     switch (gap.kind) {
       case 'changed':
+        if (gap.ids !== undefined) {
+          const them = gap.ids.length === 1 ? 'it' : 'each'
+          return (
+            `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and whoever found ${them} has not read that yet. Call \`review\` ` +
+            `with "fix" as ${by} and "stage" as the one at which ${them} was found, and send its reader the message.`
+          )
+        }
         return gap.isInNoCommit === true
           ? `${coveredTexts.of(gap.item)}changed after it was read, and it is in no Git commit. Where a fault found in it is still ` +
               `open, give that to ${gap.item} with "fix" of \`settle\` and have whoever found it read the repair, by a message of your ` +
@@ -64,6 +74,13 @@ export const coveredTexts = {
     `${ids.length === 1 ? 'is' : 'are'} open: ${listed(ids)}. Have each mended and the repair read, or ask the person whether ` +
     'it may stay, and record a yes with `settle`.',
 
+  /** Why a small finding holds its item. */
+  restsOn: ({ ids, parts }: BuiltOn): string =>
+    `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
+  openBelow: (item: string, builtOn: BuiltOn): string =>
+    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item} as well: ${coveredTexts.restsOn(builtOn)} Have ` +
+    `${builtOn.ids.length === 1 ? 'it' : 'each'} mended and the repair read, or ask the person whether it may stay, and record a yes with \`settle\`.`,
+
   // Why a session stays open
   stays: (session: string, whys: readonly string[]): string =>
     [
@@ -78,6 +95,27 @@ export const coveredTexts = {
   openAtEnd: (ids: readonly string[]): string =>
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
+  /**
+   * The one repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a
+   * reader.
+   */
+  together: (groups: readonly Group[], isRead: boolean): string => {
+    const ids = groups.flatMap((group) => group.ids)
+    const onItems = groups.flatMap((group) => (group.item === null ? [] : [`${listed(group.ids)} on ${group.item}`]))
+    const others = groups.flatMap((group) => (group.item === null ? group.ids : []))
+    return [
+      `What is small and still open is mended together before the end: ${listed(ids)}.`,
+      ...(onItems.length === 0
+        ? []
+        : [
+            `Give each to its item with "fix" of \`settle\` and call \`brief\` with the job \`fix\` once for each item: ${listed(onItems)}. ` +
+              'What you made yourself you mend yourself.',
+          ]),
+      ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
+      ...(isRead ? ['Then have whoever found each read the repair, by `review` with "fix".'] : []),
+      'Whether one may stay the person decides: ask them, and record a yes with `settle`, by which you also close what is no defect.',
+    ].join(' ')
+  },
   notLanded: (agents: readonly string[]): string =>
     `${agents.length === 1 ? 'This repair is' : 'These repairs are'} not merged with Git yet: ${listed(agents)}. Call \`land\` ` +
     'on each, or `discard` where it is not wanted.',
@@ -102,27 +140,53 @@ export const coveredTexts = {
   notToItsEnd: (what: string, left: string): string => `Not read to its end: ${closed(what)} What is missing: ${closed(left)}`,
 
   // The question behind the last round of fixes
-  /** The first line of the question, by which its answer is found again. */
-  asks: (item: string, title: string, rounds: number): string =>
-    `"${title}" ${coveredTexts.mended(item)} ${rounds === 1 ? 'once' : `${String(rounds)} times`}, and something ` +
-    'in it is still open. What should happen now?',
+  /**
+   * The first line of the question, by which its answer is found again. `isOfWhole` is whether the rounds are those of what
+   * was found with everything together.
+   */
+  asks: (item: string, title: string, rounds: number, isOfWhole = false): string =>
+    `${isOfWhole ? 'Since everything was checked together, ' : ''}"${title}" ${coveredTexts.mended(item)} ` +
+    `${rounds === 1 ? 'once' : `${String(rounds)} times`}, and something in it that matters is still open. What should happen now?`,
   /** What of that line is the same in each round. */
   mended: (item: string): string => `(${item}) was mended and looked at again`,
   /** Below the first line. `what` are the findings in their own words. */
   still: 'Still open:',
-  /** What a finding does to somebody stands first, since its own words name a place in a file. */
-  left: (finding: string, harm: string | null, isImportant: boolean): string =>
-    `- ${isImportant ? 'Important: ' : ''}${harm === null ? finding : `${closed(harm)} (${finding})`}`,
+  /** `harm` is what the finding does to somebody, since its own words name a place in a file. */
+  left: (harm: string, id: string): string => `- ${harm} (${id})`,
+  /** Below them. What is small waits for one repair of the whole, and what a writer has had is only not read again. */
+  rest: (count: number): string =>
+    count === 1
+      ? '1 more thing is noted here. It is small, or mended already and not looked at again yet. Claude sees to it before the end, ' +
+        'whatever you answer.'
+      : `${String(count)} more things are noted here. Each is small, or mended already and not looked at again yet. Claude sees to ` +
+        'them before the end, whatever you answer.',
   /** In place of the entries that do not fit into the dialog. */
   above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
-  /** Below what is open, since the dialog has no place for what an answer means. */
+  /** Below what is open, since the dialog of the program has no place for what an answer does. */
   means:
-    'Another round: Claude has it mended and looked at once more. Accept what is left: it stays as it is, noted as open, and ' +
-    'the work goes on.',
+    `${another}: Claude has what stands above mended and looked at once more. If something that matters is open after that too, you ` +
+    `are asked again.\n${accept}: what stands above stays as it is, noted as open, and the work goes on.`,
   another,
   accept,
 
   // What the coordinator reads where no further fix begins
+  /** Before the person was asked. `lines` are the findings in the words of who found them, and `rest` is the line on the others. */
+  toWord: (
+    item: string,
+    entry: string,
+    { head, lines, rest }: { readonly head: string; readonly lines: readonly string[]; readonly rest: string | null },
+  ): string =>
+    [
+      `${item} has had its last round of fixes, so the person is asked whether another one begins, and no further fix of it starts before ` +
+        `they answered. Their question stands in the ledger as ${entry}. Put it to them now with the ask tool: this first line as it ` +
+        `stands, ${inPlainWords}${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the ` +
+        'last two lines here. Where you make the same call again without having asked them, orchestra asks with the words below.',
+      head,
+      coveredTexts.still,
+      ...lines,
+      ...(rest === null ? [] : [rest]),
+      coveredTexts.means,
+    ].join('\n'),
   unanswered: (item: string, entry: string | null): string =>
     `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
     `of it starts. ${entry === null ? '' : `Their question stands in the ledger as ${entry}: ${anew}. `}` +

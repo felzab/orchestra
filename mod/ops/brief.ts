@@ -72,7 +72,7 @@ import { createText, reach, readJson } from '../io/store.ts'
 import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
-import { briefCallTexts, briefSteps } from '../text/brief.ts'
+import { briefCallTexts, briefSteps, briefTexts } from '../text/brief.ts'
 import { planTexts } from '../text/plan.ts'
 import { readerTexts } from '../text/review-orders.ts'
 import { secretStrings } from '../text/secrets.ts'
@@ -594,7 +594,12 @@ export async function writeBrief(
   })
 
   const added = await askParts(parts, { ...facts, item: gathered.item, findings: due.findings })
+  const orders = earlier === null ? [] : (await facts.orders()).items
+  const holdsNotes = (one: string): boolean =>
+    orders.some((order) => order.name === one && order.text.includes(`\n## ${briefTexts.notes}\n`))
+  const noted = earlier === null ? [] : lineOf(orders, earlier.name).filter(holdsNotes)
   const untold = [
+    noted.length === 0 ? null : briefCallTexts.notesHold(noted),
     isEmpty ? briefCallTexts.noFinding(item.id, earlier !== null) : null,
     due.leftOut.length === 0 ? null : briefCallTexts.leftOut(due.leftOut, item.id),
     ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, earlier !== null)),

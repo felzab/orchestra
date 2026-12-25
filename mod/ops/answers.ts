@@ -6,14 +6,14 @@
 import type { EngineInterface } from 'claude-code'
 import { type Block, findBlock, type Given, judgeBlock } from '../core/block.ts'
 import { askedFile, ledgerFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { isFinding } from '../core/questions.ts'
-import { asAsked, asLedgerLine, asRuling, asWork, openEntries } from '../core/records.ts'
+import { isFinding, isForPerson, kind as question } from '../core/questions.ts'
+import { asAsked, asLedgerLine, asRuling, asWork, type LedgerEntry, openEntries } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
 import { decide, type Decided, endedEntries, itemsOf, questionOf, standingOf } from '../core/standing-answers.ts'
 import type { Operation, Outcome, Scope, Unreadable, Written } from '../core/types.ts'
 import { look } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
-import { closeByRuling, leaveUnanswered } from '../io/questions.ts'
+import { closeByRuling, isLeaving, leaveUnanswered } from '../io/questions.ts'
 import { recordRulings } from '../io/rulings.ts'
 import { changeJson, inTurn, readJson, readLines } from '../io/store.ts'
 import { closeLeft, leaveOpen, leftName, readLeft } from '../io/waiting.ts'
@@ -117,11 +117,17 @@ async function recordIn(
     const { number, question } = one.item
     return answersTexts.item({ number, question, ruling: numberOf(one) }, one.said, one.note, masked.has(number))
   })
+  /** Two items in the same words share an entry. */
+  const sharing = ({ entry }: (typeof decided)[number]) => decided.filter((other) => entry !== null && other.entry?.id === entry.id)
+  const answerOf = ({ add, by }: Decided): string => (add ?? rulings.items.find(({ number }) => number === by))?.answer ?? ''
+  const isLeft = (one: (typeof decided)[number]): boolean =>
+    one.entry !== null && sharing(one).every((other) => other.entry !== null && isLeaving(other.entry, answerOf(other)))
+  /** A finding that an earlier answer left is theirs by that ruling. One that was given to an item since is no question any more. */
+  const isDue = ({ kind, ruling: held = Infinity }: LedgerEntry, ruling: number): boolean => kind === question || held < ruling
   const findings = decided.flatMap((one) => {
     const ruling = numberOf(one)
-    return isOver || ruling === null || one.entry === null || !isFinding(one.entry)
-      ? []
-      : [dialogTexts.finding(one.entry.id, ruling)]
+    if (isOver || ruling === null || one.entry === null || !isFinding(one.entry)) return []
+    return isLeft(one) || !isDue(one.entry, ruling) ? [] : [dialogTexts.finding(one.entry.id, ruling)]
   })
   const told = [
     lines.join('\n'),
@@ -137,18 +143,22 @@ async function recordIn(
       const { entry } = one
       // Of an ended work a question can be closed and still stand in the project's list, where a call broke off between.
       const id = entry?.id ?? (isOver ? one.item.entry : undefined)
-      // Two items in the same words share an entry, which waits for both.
-      const sharing = decided.filter((other) => entry !== null && other.entry?.id === entry.id)
-      const isDone = entry === null || (sharing[0] === one && sharing.every((other) => numberOf(other) !== null))
-      return id === undefined || ruling === null || !isDone ? [] : [{ id, ruling, isOpen: entry !== null }]
+      // An entry that two share waits for both.
+      const both = sharing(one)
+      const isDone = entry === null || (both[0] === one && both.every((other) => numberOf(other) !== null))
+      if (id === undefined || ruling === null || !isDone || (entry !== null && !isDue(entry, ruling))) return []
+      return [{ id, ruling, isLeft: isLeft(one), isOpen: entry !== null }]
     })
-    const close = () => (isOver ? closeOver($, scope, work, closes) : closeByRuling($, scope, closes))
-    const closed = closes.length === 0 ? null : await close()
+    const over = closes.filter((one) => isOver && !one.isLeft)
+    const here = closes.filter((one) => !over.includes(one))
+    const written = here.length === 0 ? null : await closeByRuling($, scope, here)
+    const closed = written === null || written.kind === 'written' ? await closeOver($, scope, work, over) : written
     if (closed !== null && closed.kind !== 'written') return closed
-    const kept: string[] = []
+    // A block that comes again finds a finding that was left in the ledger already, and may not find it in the list.
+    const kept = decided.filter(isLeft).flatMap(({ entry }) => entry?.id ?? [])
     for (const { item, entry, note, isOpen } of decided) {
       if (!isOpen) continue
-      const left = await leaveUnanswered($, scope, questionOf(item, entry, note))
+      const left = await leaveUnanswered($, scope, questionOf(item, entry !== null && isForPerson(entry) ? entry : null, note))
       if (left !== null && left.kind !== 'opened') return left
       if (left !== null) kept.push(left.id)
     }
