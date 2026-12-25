@@ -9,7 +9,7 @@ export const reviewTexts = {
     'Which reading is due. A call gives for each agent its name, type, job, checklists, flows and items, the path of its ' +
       'order, and the call of `Agent` that starts it, which you make as it stands. Order no reader with `brief`, but for ' +
       'one that takes up the work of a reader who cannot go on. At `quick` nobody is ordered: you read the change ' +
-      'yourself, and before a push also its commit messages, for passwords, private names and somebody\'s private words.',
+      'yourself.',
     'slice: one item by itself, with `item`. Call it for an agent\'s item once its report is judged and before `land`, ' +
       'for a change of your own once `land` has recorded it, and for an item that landed unread at `quick` once the ' +
       'level is raised. It gives one reader. At `thorough` it gives two, and neither is told of the other, where the ' +
@@ -38,9 +38,7 @@ export const reviewTexts = {
     'Every other reader reads a state that no later commit changes: a copy of the project at one commit, the change as ' +
       'one file and the commit messages, or for an item that has not landed its writer\'s own tree. A call is refused, ' +
       'and writes nothing, while the project\'s `gate` has not passed on the commit to be read, or for an item that has ' +
-      'not landed, while a check in its writer\'s report did not end with 0. A change of your own to more than texts is ' +
-      'refused at `slice` until `prove` holds two uses of it since it landed: one as a person would, and one wrongly. One to a PDF or a file of ' +
-      'Word or a slide program is refused until it holds one look at its pages.',
+      'not landed, while a check in its writer\'s report did not end with 0.',
   ].join('\n'),
   item:
     'The item of the plan, such as S7: for `slice`, and for `exercise` of one item by itself. Beside `fix` or `end` it is ' +
@@ -56,13 +54,8 @@ export const reviewTexts = {
     'each the files of one thing that works alone, whatever its number of lines. A file that several of them share goes ' +
     'into one part. Left out, the whole range is one part: right where one reader can hold it, about 200 changed lines, ' +
     'and a mistake in it does no lasting harm. Such a range needs `normal`, and no stage after `slice`.',
-  face:
-    'For `slice` alone: true where a person sees what this part changes, a page as well as a letter, a workbook, slides or a ' +
-    'PDF, so that its look is judged.',
-  flows:
-    'For `slice` alone: the flows that run through this part, each by one name that every part uses alike. A flow is one ' +
-    'thing somebody does with the result, from the first step to the last outcome, such as "cancel an order and get the ' +
-    'money back". Adding, changing and deleting the same thing is one flow.',
+  face: 'For `slice` alone: true where a person sees what this part changes, as in `plan`, so that its look is judged.',
+  flows: 'For `slice` alone: the flows that run through this part, each named as in `plan` and alike in every part.',
   flow:
     'For `exercise` with `item` alone, after a repair: the one flow of the item that the repair touched, by its name in the ' +
     'plan. Without it each flow of the item is tried out again.',

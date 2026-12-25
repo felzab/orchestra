@@ -113,6 +113,8 @@ write before a tool call may not reach the person.
 ## 4. What the first reply says besides
 
 - **First, what earlier works left open in this project,** in the lines `begin` gives.
+- **How they can leave,** where agents go out: one line, that with `/orchestra:away` the work goes on without
+  waiting for them.
 - **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
   bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing. Name each
   merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say

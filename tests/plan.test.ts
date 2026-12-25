@@ -723,6 +723,15 @@ test('a requirement by a ruling younger than the first item sent out is recorded
   expect(record5).toBeGreaterThan(-1)
   expect(ids).toBeGreaterThan(record5 ?? 0)
 
+  // A writer of an earlier session went out before the person knew this plan, but not where one plan session made it all.
+  const before = { session: 'shop-0', dispatchedAt: day(3) }
+  for (const [kind, count] of [['build', 0], ['plan', 2]] as const) {
+    const later = folderOf({ ...files, ...sent('a2', 'S1-BUILD', before), ...sent('a3', 'S2-BUILD', before) })
+    later.files.set(workPath, JSON.stringify({ ...(JSON.parse(later.files.get(workPath) ?? '') as object), kind }))
+    await callPlan(later, { requirements: late })
+    expect([kind, amended(later).length]).toEqual([kind, count])
+  }
+
   // The record nobody can read may be the first writer's.
   const agent = `${shop}/agents/S1-BUILD.json`
   const unread = await callPlan(folderOf({ ...files, [agent]: '{' }), { requirements: late })

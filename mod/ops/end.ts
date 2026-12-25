@@ -191,7 +191,7 @@ async function runEnd($: EngineInterface, call: Call, parts: readonly EndPart[])
   if (why !== null) said.push(endTexts.notInPlan(why))
   // It deletes the session's own branch too, where that is merged.
   said.push(...(await tried($, call, endSteps.sweep, () => sweep($, call))))
-  const ended = isStopped ? endTexts.workEnded(name) : endTexts.ended(session.name)
+  const ended = isStopped || next === null ? endTexts.workEnded(name) : endTexts.ended(session.name)
   const tell = async (): Promise<readonly string[]> => {
     await tellWhileAway($, call, 'ended', `${ended} ${endTexts.readReply}`)
     return []

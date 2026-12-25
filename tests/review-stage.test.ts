@@ -373,6 +373,8 @@ test('what was found so far stands in short on a page, which leaves out what the
     finding('L-7', 'S1-BUILD', { holder: 'person', ruling: 1 }),
     finding('L-8', 'S1-BUILD', { holder: 'person' }),
     finding('L-9', 'S1-BUILD', { item: 'S1' }),
+    finding('L-10', 'S1-BUILD'),
+    { id: 'L-10', event: 'close', how: 'fixed', evidence: 'pnpm test: 0' } as Partial<LedgerLine>,
   ]
   const wrong = 'It adds up wrong.'
   const lines = {
@@ -383,10 +385,12 @@ test('what was found so far stands in short on a page, which leaves out what the
     'L-7': soFarTexts.finding('L-7', null, wrong, soFarTexts.letStand(1)),
     'L-8': soFarTexts.finding('L-8', null, wrong, soFarTexts.withPerson),
     'L-9': soFarTexts.finding('L-9', null, wrong, soFarTexts.open('S1')),
+    // What was mended is told of one part alone, since all of a long work would fill the page.
+    'L-10': soFarTexts.finding('L-10', null, wrong, soFarTexts.closed('fixed', 'pnpm test: 0')),
   }
   for (const [stage, isAlone, shown] of [
-    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9']],
-    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9']],
+    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10']],
+    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10']],
     ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9']],
   ] as const) {
     const shop = project({ ledger, stages: [{ stage, item: isAlone ? 'S1' : 'S9' }] })
@@ -493,8 +497,10 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   for (const part of [texts.openAgain('whole-1'), 'Send R1', 'Findings: L-1', 'Send R2', 'Findings: L-2']) expect(answer.text).toContain(part)
   // The first of the two closed the finding, and whether it is mended is what R1 is asked.
   const page = shop.files.get(`${folderOf('whole-1')}/so-far-R1.md`) ?? ''
-  const states = { 'L-1': soFarTexts.asked, 'L-3': soFarTexts.byThisFix, 'L-4': soFarTexts.closed('fixed', `by ${between.slice(0, 7)}`) }
+  const states = { 'L-1': soFarTexts.asked, 'L-3': soFarTexts.byThisFix }
   for (const [id, state] of Object.entries(states)) expect(page).toContain(`- ${soFarTexts.finding(id, null, 'It adds up wrong.', state)}\n`)
+  // What an earlier fix mended is not in their tree any more.
+  expect(page).not.toContain('L-4')
   expect(shop.files.get(`${folderOf('whole-1')}/fix-1.md`)).toContain(`\n- ${fixMessageTexts.finding('L-1', null, 'It adds up wrong.')}\n`)
   const change = (commit: string, line: string): string => `commit ${commit}\ndiff --git a/till.txt b/till.txt\n-${line}\n+${line.toUpperCase()}\n`
   expect(shop.files.get(`${folderOf('whole-1')}/fix-1.diff`)).toBe(change(first, 'one') + change(last, 'two'))
