@@ -751,6 +751,7 @@ unless a line says otherwise:
 | `--screen-info={<width × scale>x<height × scale> devicePixelRatio=<scale>}`, `--start-fullscreen` | the browser's virtual screen has the size of the picture, and its window fills it without a frame. A window given by `--window-size` is never narrower than about 500 pixels on Windows, and a script at load reads 24 pixels less than asked. The two do not go together: with both, the page is again smaller than the picture. Chrome knows the screen [from version 142](https://developer.chrome.com/docs/automation-and-testing/headless-screen-config); without the flag the picture is 800 by 600, whatever was asked |
 | `--force-device-scale-factor=<scale>` | the same factor as the screen's, since the picture was wrong where the two differed. It is meant for a computer whose display is enlarged, which was not tried |
 | `--screenshot=<file>` | the picture's file |
+| `--blink-settings=preferredColorScheme=<1 or 0>`, only where a look is asked for | 1 is light and 0 is dark, by [Chromium's own list](https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/public/mojom/css/preferred_color_scheme.mojom); without it a page has the look the computer is set to. A browser that does not know the setting ends with 0 and draws the computer's look, so `render` first has a test page printed by `--dump-dom`. Seen with Edge 159 on Windows and Chrome 159 in WSL; not on macOS |
 
 - **The time limit comes from outside** and ends the whole tree of processes. The browser's own
   `--timeout=5000` and `--virtual-time-budget=5000` did not end a page with an endless script. `--timeout`
@@ -763,6 +764,9 @@ unless a line says otherwise:
 - **Where Edge lies.** On the machine of the trial Edge itself was not installed, and the copy Windows keeps
   under `EdgeCore` rendered every page. So a missing Edge does not mean that no browser is there.
 - `--guest` exits 0 and writes no picture.
+- Chrome for Testing, Google's build for test programs, shows a bar of its own, so its picture is 844
+  pixels high where 900 were asked, with any flags but `--disable-infobars`. `render` deletes such a
+  picture. The released Chrome of the same version gives 900.
 
 ### D29
 
