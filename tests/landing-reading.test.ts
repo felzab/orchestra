@@ -279,6 +279,27 @@ test('what nobody here could see keeps nothing from landing, and what is not met
   }
 })
 
+test('a round that changed nothing closes nothing the person or the coordinator named, and forgets no reading of the round before', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.find('L-1', '', { from: undefined, stage: undefined })
+  await goOn(made, 'S1-BUILD')
+  const gap = texts.gap({ kind: 'changed', item: 'S1', ids: ['L-1'] }, { by: 'S1-BUILD' })
+  await expectLanding(made, 'nothing was changed', 'S1-BUILD', gap)
+  expect(await lineOf(made)).toContain(gap)
+  // Whoever reads the item from the start once that is mended stands for it, also behind one round more without a commit.
+  await made.read(['R2'], made.further('S1-BUILD', 'mended'))
+  await goOn(made, 'S1-BUILD', 3)
+  await expectLanding(made, 'read in the round before', 'S1-BUILD', null)
+  expect(await made.entries()).toEqual([])
+
+  const quick = await reviewed({ session: { way: 'quick' } })
+  await quick.build('S1-BUILD')
+  await quick.find('L-1', '', { from: undefined, stage: undefined })
+  await goOn(quick, 'S1-BUILD')
+  await expectLanding(quick, 'at quick nobody reads', 'S1-BUILD', null)
+})
+
 /** What a turn's end names. */
 async function lineOf(made: Reviewed): Promise<string | null> {
   const live = await findLiveSession(made.$, made.scope)
@@ -346,6 +367,23 @@ test('where a finder cannot go on, whoever then reads the item from the start st
   await made.read(['R2'], fix)
   await expectLanding(made, 'read anew', 'S1-BUILD', null)
   expect(await made.entries()).toEqual([])
+
+  // The same for a change of the coordinator's own, which closes what it mends before anybody has read it.
+  const own = await reviewed()
+  await own.read(['R1'], await own.change('src/S1.ts'))
+  await own.find('L-1', 'R1')
+  await own.pass()
+  own.made.clock.now = Date.parse(own.now())
+  const mend = await own.change('src/S1.ts', 'S1', 'mended\n')
+  const missing = async () => (await lookAhead(own.$, own.scope, shop, [], true)).own?.map(({ gap }) => gap)
+  expect([await own.entries(), await missing()]).toEqual([[], [{ kind: 'changed', item: 'S1' }]])
+  await own.read(['R2'], mend)
+  expect(await missing()).toEqual([])
+  // The reading that found something says nothing of what is closed behind it.
+  await own.find('L-2', 'R2')
+  await own.pass()
+  own.append('ledger/0001.jsonl', { id: 'L-2', at: own.now(), event: 'close', how: 'fixed', evidence: mend })
+  expect(await missing()).toEqual([{ kind: 'changed', item: 'S1', ids: ['L-2'] }])
 })
 
 test('a turn that ends asks git as often about a repair, however much was read before', async () => {
@@ -590,7 +628,39 @@ test('in a review what an agent repairs lands once whoever found it has read it,
   const span = { range: `${made.began.slice(0, 12)}..${built.slice(0, 12)}` }
   await expectLanding(made, 'not read', 'S2-BUILD', texts.gap({ kind: 'changed', item: 'S2', span }, { by: 'S2-BUILD', isReview: true }))
   await made.readAgain('R1', built, ['L-9'])
+  await expectLanding(made, 'read for something else', 'S2-BUILD', texts.gap({ kind: 'changed', item: 'S2', ids: ['L-1'] }, { by: 'S2-BUILD', isReview: true }))
+  // One it calls open is not mended, and what it found besides, which nobody chose, stays the result alone.
+  await made.readAgain('R1', built, ['L-1'], 'open')
+  await made.find('L-3', 'R1', { item: undefined, from: 'R1 3 F1' })
+  await expectLanding(made, 'called open', 'S2-BUILD', texts.open('S2', ['L-1']))
+  made.give('L-1', { item: 'S2' })
+  await goOn(made, 'S2-BUILD')
+  await made.readAgain('R1', made.further('S2-BUILD', 'mended'), ['L-1'])
   await expectLanding(made, 'read', 'S2-BUILD', null)
+  expect((await made.entries()).map(({ id }) => id)).toEqual(['L-3'])
+})
+
+test("in a review a small thing the person chose is mended before its repair lands, and a commit of the coordinator's own waits for its finder", async () => {
+  const items = [planned('S1', 'The till', { stage: 'slice' }), planned('S2', 'The sum')]
+  const made = await reviewed({ kind: 'review', plan: { items } })
+  await made.read(['R1'], tipOf(made))
+  await made.find('L-1', 'R1', { item: 'S2', class: 'minor' })
+  await made.readAgain('R1', await made.build('S2-BUILD', { item: 'S2' }), ['L-1'], 'open')
+  // No repair of all that is small comes at the end of a review.
+  expect(await lineOf(made)).toContain(dueTexts.lesser('S2', 'S2-BUILD', ['L-1']))
+
+  const own = await reviewed({ kind: 'review', plan: { items } })
+  await own.read(['R1', 'R2'], tipOf(own))
+  await own.find('L-1', 'R1', { item: 'S2' })
+  await own.find('L-2', 'R2', { item: 'S2' })
+  await own.pass()
+  own.made.clock.now = Date.parse(own.now())
+  const mend = await own.change('src/S2.ts', 'S2')
+  await own.readAgain('R1', mend, ['L-1'])
+  const missing = async () => (await lookAhead(own.$, own.scope, shop, [], true)).own?.map(({ gap }) => (gap.kind === 'changed' ? gap.ids : gap))
+  expect(await missing()).toEqual([['L-2']])
+  await own.readAgain('R2', mend, ['L-2'])
+  expect(await missing()).toEqual([])
 })
 
 test('a repair whose own reader calls the finding open does not land, and one of another cause does', async () => {
