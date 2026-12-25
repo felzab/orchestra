@@ -218,9 +218,11 @@ function whyCome({ kind, trigger = '', agent: held = '', at }: LedgerEntry, fact
     const item = [...helpers, ...orders].find(({ name }) => name === held)?.item ?? ''
     const isAsked = entries.some((entry) => isForPerson(entry) && entry.text.includes(coveredTexts.mended(item)))
     // Where the person lets all stay that was open then, the message asks for the very fix they decided against.
+    // One given to no item is of the item that whoever reported it worked on, and of any where that was none.
+    const itemOf = ({ item: given, from }: LedgerEntry): string => given ?? helpers.find(({ name }) => name === from?.split(' ')[0])?.item ?? item
     const isLeft = entries
       .filter((entry) => entry.kind === 'finding' && entry.class !== undefined && Date.parse(entry.at) <= Date.parse(at))
-      .some((entry) => !isLetStand(entry) && (entry.item ?? item) === item)
+      .some((entry) => !isLetStand(entry) && itemOf(entry) === item)
     return isAsked || isWeekHeld || !isLeft ? null : dueTexts.roundsAnswered
   }
   // `landed:<agent>` on a dispatch or a message is the hold of a landing that runs.
