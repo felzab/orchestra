@@ -152,6 +152,8 @@ const planted = {
 } satisfies Given
 
 const unknownShare = { kind: 'share', points: null } as const
+/** Behind who is still to come, where nobody has measured what they take of the week. */
+const { weekUnknown } = estimateTexts
 /** Twice the counted figure, with the half and the one and a half times of it. */
 const twice = (count: number): Reach => ({ from: count, likely: 2 * count, to: 3 * count })
 const ends = (minutes: number, all = 5, open = 4): string =>
@@ -180,15 +182,15 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
   const some = (...ids: readonly string[]) => ({ items: five.filter(({ id }) => ids.includes(id)) })
   const cases: readonly (readonly [string, Given, readonly string[]])[] = [
     // S2 has 8 of its 20 minutes left, and S4 takes 20 behind it.
-    ['quick', { change: quick }, [ends(28), estimateTexts.toCome(build, unknownShare)]],
+    ['quick', { change: quick }, [ends(28), estimateTexts.toCome(build, unknownShare), weekUnknown]],
     // S2 8 and 10, S4 20 and 10, and at the end 30 for the longest of those who take the whole. Beside them two read the
     // whole work once more, for 25.
-    ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole, 'review-intent', 'review-intent'], unknownShare)]],
+    ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole, 'review-intent', 'review-intent'], unknownShare), weekUnknown]],
     ['billed by use', { change: quick, percent: 'none' }, [ends(28), estimateTexts.toCome(build, { kind: 'use', model: 'opus' })]],
     ['held by the week', { change: quick, percent: 96 }, [estimateTexts.held(twice(28), false), estimateTexts.toCome(build, unknownShare)]],
     ['held by the person', { change: { ...quick, ...stopped } }, [estimateTexts.held(twice(28), true), estimateTexts.toCome(build, unknownShare)]],
-    ['a job nobody has measured', { lines: unread }, [ends(28), estimateTexts.toCome([...reads, 'review-code'], unknownShare, readers)]],
-    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build')])]],
+    ['a job nobody has measured', { lines: unread }, [ends(28), estimateTexts.toCome([...reads, 'review-code'], unknownShare, readers), weekUnknown]],
+    ['no job measured', { lines: [] }, [estimateTexts.notMeasured([...readers, ...Array<string>(4).fill('build')]), weekUnknown]],
     // The minutes of S2 are those of an agent at work, which no stop holds.
     [
       'only the agent at work measured, while the stop stands',
@@ -196,12 +198,12 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
       [estimateTexts.noEndNow(true), estimateTexts.notMeasured(['review-code', 'review-code'])],
     ],
     // S5 is due now, and its reader and that of the whole take 10 each. A work of two parts can take three times as long.
-    ['one that is late', { plan: some('S1', 'S5') }, [ends(20, 2, 1), estimateTexts.toCome(['review-code', 'review-code'], unknownShare)]],
+    ['one that is late', { plan: some('S1', 'S5') }, [ends(20, 2, 1), estimateTexts.toCome(['review-code', 'review-code'], unknownShare), weekUnknown]],
     ['nothing but one that is late', { change: quick, plan: some('S1', 'S5'), helpers: planted.helpers.filter((one) => one.item !== 'S2') }, [ends(0, 2, 1), estimateTexts.lastOnes]],
     [
       'a review',
       { ...over, kind: 'review', change: {}, plan: { items: [item('S1', { paths: [] }), item('S2', { paths: [] })] } },
-      [ends(20, 2, 2), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare)],
+      [ends(20, 2, 2), estimateTexts.toCome(['review-code', 'review-code', 'review-code'], unknownShare), weekUnknown],
     ],
     ['no item', { plan: {} }, [estimateTexts.noItem]],
     ['between two sessions', { change: { end: at(0) } }, [estimateTexts.noSession]],
@@ -307,15 +309,20 @@ interface Ended {
   readonly isByHand?: boolean
   /** Whether only its first agent went out. */
   readonly isAlone?: boolean
+  /** How many points of the week it took, where both readings of it stand in its log. */
+  readonly took?: number
 }
 /** The files of an ended work: 40 minutes were counted, and its builder took 40, or `builds`, and the reader behind it 20. */
-function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false, isByHand = false, isAlone = false }: Ended) {
+function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false, isByHand = false, isAlone = false, took }: Ended) {
   const own = `${name}-1`
   const both = [['S1-BUILD', isReview || isByHand ? 'review-code' : 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
   const agents = isAlone ? both.slice(0, 1) : both
   const lines = [
     line('counted', { at: at(-400), minutes: counted, agents: 2, parts: 1 }, own),
     ...agents.map(([agentName, , , to]) => line('reported', { at: at(to), agent: agentName, round: 1 }, own)),
+    ...(took === undefined ? [] : [[-400, 'start', 10, 0] as const, [-200, 'end', 10 + took, 2] as const]).map(([minutes, when, percent, sent]) =>
+      line('usage', { at: at(minutes), when, percent, agents: sent, resetsAt: monday, stop: 80 }, own),
+    ),
   ]
   const sessions = recorded.sessions.map((one) => ({ ...one, name: own, end: at(-200) }))
   return Object.entries({
@@ -376,6 +383,42 @@ test("a work's first session takes its time from the project's newest ended work
   expect(await turned.estimate()).toStartWith(`${rough.replace('13:', '12:')}45, in about 45 minutes`)
   turned.files.set(file, JSON.stringify({ ...before, kind: 'build' }))
   expect(await turned.estimate()).toContain('13:30, in about 1.5 hours')
+})
+
+test("a work's first session says by the project's last work whether the week holds it, and else that nobody can say", async () => {
+  // Three to build and to read and one who reads the whole, at a point of the week each.
+  const plan = { plan: { items: ['S1', 'S2', 'S3'].map((id) => item(id)) } }
+  const begin = (given: Given, ...works: readonly Ended[]) => {
+    const one = shop({ ...plan, ...given })
+    for (const [path, text] of works.flatMap((work, index) => endedWork(`old-${String(index)}`, work))) one.files.set(path, text)
+    return one
+  }
+  const unknown = 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
+  const full = 'This will probably not fit into your week: 79 % is used, and the rest needs about 7 % more, perhaps 7 to 21 %.'
+  const each = "Each agent took about 1 % of the week in this project's last work, as measured."
+  const one = begin({ percent: 79 }, { took: 2 })
+  const answer = await one.estimate()
+  expect(answer).toStartWith(full)
+  for (const words of [estimateTexts.askFirst, each]) expect(answer).toContain(words)
+  expect(answer).not.toContain(unknown)
+  expect(await begin({ percent: 79 }, { took: 2 }).notice()).toContain(full)
+  const later = begin({ plan: { ...plan.plan, sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }] } }, { took: 2 })
+  const approval = callOf('estimate', 'coordinator', { agents: [{ session: 'shop-3', count: 4 }] })
+  expect((await answerCall(later.$, makeRegistry(later.$), approval, run)).text).toStartWith('- shop-3: 4 agents, about 4 % of the week')
+
+  // What this work has measured itself comes first, half a point here.
+  expect(await begin({ percent: 79, lines: week }, { took: 2 }).estimate()).toContain('Each agent has taken about 0.5 % of the week so far, as measured.')
+
+  // With a time and with none.
+  for (const works of [[], [{}]]) {
+    const said = await begin({ percent: 79 }, ...works).estimate()
+    expect([works.length, said.split(unknown).length, said.includes('not fit')]).toEqual([works.length, 2, false])
+  }
+  expect(await begin({ percent: 79 }, {}).notice()).toContain(unknown)
+  // Where an account pays by use there is no week, and at the stop nobody asks whether it holds.
+  for (const percent of ['none', 81] as const) expect([percent, (await begin({ percent }, {}).estimate()).includes(unknown)]).toEqual([percent, false])
+  // The stop goes by what this work measured alone, so seven agents of a hundredth of a point each are held all the same.
+  expect(await begin({ percent: 81 }, { took: 0.02 }).estimate()).toStartWith('There is no end to tell now: the weekly stop holds new agents back.')
 })
 
 test('a time is told as somebody says it', () => {

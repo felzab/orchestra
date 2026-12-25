@@ -123,6 +123,23 @@ export interface Outlook {
   } | null
 }
 
+/** The points of the week measured for each agent. */
+export interface WeekRate {
+  readonly points: number
+  /** Whether the project's last work measured them, since this one has not yet. */
+  readonly isOfOtherWork: boolean
+}
+
+/**
+ * What an agent takes of the week, as this work measured it, or else the project's last one. A session that ran over the
+ * week's new beginning measures nothing. The weekly stop itself goes by this work alone.
+ */
+export async function readRate($: EngineInterface, scope: Scope, { work, lines }: Pick<Records, 'work' | 'lines'>): Promise<WeekRate | null> {
+  const own = pointsForEach(lines)
+  const points = own ?? (await readLastWork($, scope, work)).points
+  return points === null ? null : { points, isOfOtherWork: own === null }
+}
+
 /** `null` where the session has no item. */
 export async function readOutlook(
   $: EngineInterface,
@@ -165,7 +182,7 @@ export async function readOutlook(
   const counted = { ...forecast, minutes: stands ? least : forecast.minutes }
   const begun = stands ? { ...parts, isBegun: true } : parts
   const reckoned = likelyOf({ forecast: counted, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
-  const points = pointsForEach(lines)
+  const rate = await readRate($, scope, { work, lines })
   // Nothing is left of what was counted, and somebody without a time is still at work or to come. The end first told can lift
   // the time reckoned from it, so the count itself says so.
   const isOpen = least < 1 && unmeasured.length > 0
@@ -191,7 +208,8 @@ export async function readOutlook(
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move },
   }
-  if (likely === null || isHeld || points === null || stand === null) return { ...outlook, tooMuch: null }
+  if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null }
+  const { points } = rate
   const need: WeekNeed = {
     share: stand.share,
     stop: stand.stop,
@@ -224,7 +242,7 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
   const isMain = (job: string): boolean => (kind === 'build' ? job === 'build' : kind !== 'review' || job.startsWith('review-'))
-  let found: LastWork = { ...own, factors: null, minutes: {} }
+  let found: LastWork = { ...own, factors: null, minutes: {}, points: null }
   /** How well it fits, where what it measured counts for more than its kind, and its kind for more than a factor. */
   let fit = -1
   const isAlike = (one: Pick<Work, 'kind'>): number => (one.kind === kind ? 1 : 0)
@@ -242,7 +260,7 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     const its = 4 * Number(Object.keys(minutes).some(isMain)) + 2 * isAlike(one) + Number(factors !== null)
     if (its <= fit) continue
     fit = its
-    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes }
+    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes, points: pointsForEach(log.items) }
   }
   await $.state.set(key, found)
   return found

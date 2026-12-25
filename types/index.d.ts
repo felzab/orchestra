@@ -49,6 +49,8 @@ export interface LastWork {
   factors: { minutes: number | null; agents: number | null } | null
   /** What one agent of each job took. */
   minutes: Record<string, number>
+  /** How many points of the week each agent took, `null` where no ended work measured it. */
+  points: number | null
 }
 
 declare module 'claude-code' {

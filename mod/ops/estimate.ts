@@ -1,13 +1,12 @@
 // Says when the session is likely to end and what it takes of the week, from measured figures alone.
 import type { EngineInterface } from 'claude-code'
-import { pointsForEach, standingSessions } from '../core/forecast.ts'
+import { standingSessions } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { endIn, type Likely } from '../core/likely.ts'
 import { modelOf } from '../core/model.ts'
-import type { LogLine } from '../core/records.ts'
 import type { Call, Operation, Outcome, Scope } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
-import { holdsFolder, keepSaid, noteTold, type Outlook, readOutlook, readOwn, readRecords } from '../io/likely.ts'
+import { holdsFolder, keepSaid, noteTold, type Outlook, readOutlook, readOwn, readRate, readRecords, type Records } from '../io/likely.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile, ran, refuse } from '../io/work.ts'
 import { estimateTexts, type Expected, type Paid, shareOfAccount } from '../text/estimate.ts'
@@ -64,7 +63,7 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
     const known = standingSessions(records.plan).map(({ name }) => name)
     const strange = expected.map(({ session }) => session).filter((name) => !known.includes(name))
     if (strange.length > 0) return refuse(estimateTexts.unknownSession(strange, known))
-    return ran([estimateTexts.expected(expected, await readPaid($, call, records.lines))])
+    return ran([estimateTexts.expected(expected, await readPaid($, call, records))])
   }
 
   const isHere = await holdsFolder($, call)
@@ -78,14 +77,18 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   if (isNoted) await noteTold($, call, records, outlook)
   // The person who typed it here has read the end too, so the next line speaks of this one.
   if (isHere) await keepSaid($, call, records, outlook)
-  return ran([...describe(outlook, await readPaid($, call, records.lines), isNoted), ...besides])
+  return ran([...describe(outlook, await readPaid($, call, records), isNoted), ...besides])
 }
 
-async function readPaid($: EngineInterface, scope: Scope, lines: readonly LogLine[]): Promise<Paid> {
+async function readPaid($: EngineInterface, scope: Scope, records: Records): Promise<Paid> {
   const week = await readUsage($)
-  if (week.kind !== 'noWeeklyWindow') return { kind: 'share', points: pointsForEach(lines) }
+  if (week.kind !== 'noWeeklyWindow') return { kind: 'share', ...((await readRate($, scope, records)) ?? { points: null }) }
   return { kind: 'use', model: modelOf((await readSettings($, scope)).layers).model }
 }
+
+/** That nobody can say whether the week holds the agents to come, where that is so. */
+const unknownWeek = ({ forecast, isHeld }: Outlook, paid: Paid): readonly string[] =>
+  isHeld || paid.kind === 'use' || paid.points !== null || forecast.toCome.length === 0 ? [] : [estimateTexts.weekUnknown]
 
 /** The answer, a paragraph each. `isAsked` is whether it goes to the coordinator that works here. */
 function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (string | null)[] {
@@ -100,6 +103,7 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
       isHeld ? estimateTexts.noEndNow(isStopped) : null,
       noTime(outlook),
       isMeasured && toCome.length > 0 ? estimateTexts.toCome(toCome, paid) : null,
+      ...unknownWeek(outlook, paid),
     ]
   }
   const count =
@@ -107,7 +111,7 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
       ? [estimateTexts.lastOnes, ...estimateTexts.leftOut(unmeasured)].join(' ')
       : estimateTexts.toCome(toCome, paid, unmeasured)
   if (isHeld) return [estimateTexts.held(likely.minutes, isStopped), count]
-  return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count]
+  return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count, ...unknownWeek(outlook, paid)]
 }
 
 /** Why no time can be told, behind the one told before where there was one. */
@@ -185,8 +189,9 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   // Where the line is left out, the end last told stays the one a later move is measured by.
   if (!isTold) return null
   await keepSaid($, scope, records, outlook)
-  const points = pointsForEach(records.lines)
-  const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : []
+  const paid = await readPaid($, scope, records)
+  const points = paid.kind === 'share' ? paid.points : null
+  const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : move === 'first' ? unknownWeek(outlook, paid) : []
   const told = [...tell(outlook, likely, true, points), ...estimateTexts.leftOut(forecast.unmeasured), ...source].join(' ')
   return [estimateTexts.nameEnd(told), ...toAsk(outlook)].join(' ')
 }

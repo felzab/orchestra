@@ -120,9 +120,13 @@ export interface Expected {
   readonly count: number
 }
 
-/** What an account pays in: the points of the week measured for each agent, or the model each one runs on. */
+/**
+ * What an account pays in: the points of the week measured for each agent, by this work unless `isOfOtherWork` says that
+ * the project's last one did, or the model each one runs on.
+ */
 export type Paid =
-  { readonly kind: 'share'; readonly points: number | null } | { readonly kind: 'use'; readonly model: string }
+  | { readonly kind: 'share'; readonly points: number | null; readonly isOfOtherWork?: boolean }
+  | { readonly kind: 'use'; readonly model: string }
 
 const noEnd = 'There is no measured figure yet of when the work ends'
 
@@ -267,10 +271,14 @@ export const estimateTexts = {
     const said =
       `Still to come: ${agents(jobs.length)} (${each.join(model === '' ? ', ' : '; ')}).` +
       (unmeasured.length === 0 ? '' : ` ${estimateTexts.leftOut(unmeasured).join('')}`)
-    if (paid.kind === 'use') return said
-    if (paid.points === null) return `${said} There is no measured figure yet of their share of the week.`
-    return `${said} Each agent has taken about ${figure(paid.points, 2)} % of the week so far, as measured. ${ofAccount}`
+    if (paid.kind === 'use' || paid.points === null) return said
+    const points = `about ${figure(paid.points, 2)} % of the week`
+    const taken = paid.isOfOtherWork === true ? `took ${points} in this project's last work` : `has taken ${points} so far`
+    return `${said} Each agent ${taken}, as measured. ${ofAccount}`
   },
+  /** Where agents are to come and neither this work nor an earlier one of the project measured what one takes of the week. */
+  weekUnknown:
+    'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.',
   expected: (sessions: readonly Expected[], paid: Paid): string =>
     [
       ...sessions.map(({ session, count }) => {
@@ -280,7 +288,7 @@ export const estimateTexts = {
       }),
       ...(paid.kind === 'use'
         ? []
-        : [paid.points === null ? 'There is no measured figure yet of their share of the week.' : ofAccount]),
+        : [paid.points === null ? estimateTexts.weekUnknown : ofAccount]),
     ].join('\n'),
 }
 
