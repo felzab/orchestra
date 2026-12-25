@@ -344,10 +344,11 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt`, `item` and `ruling`, which `null` takes off.
+ * for `askedAt`, `leaves`, `item` and `ruling`, which `null` takes off.
  */
-export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'item' | 'ruling'>> {
+export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'leaves' | 'item' | 'ruling'>> {
   readonly askedAt?: string | null
+  readonly leaves?: string | null
   readonly item?: string | null
   readonly ruling?: number | null
   readonly id: string
@@ -388,6 +389,8 @@ export interface LedgerEntry {
   // For a question to the person
   readonly options?: readonly string[]
   readonly recommended?: string
+  /** With a finding that was asked: the option by which it stays as it is. */
+  readonly leaves?: string
   readonly note?: string
   /** When it was put to the person. */
   readonly askedAt?: string
@@ -885,6 +888,7 @@ const besideEntry = {
   agent: text,
   options: listOf(text),
   recommended: text,
+  leaves: text,
   note: text,
   askedAt: time,
   class: findingClass,
@@ -1458,14 +1462,15 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-/** Leaves a `null` of `askedAt`, of `item` and of `ruling` standing, by which a change takes the field off. */
+/** Leaves a `null` of `askedAt`, of `leaves`, of `item` and of `ruling` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
   if (read.kind !== 'fits' || !isObject(value)) return read
   const askedAt = value.askedAt === null ? { askedAt: null } : {}
+  const leaves = value.leaves === null ? { leaves: null } : {}
   const item = value.item === null ? { item: null } : {}
   const ruling = value.ruling === null ? { ruling: null } : {}
-  return { kind: 'fits', value: { ...read.value, ...askedAt, ...item, ...ruling } }
+  return { kind: 'fits', value: { ...read.value, ...askedAt, ...leaves, ...item, ...ruling } }
 }
 const asLedgerClose = formOf(ledgerClose)
 
@@ -1508,9 +1513,9 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
     if (event === 'open' && !given.has(line.id)) open.set(line.id, fields as LedgerEntry)
     else if (event === 'close') open.delete(line.id)
     else if (event === 'change' && entry) {
-      const { askedAt = null, item = null, ruling = null, ...others } = { ...entry, ...fields, at: entry.at }
+      const { askedAt = null, leaves = null, item = null, ruling = null, ...others } = { ...entry, ...fields, at: entry.at }
       open.set(line.id, {
-        ...{ ...others, ...(askedAt === null ? {} : { askedAt }) },
+        ...{ ...others, ...(askedAt === null ? {} : { askedAt }), ...(leaves === null ? {} : { leaves }) },
         ...{ ...(item === null ? {} : { item }), ...(ruling === null ? {} : { ruling }) },
       })
     }

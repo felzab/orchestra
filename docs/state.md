@@ -346,6 +346,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `agent` | text or `null` | The agent whose start or message is held back, or that asked the question |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |
+| `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours |
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |
@@ -695,9 +696,9 @@ Where it misses a change to the project's folder or to the work's own, a line `c
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
 on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
-entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Three
-fields are the exception: `null` in `askedAt` takes the time off, in `item` the item and in `ruling` the
-number.
+entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Four
+fields are the exception: `null` in `askedAt` takes the time off, in `leaves` the choice, in `item` the
+item and in `ruling` the number.
 While one line of the ledger cannot be read, no new entry is opened in the work, since that line may hold
 the highest number.
 
@@ -713,6 +714,7 @@ the highest number.
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |
+| `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours. In a line with `change`, `null` takes the choice off |
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you. In a line with `change`, `null` takes the time off |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |

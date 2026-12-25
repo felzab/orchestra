@@ -75,7 +75,7 @@ const written: Required<WrittenThing> = {
   at,
   takenBack: at,
 }
-/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `item` and `ruling`. */
+/** What an entry of the ledger can hold beside what it always has, but for `askedAt`, `leaves`, `item` and `ruling`. */
 const besideEntry = {
   trigger: 'reported:CART',
   agent: 'CART',
@@ -98,6 +98,7 @@ const waiting: Required<WaitingEntry> = {
   holder: 'person',
   ...besideEntry,
   askedAt: at,
+  leaves: 'No',
   item: 'S1',
   ruling: 3,
   work: 'shop',
@@ -291,8 +292,8 @@ const unstructured: Required<UnstructuredReport> = {
   stage: 'slice',
   commit: '0123abc',
 }
-/** Without the three fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
-const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item' | 'ruling'> = {
+/** Without the four fields whose `null` stands in a change, as tests/ledger.test.ts shows. */
+const changed: Omit<Required<LedgerChange>, 'askedAt' | 'leaves' | 'item' | 'ruling'> = {
   id: 'L-1',
   at,
   event: 'change',
@@ -301,7 +302,7 @@ const changed: Omit<Required<LedgerChange>, 'askedAt' | 'item' | 'ruling'> = {
   holder: 'coordinator',
   ...besideEntry,
 }
-const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, item: 'S1', ruling: 3 }
+const opened: Required<LedgerOpen> = { ...changed, event: 'open', askedAt: at, leaves: 'No', item: 'S1', ruling: 3 }
 const closed: Required<LedgerClose> = { id: 'L-1', at, event: 'close', how: 'landed', evidence: '0123abc' }
 const logged: LogLine = { at, kind: 'opened', session: 'shop-1', conversation: 'c1' }
 /** What `logLine` is given for each kind whose fields the program reads again. */
@@ -442,7 +443,7 @@ const cases: readonly Case[] = [
     file: 'waiting/<workspace>/<work>-<id>.json',
     form: asWaitingEntry,
     value: waiting,
-    optional: [...Object.keys(besideEntry), 'askedAt', 'item', 'ruling'],
+    optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'item', 'ruling'],
   },
   { file: 'held/<workspace>.json', form: asHeld, value: held, nullable: ['title'] },
   { file: 'started/<agentId>.json', form: asStarted, value: started },
@@ -514,7 +515,7 @@ const cases: readonly Case[] = [
     form: asLeftBySetUp,
     value: left,
   },
-  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'item', 'ruling'] },
+  { file: ledger, form: asLedgerLine, value: opened, optional: [...Object.keys(besideEntry), 'askedAt', 'leaves', 'item', 'ruling'] },
   {
     file: ledger,
     form: asLedgerLine,

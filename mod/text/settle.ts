@@ -21,6 +21,8 @@ export const settleFields = {
   item: "An item of the plan, such as S7. The item's next landing whose work begins after this call closes the finding as fixed.",
   options: 'For a question: what the person can choose from.',
   recommended: 'For a question: the one of its options that is recommended.',
+  leaves:
+    'The one of the options by which a fault stays as it is. Where the person takes it, the finding stays open with them by itself. Left out for a saving.',
   fix: 'Findings that are fixed in this session, each with the item that fixes it.',
   ask: 'Findings that are put to the person. Each becomes a question to them under its own id.',
   leave: 'Findings, actions, steps and upstream faults that stay open, each with who holds it from now on.',
@@ -126,7 +128,7 @@ export const settleSteps = {
 export const settleByHand: readonly string[] = [
   `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
   'For each entry of the ledger, write its id with what becomes of it: the item of the plan that fixes it; or that the ' +
-    'person is asked, with the question, its options and the recommended one; or who holds it from now on, with the ' +
+    'person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
     'number of the ruling where the person said that it may stay; or that it is closed, as fixed, not a defect, moot or ' +
     'ruled, with the evidence. Close no claim of an agent on a file, and close a finding that is not optional as not a ' +
     'defect only where the report of an agent on the job check-finding calls it refuted.',

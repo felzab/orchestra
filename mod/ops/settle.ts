@@ -36,6 +36,7 @@ interface Given {
     readonly text: string
     readonly options: readonly string[]
     readonly recommended: string
+    readonly leaves?: string
   }[]
   readonly leave?: readonly { readonly id: string; readonly holder: string; readonly ruling?: number }[]
   readonly close?: readonly Close[]
@@ -106,12 +107,17 @@ const input: InputSchema = {
       Object.keys(besides),
     ),
     fix: listOf(settleFields.fix, { id: entryId, item: itemId }),
-    ask: listOf(settleFields.ask, {
-      id: entryId,
-      text: text(settleFields.text),
-      options,
-      recommended: text(settleFields.recommended),
-    }),
+    ask: listOf(
+      settleFields.ask,
+      {
+        id: entryId,
+        text: text(settleFields.text),
+        options,
+        recommended: text(settleFields.recommended),
+        leaves: text(settleFields.leaves),
+      },
+      ['leaves'],
+    ),
     leave: listOf(
       settleFields.leave,
       {
@@ -180,6 +186,8 @@ function findMisfit({ open = [], fix = [], ask = [], leave = [], close = [], car
     )
     if (index >= 0) return settleTexts.notAnOption(`${field}[${String(index)}].recommended`)
   }
+  const stray = ask.findIndex(({ leaves, options }) => leaves !== undefined && !options.includes(leaves))
+  if (stray >= 0) return settleTexts.notAnOption(`ask[${String(stray)}].leaves`)
   return null
 }
 
@@ -454,9 +462,9 @@ async function write(
       // The person's word that it may stay ends with whatever else becomes of it.
       ...fix.map(({ id, item }) => ({ id, fields: { item, holder: 'coordinator', ruling: null } })),
       // Else the next landing of an item it had would close it as fixed.
-      ...ask.map(({ id, ...question }) => ({
+      ...ask.map(({ id, leaves = null, ...question }) => ({
         id,
-        fields: { ...question, kind: 'question', holder: 'person', item: null, ruling: null },
+        fields: { ...question, leaves, kind: 'question', holder: 'person', item: null, ruling: null },
       })),
       ...leave.map(({ id, holder, ruling = null }) => ({ id, fields: { holder, ruling, item: null } })),
       ...moved,
