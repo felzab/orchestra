@@ -52,8 +52,9 @@ const line = (kind: string, given: object): LogLine => ({
 })
 const judged = (agent: string, verdict: 'accepted' | 'sent-back', round = 1): LogLine =>
   line('judged', { agent, round, verdict, reason: null })
-const order = (name: string, succeeds: string | null = null): DueFacts['orders'][number] => ({
-  ...{ name, item: name.split('-')[0] ?? '', succeeds, checklists: [] },
+const order = (name: string, succeeds: string | null = null, given: Partial<DueFacts['orders'][number]> = {}): DueFacts['orders'][number] => ({
+  ...{ name, item: name.split('-')[0] ?? '', succeeds, checklists: [], job: 'build', paths: [] },
+  ...given,
 })
 const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sessions: [], items })
 
@@ -193,6 +194,20 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
       { plan: planOf(item('S1')), entries: [entry('L-1', 'claim', { text: 'src/S1.ts', holder: 'S2-BUILD' })] },
       false,
     ],
+    // `brief` compares the orders, long before a first write claims a path.
+    ...([
+      ['one of its paths', { paths: ['docs/till.md', 'src/S1.ts'] }, {}, false],
+      ['a folder above one', { paths: ['src'] }, {}, false],
+      ['a file below one', { paths: ['src/S1.ts/part.ts'] }, {}, false],
+      ['one of its paths, and never went out', { paths: ['src/S1.ts'] }, { helpers: [], unlanded: [] }, false],
+      ['one of its paths, and has landed', { paths: ['src/S1.ts'] }, { unlanded: [] }, true],
+      ['other paths', { paths: ['src/S2.ts'] }, {}, true],
+      ['one of its paths, and only reads', { job: 'review-code', paths: ['src/S1.ts'] }, {}, true],
+    ] as const).map(([what, given, more, isReady]): readonly [string, Partial<DueFacts>, boolean] => [
+      `another's order holds ${what}`,
+      { plan: planOf(item('S1')), helpers: [helper('S2-BUILD')], unlanded: [helper('S2-BUILD')], orders: [order('S2-BUILD', null, given)], ...more },
+      isReady,
+    ]),
     ['each of its requirements left out', { plan: holding(...left) }, false],
     ['one still to be built', { plan: holding(...left, {}) }, true],
     // A session that has begun owes what was carried to it.

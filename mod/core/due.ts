@@ -4,6 +4,8 @@ import { dueTexts } from '../text/due.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { coveredTexts } from '../text/covered.ts'
 import type { Gap } from './covered.ts'
+import { isDeclared } from './declared.ts'
+import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
@@ -41,7 +43,7 @@ export interface DueFacts {
   readonly entries: readonly LedgerEntry[]
   /** `null` where a part of it could not be read, since what was judged is then unknown. */
   readonly log: readonly LogLine[] | null
-  readonly orders: readonly (Pick<OrderFacts, 'item' | 'succeeds' | 'checklists'> & { readonly name: string })[]
+  readonly orders: readonly (Pick<OrderFacts, 'job' | 'item' | 'paths' | 'succeeds' | 'checklists'> & { readonly name: string })[]
   /**
    * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
    * where it could not be told, so that no landing is named then.
@@ -411,7 +413,15 @@ function findReady(
     return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
   }
   const isOwn = ({ requirements }: PlannedItem): boolean => requirements.length === 0 || requirements.some(isOwed)
+  const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
+  // `brief` compares the orders of the writers, and one claims a path only once it writes there.
+  const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
+  const isTaken = (item: PlannedItem): boolean =>
+    ordered.some(
+      ({ item: other, paths }) =>
+        other !== item.id && (paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))),
+    )
   return readyItems(plan, unlanded, claimed)
-    .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
+    .filter((item) => !isTaken(item) && !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
     .map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id }))
 }

@@ -1,16 +1,19 @@
 // Plays a session by steps drawn at random, asks what still keeps it from ending, and does exactly what each answer names
 // until nothing does. So the states of a review are found by the program and not by a reader.
 //
-// Two things hold in every walk. It ends: no call that an answer names is refused, and no answer comes a second time with
+// Three things hold in every walk. What is called ready to begin, `brief` gives an order for at that moment. It ends: no call that an answer names is refused, and no answer comes a second time with
 // nothing changed. And each line that stands in the result was seen by somebody who did not write it, or stands in the
 // handback as unread. The walk knows both from its own steps: each change is one line of its own in a file, and a reader has
 // seen the lines that its order or its message put before it.
 import type { EngineInterface } from 'claude-code'
 import { readFacts } from '../mod/core/order.ts'
+import { findSteps } from '../mod/core/due.ts'
 import { findOpenSession } from '../mod/core/holder.ts'
 import type { Helper, LedgerEntry, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { Answer, EndFacts, JsonObject } from '../mod/core/types.ts'
+import { readDue } from '../mod/events/due.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -78,6 +81,8 @@ interface Walk {
   readonly items: number
   /** Whether now and then a reader's report is sent back, and a finding is mended without being given to an item. */
   readonly isRough: boolean
+  /** Whether the items of a plan have a file in common. */
+  readonly isShared: boolean
   readonly steps: readonly Step[]
 }
 
@@ -86,7 +91,7 @@ function drawWalk(seed: number): Walk {
   const one = <T>(all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
   const work = one(['build', 'build', 'build', 'review', 'question'] as const)
   const steps = Array.from({ length: 2 + Math.floor(next() * 12) }, () => ({ kind: one<Kind>(kinds[work]), draw: Math.floor(next() * 2 ** 31) }))
-  return { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, steps }
+  return { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, steps }
 }
 
 type Rule = 'refused' | 'circle' | 'endless' | 'unread' | 'broken'
@@ -127,7 +132,7 @@ const most = { ends: 30, tries: 8 }
 /** A session of `reviewed` with what a person, a coordinator and its agents do in it. */
 async function play(walk: Walk, told: string[]) {
   const isReview = walk.work === 'review'
-  const items = isReview ? [] : Array.from({ length: walk.items }, (_, at) => itemOf(at + 1, walk.work === 'question'))
+  const items = isReview ? [] : Array.from({ length: walk.items }, (_, at) => itemOf(at + 1, walk))
   const made = await reviewed({
     kind: walk.work,
     session: { way: walk.way },
@@ -416,7 +421,9 @@ async function play(walk: Walk, told: string[]) {
   const send = async (item: string, job: string, findings: readonly string[]): Promise<Branch> => {
     const name = nameFor(`${item}-${job.toUpperCase()}`)
     const header = findings.length === 0 ? [] : [briefTexts.mends(findings.join(', '))]
-    files.set(`${shop}/briefs/${name}.md`, `${[briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item, 'It'), ...header].join('\n')}\n\n`)
+    const paths = itemsOf().find(({ id }) => id === item)?.paths ?? []
+    const lines = [briefTexts.agent(name), briefTexts.job(job), briefTexts.item(item, 'It'), ...header, '', `## ${briefTexts.paths}`, '', ...paths.map((path) => `- \`${path}\``)]
+    files.set(`${shop}/briefs/${name}.md`, `${lines.join('\n')}\n`)
     await pass()
     const id = `a${String(names('agents').length + 1)}`
     record(name, { job, item, state: 'running' })
@@ -450,7 +457,7 @@ async function play(walk: Walk, told: string[]) {
   const addItem = (paths?: readonly string[], source?: string): string => {
     const old = plan()
     const id = `S${String(Math.max(0, ...(old.items ?? []).map((one) => Number(one.id.slice(1)))) + 1)}`
-    const item = itemOf(Number(id.slice(1)), walk.work === 'question')
+    const item = itemOf(Number(id.slice(1)), walk)
     made.write('plan.json', {
       ...old,
       items: [...(old.items ?? []), { ...item, ...(paths === undefined ? {} : { paths }) }],
@@ -658,6 +665,21 @@ async function play(walk: Walk, told: string[]) {
     }
     return null
   }
+  /** Orders each item that a turn's end would call ready, and takes the order back. */
+  const orderReady = async (): Promise<void> => {
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no session is open')
+    const { ready } = findSteps({ ...(await readDue($, scope, live)), isWeekHeld: false })
+    for (const { item } of ready) {
+      const [disk, times] = [new Map(files), new Map(made.changedAt)]
+      const { exitCode, text } = await made.call('brief', { item, job: 'build' })
+      for (const [now, before] of [[files, disk], [made.changedAt, times]] as const) {
+        now.clear()
+        for (const [path, held] of before) (now as Map<string, typeof held>).set(path, held)
+      }
+      if (exitCode !== 0) throw new Fault('refused', `${item} is called ready: ${text}`)
+    }
+  }
   /** Asks until nothing keeps the session open, or once where `isOnce` says so. */
   const finish = async (isOnce = false): Promise<void> => {
     let was = { said: '', at: '' }
@@ -704,14 +726,15 @@ async function play(walk: Walk, told: string[]) {
   return {
     ...{ made, $, walk, edits, branches, mends, ranges, luck, foundAt, running, undone, stageOf, chance, pick, say, call, review, edit, pass, git, files },
     ...{ plan, session, stages, itemsOf, recordOf, names, reads, sendAll, judge, send, works, land, change, use, addItem, mend, openFindings },
-    ...{ drop, message, named, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
+    ...{ drop, message, named, orderReady, finish, findUnseen, file, record, isIn, pathsOf, nameFor, pathsIn, bring },
     draw: (seed: number): void => void (next = drawer(seed)),
   }
 }
 
-const itemOf = (number: number, isQuestion: boolean): PlannedItem => {
+const itemOf = (number: number, { work, isShared }: Pick<Walk, 'work' | 'isShared'>): PlannedItem => {
   const id = `S${String(number)}`
-  return planned(id, `The part number ${String(number)}`, { requirements: [`REQ-${String(number)}`], paths: isQuestion ? [`docs/${id}.md`] : [`src/${id}.ts`, `docs/${id}.md`, `src/${id}`] })
+  const own = [`src/${id}.ts`, `docs/${id}.md`, `src/${id}`, ...(isShared ? ['src/shared.ts'] : [])]
+  return planned(id, `The part number ${String(number)}`, { requirements: [`REQ-${String(number)}`], paths: work === 'question' ? [`docs/${id}.md`] : own })
 }
 const requirementOf = (id: string): NonNullable<Plan['requirements']>[number] => ({
   ...{ id: `REQ-${id.slice(1)}`, statement: `The shop does ${id}.`, source: 'sentence 1', proof: 'by test', kind: 'test' },
@@ -934,6 +957,7 @@ async function playWalk(walk: Walk): Promise<Failed | null> {
       own.say(`* ${kind}`)
       own.draw(draw)
       await steps[kind](own)
+      if (walk.work === 'build') await own.orderReady()
     }
     own.draw(walk.seed)
     own.say('* the end')
