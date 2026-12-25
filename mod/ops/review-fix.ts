@@ -1,7 +1,7 @@
 // Prepares the reading of a fix by the reader who found the fault: what the fix changed as one file, the tree to read it in,
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
-import { isAccepted } from '../core/covered.ts'
+import { isAccepted, isLetStand } from '../core/covered.ts'
 import { isReaderText } from '../core/pages.ts'
 import { ledgerFolder, logFolder, reportFile, workFile } from '../core/paths.ts'
 import {
@@ -72,7 +72,10 @@ interface Shown {
 interface Mended {
   readonly entry: LedgerEntry
   readonly closedBy: string | null
-  /** Whether the fix's item was given it, for an agent's fix also where a reading that called it open took the item off. */
+  /**
+   * Whether the fix's item was given it, for an agent's fix also where a reading that called it open took the item off, or
+   * whether this very commit is named as what fixed it.
+   */
   readonly isGiven: boolean
 }
 
@@ -186,7 +189,9 @@ async function whoReads(
     ...ledger.flatMap((line, at) => {
       const closedBy = line.event === 'close' ? closerOf(line.evidence) : null
       if (closedBy === null) return []
-      return openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ entry, closedBy, isGiven: isGiven(entry) }))
+      // Whoever closes one as fixed by this very commit says that the commit mends it, also where nobody was given it.
+      const isFixed = line.event === 'close' && line.how === 'fixed'
+      return openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ entry, closedBy, isGiven: isFixed || isGiven(entry) }))
     }),
   ]
   const found: Asked[] = []
@@ -300,8 +305,12 @@ async function findersOf(
   // Of another cause its reader could say no more than that it is open. One that this order names belongs to it, also once a
   // reading that called it open took it off its item.
   const mends = fix.by?.mends ?? null
-  const isMended = ({ id, kind, item }: LedgerEntry): boolean =>
-    kind === 'finding' && (mends === null || mends.includes(id)) && (item === undefined ? mends !== null || fix.by === null || fix.item === stage.item : item === fix.item)
+  const isMended = (entry: LedgerEntry): boolean => {
+    const { id, kind, item } = entry
+    // Nobody mends what the person leaves as it is.
+    if (kind !== 'finding' || isLetStand(entry)) return false
+    return (mends === null || mends.includes(id)) && (item === undefined ? mends !== null || fix.by === null || fix.item === stage.item : item === fix.item)
+  }
   const { items: log } = await readLines($, logFolder(folder), asLogLine)
   const finders = chains.map(async (chain): Promise<Finder> => {
     const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))

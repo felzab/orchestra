@@ -306,9 +306,11 @@ test('the finder is asked to read what the fix changed since it last read there,
 })
 
 test("a reader is asked about what the fix's item was given, and about what nobody was given only where that is nothing", async () => {
-  const landed = async (ledger: Given['ledger']) => {
+  const landed = async (ledger: NonNullable<Given['ledger']>, closed: Readonly<Record<string, string>> = {}) => {
     const shop = project({ ledger })
     const commit = shop.commit('/shop', 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+    const closes = Object.entries(closed).map(([id, how]) => ({ id, event: 'close', how, evidence: commit, at: recorded.createdAt }))
+    if (closes.length > 0) shop.files.set(`${shopFolder}/ledger/0002.jsonl`, closes.map((one) => `${JSON.stringify(one)}\n`).join(''))
     shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
     return (await shop.review({ ...reading, fix: commit })).text
   }
@@ -318,6 +320,13 @@ test("a reader is asked about what the fix's item was given, and about what nobo
   expect([fixReadingOf(own)?.entries, own.includes('Send R2')]).toEqual([['L-7'], false])
   const ofNobody = await landed([finding('L-1', 'R1'), finding('L-2', 'R1', { item: 'S2' })])
   expect(fixReadingOf(ofNobody)?.entries).toEqual(['L-1'])
+  // What the person leaves as it is has no repair that could be read.
+  const besideLeft = await landed([finding('L-1', 'R1', { holder: 'person', ruling: 1 }), finding('L-2', 'R1')])
+  expect(fixReadingOf(besideLeft)?.entries).toEqual(['L-2'])
+  // One that the coordinator closed as fixed by this commit is asked about beside what was given, and no other.
+  const three = [finding('L-1', 'R1', { item: 'S1' }), ...['L-2', 'L-3', 'L-4'].map((id) => finding(id, 'R1'))]
+  const byHand = await landed(three, { 'L-1': 'fixed', 'L-2': 'fixed', 'L-3': 'not a defect' })
+  expect(fixReadingOf(byHand)?.entries).toEqual(['L-1', 'L-2'])
 
   // What readers of a real work were told was mended, with the findings nobody had given to its writer. The order of the
   // third writer names findings of an earlier reading.
