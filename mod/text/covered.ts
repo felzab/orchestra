@@ -42,11 +42,12 @@ const putIt = (when: string, { head, lines, rest, unweighed }: Question): { read
 
 /**
  * Has Claude give what matters its class: of findings without one, which an agent met beside its task, or, with `isAgain`, of
- * those that somebody called small. The entry stays, so its repair is read. `then` ends the sentence.
+ * those that somebody called small, which an accepted check can have settled. The entry stays, so its repair is read. `then`
+ * ends the sentence.
  */
 const weighFirst = (ids: readonly string[], then: string, isAgain = false): string =>
   `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} touches ` +
-  'data, money, security or privacy, or gives a wrong result that nobody would notice, give it the class `important` with "weigh" of ' +
+  `data, money, security or privacy, or gives a wrong result that nobody would notice, ${isAgain ? 'and no accepted check gave it its class, ' : ''}give it the class \`important\` with "weigh" of ` +
   `\`settle\`, ${then}.`
 
 /** How a reader is asked where the repair is in no Git commit, of which `review` could tell what changed. */

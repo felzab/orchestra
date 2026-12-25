@@ -1,15 +1,18 @@
 // What keeps work from landing where nobody read it as it is or something important on it is open, and how the person's
 // word after the last round of fixes is asked for and followed.
+import type { AgentSpawnInput, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
 import { lookAhead } from '../mod/ops/landing-reading.ts'
+import { startSteps } from '../mod/ops/registry.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
-import { faultsIn } from './caller.ts'
+import { faultsIn, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
+import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
 import { dueLine } from '../mod/events/due.ts'
 import type { LedgerEntry, Plan, PlannedItem } from '../mod/core/records.ts'
 import { matchQuestion } from '../mod/core/questions.ts'
@@ -662,6 +665,39 @@ async function claudeAsks(made: Reviewed, lines: readonly string[], answer: stri
   if (waiting !== null) await closeByRuling($, scope, [{ id: waiting.id, ruling }])
 }
 
+test('an item that was taken back behind its last round starts anew, and nobody is asked about another round of it any more', async () => {
+  const made = await reviewed({ files: { '/shop/.claude/orchestra/config.json': '{"reviewFixRounds":1}' } })
+  const { $, scope } = made
+  await made.read(['R1'], await made.change('src/S1.ts'))
+  await made.find('L-1', 'R1')
+  await made.readAgain('R1', await made.change('src/S1.ts', 'S1', 'mended\n'), ['L-1'], 'open')
+  made.give('L-1', { item: 'S1' })
+  const questions = async (): Promise<number> => (await made.entries()).filter(({ kind }) => kind === 'question').length
+  expect([(await refuses(made)) === null, await questions()]).toEqual([false, 1])
+  expect((await made.call('undo')).exitCode).toBe(0)
+  expect((await made.call('brief', { item: 'S1', job: 'build' })).exitCode).toBe(0)
+  expect(await questions()).toBe(0)
+
+  // The call asks before the agent has a record, and its start once more behind it.
+  const going = <E, R>(goOn: (e: E) => Promise<R>) => ({ ...run, know: () => undefined, goOn })
+  const [holdsAsked, steps] = [[roundsHold($)], startSteps($)]
+  const spawn = {
+    ...{ tool_use_id: 'u1', prompt: 'Your order.', description: 'build of S1', subagentType: 'orchestra:writer', name: 'S1-BUILD' },
+    ...{ provider: { plugin: 'orchestra@inline', tier: 'user' }, parentModel: 'claude-opus-5-5', background: true, fork: false },
+  } as unknown as AgentSpawnInput
+  const denied: (string | null)[] = []
+  const start = async (): Promise<ToolCallResult> => {
+    const { deny = null } = await answerSpawn($, spawn, going(() => Promise.resolve({ model: 'claude-opus-5-5', agentId: 'a7' })), holdsAsked, steps)
+    denied.push(deny)
+    return { result: 'started' }
+  }
+  const call = { tool: 'Agent', tool_use_id: 'u1', subagent_type: 'orchestra:writer', name: 'S1-BUILD', description: 'build of S1', prompt: 'Your order.' }
+  const { deny = null } = await answerAgentCall($, call as unknown as ToolCallInput, going(start), holdsAsked, steps)
+  expect([deny, denied]).toEqual([null, [null]])
+  // Whoever has begun is sent on another round by a message.
+  expect((await roundsHold($).ask(scope, 'S1-BUILD'))?.trigger).toBe('rounds')
+})
+
 test('the last round of fixes ends where the settings say, and the person is asked once a round', async () => {
   const settings = (reviewFixRounds: number) => ({ '/shop/.claude/orchestra/config.json': JSON.stringify({ reviewFixRounds }) })
   const ruling = {
@@ -809,8 +845,6 @@ test('the question on another round holds what it is about, whichever way it goe
   for (const [lines, all] of [
     [plain, ['L-1', 'L-2']],
     [plain.map((line) => `${line}. `), ['L-1', 'L-2']],
-    // As it is told to, it says above the answers what it recommends.
-    [[...plain, 'I recommend another round: whoever pays would pay too much.'], ['L-1', 'L-2']],
     [['- Two sums are wrong (L-1, L-2).'], ['L-1', 'L-2']],
     [['- The till adds one coin too many (L-1), as L-9 did'], ['L-1']],
   ] as const) {

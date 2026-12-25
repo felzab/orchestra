@@ -76,8 +76,11 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, { id, job, a
       const stand = await readStand($, folder)
       const item = stand.plan.items?.find((one) => one.id === id)
       if (item === undefined) return null
-      await dropStale($, scope, stand)
-      if (job === 'build' && !stand.helpers.some(({ name }) => name === agent) && (await isGone($, scope, stand, item))) return null
+      // Its record is written before the start asks, and gets its id once the agent has begun.
+      const hasBegun = stand.helpers.some((one) => one.name === agent && (one.agentId ?? null) !== null)
+      const isAnew = job === 'build' && !hasBegun && (await isGone($, scope, stand, item, agent))
+      await dropStale($, scope, stand, isAnew ? id : null)
+      if (isAnew) return null
       for (const of of allRounds) {
         const { why, left } = await judgeRounds($, scope, stand, item, of)
         const said = left === null ? why : await askPerson($, scope, stand, left, call)
@@ -94,11 +97,11 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, { id, job, a
 const allRounds: readonly Rounds[] = ['part', 'whole']
 
 /**
- * Whether nothing of an item stands, as after its work was taken back or given up. `readyItems` then gives it as one to be
- * built anew, which is no further round of fixes, though those it has had count on for the next one.
+ * Whether nothing of an item stands but the agent that is starting, as after its work was taken back or given up. `readyItems`
+ * then gives it as one to be built anew, which is no further round of fixes, though those it has had count on for the next one.
  */
-async function isGone($: EngineInterface, scope: Scope, { work }: Stand, { id, landed }: PlannedItem): Promise<boolean> {
-  return landed === undefined && !(await unlandedAgents($, scope, work.name)).items.some(({ item }) => item === id)
+async function isGone($: EngineInterface, scope: Scope, { work }: Stand, { id, landed }: PlannedItem, starting: string | null): Promise<boolean> {
+  return landed === undefined && !(await unlandedAgents($, scope, work.name)).items.some(({ name, item }) => item === id && name !== starting)
 }
 
 /** Whether a fix of the item that waited for the person's word on another round may begin: they gave it, or nothing asks for it. */
@@ -325,15 +328,16 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
 
 /**
  * Closes each question on another round that nobody needs an answer to any more: none of what it is about is open and holds
- * the item back, or the item has had a round since. The person would be asked about what is gone, or the end would leave it to them.
+ * the item back, the item has had a round since, or it is `anew`, the one that is built from the start. The person would be
+ * asked about what is gone, or the end would leave it to them.
  */
-async function dropStale($: EngineInterface, scope: Scope, stand: Stand): Promise<void> {
+async function dropStale($: EngineInterface, scope: Scope, stand: Stand, anew: string | null = null): Promise<void> {
   const close: { readonly id: string; readonly how: string; readonly evidence: string }[] = []
   for (const { id, text } of stand.entries.filter(isForPerson)) {
     const item = stand.plan.items?.find((one) => text.includes(texts.mended(one.id)))
     if (item === undefined) continue
     const of = allRounds.find((one) => isSameQuestion(text, headOf(stand, item, one)))
-    if (of === undefined || (await findOpen($, stand, item.id, of)).open.length === 0) close.push({ id, how: 'moot', evidence: texts.stale })
+    if (item.id === anew || of === undefined || (await findOpen($, stand, item.id, of)).open.length === 0) close.push({ id, how: 'moot', evidence: texts.stale })
   }
   if (close.length > 0) await enter($, scope, { close }, stand.work.name)
 }
