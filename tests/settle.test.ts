@@ -289,6 +289,26 @@ test('a requirement is carried to a later session, whose own it is then, or to s
   expect(byId().get('REQ-3')).toMatchObject({ session: 'shop-2', carried: { holder: 'shop-2', ruling: 2 } })
 })
 
+test('what is carried says that it is built, and still to be tried, once every item that builds it has landed', async () => {
+  const [landed, waits] = [item('S1', { landed: '0a1b2c3', requirements: ['REQ-2'] }), item('S3', { requirements: ['REQ-2'] })]
+  const left = item('S2', { requirements: ['REQ-2'], dropped: 'Nobody needs it.' })
+  const [toDo, built] = ['Still to do, since this work did not build it: ', 'Built, and still to be tried']
+  for (const [state, items, holder, words] of [
+    ['none has landed', [waits], 'person', toDo],
+    ['one of two has landed', [landed, waits], 'person', toDo],
+    ['all that is not left out has landed', [landed, left], 'person', `${built} by you: `],
+    ['somebody else is to try it', [landed], 'the bank', `${built}: `],
+  ] as const) {
+    const planned = JSON.parse(shopWith().files.get(plan) ?? '') as Plan
+    const one = shopWith([], { [plan]: JSON.stringify({ ...planned, items }) })
+    expect([state, (await one.settle({ carry: [{ requirement: 'REQ-2', holder, ruling: 2 }] })).exitCode]).toEqual([state, 0])
+    expect([state, (await one.open())[0]?.text]).toEqual([state, `${words}REQ-2 holds. (REQ-2)`])
+    // It is said anew to whoever has it next.
+    await one.settle({ carry: [{ requirement: 'REQ-2', holder: 'the club', ruling: 2 }] })
+    expect([state, (await one.open())[0]?.text]).toEqual([state, `${words.replace(' by you', '')}REQ-2 holds. (REQ-2)`])
+  }
+})
+
 /** The log of the work's folder where these rounds of the check were judged so. */
 const judged = (folder: string, rounds: Readonly<Record<number, 'accepted' | 'sent-back'>>) => {
   const lines = Object.entries(rounds).map(([round, word]) => {

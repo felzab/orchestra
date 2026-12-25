@@ -530,7 +530,7 @@ async function write(
   const { open = [], fix = [], ask = [], leave = [], close = [], carry = [] } = given
   // A requirement that no later session of this work takes outlives the work as a step alone.
   const steps: NewEntry[] = []
-  const moved: { readonly id: string; readonly fields: { readonly holder: string } }[] = []
+  const moved: { readonly id: string; readonly fields: { readonly holder: string; readonly text: string } }[] = []
   const over: { readonly id: string; readonly how: string; readonly evidence: string }[] = []
   const statementOf = (requirement: string): string =>
     standing.plan?.requirements?.find(({ id }) => id === requirement)?.statement ?? ''
@@ -545,9 +545,12 @@ async function write(
       if (opened !== undefined) over.push({ id: opened.id, how: 'moot', evidence: holder })
       continue
     }
-    const told = settleTexts.step(requirement, statementOf(requirement))
+    const items = (standing.plan?.items ?? []).filter((one) => one.dropped === undefined && one.requirements.includes(requirement))
+    const isBuilt = items.length > 0 && items.every(({ landed }) => landed !== undefined)
+    const statement = statementOf(requirement)
+    const told = isBuilt ? settleTexts.toTry(requirement, statement, holder) : settleTexts.step(requirement, statement)
     if (opened === undefined) steps.push({ kind: 'step', text: told, holder, requirement })
-    else moved.push({ id: opened.id, fields: { holder } })
+    else moved.push({ id: opened.id, fields: { holder, text: told } })
   }
   const lines = {
     open: [...open, ...steps],
