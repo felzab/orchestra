@@ -129,6 +129,8 @@ export const soFarTexts = {
   letStand: (ruling: number): string => `left as it is, as the person decided in ruling ${String(ruling)}`,
   /** For whoever is asked just that, who must not read an answer here. */
   asked: 'your message asks you whether it is mended',
+  /** For another one that a commit of that fix closed, which may be the same matter in other words. */
+  byThisFix: 'the fix you read is to mend it too',
   closed: (how: string, evidence: string): string => `closed, ${how}: ${evidence}`,
   rulings: '## What the person decided',
 }

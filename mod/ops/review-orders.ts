@@ -29,6 +29,7 @@ import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
+import { commitsIn } from '../io/ledger.ts'
 import { isGivenMore, type Stand as Readings } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/store.ts'
@@ -486,19 +487,21 @@ function inShort(text: string, most: number): string {
  * Writes what was found and decided so far as one page for this reader, a line for each, and gives its path, or `null` where
  * there is nothing to say. An item has what was found on it or given to it, and what is read over all of the session has
  * what was found since that began or stands open. A part that took the place of others, which `replaces` names before the
- * plan does, has what was found on those too. Of two readers of one part neither is told what the other found. `asked`
- * are the ids of the findings the reader is asked about, of which the page says no more than that.
+ * plan does, has what was found on those too. Of two readers of one part neither is told what the other found. For whoever
+ * reads a fix, `asked` are the ids of the findings they are asked about and `commits` what is new to them of it: the page
+ * calls nothing closed by these, since a finding of somebody else's can be the same matter.
  */
 export async function writeSoFar(
   $: EngineInterface,
   call: Call,
   { folder, session }: Live,
   { ledger, helpers, orders, plan }: Pick<Readings, 'ledger' | 'helpers' | 'orders' | 'plan'>,
-  { stage, place, reader, asked = [], replaces = [] }: {
+  { stage, place, reader, asked = [], commits = [], replaces = [] }: {
     readonly stage: SessionStage
     readonly place: string
     readonly reader: string
     readonly asked?: readonly string[]
+    readonly commits?: readonly string[]
     readonly replaces?: readonly string[]
   },
 ): Promise<string | null | Extract<Outcome, { kind: 'failed' }>> {
@@ -527,6 +530,8 @@ export async function writeSoFar(
     const { id, holder, ruling, item: given = null } = entry
     if (asked.includes(id)) return soFarTexts.asked
     const close = closes.get(id)
+    const isByFix = commitsIn(close?.evidence ?? '').some((named) => commits.some((one) => one.startsWith(named)))
+    if (close?.how === 'fixed' && isByFix) return soFarTexts.byThisFix
     if (close !== undefined) return soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
     if (isLetStand(entry) && ruling !== undefined) return soFarTexts.letStand(ruling)
     return holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)

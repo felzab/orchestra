@@ -153,7 +153,8 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const tree = fix.by?.tree ?? `${folder}/tree`
     const code = await step(stageSteps.findFix, () => codeIn($, call, live, span.change))
     if (typeof code === 'string') return failed(ran([...said, code]).text)
-    const soFar = await step(stageSteps.write, () => writeSoFar($, call, live, stand, { stage, place: folder, reader: name, asked: entries }))
+    const commits = [...span.commits, ...fix.brought]
+    const soFar = await step(stageSteps.write, () => writeSoFar($, call, live, stand, { stage, place: folder, reader: name, asked: entries, commits }))
     if (soFar !== null && typeof soFar !== 'string') return failed(ran([...said, soFar.text]).text)
     // The coordinator types the message, so all that the program does not read back from it stands in a file.
     const page = `${folder}/fix-${String(written)}.md`

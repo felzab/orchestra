@@ -475,6 +475,11 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
     finding('L-1', 'R1', { item: 'S1' }),
     finding('L-2', 'R2', { item: 'S1' }),
     { id: 'L-1', event: 'close', how: 'fixed', evidence: first.slice(0, 7) } as Partial<LedgerLine>,
+    // The same matter as somebody else found it, closed by the same landing, and one of an earlier fix.
+    finding('L-3', 'S1-BUILD', { item: 'S1' }),
+    { id: 'L-3', event: 'close', how: 'fixed', evidence: first.slice(0, 7) } as Partial<LedgerLine>,
+    finding('L-4', 'S1-BUILD'),
+    { id: 'L-4', event: 'close', how: 'fixed', evidence: 'by ' + between.slice(0, 7) } as Partial<LedgerLine>,
   ]
   shop.files.set(`${shopFolder}/ledger/0001.jsonl`, lines.map((one) => `${JSON.stringify({ at: recorded.createdAt, ...one })}\n`).join(''))
 
@@ -488,7 +493,8 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   for (const part of [texts.openAgain('whole-1'), 'Send R1', 'Findings: L-1', 'Send R2', 'Findings: L-2']) expect(answer.text).toContain(part)
   // The first of the two closed the finding, and whether it is mended is what R1 is asked.
   const page = shop.files.get(`${folderOf('whole-1')}/so-far-R1.md`) ?? ''
-  expect([page.includes(`- ${soFarTexts.finding('L-1', null, 'It adds up wrong.', soFarTexts.asked)}\n`), page.includes('closed')]).toEqual([true, false])
+  const states = { 'L-1': soFarTexts.asked, 'L-3': soFarTexts.byThisFix, 'L-4': soFarTexts.closed('fixed', `by ${between.slice(0, 7)}`) }
+  for (const [id, state] of Object.entries(states)) expect(page).toContain(`- ${soFarTexts.finding(id, null, 'It adds up wrong.', state)}\n`)
   expect(shop.files.get(`${folderOf('whole-1')}/fix-1.md`)).toContain(`\n- ${fixMessageTexts.finding('L-1', null, 'It adds up wrong.')}\n`)
   const change = (commit: string, line: string): string => `commit ${commit}\ndiff --git a/till.txt b/till.txt\n-${line}\n+${line.toUpperCase()}\n`
   expect(shop.files.get(`${folderOf('whole-1')}/fix-1.diff`)).toBe(change(first, 'one') + change(last, 'two'))
