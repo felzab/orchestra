@@ -101,6 +101,8 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     expect([said, logged(one).filter((kind) => kind === 'counted').length]).toEqual([said, 2])
     expect([said, logged(one).includes('toldEnd')]).toEqual([said, wanted])
   }
+  // Nobody of this session has reported yet, so its own minutes replace a time that rests on the session before.
+  expect(await shop({ items: ['S2'], way: 'normal', said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
   // Typed before, an end is the first one told, which the ending holds against the real end. Of four parts one is left since.
   const typed = shop({})
   expect(await typed.estimate()).toContain('done today around 15:30')

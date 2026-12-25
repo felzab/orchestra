@@ -420,7 +420,6 @@ test('the first count stands in the log once, and each new end that was told, wh
   // S1 is built and read. S2 and behind it S3 take 60 and 20 minutes each, and the whole 20.
   one.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], items: ['S1', 'S2', 'S3'].map((id, index) => item(id, index === 0 ? {} : { after: [`S${String(index)}`] })) }))
   expect((await status()).text).toContain('Later than I said (around 14:30), since the plan has grown: As a rough guess, this is done today around 16:30')
-  await one.estimate()
   expect(linesOf(one, 'toldEnd')).toMatchObject([{ end: at(150) }, { end: at(270), parts: 3 }])
 })
 
