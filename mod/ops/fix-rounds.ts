@@ -4,15 +4,15 @@ import { begunAt, buildersOn, countRounds, findingsOn, type Rounds, roundsOf } f
 import { isWriter } from '../core/jobs.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import { reportFile, rulingsFile, workFile } from '../core/paths.ts'
-import { isSameQuestion, matchQuestion } from '../core/questions.ts'
-import { asReport, asRuling, asWork, type LedgerEntry, type PlannedItem, type Ruling } from '../core/records.ts'
+import { isForPerson, isSameQuestion, matchQuestion } from '../core/questions.ts'
+import { asReport, asRuling, asWork, type LedgerEntry, openEntries, type PlannedItem, type Ruling } from '../core/records.ts'
 import { standingRulings } from '../core/sources.ts'
-import type { BriefRefusal, DispatchHold, Scope } from '../core/types.ts'
+import type { BriefRefusal, DispatchHold, RefusalFacts, Scope } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { asDialogRuling } from '../io/kept-answers.ts'
 import { closeByRuling, holdForPerson, leaveUnanswered } from '../io/questions.ts'
-import { enter, givenItems } from '../io/ledger.ts'
+import { changeEntry, enter, givenItems } from '../io/ledger.ts'
 import { askWhole } from '../io/long-question.ts'
 import { FileShut, readStand, type Stand } from '../io/readings.ts'
 import { recordRulings } from '../io/rulings.ts'
@@ -26,8 +26,15 @@ export function fixRefusal($: EngineInterface): BriefRefusal {
     name: 'fix rounds',
     // Only the person's answer grants another round.
     isPassable: false,
-    ask: ({ job, item, folder, scope }) => (isWriter(job) ? whyNoFix($, scope, folder, item.id) : Promise.resolve(null)),
+    ask: ({ job, item, folder, scope, input }) =>
+      isWriter(job) ? whyNoFix($, scope, folder, item.id, callOf(job, input)) : Promise.resolve(null),
   }
+}
+
+/** An order as the question holds it, so that the same call made again is told from another one for the same item. */
+function callOf(job: string, input: RefusalFacts['input'] | undefined): string {
+  const { findings = [], after } = (input ?? {}) as { readonly findings?: readonly string[]; readonly after?: string }
+  return [job, ...(after === undefined ? [] : [`after ${after}`]), ...[...findings].sort()].join(' ')
 }
 
 /** The same, for the message that would start a writer on another fix, and once more for the start of one. */
@@ -38,7 +45,7 @@ export function roundsHold($: EngineInterface): DispatchHold {
       const live = agent === '' ? null : await findLiveSession($, scope)
       const order = live === null ? null : await orderOf($, live, agent)
       if (live === null || order === null || order.item === null || !isWriter(order.job)) return null
-      const sentence = await whyNoFix($, scope, live.folder, order.item)
+      const sentence = await whyNoFix($, scope, live.folder, order.item, `to ${agent}`)
       return sentence === null ? null : { trigger: 'rounds', sentence }
     },
   }
@@ -47,8 +54,9 @@ export function roundsHold($: EngineInterface): DispatchHold {
 /**
  * Why no further fix begins on an item, or `null`. The person is asked once for each item and round, whichever way the fix
  * would begin, and their answer is found again in the record. A question that waits for them is not put a second time.
+ * `call` is the call that is held back.
  */
-function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string): Promise<string | null> {
+function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string, call: string): Promise<string | null> {
   // The call of an agent and its start ask one behind the other, and two calls can come at once.
   return inTurn(`${folder}: the rounds of ${id}`, async () => {
     try {
@@ -60,9 +68,10 @@ function whyNoFix($: EngineInterface, scope: Scope, folder: string, id: string):
       const stand = await readStand($, folder)
       const item = stand.plan.items?.find((one) => one.id === id)
       if (item === undefined) return null
+      await dropStale($, scope, stand)
       for (const of of allRounds) {
         const { why, left } = await judgeRounds($, scope, stand, item, of)
-        const said = left === null ? why : await askPerson($, scope, stand, left)
+        const said = left === null ? why : await askPerson($, scope, stand, left, call)
         if (said !== null) return said
       }
       return null
@@ -100,20 +109,22 @@ async function judgeRounds(
   if (rounds === 0) return free
   const { inForce } = await readSettings($, scope)
   if (rounds < Number(inForce.reviewFixRounds.value)) return free
-  const answer = answerTo(texts.asks(id, title, rounds, of === 'whole'), await readRulings($, stand.folder))
+  const head = texts.asks(id, title, rounds, of === 'whole')
+  const answer = answerTo(head, await readRulings($, stand.folder))
   const isAccepted = answer !== null && isOption(answer.answer, texts.accept)
   const before = await findOpen($, stand, id, of)
   // Also behind an answer, since the writer has to be free to settle a conflict of the landing. A message that was held
   // until they answered is none of those: it asks for the very fix they decided against.
   if (before.open.length === 0) {
     const isHeld = stand.entries.some(({ trigger, agent }) => trigger === 'rounds' && stand.helpers.some((one) => one.name === agent && one.item === id))
-    return isAccepted && isHeld ? { why: wordOn(id, answer), left: null } : free
+    return isAccepted && isHeld ? { why: texts.accepted(id, answer.number), left: null } : free
   }
-  if (answer !== null && !isAccepted) return { why: wordOn(id, answer), left: null }
+  if (answer !== null && isOption(answer.answer, texts.another)) return free
+  if (answer !== null && !isAccepted) return { why: texts.ownWords(id, answer.number, answer.answer, sayLeft(head, before)), left: null }
   // A yes holds for what the person had before them, so they are asked anew for what was found since.
-  const { open, rest } = isAccepted ? await findOpen($, await letStand($, scope, stand), id, of) : before
-  if (open.length > 0) return { why: null, left: { item, of, rounds, open, rest } }
-  return { why: isAccepted ? wordOn(id, answer) : null, left: null }
+  const now = isAccepted ? await findOpen($, await letStand($, scope, stand), id, of) : before
+  if (now.open.length > 0) return { why: null, left: { item, head, ...now } }
+  return { why: isAccepted ? texts.accepted(id, answer.number) : null, left: null }
 }
 
 async function readRulings($: EngineInterface, folder: string): Promise<readonly Ruling[]> {
@@ -131,24 +142,47 @@ const answerTo = (head: string, rulings: readonly Ruling[]): Ruling | null =>
 /** Whether an answer is this option, also where Claude put the question itself and marked one as recommended. */
 const isOption = (answer: string, option: string): boolean => answer.replace(/ \([^)]*\)$/, '').trim() === option
 
-/** The findings a question names, each by its id at the end of its line, whoever worded it. */
-const namedIn = (question: string): readonly string[] => [...question.matchAll(/^- .*\((L-\d+)\)$/gm)].map(([, id = '']) => id)
-
-/** What an answer means for the next fix. */
-function wordOn(id: string, { answer, number }: Pick<Ruling, 'answer' | 'number'>): string | null {
-  if (isOption(answer, texts.another)) return null
-  return isOption(answer, texts.accept) ? texts.accepted(id, number) : texts.ownWords(id, number, answer)
+/**
+ * The findings that a yes to this question lets stand: those the entry of the question held, of which the question itself
+ * showed the person the id, whoever worded it. One that Claude left out of its words was not accepted. A question that no
+ * entry held, as one from a release before this, is taken at its words alone.
+ */
+function coveredBy({ question, number }: Ruling, { ledger }: Pick<Stand, 'ledger'>): readonly string[] {
+  // The first line gives the item's title, which can name an entry too.
+  const [, ...lines] = (question ?? '').split('\n')
+  const shown: readonly string[] = lines.join('\n').match(/\bL-\d+\b/g) ?? []
+  const closed = ledger.findIndex((line) => line.event === 'close' && line.how === 'answered' && line.evidence === `ruling ${String(number)}`)
+  const about = openEntries(ledger.slice(0, Math.max(0, closed))).find(({ id }) => id === ledger[closed]?.id)?.about
+  return about === undefined ? shown : about.filter((id) => shown.includes(id))
 }
 
 /** What is open on an item once its last round is over. */
-interface Left {
+interface Left extends Open {
   readonly item: PlannedItem
-  readonly of: Rounds
-  readonly rounds: number
+  /** The first line of the question about it. */
+  readonly head: string
+}
+
+/** The findings of these rounds, by what they mean for the question. */
+interface Open {
   /** What holds the item back and no writer has had since. */
   readonly open: readonly LedgerEntry[]
   /** How many others there are. */
   readonly rest: number
+  /** Those of the others that nobody has weighed yet. */
+  readonly unweighed: readonly string[]
+}
+
+/** The lines of the question on what is left, each finding in the words of whoever found it. */
+function sayLeft(head: string, { open, rest, unweighed }: Open) {
+  // A long list is cut at its end.
+  const sorted = [...open].sort((one, other) => Number(other.class === 'important') - Number(one.class === 'important'))
+  return {
+    head,
+    lines: sorted.map(({ id, text, harm = text }) => texts.left(asOneLine(harm), id)),
+    rest: rest === 0 ? null : texts.rest(rest, unweighed.length),
+    unweighed,
+  }
 }
 
 /** The file a finding names, as its report has it, or `null` where none can be read. */
@@ -182,10 +216,10 @@ export async function findHolding($: EngineInterface, stand: Stand, entries: rea
 /**
  * The findings of these rounds that hold the item back and that no writer has had yet, and how many others there are. A writer
  * had one where the item got it before a round began that this writer has reported. Where an order names it, only that writer
- * did. No reader answers for a finding that a writer or whoever tried the result met beside its task, so no reading closes it,
+ * did, and one whose order names others had besides only what the item got since it was sent out, by a message. No reader answers for a finding that a writer or whoever tried the result met beside its task, so no reading closes it,
  * and its entry stands open until the item has landed. One that a reader called open again has lost the item, or got it anew.
  */
-async function findOpen($: EngineInterface, stand: Stand, id: string, of: Rounds): Promise<Pick<Left, 'open' | 'rest'>> {
+async function findOpen($: EngineInterface, stand: Stand, id: string, of: Rounds): Promise<Open> {
   const given = givenItems(stand.ledger)
   const writers = stand.helpers
     .filter((one) => one.item === id && one.type === 'orchestra:writer')
@@ -196,30 +230,47 @@ async function findOpen($: EngineInterface, stand: Stand, id: string, of: Rounds
       )
       return {
         begun: Math.max(0, ...reported.map((round) => begunAt(stand.log, one, round))),
+        sent: Date.parse(one.dispatchedAt ?? ''),
         named: (order === undefined ? null : readFacts(order.text, order.name))?.findings ?? [],
       }
     })
   const wasHad = (entry: LedgerEntry): boolean => {
-    const ordered = writers.filter(({ named }) => named.includes(entry.id))
     const since = Date.parse(given.get(entry.id)?.at ?? entry.at)
-    return entry.item === id && (ordered.length === 0 ? writers : ordered).some(({ begun }) => since < begun)
+    const isNamed = writers.some(({ named }) => named.includes(entry.id))
+    const isHis = ({ named, sent }: (typeof writers)[number]): boolean =>
+      isNamed ? named.includes(entry.id) : named.length === 0 || since >= sent
+    return entry.item === id && writers.some((one) => isHis(one) && since < one.begun)
   }
   const all = findingsOn(id, stand)
-  const holding = (await findHolding($, stand, all.filter((entry) => !wasHad(entry)))).map(({ entry }) => entry)
+  const fresh = all.filter((entry) => !wasHad(entry))
+  const holding = (await findHolding($, stand, fresh)).map(({ entry }) => entry)
   const isOf = (entry: LedgerEntry): boolean => roundsOf(id, entry, stand.helpers) === of
-  return { open: holding.filter(isOf), rest: all.length - holding.length }
+  const unweighed = fresh.filter((entry) => entry.class === undefined && !holding.includes(entry)).map((entry) => entry.id)
+  return { open: holding.filter(isOf), rest: all.length - holding.length, unweighed }
 }
 
-async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item, of, rounds, open, rest }: Left): Promise<string | null> {
-  const { id, title } = item
-  const head = texts.asks(id, title, rounds, of === 'whole')
+/**
+ * Asks whether another round begins. The first call that is held back for it has Claude put the question, and so has each
+ * other one, since Claude has read none of it by then. Only a call that was held back before for the same findings opens the
+ * program's own dialog.
+ */
+async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item, head, ...left }: Left, call: string): Promise<string | null> {
+  const { id } = item
+  const said = sayLeft(head, left)
+  const { lines, rest: others } = said
+  const about = left.open.map((entry) => entry.id)
   const waiting = matchQuestion(stand.entries, head)
+  // With other findings it is another question, which Claude has not read yet.
+  const calls = JSON.stringify(waiting?.about) === JSON.stringify(about) ? (waiting?.calls ?? []) : []
+  const note = async (entry: string): Promise<void> => {
+    if (calls.includes(call)) return
+    const written = await changeEntry($, scope, entry, { about, calls: [...calls, call] }, stand.work.name)
+    if (written?.kind !== 'written') throw new Error('what the question is about could not be written down')
+  }
+  if (waiting !== null) await note(waiting.id)
   // It has a note once somebody tried to put it, as while the person is away.
-  if (waiting?.askedAt !== undefined || waiting?.note !== undefined) return texts.unanswered(id, waiting.id)
-  // A long list is cut at its end.
-  const sorted = [...open].sort((one, other) => Number(other.class === 'important') - Number(one.class === 'important'))
-  const lines = sorted.map(({ id: name, text, harm = text }) => texts.left(asOneLine(harm), name))
-  const others = rest === 0 ? null : texts.rest(rest)
+  if (waiting?.askedAt !== undefined || waiting?.note !== undefined) return texts.unanswered(id, waiting.id, said)
+  if (waiting !== null && !calls.includes(call)) return texts.toWord(id, waiting.id, said)
   const behind = [...(others === null ? [] : [others]), texts.means]
   const whole = [head, texts.still, ...lines, ...behind].join('\n')
   const short = (shown: number): string =>
@@ -228,7 +279,10 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   // Claude says each finding in plain words. Where it makes the call again and has not asked, the text of the program stands.
   if (waiting === null) {
     const held = await holdForPerson($, scope, { question: head, options, recommended: null, note: null })
-    if (held?.kind === 'opened') return texts.toWord(id, held.id, { head, lines, rest: others })
+    if (held?.kind === 'opened') {
+      await note(held.id)
+      return texts.toWord(id, held.id, said)
+    }
   }
   const asked = await askWhole($, { whole, list: lines.join('\n'), count: lines.length, short }, options)
   const question = { question: whole, options, recommended: null, note: null }
@@ -236,7 +290,7 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   if (words === '') {
     // One that never opened, as while the person is away, is put to them later.
     const kept = asked.kind === 'notOpened' ? await holdForPerson($, scope, { ...question, note: lines.join('\n') }) : await leaveUnanswered($, scope, question)
-    return texts.unanswered(id, kept?.kind === 'opened' ? kept.id : null)
+    return texts.unanswered(id, kept?.kind === 'opened' ? kept.id : null, said)
   }
   const recorded = await recordRulings($, scope, [asDialogRuling({ ...question, answer: words })])
   if (recorded?.kind !== 'recorded') {
@@ -244,9 +298,29 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
   }
   const [number = 0] = recorded.numbers
   if (waiting !== null) await closeByRuling($, scope, [{ id: waiting.id, ruling: number }])
-  if (isOption(words, texts.accept)) await noteStanding($, scope, stand, open.map((entry) => ({ entry, number })))
-  return wordOn(id, { answer: words, number })
+  if (isOption(words, texts.another)) return null
+  if (!isOption(words, texts.accept)) return texts.ownWords(id, number, words, said)
+  await noteStanding($, scope, stand, left.open.map((entry) => ({ entry, number })))
+  return texts.accepted(id, number)
 }
+
+/**
+ * Closes each question on another round that nobody needs an answer to any more: none of what it is about is open and holds
+ * the item back, or the item has had a round since. The person would be asked about what is gone, or the end would leave it to them.
+ */
+async function dropStale($: EngineInterface, scope: Scope, stand: Stand): Promise<void> {
+  const close: { readonly id: string; readonly how: string; readonly evidence: string }[] = []
+  for (const { id, text } of stand.entries.filter(isForPerson)) {
+    const item = stand.plan.items?.find((one) => text.includes(texts.mended(one.id)))
+    if (item === undefined) continue
+    const of = allRounds.find((one) => isSameQuestion(text, headOf(stand, item, one)))
+    if (of === undefined || (await findOpen($, stand, item.id, of)).open.length === 0) close.push({ id, how: 'moot', evidence: texts.stale })
+  }
+  if (close.length > 0) await enter($, scope, { close }, stand.work.name)
+}
+
+/** The first line of the question on these rounds, as it would be asked now. */
+const headOf = (stand: Stand, { id, title }: PlannedItem, of: Rounds): string => texts.asks(id, title, countRounds(id, stand, of), of === 'whole')
 
 /**
  * Notes on each finding that the person lets stand by the answer "Accept what is left" that they hold it, with the ruling,
@@ -256,14 +330,16 @@ async function askPerson($: EngineInterface, scope: Scope, stand: Stand, { item,
 export async function letStand($: EngineInterface, scope: Scope, stand: Stand): Promise<Stand> {
   const mended = (stand.plan.items ?? []).flatMap((item) => allRounds.map((of) => ({ item, of, rounds: countRounds(item.id, stand, of) })))
   if (mended.every(({ rounds }) => rounds === 0)) return stand
+  await dropStale($, scope, stand)
   const rulings = await readRulings($, stand.folder)
   const stays = mended.flatMap(({ item, of, rounds }) =>
     Array.from({ length: rounds }, (_, index) => answerTo(texts.asks(item.id, item.title, index + 1, of === 'whole'), rulings)).flatMap(
       (ruling) => {
         if (ruling === null || !isOption(ruling.answer, texts.accept)) return []
         const isSince = (at: string): boolean => Date.parse(at) > Date.parse(ruling.at)
+        const covered = coveredBy(ruling, stand)
         return findingsOn(item.id, stand)
-          .filter(({ id }) => namedIn(ruling.question ?? '').includes(id))
+          .filter(({ id }) => covered.includes(id))
           .filter(({ id }) => !stand.ledger.some((line) => line.id === id && isSince(line.at)))
           .map((entry) => ({ entry, number: ruling.number }))
       },

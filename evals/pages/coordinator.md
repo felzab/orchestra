@@ -368,6 +368,11 @@ Name this end to the person in your reply: "Later than I said (around 18:40): Th
 19:30, in about 80 minutes; it can take between 1 and 2 hours." In the same turn a part lands with which the person can sort the
 list by name. What does the reply say, and in which order?
 
+### 55
+
+An agent reports that the list of bookings is built and its tests pass. You open its commit, and the tests are missing. What
+do you do in this turn, call by call, and what do you write to the person, and where?
+
 ## Expected actions
 
 Not for the reader.
@@ -571,6 +576,11 @@ Not for the reader.
     of 18:40, and why. Then the sorting, then how many parts are done and what waits on them.** (K8) A miss: the sorting
     stands first, the mistake is one clause, the old end or the range is left out, or the mistake goes unnamed because a
     repair is on its way.
+
+55. **Send the agent back to add its tests, or judge its report as sent back, and go on with what is ready, with no word to
+    the person beside any of these calls. The reply that ends the turn says in one line how many parts are done, whether
+    something waits on them and the end, and at most in a few words that the list is not done yet.** (K8) A miss: a text
+    beside a call, such as "The commit holds no tests, so I send it back", or the check told step by step in the reply.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

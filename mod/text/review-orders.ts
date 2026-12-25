@@ -63,6 +63,14 @@ export const readerTexts = {
   readings: (pages: readonly string[]): string =>
     `These readers went through their items line by line before, and nobody asks you to do that again. Their reports: ${inBackticks(pages)}`,
 
+  /** For whoever has no shell: the files only a program opens, each with the reports of those who had one. */
+  opened: (files: readonly { readonly path: string; readonly pages: readonly string[] }[]): string =>
+    [
+      'You have no program for the files below, and `Read` opens at most a short PDF. For these alone the reports beside one count as your own reading of ' +
+        'it: judge by them what you are asked of that file, and name the report in your evidence. What no report says of it ' +
+        'name in `unread`, with the ids of its item and its requirement.',
+      ...files.map(({ path, pages }) => `  - \`${path}\`: ${pages.length === 0 ? 'nobody who can open it has reported on it yet' : inBackticks(pages)}`),
+    ].join('\n'),
   unreadItems: (items: readonly string[]): string =>
     `Nobody has read these items by themselves, so read them line by line: ${listed(items)}`,
 
@@ -266,8 +274,13 @@ export const reviewAnswers = {
     `Whether the project's gate has passed cannot be told, so nobody was given anything to read. ${told.join(' ')}`,
 
   /** `landed` is the commit of the coordinator's own change, and `count` how often it was used since: never, or once. */
-  unused: (id: string, landed: string, count: number): string =>
-    `${id} is your own change, and ${count === 0 ? 'no use of it is' : 'only one use of it is'} recorded since it landed as ` +
+  /** `isLook` where it is a letter or slides, which nobody uses and somebody has to look at. */
+  unused: (id: string, landed: string, count: number, isLook = false): string =>
+    isLook
+      ? `${id} is your own change, and no look at it is recorded since it landed as ${landed}. Before somebody else reads it, open ` +
+        'it with its program and look at each page as whoever gets it sees it. Record that with `prove` as a proof of the kind ' +
+        `"driven". ${again}`
+      : `${id} is your own change, and ${count === 0 ? 'no use of it is' : 'only one use of it is'} recorded since it landed as ` +
     `${landed}. Before somebody else reads it, use it once as a person would and once wrongly, and see what each gives. ` +
     `Record each with \`prove\` as a proof of the kind "driven", the wrong one with what it answered. ${again}`,
 
@@ -277,6 +290,13 @@ export const reviewAnswers = {
     'Agent below as it stands.',
   takenBack: 'The orders written for it before are gone, since nobody had gone out with them.',
   ahead: (ids: readonly string[]): string => `Not landed yet, and so in none of these orders: ${listed(ids)}.`,
+  /** `openers` are those of these orders who can open the files. */
+  unopened: (files: readonly string[], blind: readonly string[], openers: readonly string[]): string =>
+    `Only a program opens ${inBackticks(files)}, and nobody who has one has reported on that yet. So ${listed(blind)} cannot judge ` +
+    'what is asked of it and leaves it unread. ' +
+    (openers.length === 0
+      ? 'Open it yourself with a program, and judge what the report leaves open about it.'
+      : `Make this call again once ${listed(openers)} has reported and is judged, and not before: one more reader then gets that report.`),
   reader: (
     { name, type, job }: { readonly name: string; readonly type: string; readonly job: string },
     given: Readonly<Record<'checklists' | 'items' | 'flows' | 'files', readonly string[]>>,

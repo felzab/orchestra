@@ -7,8 +7,9 @@ perspective: [proof, exercise]
 
 Can every person operate what changed, by keyboard, with a screen reader and at any zoom, as WCAG asks?
 
-The job `review-proof` answers 1 to 4 with a scanner. The job `exercise` answers 5 to 10 while it uses
-the change, and names what it meets of 1 to 4.
+Whoever also holds `visual` answers all ten, 1 to 4 with a scanner, or where none is at hand from the
+pictures and the source. Without `visual`, `review-proof` answers 1 to 4 so, and `exercise` 5 to 10 while it
+uses the change.
 
 1. Does each page carry its own title and one heading order? (G1)
 2. Does each image and each icon control carry a text alternative? (G1)

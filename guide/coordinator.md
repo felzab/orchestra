@@ -153,12 +153,12 @@ favoured.
 
 ## Reporting
 
-**K8 · Write to the person in the reply that ends the turn, and nothing beside a tool call** but what a page has
-you say before you go on, as a playback that needs no yes; the reply says it again. Tell what is new:
+**K8 · Write to the person in the reply that ends the turn, and nothing beside a tool call, not even what a
+check showed,** but what a page has you say before you go on, as a playback that needs no yes; the reply says it
+again. Tell what is new:
 
-- Nothing, as at most agents' ends: one line, such as "3 of 7 parts are done, nothing waits on you, end around
-  18:40."
-- A part is done, or you decided something: before that line, what they can do now, or what and why, in brief.
+- Nothing, as mostly: one line, such as "3 of 7 parts are done, nothing waits on you, end around 18:40."
+- A part is done, or you decided something: before that line, what they can do now, or what and why.
 - What they have to do, a fault that touches their work, what you told them wrong, a later end: first and whole,
   with why and what changes.
 - An answer, a playback, a text given to you: whole.
@@ -166,7 +166,7 @@ you say before you go on, as a playback that needs no yes; the reply says it aga
 Nothing waits only where the ledger holds no question for them. In an answer and once all is in, say what you
 checked and assumed, or that you assumed nothing.
 
-Asked what no reply said, answer from the work's log, records and list of agents, and say where nothing was
+Asked what no reply said, answer from the log, records and list of agents, and say where nothing was
 noted.
 
 A new session you open where a tool allows, and this one goes on; say that they type `/orchestra:start` there.

@@ -85,6 +85,7 @@ const files = {
   // It declares the plugin's own, whose items stay, and has no reader to name.
   [`${project}/cost.md`]: headed('["src/hot/**"]'),
   [`${project}/copy.md`]: headed('always', 'perspective: [words]\n'),
+  [`${project}/brand.md`]: headed('face', 'perspective: [exercise]\n'),
   // None of these names a reader that is known.
   [`${project}/bare.md`]: '# No header\n\napplies: always\nperspective: [code]\n',
   [`${project}/nobody.md`]: headed('["docs/**"]'),
@@ -104,6 +105,7 @@ async function heldBy(given: Partial<Parameters<ChecklistRule['files']>[0]>, mor
 
 test('an order names the checklists of its reader that hold for what is read, and one that builds those of its paths', async () => {
   const face = { isFace: true }
+  const seen = { ...itemOn('src/a.ts'), paths: ['src/a.ts', 'docs/a.md', 'src/hot/b.ts'], face: true }
   const research = { work: { ...recorded, kind: 'research' as const } }
   for (const [given, names] of [
     [{ job: 'review-code' }, ['contract', 'data', 'logic', 'security']],
@@ -116,11 +118,20 @@ test('an order names the checklists of its reader that hold for what is read, an
     [{ job: 'read-plan', paths: [] }, ['words']],
     // Neither a word nor a missing reader matters to one that builds.
     [{ job: 'build' }, ['cost', 'logic', 'words', 'own/nobody']],
+    // It holds the list by which a look is judged, and no other of a word.
+    [{ job: 'build', item: seen }, ['cost', 'logic', 'visual', 'words', 'own/brand', 'own/nobody']],
+    [{ job: 'fix', item: seen }, ['cost', 'logic', 'visual', 'words', 'own/brand', 'own/nobody']],
+    [{ job: 'measure', item: seen }, ['cost', 'logic', 'words', 'own/nobody']],
     [{ job: 'review-proof', paths: ['src/a.ts'] }, ['operations', 'tests']],
     [{ job: 'review-proof', ...research, paths: ['a.md'] }, ['operations', 'sources', 'tests']],
-    [{ job: 'exercise', ...face }, ['accessibility', 'visual']],
+    [{ job: 'exercise', ...face }, ['accessibility', 'visual', 'own/brand']],
     // A reader's plan says whose lists it holds.
     [{ perspectives: ['code', 'words'] }, ['contract', 'data', 'logic', 'security', 'words', 'own/copy']],
+    // Whoever judges a look holds what is asked of whoever uses the result, also where the project declares nothing.
+    [
+      { perspectives: ['code', 'exercise'], ...face },
+      ['accessibility', 'contract', 'data', 'logic', 'security', 'visual', 'own/brand'],
+    ],
     // One it names stands whoever carries it, where it applies, and beside these the project's own that no plan can know.
     [
       { job: 'review-proof', perspectives: ['proof', 'words'], checklists: ['logic', 'cost', 'visual'] },

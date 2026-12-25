@@ -13,10 +13,35 @@ const [another, accept] = ['Another round', 'Accept what is left']
 
 /** How Claude puts the question on another round: its first line finds the answer, and a yes covers each finding whose id it names. */
 const inPlainWords =
-  'below it "Still open:" and then for each finding a line of its own: a hyphen, one plain sentence that says what the finding does to ' +
-  'them, in words that somebody follows who has never seen code, with no name of a file, and at the end its id in brackets, such as (L-7)'
+  'below it "Still open:" and then for each finding listed here a line of its own: a hyphen, one plain sentence that says what the finding ' +
+  'does to them, in words that somebody follows who has never seen code, with no name of a file, and at the end its id in brackets, such as (L-7)'
 const answers = `exactly the two answers "${another}" and "${accept}", each with what it does`
-const anew = `put the question to them once more with the ask tool: the same first line, ${inPlainWords}, and ${answers}`
+
+/** The question on another round, by its parts. */
+interface Question {
+  /** Its first line. */
+  readonly head: string
+  /** What holds the item back, in the words of whoever found it. */
+  readonly lines: readonly string[]
+  /** The line on the others, or `null` where there are none. */
+  readonly rest: string | null
+  /** The ids of those of the others that nobody has weighed yet. */
+  readonly unweighed: readonly string[]
+}
+
+/** How Claude puts the question, and below it all that it is made of. Each text that has it asked holds both, since none knows what the one before said. */
+const putIt = (when: string, { head, lines, rest, unweighed }: Question): { readonly how: string; readonly below: readonly string[] } => ({
+  how:
+    (unweighed.length === 0 ? '' : `${weighFirst(unweighed, 'and make this call again before you ask')} `) +
+    `Put it to them ${when} with the ask tool: the first line below as it stands, ${inPlainWords}` +
+    `${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the last two lines here.`,
+  below: [head, coveredTexts.still, ...lines, ...(rest === null ? [] : [rest]), coveredTexts.means],
+})
+
+/** Of findings without a class: an agent met them beside its task, and nobody has said yet how much they matter. */
+const weighFirst = (ids: readonly string[], then: string): string =>
+  `Nobody has weighed ${listed(ids)} yet: where ${ids.length === 1 ? 'it' : 'one of them'} touches data, money, security or privacy, or gives a wrong ` +
+  `result that nobody would notice, open it anew with \`settle\` as \`important\` and close the old one as \`moot\`, ${then}.`
 
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
@@ -39,13 +64,16 @@ export const coveredTexts = {
           const them = gap.ids.length === 1 ? 'it' : 'each'
           return (
             `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and whoever found ${them} has not read that yet. Call \`review\` ` +
-            `with "fix" as ${by} and "stage" as the one at which ${them} was found, and send its reader the message.`
+            `with "fix" as ${by} and "stage" as the one at which ${them} was found, and send its reader the message. Where that call finds ` +
+            'nothing new, nothing was changed for it: say with `settle` what becomes of it, for which one that is not `optional` needs the ' +
+            "verdict of an agent on the job `check-finding`, or the person's word."
           )
         }
         return gap.isInNoCommit === true
           ? `${coveredTexts.of(gap.item)}changed after it was read, and it is in no Git commit. Where a fault found in it is still ` +
               `open, give that to ${gap.item} with "fix" of \`settle\` and have whoever found it read the repair, by a message of your ` +
-              'own that names the files and the findings. Otherwise call `review` with the stage `whole`.'
+              'own that names the files and the findings. Otherwise, and for a file that kept a date from before this session, call ' +
+              '`review` with the stage `whole`.'
           : `${coveredTexts.of(gap.item)}changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
               'fault was found, and send its reader the message. Where nobody found a fault, or that call finds nothing new, call ' +
               `\`review\` with the stage \`slice\`${naming(gap, isReview)}.`
@@ -78,7 +106,7 @@ export const coveredTexts = {
   restsOn: ({ ids, parts }: BuiltOn): string =>
     `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
   openBelow: (item: string, builtOn: BuiltOn): string =>
-    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item} as well: ${coveredTexts.restsOn(builtOn)} Have ` +
+    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} Have ` +
     `${builtOn.ids.length === 1 ? 'it' : 'each'} mended and the repair read, or ask the person whether it may stay, and record a yes with \`settle\`.`,
 
   // Why a session stays open
@@ -96,15 +124,20 @@ export const coveredTexts = {
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
   /**
-   * The one repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a
-   * reader.
+   * The repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a reader.
+   * What nobody has weighed is not called small.
    */
   together: (groups: readonly Group[], isRead: boolean): string => {
     const ids = groups.flatMap((group) => group.ids)
     const onItems = groups.flatMap((group) => (group.item === null ? [] : [`${listed(group.ids)} on ${group.item}`]))
     const others = groups.flatMap((group) => (group.item === null ? group.ids : []))
+    const unweighed = groups.flatMap((group) => group.unweighed ?? [])
+    const small = ids.filter((id) => !unweighed.includes(id))
     return [
-      `What is small and still open is mended together before the end: ${listed(ids)}.`,
+      ...(small.length === 0 ? [] : [`What is small and still open is mended together before the end: ${listed(small)}.`]),
+      ...(unweighed.length === 0
+        ? []
+        : [`${weighFirst(unweighed, 'before anything is mended')} Else ${unweighed.length === 1 ? 'it' : 'each'} is mended ${small.length === 0 ? 'together before the end' : 'in the same go'}.`]),
       ...(onItems.length === 0
         ? []
         : [
@@ -112,10 +145,25 @@ export const coveredTexts = {
               'What you made yourself you mend yourself.',
           ]),
       ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
-      ...(isRead ? ['Then have whoever found each read the repair, by `review` with "fix".'] : []),
+      ...(groups.some(({ isLast }) => isLast === true)
+        ? [
+            `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but whoever found ${listed(unweighed)}, by \`review\` with "fix"` : ''}: ` +
+              'let it land once the checks of its item pass.',
+          ]
+        : isRead
+          ? ['Then have whoever found each read the repair, by `review` with "fix".']
+          : []),
       'Whether one may stay the person decides: ask them, and record a yes with `settle`, by which you also close what is no defect.',
     ].join(' ')
   },
+  /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
+  weigh: (ids: readonly string[]): string =>
+    `${weighFirst(ids, 'and give the new one its item')} Else open it anew as \`minor\` without an item and close the old one in the same way: no ` +
+    'further repair of what is small begins, and the closing message names what is left open.',
+  /** Findings that are to be put to the person, and that nobody has tried to put to them. */
+  unasked: (ids: readonly string[]): string =>
+    `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} for the person's answer and ${ids.length === 1 ? 'was' : 'were'} not put to them ` +
+    `yet: put ${ids.length === 1 ? 'it' : 'each'} to them with the ask tool.`,
   notLanded: (agents: readonly string[]): string =>
     `${agents.length === 1 ? 'This repair is' : 'These repairs are'} not merged with Git yet: ${listed(agents)}. Call \`land\` ` +
     'on each, or `discard` where it is not wanted.',
@@ -132,9 +180,12 @@ export const coveredTexts = {
   heading: 'What nobody has read',
   notRead: (title: string): string => `${closed(title)} Nobody but whoever made it has looked at it.`,
   notReadLast: (title: string): string => `${closed(title)} Its last change was looked at by nobody but whoever made it.`,
+  notReadByFinder: (title: string): string => `${closed(title)} Not everybody who found a fault in it has looked at its repair.`,
   notTried: (title: string): string => `${closed(title)} Nobody has tried it out.`,
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
+  lastByTests: 'The last small repairs were checked by the tests alone: nobody has read them.',
+  notReadAtLast: 'Nobody has read the whole work once more against everything you asked for.',
   outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
   /** What a reader itself said it had not read. `what` is the title of an item, or the reader's own words. */
   notToItsEnd: (what: string, left: string): string => `Not read to its end: ${closed(what)} What is missing: ${closed(left)}`,
@@ -153,13 +204,22 @@ export const coveredTexts = {
   still: 'Still open:',
   /** `harm` is what the finding does to somebody, since its own words name a place in a file. */
   left: (harm: string, id: string): string => `- ${harm} (${id})`,
-  /** Below them. What is small waits for one repair of the whole, and what a writer has had is only not read again. */
-  rest: (count: number): string =>
-    count === 1
-      ? '1 more thing is noted here. It is small, or mended already and not looked at again yet. Claude sees to it before the end, ' +
-        'whatever you answer.'
-      : `${String(count)} more things are noted here. Each is small, or mended already and not looked at again yet. Claude sees to ` +
-        'them before the end, whatever you answer.',
+  /**
+   * Below them. What is small waits for one repair of the whole, and what a writer has had is only not read again. So many of
+   * them are `unweighed`.
+   */
+  rest: (count: number, unweighed = 0): string => {
+    const isOne = count === 1
+    const said = [
+      `${isOne ? '1 more thing is' : `${String(count)} more things are`} noted here.`,
+      ...(unweighed === 0 ? [] : [`How much ${isOne ? 'it matters' : unweighed === count ? 'they matter' : `${String(unweighed)} of them matter${unweighed === 1 ? 's' : ''}`} is not settled yet.`]),
+      ...(unweighed === count
+        ? []
+        : [`${isOne ? 'It' : unweighed === 0 ? 'Each' : count - unweighed === 1 ? 'The other' : 'Each of the others'} is small, or mended already and not looked at again yet.`]),
+      `Claude sees to ${isOne ? 'it' : 'them'} before the end, whatever you answer.`,
+    ]
+    return said.join(' ')
+  },
   /** In place of the entries that do not fit into the dialog. */
   above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
   /** Below what is open, since the dialog of the program has no place for what an answer does. */
@@ -170,35 +230,38 @@ export const coveredTexts = {
   accept,
 
   // What the coordinator reads where no further fix begins
-  /** Before the person was asked. `lines` are the findings in the words of who found them, and `rest` is the line on the others. */
-  toWord: (
-    item: string,
-    entry: string,
-    { head, lines, rest }: { readonly head: string; readonly lines: readonly string[]; readonly rest: string | null },
-  ): string =>
-    [
+  /** Before the person was asked. */
+  toWord: (item: string, entry: string, question: Question): string => {
+    const { how, below } = putIt('now', question)
+    return [
       `${item} has had its last round of fixes, so the person is asked whether another one begins, and no further fix of it starts before ` +
-        `they answered. Their question stands in the ledger as ${entry}. Put it to them now with the ask tool: this first line as it ` +
-        `stands, ${inPlainWords}${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the ` +
-        'last two lines here. Where you make the same call again without having asked them, orchestra asks with the words below.',
-      head,
-      coveredTexts.still,
-      ...lines,
-      ...(rest === null ? [] : [rest]),
-      coveredTexts.means,
-    ].join('\n'),
-  unanswered: (item: string, entry: string | null): string =>
-    `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
-    `of it starts. ${entry === null ? '' : `Their question stands in the ledger as ${entry}: ${anew}. `}` +
-    'Go on with what does not need it.',
+        `they answered. Their question stands in the ledger as ${entry}. ${how} Where you make the same call again without having asked ` +
+        'them, orchestra asks with the words below.',
+      ...below,
+    ].join('\n')
+  },
+  unanswered: (item: string, entry: string | null, question: Question): string => {
+    const { how, below } = putIt('once more', question)
+    return [
+      `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
+        `of it starts. ${entry === null ? '' : `Their question stands in the ledger as ${entry}. `}${how} Go on with what does not need it.`,
+      ...below,
+    ].join('\n')
+  },
   accepted: (item: string, ruling: number): string =>
-    `The person lets what is open on ${item} stay (ruling ${String(ruling)}), so no further fix of it starts. Go on with the ` +
-    'item as it stands, and close with `settle`, as moot, what waits in the ledger for that fix. Where something else on it ' +
-    'has to be mended later, order that as usual, and orchestra asks the person anew.',
-  ownWords: (item: string, ruling: number, words: string): string =>
-    `Asked whether another round of fixes of ${item} begins, the person answered in their own words (ruling ${String(ruling)}): ` +
-    `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of two answers: ` +
-    `${anew}.`,
+    `The person lets stay what the question named on ${item} (ruling ${String(ruling)}), and nothing else. No further fix of that ` +
+    'starts: close with `settle`, as `moot`, what waits in the ledger for it. What else is open on ' +
+    `${item} is mended as usual, the small ones together before the end.`,
+  ownWords: (item: string, ruling: number, words: string, question: Question): string => {
+    const { how, below } = putIt('once more', question)
+    return [
+      `Asked whether another round of fixes of ${item} begins, the person answered in their own words (ruling ${String(ruling)}): ` +
+        `${JSON.stringify(words)}. Do as they say. No further fix of it starts before they chose one of two answers. ${how}`,
+      ...below,
+    ].join('\n')
+  },
+  /** The evidence with which a question is closed that nobody needs an answer to any more. */
+  stale: 'Nothing that the question was about waits for another round of fixes any more.',
   unrecorded: (item: string, why: string): string =>
     `The person was asked about another round of fixes of ${item}, and their answer could not be written down, so no further ` +
     `fix of it starts. ${why}`,

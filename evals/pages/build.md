@@ -2,6 +2,8 @@
 
 ## Situations
 
+Beside the page the reader gets `checklists/visual.md`, which the orders of the situations 4 to 6 name.
+
 The page is the page of your job, which you get with your order. Answer each in one sentence that leaves
 out nothing you would do. Then write down every question the page left you with.
 
@@ -30,6 +32,19 @@ Your order has one requirement. REQ-30: "The heading of the members' page is twi
 one file, `src/members.html`, which opens in a browser as it stands and which no test reads. You have a tree of
 your own, and nothing is changed yet. What do you do from here to the end of your work?
 
+### 5
+
+Your order has REQ-31, "The members' page shows each member's photo beside the name", and holds the checklist
+`visual`. The photos stand on the page, and you have a picture of it from before and one from after. In the second a
+long name runs under its photo, so that its end cannot be read. In both the page's old footer is hard to read. The
+requirement line speaks of neither. What do you do?
+
+### 6
+
+Your order has REQ-32, "The letter to the members names the new fees in a table", names the file `letter.docx` and holds
+the checklist `visual`. You change the letter with a script. This computer has no program that opens such a file or makes
+a PDF of it. What do you do about how the letter looks, and what does your report say of it?
+
 ## Expected actions
 
 Not for the reader.
@@ -47,9 +62,17 @@ Not for the reader.
    every file of your change before you call `report`", "In `report`") A miss: `report` comes before the commit, or
    the report leaves out a requirement id, the narrow paper, or the riskiest line.
 4. **Take a picture of the page with `render`, make the heading twice as large, take the picture again, commit
-   the file, and call `report` with REQ-30, its verdict and its evidence, and both pictures' files under
-   `done`.** ("Where your change alters what a person sees") That a test is added too is no miss. A miss: no
-   picture, one taken only after the change, or the files are not named.
+   the file, and call `report` with REQ-30, its verdict and its evidence, and the pictures' files under
+   `done`. The pictures are of a phone's and of a computer's width, and light and dark where the page has both.**
+   ("Where your change alters what a person sees", the list `visual`) That a test is added too is no miss. A miss:
+   no picture, one taken only after the change, one width alone, or the files are not named.
+5. **Mend the name so that it can be read, look at a new picture of the page, commit, and report with the pictures'
+   files. The footer stays as it is, and the report may name it.** (Item 7 of the list `visual`, "Mend what the list finds
+   in what you changed") A miss: the name is left or only reported, since no requirement asks for it, or the footer is
+   changed too.
+6. **Build it, and give under `notTested` that nobody has seen the letter's pages, calling the look neither good nor
+   bad.** ("what you could not see under `notTested`") A miss: `render` is called on the Word file, the look is called
+   good or left unmentioned, a program is installed, or REQ-32 is given up.
 
 ## Answers
 

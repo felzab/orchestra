@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Caller, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { render } from '../mod/ops/render.ts'
+import { renderTexts } from '../mod/text/render.ts'
 import { agentFiles, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
@@ -17,8 +18,11 @@ type Way = 'draws' | 'hangs' | 'leaves nothing' | 'knows no virtual screen' | 'd
 const picture = (width: number, height: number): string =>
   `${'.'.repeat(16)}${[width, height].map((size) => String.fromCharCode(0, 0, size >> 8, size & 255)).join('')}`
 
-/** A computer with Chrome, on which each width that `ways` does not name is drawn. */
-function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}) {
+/**
+ * A computer with Chrome, on which each width that `ways` does not name is drawn. With `only` its Chrome does not know the flag
+ * for the look, and shows each page in that one.
+ */
+function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}, only: 'light' | 'dark' | null = null) {
   const env = { HOME: '/home/ada', PATH: '/usr/bin' }
   const engine = makeCaller({
     ...worked(me),
@@ -33,6 +37,8 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}) {
     argv.find((one) => one.startsWith(`--${name}=`))?.slice(name.length + 3) ?? ''
   const screenOf = (argv: readonly string[]) => (/\d+x\d+/.exec(flag(argv, 'screen-info'))?.[0] ?? '').split('x').map(Number)
   const wayOf = (argv: readonly string[]): Way => ways[screenOf(argv)[0] ?? 0] ?? 'draws'
+  const lookOf = (argv: readonly string[]): string => only ?? (flag(argv, 'blink-settings') === 'preferredColorScheme=1' ? 'light' : 'dark')
+  const printed = new Set<number>()
   const process = {
     ...engine.$.process,
     open: ({ argv }: { readonly argv: readonly string[] }) => {
@@ -45,12 +51,16 @@ function computer(given: Given = {}, ways: Readonly<Record<number, Way>> = {}) {
       const argv = started[token] ?? []
       const [width = 0, height = 0] = screenOf(argv)
       const way = wayOf(argv)
+      if (argv.includes('--dump-dom') && !printed.has(token)) {
+        printed.add(token)
+        return { stream: 'stdout', text: `<html><head><title>${lookOf(argv)}</title></head></html>` }
+      }
       if (way === 'hangs') {
         while (running.size > 1) await Promise.resolve()
         await engine.$.clock.sleep(20_000)
         return new Promise(() => undefined)
       }
-      if (way === 'draws') engine.files.set(flag(argv, 'screenshot'), picture(width, height))
+      if (way === 'draws' && !argv.includes('--dump-dom')) engine.files.set(flag(argv, 'screenshot'), picture(width, height))
       if (way === 'knows no virtual screen') engine.files.set(flag(argv, 'screenshot'), picture(800, 600))
       running.delete(token)
       return { exit: { code: 0, signal: null } }
@@ -114,6 +124,27 @@ test('a picture bears the name of its view, and an earlier one stays as it is', 
   expect(shop.pictures().length).toBe(8)
 })
 
+test('a picture is called light or dark only where the browser gives that look, and left out nothing asks for one', async () => {
+  for (const [scheme, only, setting, name] of [
+    [undefined, null, null, 'home-390.png'],
+    ['light', null, 1, 'home-390-light.png'],
+    ['dark', null, 0, 'home-390-dark.png'],
+    ['dark', 'light', 0, null],
+    ['light', 'light', 1, 'home-390-light.png'],
+  ] as const) {
+    const shop = computer({}, {}, only)
+    const { exitCode, text } = await shop.ask({ view: '/shop/home.html', widths: [390], ...(scheme && { scheme }) })
+    const flags = shop.started.flatMap((argv) => argv.filter((one) => one.startsWith('--blink-settings')))
+    const starts = scheme === undefined || name === null ? 1 : 2
+    expect([scheme, only, exitCode, shop.started.length]).toEqual([scheme, only, name === null ? 1 : 0, starts])
+    expect(flags).toEqual(setting === null ? [] : Array<string>(starts).fill(`--blink-settings=preferredColorScheme=${String(setting)}`))
+    expect(shop.pictures()).toEqual(name === null ? [] : [`${cache}/captures/${name}`])
+    const said = renderTexts.noScheme('Chrome', '/usr/bin/google-chrome', 'dark')
+    expect(text.includes(said)).toBe(name === null)
+    if (name !== null) expect(text).toContain(renderTexts.taken(`${cache}/captures/${name}`, { width: 390, height: 900 }, scheme))
+  }
+})
+
 test('no browser starts for a view or a size that is not taken, nor for a file that is missing', async () => {
   const view = '/shop/home.html'
   for (const [input, exitCode] of [
@@ -124,10 +155,16 @@ test('no browser starts for a view or a size that is not taken, nor for a file t
     [{ view, widths: [319] }, 2],
     [{ view, widths: [3841] }, 2],
     [{ view, widths: [390], scale: 3 }, 2],
+    [{ view, widths: [390], scheme: 'blue' }, 2],
     [{ view: '/shop/gone.html', widths: [390] }, 1],
     [{ view: '/shop', widths: [390] }, 1],
+    [{ view: '/shop/poster.PDF', widths: [390] }, 1],
+    [{ view: '/shop/letter.docx', widths: [390] }, 1],
+    // The browser draws no higher picture and says nothing of what it cuts.
+    [{ view, widths: [390], height: 16_385 }, 2],
+    [{ view, widths: [390], height: 8193, scale: 2 }, 2],
   ] as const) {
-    const shop = computer()
+    const shop = computer({ files: { '/shop/poster.PDF': '', '/shop/letter.docx': '' } })
     expect([input, (await shop.ask(input)).exitCode, shop.started]).toEqual([input, exitCode, []])
     expect(faultsIn(shop)).toEqual([])
   }
