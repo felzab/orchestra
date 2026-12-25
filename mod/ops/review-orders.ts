@@ -6,22 +6,32 @@
 import type { EngineInterface } from 'claude-code'
 import { isUnderWay, jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
-import { readFacts } from '../core/order.ts'
-import { planFile, workFile } from '../core/paths.ts'
+import { asOneLine, lineOf, readFacts } from '../core/order.ts'
+import { planFile, rulingsFile, workFile } from '../core/paths.ts'
 import { isStage, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
-import { asPlan, asWork, type Plan, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
+import {
+  asPlan,
+  asRuling,
+  asWork,
+  openEntries,
+  type Plan,
+  type PlannedItem,
+  type SessionStage,
+  type Stage,
+} from '../core/records.ts'
+import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, Call, ChecklistRule, Outcome, Passable, ReadingFacts, Written } from '../core/types.ts'
 import { nextName, readOrders } from '../io/agents.ts'
 import { checklistsOf, dataPaths } from '../io/checklists.ts'
 import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
-import { findLiveSession } from '../io/holder.ts'
-import { isGivenMore } from '../io/readings.ts'
+import { findLiveSession, type Live } from '../io/holder.ts'
+import { isGivenMore, type Stand as Readings } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
-import { changeJson, inTurn, removeFile } from '../io/store.ts'
+import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
-import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../text/review-orders.ts'
+import { orderSteps as steps, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { PartShut } from './review-parts.ts'
@@ -410,6 +420,11 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     const found = await step(steps.writeOrder, () => nextName($, folder, item.id, job))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     const { name } = found
+    // Whoever tries the work out as a newcomer is told nothing of what others found.
+    const isTold = job !== 'exercise' && job !== 'proof'
+    const soFar = isTold ? await step(steps.writeOrder, () => writeSoFar($, call, live, stand, { stage: next, place, reader: name })) : null
+    if (soFar !== null && typeof soFar !== 'string') return soFar
+    const last = [notes ?? '', soFar === null ? '' : soFarTexts.named(soFar)].filter((one) => one !== '').join('\n\n')
     const tree = next.tree === null ? target.writersTree : `${place}/tree`
     const reading: ReadingFacts = { stage, number, commit: next.commit, folder: place, tree, paths, reader: asked }
     const outcome = await writeBrief(
@@ -420,7 +435,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
         ...{ handedOn: [], name, isFace, begins: next.base },
         facts: {
           ...{ item, job, session, folder, scope: call, reading, isPlanSession: false },
-          input: notes === undefined ? {} : { notes },
+          input: last === '' ? {} : { notes: last },
           history: once(() => historyOf($, call.place.workspace)),
           orders: once(() => readOrders($, folder)),
         },
@@ -454,6 +469,65 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     target.ahead.length === 0 ? null : texts.ahead(target.ahead),
     ...said,
   ])
+}
+
+/** A commit by its whole name, of which nine digits name it as well. */
+const wholeHash = /\b([0-9a-f]{9})[0-9a-f]{31,}\b/g
+
+/** A text on one line, cut where it is long. */
+function inShort(text: string, most: number): string {
+  const line = asOneLine(text)
+  return line.length <= most ? line : `${line.slice(0, most).trimEnd()}…`
+}
+
+/**
+ * Writes what was found and decided so far as one page for this reader, a line for each, and gives its path, or `null` where
+ * there is nothing to say. An item has what was found on it or given to it, and what is read over all of the session has
+ * what was found since that began or stands open. Of two readers of one part neither is told what the other found.
+ */
+export async function writeSoFar(
+  $: EngineInterface,
+  call: Call,
+  { folder, session }: Live,
+  { ledger, helpers, orders, plan }: Pick<Readings, 'ledger' | 'helpers' | 'orders' | 'plan'>,
+  { stage, place, reader }: { readonly stage: SessionStage; readonly place: string; readonly reader: string },
+): Promise<string | null | Extract<Outcome, { kind: 'failed' }>> {
+  const filed = await readLines($, rulingsFile(folder), asRuling)
+  const [shut] = filed.unreadable
+  if (shut !== undefined) return { kind: 'failed', text: nameFile(shut) }
+  const isFinal = stage.stage === 'final'
+  const item = plan.items?.find(({ id }) => id === stage.item)
+  const isOverAll = stage.stage !== 'slice' && (item === undefined || isStage(item))
+  const itemOf = new Map(helpers.map((one) => [one.name, one.item]))
+  const own = lineOf(orders, reader)
+  const others = stage.stage === 'slice' ? stage.readers.filter((name) => !own.includes(name)) : []
+  const isOthers = (name: string): boolean => lineOf(orders, name).some((one) => others.includes(one))
+  const closes = new Map(ledger.flatMap((line) => (line.event === 'close' ? [[line.id, line] as const] : [])))
+  // One that was put to the person is a question from then on.
+  const found = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
+  const findings = openEntries(ledger.filter(({ event }) => event !== 'close')).filter(({ id, at, from = '', item: given }) => {
+    const [name = ''] = from.split(' ')
+    if (!found.has(id) || isOthers(name)) return false
+    if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
+    return given === stage.item || itemOf.get(name) === stage.item
+  })
+  const lines = findings.map(({ id, class: weight = null, text, holder, item: given = null }) => {
+    const close = closes.get(id)
+    const open = holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)
+    const state = close === undefined ? open : soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
+    return soFarTexts.finding(id, weight, inShort(text, 200), state)
+  })
+  const rulings = standingRulings(filed.items)
+    .filter(({ ruling }) => isFinal || ruling.reach === 'work' || ruling.session === session.name)
+    .map(({ ruling: { number, question, answer, note } }) =>
+      readerTexts.ruling(number, question === null ? null : inShort(question, 160), asOneLine(answer), note === null ? null : asOneLine(note)),
+    )
+  if (lines.length + rulings.length === 0) return null
+  const listOf = (heading: string, all: readonly string[]): readonly string[] =>
+    all.length === 0 ? [] : [`${heading}\n\n${all.map((one) => `- ${one}`).join('\n')}`]
+  const page = [soFarTexts.heading, soFarTexts.cut, ...listOf(soFarTexts.findings, lines), ...listOf(soFarTexts.rulings, rulings)]
+  const path = `${place}/so-far-${reader}.md`
+  return endUnwritten(await writeText($, call, path, `${page.join('\n\n')}\n`)) ?? path
 }
 
 /**

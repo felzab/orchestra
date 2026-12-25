@@ -9,8 +9,10 @@ import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { review } from '../mod/ops/review.ts'
+import { readerParts } from '../mod/ops/review-parts.ts'
 import { frozenTexts as texts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
+import { readerTexts, soFarTexts } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shopFolder = `${data}/shop`
@@ -89,7 +91,7 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
     ...engine,
     ...{ $, git, commit, read, write, agent, reader, report, judge, note, running },
     review: (input: JsonObject) =>
-      answerCall($, { operations: [review($, { parts: [], rules: [] })], holds: [] }, callOf('review', 'coordinator', input), run),
+      answerCall($, { operations: [review($, { parts: readerParts($), rules: [] })], holds: [] }, callOf('review', 'coordinator', input), run),
     /** `end` with its bar, and what stays in place of the handback. */
     end: (input: JsonObject = {}) => {
       const left: EndPart = {
@@ -326,6 +328,87 @@ test("a reader is asked about what the fix's item was given, and about what nobo
     shop.commit(writersTree, 'till.txt', 'ONE\nTWO\nthree\nfour\nfive\n')
     const { text } = await shop.review({ stage, fix: 'S1-FIX' })
     expect([others, fixReadingOf(text)?.entries]).toEqual([others, given])
+  }
+})
+
+test('what was found so far stands in short on a page, which leaves out what the other reader of the part found', async () => {
+  const at = recorded.createdAt
+  const ruling = { at, options: [], recommended: null, source: 'dialog', withdraws: null, sets: null, note: null, replaces: null }
+  const rulings = [
+    { ...ruling, number: 1, session: 'shop-1', question: 'Which tea?', answer: 'Green', reach: 'work' },
+    { ...ruling, number: 2, session: 'shop-0', question: 'Which till?', answer: 'The old one', reach: 'session' },
+  ]
+  const ledger = [
+    finding('L-1', 'R1', { item: 'S1', class: 'minor' }),
+    finding('L-2', 'R2'),
+    finding('L-3', 'S1-BUILD', { text: `It is slow.\n${'x'.repeat(300)}` }),
+    finding('L-4', 'S1-BUILD'),
+    { id: 'L-4', event: 'close', how: 'not a defect', evidence: 'The till is meant to do so' } as Partial<LedgerLine>,
+    // Of another part.
+    finding('L-5', 'R9'),
+  ]
+  const wrong = 'It adds up wrong.'
+  const lines = {
+    'L-1': soFarTexts.finding('L-1', 'minor', wrong, soFarTexts.open('S1')),
+    'L-2': soFarTexts.finding('L-2', null, wrong, soFarTexts.open(null)),
+    'L-4': soFarTexts.finding('L-4', null, wrong, soFarTexts.closed('not a defect', 'The till is meant to do so')),
+    'L-5': soFarTexts.finding('L-5', null, wrong, soFarTexts.open(null)),
+  }
+  for (const [stage, isAlone, shown] of [
+    ['slice', true, ['L-1', 'L-4']],
+    ['exercise', true, ['L-1', 'L-2', 'L-4']],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5']],
+  ] as const) {
+    const shop = project({ ledger, stages: [{ stage, item: isAlone ? 'S1' : 'S9' }] })
+    const items = ['S1', 'S9'].map((id) => ({ id, title: 'A part', paths: [], requirements: [], premises: [], ...(id === 'S9' ? { stage: 'whole' } : {}) }))
+    shop.write('plan.json', { format: 1, sessions: [], items })
+    shop.agent('b1', 'S1-BUILD', { item: 'S1' })
+    shop.agent('r9', 'R9', { item: 'S2' })
+    if (isAlone) for (const [id, name] of [['r1', 'R1'], ['r2', 'R2']] as const) shop.agent(id, name, { item: 'S1', tree: null, branch: null })
+    shop.files.set(`${shopFolder}/rulings.jsonl`, rulings.map((one) => `${JSON.stringify(one)}\n`).join(''))
+    shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+    const page = `${folderOf(`${stage}-1`)}/so-far-R1.md`
+    await shop.review({ stage, fix: 'S1-FIX' })
+    expect([stage, shop.files.get(`${folderOf(`${stage}-1`)}/fix-1.md`)?.includes(soFarTexts.named(page))]).toEqual([stage, true])
+    const text = shop.files.get(page) ?? ''
+    expect([stage, Object.entries(lines).flatMap(([id, line]) => (text.includes(`- ${line}\n`) ? [id] : []))]).toEqual([stage, shown])
+    // A long text is one line and is cut.
+    expect([stage, /^- L-3: "It is slow\.\\nx{150,}… · open$/m.test(text)]).toEqual([stage, true])
+    expect([text.includes(readerTexts.ruling(1, 'Which tea?', 'Green', null)), text.includes('Which till?')]).toEqual([true, false])
+
+    // It is written anew with each such message.
+    shop.files.set(`${shopFolder}/ledger/0002.jsonl`, `${JSON.stringify({ at, ...finding('L-6', 'S1-BUILD') })}\n`)
+    shop.commit(writersTree, 'till.txt', 'ONE\nTWO\nthree\nfour\nfive\n')
+    await shop.review({ stage, fix: 'S1-FIX' })
+    expect([stage, shop.files.get(page)?.includes('- L-6: ')]).toEqual([stage, true])
+  }
+})
+
+test('the order of a reader names what was found so far in its last block, and that of whoever tries the work out does not', async () => {
+  const shop = project({ stages: [], ledger: [finding('L-1', 'S1-BUILD')] })
+  const flow = 'wait for a boat, and get it'
+  const items = ['S1', 'S2'].map((item) => {
+    const paths = [`${item}.ts`]
+    const landed = shop.commit('/shop', `${item}.ts`, 'one\n')
+    shop.note('landed', { agent: null, commit: landed, item, paths, steps: [] })
+    return { id: item, title: 'A part', paths, requirements: [], premises: [], flows: [flow], landed }
+  })
+  shop.write('plan.json', { format: 1, sessions: [], items })
+  shop.agent('b1', 'S1-BUILD', { item: 'S1' })
+  for (const stage of ['whole', 'exercise'] as const) {
+    const { text, exitCode } = await shop.review({ stage })
+    expect([stage, exitCode, text]).toEqual([stage, 0, expect.stringContaining(`${stage}-1`)])
+    const own = shop.stages().find((one) => one.stage === stage)?.readers ?? []
+    expect([stage, own.length > 0]).toEqual([stage, true])
+    for (const name of own) {
+      const page = `${folderOf(`${stage}-1`)}/so-far-${name}.md`
+      const order = shop.files.get(`${shopFolder}/briefs/${name}.md`) ?? ''
+      // The comma in its name parts nothing.
+      expect([name, order.includes(`${readerTexts.flows([`"${flow}"`])}\n`)]).toEqual([name, true])
+      const last = order.split('\n## ').at(-1) ?? ''
+      const isTold = stage === 'whole'
+      expect([name, last.includes(soFarTexts.named(page)), shop.files.has(page)]).toEqual([name, isTold, isTold])
+    }
   }
 })
 

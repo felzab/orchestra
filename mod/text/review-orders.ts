@@ -114,6 +114,22 @@ export const readerTexts = {
     ].join('\n'),
 }
 
+/** The page with what was found and decided so far, for one reader. */
+export const soFarTexts = {
+  /** Where the order and the page of a fix name it. */
+  named: (path: string): string =>
+    `What was found and decided so far, in short: \`${path}\`. Open it once your own findings stand, so that you file nothing twice.`,
+  heading: '# What was found and decided so far',
+  cut: 'One line each. A long text is cut and ends with "…".',
+  findings: '## Findings',
+  finding: (id: string, weight: string | null, text: string, state: string): string =>
+    `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
+  open: (item: string | null): string => (item === null ? 'open' : `open, to be mended with ${item}`),
+  withPerson: 'open, and the person decides on it',
+  closed: (how: string, evidence: string): string => `closed, ${how}: ${evidence}`,
+  rulings: '## What the person decided',
+}
+
 const again = 'Then make the same call again.'
 const exitCode = (code: number | null): string => (code === null ? 'was ended before it gave an exit code' : `ended with exit code ${String(code)}`)
 

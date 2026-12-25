@@ -32,7 +32,7 @@ import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 import { fixMessageTexts } from '../text/review-message.ts'
 import { mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
-import { turnOf } from './review-orders.ts'
+import { turnOf, writeSoFar } from './review-orders.ts'
 import { isStanding, type Landed, undosIn } from './undo-parts.ts'
 
 /** The fix as it was named. */
@@ -123,6 +123,8 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     if (reason !== null) return reason
   }
 
+  const stand = await step(stageSteps.findFix, () => readStand($, live.folder).catch(shutIn))
+  if ('file' in stand) return endUnreadable(stand.file)
   const said: string[] = []
   const moved = new Set<string>()
   for (const { stage, chain, entries, span } of finders) {
@@ -146,9 +148,11 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const tree = fix.by?.tree ?? `${folder}/tree`
     const code = await step(stageSteps.findFix, () => codeIn($, call, live, span.change))
     if (typeof code === 'string') return failed(ran([...said, code]).text)
+    const soFar = await step(stageSteps.write, () => writeSoFar($, call, live, stand, { stage, place: folder, reader: name }))
+    if (soFar !== null && typeof soFar !== 'string') return failed(ran([...said, soFar.text]).text)
     // The coordinator types the message, so all that the program does not read back from it stands in a file.
     const page = `${folder}/fix-${String(written)}.md`
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(code))))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(code, soFar))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
     said.push(texts.send(name, `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries })}`))
   }

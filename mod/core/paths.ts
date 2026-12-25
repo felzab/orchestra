@@ -108,8 +108,9 @@ export const setUpFolder = (sessionFolder: string, agentId: string): string =>
 /** What the project's own commands printed at `gate` and `land`. */
 export const gateFolder = (sessionFolder: string): string => `${sessionFolder}/gate`
 /**
- * What the readers of one stage of the review read: `tree/`, `change.diff` and `messages.txt`, and for each fix a
- * `fix-<n>.diff` and a `fix-<n>.md` with what its reader is asked.
+ * What the readers of one stage of the review read: `tree/`, `change.diff` and `messages.txt`, for each fix a
+ * `fix-<n>.diff` and a `fix-<n>.md` with what its reader is asked, and for each reader a `so-far-<NAME>.md` with what was
+ * found and decided.
  */
 export const reviewFolder = (sessionFolder: string, stage: Stage, number: number): string =>
   `${sessionFolder}/review/${stage}-${String(number)}`
