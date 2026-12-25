@@ -51,6 +51,7 @@ import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
+import { waitsFor } from './agents-section.ts'
 import { findUndeclared } from './land.ts'
 import { foundAs, readFiled, weighing } from './settle.ts'
 import { findGone } from './undo-findings.ts'
@@ -127,7 +128,10 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   const { name, rounds = 1 } = read.value
   if (read.value.session !== session.name) return failed(texts.otherSession(name, read.value.session))
   // It may still replace the report of its round.
-  if (await runs($, read.value)) return failed(texts.runs(name))
+  if (await runs($, read.value)) {
+    const isHeldByCommand = waitsFor(await $.agent.list(), read.value.agentId ?? null) === 'command'
+    return failed(isHeldByCommand ? texts.waits(name) : texts.runs(name))
+  }
   const log = await readLines($, logFolder(folder), asLogLine)
   const judged = log.items.map((line) => (isOfKind(line, 'judged') && line.agent === name ? line.round : 0))
   // A message can start the agent again before its report is judged, and its last round can end without one.
@@ -282,7 +286,7 @@ function entriesOf(
   return [
     ...unmetIn(report).map(({ id, verdict, evidence }) => ({
       ...common,
-      text: texts.unmetEntry(id, planned.find((one) => one.id === id)?.statement ?? null),
+      text: texts.unmetEntry(verdict, id, planned.find((one) => one.id === id)?.statement ?? null),
       class: 'important' as const,
       proof: texts.unmetProof(verdict, evidence),
       requirement: id,
@@ -358,7 +362,7 @@ interface Placed {
   /** Whether it was closed and stays so, or the person lets it stand. */
   readonly isSettled: boolean
   /** What a later round changes of an entry that stands open. */
-  readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly classBy?: string; readonly item?: null } } | null
+  readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly classBy?: string; readonly item?: null; readonly text?: string; readonly proof?: string } } | null
 }
 
 const isOf = (from: string | undefined, name: string): boolean => from?.startsWith(`${name} `) ?? false
@@ -368,7 +372,8 @@ const isOf = (from: string | undefined, name: string): boolean => from?.startsWi
  * report was judged before, and otherwise by its requirement, whose words may have been amended since, or by its text, which
  * an earlier round gave alike. What a later round names again though it was closed opens anew where `opensAnew` says so,
  * with a text that names the old one. One that stands open loses the agent's item: what was done there did not mend it, and
- * the item's next landing would close it as fixed. A report that is sent back gives no entry another class.
+ * the item's next landing would close it as fixed. A requirement that nobody could see before and that is broken now, or the
+ * other way round, says so from then on. A report that is sent back gives no entry another class or other words.
  */
 function findPlaces(
   reported: readonly Reported[],
@@ -400,8 +405,13 @@ function findPlaces(
     const isRegraded =
       isAccepted && kept !== undefined && entry.class !== undefined && foundAs(lines, chainOf(lines, last.id)).class !== entry.class
     const isGiven = kept?.item !== undefined && kept.item === ownItem
-    const fields = { ...(isRegraded ? { class: entry.class, classBy: entry.from } : {}), ...(isGiven ? { item: null } : {}) }
-    const changed = isRegraded || isGiven ? { id: last.id, fields } : null
+    const isSeenAnew = isAccepted && kept !== undefined && entry.requirement !== undefined && texts.isUnseen(kept.text) !== texts.isUnseen(entry.text)
+    const fields = {
+      ...(isRegraded ? { class: entry.class, classBy: entry.from } : {}),
+      ...(isSeenAnew ? { text: entry.text, ...(entry.proof === undefined ? {} : { proof: entry.proof }) } : {}),
+      ...(isGiven ? { item: null } : {}),
+    }
+    const changed = Object.keys(fields).length > 0 ? { id: last.id, fields } : null
     return { id: last.id, entry: null, isSettled: how !== undefined || (now !== undefined && isLetStand(now)), changed }
   })
 }
@@ -584,8 +594,9 @@ function tell(
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
   { head, tail, isReview, isSavings, onPlan }: Around,
 ): string {
-  const unmet = unmetIn(report).map((one, index) => texts.unmetItem(one, named[index]?.id ?? ''))
-  const behind = named.slice(unmet.length)
+  const owed = unmetIn(report).map((one, index) => ({ ...one, line: texts.unmetItem(one, named[index]?.id ?? '') }))
+  const linesBy = (isUnseen: boolean) => owed.filter(({ verdict }) => (verdict === 'not-seen') === isUnseen).map(({ line }) => line)
+  const behind = named.slice(owed.length)
   const findings = report.findings.map((finding, index) => {
     const { id = '', isSettled = false } = behind[index] ?? {}
     return { id, isSettled, weight: finding.class, lines: sayFinding(id, finding) }
@@ -599,7 +610,8 @@ function tell(
   const points = [...mended, ...optional]
   return [
     head,
-    ...list(texts.unmet, unmet),
+    ...list(texts.unmet, linesBy(false)),
+    ...list(texts.unseen, linesBy(true)),
     ...list(texts.wrong, report.wrongInBrief.map((claim) => `- ${asOneLine(claim)}`)),
     ...(isReview
       ? list(texts.result, linesOf(points))

@@ -7,6 +7,9 @@ type Verdict = GivenReport['requirements'][number]['verdict']
 
 const unchanged = 'Nothing was judged.'
 
+/** How the entry of a requirement begins that nothing here could show, and that of any other that is not met. */
+const [unseen, unmet] = ['Not seen by anybody yet: ', 'Not yet met as planned: ']
+
 const idsOf = (ids: readonly string[]): string => ids.join(', ')
 
 /** How many things a report names that its agent could not check, and where it stands. */
@@ -42,13 +45,20 @@ export const judgeTexts = {
   otherSession: (name: string, session: string): string =>
     `${name} belongs to the session "${session}", which has ended. ${unchanged} Read its report in the reports folder of the work, and enter what is still open with "settle".`,
   runs: (name: string): string => `${name} still runs. ${unchanged} Make the same call once it has ended.`,
+  /** For one whose turn is over, which Claude Code counts as at work for as long as a command of its own runs. */
+  waits: (name: string): string =>
+    `${name} has ended its turn, and a command it started still runs. ${unchanged} Where that command ends by itself, make the same call then. ` +
+    'One that never ends, such as a server, holds it for good: send it a message to stop the command, or stop the agent with ' +
+    "Claude Code's TaskStop, and make the same call again.",
   noReport: (name: string, round: number): string =>
     `No report of ${name} is filed for its round ${String(round)}. ${unchanged}`,
 
   // The entries
   /** The person reads it, to whom an id alone says nothing. `statement` is `null` where the plan could not be read. */
-  unmetEntry: (id: string, statement: string | null): string =>
-    statement === null ? `Not yet met as planned: ${id}` : `Not yet met as planned: ${statement} (${id})`,
+  unmetEntry: (verdict: Verdict, id: string, statement: string | null): string =>
+    `${verdict === 'not-seen' ? unseen : unmet}${statement === null ? id : `${statement} (${id})`}`,
+  /** Whether such an entry is of one that nobody could see. */
+  isUnseen: (text: string): boolean => text.includes(unseen),
   unmetProof: (verdict: Verdict, evidence: string): string => `The agent calls it ${verdictWords[verdict]}: ${evidence}`,
   finding: (title: string, place: string): string => `${title} (${place})`,
   /** Before the text of what a later round names again. */
@@ -59,6 +69,10 @@ export const judgeTexts = {
     `The report of ${name}, round ${String(round)}, is ${isAccepted ? 'accepted' : 'sent back'}.`,
   /** A line for each stands behind it, as behind each of the lists below. */
   unmet: 'Requirements not met:',
+  /** The same of those that nothing on this computer could show. */
+  unseen:
+    'Requirements that nobody could see here, which is no fault, so order no repair for one. Look yourself or have somebody look who can, ' +
+    'and enter what shows it with `prove`. What only the person can see you put to them:',
   unmetItem: ({ id, verdict, evidence }: GivenReport['requirements'][number], entry: string): string =>
     `- ${entry}: ${id}, ${verdictWords[verdict]}: ${asOneLine(evidence)}`,
   item: (id: string, text: string): string => `- ${id}: ${asOneLine(text)}`,
@@ -115,7 +129,7 @@ export const judgeTexts = {
   past: (ids: readonly string[]): string => `A newer verdict or a later class counts for these: ${idsOf(ids)}.`,
   /** Each finding that got another class by this judgement, or that the answer lists under another. */
   rated: (findings: readonly { readonly id: string; readonly class?: string | undefined }[]): string =>
-    `By the checks that count, the ledger holds these classes now: ${idsOf(findings.map((one) => `${one.id} is ${one.class ?? 'without one'}`))}.`,
+    `The ledger holds these classes now, by the checks that count or as you weighed them: ${idsOf(findings.map((one) => `${one.id} is ${one.class ?? 'without one'}`))}.`,
   unmended: (ids: readonly string[]): string =>
     `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks:

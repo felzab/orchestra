@@ -79,14 +79,16 @@ function makeShop(change: Partial<Helper> = {}) {
   }
   setRecord(change)
   const running: string[] = []
+  const status = { now: 'running' }
   const $ = {
     ...engine.$,
-    agent: { list: () => Promise.resolve(running.map((id) => ({ id, type: 'orchestra:writer', status: 'running' }))) },
+    agent: { list: () => Promise.resolve(running.map((id) => ({ id, type: 'orchestra:writer', status: status.now }))) },
   } as unknown as EngineInterface
   return {
     ...engine,
     record,
     running,
+    status,
     /** Files a report of this round, which the agent's record then is in. */
     report: (fields: Partial<GivenReport> | { readonly unstructured: string }, round = 1): void => {
       setRecord({ ...change, rounds: round })
@@ -149,7 +151,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     from: `${name} 1 ${from}`,
   })
   expect(made.lines()).toMatchObject([
-    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('REQ-2', null), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
+    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('met-in-part', 'REQ-2', null), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
     entry('L-2', 'Rounds twice', 'important', 'F1'),
     entry('L-3', 'Slow', 'minor', 'F2'),
     entry('L-4', 'A longer name', 'optional', 'F3'),
@@ -248,7 +250,7 @@ test('the class a verdict gives a finding stands in the ledger, for its landing 
     judgeTexts.verdicts,
     ...['L-1: corrected, of class important', 'L-2: corrected, of class minor', 'L-3: corrected', 'L-4: corrected, of class minor'],
     ...['L-5: corrected, of class optional', 'L-6: refuted, of class important', 'old-L-1: corrected, of class minor'],
-    'By the checks that count, the ledger holds these classes now: L-1 is important, L-2 is minor, L-4 is minor, L-5 is optional.',
+    'The ledger holds these classes now, by the checks that count or as you weighed them: L-1 is important, L-2 is minor, L-4 is minor, L-5 is optional.',
   ].flatMap((line) => (/^(?:old-)?L-/.test(line) ? [`- ${line}`, `  - Evidence: I ran ${line.split(':')[0] ?? ''}.`] : [line])))
   expect(await holding()).toEqual(['L-1'])
   // Once more it changes nothing, also behind a later word of whoever found it, which the answer then says.
@@ -414,13 +416,37 @@ test('an id not met stands in the words of the plan, in one entry also once they
   files.set(`${shop}/work.json`, (files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, '"kind":"review"'))
   report({ requirements: [inPart], findings: [finding('Slow', 'optional'), finding('Rounds twice', 'important')] })
   const { text } = await judge()
-  expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('REQ-2', 'A guest keeps the cart.') })
+  expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('met-in-part', 'REQ-2', 'A guest keeps the cart.') })
   expect(text).toContain([judgeTexts.result, ...saidOf('L-3', 'Rounds twice', 'important'), ...saidOf('L-2', 'Slow', 'optional')].join('\n'))
   expect([text.includes(judgeTexts.fix), text.includes(judgeTexts.fixOrTurnDown)]).toEqual([false, false])
   plan('A guest keeps the cart for a day.')
   report({ requirements: [inPart] }, 2)
   await judge()
   expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
+})
+
+test('what nobody could see is told apart from what is broken, in the answer and in the ledger, also once somebody has seen it', async () => {
+  const { judge, lines, report } = makeShop()
+  const unseen = { id: 'REQ-3', verdict: 'not-seen', evidence: 'A printer would show it.' } as const
+  report({ requirements: [met, unseen, inPart] })
+  expect((await judge()).text).toBe(
+    [
+      judgeTexts.judged(name, 1, true),
+      ...[judgeTexts.unmet, '- L-2: REQ-2, met in part: a guest loses it'],
+      ...[judgeTexts.unseen, '- L-1: REQ-3, not seen: A printer would show it.'],
+    ].join('\n'),
+  )
+  const held = () => openEntries(lines()).map(({ id, text, proof }) => [id, text, proof])
+  const other = ['L-2', judgeTexts.unmetEntry('met-in-part', 'REQ-2', null), judgeTexts.unmetProof('met-in-part', 'a guest loses it')]
+  expect(held()).toEqual([['L-1', judgeTexts.unmetEntry('not-seen', 'REQ-3', null), judgeTexts.unmetProof('not-seen', 'A printer would show it.')], other])
+  // A report that is sent back says nothing.
+  const broken = { id: 'REQ-3', verdict: 'not-met', evidence: 'It prints two pages.' } as const
+  report({ requirements: [broken, inPart] }, 2)
+  await judge({ verdict: 'sent-back', reason: 'Look once more.' })
+  expect(held()[0]?.[1]).toBe(judgeTexts.unmetEntry('not-seen', 'REQ-3', null))
+  report({ requirements: [broken, inPart] }, 3)
+  await judge()
+  expect(held()).toEqual([['L-1', judgeTexts.unmetEntry('not-met', 'REQ-3', null), judgeTexts.unmetProof('not-met', 'It prints two pages.')], other])
 })
 
 test('what a later round names again has to be given to its item anew, but not what another item has', async () => {
@@ -519,7 +545,7 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   expect((await judge()).text).toContain(judgeTexts.settled([{ id: 'L-2' }]))
   expect(openIds()).toEqual(['L-4', 'L-5', 'L-6'])
   expect(openEntries(lines()).at(-1)).toMatchObject({
-    text: `${judgeTexts.openAgain('L-1')}${judgeTexts.unmetEntry('REQ-2', null)}`,
+    text: `${judgeTexts.openAgain('L-1')}${judgeTexts.unmetEntry('met-in-part', 'REQ-2', null)}`,
     requirement: 'REQ-2',
   })
   expect(judgedIn(made).map(({ round }) => round)).toEqual([1, 2, 2, 3])
@@ -754,6 +780,8 @@ test('a report filed as text names each id of its order as not answered, and no 
 test('no report is judged of an agent that runs, has filed none or is not of this session, nor sent back without a reason', async () => {
   const cases: readonly (readonly [string, (made: ReturnType<typeof makeShop>) => unknown, JsonObject])[] = [
     [judgeTexts.runs(name), ({ running }) => running.push('a7'), {}],
+    // Its turn is over, and a command of its own still runs.
+    [judgeTexts.waits(name), ({ running, status }) => { status.now = 'waiting'; running.push('a7') }, {}],
     [judgeTexts.noReport(name, 1), ({ files }) => files.delete(reportFile(shop, name, 1)), {}],
     [judgeTexts.noAgent, () => undefined, { agent: 'S9-BUILD' }],
     [

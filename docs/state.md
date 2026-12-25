@@ -800,7 +800,7 @@ is written `[]`.
 | `done[].evidence` | text | What shows it |
 | `requirements` | a list or `null` | Needed unless `unstructured` stands: one verdict for each requirement of its order |
 | `requirements[].id` | text of the form REQ-7 | The requirement |
-| `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently` | How far it is met |
+| `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently`, `not-seen` | How far it is met. `not-seen` says that nothing on this computer could show it |
 | `requirements[].evidence` | text | What shows it |
 | `findings` | a list or `null` | Needed unless `unstructured` stands: what it found wrong |
 | `findings[].title` | text | The finding in a line |

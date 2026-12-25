@@ -563,7 +563,7 @@ export interface UnstructuredReport extends Filed {
 
 interface Verdict {
   readonly id: string
-  readonly verdict: 'met' | 'met-in-part' | 'not-met' | 'built-differently'
+  readonly verdict: 'met' | 'met-in-part' | 'not-met' | 'built-differently' | 'not-seen'
   readonly evidence: string
 }
 
@@ -1319,7 +1319,7 @@ export const reportFields = {
   requirements: listOf(
     object<Verdict>({
       id: requirementId,
-      verdict: { enum: ['met', 'met-in-part', 'not-met', 'built-differently'] },
+      verdict: { enum: ['met', 'met-in-part', 'not-met', 'built-differently', 'not-seen'] },
       evidence: text,
     }),
   ),
