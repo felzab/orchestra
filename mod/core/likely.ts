@@ -172,7 +172,7 @@ export interface Reach {
 }
 
 export interface Likely {
-  /** What it goes by: the count alone, the count by a fixed factor, what the session before took, or the project's last work. */
+  /** What it goes by: the count alone, the count by a fixed factor, what the session before took, or an earlier work of the project. */
   readonly basis: 'count' | 'parts' | 'last' | 'work'
   /** From now on. */
   readonly minutes: Reach

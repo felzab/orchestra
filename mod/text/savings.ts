@@ -162,7 +162,7 @@ export const savingsOrder = {
     { basis, isPartial, isPaused }: { readonly basis: Likely['basis']; readonly isPartial: boolean; readonly isPaused: boolean },
   ): string => {
     const guess = 'a rough guess by the times of the agents so far'
-    const how = { count: guess, parts: guess, last: 'with the usual repairs', work: "a rough guess by the times of the project's last work" }[basis]
+    const how = { count: guess, parts: guess, last: 'with the usual repairs', work: 'a rough guess by the times of an earlier work of this project' }[basis]
     const without = [isPartial ? 'without the jobs that have no minutes' : [], isPaused ? 'without the pause at the weekly stop' : []].flat()
     return `The likely end now, ${how}: about ${clock(at)}${without.length === 0 ? '' : `, ${without.join(' and ')}`}.`
   },

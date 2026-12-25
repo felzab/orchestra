@@ -473,7 +473,7 @@ test('beside the end first told the order names the likely one now, and what tha
     expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 149 minutes')])
   }
 
-  // In a first session the time is a rough one, by the project's last work or by the agents of this one.
+  // In a first session the time is a rough one, by an earlier work of the project or by the agents of this one.
   const [one] = work.sessions
   const past = (text: LogLine | Helper): string => JSON.stringify({ ...text, session: 'old-1' })
   const files = {
@@ -487,7 +487,7 @@ test('beside the end first told the order names the likely one now, and what tha
     helpers: [agent('S1-BUILD', 'build'), agent('S1-REVIEW-CODE', 'review-code')],
     log: ['S1-BUILD', 'S1-REVIEW-CODE'].map((name) => line('reported', 20, { agent: name, round: 1 })),
   }
-  for (const [who, state] of [["the project's last work", { files }], ['the agents so far', begun]] as const) {
+  for (const [who, state] of [['an earlier work of this project', { files }], ['the agents so far', begun]] as const) {
     const rough = shopOf(state)
     await rough.planShow()
     expect(rough.files.get(`${shop}/briefs/${reader}.md`)).toContain(`The likely end now, a rough guess by the times of ${who}: about `)
