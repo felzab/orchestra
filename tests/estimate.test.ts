@@ -342,7 +342,8 @@ test('an end told with a pause is no end to be late for, and that the pause will
   // It is likely to fit, and it need not.
   one.seen.percent = 40
   expect(await one.notice()).toBe(paused)
-  // Whoever asks meanwhile reads of the same pause.
+  // Whoever asks meanwhile reads of the same pause, and so does the reader of savings.
+  expect((await toldOf(one)).order).toMatch(/The likely end now, .*, without the pause at the weekly stop\./)
   const without = 'Without the pause at your weekly stop this would probably be done today around 20:30'
   expect(await answerOf(one, 'status')).toContain(`- ${without}; with it, not before Monday at 04:00.`)
   expect(await one.estimate()).toStartWith(`${without}, in about 8.5 hours; it can take between 4 and 13 hours. With it, not before Monday at 04:00.`)

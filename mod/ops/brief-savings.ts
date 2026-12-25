@@ -194,9 +194,9 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
 /** The end as `estimate` names it, which the count alone falls far short of. While a stop holds the work there is none. */
 function likelyEnd(outlook: Outlook | null): readonly string[] {
   if (outlook === null || outlook.isHeld) return []
-  const { likely, end, forecast, tooMuch } = outlook
+  const { likely, end, forecast, pause } = outlook
   if (likely === null || end === null) return []
-  return [texts.likelyEnd(end, { basis: likely.basis, isPartial: forecast.unmeasured.length > 0, isPaused: tooMuch !== null })]
+  return [texts.likelyEnd(end, { basis: likely.basis, isPartial: forecast.unmeasured.length > 0, isPaused: pause.isAhead })]
 }
 
 /** Whether its run was made. What was seen of a landing that was undone since counts no more. */

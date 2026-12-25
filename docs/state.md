@@ -686,7 +686,8 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   you were told that no further agent is planned: `end` is when, and `agents` how many the plan called for in all. The
   ending compares the first time told with the real end, and every conversation goes by the last line.
 - `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
-  then, and `hasExtra` whether extra usage was on.
+  then, and `hasExtra` whether extra usage was on. The first such line of a session is written once at least two parts
+  are still to begin, so that you can be asked which comes first.
 - `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where
   it has grown since, and `typed` where you typed the command. `agents` is how many agents were planned then. With
   `firstWriter` none became due: it holds how many were planned when the first of them went out to write.
