@@ -55,7 +55,8 @@ function onFindings(ledger: readonly LedgerLine[], rulings: readonly Ruling[]): 
 export function findGaps(facts: GapFacts): PlanGaps {
   const { plan, work, rows, sentences, ledger, rulings, amendments } = facts
   const { requirements = [], context = [] } = plan
-  const items = (plan.items ?? []).filter((item) => item.dropped === undefined && !isStage(item))
+  const all = (plan.items ?? []).filter(({ dropped }) => dropped === undefined)
+  const items = all.filter((item) => !isStage(item))
   const standing = standingRulings(rulings)
   const stands = (number: number): boolean => standing.some(({ numbers }) => numbers.includes(number))
   /** Whether the person's word that let it be left out counts no more, so that what it cites is asked for again. */
@@ -95,6 +96,10 @@ export function findGaps(facts: GapFacts): PlanGaps {
   )
   const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
+  // The parts of a review are stages. Once the work builds, only what was proven there needs no item that builds it.
+  const onStage = new Set(all.filter(isStage).flatMap((item) => item.requirements))
+  const isPlaced = (id: string): boolean =>
+    placed.has(id) || (onStage.has(id) && (work.kind === 'review' || !unproven.has(id)))
   const known = new Set(requirements.map(({ id }) => id))
   return {
     sentences: sentences.filter((number) => !citedSentences.has(number)),
@@ -113,7 +118,7 @@ export function findGaps(facts: GapFacts): PlanGaps {
     unplaced: idsOf(
       left.filter(
         ({ requirement, session }) =>
-          !placed.has(requirement.id) && work.sessions.some(({ name }) => name === session),
+          !isPlaced(requirement.id) && work.sessions.some(({ name }) => name === session),
       ),
     ),
     unowned: idsOf(left.filter(({ session }) => session === null)),

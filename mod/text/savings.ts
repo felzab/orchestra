@@ -1,4 +1,5 @@
 // What the coordinator reads of a session that takes more than it needs, and what a reader of its plan for savings gets.
+import type { Likely } from '../core/likely.ts'
 import { listed } from './stop.ts'
 
 const times = (ratio: number, what: string): string => `${ratio.toFixed(1)} times the ${what}`
@@ -46,6 +47,12 @@ export const savingsTexts = {
     `${listed(ids)} ${ids.length === 1 ? 'proposes a saving' : 'propose savings'} that nobody has answered. Apply or refuse ` +
     'one whose title opens with "Act, then tell", and put every other one to the person. Close one you applied or refused with ' +
     'settle as "not a defect", with "applied" or "refused: " and the reason as its evidence, which the next reader is told.',
+}
+
+/** How long a run of the project's own check took, and how many agents were at work halfway through it. */
+export interface CheckRun {
+  readonly seconds: number
+  readonly agents: number
 }
 
 /** The order of the reader. A part, a requirement and an entry each stand on one line. */
@@ -102,14 +109,14 @@ export const savingsOrder = {
   ): string => {
     const { minutes: now, before, usage } = forEach
     const against = [
-      ...(before === null ? [] : [`${count(before, 'minute', 'minutes')} in the session before`]),
-      ...(usage === null ? [] : [`${usage.toFixed(1)} times its usage`]),
+      ...(before === null ? [] : [`, against ${String(before)} in the session before`]),
+      ...(usage === null ? [] : [`, and ${times(usage, 'usage')} it took ${before === null ? 'in the session before' : 'there'}`]),
     ]
     return (
       `- ${job}: ${String(toCome)} to come${minutes === null ? '' : `, ${count(minutes, 'minute', 'minutes')} each`}.` +
       (now === null
         ? ''
-        : ` For each merged part it worked on ${count(now, 'minute', 'minutes')}${against.length === 0 ? '' : `, against ${listed(against)}`}.`)
+        : ` For each merged part it worked on ${count(now, 'minute', 'minutes')}${against.join('')}.`)
     )
   },
   /** `ids` are the requirements whose proof is `driven`. */
@@ -119,12 +126,26 @@ export const savingsOrder = {
     'and what waits for it?',
   /** `at` is the time as orchestra's files hold it. */
   toldEnd: (at: string): string => `The end first told for this session: about ${clock(at)}.`,
+  /** `at` is as `estimate` tells it, and so is which time is a rough guess. */
+  likelyEnd: (
+    at: string,
+    { basis, isPartial, isPaused }: { readonly basis: Likely['basis']; readonly isPartial: boolean; readonly isPaused: boolean },
+  ): string => {
+    const guess = 'a rough guess by the times of the agents so far'
+    const how = { count: guess, parts: guess, last: 'with the usual repairs', work: "a rough guess by the times of the project's last work" }[basis]
+    const without = [isPartial ? 'without the jobs that have no minutes' : [], isPaused ? 'without the pause at the weekly stop' : []].flat()
+    return `The likely end now, ${how}: about ${clock(at)}${without.length === 0 ? '' : `, ${without.join(' and ')}`}.`
+  },
   /** `isHeld` is false above the stop where what is left fits. */
   week: ({ share, stop, isHeld }: { readonly share: number; readonly stop: number; readonly isHeld: boolean }): string =>
     share >= stop && !isHeld
       ? `${String(share)} % of the week is used. The stop at ${String(stop)} % is reached, and what is left of this work may still go out.`
       : `${String(share)} % of the week is used, and from ${String(stop)} % on no new agent starts.`,
   atOnce: (most: number): string => `At most ${String(most)} agents run at once.`,
+  /** Two runs of one command of the project's own check that passed, with the agents at work meanwhile. */
+  check: (command: string, first: CheckRun, last: CheckRun): string =>
+    `The project's own check \`${command}\` took ${count(Math.round(first.seconds), 'second', 'seconds')} the first time it passed in this session, ` +
+    `with ${count(first.agents, 'agent', 'agents')} at work, and ${count(Math.round(last.seconds), 'second', 'seconds')} the last time, with ${String(last.agents)} at work.`,
   /** Each question stands on one line. */
   questions: (texts: readonly string[]): string => ['What waits for the person:', ...texts.map((text) => `- ${text}`)].join('\n'),
   earlier: 'What was proposed before',
