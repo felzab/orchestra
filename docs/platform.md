@@ -767,6 +767,12 @@ unless a line says otherwise:
 - Chrome for Testing, Google's build for test programs, shows a bar of its own, so its picture is 844
   pixels high where 900 were asked, with any flags but `--disable-infobars`. `render` deletes such a
   picture. The released Chrome of the same version gives 900.
+- **What a picture cannot show**, each seen with Edge 159 on Windows by the flags above. Above 16,384 pixels the
+  picture is cut there: 17,000 and 20,000 were asked and 16,384 came, with exit code 0, also at 9,000 with the
+  factor 2. A PDF gave its first page in three of six runs, and in the others nothing but grey or an empty white
+  page, since the browser's viewer was still loading. A Word file ended in the time limit and gave none. So `render` refuses
+  the three. A part of `100vh` was as high as the window at 900 and at 3,000, so what follows it is in neither
+  picture. The look that is asked for holds on a page served on this computer as on a file.
 
 ### D29
 
