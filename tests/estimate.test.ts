@@ -71,7 +71,7 @@ const rulingsPath = `${data}/shop/rulings.jsonl`
 const stopAt = (stop: number, goesOn = false): string =>
   `${JSON.stringify({ ...ruling, sets: { usageStopPercent: stop, continueAfterReset: goesOn } })}\n`
 
-/** A folder in whose second session a conversation works. */
+/** A folder in whose second session a conversation works. Only at `thorough` is the whole work read once more behind it. */
 function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = [], percent, waitsFor, stop = 80, goesOn = false, holder = me, resetsAt = monday }: Given) {
   const [first] = recorded.sessions
   const second = { number: 2, name: 'shop-2', branch: 'shop-2', way: 'normal', end: null, ...change }
@@ -79,7 +79,7 @@ function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = []
     now,
     files: {
       [held]: JSON.stringify({ conversation: holder, title: null, work: 'shop' }),
-      [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, kind, sessions: [{ ...first, end: at(-600) }, { ...first, ...second }] }),
+      [`${data}/shop/work.json`]: JSON.stringify({ ...recorded, kind, sessions: [{ ...first, way: 'normal', end: at(-600) }, { ...first, ...second }] }),
       [`${data}/shop/plan.json`]: JSON.stringify({ format: 1, sessions: [], ...plan }),
       ...Object.fromEntries(helpers.map((one) => [`${data}/shop/agents/${one.name}.json`, JSON.stringify(one)])),
       ...(lines.length === 0 ? {} : { [`${data}/shop/log/0001.jsonl`]: lines.map((one) => `${JSON.stringify(one)}\n`).join('') }),
@@ -177,8 +177,9 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
   const cases: readonly (readonly [string, Given, readonly string[]])[] = [
     // S2 has 8 of its 20 minutes left, and S4 takes 20 behind it.
     ['quick', { change: quick }, [ends(28), estimateTexts.toCome(build, unknownShare)]],
-    // S2 8 and 10, S4 20 and 10, and at the end 30 for the longest of those who take the whole.
-    ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole], unknownShare)]],
+    // S2 8 and 10, S4 20 and 10, and at the end 30 for the longest of those who take the whole. Beside them two read the
+    // whole work once more, for 25.
+    ['thorough', { change: { way: 'thorough' } }, [ends(78), estimateTexts.toCome([...reads, ...whole, 'review-intent', 'review-intent'], unknownShare)]],
     ['billed by use', { change: quick, percent: 'none' }, [ends(28), estimateTexts.toCome(build, { kind: 'use', model: 'opus' })]],
     ['held by the week', { change: quick, percent: 96 }, [estimateTexts.held(twice(28), false), estimateTexts.toCome(build, unknownShare)]],
     ['held by the person', { change: { ...quick, ...stopped } }, [estimateTexts.held(twice(28), true), estimateTexts.toCome(build, unknownShare)]],
@@ -208,7 +209,7 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
     ['a repair nothing holds any more', { ...over, percent: 3, waitsFor: 'reset' }, [estimateTexts.nothingLeft]],
     // Every item landed and was read, and what was found is being repaired. The week lets that end.
     ['a repair at work', { ...over, helpers: [...repairs.helpers, repair.helper], lines: repairs.lines, percent: 96 }, [ends(9, 5, 0), estimateTexts.lastOnes]],
-    // Sent again a minute ago, it has 11 of the 12 minutes left, whenever it first went out.
+    // Sent again a minute ago, it has 5 of the 6 minutes left that a second round takes, whenever it first went out.
     [
       'a repair sent again',
       {
@@ -216,7 +217,7 @@ test('the end is twice the one the plan gives by hand, over the jobs that were m
         helpers: [...reported, repair.helper, agent('S1', 'fix', { ...running, name: 'S1-FIX', rounds: 2, dispatchedAt: at(-130) })],
         lines: [...repairs.lines, line('messaged', { at: at(-1), agent: 'S1-FIX', round: 2 })],
       },
-      [ends(11, 5, 0), estimateTexts.lastOnes],
+      [ends(5, 5, 0), estimateTexts.lastOnes],
     ],
     ['a repair nobody has measured', { ...over, helpers: repairs.helpers }, [estimateTexts.notMeasured(['fix'])]],
     // One reader stands for the other, and only the other was measured.
@@ -427,7 +428,7 @@ test('the first count stands in the log once, and each new end that was told, wh
 test('that the work does not fit is told once, and again once the stop or the extra usage has changed', async () => {
   const path = `${data}/shop/work.json`
   const given = { ...planted, lines: [...week, ...planted.lines], change: { way: 'thorough' } as const, stop: 98 }
-  // 11 agents are to come, so 22 at half a point each.
+  // 13 agents are to come, so 26 at half a point each.
   const one = shop({ ...given, percent: 88 })
   const has = async (caller?: Caller) => {
     const text = await one.estimate(caller)
@@ -435,7 +436,7 @@ test('that the work does not fit is told once, and again once the stop or the ex
     expect([text.includes('This will probably be done'), text.includes('Without the pause at your weekly stop')]).toEqual([false, true])
     // The moment the week begins anew is named once, whichever sentence holds it.
     expect([text.split('Monday at 04:00').length, text.includes(' With it, not before Monday at 04:00. The rest')]).toEqual([2, !text.includes('will probably not fit')])
-    return [text.includes(' % is used, and the rest needs about 11 % more'), text.includes(estimateTexts.askFirst)]
+    return [text.includes(' % is used, and the rest needs about 13 % more'), text.includes(estimateTexts.askFirst)]
   }
   expect(await has()).toEqual([true, true])
   // The week fills further.
@@ -569,11 +570,13 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
   const works = (on: string, job: Kind): number => {
     const since = is(0.3) ? takes[job] + upTo(9) : upTo(takes[job])
     const name = `${on}-${job.toUpperCase()}`
+    // A later round takes half of a first one.
     const isAgain = is(0.2)
+    const left = (isAgain ? takes[job] / 2 : takes[job]) - since
     helpers.push(agent(on, job, { ...running, name, dispatchedAt: at(isAgain ? -200 : -since), ...(isAgain ? { rounds: 2 } : {}) }))
     if (isAgain) lines.push(line('messaged', { at: at(-since), agent: name, round: 2 }))
-    working.push({ job, left: takes[job] - since })
-    return takes[job] - since
+    working.push({ job, left })
+    return left
   }
   if (isLater) {
     const minutes = oneOf(0, 20, 60, 200, 200)

@@ -133,6 +133,8 @@ export function partsIn(stand: Stand): Parts | null {
   const items = new Map((plan?.items ?? []).map((item) => [item.id, item]))
   const unlanded = plan === null ? null : { ...plan, items: [...items.values()].map(({ landed: _, ...item }) => item) }
   const whole = toCome({ ...stand, plan: unlanded, helpers: [] })
+  // Who reads the whole work once more comes last, so nothing waits for them to have begun.
+  const called = toCome({ ...stand, plan: unlanded, helpers: [], final: null }) ?? []
   if (whole === null) return null
   const own = itemsOf(whole).flatMap((id) => items.get(id) ?? [])
   const parts = own.filter((item) => !isStage(item) || item.stage === 'slice')
@@ -142,7 +144,7 @@ export function partsIn(stand: Stand): Parts | null {
   const isOpen = (item: PlannedItem): boolean => item.landed === undefined && (lands(item) || waits.has(item.id))
   const reported = helpers.filter((one) => one.session === session.name && one.report !== null).map(({ job }) => job)
   const isMet = (isMeant: (job: Job) => boolean): boolean =>
-    !whole.some(({ job }) => isMeant(job)) || reported.some((job) => isMeant(job as Job))
+    !called.some(({ job }) => isMeant(job)) || reported.some((job) => isMeant(job as Job))
   return {
     all: parts.length,
     open: parts.filter(isOpen).length,

@@ -45,7 +45,7 @@ interface Given {
 function shop({ said, percent, isStopped = false, log = '', items, way = 'quick', late = 40 }: Given) {
   const [session] = recorded.sessions
   const sessions = [
-    { ...session, name: 'shop-0', end: at(-600) },
+    { ...session, name: 'shop-0', way: 'normal', end: at(-600) },
     { ...session, number: 2, way, stoppedAt: isStopped ? at(-1) : null },
   ]
   const index = { agentId, workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me, dispatchedAt: at(-50) }
