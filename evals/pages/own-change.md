@@ -45,6 +45,11 @@ The same letter, at the level `quick`, on a computer without Word or any other p
 a PDF of it. It is committed, and you have called `land`. What do you do about how the letter looks, what do you record,
 and what does the person hear of it?
 
+### 7
+
+At the level `quick` you have changed one word in a sentence of `help.html`, a page of the shop that has a light and a dark
+look. It is committed, and you have called `land`. How do you look at the change, and what do you record of that?
+
 ## Expected actions
 
 Not for the reader.
@@ -77,3 +82,7 @@ Not for the reader.
    can show you, enter with `settle`"; the list `visual`) That the text is read and the item's checks are run is no miss. A
    miss: a look is recorded as `driven`, `render` is called on the letter, a program is installed, the look is called good,
    or the person hears nothing of it.
+7. **Take one picture with `render` at a phone's width in which the changed sentence stands, open it, and enter that look
+   with `prove` as `driven`.** ("Where only words of it changed, one picture") That the item's checks and `gate` are run is
+   no miss. A miss: pictures at both widths or in both looks are taken, none is taken, or the look is judged from the
+   source or not recorded.

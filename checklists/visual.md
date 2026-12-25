@@ -9,13 +9,14 @@ Can a person read all they see, does it carry them through the flow, and does it
 system, or where it has none to the pages beside it?
 
 Look first, and judge no look from its source. Take pictures of a page with `render` at the widths of a
-phone and a computer, light and dark where it has both looks, down to its end, and open each. What follows a
-part as high as the window, as by `100vh`, is in no picture, whatever height you ask for: look at it in a
-copy in which that part has a fixed height. Look at each page of a PDF, and of a file that a program opens,
-such as one of Word or Excel, at each page of a PDF which that program makes from it. Where `Read` gives no
-range of a long PDF, since `pdftoppm` is missing, open it without `pages`, or in parts of at most ten pages. A
-text such as a Markdown file or a message in a terminal you read as it comes out, and take no picture of it.
-Name in your report what you could not see, and call it neither good nor bad.
+phone and a computer, light and dark where it has both looks, down to its end, and open each. Where only words
+of it changed, one picture of the place at a phone's width is enough. What follows a part as high as the
+window, as by `100vh`, is in no picture, whatever height you ask for: look at it in a copy in which that part
+has a fixed height. Look at each page of a PDF, and of a file that a program opens, such as one of Word or
+Excel, at each page of a PDF which that program makes from it. Where `Read` gives no range of a long PDF,
+since `pdftoppm` is missing, open it without `pages`, or in parts of at most ten pages. A text such as a
+Markdown file or a message in a terminal you read as it comes out, and take no picture of it. Name in your
+report what you could not see, and call it neither good nor bad.
 
 1. Does each contrast keep to it? (FL1)
 2. Does each size? (FL1)
