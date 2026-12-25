@@ -137,8 +137,11 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
     expect([name, move]).toEqual([name, wanted])
   }
   // That it is due any moment is news once, and not at each end of an agent behind it.
-  const due = (saidAt: number) => moveOf(likely(0), { ...told(-10), at: at(saidAt) }, now)
-  expect([due(-10), due(-40), moveOf(likely(8), { ...told(-10), at: at(-10) }, now, 8)]).toEqual(['same', 'later', 'later'])
+  const due = (isAnyMoment: boolean, minutes = 0) => moveOf(likely(minutes), { ...told(-20), at: at(-22), isAnyMoment }, now, minutes)
+  // What was said two minutes before that end was "in about 5 minutes", and nobody has heard since that it takes longer.
+  expect([due(false), due(true), due(true, 8)]).toEqual(['later', 'same', 'later'])
+  const ofLine = (minutes: number) => saidIn(null, [line('toldEnd', 'now', -22, { end: at(-22 + minutes) })], 'now')?.isAnyMoment
+  expect([ofLine(0.5), ofLine(2)]).toEqual([true, false])
   // What stands is told again by its own moment, and one whose moment has just passed is due any time.
   const again = (minutes: number, said: number) => asTold(likely(minutes), told(said), 'same', now)
   expect([again(3, 15), again(8, -1)]).toMatchObject([

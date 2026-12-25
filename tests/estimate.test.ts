@@ -1056,7 +1056,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
 
   const found: string[] = []
   /** The end the person heard last: its moment in minutes, `null` where it was so near that none was named. */
-  let heard: { readonly clock: number | null; readonly text: string } | null = null
+  let heard: { readonly clock: number | null; readonly text: string; readonly at: number } | null = null
   let first: number | null | undefined
   for (let step = 0; step < steps; step += 1) {
     // Often up to the end told last, less than an hour before it or just behind it.
@@ -1069,8 +1069,10 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     const reference = await tryAt('typed estimate', holder)
     const [end, move] = [endOf(reference), moveIn(reference)]
     const isTelling = move !== '' || (end !== null && (heard === null || goneBy !== null))
-    // One whose moment has just passed is due any time, which is news a few minutes later alone.
+    // One whose moment has just passed is due any time, which is news a few minutes later alone. One told as "in about 5
+    // minutes" names no moment.
     const isDueNow = end === 'any moment now' && heard !== null && (endOf(heard.text) !== end || toldBy !== holder)
+    const isLate = isDueNow && heard !== null && toldBy === holder && goneBy === null && (heard.clock ?? heard.at + 8) <= minute - 3
     const say = (what: string, text: string): void => {
       const stand = [...parts, whole].map(({ id, state, since, isLanded }) => `${id} ${state}${isLanded ? '!' : ''} ${String(since - minute)}`).join(', ')
       found.push(`${what}: seed ${String(seed)}, step ${String(step)}, ${at(minute)} counted ${String(minutes)} ${JSON.stringify([...known])} ${JSON.stringify(took)} ${way} heard ${String(heard?.clock)} (${stand}) ${text.slice(-400)}`)
@@ -1079,6 +1081,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     for (const [other, by] of [[oneOf(...places), holder], [oneOf(...places.slice(0, 2)), holder === me ? 'other' : me]] as const) {
       if (by !== holder && goneBy !== null) continue
       const text = await tryAt(other, by)
+      if (other === 'notice' && isLate && endOf(text) !== end) say('no word that it takes longer', text)
       if (other === 'notice' && isDueNow) continue
       if (other === 'notice' && !isTelling) {
         if (endOf(text) !== null || moveIn(text) !== '') say('a notice of nothing new', text)
@@ -1103,7 +1106,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     // What Claude reads in `status` reaches the person where it is told to pass it on. What it asks `estimate` it says.
     const isHeard = place !== 'status' || text.startsWith(estimateTexts.nameEnd('').slice(0, -1))
     if (isHeard && endOf(text) !== null) {
-      heard = { clock, text }
+      heard = { clock, text, at: minute }
       goneBy = null
       toldBy = holder
       if (first === undefined) first = clock
@@ -1124,8 +1127,9 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
 
 // The first are any. Each of the others was found among thousands to pass a state in which an end was once told wrongly: one
 // that Claude alone had read (9), another conversation's (12), a raised level (20, 42), a last agent that takes long (43), a
-// part nobody can time (319), a half hour told more finely from close by (1263), and nothing left that was counted (3728).
-for (const seeds of [[0, 1, 5], [9, 12, 20], [42, 43, 319], [1263, 3728]]) {
+// part nobody can time (319), a half hour told more finely from close by (1263), nothing left that was counted (3728), and
+// a last agent that takes long behind an end asked for a minute before it (2764).
+for (const seeds of [[0, 1, 5], [9, 12, 20], [42, 43, 319], [1263, 3728, 2764]]) {
   test(`however a work goes on, the person hears each new end once and from everywhere the same: works ${seeds.join(', ')}`, async () => {
     const found: string[] = []
     for (const seed of seeds) found.push(...(await walk(seed, 12)))

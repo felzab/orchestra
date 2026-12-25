@@ -142,8 +142,9 @@ function movedBy({ said, move, parts, likely, now }: Outlook): string {
 /**
  * The end in one sentence, as `status` names it, or `null` where there is none to name: with no part planned, while a stop
  * holds the work, which `status` says itself, and where a record cannot be read. It says how many agents that end
- * leaves out. Where this conversation works in the folder, the end is kept as one that was told. No notice tells it again
- * then, so where Claude looked and it is news, the answer says to pass it on.
+ * leaves out. Where this conversation works in the folder and the person hears it, it is kept as one that was told. No
+ * notice tells it again then, so where Claude looked and it is news, the answer says to pass it on. What Claude alone read
+ * was told to nobody.
  */
 export async function endInOneLine($: EngineInterface, call: Call): Promise<string | null> {
   const read = await readRecords($, call)
@@ -156,8 +157,8 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const isNamed = likely !== null && likely.minutes.likely !== null && end !== null
   // The least it can take is not named here, so it is not kept as told either.
   const isHere = await holdsFolder($, call)
-  if (isHere) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null })
   const isNews = isHere && call.caller === 'coordinator' && (isNamed ? move !== 'same' : move === 'gone')
+  if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null })
   const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
   if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet}`)
   const pause = tooMuch === null ? null : { resetsAt: tooMuch.resetsAt, isNamed: true }

@@ -39,6 +39,8 @@ export interface SaidEnd {
   isLeast: boolean
   /** When this conversation told it or took it back, by which the newer of two conversations is found. */
   at?: string
+  /** Whether it was told as due any moment, which is news once. */
+  isAnyMoment?: boolean
 }
 
 /** What the project's newest ended work measured. `work` is the open one it is for, of the `kind` it had then. */

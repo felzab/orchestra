@@ -251,7 +251,8 @@ export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session:
   if (kept?.session === session && (told === null || told.conversation === here || Date.parse(kept.at ?? '') > Date.parse(told.at))) return kept
   if (told === null) return null
   const end = Date.parse(told.end)
-  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false, at: told.at }
+  const minutes = (end - Date.parse(told.at)) / 60_000
+  return { session, end: toldAt(end, minutes), parts: told.parts ?? null, isLeast: false, at: told.at, isAnyMoment: minutes < 1 }
 }
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
@@ -275,7 +276,7 @@ export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least 
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
-  if (minutes < 1 && Date.parse(said.end) <= Date.parse(said.at ?? '') + 2.5 * 60_000) return 'same'
+  if (minutes < 1 && said.isAnyMoment === true) return 'same'
   const end = toldEndOf(likely, now)
   const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
   const isFar = (from: number): boolean => Math.abs(moved) >= Math.max(from, minutes / 4)

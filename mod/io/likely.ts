@@ -307,7 +307,8 @@ export async function keepSaid(
   const least = timeAt(now + endIn(likely) * 60_000)
   // An end told again goes with the parts it was first told for.
   const told = move === 'same' && said?.end === end ? said.parts : parts.all
-  await $.state.set(key, { session: session.name, end: end ?? least, parts: told, isLeast: end === null, at: timeAt(now) })
+  const kept: SaidEnd = { session: session.name, end: end ?? least, parts: told, isLeast: end === null, at: timeAt(now) }
+  await $.state.set(key, { ...kept, isAnyMoment: endIn(likely) < 1 })
   if (end !== null && move !== 'same') await logLine($, scope, 'toldEnd', { end: least, parts: parts.all }, work.name)
 }
 
