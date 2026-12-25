@@ -242,10 +242,10 @@ export interface PlannedItem {
   readonly dropped?: string
   /** A stage of the review reads through this item, so it is no work of its own. */
   readonly stage?: Stage
-  /** It touches sign-in, payments, stored data, security or what cannot be undone. */
-  readonly tier?: 'high'
-  /** A person sees what it changes. */
-  readonly face?: true
+  /** It touches sign-in, payments, stored data, security or what cannot be undone. `false` says it does not, and missing that nobody said. */
+  readonly tier?: 'high' | false
+  /** Whether a person sees what it changes. Missing where nobody said. */
+  readonly face?: boolean
   /** The names of the flows that run through it. */
   readonly flows?: readonly string[]
 }
@@ -379,8 +379,8 @@ export interface LedgerEntry {
   readonly holder: string
   /**
    * What an action waits for: `landed:S<n>` for an item of the plan, `reported:<NAME>`, `slot` for a free place among the
-   * agents that run at once, `go-on` for the person to lift a stop, `reset`, or one this release does not know. With
-   * `landed:<NAME>`, an agent's name, `landHold` alone holds a start back.
+   * agents that run at once, `go-on` for the person to lift a stop, `reset`, `rounds` for their word on another round of
+   * fixes, or one this release does not know. With `landed:<NAME>`, an agent's name, `landHold` alone holds a start back.
    */
   readonly trigger?: string
   /** With `dispatch` and `message`: the agent whose start or message is held back, by which the entry is found. */
@@ -1048,8 +1048,8 @@ const plan = object<Plan>(
           after: listOf(itemId),
           dropped: text,
           stage: stageName,
-          tier: { enum: ['high'] },
-          face: { enum: [true] },
+          tier: { enum: ['high', false] },
+          face: { type: 'boolean' },
           flows: listOf(text),
         },
         ['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'],

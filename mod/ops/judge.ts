@@ -25,11 +25,14 @@ import {
   isOfKind,
   type LedgerLine,
   type LedgerOpen,
+  type LogLine,
   openEntries,
   type PlannedRequirement,
   type Report,
 } from '../core/records.ts'
+import { isSameQuestion } from '../core/questions.ts'
 import { isElsewhere } from '../core/ready.ts'
+import { isSavingsOrder } from '../core/savings.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
@@ -40,9 +43,11 @@ import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
 import { reportTexts } from '../text/report.ts'
+import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
+import { findGone } from './undo-findings.ts'
 
 /** The most the answer holds, in bytes of UTF-8, but where the ids not met alone take more. */
 const mostBytes = 1500
@@ -69,7 +74,7 @@ export function judge($: EngineInterface): Operation {
     byHand: [
       "Read the page of the agent's last report, reports/<its name>.<round>.md in the work's folder, and of each earlier one that was not judged.",
       'Name in the line below the agent, the round, whether the report is accepted or sent back, and why.',
-      'Name there too each requirement the report does not call met, each finding, each thing the agent met beside its task, and each thing it could not check that is to be tried later. They stand in no list of what is open until each is entered.',
+      'Name there too each requirement the report does not call met, each finding, each thing the agent met beside its task, each question of the agent, and each thing it could not check that is to be tried later. They stand in no list of what is open until each is entered.',
       'Name there each entry that the report, where it read a fix, calls closed, as closed as fixed, with the commit it read.',
       "Land a writer's work only where its report is accepted and calls each requirement met.",
       noteByHand,
@@ -88,6 +93,10 @@ interface Judged {
   readonly isReview: boolean
   /** The names of the work's sessions that have begun. */
   readonly begun: readonly string[]
+  /** The Git branch that holds what the session merged. */
+  readonly branch: string
+  /** The lines of the log that could be read. */
+  readonly lines: readonly LogLine[]
   readonly helper: Helper
   readonly round: number
   readonly report: Report
@@ -129,7 +138,11 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   if (report === undefined) return failed(texts.noReport(name, rounds))
   const isReview = record.value.kind === 'review'
   const begun = record.value.sessions.map((one) => one.name)
-  return { kind: 'found', work, folder, isReview, begun, helper: read.value, round: report.round, report, earlier }
+  const { branch } = session
+  return {
+    ...{ kind: 'found', work, folder, isReview, begun, branch: branch ?? 'HEAD', lines: log.items },
+    ...{ helper: read.value, round: report.round, report, earlier },
+  }
 }
 
 async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
@@ -140,7 +153,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const found = await step(judgeSteps.readReport, () => findReport($, call, agent))
   if (found.kind !== 'found') return found
-  const { work, folder, isReview, begun, helper, round, report, earlier } = found
+  const { work, folder, isReview, begun, branch, lines, helper, round, report, earlier } = found
   const { name } = helper
 
   const ledger = await step(judgeSteps.readLedger, () => readLines($, ledgerFolder(folder), asLedgerLine))
@@ -151,18 +164,23 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const plan = await step(judgeSteps.readReport, () => readJson($, planFile(folder), asPlan))
   const planned = plan.kind === 'found' ? (plan.value.requirements ?? []) : []
   // The agent answers each id of its order, also one that was left out of the plan since.
-  const gone = planned.filter((one) => isElsewhere(one, begun)).map(({ id }) => id)
+  const leftOut = planned.filter((one) => isElsewhere(one, begun)).map(({ id }) => id)
   const isOwed = ({ id, verdict }: GivenReport['requirements'][number]): boolean =>
-    verdict === 'met' || !gone.includes(id)
+    verdict === 'met' || !leftOut.includes(id)
   const given = 'unstructured' in report ? null : { ...report, requirements: report.requirements.filter(isOwed) }
   const own = given === null ? [] : entriesOf(given, helper, planned)
   const placed = findPlaces([...own, ...lateEntries(earlier, helper, own)], ledger.items, helper)
   const named = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
   // A claim that is sent back closes nothing.
-  const reread = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
+  const said = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
+  const read = (said?.close ?? []).map(({ evidence }) => evidence).filter((one) => one !== page)
+  const gone = await step(judgeSteps.readLedger, () => findGone($, call.place.workspace, branch, lines, read))
+  const reread = said === null ? null : { ...said, close: said.close.filter(({ evidence }) => !gone.includes(evidence)) }
+  const unmended = (said?.close ?? []).filter(({ evidence }) => gone.includes(evidence)).map(({ id }) => id)
   // What the report names as a finding too is opened by that.
   const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
-  const open = [...named, ...again.map(({ entry }) => entry)]
+  const asked = given === null ? [] : questionsOf(given, helper, ledger.items)
+  const open = [...named, ...again.map(({ entry }) => entry), ...asked]
   const change = [
     ...placed.flatMap(({ changed }) => (changed === null ? [] : [changed])),
     ...(reread?.freed ?? []).map((id) => ({ id, fields: { item: null } })),
@@ -184,22 +202,28 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const ids = entered.kind === 'entered' ? [...entered.ids] : []
   const told = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
   const late = told.slice(own.length).filter(({ isSettled }) => !isSettled)
+  const untried = untriedIn([report, ...earlier]).map((one) => ({ ...one, page: reportPage(folder, name, one.round) }))
+  const [last, before] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
   const head = texts.judged(name, round, verdict === 'accepted')
   const tail = [
     ...(reread === null
       ? []
       : texts.reread({ ...reread, again: again.map(({ of }, index) => ({ of, id: ids[index] ?? '' })) })),
+    ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
-    ...(given === null || given.notVerified.length === 0 ? [] : [texts.untried(given.notVerified.length, page)]),
+    ...(asked.length === 0 ? [] : [texts.asks(ids.slice(again.length))]),
+    ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
+    ...(before.length === 0 ? [] : [texts.untriedBefore(before, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
   ]
-  if (given !== null) return ran([tell(given, told, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
-
   // The order the agent was given and not the plan, which may have moved a requirement since.
-  const order = await step(judgeSteps.readReport, () => readText($, briefFile(folder, name)))
-  if (order.kind === 'unreadable') call.notes.push(nameFile(order.file))
-  const unanswered = (order.kind === 'found' ? readFacts(order.value, name)?.requirements : null) ?? []
-  return ran([[head, texts.unanswered(unanswered, page), ...tail].join('\n')])
+  const isAsked = given === null || helper.job === 'read-plan'
+  const order = isAsked ? await step(judgeSteps.readReport, () => readText($, briefFile(folder, name))) : null
+  if (order?.kind === 'unreadable') call.notes.push(nameFile(order.file))
+  const { requirements = [], checklists = [] } = (order?.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
+  if (given === null) return ran([[head, texts.unanswered(requirements, page), ...tail].join('\n')])
+  const isSavings = isSavingsOrder(checklists)
+  return ran([tell(given, told, { head, tail, page, ledger: ledgerFolder(folder), isReview, isSavings })])
 }
 
 const stopped = { kind: 'stopped' } as const
@@ -245,6 +269,36 @@ function entriesOf(
     })),
     ...report.besides.map((text, index) => ({ ...common, text, from: `${at} B${String(index + 1)}` })),
   ]
+}
+
+/**
+ * The questions of the report as entries, as `openQuestion` in `mod/io/messages.ts` enters one that comes by message, but
+ * each that was ever entered for this agent and reached the coordinator. Those of an earlier round were answered by the
+ * message that began this one.
+ */
+function questionsOf({ questions }: GivenReport, { name }: Helper, lines: readonly LedgerLine[]): readonly NewEntry[] {
+  const unsent = lines.flatMap((line) => (line.event === 'close' && line.how === 'not sent' ? [line.id] : []))
+  const known = lines.flatMap((line) =>
+    line.event === 'open' && line.kind === 'question' && line.agent === name && !unsent.includes(line.id)
+      ? [line.text]
+      : [],
+  )
+  return questions
+    .filter((text) => !known.some((one) => isSameQuestion(one, text)))
+    .map((text) => ({ kind: 'question', text, holder: 'coordinator', agent: name }))
+}
+
+/**
+ * How many things each of these reports of one agent, the newest first, says it could not check. A thing counts once, for
+ * the newest that names it, and a report with none of its own is left out.
+ */
+export function untriedIn(reports: readonly Report[]): readonly { readonly round: number; readonly count: number }[] {
+  const counted = new Set<string>()
+  return reports.flatMap((one) => {
+    const before = counted.size
+    if (!('unstructured' in one)) for (const thing of one.notVerified) counted.add(thing)
+    return counted.size === before ? [] : [{ round: one.round, count: counted.size - before }]
+  })
 }
 
 /**
@@ -410,6 +464,8 @@ interface Around {
   /** The ledger's folder, whose entries bear the numbers. */
   readonly ledger: string
   readonly isReview: boolean
+  /** Whether the agent read the plan for savings, so that its optional findings are proposals. */
+  readonly isSavings: boolean
 }
 
 /**
@@ -420,7 +476,7 @@ interface Around {
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, page, ledger, isReview }: Around,
+  { head, tail, page, ledger, isReview, isSavings }: Around,
 ): string {
   const unmet = unmetIn(report).map(({ id, verdict }, index) => ({ id, verdict, entry: named[index]?.id ?? '' }))
   const behind = named.slice(unmet.length)
@@ -433,6 +489,7 @@ function tell(
   const due = findings.filter(({ isSettled }) => !isSettled)
   const claims = report.wrongInBrief.map((claim) => ({ line: `- ${asOneLine(claim)}` }))
   const ofClass = (weight: string) => due.filter((finding) => finding.weight === weight)
+  const [optional, proposals] = isSavings ? [[], ofClass('optional')] : [ofClass('optional'), []]
 
   const draw = (shown: ReadonlySet<object>): string => {
     const list = (heading: string, all: readonly { readonly line: string }[]): readonly string[] => {
@@ -449,11 +506,13 @@ function tell(
       ...list(texts.wrong, claims),
       ...(count(claims) === 0 ? [] : [texts.moreWrong(count(claims), page)]),
       ...(isReview
-        ? list(texts.result, [...ofClass('important'), ...ofClass('minor'), ...ofClass('optional')])
+        ? list(texts.result, [...ofClass('important'), ...ofClass('minor'), ...optional])
         : [
             ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
-            ...list(texts.fixOrTurnDown, ofClass('optional')),
+            ...list(texts.fixOrTurnDown, optional),
           ]),
+      ...(proposals.length === 0 ? [] : [savingsTexts.unanswered(proposals.map(({ id }) => id))]),
+      ...proposals.filter((one) => shown.has(one)).map(({ line }) => line),
       ...(count(due) === 0 ? [] : [texts.leftOut(left, { page, ledger })]),
       ...(settled.length === 0 ? [] : [texts.settled(settled)]),
       ...(besides.length === 0 ? [] : [texts.besides(besides)]),

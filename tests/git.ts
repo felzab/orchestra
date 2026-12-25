@@ -318,19 +318,13 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
 
   /**
    * The commits of `<a>..<b>`, or of a name with all before it, the newest first; `null` where one stands for none. The
-   * options are those of `log` and `rev-list` that leave some out, and `less` names commits that are left out with all
-   * before them, one that is not here being passed over.
+   * options are those of `log` and `rev-list` that leave some out.
    */
-  const rangeOf = (
-    range: string,
-    at: Checkout,
-    args: readonly string[],
-    less: readonly string[] = [],
-  ): readonly string[] | null => {
+  const rangeOf = (range: string, at: Checkout, args: readonly string[]): readonly string[] | null => {
     const [from = '', to] = range.split('..')
     const [first, last] = [resolve(from, at), resolve(to ?? from, at)]
     if (first === null || last === null) return null
-    const known = [...less.filter((id) => commits.has(id)), ...(to === undefined ? [] : [first])].flatMap((id) => pastOf(id))
+    const known = to === undefined ? [] : pastOf(first)
     const isMerge = (commit: string): boolean => (commits.get(commit)?.parents.length ?? 0) > 1
     return pastOf(last, args.includes('--first-parent')).filter(
       (commit) =>
@@ -1449,19 +1443,24 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       }
       return ok(printed(ids))
     },
-    // With "--ignore-missing --stdin" each line fed is "^<commit>".
     revList: (at, args, stdin) => {
-      allow('rev-list', args, [...choosing, '--ignore-missing', '--stdin'], 1)
-      const [range = ''] = wordsOf(args)
-      const isFed = args.includes('--stdin') && args.includes('--ignore-missing')
-      if (range.includes('..') ? args.includes('--stdin') : !isFed) {
-        throw new Error('The made-up git lists the commits of "<a>..<b>", or of a name without those it is fed.')
+      // Every commit that a name leads to and none behind a "^", where a name git does not know counts for nothing.
+      if (args.includes('--ignore-missing')) {
+        allow('rev-list', args, ['--ignore-missing', '--stdin'], args.length)
+        const names = [...wordsOf(args), ...(args.includes('--stdin') ? linesOf(stdin).map((line) => line.trim()) : [])]
+        const pastsOf = (some: readonly string[]): ReadonlySet<string> =>
+          new Set(some.map((name) => resolve(name, at)).flatMap((commit) => (commit === null ? [] : pastOf(commit))))
+        const isOut = (word: string): boolean => word.startsWith('^')
+        const left = pastsOf(names.filter(isOut).map((word) => word.slice(1)))
+        return ok(printed([...pastsOf(names.filter((word) => !isOut(word)))].filter((one) => !left.has(one))))
       }
-      const less = stdin.split('\n').filter((line) => line !== '')
-      if (less.some((line) => !line.startsWith('^'))) throw new Error('The made-up git is fed what is left out alone.')
-      const commits = rangeOf(range, at, args, less.map((line) => line.slice(1)))
-      if (commits !== null) return ok(printed(commits))
-      return isFed ? ok() : fatal(`bad revision '${range}'`)
+      allow('rev-list', args, choosing, 1)
+      const [range = ''] = wordsOf(args)
+      if (!range.includes('..')) {
+        throw new Error('The made-up git lists the commits of "<a>..<b>", or of the names it takes with "--ignore-missing".')
+      }
+      const commits = rangeOf(range, at, args)
+      return commits === null ? fatal(`bad revision '${range}'`) : ok(printed(commits))
     },
     log: (at, args) => {
       if (args.includes('--no-walk=unsorted')) return showInto(at, args)

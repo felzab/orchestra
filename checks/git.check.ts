@@ -862,6 +862,8 @@ const reading: readonly Step[] = [
   read(shop, 'log', '--first-parent', '--merges', '--format=%H %P', 'side~1..main'),
   read(shop, 'rev-list', '--no-merges', 'side..main'),
   read(shop, 'rev-list', '--first-parent', '--no-merges', 'side..main'),
+  // Several names at once, of which git does not know one.
+  read(shop, 'rev-list', '--ignore-missing', 'main', 'side', '^side~1', '^1234567890123456789012345678901234567890'),
   // Files that were renamed and not changed, one of them twice over.
   lose('till.txt'),
   write(shop, 'moved.txt', till('side')),

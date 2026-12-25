@@ -25,8 +25,8 @@ below.
 
 **At the end of a work of several sessions,** where `review` has its stage `final`, one agent with the job
 `proof` first runs each earlier requirement's command again on the final result. Its order is on an item of
-its own with `stage` at `final` and no requirement, and its notes name those proofs. Where no earlier proof is
-a command, nobody goes out for this.
+its own with `stage` at `final` and no requirement, and `brief` writes those proofs into it. Where no earlier
+proof is a command, nobody goes out for this.
 
 **A review of a change that exists** has its parts as the items of its plan. Its findings are the result,
 each handed over as it stands, one marked `unproven` with that mark: nothing is fixed before the person says so.

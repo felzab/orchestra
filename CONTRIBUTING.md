@@ -204,8 +204,8 @@ the first takes far more of your allowance than a start:
   reader works by.
 
   An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary session,
-  and the evaluation only grades what it left. A run takes about an hour and, by estimate, 0.7 to 1.3 percent of a week of
-  the largest plan. Read first what is used, with `claude -p "/usage"`, and begin only while the week stands below 97.5
+  and the evaluation only grades what it left. A run took 19 minutes and, with its grading, 1.2 percent of a week of the
+  largest plan. Read first what is used, with `claude -p "/usage"`, and begin only while the week stands below 97.5
   percent, since this run sends out no further agent from 99 percent on.
 
   Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
@@ -220,15 +220,17 @@ the first takes far more of your allowance than a start:
   (cd ~/shedbook/run-1/work && bash "$planted/fixture.sh" ~/shedbook/run-1/data)
   request=$(awk 'n > 1 && NF { found = 1 } found; /^---$/ { n++ }' "$planted/prompt.md")
   bash ~/shedbook/candidate/scripts/candidate.sh ~/shedbook/run-1 "$request" --model claude-opus-5-6 \
-    --permission-mode dontAsk --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
+    --effort high --permission-mode dontAsk \
+    --allowedTools Read Glob Grep Skill Agent TaskStop Bash SendMessage </dev/null
   ```
 
-  A run counts once it has ended with 0 and its last words are the handback. Once all are made, grade each:
+  Without `--effort high` the coordinator can run at `medium`, while the agents always run at `high`. A run counts
+  once it has ended with 0 and its last words are the handback. Once all are made, grade each:
 
   ```sh
   python3 "$planted/key/grade.py" copies ~/shedbook/run-1/work/evidence ~/shedbook/graded-1
   claude plugin eval ~/shedbook/graded-1 --runs 1 --concurrency 4 --scaffold --ablation none --model claude-opus-5-6 \
-    --judge-model claude-opus-5-6 --threshold 0 --max-cost-usd 20 --trust-plugin --no-publish --json ~/shedbook/graded-1.json
+    --judge-model claude-opus-5-6 --threshold 0 --max-cost-usd 40 --trust-plugin --no-publish --json ~/shedbook/graded-1.json
   python3 "$planted/key/grade.py" table ~/shedbook/graded-1 ~/shedbook/graded-1.json
   ```
 

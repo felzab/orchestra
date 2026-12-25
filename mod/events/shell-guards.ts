@@ -26,8 +26,8 @@ export async function guardShell($: EngineInterface, scope: Scope, call: ShellCa
     if (isBash ? printsAll(program, args) : listsAll(program, args)) reasons.add(guardTexts.environment)
     const loss = program === 'git' ? lossOf(args) : null
     if (loss === null) continue
-    // A push loses what others have too, and the coordinator has no place of its own.
-    const agentId = loss.kind === 'push' ? null : call.agentId
+    // A push loses what others have too, every worktree shares one stash, and the coordinator has no place of its own.
+    const agentId = loss.kind === 'push' || loss.kind === 'stash' ? null : call.agentId
     if (agentId !== null && (await isInOwnPlace($, scope, { agentId, cwd, call, command, part, loss }))) continue
     reasons.add(guardTexts[loss.kind])
   }
@@ -71,7 +71,7 @@ const listsAll = (program: string, args: readonly string[]): boolean =>
   /^(?:get-childitem|gci|ls|dir)$/.test(program) && args.some((arg) => /^env:[\\/]?\*?$/i.test(arg))
 
 interface Loss extends Pick<GitCall, 'folders' | 'namesCheckout'> {
-  readonly kind: 'reset' | 'restore' | 'clean' | 'push'
+  readonly kind: 'reset' | 'restore' | 'clean' | 'push' | 'stash'
 }
 
 /** What a call of git throws away, by its arguments, or `null`. */
@@ -101,6 +101,9 @@ function lossBy(command: string, args: readonly string[]): Loss['kind'] | null {
       return isDryRun(args) ? null : 'clean'
     case 'push':
       return has(/^(?:\+|-[^-o]*f|--mirror$|--force(?:-with-lease(?:=.*)?)?$)/) ? 'push' : null
+    case 'stash':
+      // With no word, and with an option as its first, it is `push`.
+      return /^(?:$|-|(?:push|save|pop|apply|branch|drop|clear)$)/.test(args[0] ?? '') ? 'stash' : null
     default:
       return null
   }

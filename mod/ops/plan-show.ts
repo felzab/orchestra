@@ -72,7 +72,7 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   if (found.kind === 'missing') return { kind: 'failed', text: statusTexts.noWork }
   const { folder, work, plan } = found.value
   const judged = await judgePlan($, folder, work, plan)
-  const gaps = await step(planShowStep, () => nameGaps($, folder, judged))
+  const gaps = await step(planShowStep, () => nameGaps($, folder, judged, true))
   const savings = await lookForSavings($, call, folder, work, plan)
   const parts = [
     describePlan(plan, judged.rows, 'all'),
@@ -250,8 +250,17 @@ function describePlainly({ sessions }: Plan, rows: readonly TableRow[]): readonl
   ]
 }
 
-/** What the plan leaves out, a sentence each, with each file that may hold a wish nobody has read. */
-export async function nameGaps($: EngineInterface, folder: string, judged: Judged): Promise<readonly string[]> {
+/**
+ * What the plan leaves out, a sentence each, with each file that may hold a wish nobody has read. With `isShown` also the
+ * answers no requirement cites and the marks nobody said: `end` asks without them, since the answer by which the person
+ * approves the plan would bar it, and a mark is of use only before the readers go out.
+ */
+export async function nameGaps(
+  $: EngineInterface,
+  folder: string,
+  judged: Judged,
+  isShown = false,
+): Promise<readonly string[]> {
   const { rulings, amendments } = judged
   const [sentences, ledger] = await Promise.all([
     readSentences($, folder),
@@ -266,5 +275,5 @@ export async function nameGaps($: EngineInterface, folder: string, judged: Judge
     amendments: amendments.items,
   })
   const shut = [...rulings.unreadable, ...amendments.unreadable, ...ledger.unreadable].map(nameFile)
-  return [...gapLines(gaps), ...(request === null ? [] : [request]), ...shut]
+  return [...gapLines(isShown ? gaps : { ...gaps, answers: [], unsaid: [] }), ...(request === null ? [] : [request]), ...shut]
 }
