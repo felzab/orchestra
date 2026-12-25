@@ -506,6 +506,8 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
   readonly name?: string
   /** Whether a person sees what is read. Left out, the item says it. */
   readonly isFace?: boolean
+  /** The commit at which the change a stage reads begins. Left out or `null`, the order names where the branch stands. */
+  readonly begins?: string | null
 }
 
 /**
@@ -515,7 +517,7 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
 export async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace }: ToWrite,
+  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace, begins }: ToWrite,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession, history, reading } = facts
@@ -534,6 +536,8 @@ export async function writeBrief(
   const taken = reading === undefined && isSame ? readingOf(before) : undefined
   if (earlier !== null && taken !== undefined && (await step(briefSteps.readEarlier, () => isOver($, facts, earlier.name, taken))))
     return refuse(briefCallTexts.readingOver(earlier.name, taken.stage))
+  // The record of a stage stands only once its orders do.
+  const start = begins ?? session.stages?.find(({ stage, number }) => stage === taken?.stage && number === taken.number)?.base
   const { perspectives, checklists: planned = fields.checklists } = reading?.reader ?? {}
   // Whoever takes up a reading holds what the agent before had to hold.
   const found: Awaited<ReturnType<typeof checklistsOf>> =
@@ -569,7 +573,7 @@ export async function writeBrief(
     name: agent,
     job,
     item: { ...gathered.item, ...asked },
-    base: gathered.base,
+    base: gathered.base === null ? null : { ...gathered.base, commit: start ?? gathered.base.commit },
     root,
     isPlanSession,
     goalAdditions: gathered.goalAdditions,

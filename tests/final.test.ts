@@ -185,7 +185,7 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   const readers = shop.stage()?.readers ?? []
   const [one = '', two = ''] = readers
   const tip = shop.git('rev-parse', 'HEAD')
-  const about = { item: 'S10', job: 'review-intent', stage: { stage: 'final', number: 1 }, commit: tip }
+  const about = { item: 'S10', job: 'review-intent', stage: { stage: 'final', number: 1 }, base: shop.began[0], commit: tip }
   // Only S1 lost a file to the second session, and each reads all that both made.
   expect(readers.map(shop.factsOf)).toMatchObject([
     { ...about, checklists: ['conformance'], requirements: ['REQ-1'] },

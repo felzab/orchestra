@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { readFacts, renderOrder, type Order } from '../mod/core/order.ts'
 import { briefFile, keyOf } from '../mod/core/paths.ts'
 import { admittedPlaces } from '../mod/core/places.ts'
-import type { PlannedItem, Session } from '../mod/core/records.ts'
+import type { PlannedItem, Session, Work } from '../mod/core/records.ts'
 import type { Answer, BriefPart, BriefRefusal, ChecklistRule, JsonObject, ReadingFacts } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
@@ -459,22 +459,56 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
   expect(await over({ endedAt: at }, null)).toEqual([1, true])
   expect(await over({}, null)).toEqual([1, true])
   const wayOut = async ({ $, files }: ReturnType<typeof earlierOf>): Promise<void> => {
-    files.set('/shop/src/till.ts', 'tea\n')
-    const git = (...args: readonly string[]) => $.process.run(['git', ...args], { cwd: '/shop' })
-    await git('add', '--', 'src/till.ts')
-    await git('commit', '-m', 'The till')
-    const commit = (await git('rev-parse', 'HEAD')).stdout.trim()
-    files.set(`${shop}/log/0001.jsonl`, `${JSON.stringify({ at, kind: 'landed', session: 'shop-1', conversation: me, agent: 'S1-BUILD', commit, item: 'S1', paths: ['src/till.ts'], steps: [] })}\n`)
+    const { base } = await landTill({ $, files })
+    // The orders of another item's reading, with which nobody went out yet.
+    const beside = { ...own, number: 4, item: 'S2', readers: ['S2-REVIEW-CODE'] }
+    files.set(`${shop}/work.json`, JSON.stringify({ ...recorded, sessions: [{ ...session, stages: [own, beside] }] }))
+    files.set(briefFile(shop, 'S2-REVIEW-CODE'), before.replaceAll('S1', 'S2').replaceAll('slice 3', 'slice 4'))
+    const stages = () => (JSON.parse(files.get(`${shop}/work.json`) ?? '') as Work).sessions[0]?.stages ?? []
     const review = (more: JsonObject) => answerCall($, makeRegistry($), callOf('review', 'coordinator', { stage: 'slice', item: 'S1', ...more }), run)
     // While the stage is open, this call sends back to `brief`, so the refusal names the one that closes it first.
     const again = await review({})
     expect([again.exitCode, again.text]).toEqual([1, expect.stringContaining('`brief` with "after"')])
     expect(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice')).toContain('`review` with `end`')
     expect((await review({ end: true })).exitCode).toBe(0)
-    expect((await review({})).text).not.toContain('"after"')
+    expect([stages().map(({ endedAt }) => endedAt !== undefined), files.has(briefFile(shop, 'S2-REVIEW-CODE'))]).toEqual([[true, false], true])
+    expect((await review({})).exitCode).toBe(0)
+    const [name = ''] = stages().at(-1)?.readers ?? []
+    // Each of its readers compares with where the change began, and not with where the branch stands.
+    expect(readFacts(files.get(briefFile(shop, name)) ?? '', name)?.base).toBe(base)
   }
   expect(await over({}, 'another', wayOut)).toEqual([1, true])
   expect(await over({}, 'its commit')).toEqual([0, false])
+})
+
+/** The till is committed on the session's branch and recorded as landed. `base` is the commit before it. */
+async function landTill({ $, files }: Pick<Engine, '$' | 'files'>): Promise<{ readonly base: string; readonly commit: string }> {
+  const git = async (...args: readonly string[]) => (await $.process.run(['git', ...args], { cwd: '/shop' })).stdout.trim()
+  const base = await git('rev-parse', 'HEAD')
+  files.set('/shop/src/till.ts', 'tea\n')
+  await git('add', '--', 'src/till.ts')
+  await git('commit', '-m', 'The till')
+  const commit = await git('rev-parse', 'HEAD')
+  const line = { at, kind: 'landed', session: 'shop-1', conversation: me, agent: 'S1-BUILD', commit, item: 'S1', paths: ['src/till.ts'], steps: [] }
+  files.set(`${shop}/log/0001.jsonl`, `${JSON.stringify(line)}\n`)
+  return { base, commit }
+}
+
+test('a reader of a change that existed before is told where it begins, and so is whoever takes the reading up', async () => {
+  const folder = earlierOf('ended', {
+    [`${shop}/plan.json`]: planOf([]),
+    [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind: 'review', sessions: [session] }),
+  })
+  const { $, files } = folder
+  const { base, commit } = await landTill(folder)
+  files.delete(`${shop}/log/0001.jsonl`)
+  const span = { range: `${base}..${commit}`, paths: ['src/till.ts'] }
+  expect((await answerCall($, makeRegistry($), callOf('review', 'coordinator', { stage: 'slice', span }), run)).exitCode).toBe(0)
+  const baseOf = (name: string) => readFacts(files.get(briefFile(shop, name)) ?? '', name)?.base
+  expect(baseOf('S1-REVIEW-CODE')).toBe(base)
+  files.set(`${shop}/agents/S1-REVIEW-CODE.json`, recordOf('ended', false, 'S1-REVIEW-CODE'))
+  expect((await callBrief(folder, { item: 'S1', job: 'review-code', after: 'S1-REVIEW-CODE' })).exitCode).toBe(0)
+  expect(baseOf('S1-REVIEW-CODE-2')).toBe(base)
 })
 
 test('the order of the last run holds each earlier proof that is a command, whatever the notes name', async () => {

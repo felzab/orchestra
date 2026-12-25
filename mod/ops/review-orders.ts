@@ -411,7 +411,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
       call,
       {
         ...{ kind: 'read', told: [], held: live.work, job, work, requirements: plan.requirements ?? [], earlier: null },
-        ...{ handedOn: [], name, isFace },
+        ...{ handedOn: [], name, isFace, begins: next.base },
         facts: {
           ...{ item, job, session, folder, scope: call, reading, isPlanSession: false },
           input: notes === undefined ? {} : { notes },
