@@ -1,5 +1,6 @@
 // The removal of a folder with all that lies in it. Claude Code removes one name at a time and no folder that holds anything.
 import type { EngineInterface } from 'claude-code'
+import { takeInGroups } from '../core/groups.ts'
 import type { Unreadable } from '../core/types.ts'
 import { reach } from './store.ts'
 
@@ -27,16 +28,47 @@ export async function removeFolder($: EngineInterface, path: string): Promise<re
   return removed.kind === 'found' && removed.value === 'full' ? emptyAndRemove($, path) : []
 }
 
-async function emptyAndRemove($: EngineInterface, folder: string): Promise<readonly Unreadable[]> {
-  const listed = await reach($, folder, $.fs.list(folder))
-  if (listed.kind === 'missing') return []
-  if (listed.kind === 'unreadable') return [listed.file]
+/**
+ * Lists the folders level by level, deletes what lies in them, and then the folders from the deepest up. Each step goes in
+ * groups of its own, since groups within groups would make more calls at once with each level.
+ */
+async function emptyAndRemove($: EngineInterface, top: string): Promise<readonly Unreadable[]> {
   const stayed: Unreadable[] = []
-  for (const { name, kind, isLink } of listed.value) {
-    const path = `${folder}/${name}`
-    stayed.push(...(await (kind === 'dir' && !isLink ? emptyAndRemove($, path) : removeOne($, path))))
+  /** The folders that still hold something, which are not tried. */
+  const full = new Set<string>()
+  const above = (path: string): string => path.slice(0, path.lastIndexOf('/'))
+  const remove = async (paths: readonly string[]): Promise<void> => {
+    for (const file of (await takeInGroups(paths, (path) => removeOne($, path))).flat()) {
+      stayed.push(file)
+      full.add(above(file.path))
+    }
   }
-  return stayed.length === 0 ? removeOne($, folder) : stayed
+
+  const levels: (readonly string[])[] = []
+  const others: string[] = []
+  for (let level: readonly string[] = [top]; level.length > 0;) {
+    levels.push(level)
+    const below: string[] = []
+    for (const [index, listed] of (await takeInGroups(level, (path) => reach($, path, $.fs.list(path)))).entries()) {
+      const folder = level[index] ?? ''
+      if (listed.kind === 'unreadable') {
+        stayed.push(listed.file)
+        full.add(folder)
+      }
+      if (listed.kind !== 'found') continue
+      for (const { name, kind, isLink } of listed.value) {
+        const kin = kind === 'dir' && !isLink ? below : others
+        kin.push(`${folder}/${name}`)
+      }
+    }
+    level = below
+  }
+  await remove(others)
+  for (const level of levels.toReversed()) {
+    for (const folder of level) if (full.has(folder)) full.add(above(folder))
+    await remove(level.filter((folder) => !full.has(folder)))
+  }
+  return stayed
 }
 
 async function removeOne($: EngineInterface, path: string): Promise<readonly Unreadable[]> {
