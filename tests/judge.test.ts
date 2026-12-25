@@ -521,10 +521,10 @@ test('a round that was not judged before the agent went on is taken in with the 
   const findings = [finding('Slow'), finding('Rounds twice')]
   report({ requirements: [inPart], findings, besides: [besides], notVerified: ['A phone', 'A Mac'] })
   const answers = [{ ...inPart, verdict: 'met' as const }]
-  report({ requirements: answers, findings: [finding('Rounds twice')], notVerified: ['A tablet'] }, 2)
+  report({ requirements: answers, findings: [finding('Rounds twice')], notVerified: ['A tablet', 'A phone'] }, 2)
   const { text } = await judge()
-  const untried = [{ count: 1, page: reportPage(shop, name, 2) }, { count: 2, page: reportPage(shop, name, 1) }]
-  expect(text).toContain(judgeTexts.untried(untried, true))
+  expect(text).toContain(judgeTexts.untried([{ count: 2, page: reportPage(shop, name, 2) }], true))
+  expect(text).toContain(judgeTexts.untriedBefore([{ count: 1, page: reportPage(shop, name, 1) }], true))
   // The later round answers for the requirement, and what both rounds name stands once.
   expect(openFrom()).toEqual([
     ['L-1', `${name} 2 F1`],

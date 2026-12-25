@@ -202,11 +202,8 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const ids = entered.kind === 'entered' ? [...entered.ids] : []
   const told = placed.map(({ id, isSettled }) => ({ id: id ?? ids.shift() ?? '', isSettled }))
   const late = told.slice(own.length).filter(({ isSettled }) => !isSettled)
-  const untried = [report, ...earlier].flatMap((one) =>
-    'unstructured' in one || one.notVerified.length === 0
-      ? []
-      : [{ count: one.notVerified.length, page: reportPage(folder, name, one.round) }],
-  )
+  const untried = untriedIn([report, ...earlier]).map((one) => ({ ...one, page: reportPage(folder, name, one.round) }))
+  const [last, before] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
   const head = texts.judged(name, round, verdict === 'accepted')
   const tail = [
     ...(reread === null
@@ -215,7 +212,8 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
     ...(asked.length === 0 ? [] : [texts.asks(ids.slice(again.length))]),
-    ...(untried.length === 0 ? [] : [texts.untried(untried, verdict === 'accepted')]),
+    ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
+    ...(before.length === 0 ? [] : [texts.untriedBefore(before, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
   ]
   // The order the agent was given and not the plan, which may have moved a requirement since.
@@ -288,6 +286,19 @@ function questionsOf({ questions }: GivenReport, { name }: Helper, lines: readon
   return questions
     .filter((text) => !known.some((one) => isSameQuestion(one, text)))
     .map((text) => ({ kind: 'question', text, holder: 'coordinator', agent: name }))
+}
+
+/**
+ * How many things each of these reports of one agent, the newest first, says it could not check. A thing counts once, for
+ * the newest that names it, and a report with none of its own is left out.
+ */
+export function untriedIn(reports: readonly Report[]): readonly { readonly round: number; readonly count: number }[] {
+  const counted = new Set<string>()
+  return reports.flatMap((one) => {
+    const before = counted.size
+    if (!('unstructured' in one)) for (const thing of one.notVerified) counted.add(thing)
+    return counted.size === before ? [] : [{ round: one.round, count: counted.size - before }]
+  })
 }
 
 /**

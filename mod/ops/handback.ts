@@ -19,6 +19,7 @@ import { agentKinds } from './agents-section.ts'
 import { describeFigures, describeWishes } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives } from './end-waiting.ts'
+import { untriedIn } from './judge.ts'
 import { readTable } from './plan-show.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
@@ -367,8 +368,8 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
 }
 
 /**
- * A line for each report of the session that was accepted and names things its agent could not check. A judgement takes in
- * the rounds before it that nobody judged.
+ * What the agents of the session could not check, by their accepted reports: a line for what the last one of an agent
+ * names, and one for what only those before it do. A judgement takes in the rounds before it that nobody judged.
  */
 async function findUntried($: EngineInterface, { folder, session, lines }: EndFacts): Promise<readonly string[]> {
   // Of a report that was judged twice the later word counts.
@@ -379,21 +380,26 @@ async function findUntried($: EngineInterface, { folder, session, lines }: EndFa
       .map((one) => [`${one.agent} ${String(one.round)}`, one]),
   )
   const all = [...judged.values()]
-  const accepted = all
-    .filter(({ verdict }) => verdict === 'accepted')
-    .flatMap(({ agent, round }) => {
-      const before = Math.max(0, ...all.filter((one) => one.agent === agent && one.round < round).map((one) => one.round))
-      return Array.from({ length: round - before }, (_, index) => ({ agent, round: before + index + 1 }))
-    })
-  const said = await Promise.all(
-    accepted.map(async ({ agent, round }) => {
-      const report = await readJson($, reportFile(folder, agent, round), asReport)
-      if (report.kind === 'unreadable') return nameFile(report.file)
-      const count = report.kind === 'missing' || 'unstructured' in report.value ? 0 : report.value.notVerified.length
-      return count === 0 ? null : handbackTexts.untried(agent, count, reportPage(folder, agent, round))
-    }),
-  )
-  return said.filter((one) => one !== null)
+  const said = [...new Set(all.map(({ agent }) => agent))].map(async (agent) => {
+    const own = all.filter((one) => one.agent === agent).sort((one, other) => other.round - one.round)
+    // The newest first.
+    const rounds = own.flatMap(({ round, verdict }, index) =>
+      verdict === 'accepted' ? Array.from({ length: round - (own[index + 1]?.round ?? 0) }, (_, back) => round - back) : [],
+    )
+    const read = await Promise.all(rounds.map((round) => readJson($, reportFile(folder, agent, round), asReport)))
+    const found = untriedIn(read.flatMap((one) => (one.kind === 'found' ? [one.value] : [])))
+    const pageOf = (round = 0): string => reportPage(folder, agent, round)
+    const last = found.find(({ round }) => round === rounds[0])
+    const before = found.filter((one) => one !== last)
+    const count = before.reduce((sum, one) => sum + one.count, 0)
+    const pages = [...before.map(({ round }) => round).reverse(), rounds[0]].map(pageOf)
+    return [
+      ...read.flatMap((one) => (one.kind === 'unreadable' ? [nameFile(one.file)] : [])),
+      ...(last === undefined ? [] : [handbackTexts.untried(agent, last.count, pageOf(last.round))]),
+      ...(count === 0 ? [] : [handbackTexts.untriedBefore(agent, count, pages)]),
+    ]
+  })
+  return (await Promise.all(said)).flat()
 }
 
 async function describeAmended($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {

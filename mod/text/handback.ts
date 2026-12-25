@@ -192,6 +192,10 @@ export const handbackTexts = {
   untried: (agent: string, count: number, page: string): string =>
     `- The agent ${agent} could not check ${count === 1 ? 'one thing. To hear what it is' : `${String(count)} things. To hear what they are`}, ` +
     `tell Claude to read its report: \`${page}\`.`,
+  /** What earlier reports of it name and its last one does not. `pages` are those and the last. */
+  untriedBefore: (agent: string, count: number, pages: readonly string[]): string =>
+    `- The agent ${agent} could not check ${count === 1 ? 'one thing' : `${String(count)} things`} at first, and its later ` +
+    `report leaves open whether it did since. To find out, tell Claude to read these: ${pages.map((page) => `\`${page}\``).join(', ')}.`,
   /**
    * What an agent left that is in no landing. `item` is `null` where the plan holds none. How old it is stands nowhere,
    * since the person may read this days later.
