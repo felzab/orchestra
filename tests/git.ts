@@ -1003,9 +1003,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       const isGlobal = args.includes('--global')
       if (args.includes('--get-regexp')) {
         const small = (name: string): string => name.replace(/^[^.]*|[^.]*$/g, (part) => part.toLowerCase())
-        const all = [...config.global, ...config.local, ...typed].map(([name, one]) => [small(name), one] as const)
-        const found = all.filter(([name]) => new RegExp(key).test(name))
-        return found.length === 0 ? ended(1) : ok(printed(found.map(([name, one]) => `${name} ${one}`)))
+        const scoped = Object.entries({ ...config, command: typed }).flatMap(([scope, set]) =>
+          [...set].map(([name, one]) => ({ scope, name: small(name), one })),
+        )
+        const found = scoped.filter(({ name }) => new RegExp(key).test(name))
+        const front = (scope: string): string => (args.includes('--show-scope') ? `${scope}\t` : '')
+        return found.length === 0 ? ended(1) : ok(printed(found.map(({ scope, name, one }) => `${front(scope)}${name} ${one}`)))
       }
       if (value !== undefined) {
         config[isGlobal ? 'global' : 'local'].set(key, value)

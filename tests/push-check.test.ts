@@ -77,7 +77,9 @@ function shop(setting: Setting = {}) {
     ...engine.$.process,
     spawn,
     run: async (argv: readonly string[], init?: ProcessRunInit) => {
-      const answer = await Promise.resolve().then(() => made.run(init?.cwd ?? '/shop', argv.slice(1), init?.stdin))
+      // Claude Code gives each git of a mod's this setting, in front of what the caller types.
+      const args = ['-c', 'submodule.recurse=false', ...argv.slice(1)]
+      const answer = await Promise.resolve().then(() => made.run(init?.cwd ?? '/shop', args, init?.stdin))
       if (tag !== undefined && /^(?:(?:refs\/)?tags\/)?v2\^\{commit\}$/.test(argv.at(-1) ?? '')) {
         return { ...answer, exitCode: 0, stdout: `${made.commitOf('shop-1') ?? ''}\n` }
       }
