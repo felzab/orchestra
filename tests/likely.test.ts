@@ -98,6 +98,9 @@ test('the likely end and its range, with a session before and in a first one', (
     // With a part given up an earlier end was told, which a new part does not take back to the first one.
     ['an earlier one told since', ask({ parts: parts(6, 6), factors, lines: [...told(210).lines.slice(0, 2), line('toldEnd', 'now', -20, { end: at(120), parts: 5 })] }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['told before anybody here had reported', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), ...told(210).lines.slice(0, 2)] }), { basis: 'last', minutes: { from: 105, likely: 210, to: 315 }, agents: { from: 4, likely: 8, to: 12 } }],
+    // A line behind the first report that tells the same end again, since a pause came in, makes no new one of it.
+    ['told before, and again since with a pause', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), told(210).lines[0] ?? reported, line('toldEnd', 'now', -30, { end: at(390), as: 'paused' })] }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
+    ['taken back between the two, so told anew', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), reported, line('toldEnd', 'now', -35, { end: at(390), as: 'gone' }), line('toldEnd', 'now', -30, { end: at(390) })] }), { basis: 'last', minutes: { from: 195, likely: 390, to: 585 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['a small work behind a large one', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 1 } }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['no job measured', ask({ parts: parts(6, 6), factors, count: null }), null],
     ['a first session, before both have reported', ask({ parts: parts(6, 6, false) }), null],
