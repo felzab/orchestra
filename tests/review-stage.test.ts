@@ -260,6 +260,47 @@ test('the finder is asked to read what the fix changed since it last read there,
   expect((await shop.review({ ...reading, fix: merge })).text).toBe(texts.noFindings('whole'))
 })
 
+test("a reader is asked about what the fix's item was given, and about what nobody was given only where that is nothing", async () => {
+  const landed = async (ledger: Given['ledger']) => {
+    const shop = project({ ledger })
+    const commit = shop.commit('/shop', 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+    shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
+    return (await shop.review({ ...reading, fix: commit })).text
+  }
+  // One of seven that one reader found, beside one of another reader's.
+  const seven = [1, 2, 3, 4, 5, 6, 7].map((number) => finding(`L-${String(number)}`, 'R1', number === 7 ? { item: 'S1' } : {}))
+  const own = await landed([...seven, finding('L-8', 'R2')])
+  expect([fixReadingOf(own)?.entries, own.includes('Send R2')]).toEqual([['L-7'], false])
+  const ofNobody = await landed([finding('L-1', 'R1'), finding('L-2', 'R1', { item: 'S2' })])
+  expect(fixReadingOf(ofNobody)?.entries).toEqual(['L-1'])
+
+  // What readers of a real work were told was mended, with the findings nobody had given to its writer. The order of the
+  // third writer names findings of an earlier reading.
+  for (const [stage, given, others, isNamed] of [
+    ['slice', ['L-45', 'L-46', 'L-55'], ['L-57'], false],
+    ['exercise', ['L-33', 'L-42'], ['L-43'], false],
+    ['exercise', ['L-113', 'L-114', 'L-117'], ['L-118', 'L-119', 'L-120'], true],
+    ['slice', ['L-121'], ['L-124', 'L-126'], false],
+  ] as const) {
+    const opened = [...given, ...others].map((id) => finding(id, 'R1'))
+    // The first of them was called open before, which took it off its item.
+    const [first = ''] = given
+    const changes = [...given.map((id) => ({ id, item: 'S1' })), { id: first, item: null }].map((one) => ({ ...one, event: 'change' as const }))
+    const shop = project({ ledger: [...opened, ...changes] })
+    const built = shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')
+    const work = JSON.parse(shop.files.get(`${shopFolder}/work.json`) ?? '') as Work
+    const stages = [{ stage, number: 1, item: 'S1', commit: built, base: shop.read, tree: null, readers: ['R1'] }]
+    shop.write('work.json', { ...work, sessions: work.sessions.map((one) => ({ ...one, stages })) })
+    shop.report('R1', { commit: built })
+    shop.files.set(`${shopFolder}/briefs/R1.md`, 'Agent: R1\nJob: review-code\nItem: S1 · The till\n\n')
+    const names = isNamed ? 'Findings: L-44\n' : ''
+    shop.files.set(`${shopFolder}/briefs/S1-FIX.md`, `Agent: S1-FIX\nJob: build\nItem: S1 · The till\n${names}\n`)
+    shop.commit(writersTree, 'till.txt', 'ONE\nTWO\nthree\nfour\nfive\n')
+    const { text } = await shop.review({ stage, fix: 'S1-FIX' })
+    expect([others, fixReadingOf(text)?.entries]).toEqual([others, given])
+  }
+})
+
 test('where the tree of the readers is gone, the next fix has it made anew', async () => {
   const shop = project({ stages: [{ fixes: 1 }] })
   shop.git('/shop', 'worktree', 'remove', tree)
@@ -291,7 +332,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   // The first of the two has closed the finding, and nobody was asked about the other yet.
   const lines = [
     finding('L-1', 'R1', { item: 'S1' }),
-    finding('L-2', 'R2'),
+    finding('L-2', 'R2', { item: 'S1' }),
     { id: 'L-1', event: 'close', how: 'fixed', evidence: first.slice(0, 7) } as Partial<LedgerLine>,
   ]
   shop.files.set(`${shopFolder}/ledger/0001.jsonl`, lines.map((one) => `${JSON.stringify({ at: recorded.createdAt, ...one })}\n`).join(''))
@@ -337,6 +378,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   reads('r2', 'R2', fourth, 3)
   // Of two that are prepared at once the first one goes.
   const sixth = shop.commit('/shop', 'other.txt', 'more\n')
+  for (const commit of [fifth, sixth]) shop.note('landed', { agent: null, commit, item: 'S1', paths: ['till.txt'], steps: [] })
   const { process } = shop.$
   // A digest is worked out beside the program, so the other call goes on while git moves the tree.
   const moves: typeof process.run = async (command, options) => {

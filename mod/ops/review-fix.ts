@@ -53,6 +53,8 @@ interface Finder {
   /** Its name and that of each agent that took its work up, of whom the last is asked. */
   readonly chain: readonly string[]
   readonly entries: readonly string[]
+  /** Those of them that somebody gave to the fix's item. */
+  readonly given: readonly string[]
   /** Those it has called closed already, by the newest commit that closed any. */
   readonly confirmed: readonly string[]
   /** What of the fix is new to it, or `null` where nothing is. */
@@ -69,6 +71,8 @@ interface Shown {
 interface Mended {
   readonly entry: LedgerEntry
   readonly closedBy: string | null
+  /** Whether the fix's item was given it, for an agent's fix also where a reading that called it open took the item off. */
+  readonly isGiven: boolean
 }
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
@@ -163,12 +167,14 @@ async function whoReads(
     const isNamed = (one: string): boolean => commitsIn(evidence).some((named) => one.startsWith(named))
     return fix.own.find(isNamed) ?? (fix.brought.some(isNamed) ? fix.commit : null)
   }
+  const once = new Set(ledger.flatMap((line) => (line.event !== 'close' && line.item !== null && line.item === fix.item ? [line.id] : [])))
+  const isGiven = ({ id, item }: LedgerEntry): boolean => item !== undefined || (fix.by !== null && once.has(id))
   const mended: readonly Mended[] = [
-    ...openEntries(ledger).map((entry) => ({ entry, closedBy: null })),
+    ...openEntries(ledger).map((entry) => ({ entry, closedBy: null, isGiven: isGiven(entry) })),
     ...ledger.flatMap((line, at) => {
       const closedBy = line.event === 'close' ? closerOf(line.evidence) : null
       if (closedBy === null) return []
-      return openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ entry, closedBy }))
+      return openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id).map((entry) => ({ entry, closedBy, isGiven: isGiven(entry) }))
     }),
   ]
   const found: Asked[] = []
@@ -180,6 +186,9 @@ async function whoReads(
     found.push(...own.map((one) => ({ ...one, out })))
   }
   const asked = found.filter(({ entries }) => entries.length > 0)
+  // One that nobody was given is asked about only where the fix has none that somebody was.
+  const aimed = asked.filter(({ given }) => given.length > 0)
+  if (aimed.length > 0) return aimed.map((one) => ({ ...one, entries: one.given }))
   // Each commit needs a reader, so one that came after all was called closed goes to whoever called it so.
   const again = found.filter(({ span, confirmed }) => span !== null && confirmed.length > 0)
   return asked.length > 0 ? asked : again.map((one) => ({ ...one, entries: one.confirmed }))
@@ -284,7 +293,7 @@ async function findersOf(
   const { items: log } = await readLines($, logFolder(folder), asLogLine)
   const finders = chains.map(async (chain): Promise<Finder> => {
     const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
-    if (own.length === 0) return { stage, chain, entries: [], confirmed: [], span: null }
+    if (own.length === 0) return { stage, chain, entries: [], given: [], confirmed: [], span: null }
     const read: string[] = []
     for (const name of chain.toReversed()) {
       const record = await readJson($, recordFile(folder, name), asHelper)
@@ -306,7 +315,8 @@ async function findersOf(
     const newest = own.at(-1)?.closedBy ?? null
     const idsOf = (some: readonly Mended[]): readonly string[] => some.map(({ entry }) => entry.id)
     const confirmed = own.filter((one) => one.closedBy === newest && !isAsked(one))
-    return { stage, chain, entries: idsOf(own.filter(isAsked)), confirmed: idsOf(confirmed), span }
+    const asked = own.filter(isAsked)
+    return { stage, chain, entries: idsOf(asked), given: idsOf(asked.filter((one) => one.isGiven)), confirmed: idsOf(confirmed), span }
   })
   return Promise.all(finders)
 }

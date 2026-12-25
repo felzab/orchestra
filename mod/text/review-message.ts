@@ -10,7 +10,7 @@ export const fixMessageTexts = {
   diff: 'Diff: ',
   findings: 'Findings: ',
   asks: [
-    'The findings named above have been mended. Read the diff, which holds what the fix changed and nothing else, and what it touches in the tree at that commit.',
+    'The fix may have mended the findings named above, and it may change more than they ask for: whether each is closed is yours to say. Read the diff, which holds what the fix changed and nothing else, and what it touches in the tree at that commit.',
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote.',
   ].join('\n'),
   /** Behind it, where the fix changed more than texts for readers. `checklists` are paths. */
