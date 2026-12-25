@@ -48,8 +48,9 @@ import { type Filed, readOrders } from './agents.ts'
 import { changedPaths, treeAt } from './changed-count.ts'
 import { dataPaths } from './checklists.ts'
 import { spanOf } from './frozen-copy.ts'
-import { ask, isIn } from './git.ts'
+import { ask, git, isIn } from './git.ts'
 import { reach, readEntries, readJson, readLines } from './store.ts'
+import { branchOf } from './tree-record.ts'
 
 /** A file that could not be read, so that nobody takes what stands in it for nothing. */
 export class FileShut extends Error {
@@ -287,18 +288,41 @@ export async function isOfRange(
   return commit !== null && (await isIn($, workspace, commit, range.commit, 'no')) && !(await isIn($, workspace, commit, range.base, 'no'))
 }
 
-/** The parts of a review that were given to readers in this range, and each that a call broke off at before it was. */
+/**
+ * Whether its author has taken this commit out of the change since, by an amended commit or a rebase: no branch holds it any
+ * more but the session's, where that began on it, and those that came from there.
+ */
+async function isRewritten($: EngineInterface, workspace: string, { branch, beganAt }: Session, commit: string): Promise<boolean> {
+  const listed = await git($, workspace, ['for-each-ref', '--format=%(refname)', '--contains', commit, 'refs/heads', 'refs/remotes'])
+  // Of one that git has cleared away nothing can be compared.
+  if (listed === 'missing' || listed.exitCode !== 0) return false
+  const isBegun = beganAt !== undefined && (await isIn($, workspace, commit, beganAt, 'no'))
+  const isOwn = (ref: string): boolean => ref.startsWith(`refs/heads/${branchOf('')}`) || (isBegun && ref === `refs/heads/${branch ?? ''}`)
+  return listed.stdout.split('\n').every((ref) => ref === '' || isOwn(ref))
+}
+
+/**
+ * The parts of a review that were given to readers in this range, and each that a call broke off at before it was. One that
+ * was read before the author rewrote the change is a part of what it became, where that still changes a file of it.
+ */
 export async function partsIn(
   $: EngineInterface,
   scope: Scope,
   { plan, session }: Pick<Stand, 'plan' | 'session'>,
   range: Pick<Range, 'base' | 'commit'>,
 ): Promise<readonly { readonly part: PlannedItem; readonly cut: SessionStage | undefined }[]> {
+  const { workspace } = scope.place
+  const isBefore = async ({ paths }: PlannedItem, { base, commit }: SessionStage): Promise<boolean> =>
+    base !== null &&
+    commit !== null &&
+    (await isIn($, workspace, base, range.base, 'no')) &&
+    (await changedPaths($, workspace, range.base, range.commit)).some((path) => paths.includes(path)) &&
+    (await isRewritten($, workspace, session, commit))
   const found: { part: PlannedItem; cut: SessionStage | undefined }[] = []
   for (const part of plan.items ?? []) {
     if (part.stage !== 'slice' || part.dropped !== undefined) continue
     const cut = cutOf(session, part)
-    if (cut === undefined || (await isOfRange($, scope.place.workspace, cut, range))) found.push({ part, cut })
+    if (cut === undefined || (await isOfRange($, workspace, cut, range)) || (await isBefore(part, cut))) found.push({ part, cut })
   }
   return found
 }
@@ -310,7 +334,16 @@ export async function findRanges($: EngineInterface, scope: Scope, stand: Pick<S
     if (base === null || commit === null) continue
     const parts = (await partsIn($, scope, stand, { base, commit })).filter(({ cut }) => cut !== undefined).map(({ part }) => part)
     const isKnown = ({ id }: PlannedItem): boolean => ranges.some((one) => one.parts.some((part) => part.id === id))
-    if (!parts.every(isKnown)) ranges.push({ base, commit, parts })
+    if (parts.every(isKnown)) continue
+    // Of a change that was rewritten the newer range stands for all, also for a part whose files are in it no more.
+    let isReplaced = false
+    if (ranges.length > 0 && (await isRewritten($, scope.place.workspace, stand.session, commit))) {
+      for (const one of stand.session.stages ?? []) {
+        const isTaken = one.stage === 'slice' && ranges.some((newer) => newer.parts.some(({ id }) => id === one.item))
+        isReplaced ||= isTaken && (await isOfRange($, scope.place.workspace, one, { base, commit }))
+      }
+    }
+    if (!isReplaced) ranges.push({ base, commit, parts })
   }
   return ranges
 }

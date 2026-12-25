@@ -61,7 +61,7 @@ const kinds = {
     ...['land', 'land', 'land', 'pass', 'own', 'own', 'stray', 'byHand', 'level', 'letStand', 'undo', 'close', 'report'],
     ...['obey', 'obey', 'plan', 'session'],
   ],
-  review: ['cut', 'cut', 'cut', 'goesOn', 'whole', 'whole', 'exercise', 'other', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
+  review: ['cut', 'cut', 'cut', 'goesOn', 'rewrite', 'whole', 'whole', 'exercise', 'other', 'update', 'mendReview', 'level', 'close', 'report', 'obey', 'obey'],
   question: ['answer', 'answer', 'write', 'write', 'whole', 'whole', 'mendAnswer', 'mendAnswer', 'level', 'close', 'report', 'obey', 'plan'],
 } as const
 type Kind = (typeof kinds)[keyof typeof kinds][number]
@@ -171,6 +171,8 @@ async function play(walk: Walk, told: string[]) {
   }
 
   const edits: Edit[] = []
+  /** How many lines were written, those among them that are gone. */
+  let count = 0
   const branches: Branch[] = []
   /** Which findings an agent's work or a commit of the coordinator's mends. */
   const mends = new Map<string, readonly string[]>()
@@ -186,7 +188,8 @@ async function play(walk: Walk, told: string[]) {
   /** One line more in a file, committed there. A file that another open branch or the session's changed since gets none, since the made-up git takes far lines of one file for a conflict. */
   const edit = async (at: string, paths: readonly string[], item: string | null, about: string): Promise<Edit> => {
     await pass()
-    const line = `e${String(edits.length + 1)}`
+    count += 1
+    const line = `e${String(count)}`
     if (walk.work === 'question') {
       const path = pick(paths) ?? ''
       files.set(`/shop/${path}`, `${files.get(`/shop/${path}`) ?? ''}${line}\n`)
@@ -842,6 +845,21 @@ const steps: Steps = {
     await own.sendAll(await own.review({ stage: 'slice', span: { range, ...(isWhole ? {} : { paths }) } }), false)
   },
   goesOn: (own) => own.edit(beside('feature'), own.pathsIn('main..feature'), null, 'the change goes on'),
+  // As by an amended commit that is pushed anew: what it held is gone, and something else stands in its place.
+  rewrite: async (own) => {
+    const at = beside('feature')
+    const tip = own.git(at, 'rev-parse', 'HEAD')
+    const last = own.edits.find(({ commit }) => commit === tip)
+    if (last === undefined) return
+    own.git(at, 'switch', '--detach', `${tip}^`)
+    own.git('/shop', 'update-ref', '-d', 'refs/heads/feature', tip)
+    own.git(at, 'switch', '-c', 'feature')
+    own.edits.splice(own.edits.indexOf(last), 1)
+    const { commit } = await own.edit(at, own.chance(0.6) ? [last.path] : own.pathsIn('main..feature'), null, `${last.line} is rewritten`)
+    for (const range of own.ranges.filter((one) => one.tip === tip && one.range !== 'main..shop-1')) {
+      own.ranges.splice(own.ranges.indexOf(range), 1, { ...range, range: 'main..feature', tip: commit ?? '' })
+    }
+  },
   other: async (own) => {
     if (own.made.made.commitOf('other') !== null) return
     own.git('/shop', 'worktree', 'add', '-b', 'other', beside('other'), 'main')

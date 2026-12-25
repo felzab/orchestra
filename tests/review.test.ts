@@ -568,6 +568,35 @@ test('a part of a review is read again where its author changed it since, whatev
   expect(await moved()).toEqual([0, false])
 })
 
+test('a change that its author rewrote keeps its parts, and those that differ now are read again', async () => {
+  const shop = project({ kind: 'review', items: [] })
+  const at = '/shop/.claude/worktrees/feature'
+  shop.git('/shop', 'worktree', 'add', '-b', 'feature', at)
+  const old = shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
+  // The session began on the change, so its own branch holds the old commit for good.
+  shop.git('/shop', 'merge', '--ff-only', 'feature')
+  const work = JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
+  shop.write('work.json', { ...work, sessions: work.sessions.map((one) => ({ ...one, beganAt: old })) })
+  const range = 'main..feature'
+  for (const path of ['src/1.ts', 'src/2.ts']) await shop.review({ stage: 'slice', span: { range, paths: [path] } })
+  for (const name of ['S1-REVIEW-CODE', 'S2-REVIEW-CODE']) shop.send(name)
+  shop.git(at, 'switch', '--detach', `${old}^`)
+  // Another change from the same commit takes no part over.
+  shop.git(at, 'switch', '-c', 'other')
+  shop.commit(at, { 'src/1.ts': 'x\n' })
+  const beside = await shop.review({ stage: 'whole', span: { range: 'main..other' } })
+  expect([beside.exitCode, beside.text.includes(texts.noParts)]).toEqual([1, true])
+  shop.git(at, 'switch', '--detach', `${old}^`)
+  shop.git('/shop', 'update-ref', '-d', 'refs/heads/feature', old)
+  shop.git(at, 'switch', '-c', 'feature')
+  shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'c\n' })
+  const early = await shop.review({ stage: 'whole', span: { range } })
+  expect([early.exitCode, early.text.includes(texts.movedOn('S2', ['src/2.ts']))]).toEqual([1, true])
+  expect((await shop.review({ stage: 'slice', span: { range, paths: ['src/2.ts'] } })).exitCode).toBe(0)
+  expect(shop.stages().map(({ item }) => item)).toEqual(['S1', 'S2', 'S2'])
+  expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
+})
+
 test('in each state of a stage a call leads on, and leaves nothing unread without a word', async () => {
   type Shop = ReturnType<typeof project>
   const whole = { stage: 'whole' }
