@@ -7,7 +7,7 @@ import type { Helper, Plan, PlannedRequirement, Ruling, Session, Work } from '..
 import type { EndFacts, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { describeWishes, finalParts } from '../mod/ops/end-final.ts'
+import { describeFigures, describeWishes, finalParts } from '../mod/ops/end-final.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { finalTexts as texts } from '../mod/text/final.ts'
 import { planShowTexts } from '../mod/text/plan-show.ts'
@@ -276,4 +276,41 @@ test('the end of a work of several sessions names each thing asked for with what
   expect(await describeWishes(going.$, await going.facts({ next }))).toBe(null)
   const alone = project({ ways: ['normal'], isPlanned: true, plan, files })
   expect(await describeWishes(alone.$, await alone.facts())).toBe(null)
+})
+
+test('the figures of a session are its share of the week and its first forecast, and what has no source is not measured', async () => {
+  const reset = '2026-03-15T12:00:00+00:00'
+  const usage = (when: string, percent: number, resetsAt = reset) => ['usage', { when, percent, resetsAt, agents: 0, stop: 80 }] as const
+  const told = ['toldEnd', { end: '2026-03-10T16:40:00+00:00' }] as const
+  const unknown = texts.share(null)
+  const cases: readonly (readonly [string, readonly (readonly [string, object])[], number | null, string])[] = [
+    // 46 less 40, as Claude Code gives the week now, which is noted behind this part alone.
+    ['at the end', [usage('start', 40)], 46, texts.share(6)],
+    ['once more, after more was used', [usage('start', 40), usage('end', 46)], 60, texts.share(6)],
+    ['nothing was used', [usage('start', 40)], 40, texts.share(0)],
+    ['the week began anew', [usage('start', 40, '2026-03-08T12:00:00+00:00')], 46, unknown],
+    ['no start was read', [], 46, unknown],
+    ['no end was read', [usage('start', 40)], null, unknown],
+  ]
+  expect(texts.share(6)).toBe(
+    "While this session ran, 6 % of the week's Claude allowance was used, by this session and by everything else you used Claude for meanwhile.",
+  )
+  const moment = (at: string) => new Date(at).toString()
+  for (const [name, lines, percent, share] of cases) {
+    const shop = project()
+    for (const [kind, line] of [...lines, told, ['toldEnd', { end: '2026-03-11T16:40:00+00:00' }] as const]) shop.note(kind, 'shop-2', line)
+    const rateLimits = percent === null ? [] : [{ kind: 'seven_day', percentUsed: percent, resetsAt: reset }]
+    const $ = { ...shop.$, session: { ...shop.$.session, usage: () => Promise.resolve({ rateLimits }) } } as unknown as EngineInterface
+    // The facts are those from before the end stood in the record.
+    const facts = await shop.facts()
+    const path = `${folder}/work.json`
+    const end = '2026-03-10T17:25:00+00:00'
+    shop.files.set(path, (shop.files.get(path) ?? '').replace('"end":null,"way":"normal"', `"end":"${end}","way":"normal"`))
+    const text = await describeFigures($, facts)
+    expect([name, text]).toEqual([name, `## Figures\n\n${share} ${texts.end('2026-03-10T16:40:00+00:00', end)}`])
+    const clock = (at: string) => moment(at).slice(16, 21)
+    expect(text).toEndWith(`The first forecast of its end was Tuesday at ${clock('2026-03-10T16:40:00+00:00')}; it ended on Tuesday at ${clock(end)}.`)
+  }
+  const untold = project()
+  expect(await describeFigures(untold.$, await untold.facts())).toContain('The first forecast of its end against its real end: not measured.')
 })

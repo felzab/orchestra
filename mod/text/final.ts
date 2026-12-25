@@ -1,4 +1,6 @@
-/** What is said at the end of a work of several sessions. */
+/** What is said at the end of a work of several sessions, and the line of figures at each ending. */
+import { momentOf } from './week-stop.ts'
+
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 const dayOf = (at: string): string => {
@@ -46,6 +48,19 @@ export const finalTexts = {
   sayWhere:
     'Claude: write behind each "done" in a few plain words where the person sees it, keep every line and its order, and leave ' +
     'this line out.',
+
+  figures: 'Figures',
+  /** `points` is `null` where either end was not read, or another week began in between. */
+  share: (points: number | null): string =>
+    points === null
+      ? "Share of the week's Claude allowance used while this session ran: not measured."
+      : `While this session ran, ${String(points)} % of the week's Claude allowance was used, by this session and by everything ` +
+        'else you used Claude for meanwhile.',
+  /** `told` is `null` where no end was told. */
+  end: (told: string | null, ended: string): string =>
+    told === null
+      ? 'The first forecast of its end against its real end: not measured.'
+      : `The first forecast of its end was ${momentOf(told, ' at ')}; it ended on ${momentOf(ended, ' at ')}.`,
 }
 
 /** Each step, as the log and the stored report of a fault name it. */

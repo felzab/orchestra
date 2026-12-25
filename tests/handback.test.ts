@@ -57,8 +57,9 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve(surfaces) },
   } as unknown as EngineInterface
-  // What nobody has read has its own fixture, in end-review.test.ts.
-  const operations = [end($, handbackParts($).filter(({ name }) => name !== handbackSteps.unread))]
+  // What nobody has read and the figures have their own fixtures, in end-review.test.ts and final.test.ts.
+  const elsewhere: readonly string[] = [handbackSteps.unread, handbackSteps.figures]
+  const operations = [end($, handbackParts($).filter(({ name }) => !elsewhere.includes(name)))]
   return {
     ...engine,
     end: (caller: Caller = 'coordinator', input: JsonObject = {}): Promise<Answer> =>

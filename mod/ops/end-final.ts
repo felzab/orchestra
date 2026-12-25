@@ -1,13 +1,17 @@
 // The final reading of a work, and what the person reads of the whole of it.
 import type { EngineInterface } from 'claude-code'
 import { findStage, type Ordered } from '../core/covered.ts'
+import { firstOf } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
-import { requestFile } from '../core/paths.ts'
+import { requestFile, workFile } from '../core/paths.ts'
+import { asWork } from '../core/records.ts'
 import type { TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
+import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { FileShut, readStand } from '../io/readings.ts'
-import { readText } from '../io/store.ts'
+import { readJson, readText } from '../io/store.ts'
+import { readUsage } from '../io/usage.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts } from '../text/covered.ts'
 import { askAboutFinal, finalTexts as texts } from '../text/final.ts'
@@ -86,6 +90,24 @@ export async function describeWishes($: EngineInterface, { folder, work, plan, n
 }
 
 /** The part of the handback with the figures of the work, or `null`. It is not asked for where one paragraph said it all. */
-export function describeFigures(_$: EngineInterface, _facts: EndFacts): Promise<string | null> {
-  return Promise.resolve(null)
+export async function describeFigures($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, folder, session, lines } = facts
+  const told = firstOf(lines, session.name, 'toldEnd')
+  // The facts stand as before this call, which has recorded the end by now.
+  const work = session.end === null ? await readJson($, workFile(folder), asWork) : null
+  const recorded = work?.kind === 'found' ? work.value.sessions.find(({ name }) => name === session.name)?.end : session.end
+  const ended = recorded ?? timeAt(await $.clock.now())
+  const share = await shareOf($, lines.filter((line) => line.kind === 'usage' && line.session === session.name))
+  call.signal.throwIfAborted()
+  return part(texts.figures, [`${texts.share(share)} ${texts.end(told?.end ?? null, ended)}`])
+}
+
+/** The points of the week between the session's start and its end, which is noted only behind this part. */
+async function shareOf($: EngineInterface, usage: EndFacts['lines']): Promise<number | null> {
+  const [start, noted] = ['start', 'end'].map((when) => usage.find((line) => line.when === when))
+  const now = noted === undefined ? await readUsage($) : null
+  const end = now?.kind === 'read' ? now : noted
+  if (typeof start?.percent !== 'number' || typeof end?.percent !== 'number') return null
+  const isOneWeek = typeof start.resetsAt === 'string' && start.resetsAt === end.resetsAt && end.percent >= start.percent
+  return isOneWeek ? Math.round(end.percent - start.percent) : null
 }
