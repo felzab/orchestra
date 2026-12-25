@@ -366,6 +366,7 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     // Claude Code's folder of a project, in which each sign but a letter and a digit is a "-".
     [String.raw`~\.claude\projects\C--Users-anna-bakery and c--users-annabel`, 'C:/Users/anna', true, String.raw`~\.claude\projects\~-bakery and c--users-annabel`],
     ['~/.claude/projects/-Users-anna-lee-bakery', '/Users/anna.lee', false, '~/.claude/projects/~-bakery'],
+    ['../../Users/anna.lee/a.ts and file:///Users/anna.lee/a.mjs', '/Users/anna.lee', false, '../..~/a.ts and file://~/a.mjs'],
     ['The non-root user', '/root', false, 'The non-root user'],
     // An address, as Node and as an editor write it.
     ['file:///C:/Users/Anna%20L%C3%B6w/a.mjs', 'C:\\Users\\Anna Löw', true, 'file:///~/a.mjs'],

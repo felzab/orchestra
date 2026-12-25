@@ -71,9 +71,9 @@ export function withoutHome(text: string, home: string, isWindows: boolean): str
   const name = parts.pop()
   if (name === undefined) return text
   const letter = drive.replace(':', '')
-  const start = letter === '' ? '' : `(?:${letter}(?::|%3A)|/(?:mnt/)?${letter})`
+  const start = letter === '' ? slash : `(?:${letter}(?::|%3A)|/(?:mnt/)?${letter})${slash}+`
   const last = isWindows ? String.raw`(?:${spell(name)}|[^\\/\s~]{1,8}~\d(?:\.\w{1,3})?)` : spell(name)
-  const path = [start, ...parts.map(spell), last].join(String.raw`(?:[\\/]|%5C|%2F)+`)
+  const path = start + [...parts.map(spell), last].join(`${slash}+`)
   const flags = isWindows ? 'giu' : 'gu'
   return text
     .replace(new RegExp(path + nameEnds, flags), '~')
@@ -81,9 +81,18 @@ export function withoutHome(text: string, home: string, isWindows: boolean): str
     .replace(/\/mnt\/[a-z]\/Users\/[\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}_-]/giu, '~')
 }
 
-/** Each sign of a name as it is and as an address has it. */
+/** Between two folders, also in an address. */
+const slash = String.raw`(?:[\\/]|%5C|%2F)`
+
+/**
+ * Each sign of a name as it is and as an address has it. Two ways to read one sign alike would double with each sign what is
+ * tried on a name that only begins so.
+ */
 const spell = (name: string): string =>
-  Array.from(name, (sign) => `(?:${[sign, encodeURIComponent(sign)].map(escape).join('|')})`).join('')
+  Array.from(name, (sign) => {
+    const encoded = encodeURIComponent(sign)
+    return encoded === sign ? escape(sign) : `(?:${escape(sign)}|${encoded})`
+  }).join('')
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
