@@ -39,8 +39,9 @@ make would show a fault, mark the finding `unproven` and name that command. Of a
 give the place and the kind, and quote nothing.
 
 **A requirement you are asked for and do not call `met` stands open by that alone.** Give its proof and the
-smallest repair as the evidence there, and no finding of it besides. One you only hold as text you report
-like any other fault.
+smallest repair as the evidence there, and no finding of it besides. But `not-seen` opens nothing: what you
+hold for wrong there is a finding, also where you could not see it to its end. One you only hold as text you
+report like any other fault.
 
 **The repair you propose is the smallest change at the fault's own lines,** and you make none yourself. The
 class is `important` where the fault would cost somebody money, data, security or privacy, or something they
