@@ -121,10 +121,12 @@ test('one reader gets the note and each unread changed line, and the session sta
   const ledger = `${shop}/ledger/0001.jsonl`
   one.append(ledger, `${JSON.stringify({ ...finding, event: 'open', from: `${name} 1 F1` })}\n`)
   one.append(ledger, `${JSON.stringify({ ...finding, id: 'L-2', event: 'open', from: 'S1-BUILD 1 F1' })}\n`)
+  // The person leaves this one as it is, so it waits for nobody.
+  one.append(ledger, `${JSON.stringify({ ...finding, id: 'L-3', event: 'open', from: `${name} 1 F2`, holder: 'person', ruling: 1 })}\n`)
   // A line of the next specification is changed for that finding.
   one.append(`${shop}/amendments.jsonl`, amendment('AM-4', '2026-01-03T00:00:00+00:00', 'REQ-6'))
   const open = await one.end()
-  expect([open.exitCode, open.text.includes('L-1: '), open.text.includes('L-2')]).toEqual([1, true, false])
+  expect([open.exitCode, ...['L-1: ', 'L-2', 'L-3'].map((id) => open.text.includes(id))]).toEqual([1, true, false, false])
   const close = { id: 'L-1', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'The note.' }
   one.append(ledger, `${JSON.stringify(close)}\n`)
   expect((await one.end()).exitCode).toBe(0)
