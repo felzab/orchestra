@@ -537,12 +537,13 @@ const listOf = (heading: string, texts: readonly string[]): string | null => (te
 
 /**
  * The heading under which Claude writes the playback, where the person has read no reply since the start, or where nothing
- * says whether they have. Whoever typed `end` reads this answer as it stands.
+ * says whether they have. A session that another conversation took up has none: `/orchestra:start` begins that count anew,
+ * and the playback stood in the first one. Whoever typed `end` reads this answer as it stands.
  */
 async function askPlayback($: EngineInterface, { call, session }: EndFacts): Promise<string | null> {
-  if (call.caller !== 'coordinator') return null
+  if (call.caller !== 'coordinator' || session.conversations.length > 1) return null
   const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
-  return hasReplied ? null : part(headings.playback, [handbackTexts.playback(session.way === 'quick')])
+  return hasReplied ? null : part(headings.playback, [handbackTexts.playback])
 }
 
 function nextOf({ call, next }: EndFacts): string | null {

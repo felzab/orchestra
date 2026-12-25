@@ -774,18 +774,16 @@ test('the playback has a heading in front of how the next one begins, for Claude
     ['nothing says whether one has', { hasReplied: null }, 'coordinator', true],
     ['one has ended', { hasReplied: true }, 'coordinator', false],
     ['the person typed it', { hasReplied: false }, 'person', false],
+    ['another conversation took the session up', { hasReplied: false, session: { conversations: [{ id: 'the-first', title: null, since: at }, { id: me, title: null, since: at }] } }, 'coordinator', false],
   ]
   for (const [name, state, caller, isAsked] of cases) {
     const one = project({ files, plan, ...state })
     const parts = partsOf((await one.end(caller)).text)
     expect([name, [...parts.keys()].slice(five.length)]).toEqual([name, [...(isAsked ? [headings.playback] : []), headings.next]])
-    expect([name, parts.get(headings.playback)]).toEqual([name, isAsked ? handbackTexts.playback(false) : undefined])
+    expect([name, parts.get(headings.playback)]).toEqual([name, isAsked ? handbackTexts.playback : undefined])
     // The kept version is the person's to open.
     expect([name, partsOf(fullOf(one)).has(headings.playback)]).toEqual([name, false])
   }
-  // A small, clear wish is made at `quick`, and it has no playback.
-  const quick = partsOf((await project({ files, session: { way: 'quick' }, hasReplied: false }).end()).text)
-  expect(quick.get(headings.playback)).toBe(handbackTexts.playback(true))
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {
