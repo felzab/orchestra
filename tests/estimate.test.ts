@@ -293,18 +293,22 @@ interface Ended {
   readonly workspace?: string
   readonly isMeasured?: boolean
   readonly builds?: number
+  /** The minutes it first counted. */
+  readonly counted?: number
+  /** Whether its first agent reads too, as in a review. */
+  readonly isReview?: boolean
 }
 /** The files of an ended work: 40 minutes were counted, and its builder took 40, or `builds`, and the reader behind it 20. */
-function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40 }: Ended) {
+function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false }: Ended) {
   const own = `${name}-1`
-  const agents = [['S1-BUILD', 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
+  const agents = [['S1-BUILD', isReview ? 'review-code' : 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
   const lines = [
-    line('counted', { at: at(-400), minutes: 40, agents: 2, parts: 1 }, own),
+    line('counted', { at: at(-400), minutes: counted, agents: 2, parts: 1 }, own),
     ...agents.map(([agentName, , , to]) => line('reported', { at: at(to), agent: agentName, round: 1 }, own)),
   ]
   const sessions = recorded.sessions.map((one) => ({ ...one, name: own, end: at(-200) }))
   return Object.entries({
-    'work.json': JSON.stringify({ ...recorded, name, workspace, sessions, end: end === null ? null : { at: at(end), how: 'done' } }),
+    'work.json': JSON.stringify({ ...recorded, name, kind: isReview ? 'review' : 'build', workspace, sessions, end: end === null ? null : { at: at(end), how: 'done' } }),
     ...Object.fromEntries(agents.map(([agentName, job, from]) => [`agents/${agentName}.json`, JSON.stringify(agent('S1', job, { name: agentName, session: own, dispatchedAt: at(from) }))])),
     ...(isMeasured ? { 'log/0001.jsonl': lines.map((one) => `${JSON.stringify(one)}\n`).join('') } : {}),
   }).map(([path, text]) => [`${data}/${name}/${path}`, text] as const)
@@ -314,6 +318,8 @@ test("a work's first session takes its time from the project's newest ended work
   const plan = { plan: { items: [item('S1')] } }
   // Its builder has the name of the other work's and took 20 minutes, and three readers of 20 are still to come.
   const begun = { plan: { items: [item('S1', { landed: '0a1b2c3' }), item('S2')] }, helpers: [built.helper], lines: [built.line] }
+  const read = measured('S1-REVIEW-CODE', 'review-code', 20)
+  const own = { ...begun, helpers: [built.helper, read.helper], lines: [built.line, read.line] }
   const none = 'There is no measured figure yet of when this is done. The plan calls for 2 agents on 1 part so far, and repairs usually add more.'
   // 60 minutes are counted, and that work took one and a half times what it had counted.
   const rough = 'As a rough guess, this is done today around 13:30'
@@ -324,6 +330,9 @@ test("a work's first session takes its time from the project's newest ended work
     ['one still open', plan, [{ end: null }], none],
     ['one of another folder', plan, [{ workspace: '/bakery' }], none],
     ['agents of the same names', begun, [{}], whole],
+    // The project's first work counted before anything was measured, so a fixed factor of one and a half stands in.
+    ['one that counted too early', plan, [{ counted: 0 }], whole],
+    ['the same, where this work has measured each job itself', own, [{ counted: 0 }], whole.replace("how this project's last work went", 'the measured times of the agents so far')],
   ]
   for (const [name, given, works, wanted] of cases) {
     const one = shop(given)
@@ -334,7 +343,7 @@ test("a work's first session takes its time from the project's newest ended work
     // The works are looked through once in a conversation.
     for (const [path] of files) one.files.delete(path)
     const again = (await one.estimate()).split('\n\n')[0]
-    expect([name, status.includes(rough), told, again]).toEqual([name, wanted === whole, wanted, wanted])
+    expect([name, status.includes(rough), told, again]).toEqual([name, wanted.startsWith(rough), wanted, wanted])
   }
 })
 

@@ -147,7 +147,9 @@ export async function readOutlook(
   )
   const isStopped = session.stoppedAt !== null
   const isHeld = (toCome.length > 0 || isWaiting) && (isStopped || stand?.isHeld === true)
-  const isOfOtherWork = ownFactors === null && factors !== null
+  // One that counted before anything was measured leaves no factor, so its minutes alone can be what the time comes from.
+  const isOfOtherWork =
+    ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
   const reckoned = likelyOf({ forecast, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
   // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
   // only those at work now were measured and a stop holds the rest back, or where nothing is left of what was counted and
