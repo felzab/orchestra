@@ -1219,8 +1219,13 @@ test('a call that breaks off leaves no open stage without orders, and the same c
 })
 
 test('who found a fault in code reads its fix as new code is read, and a fix of texts alone asks for nothing more', async () => {
-  for (const [path, isCode] of [['src/1.ts', true], ['docs/1.md', false]] as const) {
-    const shop = project({ way: 'normal', items: [{ paths: [path] }, {}] })
+  for (const [path, isCode, face] of [
+    ['src/1.ts', true, false],
+    ['docs/1.md', false, false],
+    ['src/1.html', true, true],
+    ['docs/1.docx', false, true],
+  ] as const) {
+    const shop = project({ way: 'normal', items: [{ paths: [path], face }, {}] })
     shop.builds('S1', { [path]: 'one\n' }, built)
     await shop.review({ stage: 'slice', item: 'S1' })
     const [reader = ''] = shop.stages()[0]?.readers ?? []
@@ -1233,5 +1238,8 @@ test('who found a fault in code reads its fix as new code is read, and a fix of 
     const lists = ['logic', 'data'].map((name) => `/plugin/checklists/${name}.md`)
     const has = [...lists, questionTexts.shown, questionTexts.misuse].map((part) => page.includes(part))
     expect([path, exitCode, page !== '', has]).toEqual([path, 0, true, [isCode, isCode, isCode, isCode]])
+    // Whoever judged the look of the first version judges it again.
+    const forLook = ['visual', 'accessibility'].map((name) => page.includes(`/plugin/checklists/${name}.md`))
+    expect([path, forLook, page.includes('changes code')]).toEqual([path, [face, face], isCode])
   }
 })

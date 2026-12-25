@@ -2,6 +2,7 @@
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
 import { isAccepted, isLetStand } from '../core/covered.ts'
+import { readFacts } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { ledgerFolder, logFolder, reportFile, workFile } from '../core/paths.ts'
 import {
@@ -151,15 +152,18 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const why = await step(stageSteps.write, () => writeDiff($, call, diff, span.change))
     if (why !== null) return failed(ran([...said, why]).text)
     const tree = fix.by?.tree ?? `${folder}/tree`
-    const code = await step(stageSteps.findFix, () => codeIn($, call, live, span.change))
-    if (typeof code === 'string') return failed(ran([...said, code]).text)
+    // Whoever judged the look of the first version judges it in the new one too.
+    const lists = chain.flatMap((one) => readFacts(stand.orders.find((order) => order.name === one)?.text ?? '', one)?.checklists ?? [])
+    const seesLook = lists.some((path) => path.endsWith('/visual.md'))
+    const held = await step(stageSteps.findFix, () => heldIn($, call, live, span.change, seesLook))
+    if (typeof held === 'string') return failed(ran([...said, held]).text)
     const commits = [...span.commits, ...fix.brought]
     const soFar = await step(stageSteps.write, () => writeSoFar($, call, live, stand, { stage, place: folder, reader: name, asked: entries, commits }))
     if (soFar !== null && typeof soFar !== 'string') return failed(ran([...said, soFar.text]).text)
     // The coordinator types the message, so all that the program does not read back from it stands in a file.
     const page = `${folder}/fix-${String(written)}.md`
     const askedAbout = known.filter(({ id }) => entries.includes(id))
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, code, soFar))))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, held, soFar))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
     said.push(texts.send(name, `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries })}`))
   }
@@ -385,21 +389,23 @@ async function spanFor(
 }
 
 /**
- * The checklists for the code that the fix changed, as whoever reads new code holds them, or `null` where it changed texts
- * for readers alone, or why they cannot be told.
+ * The checklists for what the fix changed: for code as whoever reads new code holds them, and with `seesLook` those for a
+ * look. It gives `null` where none holds, or why they cannot be told.
  */
-async function codeIn($: EngineInterface, call: Call, { folder }: Live, change: Shown['change']) {
+async function heldIn($: EngineInterface, call: Call, { folder }: Live, change: Shown['change'], seesLook: boolean) {
   const { workspace } = call.place
   const spans = 'commits' in change ? change.commits.map((one) => [`${one}^`, one] as const) : [[change.base, change.commit] as const]
   const paths = (await Promise.all(spans.map(([from, to]) => changedPaths($, workspace, from, to)))).flat()
-  if (paths.every(isReaderText)) return null
+  const isCode = !paths.every(isReaderText)
+  if (!isCode && !seesLook) return null
   const work = await readJson($, workFile(folder), asWork)
   if (work.kind !== 'found') return work.kind === 'unreadable' ? nameFile(work.file) : texts.noSession
   const item = { id: '', title: '', paths, requirements: [], premises: [] }
-  const facts = { item, job: 'review-code', work: work.value, checklists: ['logic', 'data'] }
+  const names = [...(isCode ? ['logic', 'data'] : []), ...(seesLook ? ['visual', 'accessibility'] : [])]
+  const facts = { item, job: 'review-code', work: work.value, isFace: seesLook, checklists: names }
   const { items, unreadable } = await checklistsOf([appliesRule($)], facts)
   const [shut] = unreadable
-  return shut === undefined ? { checklists: items } : nameFile(shut)
+  return shut === undefined ? { checklists: items, isCode } : nameFile(shut)
 }
 
 /** Counts one more reading of a fix, whose number it gives. A tree the reading needs opens a closed stage again. */
