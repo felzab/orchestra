@@ -85,20 +85,22 @@ const isOfWindows = (home: string): boolean => /^[a-z]:/i.test(home)
  * Without one known home folder, found by its own parts, whatever wrote it: with either slash, in an address
  * (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), cut at the first space of the name, without the backslashes, which
  * Bash takes out, and as Claude Code names its folder of a project (`C--Users-anna-bakery`). A folder whose name only begins
- * so stays. The name goes from a prompt too (`anna@laptop`).
+ * so stays. The name goes from a prompt too (`anna@laptop`), and from a list of files.
  */
 function withoutFolder(text: string, home: string): string {
   const [drive = '', ...parts] = home.replace(/[\\/]+$/, '').split(/[\\/]+/)
   const name = parts.pop()
-  // One right below the root is `/root`, which names nobody.
-  if (name === undefined || parts.length === 0) return text
+  // One right below the root is `/root`, or `/app` in a container, which name nobody.
+  if (name === undefined || (parts.length === 0 && !isOfWindows(home))) return text
   const folders = parts.map(spell)
   const [first = '', ...more] = name.split(' ')
   const whole = more.length === 0 ? spell(name) : `${spell(first)}(?:${spell(` ${more.join(' ')}`)})?`
   const dashed = `-${[...parts, name].join('-').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`
   // The computer is often named after the person too. A version, as in `left-pad@1.2.3`, is no computer.
   const prompt = String.raw`(?<![\p{L}\p{N}._-])${whole}@(?:\d*\p{L}[\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*|\d+(?:\.\d+){3})`
-  if (!isOfWindows(home)) return text.replace(new RegExp([`${slash}${[...folders, whole].join(`${slash}+`)}${nameEnds}`, dashed, prompt].join('|'), 'gu'), '~')
+  // The owner or the group of a file, as `ls -l` lists it.
+  const owner = String.raw`(?<= )${whole}(?= )(?<=^[-dlbcps][-rwxsStT]{9}[.+@]? +\d+ +(?:\S+ +)?${whole})`
+  if (!isOfWindows(home)) return text.replace(new RegExp([`${slash}${[...folders, whole].join(`${slash}+`)}${nameEnds}`, dashed, prompt, owner].join('|'), 'gmu'), '~')
 
   const letter = drive.replace(':', '')
   // A path from another folder names no drive.
@@ -109,8 +111,9 @@ function withoutFolder(text: string, home: string): string {
     `${letter}:${folders.join('')}${whole}`,
     `(?:${letter}-|(?:-mnt)?-${letter})${dashed}`,
     prompt,
+    owner,
   ]
-  return text.replace(new RegExp(ways.join('|'), 'giu'), '~')
+  return text.replace(new RegExp(ways.join('|'), 'gimu'), '~')
 }
 
 /** The home folder of Windows by the `PATH` of a Linux within it, which holds folders of the person's programs. */
@@ -151,9 +154,9 @@ const anyName = [`(?!${unspaced})`, '']
   .map((but) => String.raw`(?:\.?(?!${slash})${but}[\p{L}\p{M}\p{N}%_-])+`)
   .join('|')
 
-/** Any home folder of Windows, as Windows or Linux has it. */
+/** Any home folder of Windows, as Windows or Linux has it. A word behind a space that a shell keeps is of the name too. */
 const homeOfWindows = new RegExp(
-  `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})`,
+  `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})(?:\\\\{1,4} (?:${anyName}))*`,
   'giu',
 )
 

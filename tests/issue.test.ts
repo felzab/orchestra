@@ -406,6 +406,11 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     ["ls: cannot access 'C:/Program Files/Git/home/anna/shop'", 'C:/Users/Anna Lee', "ls: cannot access 'C:/Program Files/Git~/shop'"],
     ['anna@Annas-MacBook-Pro.local shop % npm i joanna@latest', '/Users/anna', '~ shop % npm i joanna@latest'],
     ['anna@192.168.1.5: Permission denied, anna@5CG1234ABC MINGW64, anna@1.2.3', '/home/anna', '~: Permission denied, ~ MINGW64, anna@1.2.3'],
+    ['-rw-r--r--  1 anna  staff  1234 a.json\ndrwxr-xr-x+ 2 root anna 64 b\n1 anna 2', '/home/anna', '-rw-r--r--  1 ~  staff  1234 a.json\ndrwxr-xr-x+ 2 root ~ 64 b\n1 anna 2'],
+    ['-rw-r--r-- 1 Anna Lee 197121 9 a.json', 'C:/Users/Anna Lee', '-rw-r--r-- 1 ~ 197121 9 a.json'],
+    // In WSL without the folders of Windows in `PATH`.
+    [String.raw`cd /mnt/c/Users/Anna\ Lee/shop; mv /mnt/c/Users/anna src/x`, '/home/anna', 'cd ~/shop; mv ~ src/x'],
+    [String.raw`D:\Anna\shop and /d/Anna/shop`, String.raw`D:\Anna`, String.raw`~\shop and ~/shop`],
     // A letter in the wrong character set, and as JSON in ASCII has it.
     [String.raw`C:\Users\J` + '\ufffd' + String.raw`rg\shop, C:\Users\J` + '\u00c3\u00b6' + String.raw`rg\shop, C:\Users\J?rg\shop and "C:\\Users\\J\u00f6rg"`, 'C:/Users/J\u00f6rg', String.raw`~\shop, ~\shop, ~\shop and "~"`],
     // Languages that put no space behind it.
