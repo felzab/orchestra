@@ -381,6 +381,10 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     ['/home/anna/.claude/projects/-mnt-c-Users-Anna-shop/x.jsonl', '/home/anna', false, '~/.claude/projects/~/x.jsonl'],
     ['/mnt/c/Users/Anna/.claude/projects/C--Users-Anna-shop/x.jsonl', '/home/anna', false, '~/.claude/projects/~/x.jsonl'],
     ['/mnt/c/Users/annaに保存 /mnt/c/Users/太郎/a', '/home/anna', false, '~に保存 ~/a'],
+    // Linux within Windows as Windows sees it, and an address with small letters in its codes.
+    [String.raw`\\wsl.localhost\Ubuntu\home\anna\shop, {"cwd":"\\\\wsl$\\Ubuntu-24.04\\home\\anna.b"} and //wsl.localhost/Debian/home/anna/a.ts`, 'C:/Users/Anna Lee', true, String.raw`~\shop, {"cwd":"~"} and ~/a.ts`],
+    [String.raw`~\.claude\projects\--wsl-localhost-Ubuntu-24-04-home-anna-shop\x.jsonl`, 'C:/Users/Anna Lee', true, String.raw`~\.claude\projects\~\x.jsonl`],
+    ['%2fhome%2fanna%2fshop', '/home/anna', false, '~%2fshop'],
     // A space as a shell has it, in a log too, and a path whose backslashes the shell took out.
     [String.raw`cd /c/Users/Anna\ Lee/shop, {"command":"ls C:/Users/Anna\\ Lee/a"}`, 'C:/Users/Anna Lee', true, 'cd ~/shop, {"command":"ls ~/a"}'],
     ['bash: cd: C:Usersannabakery: No such file or directory', 'C:/Users/anna', true, 'bash: cd: ~bakery: No such file or directory'],

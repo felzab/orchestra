@@ -65,7 +65,7 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
  * The text with `~` in the place of the home folder, whose name is mostly the person's, however it is written: with either
  * slash, in an address (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), with a space as a shell has it (`Anna\ Lee`), by
  * its short name on Windows (`ANNALE~1`), and as Claude Code names its folder of a project (`C--Users-anna-bakery`). A
- * folder whose name only begins so stays. Beside Linux or macOS each home folder of Windows goes too, as WSL sees them.
+ * folder whose name only begins so stays. Each home folder of the other side of WSL goes too, whose name can be another one.
  */
 export function withoutHome(text: string, home: string, isWindows: boolean): string {
   const [drive = '', ...parts] = home.replace(/[\\/]+$/, '').split(/[\\/]+/)
@@ -81,12 +81,15 @@ export function withoutHome(text: string, home: string, isWindows: boolean): str
     .replace(new RegExp(path + nameEnds, flags), '~')
     .replace(new RegExp(`(?<![A-Za-z0-9])${[drive, ...parts, name].join('/').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`, flags), '~')
   // Bash takes the backslashes out of a path that stands without quotation marks.
-  if (isWindows) return own.replace(new RegExp(`${letter}:${[...parts, name].map(spell).join('')}`, flags), '~')
+  if (isWindows) {
+    const eaten = new RegExp(`${letter}:${[...parts, name].map(spell).join('')}`, flags)
+    return own.replace(eaten, '~').replace(homeInWsl, '~').replace(/(?<![A-Za-z0-9])--wsl-(?:localhost)?-[A-Za-z0-9-]{1,40}-home-[A-Za-z0-9-]+/gi, '~')
+  }
   return own.replace(homeOfWindows, '~').replace(/(?<![A-Za-z0-9])(?:-mnt-[a-z]|[a-z]-)-Users-[A-Za-z0-9-]+/gi, '~')
 }
 
 /** Between two folders, also in an address. */
-const slash = String.raw`(?:[\\/]|%5C|%2F)`
+const slash = String.raw`(?:[\\/]|%5[Cc]|%2[Ff])`
 
 /**
  * Each sign of a name as it is and as an address has it, and a space behind backslashes too. Two ways to read one sign alike
@@ -119,6 +122,12 @@ const anyName = [`(?!${unspaced})`, '']
  */
 const homeOfWindows = new RegExp(
   `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})(?:${space}(?:${anyName})(?=${slash}|["']))?`,
+  'giu',
+)
+
+/** Any home folder of a Linux within Windows, as Windows has it, behind `\\wsl.localhost` or `\\wsl$`. */
+const homeInWsl = new RegExp(
+  String.raw`(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+home${slash}+(?:${anyName})`,
   'giu',
 )
 
