@@ -16,13 +16,11 @@ const small = { 'that builds': [1630, 74, 10078], 'whose result is in no commit'
 // In these the requirements are read first: by one who breaks off or is sent back, by nobody since the reading was left out,
 // and with points that are settled, asked or given to a part.
 const reading = { 'that builds after its requirements were read': [1, 2, 3, 4, 15, 19] }
-// Each of these takes one to three seconds alone, which on a busy computer is more than a test has otherwise.
-const long = [5758, 4433, 1630, 10078]
 for (const [all, hasSmall, hasReading] of [[seeds, false, false], [small, true, false], [reading, false, true]] as const) {
   for (const [name, own] of Object.entries(all)) {
-    // One test for each, since the runner ends any after five seconds.
+    // One test for each, so that each has its own time. Some take three seconds alone, and more on a busy computer.
     for (const seed of own) {
-      test(`a session ${name} ends by the calls its answers name, and none hides what nobody read, by the seed ${String(seed)}${hasSmall ? ', with small findings' : ''}`, long.includes(seed) ? { timeoutMs: loadLimit } : {}, async () => {
+      test(`a session ${name} ends by the calls its answers name, and none hides what nobody read, by the seed ${String(seed)}${hasSmall ? ', with small findings' : ''}`, { timeoutMs: loadLimit }, async () => {
         expect(await firstFailure([seed], hasSmall, hasReading)).toBeNull()
       })
     }
