@@ -1,7 +1,6 @@
 // The parts of the handback, the reply that closes a session: five that stand together, what follows them where it has
 // something to name, and last how the next session begins. After a small work one paragraph stands in the place of the five.
 import type { EngineInterface } from 'claude-code'
-import { isLetStand } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
 import { agentsFolder, amendmentsFile, handbackFile, reportFile, reportPage } from '../core/paths.ts'
@@ -20,7 +19,7 @@ import type { TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
 import type { Call, EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
-import { createText, readEntries, readJson, readLines, writeText } from '../io/store.ts'
+import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
@@ -31,7 +30,7 @@ import { handbackSteps, handbackTexts, listEntries } from '../text/handback.ts'
 import { agentKinds } from './agents-section.ts'
 import { countLastReaders, describeFigures, describeWishes, findMade } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
-import { findUnread, outlives } from './end-waiting.ts'
+import { findUnread, outlives, sortEntries } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
 import { readTable } from './plan-show.ts'
 import { printSections } from './sections.ts'
@@ -48,18 +47,17 @@ type Part = Extract<EndPart, { readonly kind: 'section' }>
 
 /**
  * Writes the closing message with nothing left out beside the work's other files, since the branch, the trees and the
- * conversation it is made from are gone when somebody asks for it. One that is given again keeps the first. A part that
- * breaks costs itself alone.
+ * conversation it is made from are gone when somebody asks for it. One that is given again is kept anew, since the branch may
+ * be merged by then. A part that breaks costs itself alone.
  */
 async function keepFull($: EngineInterface, facts: EndFacts): Promise<string> {
-  const { call, folder, session, isAgain } = facts
+  const { call, folder, session } = facts
   const lines = async ({ text }: Part): Promise<readonly string[]> => [(await text(facts)) ?? '']
   const sections = partsOf($, true).map((one) => ({ name: one.name, lines: () => lines(one) }))
   const path = handbackFile(folder, session.name)
   const whole = `${await printSections($, call, 'end', sections)}\n`
-  const made = isAgain ? await createText($, call, path, whole) : await writeText($, call, path, whole)
-  const unwritten = made.kind === 'taken' ? null : endUnwritten(made)
-  if (unwritten !== null) return unwritten.text
+  const unwritten = endUnwritten(await writeText($, call, path, whole))
+  if (unwritten !== null) return handbackTexts.notKept(unwritten.text)
   return [handbackTexts.isShort, ...(call.caller === 'coordinator' ? [handbackTexts.fullAt(path)] : [])].join('\n\n')
 }
 
@@ -287,7 +285,7 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   const held = own.filter(({ state }) => state === 'proven').map(({ requirement }) => requirement.statement)
   const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds)), ...(isFull ? held.map(line) : [])]
   const unshown = all.filter(({ state }) => state === 'built').map(({ requirement }) => line(requirement.statement))
-  if (isFull && unshown.length > 0) said.push('', handbackTexts.unshown, ...unshown)
+  if (unshown.length > 0 && (isFull || unshown.length <= namedAtMost)) said.push('', handbackTexts.unshown, ...unshown)
   else if (unshown.length > 0) said.push('', `${handbackTexts.unshown} ${String(unshown.length)}.`)
   said.push(...sayGate(facts).flatMap((one) => ['', one]))
   const readers = await countLastReaders($, facts)
@@ -310,7 +308,7 @@ async function findYours($: EngineInterface, facts: EndFacts, isFull = false): P
       next === null && outlives(entry)
         ? handbackTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id))
         : line(entry.text),
-    isFull,
+    { isFull, isOver: next === null },
   )
   const lines = [...unreadable.map(nameFile), ...theirs]
   const { own, takenBack } = changesOf(facts)
@@ -319,25 +317,6 @@ async function findYours($: EngineInterface, facts: EndFacts, isFull = false): P
     lines.push(handbackTexts.toMerge(branch, base, next?.name ?? null))
   }
   return lines
-}
-
-/**
- * The entries of the ledger that wait, those the person let stand, and those about orchestra itself. One of these
- * says so in its text, as `guide/ending.md` has it, and may name others by their ids in brackets. One of those that is the
- * person's or important waits all the same, since a text can name an entry for another reason too.
- */
-function sortEntries(items: readonly LedgerEntry[]) {
-  const reports = items.filter(({ kind, text }) => kind === 'finding' && /\bto report\b.*\borchestra's own\b/is.test(text))
-  const isMinor = ({ kind, holder, class: weight }: LedgerEntry): boolean =>
-    kind === 'finding' && holder === 'coordinator' && weight !== 'important'
-  const isOwnFault = (entry: LedgerEntry): boolean =>
-    reports.some((one) => one === entry || (isMinor(entry) && one.text.includes(`(${entry.id})`)))
-  const others = items.filter((entry) => !isOwnFault(entry))
-  return {
-    waiting: others.filter((entry) => !isLetStand(entry)),
-    letStand: others.filter(isLetStand),
-    ownFaults: items.filter(isOwnFault),
-  }
 }
 
 /** How updates come by themselves, at the first handback on this computer alone. */
@@ -388,14 +367,15 @@ async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Pr
       // An agent that waits to start, and a path an agent held, end with the session.
       .filter(({ kind, holder }) => holder !== 'person' && kind !== 'claim' && !agentKinds.includes(kind))
       // Once the work has ended, nobody waits for an action or for an agent's question any more.
-      .filter((entry) => next !== null || outlives(entry)),
+      .filter((entry) => next !== null || outlives(entry))
+      // A session of a work that has ended comes no more.
+      .map((entry) => (next === null && isSession(entry.holder) ? { ...entry, holder: 'coordinator' } : entry)),
     ({ id, text, holder }) => {
-      const isOutside = holder !== 'coordinator' && !isSession(holder)
       return next === null
-        ? handbackTexts.listed(text, isOutside ? holder : null, leftName(work.name, id))
+        ? handbackTexts.listed(text, holder === 'coordinator' ? null : holder, leftName(work.name, id))
         : handbackTexts.held(text, holder, isSession(holder))
     },
-    isFull,
+    { isFull, isOver: next === null },
   )
   const nameOf = ({ id, text }: LedgerEntry): string => (next === null ? handbackTexts.listed(text, null, leftName(work.name, id)) : line(text))
   const kept = [
