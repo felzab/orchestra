@@ -286,7 +286,7 @@ test('the first dialog is saved before the second is given out, and the reply co
   expect(desk.state.get('setUpOpen')).toBe(true)
   // Closed, the second leaves this to say, which holds the answers of the first, and no call is due.
   const holds =
-    "Orchestra is set up. New work stops once 90 % of the week's allowance is used, work held back by the weekly stop goes on by itself after the reset, work is checked normally, agents run on Sonnet, faults are shown to you before anything is sent and pages stay files."
+    "Orchestra is set up. New work stops once 90 % of the week's allowance is used, work held back by the weekly stop goes on by itself after the reset, work is checked normally, agents run on Sonnet, reports of faults go out only if you send them and pages stay files."
   const parts = between.text.split('\n\n')
   expect([parts[0], parts[parts.indexOf(texts.ifClosed) + 1]]).toEqual([texts.isSecond, holds])
   expect([parts.includes(texts.say), listIn(between).includes(texts.inOwnWords)]).toEqual([false, true])
@@ -377,7 +377,7 @@ test('answers nobody typed are refused with the way to save them, and the answer
 
 test('the reply names what was asked with the value in force, and nothing else', async () => {
   const stop = "ew work stops once 80 % of the week's allowance is used"
-  const faults = 'faults are shown to you before anything is sent'
+  const faults = 'reports of faults go out only if you send them'
   const reset = 'work held back by the weekly stop waits for you after the reset'
   const how = 'Claude chooses how thoroughly each piece of work is checked, agents run on Opus'
   const careful = 'I work with the careful defaults: '
@@ -474,7 +474,7 @@ test('every entry stands in a dialog or in the list, under its heading, and the 
     '- Work held at the weekly stop: waits for you after the weekly reset',
     '',
     '**What leaves this computer**',
-    '- Reports of faults in orchestra: shown to you before anything is sent',
+    '- Reports of faults in orchestra: shown to you, and only you can send them',
     '- Pages: stay files on this computer',
     '',
     '**How the work is done**',

@@ -70,6 +70,11 @@ function questionWith(hits: readonly Hit[], list: string, isCut: boolean): strin
 
 const nothing = 'Nothing was published'
 const noOtherWay = 'Try no other way to publish it, and rewrite no Git commit.'
+/** The person is shown it after an `override` too, beside a push that ran, so it may not say that nothing went out. */
+const waits = "A push of a session's branch waits for the project's gate"
+/** For the person, who may never have opened a terminal. */
+const byThemselves =
+  'publish it themselves, though nobody has looked for keys in it: give them the whole command, and name the folder in which they open a terminal and paste it'
 
 export const pushTexts = {
   /** What broke, where the look had a fault of its own. */
@@ -99,7 +104,7 @@ export const pushTexts = {
     ].join(' '),
   moved: `${nothing}: what would go out is no longer what the person was asked about, or Git could not say so. Make the call again, and they are asked about what stands there now`,
   unanswered: (hits: readonly Hit[]): string =>
-    `${nothing}: ${holds(hits)} The person was to say whether it may go out, and no answer came. ${noOtherWay} Tell the person, and push again once they are there to answer`,
+    `${nothing}: ${holds(hits)} The person was to say whether it may go out, and no answer came. ${noOtherWay} Tell the person, and where a work is open enter it with \`settle\` as a question to them that names this push, since nothing else keeps it for them. Once a dialog can reach them make this call again, which asks them itself, and then close the entry`,
   inName: `${nothing}: the name of a branch or a tag that would go out holds what looks like a key. Give it another name and make the call again`,
   inPost: (thing: Post['thing'], hits: readonly Hit[]): string =>
     `${nothing}: in this ${things[thing]} ${holds(hits)} Take it out and make the call again`,
@@ -109,18 +114,18 @@ export const pushTexts = {
   pushesToo: `${nothing}: "gh repo create --push" sends every commit before anybody has looked through them. Create the repository without --push, and then run "git push" in a call of its own`,
   submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push each submodule in a call of its own, and then this project with --recurse-submodules=no`,
   gateFailed: (command: string, exitCode: number | null, commit: string): string =>
-    `${nothing}: the project's gate ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
+    `${waits}, and ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
   gateDue: (commands: readonly string[], commit: string): string =>
-    `${nothing}: the project's gate has not run on the Git commit ${commit}: ${commands.map((command) => JSON.stringify(command)).join(', ')}. Call "gate", and push again once it has passed`,
+    `${waits}, which has not run on the Git commit ${commit}: ${commands.map((command) => JSON.stringify(command)).join(', ')}. Call "gate", and push again once it has passed`,
   gateUnsure: (told: readonly string[]): string =>
-    [`${nothing}: whether the project's gate has passed cannot be told.`, ...told].join(' '),
+    [`${waits}, and whether that has passed cannot be told.`, ...told].join(' '),
 
   // Where the look could not run
   /** `ready` says what would have gone out, or is `null` where Git does not tell. */
   unread: (ready: string | null): string =>
-    `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready, and that they can publish it themselves with the same command, when nobody has looked for keys in it, or wait until the look runs again`,
+    `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready. They can wait until the look runs again, or ${byThemselves}`,
   tooLarge: (ready: string | null): string =>
-    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can push it themselves, when nobody has looked for keys in it`,
+    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can ${byThemselves}`,
   readyPush: (branch: string | null, count: number): string =>
     `Ready to publish: ${branch === null ? '' : `the branch ${branch} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
   readyPost: (thing: Post['thing']): string => `Ready to publish: the ${things[thing]} as the call has it`,
