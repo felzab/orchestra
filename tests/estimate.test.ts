@@ -353,6 +353,16 @@ test("a work's first session takes its time from the project's newest ended work
     const again = (await one.estimate()).split('\n\n')[0]
     expect([name, status.includes(rough), told, again]).toEqual([name, wanted.startsWith(rough), wanted, wanted])
   }
+
+  // A review that goes on as a build within the conversation looks for one of its new kind.
+  const turned = shop(plan)
+  for (const [path, text] of [{ isReview: true }, { end: -4000 }].flatMap((work, index) => endedWork(`old-${String(index)}`, work))) turned.files.set(path, text)
+  const file = `${data}/shop/work.json`
+  const before = JSON.parse(turned.files.get(file) ?? '') as object
+  turned.files.set(file, JSON.stringify({ ...before, kind: 'review' }))
+  expect(await turned.estimate()).toStartWith(`${rough.replace('13:', '12:')}45, in about 45 minutes`)
+  turned.files.set(file, JSON.stringify({ ...before, kind: 'build' }))
+  expect(await turned.estimate()).toContain('13:30, in about 1.5 hours')
 })
 
 test('a time is told as somebody says it', () => {

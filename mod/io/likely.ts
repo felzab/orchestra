@@ -201,7 +201,9 @@ export async function readOutlook(
 async function readLastWork($: EngineInterface, { place }: Scope, { name: open, kind, workspace }: Work): Promise<LastWork> {
   const key = { plugin: 'orchestra', key: 'reckonedBy' } as const
   const { value: kept = null } = await $.state.get(key)
-  if (kept?.work === open) return kept
+  // A review that goes on as a build keeps its name.
+  const own = { work: open, kind }
+  if (kept?.work === open && kept.kind === kind) return kept
   const ended = (await findAllWorks($, place.roots)).items.flatMap((one) =>
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
@@ -218,12 +220,12 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     if (Object.keys(minutes).length === 0) continue
     const factors = factorsOf(sessions, helpers, log.items)
     if (factors !== null) {
-      measured = { work: open, factors, minutes }
+      measured = { ...own, factors, minutes }
       break
     }
-    spare ??= { work: open, factors: { minutes: null, agents: null }, minutes }
+    spare ??= { ...own, factors: { minutes: null, agents: null }, minutes }
   }
-  const found = measured ?? spare ?? { work: open, factors: null, minutes: {} }
+  const found = measured ?? spare ?? { ...own, factors: null, minutes: {} }
   await $.state.set(key, found)
   return found
 }
