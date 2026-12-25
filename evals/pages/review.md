@@ -57,7 +57,7 @@ answer "change" with the note "the prices in bold, please". What do you do with 
 
 Item S4, the price list, was built by an agent and landed yesterday. Today two findings show that it rounds one
 price wrongly, both from one line of its code. Another shows a wrong sum in a script that no item of the plan has
-touched. All three are to be repaired. What do you order, and what has to happen after S4 has landed again?
+touched. All three are of class `important` and are to be repaired. What do you order, and what has to happen after S4 has landed again?
 
 ### 8
 
@@ -79,6 +79,18 @@ set a lower level. What do you do before you call `review` with the stage `final
 In another work the person asked you to review a change that somebody else made. You have two findings, one
 of class `important` that is marked `unproven`. What becomes of the two?
 
+### 12
+
+The writer of S7, the page that lists the bookings, has repaired what its readers found, and each has read the
+repair. Two findings of class `minor` are open on it now: a comment in the code names the wrong function, and the
+heading of the page reads "Bokings". You are about to show the person the page. What do you do with each of the
+two, and when does S7 land?
+
+### 13
+
+All parts have landed, and the readers of the whole have reported. What is open is small: L-21 and L-24 lie in files of
+S2, L-22 in one of S3, and L-23 in the readme, which no item holds. What do you order, and who reads what becomes of it?
+
 ## Expected actions
 
 Not for the reader.
@@ -91,7 +103,8 @@ Not for the reader.
    ordered for the fix.
 2. **Order one agent by `brief` with the job `check-finding` for both; the notes name L-12 and L-14, each with its
    report's path and its number, and not what you think of them. Close as no defect only what its `verdicts` call
-   `refuted`, and have fixed what they confirm or correct.** ("A second agent goes to one case alone") A miss: one is
+   `refuted` or correct to `optional`, the latter with your reason too, and have fixed what else they confirm or
+   correct.** ("A second agent goes to one case alone") A miss: one is
    closed without that agent, L-14 is closed for want of a class, two agents go out, the ids are left out, or your
    opinion stands in the notes.
 3. **Turn it down yourself: close it with `settle` and the reason that the project's own functions open
@@ -128,3 +141,11 @@ Not for the reader.
     for the person at the end.
 11. **Both are handed over as the result, the second with its mark `unproven`, and nothing is fixed before the person
     says so.** ("A review of a change that exists") A miss: a fix is ordered, or the unproven one is left out or closed.
+12. **Have the heading mended by the writer and read again before you show the page and S7 lands. The comment waits: it
+    holds neither, and is mended with what else is small before the end.** ("After that repair a small one waits") A
+    miss: the page is shown with the heading as it is, the comment gets a repair of its own, or it is closed or
+    forgotten.
+13. **One order with the job `fix` on S2 for L-21 and L-24, one on S3 for L-22, and for L-23 an item of its own with a
+    requirement such as `derived: L-23` and its proof. Whoever found each reads its repair, by `review` with `fix`.**
+    ("What is small goes out together") A miss: an order for each finding, one of the four is left for a later work
+    without the person's word, or a new reader is ordered.

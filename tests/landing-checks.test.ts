@@ -32,8 +32,8 @@ test("a landing is asked about by the person's rules first and their changes the
   expect(landingChecks.map(({ name, isPassable }) => [name, isPassable])).toEqual([
     ['denied paths', false],
     ['carried changes', false],
-    ['not read', true],
-    ['important finding open', true],
+    ['whether anybody read this work', true],
+    ['whether something in it that matters is still open', true],
   ])
 })
 

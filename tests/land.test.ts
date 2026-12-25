@@ -485,7 +485,7 @@ test('behind a squashed merge a file counts only where the agent changed it, wha
   same.does('/shop', 'merge', '--no-ff', '--no-edit', 'shop-0')
   const { text, exitCode } = await landBeside(same)
   expect([exitCode, text]).toEqual([1, expect.stringContaining('earlier.txt')])
-  expect(same.asked).toEqual(['open', 'checks: denied paths, carried changes, not read, important finding open'])
+  expect(same.asked).toEqual(['open', 'checks: denied paths, carried changes, whether anybody read this work, whether something in it that matters is still open'])
 })
 
 test("in a linked worktree the landing goes to that checkout's branch, and the main checkout stays", async () => {
