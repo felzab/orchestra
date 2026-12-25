@@ -185,9 +185,12 @@ export const handbackTexts = {
       ? '1 change came after that and was not checked by them.'
       : `${String(changes)} changes came after that and were not checked by them.`,
   noGate: "The project's own checks did not run in this session.",
-  /** Of a session whose work somebody read, where nobody read the whole once more at its end. */
-  readBy: (readers: number): string =>
-    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out the work, and what ` +
+  /**
+   * Of a session whose work somebody read, where nobody read the whole once more at its end. `isPart` is for the level
+   * `quick`, at which nobody has to read the rest and no other sentence says that nobody did.
+   */
+  readBy: (readers: number, isPart = false): string =>
+    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out ${isPart ? 'a part of ' : ''}the work, and what ` +
     `${readers === 1 ? 'it' : 'they'} found is settled or stands below.`,
   /** Of a work of several sessions, at the end of its last. */
   readAtLast: (readers: number): string =>
@@ -326,19 +329,24 @@ export const handbackTexts = {
     const what = changes.map(({ planned, built, added, dropped }) => {
       if (built === null) return `${dropped === true ? 'Given up' : 'Not built'}: ${sentence(planned?.statement ?? '')}`
       if (planned === null || added === true) return `Added: ${sentence(built.statement)}`
-      if (planned.statement !== built.statement) {
-        return `Planned: ${sentence(planned.statement)} Now: ${sentence(built.statement)}`
-      }
-      return `${sentence(built.statement)} It is now shown to hold in another way: ${sentence(built.proof)} Before: ${sentence(planned.proof)}`
+      const isSame = planned.statement === built.statement
+      return [
+        isSame ? sentence(built.statement) : `Planned: ${sentence(planned.statement)} Now: ${sentence(built.statement)}`,
+        ...(planned.proof === built.proof ? [] : [`It is now shown to hold in another way: ${sentence(built.proof)} Before: ${sentence(planned.proof)}`]),
+      ].join(' ')
     })
     const who = decidedBy === 'person' ? 'You' : 'Claude'
     return `- ${what.join(' ')} ${who} decided it: ${sentence(reason)}`
   },
 
-  /** For the coordinator, whose request held the yes. A small, clear wish has no playback, and only at `quick` it can be one. */
-  playback: (isQuick: boolean): string =>
+  /**
+   * For the coordinator, whose request held the yes. A small, clear wish has no playback at any level. `isLastRead` is where
+   * a script typed the start, so that nobody has read a reply before this one.
+   */
+  playback: (isLastRead: boolean): string =>
     'Claude: in place of this line, write the playback here as `guide/coordinator.md` has it, with the level and its reason, and ' +
-    `without its closing question.${isQuick ? ' Of a small, clear wish, which needs none, leave out the heading too.' : ''}`,
+    `without its closing question. Leave the heading out ${isLastRead ? '' : 'where an earlier reply of yours holds the playback whole, and '}` +
+    'for a small, clear wish, which needs none.',
 
   /** The words are fixed. `builds` is `null` for a session whose plan does not say it. */
   next: (session: string, builds: string | null): string =>

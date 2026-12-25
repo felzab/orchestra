@@ -7,7 +7,7 @@
 // is missing, and adds no word twice. The workspace is judged before the first of these writes and made behind the last,
 // so that git is touched only for a session that stands in the record.
 import type { EngineInterface } from 'claude-code'
-import { findOpenSession } from '../core/holder.ts'
+import { findOpenSession, isFromPerson } from '../core/holder.ts'
 import { isSessionName, refuseName, refuseTaken } from '../core/names.ts'
 import { logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
@@ -140,6 +140,12 @@ async function readWay($: EngineInterface, call: Call, work: string): Promise<Se
 
 // A new work
 
+/** Whether a script typed the last `/orchestra:start` of this conversation, so that nobody reads a reply but the last. */
+export async function isByScript($: EngineInterface): Promise<boolean> {
+  const { value: origin = null } = await $.state.get({ plugin: 'orchestra', key: 'startOrigin' })
+  return origin !== null && !isFromPerson(origin)
+}
+
 async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<Outcome> {
   const { name, way } = given
   const folder = workFolder(call.place.roots, name)
@@ -170,6 +176,9 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   // would enter this one there. It is looked for once more behind that, so that its record is never written over.
   const isFree = async (): Promise<boolean> => (await readJson($, workFile(folder), asWork)).kind === 'missing'
   if (!(await isFree())) return refuse(nameTexts.work(name))
+  // A playback that waited for a yes ended its turn before this call. Every turn that ends later says nothing of one.
+  const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
+  await $.state.set({ plugin: 'orchestra', key: 'hadReplied' }, hasReplied)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
   const made: Work = {
@@ -198,6 +207,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   if (unsaved?.kind === 'refused') return unsaved
   const workspace = await setUp($, call, name, judged, unsaved)
   const followed = unsaved === null ? await followOpened($, call) : []
+  const playback = (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
   const { text } = ran([
     unsaved === null ? workTexts.opened(session, name, folder) : unsaved.text,
@@ -205,7 +215,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
-    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? workTexts.sayPlayback : null,
+    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? playback : null,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }

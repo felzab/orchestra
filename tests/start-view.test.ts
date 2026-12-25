@@ -555,6 +555,9 @@ test('begin says that nobody can answer where a script typed the start, and neve
     for (const time of ['first', 'once more']) {
       const { text } = await begin(folder, input, false)
       expect([name, time, text.includes(startViewTexts.nobodyThere)]).toEqual([name, time, isSaid])
+      // A work that was opened and has ended leaves no step to do, so a bare command stands behind none.
+      const [sentence = ''] = /[^.]*last line[^.]*\./.exec(text) ?? []
+      expect([name, time, sentence.includes('open no session')]).toEqual([name, time, isSaid])
     }
   }
 })

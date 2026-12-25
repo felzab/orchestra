@@ -196,7 +196,8 @@ export async function describeFigures($: EngineInterface, facts: EndFacts): Prom
   const now = session.end === null ? await readUsage($) : null
   const share = shareOf(usage, now?.kind === 'read' ? now : undefined)
   call.signal.throwIfAborted()
-  return part(texts.figures, [`${texts.share(share)} ${texts.end(told?.end ?? null, ended)}`])
+  // Whoever was told no end expects none to be compared.
+  return part(texts.figures, [[texts.share(share), ...(told === null ? [] : [texts.end(told.end, ended)])].join(' ')])
 }
 
 /** The points of the week between the session's start and its end, which is noted only behind this part and is `now` till then. */

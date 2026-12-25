@@ -25,6 +25,7 @@ const clock = (at: string): string => `${at.slice(11, 16)} on ${at.slice(0, 10)}
 
 /** Behind what is asked for because the person typed the command. */
 const tellThem = 'tell the person in one or two sentences what came of it, also where nothing did.'
+const typedForIt = `The person typed \`/orchestra:estimate\` for it: once you have judged the report, ${tellThem}`
 
 const count = (number: number, one: string, more: string): string => `${String(number)} ${number === 1 ? one : more}`
 
@@ -32,8 +33,10 @@ const count = (number: number, one: string, more: string): string => `${String(n
 export const lookTexts = {
   begins: 'The plan is now looked over for what would make the work better or faster.',
   running: 'An agent is already looking the plan over for what would make the work better or faster.',
-  /** Where the week, or a reading that comes first, holds the reader back. */
-  later: 'The plan will be looked over for what would make the work better or faster, as soon as new agents may go out.',
+  /** Where the week, or a reading that comes first, holds the reader back. Once no part is open, nobody looks any more. */
+  later:
+    'The plan will be looked over for what would make the work better or faster, as soon as new agents may go out, if parts of it ' +
+    'are still to be begun then.',
 }
 
 const due =
@@ -44,7 +47,9 @@ const due =
 export const savingsTexts = {
   due,
   /** Where the person typed the command. */
-  dueTyped: `${due} The person typed \`/orchestra:estimate\` for it: once you have judged the report, ${tellThem}`,
+  dueTyped: `${due} ${typedForIt}`,
+  /** The same behind the call of the reader, since no end of a turn says it once they are out. */
+  typedForIt,
   /** Where they typed it while the reader was at work. */
   running:
     'The person typed `/orchestra:estimate` while an agent is reading the plan for savings. Send nobody else, and once you ' +

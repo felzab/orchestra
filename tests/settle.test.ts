@@ -526,6 +526,22 @@ test('what the person lets stay is left open with them by the number of a ruling
   expect(await leave(2)).toEqual({ text: settleTexts.left([{ id: 'L-1', holder: 'person', ruling: 2 }]), exitCode: 0 })
   expect(await one.open()).toMatchObject([{ id: 'L-1', kind: 'finding', holder: 'person', ruling: 2 }])
 
+  // Without a ruling the answer says at once what `end` would, and says nothing of what `end` does not wait for.
+  const asReader = { ...finding, text: 'The till is slow.' }
+  const cases: readonly (readonly [string, object, string, boolean])[] = [
+    ['important', { ...asReader, class: 'important' }, 'person', true],
+    ['weighed by nobody', { ...asReader, class: undefined, from: 'S1-REVIEW-CODE 1' }, 'person', true],
+    ['for another session', { ...asReader, class: 'important' }, 'shop-2', false],
+    ['a step', { kind: 'step', text: 'Renew the certificate.', holder: 'coordinator' }, 'person', false],
+    ['a saving', { ...asReader, class: 'optional', from: 'shop-1-SAVINGS-READ-PLAN 1 F1' }, 'person', false],
+    ['a point on the plan', { ...asReader, class: 'important', from: 'shop-1-REQUIREMENTS-READ-PLAN 1 F1' }, 'person', false],
+  ]
+  for (const [name, entry, holder, isSaid] of cases) {
+    const { text, exitCode } = await shopWith([entry]).settle({ leave: [{ id: 'L-1', holder }] })
+    const says = [settleTexts.left([{ id: 'L-1', holder }]), ...(isSaid ? [settleTexts.leftUnasked(['L-1'])] : [])]
+    expect([name, exitCode, text]).toEqual([name, 0, says.join('\n\n')])
+  }
+
   // Whatever else becomes of it ends that word, or it would count as accepted once it is with them again.
   const question = { id: 'L-1', text: 'Shall it stay?', options: ['Yes', 'No'], recommended: 'No' }
   const others: readonly JsonObject[] = [
