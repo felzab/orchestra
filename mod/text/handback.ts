@@ -326,10 +326,11 @@ export const handbackTexts = {
     const what = changes.map(({ planned, built, added, dropped }) => {
       if (built === null) return `${dropped === true ? 'Given up' : 'Not built'}: ${sentence(planned?.statement ?? '')}`
       if (planned === null || added === true) return `Added: ${sentence(built.statement)}`
-      if (planned.statement !== built.statement) {
-        return `Planned: ${sentence(planned.statement)} Now: ${sentence(built.statement)}`
-      }
-      return `${sentence(built.statement)} It is now shown to hold in another way: ${sentence(built.proof)} Before: ${sentence(planned.proof)}`
+      const isSame = planned.statement === built.statement
+      return [
+        isSame ? sentence(built.statement) : `Planned: ${sentence(planned.statement)} Now: ${sentence(built.statement)}`,
+        ...(planned.proof === built.proof ? [] : [`It is now shown to hold in another way: ${sentence(built.proof)} Before: ${sentence(planned.proof)}`]),
+      ].join(' ')
     })
     const who = decidedBy === 'person' ? 'You' : 'Claude'
     return `- ${what.join(' ')} ${who} decided it: ${sentence(reason)}`

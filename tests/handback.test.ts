@@ -230,6 +230,7 @@ test('each thing of the session stands once under its heading, and last how the 
             { requirement: 'REQ-1', planned: words('It adds'), built: words('It adds up.') },
             { requirement: 'REQ-2', planned: words('It prints'), built: null, dropped: true },
             { requirement: 'REQ-3', planned: { ...words('It rounds'), proof: 'reading: no command can tell' }, built: { ...words('It rounds'), proof: 'test: pnpm test' } },
+            { requirement: 'REQ-5', planned: { statement: 'It counts', proof: 'test: pnpm test' }, built: { statement: 'It counts stock.', proof: 'reading: no command can tell' } },
           ],
           reason: 'Nobody prints',
           decidedBy: 'person',
@@ -314,7 +315,9 @@ test('each thing of the session stands once under its heading, and last how the 
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(
     '- Planned: It adds. Now: It adds up. Given up: It prints. ' +
-      'It rounds. It is now shown to hold in another way: test: pnpm test. Before: reading: no command can tell. You decided it: Nobody prints.',
+      'It rounds. It is now shown to hold in another way: test: pnpm test. Before: reading: no command can tell. ' +
+      'Planned: It counts. Now: It counts stock. It is now shown to hold in another way: reading: no command can tell. Before: test: pnpm test. ' +
+      'You decided it: Nobody prints.',
   )
   expect(under(headings.unasked)).toBe('- The readme was mended.')
   expect(under(headings.byHand)).toBe('- The branch was merged by hand.')
