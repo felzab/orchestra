@@ -41,6 +41,8 @@ const planOf = (items: readonly PlannedItem[]): string =>
 /** The open session as the record holds it, with this conversation in it. */
 const session: Session = {
   ...recorded.sessions[0],
+  // At `thorough` nobody gets an order to build before the requirements are read.
+  way: 'normal',
   branch: 'shop-1',
   conversations: [{ id: me, title: null, since: recorded.createdAt }],
 } as Session
@@ -50,7 +52,7 @@ const session: Session = {
  * session's branch.
  */
 function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Readonly<Record<string, string>> } = {}) {
-  const mine = worked(me, { conversations: session.conversations, branch: 'shop-1' })
+  const mine = worked(me, { conversations: session.conversations, branch: 'shop-1', way: session.way })
   const plans = { [`${shop}/plan.json`]: planOf([till, design]) }
   // The agents' trees are no part of the project.
   const ignored = { '/shop/.gitignore': '.claude/worktrees/\n' }
