@@ -158,7 +158,11 @@ export const briefCallTexts = {
   noFinding: (item: string, isSuccessor: boolean): string =>
     `This order holds no finding, since no open one was given to ${item}. That is right only where the requirements of ${item} ` +
     `say what is to be repaired. Otherwise ${isSuccessor ? '' : 'do not start this agent: '}give each finding to ${item} with ` +
-    `\`settle\` and its field \`fix\`, and ${isSuccessor ? 'send it to this agent in a message once it runs' : 'call `brief` again'}.`,
+    `\`settle\` and its field \`fix\`, and ${
+      isSuccessor
+        ? 'send it to this agent in a message once it runs.'
+        : 'call `brief` again. Take this order back with `discard`, since it keeps its paths from the orders of other items as long as it stands.'
+    }`,
   leftOut: (ids: readonly string[], item: string): string =>
     `Open findings of ${item} that this order leaves out: ${ids.join(', ')}. Each needs an order of its own, unless an agent ` +
     'has it already.',
