@@ -154,11 +154,11 @@ favoured.
 ## Reporting
 
 **K8 · Write to the person in the reply that ends the turn, and nothing beside a tool call** but what a page has
-you say before you go on, as a playback that needs no yes; the reply says it again. It tells what is new:
+you say before you go on, as a playback that needs no yes; the reply says it again. Tell what is new:
 
-- Nothing, as at most agents' ends: one line, such as "3 of 7 parts are in, nothing waits on you, done around
+- Nothing, as at most agents' ends: one line, such as "3 of 7 parts are done, nothing waits on you, end around
   18:40."
-- A part is in, or you decided something: before that line, what they can do now, or what and why, in brief.
+- A part is done, or you decided something: before that line, what they can do now, or what and why, in brief.
 - What they have to do, a fault that touches their work, what you told them wrong, a later end: first and whole,
   with why and what changes.
 - An answer, a playback, a text given to you: whole.

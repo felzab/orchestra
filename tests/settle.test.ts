@@ -292,15 +292,24 @@ test('a requirement is carried to a later session, whose own it is then, or to s
 test('what is carried says that it is built, and still to be tried, once every item that builds it has landed', async () => {
   const [landed, waits] = [item('S1', { landed: '0a1b2c3', requirements: ['REQ-2'] }), item('S3', { requirements: ['REQ-2'] })]
   const left = item('S2', { requirements: ['REQ-2'], dropped: 'Nobody needs it.' })
-  const [toDo, built] = ['Still to do, since this work did not build it: ', 'Built, and still to be tried']
-  for (const [state, items, holder, words] of [
+  const [toDo, built, unsure] = ['Still to do, since this work did not build it: ', 'Built, and still to be tried', 'Not yet shown to be as planned: ']
+  const unmet = { ...finding, text: 'Not yet met.', requirement: 'REQ-2' }
+  const words = (statement: string) => ({ statement, source: 'sentence 1', proof: 'by test' })
+  const amended = {
+    ...{ id: 'AM-1', at, reason: 'They said so.', evidence: 'ruling 1', decidedBy: 'the person', ruling: 1, specificationLines: [], costOfReversal: 'None.' },
+    changes: [{ requirement: 'REQ-2', planned: words('Old.'), built: words('REQ-2 holds.') }],
+  }
+  for (const [state, items, holder, words, { branch = 'shop-1', entries = [], more = {} } = {}] of [
     ['none has landed', [waits], 'person', toDo],
     ['one of two has landed', [landed, waits], 'person', toDo],
     ['all that is not left out has landed', [landed, left], 'person', `${built} by you: `],
     ['somebody else is to try it', [landed], 'the bank', `${built}: `],
-  ] as const) {
+    ['it landed, and an agent called it not met', [landed], 'person', unsure, { entries: [unmet] }],
+    ['it landed by words that were amended since', [landed], 'person', unsure, { more: { [`${shop}/amendments.jsonl`]: linesOf([amended]) } }],
+    ['nothing lands without a branch', [waits], 'person', unsure, { branch: null }],
+  ] as readonly (readonly [string, readonly object[], string, string, { branch?: string | null; entries?: readonly object[]; more?: Record<string, string> }?])[]) {
     const planned = JSON.parse(shopWith().files.get(plan) ?? '') as Plan
-    const one = shopWith([], { [plan]: JSON.stringify({ ...planned, items }) })
+    const one = shopWith(entries, { [plan]: JSON.stringify({ ...planned, items }), ...more }, branch)
     expect([state, (await one.settle({ carry: [{ requirement: 'REQ-2', holder, ruling: 2 }] })).exitCode]).toEqual([state, 0])
     expect([state, (await one.open())[0]?.text]).toEqual([state, `${words}REQ-2 holds. (REQ-2)`])
     // It is said anew to whoever has it next.

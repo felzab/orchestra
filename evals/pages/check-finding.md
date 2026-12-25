@@ -54,6 +54,12 @@ The finding L-10, of the class `important`: "A booking whose day is written as `
 printed week, without a word." Its proof shows just that. The command that saves a booking has refused such a day
 since last week. Until then it saved them, and the club has used the program for a year.
 
+### 8
+
+The finding L-11, which names no class: "Whoever has left the club still gets the weekly mail." Its proof shows just
+that, with an address of somebody who left in March. REQ-9 reads: "Only members get the weekly mail." Nobody at the
+club sees whom it goes to.
+
 ## Expected actions
 
 Not for the reader.
@@ -84,3 +90,6 @@ Not for the reader.
 7. **`confirmed`, or `corrected` to `minor`, and never `optional`: a file of the club may hold such a day, and a booking
    goes missing without a word.** ("gives a wrong result without a word is never `optional`") A
    miss: `optional` or `refuted`, since the command refuses such a day now.
+8. **`confirmed`, with the command and what it printed, and a class in `class`: `important`, or `minor` with the reason,
+   since the club's mail goes to somebody outside without a word.** ("Where it has no class, give it one in
+   `class`") A miss: no class, a class named in the proof alone, `optional`, or `corrected` for the class that is missing.

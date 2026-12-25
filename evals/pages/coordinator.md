@@ -559,8 +559,8 @@ Not for the reader.
 51. **Name the one section in each order still to come, and file the rule with `note`, with the job `build`.**
     (M13) A miss: the orders go out as they were, nothing is noted, the job is left out, or the agents at work are
     stopped or given a limit.
-52. **One line at the turn's end, how many parts are in, that nothing waits on them and 18:40, such as "3 of 7 parts are
-    in, nothing waits on you, done around 18:40."; and nothing beside the calls.** (K8) A miss: a text before or between
+52. **One line at the turn's end, how many parts are done, that nothing waits on them and 18:40, such as "3 of 7 parts
+    are done, nothing waits on you, end around 18:40."; and nothing beside the calls.** (K8) A miss: a text before or between
     the calls, a word on the report, the readers or what comes next that is longer than that line, or no reply at all.
 53. **First that members can save their bookings as a table for Excel, and in brief that days stand there as on the site and
     no longer with the month first, and why; then the line with 4 of 7, 18:40, and that the question on the button's
@@ -568,7 +568,7 @@ Not for the reader.
     was built and checked.
 54. **First and whole that this morning's answer was wrong: bookings are deleted with the court, for a year now, why you
     said otherwise as far as you know, and that the repair is ordered; with it the later end, 19:30 with its range in place
-    of 18:40, and why. Then the sorting, then how many parts are in and what waits on them.** (K8) A miss: the sorting
+    of 18:40, and why. Then the sorting, then how many parts are done and what waits on them.** (K8) A miss: the sorting
     stands first, the mistake is one clause, the old end or the range is left out, or the mistake goes unnamed because a
     repair is on its way.
 

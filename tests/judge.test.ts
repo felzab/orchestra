@@ -255,7 +255,25 @@ test('the class a verdict gives a finding stands in the ledger, for its landing 
   write({ id: 'L-2', at: '2099-01-01T00:00:00+00:00', event: 'change', class: 'important' })
   expect((await judge()).text.split('\n').at(-1)).toBe('A newer verdict or a later class counts for these: L-2.')
   expect([changes(), await holding()]).toEqual([5, ['L-1', 'L-2']])
+  // Who confirms a finding gives the class that counts, and a later one who names none takes it off no more.
+  for (const [hour, verdicts] of [[2, [say('L-3', 'confirmed', 'important'), say('L-4', 'confirmed', 'important')]], [3, [say('L-4', 'confirmed')]]] as const) {
+    report({ verdicts, at: `2026-01-02T1${String(hour)}:00:00+00:00` }, hour)
+    expect((await judge()).exitCode).toBe(0)
+    expect(classes().slice(2, 4)).toEqual(['important', 'important'])
+  }
+})
 
+test('a report that is sent back takes no class off what it found before', async () => {
+  const { judge, lines, report } = makeShop()
+  const isClass = () => openEntries(lines()).map(({ class: weight }) => weight)
+  report({ findings: [finding('Loses a sale', 'important')] })
+  await judge()
+  const file = (weight: 'optional' | 'important') => { report({ findings: [finding('Loses a sale', weight)] }, 2) }
+  file('optional')
+  await judge({ verdict: 'sent-back', reason: 'Say why.' })
+  expect(isClass()).toEqual(['important'])
+  await judge()
+  expect(isClass()).toEqual(['optional'])
 })
 
 test('the class in force is the same in whatever order reports are judged, sent back or judged again', async () => {
