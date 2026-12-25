@@ -308,7 +308,8 @@ test('the end of a work of several sessions names each thing asked for with what
 test('the figures of a session are its share of the week and its first forecast, and what has no source is not measured', async () => {
   const reset = '2026-03-15T12:00:00+00:00'
   const usage = (when: string, percent: number, resetsAt = reset) => ['usage', { when, percent, resetsAt, agents: 0, stop: 80 }] as const
-  const told = ['toldEnd', { end: '2026-03-10T16:40:00+00:00' }] as const
+  // It was told as around 17:00.
+  const told = ['toldEnd', { at: '2026-03-10T15:00:00+00:00', end: '2026-03-10T16:47:00+00:00' }] as const
   const unknown = texts.share(null)
   const cases: readonly (readonly [string, readonly (readonly [string, object])[], number | null, string])[] = [
     // 46 less 40, as Claude Code gives the week now, which is noted behind this part alone.
@@ -322,7 +323,7 @@ test('the figures of a session are its share of the week and its first forecast,
   expect(texts.share(6)).toBe(
     "While this session ran, 6 % of the week's Claude allowance was used, by this session and by everything else you used Claude for meanwhile.",
   )
-  const moment = (at: string) => new Date(at).toString()
+  const clock = (at: string) => new Date(at).toString().slice(16, 21)
   for (const [name, lines, percent, share] of cases) {
     const shop = project()
     for (const [kind, line] of [...lines, told, ['toldEnd', { end: '2026-03-11T16:40:00+00:00' }] as const]) shop.note(kind, 'shop-2', line)
@@ -334,10 +335,12 @@ test('the figures of a session are its share of the week and its first forecast,
     const end = '2026-03-10T17:25:00+00:00'
     shop.files.set(path, (shop.files.get(path) ?? '').replace('"end":null,"way":"normal"', `"end":"${end}","way":"normal"`))
     const text = await describeFigures($, facts)
-    expect([name, text]).toEqual([name, `## Figures\n\n${share} ${texts.end('2026-03-10T16:40:00+00:00', end)}`])
-    const clock = (at: string) => moment(at).slice(16, 21)
-    expect(text).toEndWith(`The first forecast of its end was Tuesday at ${clock('2026-03-10T16:40:00+00:00')}; it ended on Tuesday at ${clock(end)}.`)
+    expect([name, text]).toEqual([name, `## Figures\n\n${share} The first forecast of its end was Tuesday at ${clock('2026-03-10T17:00:00+00:00')}; it ended on Tuesday at ${clock(end)}.`])
   }
+  // A weekday alone could be that of the week before.
+  expect(texts.end('2026-03-10T16:40:00+00:00', '2026-03-18T17:25:00+00:00')).toBe(
+    `The first forecast of its end was Tuesday, 10 March, at ${clock('2026-03-10T16:40:00+00:00')}; it ended on Wednesday, 18 March, at ${clock('2026-03-18T17:25:00+00:00')}.`,
+  )
   const untold = project()
   expect(await describeFigures(untold.$, await untold.facts())).toContain('The first forecast of its end against its real end: not measured.')
 })

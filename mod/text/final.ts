@@ -59,10 +59,13 @@ export const finalTexts = {
       : `While this session ran, ${String(points)} % of the week's Claude allowance was used, by this session and by everything ` +
         'else you used Claude for meanwhile.',
   /** `told` is `null` where no end was told. */
-  end: (told: string | null, ended: string): string =>
-    told === null
-      ? 'The first forecast of its end against its real end: not measured.'
-      : `The first forecast of its end was ${momentOf(told, ' at ')}; it ended on ${momentOf(ended, ' at ')}.`,
+  end: (told: string | null, ended: string): string => {
+    if (told === null) return 'The first forecast of its end against its real end: not measured.'
+    // From there on a weekday alone could be that of another week.
+    const isFar = Math.abs(Date.parse(ended) - Date.parse(told)) >= 6 * 86_400_000
+    const [forecast, real] = [told, ended].map((at) => momentOf(at, isFar ? `, ${dayOf(at)}, at ` : ' at '))
+    return `The first forecast of its end was ${String(forecast)}; it ended on ${String(real)}.`
+  },
 }
 
 /** Each step, as the log and the stored report of a fault name it. */
