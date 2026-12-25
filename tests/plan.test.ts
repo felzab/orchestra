@@ -42,7 +42,7 @@ function folderOf(
 
 /** Calls `plan` as the coordinator does. */
 const callPlan = ({ $ }: Pick<Engine, '$'>, input: JsonObject): Promise<Answer> =>
-  answerCall($, { operations: [plan($)], holds: [] }, callOf('plan', 'coordinator', input), run)
+  answerCall($, { operations: [plan($)] }, callOf('plan', 'coordinator', input), run)
 
 const readPlan = ({ files }: Pick<Engine, 'files'>): Plan & JsonObject =>
   JSON.parse(files.get(planPath) ?? 'null') as Plan & JsonObject

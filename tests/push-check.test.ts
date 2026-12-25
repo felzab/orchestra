@@ -396,7 +396,7 @@ test('a push that met a key while the person was away is kept for them, and asks
   keepsBack(engine, deny)
   const text = 'May the push go out with the key in shop/payments.js?'
   const entry = { kind: 'question', text, holder: 'person', options: ['No', 'Yes'], recommended: 'No' }
-  const registry = { operations: [settle(engine.$)], holds: [] }
+  const registry = { operations: [settle(engine.$)] }
   const settled = await answerCall(engine.$, registry, callOf('settle', 'coordinator', { open: [entry] }), run)
   expect(settled).toMatchObject({ exitCode: 0 })
   expect(await endAway(engine.$, await makeScope(engine.$, run))).toContain('1 question waits for you')

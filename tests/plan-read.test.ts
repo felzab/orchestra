@@ -362,7 +362,7 @@ test('what was found of the requirements before anybody built keeps no session o
   for (const [what, from, given, isNamed] of cases) {
     const made = await reviewed()
     await made.find('L-1', from, { item: undefined, ...given })
-    const own = { operations: [endWork(made.$, reviewParts(made.$))], holds: [] }
+    const own = { operations: [endWork(made.$, reviewParts(made.$))] }
     const { text: answer } = await answerCall(made.$, own, callOf('end', 'coordinator'), run)
     expect([what, answer.includes('L-1')]).toEqual([what, isNamed])
   }

@@ -444,7 +444,7 @@ test('a part that breaks is one fault and ends the call, the undo stands and the
   const { $, land, landedOf, lines, texts } = made
   const landing = land('S1-BUILD', { 'new.txt': 'new\n' }, { item: 'S1' })
   const broken: UndoPart = { name: 'planted', run: () => Promise.reject(new Error('planted')) }
-  const registry = { operations: [undo($, [broken, itemPart($)])], holds: [] }
+  const registry = { operations: [undo($, [broken, itemPart($)])] }
   const { exitCode, text } = await answerCall($, registry, callOf('undo', 'coordinator'), run)
   expect([exitCode, texts()[2], landedOf('S1')]).toEqual([1, undefined, landing])
   expect(text).toContain('The part "planted" of the undo did not finish.')
