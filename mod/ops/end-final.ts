@@ -1,12 +1,18 @@
 // The final reading of a work, and what the person reads of the whole of it.
 import type { EngineInterface } from 'claude-code'
 import { findStage, type Ordered } from '../core/covered.ts'
+import { asOneLine } from '../core/order.ts'
+import { requestFile } from '../core/paths.ts'
+import type { TableRow } from '../core/requirement-table.ts'
+import { readSource } from '../core/sources.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { FileShut, readStand } from '../io/readings.ts'
+import { readText } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts } from '../text/covered.ts'
 import { askAboutFinal, finalTexts as texts } from '../text/final.ts'
-import { holdsAll, whyNoFinal } from './review-final.ts'
+import { judgePlan } from './plan-show.ts'
+import { builtIn, holdsAll, whyNoFinal } from './review-final.ts'
 
 export function finalParts($: EngineInterface): readonly EndPart[] {
   return [{ kind: 'bar', name: askAboutFinal, ask: (facts) => askFinal($, facts) }]
@@ -32,9 +38,51 @@ async function askFinal($: EngineInterface, { call, folder, session, next }: End
   }
 }
 
+const part = (heading: string, lines: readonly string[]): string => [`## ${heading}`, '', ...lines].join('\n')
+
 /** The part of the handback on everything the person asked for, or `null` where the work goes on. */
-export function describeWishes(_$: EngineInterface, _facts: EndFacts): Promise<string | null> {
-  return Promise.resolve(null)
+export async function describeWishes($: EngineInterface, { folder, work, plan, next }: EndFacts): Promise<string | null> {
+  if (next !== null || builtIn(work).length < 2) return null
+  const request = await readText($, requestFile(folder))
+  if (request.kind === 'unreadable') return part(texts.wishes, [nameFile(request.file)])
+  if (request.kind === 'missing') return null
+  const { rows, rulings, amendments } = await judgePlan($, folder, work, plan)
+
+  const byRuling = (number: number | null | undefined): string | null => {
+    const at = rulings.items.find((one) => one.number === number)?.at
+    return at === undefined ? null : texts.leftOut(at)
+  }
+  const endingOf = ({ requirement: { carried, dropped, notBuilt }, state }: TableRow): string => {
+    const amendment = amendments.items.find(({ id }) => id === notBuilt)
+    switch (state) {
+      case 'proven':
+        return texts.done
+      case 'built':
+        return texts.unshown
+      case 'dropped':
+        return byRuling(dropped?.ruling) ?? texts.unbuilt
+      case 'amended':
+        return byRuling(amendment?.ruling) ?? (amendment === undefined ? texts.unbuilt : texts.leftOutFor(asOneLine(amendment.reason)))
+      case 'carried':
+        return byRuling(carried?.ruling) ?? texts.passedOn(carried?.holder ?? '')
+      case 'open':
+        return texts.unbuilt
+    }
+  }
+  const lines = [...request.value.matchAll(/^(\d+)\. (.*)$/gm)].flatMap(([, digits, sentence = '']) => {
+    const number = Number(digits)
+    if (plan?.context?.includes(number) === true) return []
+    const own = rows.filter(({ requirement }) => readSource(requirement.source)?.sentences.includes(number) === true)
+    const endings = [...new Set(own.map(endingOf))]
+    const said = endings.map((ending) =>
+      texts.ending(
+        ending,
+        endings.length === 1 ? [] : own.filter((one) => endingOf(one) === ending).map(({ requirement }) => asOneLine(requirement.statement)),
+      ),
+    )
+    return [texts.wish(number, sentence.trim(), said.length === 0 ? [texts.unbuilt] : said)]
+  })
+  return lines.length === 0 ? null : part(texts.wishes, [...lines, '', texts.sayWhere])
 }
 
 /** The part of the handback with the figures of the work, or `null`. It is not asked for where one paragraph said it all. */

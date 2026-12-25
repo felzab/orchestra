@@ -7,7 +7,7 @@ import type { Helper, Plan, PlannedRequirement, Ruling, Session, Work } from '..
 import type { EndFacts, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { finalParts } from '../mod/ops/end-final.ts'
+import { describeWishes, finalParts } from '../mod/ops/end-final.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { finalTexts as texts } from '../mod/text/final.ts'
 import { planShowTexts } from '../mod/text/plan-show.ts'
@@ -235,4 +235,45 @@ test('a work in no commit is read as copies of what each of its sessions gave', 
   expect((await shop.call('review', { stage: 'final' })).exitCode).toBe(0)
   const copies = [...shop.files.keys()].flatMap((path) => /\/review\/final-1\/tree\/(notes\/.*)$/.exec(path)?.[1] ?? [])
   expect([shop.stage()?.commit, copies.sort()]).toEqual([null, ['notes/1.md', 'notes/2.md']])
+})
+
+test('the end of a work of several sessions names each thing asked for with what came of it, at every level', async () => {
+  const statement = (text: string, source: string, more: object) => ({ statement: text, source, ...more })
+  const proven = { evidence: [{ at: before, kind: 'command', what: 'npm test', result: '0', commit: null, landing: 'x' }] }
+  const plan = {
+    context: [3],
+    requirements: [
+      wants('REQ-1', 'shop-1', statement('Bread is ordered.', 'sentence 1', proven)),
+      wants('REQ-2', 'shop-2', statement('A mail goes out.', 'sentence 2', {})),
+      wants('REQ-3', 'shop-2', statement('Points are kept.', 'sentence 4', { dropped: { ruling: 1 } })),
+      wants('REQ-4', 'shop-2', statement('It is grey.', 'sentence 5, ruling 1', proven)),
+      wants('REQ-5', 'shop-2', statement('It is told why.', 'sentence 5', { notBuilt: 'AM-1' })),
+    ],
+    items: ['1', '2', '4', '5'].map((number) => ({ ...item(`S${number}`, [`REQ-${number}`]), landed: 'x' })),
+  }
+  const files = {
+    [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { at: later })]),
+    [`${folder}/amendments.jsonl`]: linesOf([
+      { id: 'AM-1', at: later, changes: [], reason: 'Too much.', evidence: 'Seen.', decidedBy: 'coordinator', ruling: null, specificationLines: [], costOfReversal: 'None.' },
+    ]),
+    [`${folder}/request.md`]: '1. Let people "order" bread.\n2. Mail them.\n3. We bake daily.\n\n## 2026-03-01\n\n4. Maybe a points card.\n5. Only until six.\n',
+  }
+  for (const ways of [['thorough', 'normal'], ['normal', 'normal']] as const) {
+    const shop = project({ ways, plan, files })
+    expect(await describeWishes(shop.$, await shop.facts())).toBe(
+      [
+        '## Everything you asked for\n',
+        '1. "Let people "order" bread.": done.',
+        '2. "Mail them.": built, but nobody could show yet that it works.',
+        '4. "Maybe a points card.": left out, as you decided on 12 March.',
+        `5. "Only until six.": done (It is grey); left out: Too much (It is told why).`,
+        `\n${texts.sayWhere}`,
+      ].join('\n'),
+    )
+  }
+  const next = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] } as const
+  const going = project({ plan, files })
+  expect(await describeWishes(going.$, await going.facts({ next }))).toBe(null)
+  const alone = project({ ways: ['normal'], isPlanned: true, plan, files })
+  expect(await describeWishes(alone.$, await alone.facts())).toBe(null)
 })

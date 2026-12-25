@@ -1,4 +1,11 @@
 /** What is said at the end of a work of several sessions. */
+const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+const dayOf = (at: string): string => {
+  const date = new Date(at)
+  return `${String(date.getDate())} ${months[date.getMonth()] ?? ''}`
+}
+
 const nobody = 'Nobody reads the whole of this work once more, so no order was written:'
 
 export const finalTexts = {
@@ -21,6 +28,24 @@ export const finalTexts = {
   // In the order of its readers, who hold all of the work and not one session
   amendments: 'The amendments of the work:',
   noAmendment: 'No amendment was made in this work.',
+
+  // In the handback, for the person
+  wishes: 'Everything you asked for',
+  wish: (number: number, sentence: string, endings: readonly string[]): string =>
+    `${String(number)}. "${sentence}": ${endings.join('; ')}.`,
+  /** With `statements` where a sentence asked for things that ended differently. */
+  ending: (ending: string, statements: readonly string[]): string =>
+    statements.length === 0 ? ending : `${ending} (${statements.map((one) => one.replace(/\.$/, '')).join('; ')})`,
+  done: 'done',
+  unshown: 'built, but nobody could show yet that it works',
+  leftOut: (at: string): string => `left out, as you decided on ${dayOf(at)}`,
+  leftOutFor: (reason: string): string => `left out: ${reason.replace(/\.$/, '')}`,
+  passedOn: (holder: string): string => `left out here and passed on to ${holder === 'person' ? 'you' : holder}`,
+  unbuilt: 'left out, since the work ended before it was built',
+  /** For the coordinator, who alone knows where a person finds it. */
+  sayWhere:
+    'Claude: write behind each "done" in a few plain words where the person sees it, keep every line and its order, and leave ' +
+    'this line out.',
 }
 
 /** Each step, as the log and the stored report of a fault name it. */
