@@ -87,7 +87,7 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
     ],
     ['a poster', { item: item(['a.pdf'], face) }, ['review-proof: accessibility visual words | traps writing']],
 
-    // `Read` opens a PDF of more than ten pages only with a program that may be missing.
+    // `Read` gives a range of a long PDF only with a program that may be missing.
     ...['pdf', 'doc', 'docx', 'docm', 'odt', 'ppt', 'pptx', 'pptm', 'odp'].map(
       (ending) => [ending, { item: item([`a.${ending}`]) }, ['review-proof: words | traps writing']] as const,
     ),
@@ -150,6 +150,11 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
       'what either of these two left',
       { item: item(['a.xlsx']), way: 'thorough', stage: 'whole', left: [{ job: 'review-proof', item: 'S1', what: 'S1' }] },
       ['review-proof: operations tests words | traps writing'],
+    ],
+    [
+      'the whole, normal, a workbook among code',
+      { item: item(['a.ts', 'a.xlsx']), stage: 'whole' },
+      ['review-proof: contract data security | traps code'],
     ],
     ['the whole, normal, a Word file', { item: item(['a.docx']), stage: 'whole' }, ['review-proof: words | traps writing']],
     [

@@ -17,8 +17,9 @@ export const renderTexts = {
     'Type /orchestra:start to begin a work or go on with one.',
   tooHigh: (most: number): string => `"height" times "scale" is at most ${String(most)}, since the browser draws no higher picture`,
   ofPdf:
-    'No picture was taken: `render` draws pages for a browser, and of a PDF the picture is often empty. Open the PDF with the ' +
-    'tool Read, which shows its pages.',
+    'No picture was taken: `render` draws pages for a browser, and of a PDF the picture is often empty. Open its file with the ' +
+    'tool Read, which shows its pages. Where that gives no range of a long one, since `pdftoppm` is missing, open it without ' +
+    '"pages", or in parts of at most ten pages.',
   ofOffice:
     'No picture was taken: a browser does not open such a file. Have the program it belongs to make a PDF from it, and open ' +
     'that with the tool Read.',
