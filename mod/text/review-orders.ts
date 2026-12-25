@@ -279,7 +279,7 @@ export const reviewAnswers = {
     isLook
       ? `${id} is your own change, and no look at it is recorded since it landed as ${landed}. Before somebody else reads it, open ` +
         'it with its program and look at each page as whoever gets it sees it. Record that with `prove` as a proof of the kind ' +
-        `"driven". ${again}`
+        `"driven". Where no program here opens it, say so to the person. ${again}`
       : `${id} is your own change, and ${count === 0 ? 'no use of it is' : 'only one use of it is'} recorded since it landed as ` +
     `${landed}. Before somebody else reads it, use it once as a person would and once wrongly, and see what each gives. ` +
     `Record each with \`prove\` as a proof of the kind "driven", the wrong one with what it answered. ${again}`,
