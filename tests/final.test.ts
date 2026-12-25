@@ -35,7 +35,7 @@ const wants = (id: string, session: string, more: Partial<PlannedRequirement> = 
   ...more,
 })
 const item = (id: string, requirements: readonly string[] = [], paths = [`src/${id}.ts`]) => ({
-  ...{ id, title: `Part ${id}`, paths, requirements, premises: [] },
+  ...{ id, title: `Part ${id}`, paths, requirements, premises: [], face: false },
 })
 const lastRun = { ...item('S9', [], []), title: 'The proofs once more', stage: 'final' } as const
 const ruling = (number: number, session: string, more: Partial<Ruling> = {}): Ruling => ({
