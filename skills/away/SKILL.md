@@ -1,6 +1,6 @@
 ---
 name: away
-description: Tells orchestra that you are leaving, so that the work goes on and no question or permission prompt waits for you. While Claude is working it counts only once that turn has ended: press the stop button, or Esc in a terminal, first.
+description: Tells orchestra that you are leaving, so that the work goes on and no question or permission prompt waits for you. While Claude is working it counts only once that turn has ended, so press the stop button first, or Esc in a terminal.
 disable-model-invocation: true
 ---
 
