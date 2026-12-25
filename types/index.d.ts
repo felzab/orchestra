@@ -43,6 +43,8 @@ export interface SaidEnd {
   isAnyMoment?: boolean
   /** Whether it was told as the end without a pause at the weekly stop, which then lay ahead. */
   hasPause?: boolean
+  /** Whether what the work takes of the week was told with it, or with one before it, which `status` leaves out. */
+  hasWeek?: boolean
 }
 
 /** What ended works of the project measured. `work` is the open one it is for, of the `kind` it had then. */

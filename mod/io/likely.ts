@@ -115,6 +115,8 @@ export interface Outlook {
   readonly isHeld: boolean
   /** Whether the person has heard that no further agent is planned, and nothing was planned or told since. */
   readonly isLeftHeard: boolean
+  /** Whether the person has heard what the session takes of the week, or that nobody can say. */
+  readonly isWeekHeard: boolean
   /**
    * The end last told in this session, and how this one differs from it. One told with a pause at the weekly stop named no
    * moment behind it, so once that pause has been it counts as taken back.
@@ -225,6 +227,7 @@ export async function readOutlook(
   const outlook = {
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move, isLeftHeard: left?.session === session.name && left.planned >= parts.planned },
+    isWeekHeard: said?.hasWeek === true || firstOf(lines, session.name, 'counted') !== null,
   }
   const resetsAt = stand?.resetsAt ?? null
   if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null, pause: { ...pauseOf(said, null, null), resetsAt } }
@@ -331,13 +334,15 @@ export async function noteTold(
 /**
  * Keeps the end an answer in this conversation told, by which the next one says that it has moved, or that nobody is planned
  * any more. Whoever asked, all that was new of the end stands in the log: the first is held against the real end, and the
- * last is what the next conversation goes by, and this one once Claude Code was closed and opened again.
+ * last is what the next conversation goes by, and this one once Claude Code was closed and opened again. `hasWeek` is
+ * whether the answer named the week as well.
  */
 export async function keepSaid(
   $: EngineInterface,
   scope: Scope,
   { work }: Records,
   { session, now, forecast, parts, likely, end, said, move, isHeld, pause }: Outlook,
+  hasWeek = true,
 ): Promise<void> {
   const key = { plugin: 'orchestra', key: 'saidEnd' } as const
   const nothingLeft = { plugin: 'orchestra', key: 'saidNothingLeft' } as const
@@ -355,7 +360,7 @@ export async function keepSaid(
   const kept: SaidEnd = { session: session.name, end: end ?? least, parts: toldFor, isLeast: end === null, at: timeAt(now) }
   const hasPause = pause.isAhead
   const isAnyMoment = endIn(likely) < 1
-  await $.state.set(key, { ...kept, isAnyMoment, hasPause })
+  await $.state.set(key, { ...kept, isAnyMoment, hasPause, hasWeek: hasWeek || said?.hasWeek === true })
   const isNew = move !== 'same' || isAnyMoment !== (said?.isAnyMoment === true) || hasPause !== (said?.hasPause === true)
   if (end === null || !isNew) return
   const as = isAnyMoment ? 'anyMoment' : hasPause ? 'paused' : null

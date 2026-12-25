@@ -577,6 +577,23 @@ test('the first order of a session names its end and what the week does not hold
     expect([percent, text.includes(opening), text.includes(estimateTexts.askFirst)]).toEqual([percent, wanted, wanted])
   }
 
+  // `status` names the end alone, so the first order adds what it takes of the week, and the second is silent.
+  for (const [works, wanted] of [[{ took: 2 }, 'of your week'], [{}, estimateTexts.weekUnknown]] as const) {
+    const looked = begin({ percent: 20 }, works)
+    expect((await answerCall(looked.$, makeRegistry(looked.$), callOf('status', 'coordinator'), run)).text).toContain('this is done today around 14:00')
+    expect([wanted, (await looked.order('S1')).includes(wanted), (await looked.order('S2')).includes(opening)]).toEqual([wanted, true, false])
+  }
+
+  // Behind the pause the first order says when it is done now, and so does one behind an end that passed in the night.
+  for (const percent of [79, 20]) {
+    const next = begin({ percent }, { took: 2 })
+    await next.order('S1')
+    await next.$.clock.sleep(3 * 86_400_000)
+    Object.assign(next.seen, { percent: 3, resetsAt: at(10 * 1440) })
+    const text = await next.order('S2')
+    expect([percent, text.includes(`${opening}${percent === 79 ? '' : 'Later than I said (on Friday around 14:00): '}As a rough guess, this is done today around 14:00`)]).toEqual([percent, true])
+  }
+
   // Nothing was measured, so nothing is said, nor noted as what this session first counted.
   const none = begin({ percent: 79 })
   expect(await none.order('S1')).not.toContain(opening)

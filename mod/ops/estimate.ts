@@ -176,7 +176,7 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const isNamed = likely !== null && likely.minutes.likely !== null && end !== null
   // The least it can take is not named here, so it is not kept as told either.
   const isNews = isHere && call.caller === 'coordinator' && (isNamed ? move !== 'same' || pause.move !== null : move === 'gone')
-  if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null })
+  if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null }, false)
   const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
   if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet}`)
   const told = { minutes: likely.minutes.likely, end, now, pause, unmeasured: forecast.unmeasured }
@@ -218,18 +218,19 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
 }
 
 /**
- * What the answer of `brief` adds for the coordinator, who reads it just before the agent goes out: the end, where none was
- * told in this session yet, and that the week does not hold the work, with the question of what comes first, where nobody was
- * told that. So the person knows both before the first agent is at work, where an earlier session or the project's last work
- * measured something. `null` where neither is so, and nothing is noted then, since a count without minutes would leave the
- * next session no factor.
+ * What the answer of `brief` adds for the coordinator, who reads it just before the agent goes out: the end, where none that
+ * was told in this session lies ahead or where the person has not heard what the session takes of the week, and that the week
+ * does not hold the work, with the question of what comes first, where nobody was told that. So the person knows all of it
+ * before the first agent is at work, where an earlier session or work of the project measured something. `null` where none
+ * is so, and nothing is noted then, since a count without minutes would leave the next session no factor.
  */
 export async function estimateAtOrder($: EngineInterface, scope: Scope): Promise<string | null> {
   const own = await readOwn($, scope)
   if (own === null) return null
   const { records, outlook } = own
-  const { likely, end, isHeld, tooMuch, said } = outlook
-  const isNew = (said === null && end !== null) || (tooMuch !== null && !tooMuch.wasTold)
+  const { likely, end, isHeld, isWeekHeard, tooMuch, said, move, now } = outlook
+  const liesAhead = said !== null && !said.isLeast && Date.parse(said.end) >= now
+  const isNew = (end !== null && (!isWeekHeard || (!liesAhead && move !== 'same'))) || (tooMuch !== null && !tooMuch.wasTold)
   if (likely === null || isHeld || !isNew) return null
   await noteTold($, scope, records, outlook)
   return nameNew($, scope, records, outlook, likely, true)
@@ -237,11 +238,11 @@ export async function estimateAtOrder($: EngineInterface, scope: Scope): Promise
 
 /** Hands the coordinator what is new of the end for the person, and keeps it as told. */
 async function nameNew($: EngineInterface, scope: Scope, records: Records, outlook: Outlook, likely: Likely, isAtOrder = false): Promise<string> {
-  const { forecast, move } = outlook
+  const { forecast, move, isWeekHeard } = outlook
   await keepSaid($, scope, records, outlook)
   const paid = await readPaid($, scope, records)
   const points = paid.kind === 'share' ? paid.points : null
-  const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : move === 'first' ? unknownWeek(outlook, paid) : []
+  const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : move === 'first' || !isWeekHeard ? unknownWeek(outlook, paid) : []
   const told = [...tell(outlook, likely, true, points), ...estimateTexts.leftOut(forecast.unmeasured), ...source].join(' ')
   return [estimateTexts.nameEnd(told), ...toAsk(outlook, isAtOrder)].join(' ')
 }
