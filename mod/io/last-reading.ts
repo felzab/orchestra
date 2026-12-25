@@ -1,7 +1,10 @@
 // Whether a session ends with a reading of the whole work once more, by agents that built none of it.
 import type { EngineInterface } from 'claude-code'
+import { settingOf } from '../core/config.ts'
+import type { Stand as Counted } from '../core/forecast.ts'
 import { isPlanning } from '../core/names.ts'
-import type { Session, Work } from '../core/records.ts'
+import { earlierProofs } from '../core/order.ts'
+import type { Plan, Session, Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
 import { finalTexts as texts } from '../text/final.ts'
 import { readSettings } from './config.ts'
@@ -24,6 +27,19 @@ export async function whyNoFinal(
   if (!sessions.some(({ way }) => way === 'thorough')) return texts.noneThorough
   if (session.way === 'thorough') return null
   // With `auto` the lower level was orchestra's own choice for this session, which says nothing of the whole.
-  const { value } = (await readSettings($, scope, work.name)).inForce.thoroughness
+  const { layers } = await readSettings($, scope, work.name)
+  // A work that is named has no session there, and what the person said for this one alone counts too.
+  const { value } = settingOf('thoroughness', { ...layers, session: session.name })
   return value === 'quick' || value === 'normal' ? texts.lowered : null
+}
+
+/** What a count of the agents to come has to know of this reading: `null` where the session ends without one. */
+export async function finalOf(
+  $: EngineInterface,
+  scope: Scope,
+  { work, session, plan }: { readonly work: Work; readonly session: Session; readonly plan: Plan | null },
+): Promise<NonNullable<Counted['final']> | null> {
+  if (plan === null || (await whyNoFinal($, scope, { work, session, plan })) !== null) return null
+  const begun = work.sessions.map(({ name }) => name)
+  return { hasProofs: earlierProofs(plan.requirements ?? [], begun, session.name).length > 0 }
 }

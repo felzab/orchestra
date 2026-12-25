@@ -20,7 +20,6 @@ import {
   wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
-import { earlierProofs } from '../core/order.ts'
 import type { LastWork, SaidEnd } from '../../types/index.d.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
@@ -39,7 +38,7 @@ import { timeAt } from '../core/time.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
 import { readOpen } from './ledger.ts'
-import { whyNoFinal } from './last-reading.ts'
+import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
 import { readEntries, readJson, readLines } from './store.ts'
 import { readStand } from './week-held.ts'
@@ -132,9 +131,7 @@ export async function readOutlook(
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
-  const hasFinal = plan !== null && (await whyNoFinal($, scope, { work, session, plan })) === null
-  const begun = work.sessions.map(({ name }) => name)
-  const final = hasFinal ? { hasProofs: earlierProofs(plan.requirements ?? [], begun, session.name).length > 0 } : null
+  const final = await finalOf($, scope, { work, session, plan })
   const known = { kind: work.kind, plan, session, helpers, final }
   const parts = partsIn(known)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
@@ -159,16 +156,19 @@ export async function readOutlook(
   const isOfOtherWork =
     ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
-  const said = saidIn(kept, lines.toReversed(), session.name)
+  const said = saidIn(kept, lines.toReversed(), session.name, scope.place.conversation)
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
   const stands = wasNamed && !isDue(said, now, least)
-  // A time that still lies ahead is told again where nobody left was measured.
+  // A time that still lies ahead is told again where nobody left was measured, and where the level calls for readers of whom
+  // none has reported yet.
   const counted = { ...forecast, minutes: stands ? least : forecast.minutes }
-  const reckoned = likelyOf({ forecast: counted, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
+  const begun = stands ? { ...parts, isBegun: true } : parts
+  const reckoned = likelyOf({ forecast: counted, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
   const points = pointsForEach(lines)
-  // Nothing is left of what was counted, and somebody without a time is still at work or to come.
-  const isOpen = reckoned !== null && endIn(reckoned) < 1 && unmeasured.length > 0
+  // Nothing is left of what was counted, and somebody without a time is still at work or to come. The end first told can lift
+  // the time reckoned from it, so the count itself says so.
+  const isOpen = least < 1 && unmeasured.length > 0
   // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
   // only those at work now were measured and a stop holds the rest back, or where the end is open and no time told before
   // still lies ahead.
@@ -178,8 +178,13 @@ export async function readOutlook(
     (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
     (isOpen && !stands)
   const isKnown = reckoned !== null && !isUnknown
-  // A time that was told goes where none can be told any more, once it is due, unless a stop or the end of all is why.
-  const move = !isKnown ? (wasNamed && !stands ? 'gone' : 'same') : isOpen ? 'same' : moveOf(reckoned, said, now, least, parts.isBegun)
+  // A time that was told goes where none can be told any more, unless a stop or the end of all is why: once it is due, or at
+  // once where a build that nobody measured has come in, since it did not count that one.
+  const isTold = isOpen && reckoned?.minutes.likely !== null
+  // Only the raised level left it without a reader, so what was told rests on this session, and nothing bears out an earlier end.
+  const isRaised = factors === null && !parts.isBegun
+  const moved = isKnown ? moveOf(reckoned, said, now, least, parts.isBegun || isRaised) : null
+  const move = moved === null ? (wasNamed ? 'gone' : 'same') : isTold || (isRaised && moved === 'earlier') ? 'same' : moved
   // What a stop holds is told from its end on, and as no moment.
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
@@ -279,12 +284,12 @@ export async function keepSaid(
 ): Promise<void> {
   const key = { plugin: 'orchestra', key: 'saidEnd' } as const
   // A time is taken back once. As a least it stands in front of no later answer.
-  if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true })
+  if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true, at: timeAt(now) })
   if (likely === null || isHeld) return
   const least = timeAt(now + endIn(likely) * 60_000)
   // An end told again goes with the parts it was first told for.
   const told = move === 'same' && said?.end === end ? said.parts : parts.all
-  await $.state.set(key, { session: session.name, end: end ?? least, parts: told, isLeast: end === null })
+  await $.state.set(key, { session: session.name, end: end ?? least, parts: told, isLeast: end === null, at: timeAt(now) })
   if (end !== null && move !== 'same') await logLine($, scope, 'toldEnd', { end: least, parts: parts.all }, work.name)
 }
 

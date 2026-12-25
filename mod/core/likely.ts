@@ -207,11 +207,14 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
   }
   // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks. Where the
   // plan was cut since, the repairs of what was given up do not come either. What was told before an agent of this session
-  // had reported rests on another one alone, and is held to by nothing.
+  // had reported rests on another one alone, and is held to by nothing. It counts as it was told, or the same end would be
+  // told anew an hour before it, where it is rounded more finely. Once an earlier end was told behind it, nobody waits for it.
   const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
-  const told = since < 0 ? null : firstOf(lines.slice(since), session, 'toldEnd')
+  const ends = since < 0 ? [] : lines.slice(since).flatMap((line) => saidIn(null, [line], session) ?? [])
+  const told = ends[0] ?? null
+  const isGivenUp = ends.some(({ end }) => Date.parse(end) < Date.parse(told?.end ?? ''))
   const counted = firstOf(lines, session, 'counted')
-  const isFloored = told !== null && called.length > 0 && !isHeld && parts.all >= (told.parts ?? 0)
+  const isFloored = told !== null && called.length > 0 && !isHeld && !isGivenUp && parts.all >= (told.parts ?? 0)
   const own = helpers.filter((one) => one.session === session)
   const agentsLeft =
     counted === null || called.length === 0 || parts.all < counted.parts
@@ -238,15 +241,17 @@ const toldEndOf = (likely: Likely, now: number): string | null =>
   likely.minutes.likely === null ? null : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
 
 /**
- * An end told in this session: the one this conversation keeps, or else the first of these lines. The log has the first one
- * told in front, and the last where its lines come in reverse.
+ * An end told in this session: the one kept by the conversation whose id is `here`, or else the first of these lines. The log
+ * has the first one told in front, and the last where its lines come in reverse. What is kept gives way to the line of another
+ * conversation, unless it is known to be newer. Behind a line of its own it is never older, and may say that the end was
+ * taken back.
  */
-export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string): SaidEnd | null {
-  if (kept?.session === session) return kept
+export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string, here: string | null = null): SaidEnd | null {
   const told = firstOf(lines, session, 'toldEnd')
+  if (kept?.session === session && (told === null || told.conversation === here || Date.parse(kept.at ?? '') > Date.parse(told.at))) return kept
   if (told === null) return null
   const end = Date.parse(told.end)
-  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false }
+  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false, at: told.at }
 }
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
@@ -263,13 +268,14 @@ export const isDue = ({ end }: SaidEnd, now: number, least: number): boolean => 
  * a quarter of an hour on, or where the one told lies before what is counted now, in `least` minutes. An earlier one is
  * seldom right, so it counts from half an hour on and only where even the far end of its range lies before the one told.
  * As long as the time rests on another session alone, which is until this one has begun, a quarter of an hour is enough.
- * Either way it has to be a quarter of the minutes left.
+ * Either way it has to be a quarter of the minutes left. That it is due any moment is told once, however long that lasts.
  */
 export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least = 0, isBegun = true): Move {
   // Behind a least alone the first time is no other time than one told before.
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
+  if (minutes < 1 && Date.parse(said.end) <= Date.parse(said.at ?? '') + 2.5 * 60_000) return 'same'
   const end = toldEndOf(likely, now)
   const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
   const isFar = (from: number): boolean => Math.abs(moved) >= Math.max(from, minutes / 4)

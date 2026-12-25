@@ -10,6 +10,7 @@ import { guard } from '../mod/io/fault.ts'
 import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { estimateTexts } from '../mod/text/estimate.ts'
 import { faultTexts } from '../mod/text/faults.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
 import { statusTexts } from '../mod/text/status.ts'
@@ -600,22 +601,23 @@ test('status names the likely end in one sentence, as it was told last where it 
   const said = (minutes: number) => ({ session: 'cart-1', end: halfHour(minutes), parts: 1, isLeast: false })
   const done = (minutes: number): string => `This will probably be done ${clock(minutes)}.`
   const other = { [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }
-  for (const [what, given, told, percent, wanted] of [
-    ['reckoned anew', files(), null, 12, done(180)],
+  for (const [what, given, told, percent, wanted, isNews = false] of [
+    ['reckoned anew', files(), null, 12, done(180), true],
     ['it has hardly moved', files(), said(155), 12, done(155)],
-    ['the week will not hold it', files(), null, 75, done(180).replace('This will', 'Without the pause at your weekly stop this would').replace(/\.$/, `; with it, not before ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}.`)],
+    ['the week will not hold it', files(), null, 75, done(180).replace('This will', 'Without the pause at your weekly stop this would').replace(/\.$/, `; with it, not before ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}.`), true],
     ['in another conversation', files(other), null, 12, done(180)],
     ['held', files({}, { stoppedAt: today }), null, 12, null],
     ['no part planned', files({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), null, 12, null],
     ['no session open', files({}, { end: today }), null, 12, null],
     ['a record that cannot be read', files({ [`${data}/cart/agents/X.json`]: '{' }), null, 12, null],
   ] as const) {
-    // Typed, it stands behind what waits and what is at work; for the coordinator it is a line on the work.
+    // Typed, it stands behind what waits and what is at work; for the coordinator it is a line on the work, and one to pass on
+    // where it is news.
     const typed = (await typeStatus(given, [], percent, {}, { said: told })).split('\n\n')
     const called = (await typeStatus(given, [], percent, {}, { said: told, caller: 'coordinator' })).split('\n\n')[0]
     expect([what, typed[1]?.split('\n')[0]]).toEqual([what, 'The work in this folder:'])
     if (wanted === null) expect([what, /probably be done|not known yet/.test(`${typed[0] ?? ''}${called ?? ''}`)]).toEqual([what, false])
-    else expect([what, typed[0]?.endsWith(`. ${wanted}`), called?.split('\n').at(-1)]).toEqual([what, true, `- ${wanted}`])
+    else expect([what, typed[0]?.endsWith(`. ${wanted}`), called?.split('\n').at(-1)]).toEqual([what, true, `- ${isNews ? estimateTexts.nameEnd(wanted) : wanted}`])
   }
 })
 
