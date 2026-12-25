@@ -393,6 +393,10 @@ export interface LedgerEntry {
   readonly recommended?: string
   /** With a finding that was asked: the option by which it stays as it is. */
   readonly leaves?: string
+  /** With a question on another round of fixes: the ids of the findings it is about. */
+  readonly about?: readonly string[]
+  /** With such a question: the calls that were held back for it, each once. */
+  readonly calls?: readonly string[]
   readonly note?: string
   /** When it was put to the person. */
   readonly askedAt?: string
@@ -411,6 +415,8 @@ export interface LedgerEntry {
   /** The number of the ruling by which the person lets it stay open. */
   readonly ruling?: number
   readonly requirement?: string
+  /** With one that is not important: in which of the repairs before the end it is mended, from 1 to `lastRepair`. */
+  readonly repair?: number
   /** The plan's item that mends the finding. Its next landing whose work began after that closes it. */
   readonly item?: string
   /**
@@ -903,6 +909,8 @@ const besideEntry = {
   options: listOf(text),
   recommended: text,
   leaves: text,
+  about: listOf(text),
+  calls: listOf(text),
   note: text,
   askedAt: time,
   class: findingClass,
@@ -913,6 +921,7 @@ const besideEntry = {
   stage: stageName,
   ruling: ordinal,
   requirement: requirementId,
+  repair: ordinal,
   item: itemId,
   from: text,
 }

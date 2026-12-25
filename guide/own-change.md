@@ -12,6 +12,7 @@ so what is theirs stays as it is. See a test fail before you make the change, or
    path, since a path takes the whole file. Then apply the same patch to the usual index, or the person's next
    commit takes your lines back.
 4. Call `land` with `item` and `commit`. Then run the checks the item names and `gate`, and, above `quick`
-   and for more than texts, use the changed flow once as a person would and once wrongly. Enter each check
-   with `prove`, and both uses as `driven`, the wrong one with its answer.
-5. Repair what fails and take the repair through these steps too.
+   and for more than texts, use the changed flow once as a person would and once wrongly. At every level look at
+   what a person sees of it, a letter too, as `../checklists/visual.md` says. Enter each check with `prove`,
+   and as `driven` that look and both uses, the wrong one with its answer.
+5. Repair what fails and what that list finds, and take the repair through these steps too.

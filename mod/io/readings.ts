@@ -595,8 +595,8 @@ interface FileAt {
 const isOfProgram = (name: string): boolean => name.startsWith('.') || name.startsWith('~$') || name === 'node_modules' || name === '__pycache__'
 
 /**
- * The file that a path names, or each in a folder that changed since then or that Git does not hold, since a picture that was
- * copied in can keep the date it had before.
+ * The file that a path names, or each in a folder that changed since then or that Git does not hold as it is, since what was
+ * copied in, also in place of another file, can keep the date it had before.
  */
 export async function filesAt($: EngineInterface, workspace: string, path: string, since: number): Promise<readonly FileAt[]> {
   // As Git and an order name it. The project's own folder is the empty name.
@@ -604,9 +604,9 @@ export async function filesAt($: EngineInterface, workspace: string, path: strin
   const at = (own: string): string => (own === '' ? workspace : `${workspace}/${own}`)
   const stat = await $.fs.stat(at(top)).catch(() => null)
   if (stat?.kind !== 'dir') return [{ path: top, at: stat?.kind === 'file' ? stat.mtimeMs : null }]
-  const listed = await git($, workspace, ['--literal-pathspecs', 'ls-files', '--others', '--exclude-standard', '-z', '--', top === '' ? '.' : top])
+  const listed = await git($, workspace, ['--literal-pathspecs', 'ls-files', '--others', '--modified', '--exclude-standard', '-z', '--', top === '' ? '.' : top])
   // A folder without Git has no such list.
-  const added = new Set(listed === 'missing' || listed.exitCode !== 0 ? [] : listed.stdout.split('\0'))
+  const changed = new Set(listed === 'missing' || listed.exitCode !== 0 ? [] : listed.stdout.split('\0'))
   const found: FileAt[] = []
   for (let level: readonly string[] = [top]; level.length > 0; ) {
     const lists = await takeInGroups(level, async (folder) => {
@@ -615,7 +615,7 @@ export async function filesAt($: EngineInterface, workspace: string, path: strin
       return (inside.kind === 'found' ? inside.value : []).flatMap((one) => (one.isLink || isOfProgram(one.name) ? [] : [{ ...one, path: folder === '' ? one.name : `${folder}/${one.name}` }]))
     })
     const all = lists.flat()
-    found.push(...all.flatMap(({ kind, mtimeMs, path: own }) => (kind === 'file' && (mtimeMs >= since || added.has(own)) ? [{ path: own, at: mtimeMs }] : [])))
+    found.push(...all.flatMap(({ kind, mtimeMs, path: own }) => (kind === 'file' && (mtimeMs >= since || changed.has(own)) ? [{ path: own, at: mtimeMs }] : [])))
     level = all.flatMap((one) => (one.kind === 'dir' ? [one.path] : []))
   }
   return found

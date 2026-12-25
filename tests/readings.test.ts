@@ -113,6 +113,11 @@ test('of an item that names a folder each file of this session is read, once, an
     expect([path, await ask()]).toEqual([path, changed])
     expect([path, await read()]).toEqual([path, ['black.md', 'green/tea.md', 'tea.png']])
     expect([path, await ask()]).toEqual([path, null])
+    // So does one that takes the place of a file that Git holds.
+    await write('old.md', 0)
+    expect([path, await ask()]).toEqual([path, changed])
+    expect([path, await read()]).toEqual([path, ['black.md', 'green/tea.md', 'old.md', 'tea.png']])
+    expect([path, await ask()]).toEqual([path, null])
   }
 })
 

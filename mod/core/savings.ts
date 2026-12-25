@@ -141,7 +141,8 @@ export function proposalsIn(lines: readonly LedgerLine[], readers: readonly Help
   })
 }
 
-const hasWriter = ({ session, helpers }: SavingsFacts): boolean =>
+/** Whether an agent of this session went out to build. */
+export const hasWriter = ({ session, helpers }: Pick<SavingsFacts, 'session' | 'helpers'>): boolean =>
   helpers.some((one) => one.session === session.name && one.type === 'orchestra:writer')
 
 /** When a reader that does not run any more ended, in milliseconds. */

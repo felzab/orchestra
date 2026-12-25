@@ -108,6 +108,7 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   const answered = (number: number, change: Partial<Ruling> = {}) => ruling(number, { reach: 'question', source: 'dialog', ...change })
   const wide = [ruling(2, { reach: 'session' }), ruling(3, { replaces: 2 })]
   const planning = { ...recorded, kind: 'plan', sessions: recorded.sessions.map((one) => ({ ...one, name: 'shop-plan' })) }
+  const reviewing = { ...recorded, kind: 'review', sessions: recorded.sessions.map((one) => ({ ...one, way: 'normal' })) }
   const bare = (id: string, held: readonly string[], change = {}): PlannedItem =>
     item(id, held, { ...{ tier: undefined, face: undefined, flows: undefined }, ...change })
   const onStage = (change: Partial<PlannedItem> = {}) => [item('S1', ['REQ-1'], { stage: 'slice', ...change })]
@@ -167,7 +168,13 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { items: [item('S1', ['REQ-1']), bare('S2', [])], files: { [`${shop}/work.json`]: JSON.stringify(planning) } },
       { bare: [{ id: 'S2', unknown: [] }] },
     ],
-    ['the same at another level', { items: unsaid, session: { way: 'normal' } }, {}],
+    ['at normal the one mark its reader goes by', { items: unsaid, session: { way: 'normal' } }, { unsaid: [['face', ['S1', 'S4']]] }],
+    ['the same mark for a research', { items: unsaid, files: { [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind: 'research', sessions: recorded.sessions.map((one) => ({ ...one, way: 'normal' })) }) } }, { unsaid: [['face', ['S1', 'S4']]] }],
+    [
+      'nothing at normal in a review, whose parts bear their own',
+      { items: unsaid, files: { [`${shop}/work.json`]: JSON.stringify(reviewing) } },
+      {},
+    ],
     ['a requirement on no item', { items: [] }, { unplaced: ['REQ-1'] }],
     ['one on an item given up', { items: [item('S1', ['REQ-1'], { dropped: 'Not wanted' })] }, { unplaced: ['REQ-1'] }],
     ['one that was dropped before', { items: [], requirements: [requirement(1, { dropped: { ruling: 1 } }), ...both.slice(1)] }, {}],
@@ -321,7 +328,7 @@ test('a sign of waste stands beside the plan once, for the conversation that hol
   const plan = { context: [2, 3] }
   const grown = { requirements: [one, two], items: [item('S1', ['REQ-1']), item('S2', ['REQ-2'])], plan }
   for (const [holder, sentences] of [['other', []], [me, [wasteTexts.grown(1, 2, ['S2'])]]] as const) {
-    const { show, files } = shopOf({ requirements: [one], plan }, holder)
+    const { show, files } = shopOf({ requirements: [one], plan, session: { way: 'normal' } }, holder)
     const sound = await show()
     expect([holder, sound.exitCode, sound.text.endsWith(planShowTexts.noGaps)]).toEqual([holder, 0, true])
     files.set(`${shop}/plan.json`, shopOf(grown).files.get(`${shop}/plan.json`) ?? '')

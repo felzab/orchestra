@@ -1,8 +1,8 @@
 // What the order of a reader holds beside its requirement lines and its checklists: where it reads, what its writer says, what
 // it is asked, and for the one who holds the intent what was asked, planned and decided.
 import type { EngineInterface } from 'claude-code'
-import { onOneLine } from '../core/order.ts'
-import { guidePages, isReaderText } from '../core/pages.ts'
+import { lineOf, onOneLine, readFacts } from '../core/order.ts'
+import { heldPages, isReaderText } from '../core/pages.ts'
 import { agentsFolder, amendmentsFile, byHandFile, logFolder, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { tableOf } from '../core/requirement-table.ts'
 import {
@@ -16,10 +16,12 @@ import {
   isOfKind,
   type Plan,
 } from '../core/records.ts'
+import { isOffice, needsShell } from '../core/readers.ts'
 import { fenceOf } from '../core/report.ts'
 import { typeOf, type Job } from '../core/jobs.ts'
 import { standingRulings } from '../core/sources.ts'
 import type { BriefPart, OrderFacts, ReadingFacts, Unreadable } from '../core/types.ts'
+import { FileShut, readStand } from '../io/readings.ts'
 import { reach, readEntries, readJson, readLines, readText } from '../io/store.ts'
 import { finalTexts } from '../text/final.ts'
 import { questionTexts, readerTexts as texts } from '../text/review-orders.ts'
@@ -90,13 +92,15 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
   const plan = await readPlan($, folder)
   // Only a review is cut into parts.
   const isReview = plan.items?.some((one) => one.stage === 'slice') === true
-  const pages = guidePages($.plugin.root, { job: job as Job, paths, isPlanSession: false, stage })
-  const held = pages.filter((page) => /\/(?:code|writing)\.md$/.test(page))
+  // By whose checklists it holds, since another job can stand in for `review-code` and `review-words`.
+  const reads = { code: reader.perspectives.includes('code'), words: reader.perspectives.includes('words') }
+  const held = Object.entries(heldPages(reads, paths)).flatMap(([page, isHeld]) => (isHeld ? [`${$.plugin.root}/guide/${page}.md`] : []))
   const rules = carries.includes('projectRules') ? await whereItStands($, `${workspace}/REVIEW.md`) : null
   const readings = stage === 'whole' && commit !== null ? await findReadings($, folder, items) : { pages: [], unread: [] }
-  const readsLines = job === 'review-code' || job === 'review-words'
+  const opened = typeOf(job as Job) === 'reviewer' ? await findOpened($, folder, paths) : []
+  const readsLines = reads.code || reads.words
   // What the readers of the items held against the rest stands in the order of the whole for these files alone.
-  const isBeside = files.length > 0 && job === 'review-code'
+  const isBeside = files.length > 0 && reads.code
   const forFiles = isBeside ? ['logic', 'words'].filter((one) => checklists?.includes(one)) : []
   const known = new Map((plan.items ?? []).map((one) => [one.id, one]))
   const lines = items.map((id) => {
@@ -126,6 +130,7 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
       ...(files.length === 0 ? [] : [(isReview ? texts.beside : texts.files)(files.map(oneWord))]),
       ...(forFiles.length === 0 ? [] : [texts.forFiles(forFiles)]),
       ...(readings.pages.length === 0 ? [] : [texts.readings(readings.pages)]),
+      ...(opened.length === 0 ? [] : [texts.opened(opened.map(({ path, pages }) => ({ path: oneWord(path), pages })))]),
       ...(readsLines && readings.unread.length > 0 ? [texts.unreadItems(readings.unread)] : []),
     ]),
   ])
@@ -144,6 +149,32 @@ async function findReadings($: EngineInterface, folder: string, items: readonly 
     pages: read.flatMap(({ readers }) => readers.map(({ name, rounds = 1 }) => reportPage(folder, name, rounds))),
     unread: read.filter(({ readers }) => readers.length === 0).map(({ id }) => id),
   }
+}
+
+/**
+ * Each of these files that only a program opens, a PDF where somebody has read it since `Read` may open a short one, with the accepted reports of those who were given it to read and had a
+ * shell, in the order the work was read.
+ */
+export async function findOpened(
+  $: EngineInterface,
+  folder: string,
+  paths: readonly string[],
+): Promise<readonly { readonly path: string; readonly pages: readonly string[] }[]> {
+  const files = paths.filter(needsShell)
+  if (files.length === 0) return []
+  const { orders, readings } = await readStand($, folder).catch((error: unknown) => {
+    throw error instanceof FileShut ? new PartShut(error.file) : error
+  })
+  // Whoever took a reading up has an order that names what it takes up and no files.
+  const readBy = (name: string): readonly string[] =>
+    lineOf(orders, name).flatMap((one) => {
+      const facts = readFacts(orders.find((order) => order.name === one)?.text ?? '', one)
+      return facts?.job === 'review-proof' ? facts.reads : []
+    })
+  const pages = readings.map(({ name, round }) => ({ page: reportPage(folder, name, round), reads: readBy(name) }))
+  return files
+    .map((path) => ({ path, pages: pages.filter(({ reads }) => reads.includes(path)).map(({ page }) => page) }))
+    .filter(({ path, pages }) => isOffice(path) || pages.length > 0)
 }
 
 async function describeWriter($: EngineInterface, { folder, item, reading }: Facts): Promise<string> {

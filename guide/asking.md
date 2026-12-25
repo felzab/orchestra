@@ -37,15 +37,15 @@
 
 ## A page
 
-- An item with no recommendation must be answered. What is left open counts as recommended, and
-  no dialog asks it again.
-- With more than three items, each gets its `short` name.
+- An item with no recommendation must be answered. What is left open counts as recommended
+  and is not asked again.
 - `question` only asks. `line` says what is so today, `problem` why to decide it, `example` who does what
   in one case, two to four sentences each. An easy item has `line` alone, with all it takes to decide. An
   option's `line` says what it gives and costs.
-- Today's look is an option too, with its picture.
-- A text in a language the person partly reads gets its `meaning` in theirs, line for line, as does an
-  option whose `name` is such a text. Never list translations in `line`.
+- Today's look is an option too, with its picture. Show a look left open in two or three ways that differ in
+  kind, not shade.
+- A text in a language the person partly reads gets its `meaning` in theirs, line for line, as does
+  such a `name` of an option. List no translation in `line`.
 - While a page waits, build no other unasked.
 - "Show me that" raises the form: where `show` refuses, call `override` with their words, then
   `show` again.

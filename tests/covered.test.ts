@@ -27,7 +27,7 @@ test('what is mended together goes out in as few groups as its files allow, each
   ]
   /** Findings by their file, with the item each was given to. */
   const found = (...all: readonly (readonly [string | null, string?])[]) =>
-    all.map(([path, item], at) => ({ path, entry: { id: `L-${String(at + 1)}`, ...(item === undefined ? {} : { item }) } }))
+    all.map(([path, item], at) => ({ path, entry: { id: `L-${String(at + 1)}`, class: 'minor' as const, ...(item === undefined ? {} : { item }) } }))
   const cases: readonly (readonly [string, ReturnType<typeof found>, readonly Group[]])[] = [
     ['one item holds all', found(['src/till.ts'], ['src/sum.ts', 'S2']), [{ item: 'S1', ids: ['L-1', 'L-2'] }]],
     ['of two alike the later', found(['src/sum.ts', 'S1']), [{ item: 'S2', ids: ['L-1'] }]],
@@ -36,5 +36,31 @@ test('what is mended together goes out in as few groups as its files allow, each
     ['one that names no file', found([null, 'S2'], [null, 'S4']), [{ item: 'S2', ids: ['L-1'] }, { item: null, ids: ['L-2'] }]],
     ['none', [], []],
   ]
-  for (const [name, open, groups] of cases) expect([name, groupFindings(open, { items })]).toEqual([name, groups])
+  const session = { name: 'shop-2', branch: null }
+  for (const [name, open, groups] of cases) {
+    expect([name, groupFindings(open, { plan: { format: 1, sessions: [], items }, sessions: [session], session })]).toEqual([name, groups])
+  }
+
+  // An item gets none by a file alone where the repair would mark it as built, or where `brief` refuses the order.
+  const wish = { id: 'REQ-1', statement: 'The sum is right.', source: 'sentence 1', proof: 'node --test' }
+  const states: readonly (readonly [string, object, object, string])[] = [
+    ['still to be built', {}, {}, 'S1'],
+    ['of a session to come', {}, { session: 'shop-3' }, 'S1'],
+    ['its one requirement dropped', { landed: 'c2' }, { dropped: { ruling: 1 } }, 'S1'],
+    ['built', { landed: 'c2' }, {}, 'S2'],
+    ['made for a finding', {}, { source: 'derived: L-7' }, 'S2'],
+  ]
+  const own = { paths: ['src/sum.ts'], requirements: ['REQ-1'] }
+  for (const [name, item, requirement, holder] of states) {
+    const plan = {
+      ...{ format: 1 as const, sessions: [], requirements: [{ ...wish, ...requirement }] },
+      items: [planned('S1', 'The till', { paths: ['src/sum.ts'], landed: 'c1' }), planned('S2', 'The drawer', { ...own, ...item })],
+    }
+    const grouped = groupFindings([{ path: 'src/sum.ts', entry: { id: 'L-1' } }], { plan, sessions: [session], session: { ...session, branch: 'shop-2' } })
+    expect([name, grouped]).toEqual([name, [{ item: holder, ids: ['L-1'], unweighed: ['L-1'] }]])
+  }
+  // Where nobody has built it yet it still gets what it was given.
+  const plan = { format: 1 as const, sessions: [], items: [planned('S1', 'The till')] }
+  const given = groupFindings([{ path: 'readme.md', entry: { id: 'L-1', item: 'S1', class: 'minor' } }], { plan, sessions: [session], session: { ...session, branch: 'shop-2' } })
+  expect(given).toEqual([{ item: 'S1', ids: ['L-1'] }])
 })

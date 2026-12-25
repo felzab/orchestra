@@ -39,7 +39,8 @@ export const reviewTexts = {
       'one file and the commit messages, or for an item that has not landed its writer\'s own tree. A call is refused, ' +
       'and writes nothing, while the project\'s `gate` has not passed on the commit to be read, or for an item that has ' +
       'not landed, while a check in its writer\'s report did not end with 0. A change of your own to more than texts is ' +
-      'refused at `slice` until `prove` holds two uses of it since it landed: one as a person would, and one wrongly.',
+      'refused at `slice` until `prove` holds two uses of it since it landed: one as a person would, and one wrongly. One to a PDF or a file of ' +
+      'Word or a slide program is refused until it holds one look at its pages.',
   ].join('\n'),
   item:
     'The item of the plan, such as S7: for `slice`, and for `exercise` of one item by itself. Beside `fix` or `end` it is ' +

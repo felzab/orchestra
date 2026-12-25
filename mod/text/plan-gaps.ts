@@ -33,7 +33,7 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
     '"dropped".',
   early: (pairs) => `${pairs.map(([id, needed]) => planTexts.needsLater(id, needed)).join('; ')}.`,
   unsaid: (marks) =>
-    `Nobody has said these of an item, and each counts as no, which can take a reader away: ` +
+    `Nobody has said these of an item, and each counts as no, which can take away a reader or the pictures one judges by: ` +
     `${marks.map(([mark, ids]) => `"${mark}" for ${listed(ids)}`).join('; ')}. Say each with \`plan\`, a no as false and ` +
     'no flow as an empty list.',
 }

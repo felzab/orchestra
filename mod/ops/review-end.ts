@@ -1,9 +1,10 @@
 // Closes a stage of the review: what its readers read goes once each of them has been judged.
 import type { EngineInterface } from 'claude-code'
+import { isAccepted } from '../core/covered.ts'
 import { findUnjudged } from '../core/due.ts'
-import { readFacts } from '../core/order.ts'
+import { lineOf, readFacts } from '../core/order.ts'
 import { agentsFolder, briefFile, logFolder, planFile, reportFile, reportsFolder } from '../core/paths.ts'
-import { asHelper, asLogLine, asPlan, asReport, type SessionStage } from '../core/records.ts'
+import { asHelper, asLogLine, asPlan, asReport, isOfKind, type LogLine, type SessionStage } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Outcome, Unreadable } from '../core/types.ts'
 import { findRunning, readOrders, recordFile } from '../io/agents.ts'
@@ -121,7 +122,9 @@ export async function leftUnread(
   const at = all.findIndex((one) => one.stage === stage.stage && one.number === stage.number)
   const { items: orders } = await readOrders($, folder)
   const known = { work: { workspace: call.place.workspace, kind }, session, orders }
-  for (const later of all.slice(at + 1)) if (await isSameReading($, known, later, stage)) return nothing
+  for (const later of all.slice(at + 1)) {
+    if (!(await isSentBack($, live, later)) && (await isSameReading($, known, later, stage))) return nothing
+  }
   const unread = await findUnread($, folder, stage, chains)
   if (unread.items.length === 0) return unread
   if (kind === 'build' && stage.stage !== 'final' && (await isGone($, call, live, stage))) return nothing
@@ -132,6 +135,21 @@ export async function leftUnread(
   const left = await findUnread($, folder, before, before.readers.map((name) => [name]))
   return left.items.length > 0 ? nothing : unread
 }
+
+/** Whether the last word on what one of the stage's readers said is that it is no reading, and nobody goes on with it. */
+async function isSentBack($: EngineInterface, { folder }: Live, { readers }: SessionStage): Promise<boolean> {
+  const [{ items: orders }, { items: log }] = await Promise.all([readOrders($, folder), readLines($, logFolder(folder), asLogLine)])
+  for (const reader of readers) {
+    const name = orders.findLast((one) => lineOf(orders, one.name).includes(reader))?.name ?? reader
+    const record = await readJson($, recordFile(folder, name), asHelper)
+    if (record.kind === 'found' && isRefused(name, record.value.rounds ?? 1, log)) return true
+  }
+  return false
+}
+
+/** Whether this round was judged, and is no reading. */
+const isRefused = (name: string, round: number, log: readonly LogLine[]): boolean =>
+  log.some((line) => isOfKind(line, 'judged') && line.agent === name && line.round >= round) && !isAccepted(name, round, log)
 
 /**
  * Whether nobody reads the whole of this stage's range any more: the range was cut anew as one part, whose readers have seen
@@ -156,8 +174,11 @@ async function isGone($: EngineInterface, call: Call, { folder, session, work }:
   if (commit === null || session.beganAt === undefined) return false
   if (stage.stage === 'slice') {
     if ((await landingsAt($, call, { log, session }, stage)).length > 0) return false
-    for (const { commit: tip } of await unlandedWork($, call, work)) {
-      if (tip !== null && (await isIn($, call.place.workspace, commit, tip, 'no'))) return false
+    // Another item's work can stand on it, and says nothing of who is still to read it.
+    const { items: records } = await readEntries($, agentsFolder(folder), asHelper)
+    const own = records.flatMap(({ value }) => (value.item === stage.item ? [value.name] : []))
+    for (const { agent, commit: tip } of await unlandedWork($, call, work)) {
+      if (tip !== null && own.includes(agent) && (await isIn($, call.place.workspace, commit, tip, 'no'))) return false
     }
     return true
   }
@@ -284,13 +305,14 @@ export async function findUnread(
   return { items, unreadable }
 }
 
-/** The field `unread` of the newest report of this agent that has one: the reading of a fix is not asked for it. */
+/** The field `unread` of the newest report of this agent that has one: the reading of a fix is not asked for it. One that was sent back says nothing. */
 async function newestUnread($: EngineInterface, folder: string, name: string) {
+  const { items: log } = await readLines($, logFolder(folder), asLogLine)
   const record = await readJson($, recordFile(folder, name), asHelper)
   for (let round = record.kind === 'found' ? (record.value.rounds ?? 1) : 0; round > 0; round -= 1) {
     const report = await readJson($, reportFile(folder, name, round), asReport)
     if (report.kind === 'unreadable') return report
-    if (report.kind !== 'found' || 'unstructured' in report.value) continue
+    if (report.kind !== 'found' || 'unstructured' in report.value || isRefused(name, round, log)) continue
     if (report.value.unread !== undefined) return { kind: 'found', value: report.value.unread } as const
   }
   return null

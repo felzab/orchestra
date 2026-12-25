@@ -37,7 +37,7 @@ import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/
 import { orderSteps as steps, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
-import { PartShut } from './review-parts.ts'
+import { findOpened, PartShut } from './review-parts.ts'
 import { askedIn, findTarget, gateRefusal, isMeant, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
 
 export { readerParts } from './review-parts.ts'
@@ -414,6 +414,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
   const place = folderOf(call, live, next)
   const said: string[] = []
   const written: { readonly name: string; readonly of?: string }[] = []
+  const unopened: { readonly path: string; readonly name: string }[] = []
   for (const { plan: planned, paths, isFace, lists: checklists, notes, of } of readers) {
     // A part of a review had no item yet as its readers were chosen.
     const reader = stage === 'slice' ? { ...planned, items: [item.id] } : planned
@@ -449,6 +450,9 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
       throw error
     })
     if (outcome.kind !== 'ran') return outcome
+    // The order says it to the reader, and only whoever gives the orders can do something about it.
+    const opened = typeOf(job) === 'reviewer' ? await step(steps.look, () => findOpened($, folder, paths)) : []
+    unopened.push(...opened.filter(({ pages }) => pages.length === 0).map(({ path }) => ({ path, name })))
     written.push({ name, ...(of === undefined ? {} : { of }) })
     said.push(texts.reader({ name, type: typeOf(job), job }, { checklists, items, flows, files }), outcome.text)
   }
@@ -471,6 +475,13 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     kept === null || isRest ? null : texts.takenBack,
     target.ahead.length === 0 ? null : texts.ahead(target.ahead),
     ...said,
+    unopened.length === 0
+      ? null
+      : texts.unopened(
+          [...new Set(unopened.map(({ path }) => path))],
+          [...new Set(unopened.map(({ name }) => name))],
+          names.filter((name) => jobOf(item.id, name) === 'review-proof'),
+        ),
   ])
 }
 

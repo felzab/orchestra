@@ -52,8 +52,8 @@ interface Places {
   readonly final: readonly (readonly Place[])[]
 }
 
-/** The two jobs of which one reader has one, by what changed, which the plan's paths only foretell. */
-const oneOfTwo: readonly string[] = ['review-code', 'review-words']
+/** The jobs of which one reader has one, by what changed, which the plan's paths only foretell. */
+const oneOf: readonly string[] = ['review-code', 'review-words', 'review-proof']
 
 /** Whether an agent's record reads `dispatched` or `running`, as one that was not seen to end. */
 export const isUnderWay = ({ state }: Helper): boolean => state === 'dispatched' || state === 'running'
@@ -103,8 +103,13 @@ function placesOfBuilding({ kind, session, helpers, final }: Stand, plan: Plan, 
     return { item, job, agent }
   }
   const placesFor = (item: string | null, agents: readonly Helper[], orders: readonly ReaderPlan[]): readonly Place[] => {
-    const isOneJob = new Set(orders.map(({ job }) => job).filter((job) => oneOfTwo.includes(job))).size === 1
-    return orders.map(({ job }) => placeOf(item, job, agents, isOneJob && oneOfTwo.includes(job) ? oneOfTwo : [job]))
+    const own = orders.map(({ job }) => job).filter((job) => oneOf.includes(job))
+    // Where another of them goes out beside it, `review-proof` is no stand-in.
+    const isAlone = new Set(own).size === 1
+    const others = oneOf.filter((job) => !(own as readonly string[]).includes(job))
+    const jobsFor = (job: Job): readonly string[] =>
+      oneOf.includes(job) && (isAlone || job !== 'review-proof') ? [job, ...others] : [job]
+    return orders.map(({ job }) => placeOf(item, job, agents, jobsFor(job)))
   }
 
   // Orders about no single item go on the item of their stage, and before `review` wrote any there is none.
@@ -142,7 +147,7 @@ function placesOfBuilding({ kind, session, helpers, final }: Stand, plan: Plan, 
     // A writer's work that was read before it landed counts as it stands, also once the level is raised. The coordinator's
     // own change is recorded first and read then.
     const isWritten = agents.some(({ job }) => job === 'build' || job === 'fix')
-    const isReported = agents.some(({ job, report }) => oneOfTwo.includes(job ?? '') && report !== null)
+    const isReported = agents.some(({ job, report }) => oneOf.includes(job ?? '') && report !== null)
     const wasRead = landed !== undefined && isWritten && isReported
     const builder = paths.length > 0 ? placeOf(id, 'build', agents) : studyOf(id, helpers)
     return {

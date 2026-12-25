@@ -1,5 +1,5 @@
 // What is said of the person's stop for the week as a turn ends: the message on the stop, and what goes on after the reset.
-import type { LedgerEntry } from '../core/records.ts'
+import type { Waiting } from '../core/due.ts'
 import { timeAt } from '../core/time.ts'
 import { dueTexts, opening } from './due.ts'
 
@@ -63,14 +63,15 @@ export const weekStopTexts = {
   },
   /** For the coordinator, around a message it passes on. */
   passOn: (message: string): string => `Tell the person, in these words: "${message}"`,
-  /** After the reset, where the session goes on by itself. `entries` waited for it, and `items` can begin. */
-  begun: (entries: readonly Pick<LedgerEntry, 'id' | 'text'>[], items: readonly string[]): string =>
+  /** After the reset, where the session goes on by itself, with what waited for it. */
+  begun: ({ entries, items, others }: Waiting): string =>
     [
       `${opening} The week has begun anew, and by the person's setting the work goes on by itself.`,
       ...(entries.length === 0
         ? []
         : ['These waited for it; make each again now:', ...entries.map(({ id, text }) => `- ${id}: ${text}`)]),
       ...(items.length === 0 ? [] : [dueTexts.ready(items)]),
+      ...others,
     ].join('\n'),
 }
 

@@ -8,6 +8,7 @@ import { type Engine, expect, mock, test } from 'claude-code/testing'
 import { awayTexts } from '../mod/text/away.ts'
 import { releaseTexts } from '../mod/text/release.ts'
 import { agentFiles, answerFrom, data, faultsIn, held, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import { loadLimit } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const provider = { plugin: 'orchestra@inline', tier: 'user' } as const
@@ -41,7 +42,7 @@ const turnEnd = { answer: 'done', durationMs: 1, isAborted: false, turnId: 't1',
 const message = { role: 'user' as const, text: 'What came before.', toolUses: [] }
 const ended = { agentId: 'a1', subagentType: 'orchestra:writer', provider, status: 'completed' } as const
 
-test('an agent starts, works, asks, is checked and ends through the mod as Claude Code answers', async ($, on) => {
+test('an agent starts, works, asks, is checked and ends through the mod as Claude Code answers', { timeoutMs: loadLimit }, async ($, on) => {
   const engine = makeCaller()
   answerFrom(engine, on, me)
   mock.env(on, { HOME: '/home/ada' })
@@ -301,7 +302,7 @@ test("the ask tool and a turn's end go on once past a handler that breaks, and e
   expect([reached, faultsIn(engine).length]).toEqual([['asked', 'ended'], 2])
 })
 
-test('the mod registers its tools with their fields, answers one, logs the week and steps back', async ($, on) => {
+test('the mod registers its tools with their fields, answers one, logs the week and steps back', { timeoutMs: loadLimit }, async ($, on) => {
   const mine = { conversations: [{ id: me, title: null, since: recorded.createdAt }] }
   const engine = makeCaller(worked(me, mine))
   answerFrom(engine, on, me)
@@ -372,7 +373,7 @@ for (const { what, conversation, isInFolder, looks } of [
   { what: 'a fork', conversation: 'a-fork', isInFolder: true, looks: 1 },
   { what: 'a chat where nobody works', conversation: me, isInFolder: false, looks: 0 },
 ]) {
-  test(`${what} looks through the works ${String(looks)} times, however long it goes on`, async ($, on) => {
+  test(`${what} looks through the works ${String(looks)} times, however long it goes on`, { timeoutMs: loadLimit }, async ($, on) => {
     const { files = {} } = worked(me, { conversations: [{ id: me, title: null, since: recorded.createdAt }] })
     const engine = makeCaller({ files })
     if (!isInFolder) engine.files.delete(held)

@@ -9,8 +9,11 @@ import {
   type Helper,
   isOfKind,
   type LedgerEntry,
+  type LedgerLine,
   type LogLine,
+  openEntries,
   type Plan,
+  type PlannedItem,
   type Session,
   type SessionStage,
   type Stage,
@@ -182,6 +185,36 @@ export const begunAt = (log: readonly LogLine[], { name, dispatchedAt = '' }: He
 /** Whether the person let the finding stand. One that only waits for their answer is as open as before. */
 export const isLetStand = ({ holder, ruling }: LedgerEntry): boolean => holder === 'person' && ruling !== undefined
 
+/**
+ * How often what is small is mended together before the end. Whoever found it reads the repair, and what that brings goes into
+ * the next one. Nobody reads the last, so that a session ends on a repair and not on a reading.
+ */
+export const lastRepair = 3
+
+/** Whether nobody reads the repair of this finding. One that nobody has weighed may matter, so its finder does. */
+export const isReadByNone = (lines: readonly LedgerLine[], entry: LedgerEntry): boolean =>
+  (entry.class === 'minor' || entry.class === 'optional') && repairOf(lines, entry) === lastRepair
+
+/** In which repair a finding is mended, `null` before one was named. What was opened in place of others goes with those. */
+export function repairOf(lines: readonly LedgerLine[], { id, repair, from }: LedgerEntry): number | null {
+  if (repair !== undefined || from !== undefined) return repair ?? null
+  const before = openEntries(lines.slice(0, lines.findIndex((line) => line.event === 'open' && line.id === id)))
+  const beside = before.flatMap((one) => (one.kind === 'finding' && one.class !== 'important' ? [repairOf(lines, one) ?? 0] : []))
+  return Math.max(0, ...beside) || null
+}
+
+/** The findings that the landing of this commit closed as fixed, each as it stood then. */
+export const closedBy = (lines: readonly LedgerLine[], commit: string): readonly LedgerEntry[] =>
+  lines.flatMap((line, at) =>
+    line.event === 'close' && line.how === 'fixed' && line.evidence === commit ? openEntries(lines.slice(0, at)).filter(({ id }) => id === line.id) : [],
+  )
+
+/** Whether all that this commit mends is mended a last time, so that no reading of it is asked for. */
+export function isLastRepair(lines: readonly LedgerLine[], commit: string): boolean {
+  const closed = closedBy(lines, commit)
+  return closed.length > 0 && closed.every((entry) => isReadByNone(lines, entry))
+}
+
 /** What is known of the findings. */
 export interface FindingFacts extends Pick<Readings, 'readings'> {
   /** The open entries of the ledger. */
@@ -243,6 +276,12 @@ export function findLeftOpen(
   })
 }
 
+/** Whether all that the item is to meet comes from findings, so that it is no part of the work but repairs one. */
+export function isForFinding({ requirements }: PlannedItem, plan: Plan): boolean {
+  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
+  return requirements.length > 0 && requirements.every((id) => comesFromLedger(known.get(id)))
+}
+
 /**
  * The parts of this session that nobody has begun and that change this file themselves, so that they would build on what is
  * wrong in it. A part that only comes behind the item may rest on the file too, which no plan says. What repairs a finding
@@ -252,12 +291,11 @@ export function buildersOn(
   path: string,
   { plan, helpers, session }: { readonly plan: Plan; readonly helpers: readonly Helper[]; readonly session: Pick<Session, 'name'> },
 ): readonly string[] {
-  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
   const isBegun = (id: string): boolean => helpers.some(({ item, type }) => item === id && type === 'orchestra:writer')
   return (plan.items ?? [])
     .filter((one) => !isStage(one) && one.landed === undefined && one.dropped === undefined && !isBegun(one.id))
     .filter((one) => isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name]))
-    .filter(({ requirements }) => requirements.length === 0 || !requirements.every((id) => comesFromLedger(known.get(id))))
+    .filter((one) => !isForFinding(one, plan))
     .filter((one) => isDeclared(one, path))
     .map(({ id }) => id)
 }
@@ -266,23 +304,35 @@ export function buildersOn(
 export interface Group {
   readonly item: string | null
   readonly ids: readonly string[]
+  /** Those of them that nobody has weighed, where there are any. */
+  readonly unweighed?: readonly string[]
+  /** Whether nobody reads what mends them. */
+  readonly isLast?: true
 }
 
 /** A finding with the file it is about, `null` where it names none. */
 interface Placed {
-  readonly entry: Pick<LedgerEntry, 'id' | 'item'>
+  readonly entry: Pick<LedgerEntry, 'id' | 'item' | 'class'>
   readonly path: string | null
 }
 
 /**
  * The findings that are mended together, in as few groups as their files allow: the item that holds the files of most of them
  * takes those, and of two alike the later one, which knows what the other made. One whose file no item holds stays with the item
- * it was given to.
+ * it was given to. Only an item that `brief` takes an order for holds any. One that is still to be built gets none by a file
+ * alone, since the landing of the repair would mark it as built.
  */
-export function groupFindings(open: readonly Placed[], { items = [] }: Pick<Plan, 'items'>): readonly Group[] {
-  const real = items.filter((one) => !isStage(one) && one.dropped === undefined)
+export function groupFindings(
+  open: readonly Placed[],
+  { plan, sessions, session }: { readonly plan: Plan; readonly sessions: readonly Pick<Session, 'name'>[]; readonly session: Pick<Session, 'name' | 'branch'> },
+): readonly Group[] {
+  const begun = sessions.map(({ name }) => name)
+  const isHere = (one: PlannedItem): boolean => one.landed !== undefined || isOfSession(plan, one, session.name)
+  const real = (plan.items ?? []).filter((one) => !isStage(one) && one.dropped === undefined && isHere(one) && !hasNothingLeft(one, plan, begun))
+  // Where the session has no branch nothing ever lands.
+  const isBuilt = (one: PlannedItem): boolean => one.landed !== undefined || session.branch === null || isForFinding(one, plan)
   const holdersOf = ({ entry, path }: Placed): readonly string[] => {
-    const holders = path === null ? [] : real.filter((one) => isDeclared(one, path))
+    const holders = path === null ? [] : real.filter((one) => isBuilt(one) && isDeclared(one, path))
     return (holders.length > 0 ? holders : real.filter(({ id }) => id === entry.item)).map(({ id }) => id)
   }
   let left = open.map((one) => ({ id: one.entry.id, holders: holdersOf(one) }))
@@ -293,7 +343,11 @@ export function groupFindings(open: readonly Placed[], { items = [] }: Pick<Plan
     groups.push(most)
     left = left.filter(({ id }) => !most.ids.includes(id))
   }
-  return left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
+  const all = left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
+  return all.map((group) => {
+    const unweighed = open.flatMap(({ entry }) => (entry.class === undefined && group.ids.includes(entry.id) ? [entry.id] : []))
+    return unweighed.length === 0 ? group : { ...group, unweighed }
+  })
 }
 
 /** Whose rounds of fixes are counted: those of the part by itself, or those of what was found with everything together. */

@@ -1219,13 +1219,13 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (folder !== at.path)
         throw new Error('The made-up git lists files from the top alone, since git lists those below.')
       const { before, paths: named } = pathsOf(args, stdin)
-      allow('ls-files', before, ['--others', '--exclude-standard', '-z'], 0)
+      allow('ls-files', before, ['--others', '--modified', '--exclude-standard', '-z'], 0)
       const names = named?.map((path) => nameOf(at, folder, path, isLiteral)) ?? ['']
       if (args.includes('--others') !== args.includes('--exclude-standard')) {
         throw new Error('The made-up git lists what is tracked, or "--others" with "--exclude-standard".')
       }
       const paths = args.includes('--others')
-        ? statusOf(at, true).flatMap(([code, path]) => (code === '??' ? [path] : []))
+        ? statusOf(at, true).flatMap(([code, path]) => (code === '??' || (args.includes('--modified') && /^.[MD]$/.test(code)) ? [path] : []))
         : [...at.index.keys()].sort()
       return listed(
         'ls-files',

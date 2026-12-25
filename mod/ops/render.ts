@@ -1,13 +1,15 @@
 // Renders a page to pictures at given widths, so that whoever builds or judges it sees it as a person would.
 import type { EngineInterface } from 'claude-code'
+import type { Scheme } from '../core/browser.ts'
 import { isFromPerson } from '../core/holder.ts'
 import { capturesFolder, scratchFolder, sessionCacheFolder } from '../core/paths.ts'
+import { isOffice, isPdf } from '../core/readers.ts'
 import type { Call, JsonObject, Operation, Outcome, Section } from '../core/types.ts'
 import { judgeFile } from '../events/file-rules.ts'
 import { findStarted, ownTypeOf } from '../io/agents.ts'
 import { ruleFor } from '../io/deny-rules.ts'
 import { findLiveSession } from '../io/holder.ts'
-import { addressOf, type Browser, findBrowser, isAddress, nameOf, type Picture, takePicture } from '../io/render.ts'
+import { addressOf, type Browser, findBrowser, isAddress, nameOf, type Picture, type Profile, showsScheme, takePicture } from '../io/render.ts'
 import { reach } from '../io/store.ts'
 import { endUnreadable, refuse, step } from '../io/work.ts'
 import { spellOrNull } from '../io/workspace.ts'
@@ -33,25 +35,44 @@ export function render($: EngineInterface): Operation {
           minItems: 1,
           description: 'The widths the page is laid out at, in pixels, such as [390, 1280].',
         },
-        height: { type: 'integer', minimum: 1, default: 900, description: 'The height of the window, in pixels.' },
+        height: {
+          type: 'integer',
+          minimum: 1,
+          default: 900,
+          description:
+            'The height of the window, in pixels, times "scale" at most 16384. What lies below it is not in the picture, so give a long page more. ' +
+            'A part sized by the window, such as 100vh, grows with it, and what follows that part is in no picture.',
+        },
         scale: { enum: [1, 2], default: 1, description: 'How many pixels of the picture stand for one of the page.' },
+        scheme: {
+          enum: ['light', 'dark'],
+          description: 'Whether the page is asked for its light or its dark look. Left out, it follows the setting of this computer.',
+        },
       },
       required: ['view', 'widths'],
       additionalProperties: false,
     },
-    findMisfit: (input) => (isView(givenOf(input).view) ? null : renderTexts.viewForm),
+    findMisfit: (input) => {
+      const { view, height = 0, scale = 1 } = givenOf(input)
+      if (!isView(view)) return renderTexts.viewForm
+      return height * scale > mostPixels ? renderTexts.tooHigh(mostPixels) : null
+    },
     callers: ['coordinator', 'agent'],
     changes: 'nothing',
     handler: (call) => runRender($, call),
     byHand: [
       "Take the first of these browsers that is there. On Windows: Edge, then the newest msedge.exe under Microsoft\\EdgeCore\\<version> in the program folders, then Chrome. On macOS and Linux: Chrome, then Chromium, then Edge. Where there is none, say that the page was not rendered. Never open the desktop app's own browser pane for this.",
-      'Run it once for each width, with a time limit of 20 seconds, and end every process it started where it takes longer: <browser> --headless --user-data-dir=<a new folder> --no-first-run --no-default-browser-check --disable-extensions --hide-scrollbars "--screen-info={<width × scale>x<height × scale> devicePixelRatio=<scale>}" --start-fullscreen --force-device-scale-factor=<scale> --virtual-time-budget=5000 --screenshot=<file> <address>. Add --disable-features=msImplicitSignin on Windows, and --password-store=basic --use-mock-keychain elsewhere. Take no --window-size: it cuts a narrow page off.',
+      'Run it once for each width, with a time limit of 20 seconds, and end every process it started where it takes longer: <browser> --headless --user-data-dir=<a new folder> --no-first-run --no-default-browser-check --disable-extensions --hide-scrollbars "--screen-info={<width × scale>x<height × scale> devicePixelRatio=<scale>}" --start-fullscreen --force-device-scale-factor=<scale> --virtual-time-budget=5000 --screenshot=<file> <address>. Add --disable-features=msImplicitSignin on Windows, and --password-store=basic --use-mock-keychain elsewhere. Take no --window-size: it cuts a narrow page off. Ask for no picture of a PDF or of a file of Word, Excel or a slide program: open the PDF itself, or one made from the file.',
+      'Where the light or the dark look is asked for, add --blink-settings=preferredColorScheme=1 for light or --blink-settings=preferredColorScheme=0 for dark. Run it first with --dump-dom in place of --screenshot, on a page of your own whose script writes whether (prefers-color-scheme: dark) matches, and call no picture light or dark where that page says otherwise.',
       'Write each picture under a name that is still free, into your scratch folder, or as the coordinator into captures/ in the folder of the session under the cache root. Render no file and no address that a permission rule keeps Claude from.',
       'Delete the new folder after each run, also after one that failed. Look at the width and height of each picture, delete one of another size than you asked for, and name the paths of the others.',
       `As an agent, name what you did in your report and leave out the rest of this step. As the coordinator: ${noteByHand}`,
     ],
   }
 }
+
+/** Edge 159 draws no picture higher than this, whatever is asked: it ends with 0 and cuts what is below. */
+const mostPixels = 16_384
 
 /** How long `begin` waits for the look, in milliseconds. It takes a few of them. */
 const longestLook = 3000
@@ -88,6 +109,7 @@ interface Given {
   readonly widths: readonly number[]
   readonly height?: number
   readonly scale?: 1 | 2
+  readonly scheme?: Scheme
 }
 
 /** The dispatch has held the fields to the schema, so each has its type here. */
@@ -96,7 +118,7 @@ const givenOf = (input: JsonObject): Given => input as unknown as Given
 const isView = (view: string): boolean => (isAddress(view) ? URL.canParse(view) : isAbsolute(view))
 
 async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
-  const { view, widths, height = 900, scale = 1 } = givenOf(call.input)
+  const { view, widths, height = 900, scale = 1, scheme } = givenOf(call.input)
   const folder = await step(renderSteps.findFolder, () => findFolder($, call))
   if (typeof folder !== 'string') return folder
   const address = await step(renderSteps.findView, () => (isAddress(view) ? findPage($, view) : findFile($, call, view)))
@@ -104,7 +126,13 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
   const found = await step(renderSteps.findBrowser, () => findBrowser($))
   if (found.kind === 'missing') return { kind: 'failed', text: renderTexts.noBrowser(found.names) }
   const { browser } = found
-  const shot = { address, name: nameOf(view), folder, height, scale }
+  const stayedOf = (all: readonly Profile[]): readonly string[] =>
+    all.flatMap(({ profile, stayed }) => (stayed === null ? [] : [renderTexts.stayed(profile, stayed)]))
+  const seen = scheme === undefined ? null : await step(renderSteps.tryScheme, () => showsScheme($, browser, folder, scheme))
+  if (scheme !== undefined && seen?.isShown === false) {
+    return { kind: 'failed', text: [renderTexts.noScheme(browser.name, browser.path, scheme), ...stayedOf([seen])].join('\n') }
+  }
+  const shot = { address, name: nameOf(view), folder, height, scale, scheme }
   // At once, so that a call whose pages never end takes no longer than one of them.
   const pictures = await step(renderSteps.render, () =>
     Promise.all([...new Set(widths)].map((width) => takePicture($, browser, { ...shot, width }))),
@@ -113,8 +141,8 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
     kind: pictures.every(({ kind }) => kind === 'taken') ? 'ran' : 'failed',
     text: [
       renderTexts.browser(browser.name, browser.path),
-      ...pictures.map((picture) => tell(picture, browser)),
-      ...pictures.flatMap(({ profile, stayed }) => (stayed === null ? [] : [renderTexts.stayed(profile, stayed)])),
+      ...pictures.map((picture) => tell(picture, browser, scheme)),
+      ...stayedOf([...(seen === null ? [] : [seen]), ...pictures]),
     ].join('\n'),
   }
 }
@@ -155,9 +183,10 @@ async function findFile($: EngineInterface, call: Call, view: string): Promise<s
   if (rules.includes('ask') && !isFromPerson(call.origin)) return refuse(renderTexts.asks(view))
   const stat = path === null ? null : await reach($, path, $.fs.stat(path))
   if (stat?.kind === 'unreadable') return endUnreadable(stat.file)
-  return path !== null && stat?.kind === 'found' && stat.value.kind === 'file'
-    ? addressOf(path)
-    : { kind: 'failed', text: renderTexts.noFile(view) }
+  if (path === null || stat?.kind !== 'found' || stat.value.kind !== 'file') return { kind: 'failed', text: renderTexts.noFile(view) }
+  // The browser's own viewer is often still empty as the picture is taken, and a file of an office program it never opens.
+  if (isPdf(path)) return { kind: 'failed', text: renderTexts.ofPdf }
+  return isOffice(path) ? { kind: 'failed', text: renderTexts.ofOffice } : addressOf(path)
 }
 
 /**
@@ -178,10 +207,10 @@ async function rulesOn(
   return found
 }
 
-function tell(picture: Picture, { name, system }: Browser): string {
+function tell(picture: Picture, { name, system }: Browser, scheme: Scheme | undefined): string {
   switch (picture.kind) {
     case 'taken':
-      return renderTexts.taken(picture.path, picture.size)
+      return renderTexts.taken(picture.path, picture.size, scheme)
     case 'late':
       return renderTexts.late(picture.width, name)
     case 'none':

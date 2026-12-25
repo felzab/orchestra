@@ -35,7 +35,7 @@ const wants = (id: string, session: string, more: Partial<PlannedRequirement> = 
   ...more,
 })
 const item = (id: string, requirements: readonly string[] = [], paths = [`src/${id}.ts`]) => ({
-  ...{ id, title: `Part ${id}`, paths, requirements, premises: [] },
+  ...{ id, title: `Part ${id}`, paths, requirements, premises: [], face: false },
 })
 const lastRun = { ...item('S9', [], []), title: 'The proofs once more', stage: 'final' } as const
 const ruling = (number: number, session: string, more: Partial<Ruling> = {}): Ruling => ({
@@ -249,16 +249,18 @@ test('the last reading is due by the level of any session, but where the person 
 test('a work in no commit is read as copies of what each of its sessions gave', async () => {
   // Each file is named by the report of its session alone, and Git holds neither.
   const plan = { requirements: [], items: [item('S1', [], []), item('S2', [], [])] }
-  const files = { '/shop/.gitignore': 'notes/\n', '/shop/notes/1.md': 'one\n', '/shop/notes/2.md': 'two\n' }
+  const files = { '/shop/.gitignore': 'notes/\n', '/shop/notes/1.md': 'one\n', '/shop/notes/2.docx': 'two\n' }
   const shop = project({ hasGit: false, plan, files })
   for (const [index, name] of ['S1-RESEARCH', 'S2-RESEARCH'].entries()) {
     const number = String(index + 1)
-    shop.report(name, { summary: `It stands in \`notes/${number}.md\`.` }, { job: 'research', item: `S${number}`, session: `shop-${number}` })
+    shop.report(name, { summary: `It stands in \`notes/${number}.${index === 0 ? 'md' : 'docx'}\`.` }, { job: 'research', item: `S${number}`, session: `shop-${number}` })
     shop.files.set(`${folder}/reports/${name}.1.md`, 'Done.\n')
   }
-  expect((await shop.call('review', { stage: 'final' })).exitCode).toBe(0)
+  const answer = await shop.call('review', { stage: 'final' })
+  // No reader of this stage can open the letter, so whoever orders them has to.
+  expect([answer.exitCode, answer.text.includes(reviewAnswers.unopened(['notes/2.docx'], shop.stage()?.readers ?? [], []))]).toEqual([0, true])
   const copies = [...shop.files.keys()].flatMap((path) => /\/review\/final-1\/tree\/(notes\/.*)$/.exec(path)?.[1] ?? [])
-  expect([shop.stage()?.commit, copies.sort()]).toEqual([null, ['notes/1.md', 'notes/2.md']])
+  expect([shop.stage()?.commit, copies.sort()]).toEqual([null, ['notes/1.md', 'notes/2.docx']])
 })
 
 test('the end of a work of several sessions names each thing asked for with what came of it, at every level', async () => {
@@ -429,6 +431,11 @@ test('a file that kept an older date counts as made once a reading of the whole 
     shop.report(reader)
     shop.note('judged', 'shop-2', { agent: reader, round: 1, verdict, reason: null })
     expect([paths, verdict, await said()]).toEqual([paths, verdict, `1. "Show the tea.": ${ending}.`])
+    // Read before the session began that was to make it, it stood there already.
+    const work = JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
+    const [first, last] = work.sessions
+    shop.files.set(`${folder}/work.json`, JSON.stringify({ ...work, sessions: [{ ...first, stages: last?.stages }, { ...last, stages: [] }] }))
+    expect([paths, verdict, await said()]).toEqual([paths, verdict, `1. "Show the tea.": ${texts.unbuilt}.`])
   }
 })
 
