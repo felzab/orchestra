@@ -222,6 +222,11 @@ test('the last reading is due by the level of any session, but where the person 
   const cases: readonly (readonly [string, Given, string | null])[] = [
     ['orchestra chose the last level', {}, null],
     ['the person set the last level', { ways: ['thorough', 'quick'], level: 'quick' }, texts.lowered],
+    [
+      'the person set it for this session alone',
+      { ways: ['thorough', 'quick'], files: { [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { reach: 'session', sets: { thoroughness: 'quick' } })]) } },
+      texts.lowered,
+    ],
     ['orchestra chose quick', { ways: ['thorough', 'quick'] }, null],
     ['all at normal', { ways: ['normal', 'normal'] }, texts.noneThorough],
     ['one session', { ways: ['thorough'] }, texts.oneSession],
