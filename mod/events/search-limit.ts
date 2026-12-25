@@ -3,7 +3,7 @@
 // `TaskStop`, which ends every process of the command. A command that does other work beside the search gets no limit,
 // since it would be cut in the middle of that work.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { programName } from '../core/shell-program.ts'
+import { gitCallOf, programName } from '../core/shell-program.ts'
 import { readShell, type ShellCommand } from '../core/shell.ts'
 import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'
@@ -13,10 +13,15 @@ import { searchTexts } from '../text/search-limit.ts'
 
 type Part = ShellCommand['parts'][number]
 
-/** What may stand anywhere beside a search, where it writes into no file. */
-const harmless: readonly string[] = ['cd', 'echo', 'printf', 'true']
-/** What may stand behind a pipe besides, since it only reads. */
-const readers: readonly string[] = ['sort', 'uniq', 'head', 'tail', 'wc', 'grep', 'cut', 'tr', 'cat']
+/** What only reads, and behind a pipe may write what the search found into a file. */
+const readers: readonly string[] = ['sort', 'uniq', 'head', 'tail', 'wc', 'grep', 'cut', 'tr', 'cat', 'sed']
+/** What may stand beside a search, where it writes into no file. */
+const harmless: readonly string[] = [
+  ...readers,
+  ...['cd', 'echo', 'printf', 'true', 'ls', 'date', 'pwd', 'test', '[', 'stat'],
+]
+/** Git's commands that only read, whatever stands behind them. */
+const ofGit = /^(?:log|show|diff|status|grep|blame|rev-parse|rev-list|merge-base|ls-files|ls-tree|cat-file|describe)$/
 
 /** The fields of a result that say a command runs on in the background, which Claude Code tells the model by them. */
 const ofBackground: readonly string[] = [
@@ -58,11 +63,28 @@ function onlySearches(command: string): boolean {
   const { parts, isWhole } = readShell(command, 'Bash', '/')
   // A redirect of a loop or a group is a part without a program.
   const programs = parts.filter(({ words }) => words.length > 0)
-  const isBeside = (part: Part): boolean => {
-    const program = programName(part.words[0] ?? '')
-    return (harmless.includes(program) && !writesFile(part)) || (part.isAfterPipe && readers.includes(program))
+  return isWhole && programs.some(isSearch) && programs.every((part) => isSearch(part) || onlyReads(part))
+}
+
+/** Whether it changes nothing, so that a limit cuts no work of its own. */
+function onlyReads(part: Part): boolean {
+  const [first = '', ...args] = part.words
+  const program = programName(first)
+  if (writesFile(part) && !(part.isAfterPipe && readers.includes(program))) return false
+  switch (program) {
+    case 'sed':
+      return !args.some((arg) => /^-(?:[^-]*i|-in-place)/.test(arg))
+    case 'sort':
+      return part.isAfterPipe || !args.some((arg) => /^-(?:[^-]*o|-output)/.test(arg))
+    case 'git': {
+      const { command, args: own } = gitCallOf(args)
+      // With a name behind it, or any other option, `branch` makes one, moves one or deletes one.
+      if (command === 'branch') return own.every((arg) => /^(?:-[alrv]+|--(?:all|list|remotes|show-current))$/.test(arg))
+      return ofGit.test(command)
+    }
+    default:
+      return harmless.includes(program)
   }
-  return isWhole && programs.some(isSearch) && programs.every((part) => isSearch(part) || isBeside(part))
 }
 
 /** Whether a redirect of its own changes a file. One as `2>&1` leads into another stream. */
