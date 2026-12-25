@@ -16,11 +16,15 @@ const recordedAs = (numbers: readonly number[]): string =>
 
 /** What the model reads beside the result of a dialog, or in the answer of `open`. */
 export const dialogTexts = {
-  /** In the place of a dialog, once for each report and each item, of which it says what `dueTexts.ready` does. */
-  notYet: (reports: readonly { readonly name: string; readonly round: number }[], ready: readonly string[]): string =>
+  /**
+   * In the place of a dialog, once for each report and each item, of which it says what `dueTexts.ready` does. `unread` is
+   * the sentence on the reading of the requirements, where one is due.
+   */
+  notYet: (reports: readonly { readonly name: string; readonly round: number }[], ready: readonly string[], unread: readonly string[] = []): string =>
     [
       'The dialog did not open, since nothing goes out while it waits for the person. First do this:',
       ...reports.map(({ name, round }) => dueTexts.unjudged(name, round)),
+      ...unread,
       ...(ready.length === 0
         ? []
         : [

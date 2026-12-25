@@ -7,7 +7,7 @@ import type { Gap, Group } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
-import { planReading } from './plan-reading.ts'
+import { type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
@@ -136,11 +136,7 @@ export function nameDue(
     savings === null || savings.sentence === null || isSilent
       ? []
       : [{ key: `savings ${savings.key}`, sentence: savings.sentence }]
-  const isReadingSilent = reading?.isOrderDue === true ? isSilent : facts.session.stoppedAt !== null
-  const requirements =
-    reading === null || reading.sentence === null || isReadingSilent
-      ? []
-      : [{ key: `requirements ${reading.key}`, sentence: reading.sentence }]
+  const requirements = nameReading(facts, reading)
 
   const { together = [], session } = facts
   const groups = isSilent || together.length === 0 ? [] : [{ key: `together ${together.flatMap(({ ids }) => ids).join(' ')}` }]
@@ -186,6 +182,12 @@ export function findSteps(facts: DueFacts) {
   const reading = planReading(facts, reports.map(({ name }) => name))
   const { ready, unsent } = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
   return { reports, accepted, sentBack, reading, ready: reading === null ? ready : [], unsent }
+}
+
+/** The step of the reading of the requirements that can be taken now, or none: the week holds back an order alone. */
+export function nameReading({ session, isWeekHeld }: Pick<DueFacts, 'session' | 'isWeekHeld'>, reading: PlanReading | null) {
+  if (reading === null || reading.sentence === null || session.stoppedAt !== null || (reading.isOrderDue && isWeekHeld)) return []
+  return [{ key: `requirements ${reading.key}`, sentence: reading.sentence }]
 }
 
 /** What an agent goes out for as soon as the week lets one start. */
