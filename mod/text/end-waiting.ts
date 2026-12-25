@@ -9,7 +9,7 @@ export const endWaitingTexts = {
     (count > namedAtMost
       ? ''
       : ` ${count === 1 ? 'It stands' : 'Each stands'} below with its name in this project's list, which every /orchestra:start shows.`) +
-    ` When ${count === 1 ? 'it' : 'one'} is done, tell Claude here, or in a new conversation type ` +
+    ` When you have taken care of ${count === 1 ? 'it' : 'one'} yourself, tell Claude here, or in a new conversation type ` +
     '`/orchestra:start` and say so.',
   /** In front of the sentence on each file that could not be written. */
   notLeft: (names: readonly string[]): string =>
