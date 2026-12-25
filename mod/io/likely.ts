@@ -1,5 +1,6 @@
 // What the likely end is reckoned from, the work's earlier sessions among it, and what the log keeps of what was told.
 import type { EngineInterface } from 'claude-code'
+import { type AskedPoint, askedPoints } from '../core/due.ts'
 import { type Forecast, forecastOf, minutesByJob, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
 import {
@@ -25,15 +26,17 @@ import {
   type WeekNeed,
 } from '../core/likely.ts'
 import type { LastWork, SaidEnd } from '../../types/index.d.ts'
-import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
+  asLedgerLine,
   asLogLine,
   asPlan,
   asWork,
   type Helper,
   type LedgerEntry,
   type LogLine,
+  openEntries,
   type Plan,
   type Session,
   type Work,
@@ -41,7 +44,6 @@ import {
 import { timeAt } from '../core/time.ts'
 import type { Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
-import { readOpen } from './ledger.ts'
 import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
 import { readEntries, readJson, readLines } from './store.ts'
@@ -55,6 +57,8 @@ export interface Records {
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
   readonly ledger: readonly LedgerEntry[]
+  /** The open questions to the person that a part waits for. Left out, none is named. */
+  readonly asked?: readonly AskedPoint[]
 }
 
 /** The records of the work that stands in the folder, whichever conversation holds it. */
@@ -76,7 +80,7 @@ export async function readRecords(
     readJson($, planFile(folder), asPlan),
     readEntries($, agentsFolder(folder), asHelper),
     readLines($, logFolder(folder), asLogLine),
-    readOpen($, scope, held.value.work),
+    readLines($, ledgerFolder(folder), asLedgerLine),
   ])
   // A figure from half of the records would be a wrong one.
   const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
@@ -91,7 +95,8 @@ export async function readRecords(
       plan: plan.kind === 'found' ? plan.value : null,
       helpers: agents.items.map(({ value }) => value),
       lines: log.items,
-      ledger: ledger.items,
+      ledger: openEntries(ledger.items),
+      asked: askedPoints(ledger.items),
     },
   }
 }
@@ -159,13 +164,13 @@ export async function readRate($: EngineInterface, scope: Scope, { work, lines }
 export async function readOutlook(
   $: EngineInterface,
   scope: Scope,
-  { work, plan, helpers, lines, ledger }: Records,
+  { work, plan, helpers, lines, ledger, asked = [] }: Records,
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
   const known = { kind: work.kind, plan, session, helpers, final }
-  const parts = partsIn(known)
+  const parts = partsIn(known, asked)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
   const ownMinutes = minutesByJob(helpers, lines, session.name)

@@ -111,6 +111,9 @@ const withPause = ({ isAhead, resetsAt }: Pause, end: string, opening: string): 
 /** What stands in no figure. */
 const notIn = 'Not counted: time spent waiting for your answers, with the computer off or with the week used up.'
 
+/** The parts that wait for the person themselves, as `1 part waits for your answer`. */
+const waitsForYou = (count: number): string => `${count === 1 ? '1 part waits' : `${String(count)} parts wait`} for your answer`
+
 const partsDone = ({ all, open }: Parts): string =>
   `${String(all - open)} of ${all === 1 ? '1 part' : `${String(all)} parts`} ${all - open === 1 ? 'is' : 'are'} done`
 
@@ -222,21 +225,23 @@ export const estimateTexts = {
     const range = likely < 1 ? '' : `${isNear(end, now) ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
     const soFar = 'the measured times of the agents so far'
     const source = { count: soFar, parts: soFar, last: 'how an earlier session went', work: 'how an earlier work of this project went' }[basis]
-    return `${doneIn(basis, likely, end, now, pause)}${range}.${isPauseNamed ? withPause(pause, end, ' With it, ') : ''}${share} Based on ${source}. ${notIn}`
+    return `${doneIn(basis, likely, end, now, pause)}${range}.${isPauseNamed ? withPause(pause, end, ' With it, ') : ''}${share} Based on ${source}. ${notIn}${parts.waiting === 0 ? '' : ` ${waitsForYou(parts.waiting)} now.`}`
   },
-  /** The first sentence of `ends` alone, for `status`, with how many agents that end leaves out. */
+  /** The first sentence of `ends` alone, for `status`, with what that end leaves out. */
   end: (
     basis: Likely['basis'],
-    { minutes, end, now, pause, unmeasured }: {
+    { minutes, end, now, pause, unmeasured, waiting }: {
       readonly minutes: number
       readonly end: string
       readonly now: number
       readonly pause: Pause
       readonly unmeasured: readonly string[]
+      readonly waiting: number
     },
   ): string => {
     const count = unmeasured.length
-    const later = count === 0 ? '' : `, or later, since ${agents(count)} ${count === 1 ? 'is' : 'are'} not counted yet`
+    const why = [...(count === 0 ? [] : [`${agents(count)} ${count === 1 ? 'is' : 'are'} not counted yet`]), ...(waiting === 0 ? [] : [waitsForYou(waiting)])]
+    const later = why.length === 0 ? '' : `, or later, since ${listed(why)}`
     return `${doneIn(basis, minutes, end, now, pause)}${later}${withPause(pause, end, '; with it, ') || '.'}`
   },
   noEndYet: 'When this is done is not known yet.',

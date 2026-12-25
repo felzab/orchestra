@@ -1,6 +1,7 @@
 // What a session will really take: what `forecastOf` counts, corrected by what the last session took beyond its own count.
 // Over 36 moments of nine recorded sessions the count alone was off by about 6 times and this by about 1.7.
 import type { SaidEnd } from '../../types/index.d.ts'
+import { askedOf, type AskedPoint } from './due.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
 import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
@@ -117,6 +118,8 @@ export interface Parts {
   readonly open: number
   /** The open ones that no agent has had yet, of which one can be put before another. */
   readonly toBegin: number
+  /** The open ones that wait for the person's answer to a question on what they ask for. */
+  readonly waiting: number
   /** The agents the level calls for in all, those that have gone out among them. */
   readonly planned: number
   /**
@@ -129,8 +132,8 @@ export interface Parts {
 const isMade = (job: Job): boolean => job === 'build' || job === 'research'
 const isRead = (job: Job): boolean => typeOf(job) === 'reviewer' || job === 'review-proof'
 
-/** The parts of the session and the agents they call for, or `null` where it has no item. */
-export function partsIn(stand: Stand): Parts | null {
+/** The parts of the session and the agents they call for, or `null` where it has no item. `asked` are the open questions. */
+export function partsIn(stand: Stand, asked: readonly AskedPoint[] = []): Parts | null {
   const { plan, session, helpers, kind } = stand
   const items = new Map((plan?.items ?? []).map((item) => [item.id, item]))
   const unlanded = plan === null ? null : { ...plan, items: [...items.values()].map(({ landed: _, ...item }) => item) }
@@ -152,6 +155,7 @@ export function partsIn(stand: Stand): Parts | null {
     all: parts.length,
     open: parts.filter(isOpen).length,
     toBegin: parts.filter((item) => isOpen(item) && !sentOut.has(item.id)).length,
+    waiting: parts.filter((item) => isOpen(item) && askedOf(item, asked).length > 0).length,
     planned: whole.length,
     isBegun: (isMet(isMade) || parts.some(({ landed }) => landed !== undefined)) && isMet(isRead),
   }

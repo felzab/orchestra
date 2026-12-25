@@ -163,7 +163,7 @@ const twice = (count: number): Reach => ({ from: count, likely: 2 * count, to: 3
 const ends = (minutes: number, all = 5, open = 4): string =>
   estimateTexts.ends(
     { basis: 'last', minutes: twice(minutes), agents: twice(0) },
-    { parts: { all, open, toBegin: open, planned: 0, isBegun: true }, points: null, now, end: toldAt(now + 2 * minutes * 60_000, 2 * minutes), pause: noPause },
+    { parts: { all, open, toBegin: open, waiting: 0, planned: 0, isBegun: true }, points: null, now, end: toldAt(now + 2 * minutes * 60_000, 2 * minutes), pause: noPause },
   )
 
 test('the end is twice the one the plan gives by hand, over the jobs that were measured', async () => {
@@ -609,7 +609,7 @@ test('the first order of a session names its end and what the week does not hold
 test('a time is told as somebody says it', () => {
   const said = (from: number, likely: number, to: number): string => {
     const agents = { from: 0, likely: 0, to: 0 }
-    const parts = { all: 6, open: 6, toBegin: 6, planned: 6, isBegun: true }
+    const parts = { all: 6, open: 6, toBegin: 6, waiting: 0, planned: 6, isBegun: true }
     return estimateTexts.ends({ basis: 'last', minutes: { from, likely, to }, agents }, { parts, points: 1, now, end: toldAt(now + likely * 60_000, likely), pause: noPause }).split(' Based on')[0] ?? ''
   }
   const done = 'This will probably be done'
@@ -694,6 +694,17 @@ test('who takes a stopped session up again hears at once that the end told befor
   const goOn = async () => (await answerCall(said.$, makeRegistry(said.$), callOf('stop', 'coordinator', { goOn: true }), run)).text
   expect(await goOn()).toBe([stopTexts.lifted, estimateTexts.nameEnd('Later than I said (yesterday around 23:00): This will probably be done today around 12:40.')].join('\n\n'))
   expect(await goOn()).toBe(stopTexts.noStop)
+})
+
+test("an end says how many parts wait for the person's own answer", async () => {
+  const items = [item('S1', { requirements: ['REQ-1'] }), item('S2', { requirements: ['REQ-2'] }), item('S3')]
+  const one = shop({ ...planted, plan: { items } })
+  const status = async () => (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'person'), run)).text
+  for (const text of [await one.estimate(), await status()]) expect(text).not.toContain('part waits')
+  const asked = { ...{ id: 'L-1', at: at(0), event: 'open', kind: 'question', text: 'REQ-1 and REQ-9: which one?', holder: 'person' }, from: 'shop-2-REQUIREMENTS-REVIEW-INTENT' }
+  one.files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify(asked)}\n`)
+  expect(await one.estimate()).toContain(`${notIn} 1 part waits for your answer now.`)
+  expect(await status()).toContain(', or later, since 1 part waits for your answer.')
 })
 
 test('while a stop holds the work, the answer says what lets it go on, also where that is the reset itself or a message', async () => {
