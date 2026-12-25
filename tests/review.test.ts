@@ -436,6 +436,37 @@ test('the whole is read by flow, a file beside the items among it, and what a re
   expect((await shop.review({ stage: 'whole' })).text).toContain(texts.nothingLeft('whole-1'))
 })
 
+test('a file that only a program opens is judged by the reports of who opened it, and where none is there both are told', async () => {
+  const shop = project({ items: [{ paths: ['docs/1.docx'] }, {}, { paths: ['docs/3.xlsx'] }] })
+  // The letter was read by itself with a shell, and the workbook by nobody.
+  shop.land('S1', { 'docs/1.docx': 'one\n' })
+  await shop.review({ stage: 'slice', item: 'S1' })
+  const opener = shop.orders()[0]?.[0] ?? ''
+  expect(opener).toBe('S1-REVIEW-PROOF')
+  shop.send(opener)
+  shop.note('judged', { agent: opener, round: 1, verdict: 'accepted', reason: null })
+  landAll(shop, 2)
+  shop.land('S3', { 'docs/3.xlsx': 'one\n' })
+
+  const answer = await shop.review({ stage: 'whole' })
+  const [intent = '', code = '', words = '', proof = ''] = shop.orders().map(([name]) => name)
+  const letter = { path: 'docs/1.docx', pages: [`${folder}/reports/${opener}.1.md`] }
+  const told = readerTexts.opened([letter, { path: 'docs/3.xlsx', pages: [] }])
+  const isTold = [intent, code, words, proof].map((name) => shop.textOf(name).replaceAll(/\n +- /g, '\n  - ').includes(told))
+  expect([answer.exitCode, isTold]).toEqual([0, [true, true, false, false]])
+  expect(answer.text).toContain(texts.unopened(['docs/3.xlsx'], [intent, code], [words, proof]))
+
+  // Once one of them has reported, whoever reads the rest gets that report, and nobody has to be told any more.
+  for (const name of [code, words, proof]) shop.send(name)
+  shop.send(intent, { unread: [{ what: 'S3, REQ-3', left: 'docs/3.xlsx' }] })
+  shop.note('judged', { agent: words, round: 1, verdict: 'accepted', reason: null })
+  const further = await shop.review({ stage: 'whole' })
+  const more = shop.stages().at(-1)?.readers.at(-1) ?? ''
+  expect(shop.factsOf(more).requirements).toEqual(['REQ-3'])
+  expect(shop.textOf(more)).toContain(`\`docs/3.xlsx\`: \`${folder}/reports/${words}.1.md\``)
+  expect(further.text).not.toContain('Only a program opens')
+})
+
 test('who reads the intent holds what was asked, planned and decided, each as data of somebody else', async () => {
   const at = recorded.createdAt
   const ruling = {

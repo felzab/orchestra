@@ -63,6 +63,14 @@ export const readerTexts = {
   readings: (pages: readonly string[]): string =>
     `These readers went through their items line by line before, and nobody asks you to do that again. Their reports: ${inBackticks(pages)}`,
 
+  /** For whoever has no shell: the files only a program opens, each with the reports of those who had one. */
+  opened: (files: readonly { readonly path: string; readonly pages: readonly string[] }[]): string =>
+    [
+      'You have no program that opens the files below. For these alone the reports beside one count as your own reading of ' +
+        'it: judge by them what you are asked of that file, and name the report in your evidence. What no report says of it ' +
+        'name in `unread`, with the ids of its item and its requirement.',
+      ...files.map(({ path, pages }) => `  - \`${path}\`: ${pages.length === 0 ? 'nobody who can open it has reported on it yet' : inBackticks(pages)}`),
+    ].join('\n'),
   unreadItems: (items: readonly string[]): string =>
     `Nobody has read these items by themselves, so read them line by line: ${listed(items)}`,
 
@@ -277,6 +285,13 @@ export const reviewAnswers = {
     'Agent below as it stands.',
   takenBack: 'The orders written for it before are gone, since nobody had gone out with them.',
   ahead: (ids: readonly string[]): string => `Not landed yet, and so in none of these orders: ${listed(ids)}.`,
+  /** `openers` are those of these orders who can open the files. */
+  unopened: (files: readonly string[], blind: readonly string[], openers: readonly string[]): string =>
+    `Only a program opens ${inBackticks(files)}, and nobody who has one has reported on that yet. So ${listed(blind)} cannot judge ` +
+    'what is asked of it and leaves it unread. ' +
+    (openers.length === 0
+      ? 'Open it yourself with a program, and judge what the report leaves open about it.'
+      : `Make this call again once ${listed(openers)} has reported and is judged, and not before: one more reader then gets that report.`),
   reader: (
     { name, type, job }: { readonly name: string; readonly type: string; readonly job: string },
     given: Readonly<Record<'checklists' | 'items' | 'flows' | 'files', readonly string[]>>,

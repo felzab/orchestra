@@ -171,7 +171,7 @@ const isCode = (path: string): boolean => !isReaderText(path)
  * Whether a shell is needed to see what the file holds, since the tool `Read` refuses it
  * (https://code.claude.com/docs/en/tools-reference, "Read").
  */
-const needsShell = (path: string): boolean => /\.(docx|odt|xlsx|ods|pptx|odp)$/i.test(path)
+export const needsShell = (path: string): boolean => /\.(docx|odt|xlsx|ods|pptx|odp)$/i.test(path)
 
 /**
  * One reader, or two who are not told of each other. Over a change that holds code the two share the questions out, so that
