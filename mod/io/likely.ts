@@ -58,12 +58,13 @@ export async function readRecords(
   scope: Scope,
 ): Promise<
   | { readonly kind: 'read'; readonly records: Records }
-  | { readonly kind: 'noWork' }
+  /** `ended` is the folder's last work, where that is over. */
+  | { readonly kind: 'noWork'; readonly ended: Work | null }
   | { readonly kind: 'unreadable'; readonly files: readonly Unreadable[] }
 > {
   const held = await readHeld($, scope)
   if (held.kind === 'unreadable') return { kind: 'unreadable', files: [held.file] }
-  if (held.kind === 'missing') return { kind: 'noWork' }
+  if (held.kind === 'missing') return { kind: 'noWork', ended: null }
   const folder = workFolder(scope.place.roots, held.value.work)
   const [work, plan, agents, log, ledger] = await Promise.all([
     readJson($, workFile(folder), asWork),
@@ -76,7 +77,8 @@ export async function readRecords(
   const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
   const files = [...unread, ...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
   if (files.length > 0) return { kind: 'unreadable', files }
-  if (work.kind !== 'found' || work.value.end !== null) return { kind: 'noWork' }
+  if (work.kind !== 'found') return { kind: 'noWork', ended: null }
+  if (work.value.end !== null) return { kind: 'noWork', ended: work.value }
   return {
     kind: 'read',
     records: {

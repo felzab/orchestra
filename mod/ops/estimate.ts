@@ -52,7 +52,10 @@ async function runEstimate($: EngineInterface, call: Call): Promise<Outcome> {
   const failed = (text: string): Outcome => ({ kind: 'failed', text })
   const read = await readRecords($, call)
   if (read.kind === 'unreadable') return failed(read.files.map(nameFile).join('\n'))
-  if (read.kind === 'noWork') return failed(statusTexts.noWork)
+  if (read.kind === 'noWork') {
+    const { name, end } = read.ended ?? { name: '', end: null }
+    return failed(end === null ? statusTexts.noWork : statusTexts.workEnded(name, end.at))
+  }
   const { records } = read
 
   // The dispatch has held the field to its schema.

@@ -10,6 +10,7 @@ import { answerCommand } from '../mod/events/command.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
+import { statusTexts } from '../mod/text/status.ts'
 import { callOf, data, held, logged, makeCaller, me, recorded, run } from './caller.ts'
 
 /** Noon of a Friday on the clock of the computer that runs this. */
@@ -506,6 +507,15 @@ test('an end that hardly moved is told as it was told last, whichever conversati
   one.state.set('saidEnd', { session: 'shop-2', end: at(120), parts: 4, isLeast: false })
   expect(await one.estimate()).toStartWith('This will probably be done today around 14:00')
   expect(one.state.get('saidEnd')).toMatchObject({ end: at(120), parts: 4 })
+})
+
+test('once the work has ended it says when, and that no conversation works here only where none did', async () => {
+  const one = shop(planted)
+  const path = `${data}/shop/work.json`
+  one.files.set(path, JSON.stringify({ ...(JSON.parse(one.files.get(path) ?? '') as Work), end: { at: at(-60), how: 'done' } }))
+  expect(await one.type()).toEqual({ exitCode: 1, text: statusTexts.workEnded('shop', at(-60)) })
+  one.files.delete(held)
+  expect(await one.type()).toEqual({ exitCode: 1, text: statusTexts.noWork })
 })
 
 test('typed beside the conversation at work it says the same, and that it asked for no look, and writes nothing', async () => {
