@@ -160,10 +160,10 @@ export const workTexts = {
     'make the same call again.',
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
-  /** At the one moment when it is due: before that Claude knows too little for it, and behind it the plan and the work begin. */
+  /** What Claude writes in front of a call may not reach the person, so the playback has its place in the reply. */
   sayPlayback:
-    'Nothing has changed yet. Where the person has seen no playback, since their request said yes beforehand, write the whole ' +
-    'playback now, as text in front of your next call. For a small, clear wish one sentence is enough.',
+    'Go on without waiting. Where the person has seen no playback, since their request said yes beforehand, the reply that ends ' +
+    'this turn holds it whole; of a small, clear wish it says in one sentence what changed.',
   madeAlready: (work: string): string =>
     `An unfinished work named "${work}" waits in this folder already, so nothing was opened and the request was not ` +
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,
