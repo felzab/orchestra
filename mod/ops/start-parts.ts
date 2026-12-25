@@ -204,7 +204,7 @@ async function planParts(
     // Told as it is once the person goes on. The view opens with their stop where it stands.
     const session = { ...open, stoppedAt: null }
     const facts = await readDue($, call, { work: work.name, folder, kind: work.kind, session })
-    const { reports, sentBack } = findSteps({ ...facts, isWeekHeld: false })
+    const { reports, sentBack, reading } = findSteps({ ...facts, isWeekHeld: false })
     const { entries: held, items: canBegin, others } = findWaiting(facts)
     const reported = (facts.unlanded ?? []).filter((one) => one.session === open.name && !helpers.includes(one.name))
     const starts = [...new Set(held.flatMap(({ agent }) => agent ?? []))].map((name) => ({
@@ -228,8 +228,10 @@ async function planParts(
     const ready = left.find(({ id }) => canBegin.includes(id) && !silent.includes(id))
     if (ready !== undefined) return [...said, startViewTexts.ready(ready)]
     if (isReview) return said
-    // Of an item whose report is to be judged or was sent back, or whose start waits, the sentence would be untrue.
+    // Of an item whose report is to be judged or was sent back, whose start waits or whose requirements are being read, the
+    // sentence would be untrue.
     const isElse =
+      reading !== null ||
       reports.length + sentBack.length + others.length > 0 ||
       facts.entries.some(({ kind }) => kind === 'dispatch' || kind === 'message')
     return isElse ? said : [...said, startViewTexts.noneReady]

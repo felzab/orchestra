@@ -174,14 +174,14 @@ export function nameDue(
 
 /**
  * What of the work has a next step: a report to judge, one that was judged, the reading of the requirements before anybody
- * builds, and an item that can begin, which none can before that reading.
+ * builds, and an item that can begin or an order that keeps one back, of which there are none before that reading.
  */
 export function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
   const { accepted, sentBack } = findJudged(facts, reports)
   const reading = planReading(facts, reports.map(({ name }) => name))
   const { ready, unsent } = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
-  return { reports, accepted, sentBack, reading, ready: reading === null ? ready : [], unsent }
+  return { reports, accepted, sentBack, reading, ...(reading === null ? { ready, unsent } : { ready: [], unsent: [] }) }
 }
 
 /** The step of the reading of the requirements that can be taken now, or none: the week holds back an order alone. */

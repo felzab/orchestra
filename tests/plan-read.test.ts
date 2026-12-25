@@ -88,6 +88,10 @@ test('in each state of the reading the line names one next step, and nobody begi
   const again = `${reader}-2`
   const start = entry('L-1', 'dispatch', { trigger: 'reset', agent: reader })
   const question = entry('L-3', 'question', { agent: reader })
+  const forgotten: Partial<DueFacts> = {
+    plan: { format: 1, sessions: [], items: [item('S1', { dropped: 'No.' }), item('S2', { paths: ['src/S1.ts'] }), item('S3')] },
+    orders: [{ ...order('S1-BUILD'), item: 'S1', job: 'build', paths: ['src/S1.ts'] }],
+  }
   const cases: readonly (readonly [string, Partial<DueFacts>, string | null])[] = [
     ['the reader is at work', running, null],
     ['it asks', { ...running, entries: [question] }, said(dueTexts.question('L-3', reader))],
@@ -116,6 +120,8 @@ test('in each state of the reading the line names one next step, and nobody begi
     ['the week holds, and its points are open', { ...read, isWeekHeld: true, entries: [point('L-1')] }, said(texts.points(['L-1']))],
     ['a record or an order cannot be read', { isShut: true }, null],
     ['the person stopped the work', { session: { ...session, stoppedAt: at } }, null],
+    ['an order nobody started on holds a part back', { ...forgotten }, said(texts.due)],
+    ['the same once it was read', { ...forgotten, ...read }, said(dueTexts.ready(['S3']), dueTexts.unsent('S1-BUILD', ['S2']))],
     // Whoever looks for savings goes out beside those who build.
     ['the plan is due to be read for savings too', { plan: planOf('S1', 'S2', 'S3', 'S4') }, said(texts.due)],
     ['the same once it was read', { ...read, plan: planOf('S1', 'S2', 'S3', 'S4') }, said(dueTexts.ready(['S1', 'S2', 'S3', 'S4']), savingsTexts.due)],

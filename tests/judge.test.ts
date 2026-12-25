@@ -375,6 +375,15 @@ test('what the reader of the requirements found is to be put right in the plan, 
   }
 })
 
+test('the last text of a reader of the requirements who filed no report is to be read before anybody builds', async () => {
+  for (const [item, verdict, isSaid] of [[requirementsItem('shop-1'), 'accepted', true], [requirementsItem('shop-1'), 'sent-back', false], ['S1', 'accepted', false]] as const) {
+    const made = makeShop({ job: 'read-plan', item })
+    made.report({ unstructured: 'Two lines cannot both hold.' })
+    const { text } = await made.judge({ verdict, reason: 'It has no fields.' })
+    expect([item, verdict, text.split('\n').includes(planReadingTexts.asText)]).toEqual([item, verdict, isSaid])
+  }
+})
+
 test('an id not met stands in the words of the plan, in one entry also once they were amended, and a review orders no repair', async () => {
   const made = makeShop()
   const { files, judge, lines, report } = made

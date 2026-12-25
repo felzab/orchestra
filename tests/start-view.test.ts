@@ -392,6 +392,17 @@ test('a session that stopped with nothing to send out says why', async () => {
     const { text } = await begin(engineOf(plan === null ? files : { ...files, [`${shop}/plan.json`]: plan }))
     expect(viewIn(text).split('\n').slice(-last.length)).toEqual(last)
   }
+
+  // While somebody reads the requirements that is why, and the view names that one among those at work.
+  const reader = { state: 'running', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null } as const
+  const folder = engineOf({
+    [`${shop}/work.json`]: recordOf({ sessions: [session()] }),
+    [`${shop}/plan.json`]: planOf([], [{ id: 'S1' }, { id: 'S2' }]),
+    ...agentFiles('a1', 'shop-1-REQUIREMENTS-READ-PLAN', reader),
+  })
+  const list = () => Promise.resolve([{ id: 'a1', type: 'orchestra:reviewer', status: 'running' }])
+  const { text } = await begin({ ...folder, $: { ...folder.$, agent: { list } } as unknown as EngineInterface })
+  expect([text.includes('shop-1-REQUIREMENTS-READ-PLAN'), text.includes(startViewTexts.noneReady)]).toEqual([true, false])
 })
 
 test('no agent is to go out again for a document whose report was judged or is still to be judged', async () => {

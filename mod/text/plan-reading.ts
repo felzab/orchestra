@@ -21,6 +21,9 @@ export const planReadingTexts = {
     'One that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
     'What only the person can decide becomes a question to them, by the field "ask" of settle.',
+  /** Of an accepted report that is the last text alone, of which nothing stands in the ledger. */
+  asText:
+    'Nobody builds before you have read it: send the agent a message to file its report, or settle each gap the text names first, with plan, amend or a question to the person.',
 
   /** The `Agent` call follows it. */
   goesOut:

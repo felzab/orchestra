@@ -243,7 +243,10 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const order = isAsked ? await step(judgeSteps.readReport, () => readText($, briefFile(folder, name))) : null
   if (order?.kind === 'unreadable') call.notes.push(nameFile(order.file))
   const { requirements = [], checklists = [] } = (order?.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
-  if (given === null) return ran([[head, texts.unanswered(requirements, page), ...tail].join('\n')])
+  if (given === null) {
+    const unread = isOnPlan && verdict === 'accepted' ? [planReadingTexts.asText] : []
+    return ran([[head, texts.unanswered(requirements, page), ...unread, ...tail].join('\n')])
+  }
   const isSavings = isSavingsOrder(checklists)
   return ran([tell(given, told, { head, tail, isReview, isSavings, onPlan: isOnPlan ? asks : null })])
 }
