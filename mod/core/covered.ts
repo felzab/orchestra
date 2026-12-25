@@ -83,8 +83,8 @@ export type Gap = { readonly span?: Span } & (
   | { readonly kind: 'unread'; readonly item: string | null; readonly stage: Stage }
   /** They were ordered, and of these no report was accepted. */
   | { readonly kind: 'waits'; readonly item: string | null; readonly stage: Stage; readonly names: readonly string[] }
-  /** It was changed since it was read. */
-  | { readonly kind: 'changed'; readonly item: string; readonly isInNoCommit?: true }
+  /** It was changed since it was read, or, where `ids` names findings, whoever found those has not read what mends them. */
+  | { readonly kind: 'changed'; readonly item: string; readonly isInNoCommit?: true; readonly ids?: readonly string[] }
 )
 
 /**
@@ -260,6 +260,40 @@ export function buildersOn(
     .filter(({ requirements }) => requirements.length === 0 || !requirements.every((id) => comesFromLedger(known.get(id))))
     .filter((one) => isDeclared(one, path))
     .map(({ id }) => id)
+}
+
+/** Findings that one agent mends, on the item it is sent out for. `item` is `null` where they belong to none. */
+export interface Group {
+  readonly item: string | null
+  readonly ids: readonly string[]
+}
+
+/** A finding with the file it is about, `null` where it names none. */
+interface Placed {
+  readonly entry: Pick<LedgerEntry, 'id' | 'item'>
+  readonly path: string | null
+}
+
+/**
+ * The findings that are mended together, in as few groups as their files allow: the item that holds the files of most of them
+ * takes those, and of two alike the later one, which knows what the other made. One whose file no item holds stays with the item
+ * it was given to.
+ */
+export function groupFindings(open: readonly Placed[], { items = [] }: Pick<Plan, 'items'>): readonly Group[] {
+  const real = items.filter((one) => !isStage(one) && one.dropped === undefined)
+  const holdersOf = ({ entry, path }: Placed): readonly string[] => {
+    const holders = path === null ? [] : real.filter((one) => isDeclared(one, path))
+    return (holders.length > 0 ? holders : real.filter(({ id }) => id === entry.item)).map(({ id }) => id)
+  }
+  let left = open.map((one) => ({ id: one.entry.id, holders: holdersOf(one) }))
+  const groups: Group[] = []
+  while (left.some(({ holders }) => holders.length > 0)) {
+    const held = real.map(({ id }) => ({ item: id, ids: left.filter(({ holders }) => holders.includes(id)).map((one) => one.id) }))
+    const most = held.reduce((best, one) => (one.ids.length >= best.ids.length ? one : best))
+    groups.push(most)
+    left = left.filter(({ id }) => !most.ids.includes(id))
+  }
+  return left.length === 0 ? groups : [...groups, { item: null, ids: left.map(({ id }) => id) }]
 }
 
 /** Whose rounds of fixes are counted: those of the part by itself, or those of what was found with everything together. */

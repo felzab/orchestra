@@ -187,6 +187,22 @@ test('a small finding keeps work from landing only where a part that nobody has 
   await expectLanding(begun, 'its writer is out', 'S1-BUILD', null)
 })
 
+test('each who found something small reads the repair before it lands, and it lands though one calls it open', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await expectLanding(made, 'first', 'S1-BUILD', null)
+  await made.read(['W1'], tipOf(made), { stage: 'whole', item: 'S9', job: 'review-intent' })
+  await made.find('L-1', 'R1', { class: 'minor' })
+  await made.find('L-2', 'W1', { stage: 'whole', class: 'minor' })
+  await made.pass()
+  const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1', 'L-2'] })
+  await made.readAgain('W1', fix, ['L-2'])
+  await expectLanding(made, 'one of two', 'S1-FIX', texts.gap({ kind: 'changed', item: 'S1', ids: ['L-1'] }, { by: 'S1-FIX' }))
+  await made.readAgain('R1', fix, ['L-1'], 'open')
+  await expectLanding(made, 'both', 'S1-FIX', null)
+  expect((await made.entries()).map(({ id }) => id)).toEqual(['L-1'])
+})
+
 test("a turn's end names the small ones before the first repair, and behind it only where a person sees the change", async () => {
   const lineOn = async (face: boolean, isRepaired: boolean): Promise<string | null> => {
     const made = await reviewed({ plan: { items: [planned('S1', 'The till', { face })] } })

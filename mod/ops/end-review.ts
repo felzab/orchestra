@@ -1,11 +1,12 @@
 // What has to be read before a session ends, and what nobody read.
 import type { EngineInterface } from 'claude-code'
-import { findGap, findStage, isReadBy, type Gap, isLetStand, type Ordered, type Reading } from '../core/covered.ts'
+import { findGap, findStage, type Gap, type Group, groupFindings, isLetStand, isReadBy, type Ordered, type Reading } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
-import type { Helper, PlannedItem, SessionStage, Stage } from '../core/records.ts'
+import { hasNothingLeft, isOfSession } from '../core/ready.ts'
+import type { Helper, LedgerEntry, PlannedItem, SessionStage, Stage } from '../core/records.ts'
 import type { EndFacts, EndPart, Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
@@ -27,7 +28,8 @@ import {
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
-import { letStand } from './fix-rounds.ts'
+import { isSavingsProposal } from './agents-section.ts'
+import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
 import { broughtBy, findUnreadItems, isPassed, landedHere, type Missing, movedSince } from './landing-reading.ts'
@@ -43,6 +45,8 @@ async function askReview($: EngineInterface, { call, folder, session }: EndFacts
   try {
     const stand = await letStand($, call, await readStand($, folder))
     const whys = [...(await whysOfReading($, call, stand)), ...(await whysOfFindings($, call, stand))]
+    // What is small waits until nothing of weight is left to be read or mended, so that one repair takes in all of it.
+    if (whys.length === 0) whys.push(...(await whysOfSmall($, stand)))
     // A repair makes a commit of its own, so the project's check is asked for once all else is done.
     if (whys.length === 0) whys.push(...(await whysOfGate($, call, stand)))
     return whys.length === 0 ? null : texts.stays(session.name, whys)
@@ -76,6 +80,46 @@ async function whysOfFindings($: EngineInterface, scope: Scope, stand: Stand): P
     ...(open.length === 0 ? [] : [texts.openAtEnd(open)]),
     ...(left.length === 0 ? [] : [texts.notLanded(left)]),
   ]
+}
+
+/**
+ * The findings of agents that are small, open and to be mended or decided on before the end. A proposal to save is over with
+ * its plan, and what the coordinator opened itself for later work, as a lesson, is meant to outlive this one.
+ */
+const smallOf = ({ work, entries }: Stand): readonly LedgerEntry[] =>
+  work.kind === 'review'
+    ? []
+    : entries
+        .filter((entry) => entry.kind === 'finding' && entry.class !== 'important' && !isLetStand(entry) && !isSavingsProposal(entry))
+        .filter(({ from, item }) => from !== undefined || item !== undefined)
+
+async function groupsOf($: EngineInterface, stand: Stand): Promise<readonly Group[]> {
+  const placed = await Promise.all(smallOf(stand).map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
+  return groupFindings(placed, stand.plan)
+}
+
+async function whysOfSmall($: EngineInterface, stand: Stand): Promise<readonly string[]> {
+  const groups = await groupsOf($, stand)
+  return groups.length === 0 ? [] : [texts.together(groups, stand.session.way !== 'quick')]
+}
+
+/**
+ * What is left to be mended together, once every part of the session has landed and all of it was read, for the line at a
+ * turn's end. None behind a file that cannot be read, which `status` names.
+ */
+export async function findTogether($: EngineInterface, scope: Scope, folder: string): Promise<readonly Group[]> {
+  try {
+    const stand = await letStand($, scope, await readStand($, folder))
+    const { work, plan, session } = stand
+    const isLeft = (one: PlannedItem): boolean =>
+      one.landed === undefined && one.paths.length > 0 && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name])
+    if (work.kind !== 'build' || session.branch === null || partsOf(plan, work.kind).some(isLeft) || smallOf(stand).length === 0) return []
+    const whys = [...(await whysOfReading($, scope, stand)), ...(await whysOfFindings($, scope, stand))]
+    return whys.length > 0 ? [] : await groupsOf($, stand)
+  } catch (error) {
+    if (error instanceof FileShut) return []
+    throw error
+  }
 }
 
 async function whysOfGate($: EngineInterface, scope: Scope, { folder, work, session }: Stand): Promise<readonly string[]> {

@@ -152,7 +152,7 @@ interface Left {
 }
 
 /** The file a finding names, as its report has it, or `null` where none can be read. */
-async function placeOf($: EngineInterface, folder: string, { from = '' }: LedgerEntry): Promise<string | null> {
+export async function placeOf($: EngineInterface, folder: string, { from = '' }: LedgerEntry): Promise<string | null> {
   const [, name = '', round = '', number = ''] = /^(\S+) (\d+) F(\d+)$/.exec(from) ?? []
   if (name === '') return null
   const report = await readJson($, reportFile(folder, name, Number(round)), asReport)

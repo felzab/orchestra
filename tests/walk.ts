@@ -16,7 +16,7 @@ import { readDue } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { roundsHold } from '../mod/ops/fix-rounds.ts'
 import { lookAhead } from '../mod/ops/landing-reading.ts'
-import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
+import { describeUnread, findTogether, reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
@@ -85,15 +85,17 @@ interface Walk {
   readonly isRough: boolean
   /** Whether the items of a plan have a file in common. */
   readonly isShared: boolean
+  /** Whether half of what readers find is small. Its draws are its own, so each seed plays the same without. */
+  readonly hasSmall: boolean
   readonly steps: readonly Step[]
 }
 
-function drawWalk(seed: number): Walk {
+function drawWalk(seed: number, hasSmall: boolean): Walk {
   const next = drawer(seed)
   const one = <T>(all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
   const work = one(['build', 'build', 'build', 'review', 'question'] as const)
   const steps = Array.from({ length: 2 + Math.floor(next() * 12) }, () => ({ kind: one<Kind>(kinds[work]), draw: Math.floor(next() * 2 ** 31) }))
-  return { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, steps }
+  return { seed, work, way: one(['quick', 'normal', 'normal', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, hasSmall, steps }
 }
 
 type Rule = 'refused' | 'circle' | 'endless' | 'unread' | 'broken'
@@ -189,6 +191,8 @@ async function play(walk: Walk, told: string[]) {
   const mends = new Map<string, readonly string[]>()
   /** The line that each finding is about. */
   const foundAt = new Map<string, Edit>()
+  const drawSmall = drawer(walk.seed + 1)
+  const isSmall = (): boolean => walk.hasSmall && drawSmall() < 0.5
   const isIn = (commit: string, other: string): boolean => made.made.run('/shop', ['merge-base', '--is-ancestor', commit, other]).exitCode === 0
 
   /** Waits, and has git and the program agree on the time. */
@@ -235,9 +239,14 @@ async function play(walk: Walk, told: string[]) {
   let isPassed = false
   const call = async (operation: string, input: JsonObject): Promise<Answer> => {
     await pass()
+    const open = operation === 'land' ? (await made.entries()).map(({ id }) => id) : []
     const answer = await made.call(operation, input)
     say(`> ${operation} ${JSON.stringify(input)} = ${String(answer.exitCode)}: ${answer.text.split('\n')[0]?.slice(0, 260) ?? ''}`)
-    if (operation === 'land' && typeof input.agent === 'string' && answer.exitCode === 0 && !isPassed) checkLanded(input.agent)
+    if (operation === 'land' && typeof input.agent === 'string' && answer.exitCode === 0 && !isPassed) {
+      checkLanded(input.agent)
+      const left = (await made.entries()).map(({ id }) => id)
+      checkClosed(input.agent, open.filter((id) => !left.includes(id)))
+    }
     isPassed = operation === 'override'
     if (/fault|Orchestra broke/i.test(answer.text) && [...files.keys()].some((path) => path.includes('/issues/'))) throw new Fault('broken', `${operation}: ${[...files].find(([path]) => path.includes('/issues/'))?.[1] ?? ''}`)
     return answer
@@ -379,7 +388,7 @@ async function play(walk: Walk, told: string[]) {
       ...(first?.commit === null || first === null ? {} : { commit: first.commit }),
       ...(at === null || at === undefined ? {} : { stage: at.stage }),
       findings: [wrong, other].flatMap((one) =>
-        one === undefined ? [] : [{ title: `${one.line} is wrong`, place: { path: one.path, symbol: 'it' }, class: 'important', harm: 'It fails', likelihood: 'Always', repair: 'Mend it', proof: 'run it' }],
+        one === undefined ? [] : [{ title: `${one.line} is wrong`, place: { path: one.path, symbol: 'it' }, class: isSmall() ? 'minor' : 'important', harm: 'It fails', likelihood: 'Always', repair: 'Mend it', proof: 'run it' }],
       ),
       ...(facts?.job === 'exercise' ? {} : { unread: left === undefined ? [] : [{ what, left: 'all of it' }] }),
     })
@@ -504,6 +513,12 @@ async function play(walk: Walk, told: string[]) {
     const lost = item?.requirements.filter((id) => !heldAgainst.has(id)) ?? []
     if (isFirst && session().way !== 'quick' && lost.length > 0) throw new Fault('unread', `${name} landed, and nobody held it against ${lost.join(' ')}`)
   }
+  /** What a reader of this session found is over once a reader says so, and not because its item lands. */
+  const checkClosed = (name: string, ids: readonly string[]): void => {
+    const isUnread = (id: string): boolean => openedAs(id)?.stage !== undefined && recordOf(finderOf(id) ?? '')?.session === session().name
+    const lost = session().way === 'quick' ? [] : ids.filter(isUnread)
+    if (lost.length > 0) throw new Fault('unread', `the landing of ${name} closed ${lost.join(' ')}, and whoever found it has not looked`)
+  }
   const lands = new Set<string>()
   /** What the ledger says of a finding as it was opened. */
   const openedAs = (id: string): Partial<LedgerEntry> | undefined =>
@@ -514,7 +529,7 @@ async function play(walk: Walk, told: string[]) {
   const finderOf = (id: string): string | undefined => openedAs(id)?.from?.split(' ')[0]
   const stageOf = (id: string): string => openedAs(id)?.stage ?? 'slice'
   const openFindings = async (): Promise<readonly LedgerEntry[]> =>
-    (await made.entries()).filter((one) => one.class === 'important' && !(one.holder === 'person' && one.ruling !== undefined))
+    (await made.entries()).filter((one) => (one.class === 'important' || (walk.hasSmall && one.class === 'minor')) && !(one.holder === 'person' && one.ruling !== undefined))
   /** Has a finding mended: by its writer where that has not landed, else by an agent of its own or the coordinator. */
   const mend = async (entry: LedgerEntry): Promise<void> => {
     const wrong = foundAt.get(entry.id)
@@ -552,6 +567,33 @@ async function play(walk: Walk, told: string[]) {
       return works(branch, `${branch.name} mends ${entry.id}`)
     }
     mends.set(await change(item, `the coordinator mends ${entry.id}`, chance(0.5)), [entry.id])
+  }
+
+  /** One agent, or the coordinator where it may, mends all of these on one item, and each finder is asked. */
+  const mendTogether = async (item: string, ids: readonly string[]): Promise<void> => {
+    const all = (await made.entries()).filter(({ id }) => ids.includes(id))
+    const ungiven = all.filter((one) => one.item !== item).map(({ id }) => ({ id, item }))
+    if (ungiven.length > 0) {
+      const { exitCode, text } = await call('settle', { fix: ungiven })
+      if (exitCode !== 0) throw new Error(text)
+    }
+    if (walk.work === 'question') {
+      for (const entry of all) await mend({ ...entry, item })
+      return
+    }
+    // A message that asks for a fix the person decided against is closed first, as the answer to it says.
+    const waits = (await made.entries()).filter(({ trigger, agent = '' }) => trigger === 'rounds' && recordOf(agent)?.item === item)
+    if (waits.length > 0) await call('settle', { close: waits.map(({ id }) => ({ id, how: 'moot', evidence: 'The person let it stay.' })) })
+    const branch = await send(item, 'fix', ids)
+    mends.set(branch.name, ids)
+    const hold = await roundsHold($).ask(scope, branch.name)
+    if (hold !== null) throw new Fault('refused', `${ids.join(' ')} are to be mended together: ${hold.sentence}`)
+    await works(branch, `${branch.name} mends ${ids.join(' ')}`)
+    await readBy(branch.name, ids)
+  }
+  /** Has whoever found each of these read what mends them. */
+  const readBy = async (fix: string, ids: readonly string[]): Promise<void> => {
+    for (const stage of new Set(ids.map((id) => stageOf(id)))) await named('review', { stage, fix }, isNothingNew)
   }
 
   const pathsIn = (range: string): string[] => {
@@ -678,6 +720,12 @@ async function play(walk: Walk, told: string[]) {
       return answers(finder, { entries: fixes.filter((id) => finderOf(id) === finder) }, edits.filter((one) => one.item === item), true)
     })
     await each(/No part of what is to be reviewed was read yet/g, () => named('review', { stage: 'slice', ...spanOf('slice', null) }))
+    await each(/(S\d+) was changed for (.*?), and whoever found (?:it|each) has not read that yet\. Call `review` with "fix" as (\S+) and/g, ([, ids = '', by = '']) => readBy(by, listed(ids)))
+    await each(/What is small and still open is mended together before the end: (.*?)\. Whether one may stay/g, async ([told = '']) => {
+      for (const [, ids = '', item = ''] of told.matchAll(/((?:L-\d+(?:, | and )?)+) on (S\d+)/g)) await mendTogether(item, listed(ids))
+      const [, others = ''] = /No item holds (.*?), so add one for/.exec(told) ?? []
+      if (others !== '') await mendTogether(addItem(undefined, `derived: ${listed(others)[0] ?? ''}`), listed(others))
+    })
     await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, async ([all = '']) => {
       for (const id of listed(all)) {
         const entry = (await openFindings()).find((one) => one.id === id)
@@ -713,10 +761,12 @@ async function play(walk: Walk, told: string[]) {
     return null
   }
   /** Holds what a turn's end calls due against what then happens: each message it tells to send goes out, and each item it calls ready is ordered, which is taken back. */
-  const checkDue = async (): Promise<void> => {
+  const checkDue = async (): Promise<Awaited<ReturnType<typeof findTogether>>> => {
     const live = await findLiveSession($, scope)
     if (live === null) throw new Error('no session is open')
-    const facts = { ...(await readDue($, scope, live)), ...(await lookAhead($, scope, live.folder, [], false)), isWeekHeld: false }
+    const due = await readDue($, scope, live)
+    const isHeld = due.entries.some(({ trigger }) => trigger === 'rounds')
+    const facts = { ...due, ...(isHeld ? await lookAhead($, scope, live.folder, [], false) : {}), isWeekHeld: false }
     const line = nameDue(facts, []).line ?? ''
     for (const { id, trigger, agent = '' } of facts.entries) {
       if (trigger !== 'rounds' || !line.includes(`${id} waits no longer`)) continue
@@ -733,14 +783,19 @@ async function play(walk: Walk, told: string[]) {
       }
       if (exitCode !== 0) throw new Fault('refused', `${item} is called ready: ${text}`)
     }
+    return walk.hasSmall ? findTogether($, scope, live.folder) : []
   }
   /** Asks until nothing keeps the session open, or once where `isOnce` says so. */
   const finish = async (isOnce = false): Promise<void> => {
     let was = { said: '', at: '' }
     for (let count = 0; count < most.ends; count += 1) {
-      if (walk.work === 'build') await checkDue()
+      const together = walk.work === 'build' ? await checkDue() : []
       const said = await ask()
       say(`end: ${said ?? 'nothing keeps it open'}`)
+      const line = coveredTexts.together(together, session().way !== 'quick')
+      // A stage that is still to be closed is asked for by itself, before all else.
+      const isOfStage = said?.includes('a part of its review is still open') === true
+      if (together.length > 0 && !isOfStage && said?.includes(line) !== true) throw new Fault('refused', `a turn's end names what the end does not: ${line}`)
       if (said === null) return
       const at = stand()
       if (was.said === said && was.at === at) throw new Fault('circle', `the end says the same again, and nothing changed: ${said}`)
@@ -1049,13 +1104,14 @@ const describe = ({ walk, fault, told }: Failed): string =>
   [`walk ${String(walk.seed)}, ${walk.work}, ${walk.way}, ${String(walk.items)} items: ${fault.rule}: ${fault.message}`, ...told].join('\n  ')
 
 /**
- * Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`.
+ * Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`. With
+ * `hasSmall` their readers find small things too, which are mended together before the end.
  * It runs outside the tests too, where a thousand take twenty seconds:
  * `node -e "import('./tests/walk.ts').then((walk) => walk.firstFailure(Array.from({ length: 1000 }, (_, at) => at + 1))).then(console.log)"`
  */
-export async function firstFailure(seeds: readonly number[]): Promise<string | null> {
+export async function firstFailure(seeds: readonly number[], hasSmall = false): Promise<string | null> {
   for (const seed of seeds) {
-    const failed = await playWalk(drawWalk(seed))
+    const failed = await playWalk(drawWalk(seed, hasSmall))
     if (failed !== null) return describe(await shorten(failed))
   }
   return null

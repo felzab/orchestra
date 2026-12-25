@@ -305,6 +305,8 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, where nobody can say what keeps it', { ...accepted, landings: null }, []],
     ["the coordinator's own change not read", { own: [{ gap: unread, by: '0a1b2c3' }] }, names(unread)],
     ['the same, while its reader reads it', { own: [{ gap: unread, by: '0a1b2c3' }], helpers: [reader], running: [reader.name] }, []],
+    ['what is small and left once all else is done', { together: [{ item: 'S1', ids: ['L-5'] }] }, [coveredTexts.together([{ item: 'S1', ids: ['L-5'] }], true)]],
+    ['the same, while the week holds back who would mend it', { together: [{ item: 'S1', ids: ['L-5'] }], isWeekHeld: true }, []],
     ["a message that waits for the person's word on another round of fixes", { helpers: [work], entries: [held], rounds: [] }, []],
     ['the same, once it may go', { helpers: [work], entries: [held], rounds: ['L-7'] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
     [

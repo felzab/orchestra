@@ -2,6 +2,8 @@
 // own check. And what the handback says of what nobody read.
 import { expect, test } from 'claude-code/testing'
 import type { EndFacts, EndPart } from '../mod/core/types.ts'
+import { dueLine } from '../mod/events/due.ts'
+import { findLiveSession } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { end } from '../mod/ops/end.ts'
@@ -102,14 +104,37 @@ test('a session ends once each of the four conditions holds, and names the one t
       () => stays(texts.openAtEnd(['L-1'])),
     ],
     [
-      'the person let one stand, and a smaller one is open',
+      'the person let one stand, and what is open else is not of this work',
       {},
       async (made) => {
         await done(made)
         await made.find('L-1', 'W1', { stage: 'whole', holder: 'person', ruling: 1 })
-        await made.find('L-2', 'W1', { stage: 'whole', class: 'optional' })
+        await made.find('L-2', 'S1-SAVINGS-READ-PLAN', { stage: undefined, class: 'optional' })
+        // A lesson the coordinator keeps for the next work.
+        made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'open', kind: 'finding', text: 'Tests take long.', holder: 'coordinator' })
       },
       () => null,
+    ],
+    [
+      'what is small is mended together',
+      {},
+      async (made) => {
+        await done(made)
+        await made.find('L-1', 'W1', { stage: 'whole', class: 'minor' })
+        await made.find('L-2', 'W1', { stage: 'whole', class: 'optional', item: undefined })
+        await made.find('L-3', 'S1-BUILD', { stage: undefined, class: undefined, item: 'S2' })
+      },
+      () => stays(texts.together([{ item: 'S2', ids: ['L-3'] }, { item: 'S1', ids: ['L-1'] }, { item: null, ids: ['L-2'] }], true)),
+    ],
+    [
+      'an important one goes before it',
+      {},
+      async (made) => {
+        await done(made)
+        await made.find('L-1', 'W1', { stage: 'whole', class: 'minor' })
+        await made.find('L-2', 'W1', { stage: 'whole' })
+      },
+      () => stays(texts.openAtEnd(['L-2'])),
     ],
     [
       'a repair has not landed',
@@ -337,6 +362,29 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       () => null,
     ],
   ])
+})
+
+test("a turn's end names the one repair once all has landed and was read, and the person's own word ends the work before it", async () => {
+  const made = await reviewed()
+  const isNamed = async (): Promise<boolean> => {
+    const live = await findLiveSession(made.$, made.scope)
+    if (live === null) throw new Error('no session is open')
+    made.state.set('toldDue', [])
+    return (await dueLine(made.$, made.scope, live)).line?.includes(texts.together([{ item: 'S1', ids: ['L-1'] }], true)) === true
+  }
+  await done(made)
+  await made.find('L-1', 'W1', { stage: 'whole', class: 'minor' })
+  expect(['a part is still to be built', await isNamed()]).toEqual(['a part is still to be built', false])
+  await add(made, 'S2', 'R2')
+  expect(['nobody read the whole since', await isNamed()]).toEqual(['nobody read the whole since', false])
+  await made.read(['W2'], tip(made), whole)
+  expect(['all was read', await isNamed()]).toEqual(['all was read', true])
+  await made.find('L-2', 'W2', { stage: 'whole' })
+  expect(['something of weight is open', await isNamed()]).toEqual(['something of weight is open', false])
+
+  const own = { operations: [end(made.$, reviewParts(made.$))], holds: [] }
+  expect((await answerCall(made.$, own, callOf('end', 'coordinator'), run)).exitCode).toBe(1)
+  expect((await answerCall(made.$, own, callOf('end', 'coordinator', { endsWork: 'Stop here.' }), run)).exitCode).toBe(0)
 })
 
 test('a review that went on to repairs names each change that nobody read, and none from before', async () => {

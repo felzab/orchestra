@@ -14,8 +14,9 @@ import { logLine } from '../io/log.ts'
 import { reach, readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedAgents } from '../io/unlanded-agents.ts'
 import { isWeekHeld } from '../io/week-held.ts'
+import { findTogether } from '../ops/end-review.ts'
 import { lookAhead } from '../ops/landing-reading.ts'
-import { dueTexts, landingStep, unlandedStep } from '../text/due.ts'
+import { dueTexts, landingStep, togetherStep, unlandedStep } from '../text/due.ts'
 import { askPart } from './turn.ts'
 
 const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
@@ -63,14 +64,19 @@ async function readLandings(
   scope: Scope,
   { folder, session }: Live,
   facts: Omit<DueFacts, 'isWeekHeld'>,
-): Promise<Pick<DueFacts, 'landings' | 'own' | 'rounds'>> {
-  const { accepted } = findSteps({ ...facts, isWeekHeld: false })
+): Promise<Pick<DueFacts, 'landings' | 'own' | 'rounds' | 'together'>> {
+  const { accepted, reports, sentBack } = findSteps({ ...facts, isWeekHeld: false })
   const isOwnAsked =
     session.way !== 'quick' && facts.log?.some((line) => isOfKind(line, 'landed') && line.agent === null) === true
   const isAsked = accepted.length > 0 || isOwnAsked || facts.entries.some(({ trigger }) => trigger === 'rounds')
-  if (session.stoppedAt !== null || !isAsked) return {}
+  // While somebody is at work or something of theirs lies there, more can come that is mended together with it.
+  const isAllDone = facts.running.length + accepted.length + reports.length + sentBack.length === 0
+  const isLeft = isAllDone && facts.entries.some(({ kind }) => kind === 'finding')
+  if (session.stoppedAt !== null) return {}
   const ask = { event: 'turn.complete', signal: scope.signal }
-  return (await askPart($, ask, landingStep, () => lookAhead($, scope, folder, accepted, isOwnAsked))) ?? { landings: null }
+  const found = isAsked ? ((await askPart($, ask, landingStep, () => lookAhead($, scope, folder, accepted, isOwnAsked))) ?? { landings: null }) : {}
+  const together = isLeft ? await askPart($, ask, togetherStep, () => findTogether($, scope, folder)) : null
+  return { ...found, together: together ?? [] }
 }
 
 /** Reads what decides what is due, but whether the week holds, which `mod/io/week-held.ts` says. */

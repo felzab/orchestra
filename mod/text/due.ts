@@ -60,3 +60,5 @@ export const unlandedStep = "find the agents' work that has not landed"
 
 /** The step in which it is asked what would keep accepted work from landing. */
 export const landingStep = 'see what keeps accepted work from being merged'
+/** The step in which it is asked what is left to be mended together before the end. */
+export const togetherStep = 'see what is left to be mended together'

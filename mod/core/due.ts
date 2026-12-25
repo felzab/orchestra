@@ -3,7 +3,7 @@ import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { coveredTexts } from '../text/covered.ts'
-import type { Gap } from './covered.ts'
+import type { Gap, Group } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
@@ -53,6 +53,8 @@ export interface DueFacts {
   readonly own?: readonly { readonly gap: Gap; readonly by: string }[]
   /** The entries of the messages that may go by now, of those that waited for the person's word on another round of fixes. */
   readonly rounds?: readonly string[]
+  /** The small findings that are left once all else is done, by who mends them together. */
+  readonly together?: readonly Group[]
 }
 
 /** Small findings that hold an item, and the parts not yet begun that build on what they are about. */
@@ -131,6 +133,9 @@ export function nameDue(
       ? []
       : [{ key: `savings ${savings.key}`, sentence: savings.sentence }]
 
+  const { together = [], session } = facts
+  const groups = isSilent || together.length === 0 ? [] : [{ key: `together ${together.flatMap(({ ids }) => ids).join(' ')}` }]
+
   const isTold = ({ key }: Due): boolean => told.includes(`${mark}${key}`)
   const fresh = <T extends Due>(all: readonly T[]): readonly T[] => all.filter((one) => !isTold(one))
   const begin = fresh(ready).map(({ item }) => item)
@@ -139,6 +144,7 @@ export function nameDue(
     ...fresh(entries).map(({ entry, why }) => dueTexts.entry(entry.id, why, asOneLine(entry.text))),
     ...(begin.length === 0 ? [] : [dueTexts.ready(begin)]),
     ...fresh([...accepted, ...unread]).map(({ sentence }) => sentence),
+    ...fresh(groups).map(() => coveredTexts.together(together, session.way !== 'quick')),
     ...fresh(sentBack).map(({ item, name }) => dueTexts.sentBack(item, name)),
     ...fresh(asking).map((one) => dueTexts.question(one.id, one.agent, one.hasEnded)),
     ...fresh(unasked).map(() => dueTexts.unasked(open.length)),
@@ -146,7 +152,7 @@ export function nameDue(
     ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
     ...fresh(signs).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...unread, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
+  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...unread, ...groups, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -373,7 +379,7 @@ function findUnreadOwn(facts: DueFacts, reports: ReturnType<typeof findUnjudged>
 }
 
 const unreadStep = ({ work }: DueFacts, gap: Gap, by: string, state: string) => ({
-  key: `unread ${state} ${gap.kind} ${gap.kind === 'waits' ? gap.names.join(' ') : ''}`,
+  key: `unread ${state} ${gap.kind} ${(gap.kind === 'waits' ? gap.names : gap.kind === 'changed' ? (gap.ids ?? []) : []).join(' ')}`,
   sentence: coveredTexts.gap(gap, { by, isReview: work?.kind === 'review' }),
 })
 

@@ -1,5 +1,5 @@
 // What is said where something was not read yet, or stands open after its rounds of fixes.
-import type { Gap } from '../core/covered.ts'
+import type { Gap, Group } from '../core/covered.ts'
 import type { BuiltOn } from '../core/due.ts'
 import { listed } from './stop.ts'
 
@@ -35,6 +35,13 @@ export const coveredTexts = {
     const what = gap.item ?? (gap.kind !== 'changed' && gap.stage === 'exercise' ? 'The result of the session' : 'The whole of the session')
     switch (gap.kind) {
       case 'changed':
+        if (gap.ids !== undefined) {
+          const them = gap.ids.length === 1 ? 'it' : 'each'
+          return (
+            `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and whoever found ${them} has not read that yet. Call \`review\` ` +
+            `with "fix" as ${by} and "stage" as the one at which ${them} was found, and send its reader the message.`
+          )
+        }
         return gap.isInNoCommit === true
           ? `${coveredTexts.of(gap.item)}changed after it was read, and it is in no Git commit. Where a fault found in it is still ` +
               `open, give that to ${gap.item} with "fix" of \`settle\` and have whoever found it read the repair, by a message of your ` +
@@ -88,6 +95,27 @@ export const coveredTexts = {
   openAtEnd: (ids: readonly string[]): string =>
     `${ids.length === 1 ? 'This important finding is' : 'These important findings are'} open: ${listed(ids)}. Have each mended ` +
     'and the repair read, or ask the person whether it may stay, and record a yes with `settle`.',
+  /**
+   * The one repair of all that is left, which the line at a turn's end names too. `isRead` is whether the level asks for a
+   * reader.
+   */
+  together: (groups: readonly Group[], isRead: boolean): string => {
+    const ids = groups.flatMap((group) => group.ids)
+    const onItems = groups.flatMap((group) => (group.item === null ? [] : [`${listed(group.ids)} on ${group.item}`]))
+    const others = groups.flatMap((group) => (group.item === null ? group.ids : []))
+    return [
+      `What is small and still open is mended together before the end: ${listed(ids)}.`,
+      ...(onItems.length === 0
+        ? []
+        : [
+            `Give each to its item with "fix" of \`settle\` and call \`brief\` with the job \`fix\` once for each item: ${listed(onItems)}. ` +
+              'What you made yourself you mend yourself.',
+          ]),
+      ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
+      ...(isRead ? ['Then have whoever found each read the repair, by `review` with "fix".'] : []),
+      'Whether one may stay the person decides: ask them, and record a yes with `settle`, by which you also close what is no defect.',
+    ].join(' ')
+  },
   notLanded: (agents: readonly string[]): string =>
     `${agents.length === 1 ? 'This repair is' : 'These repairs are'} not merged with Git yet: ${listed(agents)}. Call \`land\` ` +
     'on each, or `discard` where it is not wanted.',

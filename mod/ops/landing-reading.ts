@@ -37,7 +37,7 @@ export function unreadCheck($: EngineInterface): LandingCheck {
   return checkOf($, 'whether anybody read this work', async ({ scope, agent, item, branch }, stand) => {
     if (stand.session.way === 'quick') return null
     if (item === null) return texts.noItem(agent.name)
-    const gap = await gapOfBranch($, scope, stand, { item, branch, landCommits: agent.landCommits ?? [] })
+    const gap = await gapOf($, scope, stand, { item, agent, branch })
     return gap === null ? null : texts.gap(gap, { by: agent.name, isReview: stand.work.kind === 'review' })
   })
 }
@@ -73,6 +73,20 @@ function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log }: S
   const begun = begunAt(log, agent, agent.rounds ?? 1)
   const findings = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
   return landed !== undefined || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) < begun)
+}
+
+/** What is missing before the landing of this work counts as read: by the item's readers, or by whoever found what it mends. */
+async function gapOf($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<Gap | null> {
+  const missed = await gapOfBranch($, scope, stand, { item, branch, landCommits: agent.landCommits ?? [] })
+  if (missed !== null || stand.session.way === 'quick') return missed
+  // The landing closes what the item was given before its agent began, so each finder of one says before that it is gone. An
+  // important one holds the landing by itself.
+  const given = givenItems(stand.ledger)
+  const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
+  const ids = (await leftOpenOn($, scope, stand, { item, agent, branch }))
+    .filter((entry) => entry.class !== undefined && entry.class !== 'important' && Date.parse(given.get(entry.id)?.at ?? '') < begun)
+    .map(({ id }) => id)
+  return ids.length === 0 ? null : { kind: 'changed', item: item.id, ids }
 }
 
 /** The findings that the landing of what this agent made of the item would leave open. */
@@ -158,7 +172,7 @@ export async function lookAhead(
       const agent = stand.helpers.find((one) => one.name === name)
       if (item === undefined || typeof agent?.branch !== 'string') continue
       const work = { item, branch: agent.branch, landCommits: agent.landCommits ?? [] }
-      const gap = await gapOfBranch($, scope, stand, work)
+      const gap = await gapOf($, scope, stand, { item, agent, branch: agent.branch })
       const left = await leftOpenOn($, scope, stand, { item, agent, branch: agent.branch })
       const held = await findHolding($, stand, left)
       const holding = held.map(({ entry }) => entry)
