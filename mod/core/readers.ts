@@ -42,12 +42,15 @@ export function partsOf({ items = [] }: Pick<Plan, 'items'>, kind: Work['kind'])
  * the parts cut so far, so where it named no part beforehand only the caller knows whether another follows.
  */
 export function isOneOfOnePart(plan: Plan, item: PlannedItem, kind: Work['kind']): boolean {
-  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
-  const isRepair = ({ requirements }: PlannedItem): boolean =>
-    requirements.length > 0 && requirements.every((id) => comesFromLedger(known.get(id)))
   const planned = plan.sessions.map(({ name }) => name)
-  const parts = partsOf(plan, kind).filter((one) => !isRepair(one) && !hasNothingLeft(one, plan, planned))
+  const parts = partsOf(plan, kind).filter((one) => !isForFinding(one, plan) && !hasNothingLeft(one, plan, planned))
   return parts.length === 1 && parts[0]?.id === item.id
+}
+
+/** Whether all that the item is to meet comes from findings, so that it is no part of the work but repairs one. */
+export function isForFinding({ requirements }: PlannedItem, plan: Plan): boolean {
+  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
+  return requirements.length > 0 && requirements.every((id) => comesFromLedger(known.get(id)))
 }
 
 /** Whether its source names an entry of the ledger alone, as `derived: L-7` does. */
