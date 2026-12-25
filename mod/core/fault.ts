@@ -134,7 +134,9 @@ function framesOf({ message, stack }: Cause): readonly string[] {
   // A message may hold lines that look like frames, so the stack is read behind it.
   const start = stack.indexOf(message)
   if (start < 0) return []
-  const frame = /^\s+at (?:(?:async |new )*([\w$.]+|<anonymous>) )?\(?\[source:\d+\]:(\d+):\d+\)?$/gm
+  // Where the memory was swept before anybody read the stack, `unknown` stands in the place of `[source:4]`. Claude Code's
+  // own frames keep the name of their file then.
+  const frame = /^\s+at (?:(?:async |new )*([\w$.]+|<anonymous>) )?\(?(?:\[source:\d+\]|unknown):(\d+):\d+\)?$/gm
   return [...stack.slice(start + message.length).matchAll(frame)].map(
     ([, name = '<anonymous>', line = '']) => `${name}:${line}`,
   )
