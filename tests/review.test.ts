@@ -463,7 +463,8 @@ test('a file that only a program opens is judged by the reports of who opened it
   // Once one of them has reported, whoever reads the rest gets that report, and nobody has to be told any more.
   for (const name of [code, words, proof]) shop.send(name)
   shop.send(intent, { unread: [{ what: 'S3, REQ-3', left: 'docs/3.xlsx' }] })
-  shop.note('judged', { agent: words, round: 1, verdict: 'accepted', reason: null })
+  // The report on the code is accepted too, and its reader could not open the workbook either.
+  for (const agent of [code, words]) shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
   const further = await shop.review({ stage: 'whole' })
   const more = shop.stages().at(-1)?.readers.at(-1) ?? ''
   expect(shop.factsOf(more).requirements).toEqual(['REQ-3'])
