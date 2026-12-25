@@ -17,6 +17,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
+import { savingsTexts } from '../mod/text/savings.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { agentFiles, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -238,6 +239,21 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   // Those of the ids not met come first.
   const all = [['important', idsFrom(108, 3)], ['minor', idsFrom(76, 32)], ['optional', idsFrom(71, 5)]] as const
   expect(crowded).toContain(judgeTexts.leftOut(all, { page, ledger: `${shop}/ledger` }))
+})
+
+test('the proposals of who read the plan for savings are applied or put to the person, and those of another reader of it stay findings', async () => {
+  const [act, askFirst] = ['Act, then tell: one agent for two parts', 'Ask first: no second reader']
+  const route = [savingsTexts.unanswered(['L-1', 'L-2']), `- L-1, optional: ${act}`, `- L-2, optional: ${askFirst}`]
+  const plain = [judgeTexts.fixOrTurnDown, ...route.slice(1)]
+  for (const [checklist, kind, says] of [['estimate', 'build', route], ['estimate', 'review', route], ['logic', 'build', plain]] as const) {
+    const made = makeShop({ job: 'read-plan' })
+    const order = `${briefTexts.agent(name)}\n${briefTexts.job('read-plan')}\n\n## ${briefTexts.checklists}\n\n- \`/orchestra/checklists/${checklist}.md\`\n`
+    made.files.set(briefFile(shop, name), order)
+    made.files.set(`${shop}/work.json`, (made.files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, `"kind":"${kind}"`))
+    made.report({ findings: [act, askFirst].map((title) => finding(title, 'optional')) })
+    const lines = (await made.judge()).text.split('\n').slice(1)
+    expect([checklist, kind, lines]).toEqual([checklist, kind, says.map((one, at) => (at === 0 ? one : `${one} (src/cart.ts :: total)`))])
+  }
 })
 
 test('an id not met stands in the words of the plan, in one entry also once they were amended, and a review orders no repair', async () => {

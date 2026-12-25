@@ -32,6 +32,7 @@ import {
 } from '../core/records.ts'
 import { isSameQuestion } from '../core/questions.ts'
 import { isElsewhere } from '../core/ready.ts'
+import { isSavingsOrder } from '../core/savings.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
 import { look } from '../io/holder.ts'
@@ -42,6 +43,7 @@ import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
 import { reportTexts } from '../text/report.ts'
+import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
@@ -211,13 +213,14 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(given === null || given.notVerified.length === 0 ? [] : [texts.untried(given.notVerified.length, page)]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
   ]
-  if (given !== null) return ran([tell(given, told, { head, tail, page, ledger: ledgerFolder(folder), isReview })])
-
   // The order the agent was given and not the plan, which may have moved a requirement since.
-  const order = await step(judgeSteps.readReport, () => readText($, briefFile(folder, name)))
-  if (order.kind === 'unreadable') call.notes.push(nameFile(order.file))
-  const unanswered = (order.kind === 'found' ? readFacts(order.value, name)?.requirements : null) ?? []
-  return ran([[head, texts.unanswered(unanswered, page), ...tail].join('\n')])
+  const isAsked = given === null || helper.job === 'read-plan'
+  const order = isAsked ? await step(judgeSteps.readReport, () => readText($, briefFile(folder, name))) : null
+  if (order?.kind === 'unreadable') call.notes.push(nameFile(order.file))
+  const { requirements = [], checklists = [] } = (order?.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
+  if (given === null) return ran([[head, texts.unanswered(requirements, page), ...tail].join('\n')])
+  const isSavings = isSavingsOrder(checklists)
+  return ran([tell(given, told, { head, tail, page, ledger: ledgerFolder(folder), isReview, isSavings })])
 }
 
 const stopped = { kind: 'stopped' } as const
@@ -441,6 +444,8 @@ interface Around {
   /** The ledger's folder, whose entries bear the numbers. */
   readonly ledger: string
   readonly isReview: boolean
+  /** Whether the agent read the plan for savings, so that its optional findings are proposals. */
+  readonly isSavings: boolean
 }
 
 /**
@@ -451,7 +456,7 @@ interface Around {
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, page, ledger, isReview }: Around,
+  { head, tail, page, ledger, isReview, isSavings }: Around,
 ): string {
   const unmet = unmetIn(report).map(({ id, verdict }, index) => ({ id, verdict, entry: named[index]?.id ?? '' }))
   const behind = named.slice(unmet.length)
@@ -464,6 +469,7 @@ function tell(
   const due = findings.filter(({ isSettled }) => !isSettled)
   const claims = report.wrongInBrief.map((claim) => ({ line: `- ${asOneLine(claim)}` }))
   const ofClass = (weight: string) => due.filter((finding) => finding.weight === weight)
+  const [optional, proposals] = isSavings ? [[], ofClass('optional')] : [ofClass('optional'), []]
 
   const draw = (shown: ReadonlySet<object>): string => {
     const list = (heading: string, all: readonly { readonly line: string }[]): readonly string[] => {
@@ -480,11 +486,13 @@ function tell(
       ...list(texts.wrong, claims),
       ...(count(claims) === 0 ? [] : [texts.moreWrong(count(claims), page)]),
       ...(isReview
-        ? list(texts.result, [...ofClass('important'), ...ofClass('minor'), ...ofClass('optional')])
+        ? list(texts.result, [...ofClass('important'), ...ofClass('minor'), ...optional])
         : [
             ...list(texts.fix, [...ofClass('important'), ...ofClass('minor')]),
-            ...list(texts.fixOrTurnDown, ofClass('optional')),
+            ...list(texts.fixOrTurnDown, optional),
           ]),
+      ...(proposals.length === 0 ? [] : [savingsTexts.unanswered(proposals.map(({ id }) => id))]),
+      ...proposals.filter((one) => shown.has(one)).map(({ line }) => line),
       ...(count(due) === 0 ? [] : [texts.leftOut(left, { page, ledger })]),
       ...(settled.length === 0 ? [] : [texts.settled(settled)]),
       ...(besides.length === 0 ? [] : [texts.besides(besides)]),
