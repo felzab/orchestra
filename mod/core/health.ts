@@ -21,6 +21,8 @@ export function isOlder(version: string, floor: string): boolean {
 /** The faults of orchestra's own together, or `null` where there was none. */
 export interface FaultCount {
   readonly count: number
+  /** The last one's, by which its report is asked for. */
+  readonly signature: string
   /** When the last one came up. */
   readonly at: string
   readonly event: string
@@ -34,6 +36,7 @@ export function countFaults(issues: readonly Issue[]): FaultCount | null {
   const { event, operation } = last.report.where
   return {
     count: issues.reduce((sum, { count }) => sum + count, 0),
+    signature: last.signature,
     at: last.lastSeen,
     event: typeof event === 'string' ? event : '',
     operation: typeof operation === 'string' ? operation : null,
