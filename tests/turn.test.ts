@@ -117,7 +117,7 @@ test("a turn's end looks at the work of a live session alone, and begins no turn
 })
 
 test('what is due is submitted after an answer alone, waits for no answer of its own, and is named again where it was dropped', async () => {
-  const { $: whole, state, files } = makeCaller(worked(me))
+  const { $: whole, state, files } = makeCaller(worked(me, { way: 'normal' }))
   state.set('heldWork', 'shop')
   const asked = { id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Which?' }
   files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify({ ...asked, holder: 'coordinator', agent: 'S1-BUILD' })}\n`)

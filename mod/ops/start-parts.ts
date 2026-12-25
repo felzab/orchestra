@@ -6,7 +6,7 @@ import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, wo
 import { findSteps, findWaiting } from '../core/due.ts'
 import { asHelper, asLogLine, asPlan, asWork, type Helper, type LedgerEntry, type LogLine, type PlannedItem, type Session, type Work } from '../core/records.ts'
 import { partsOf } from '../core/readers.ts'
-import { savingsItem } from '../core/savings.ts'
+import { isPlanShows } from '../core/plan-reading.ts'
 import { composeView, type ViewPart } from '../core/start-view.ts'
 import type { Call, Scope, Section, Unreadable } from '../core/types.ts'
 import { readDue } from '../events/due.ts'
@@ -205,7 +205,7 @@ async function planParts(
     const session = { ...open, stoppedAt: null }
     const facts = await readDue($, call, { work: work.name, folder, kind: work.kind, session })
     const { reports, sentBack } = findSteps({ ...facts, isWeekHeld: false })
-    const { entries: held, items: canBegin } = findWaiting(facts)
+    const { entries: held, items: canBegin, others } = findWaiting(facts)
     const reported = (facts.unlanded ?? []).filter((one) => one.session === open.name && !helpers.includes(one.name))
     const starts = [...new Set(held.flatMap(({ agent }) => agent ?? []))].map((name) => ({
       name,
@@ -217,6 +217,7 @@ async function planParts(
     ]
     said.push(...sentBack.map(({ item, name }) => dueTexts.sentBack(item, name)))
     if (starts.length > 0) said.push(startViewTexts.held(starts))
+    said.push(...others)
     if ((plan?.items ?? []).length === 0) return [...said, startViewTexts.noItem]
     if (plan?.items?.every(({ dropped }) => dropped !== undefined) === true) return [...said, startViewTexts.allLanded]
     if (items.length === 0 || (isReview && left.length === 0)) return said
@@ -229,7 +230,7 @@ async function planParts(
     if (isReview) return said
     // Of an item whose report is to be judged or was sent back, or whose start waits, the sentence would be untrue.
     const isElse =
-      reports.length + sentBack.length > 0 ||
+      reports.length + sentBack.length + others.length > 0 ||
       facts.entries.some(({ kind }) => kind === 'dispatch' || kind === 'message')
     return isElse ? said : [...said, startViewTexts.noneReady]
   }
@@ -313,8 +314,8 @@ async function listAgents(
     const open = findOpenSession(work)
     if (open === null) continue
     const readers = left.filter(({ item }) => item === open.name)
-    // While the plan is still to be read for savings, `plan-show` gives the call of a new reader.
-    const others = left.filter(({ item }) => item !== open.name && item !== savingsItem(open.name))
+    // While the plan is still to be read by one of `plan-show`, that gives the call of a new reader.
+    const others = left.filter((one) => one.item !== open.name && !isPlanShows(one))
     if (others.length > 0) lines.push(workTexts.helpers(work.name, others))
     lines.push(...readers.map(({ name }) => workTexts.endCutOff(open.name, name)))
   }

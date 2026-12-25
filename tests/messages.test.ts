@@ -153,7 +153,7 @@ test("an agent's question to main stands in its file and opens an entry, which t
   const asked = beneath(undefined, () => standing.push(engine.files.get(fileOf('CART')), openIn(engine.files).at(-1)))
   const asking = send('main', question, 'a1')
   expect(await answerMessage(engine.$, asking, asked.run, engineOrigin)).toEqual({ result: 'queued' })
-  expect(asked.passed).toEqual([asking])
+  expect(asked.passed).toEqual([{ ...asking, message: `${question}\n\n${messageTexts.entered('L-3', 'CART')}` }])
   const opened = {
     id: 'L-3',
     at,
@@ -186,6 +186,18 @@ test("an agent's question to main stands in its file and opens an entry, which t
   expect(headingsOf(text)).toEqual([heading, `## ${at} · round 2 · the coordinator to CART`])
   expect(openIn(shut.files).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-4'])
   expect(shut.files.get(ledger)).toContain(messageTexts.answered(at))
+})
+
+test('a message that says a question stays open closes only the others', async () => {
+  const lines = ['L-1', 'L-11', 'L-2'].map((id) => openLine(id, 'question', 'CART')).join('')
+  for (const [text, open] of [
+    [`${messageTexts.staysOpen('L-1')}: they have not replied. Go on with the rest.`, ['L-1']],
+    ['L-1 is blue.', []],
+  ] as const) {
+    const engine = shop([listed('a1')], { [ledger]: lines })
+    await answerMessage(engine.$, send('CART', text), beneath().run, engineOrigin)
+    expect([text, openIn(engine.files).map(({ id }) => id)]).toEqual([text, [...open]])
+  }
 })
 
 test('the message that asks for the reading of a fix answers no question of the reader', async () => {

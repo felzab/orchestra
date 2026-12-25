@@ -2,6 +2,7 @@
 // and `end` asks for the last.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
+import { findSteps } from '../core/due.ts'
 import { readFacts } from '../core/order.ts'
 import {
   agentsFolder,
@@ -34,6 +35,7 @@ import { type TableRow, tableOf } from '../core/requirement-table.ts'
 import { savingsDue, savingsReaders, unanswered } from '../core/savings.ts'
 import type { Call, Found, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
 import { findWaste } from '../core/waste.ts'
+import { readDue } from '../events/due.ts'
 import { readOrders } from '../io/agents.ts'
 import { look, readHeld } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
@@ -41,11 +43,13 @@ import { logLine } from '../io/log.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, nameFile, step } from '../io/work.ts'
 import { gapLines } from '../text/plan-gaps.ts'
+import { planReadingTexts } from '../text/plan-reading.ts'
 import { planShowByHand, planShowStep, planShowTexts } from '../text/plan-show.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { tableTexts } from '../text/requirement-table.ts'
 import { statusTexts } from '../text/status.ts'
-import { giveReading } from './brief-savings.ts'
+import { requirementsReader } from './brief-requirements.ts'
+import { giveReading, savingsReader } from './brief-savings.ts'
 import { readSentences } from './plan.ts'
 import { isShort } from './sections.ts'
 
@@ -74,11 +78,11 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
   const { folder, work, plan } = found.value
   const judged = await judgePlan($, folder, work, plan)
   const gaps = await step(planShowStep, () => nameGaps($, folder, judged, true))
-  const savings = await lookForSavings($, call, folder, work, plan)
+  const readings = await lookForReadings($, call, { folder, work, plan, hasGaps: gaps.length > 0 })
   const parts = [
     describePlan(plan, judged.rows, 'all'),
     gaps.length === 0 ? [planShowTexts.noGaps] : [planShowTexts.gapsHeading, ...gaps.map((line) => `- ${line}`)],
-    ...savings.map((one) => [one]),
+    ...readings.map((one) => [one]),
   ]
   const text = parts
     .filter((lines) => lines.length > 0)
@@ -88,17 +92,16 @@ async function runPlanShow($: EngineInterface, call: Call): Promise<Outcome> {
 }
 
 /**
- * Each sign that the session takes more than it needs, a sentence each, and where the plan is due to be read for savings the
- * call that sends its reader out, and what a reader proposed that nobody answered.
+ * Each sign that the session takes more than it needs, a sentence each, what a reader proposed that nobody answered, and
+ * where the plan is due to be read, the call that sends its reader out: the one of the requirements first, and once
+ * nothing waits for that one, the one who looks for savings.
  * What the look found is noted in the log. Where the log, the ledger, a record or an order cannot be read, that file alone is named,
  * since what was noted or read already is then not known.
  */
-async function lookForSavings(
+async function lookForReadings(
   $: EngineInterface,
   call: Call,
-  folder: string,
-  work: Work,
-  plan: Plan,
+  { folder, work, plan, hasGaps }: { readonly folder: string; readonly work: Work; readonly plan: Plan; readonly hasGaps: boolean },
 ): Promise<readonly string[]> {
   const session = findOpenSession(work)
   // Another conversation can neither send the reader out nor note that it was asked for.
@@ -124,11 +127,20 @@ async function lookForSavings(
   const proposed = unanswered(ledger.items, savingsReaders({ session, helpers, orders: read })).map(({ id }) => id)
   const said = [...named, ...signs.flatMap(({ sentence }) => sentence ?? [])]
   if (proposed.length > 0) said.push(savingsTexts.unanswered(proposed))
+  const at = { folder, work, session }
+  // At every other level nothing is to be read before the first agent builds.
+  const { reading } = session.way === 'thorough' ? findSteps({ ...(await readDue($, call, { ...at, work: work.name, kind: work.kind })), isWeekHeld: false }) : { reading: null }
+  if (reading !== null) {
+    if (session.stoppedAt !== null) return said
+    if (!reading.isOrderDue) return [...said, ...(reading.sentence === null ? [] : [reading.sentence])]
+    const given = await giveReading($, call, at, orders.items, helpers, requirementsReader($, session))
+    return [...said, hasGaps ? `${planReadingTexts.gapsFirst} ${given}` : given]
+  }
   const due = savingsDue(facts)
   if (due !== null && !due.isNoted) await logLine($, call, 'savings', { why: due.why, agents: due.agents }, work.name)
   // Nothing starts while the person's stop stands, and the reading is still due after it.
   if (due === null || due.sentence === null || session.stoppedAt !== null) return said
-  return [...said, await giveReading($, call, { folder, work, session }, orders.items, helpers)]
+  return [...said, await giveReading($, call, at, orders.items, helpers, savingsReader($, session))]
 }
 
 /** What `status` prints of the plan. A file that cannot be read is named by the health block. */

@@ -1,0 +1,66 @@
+// The order of the one agent who reads the requirements before anybody builds from them, written by the program whole.
+import type { EngineInterface } from 'claude-code'
+import { StepFailed } from '../core/fault.ts'
+import { asOneLine } from '../core/order.ts'
+import { agentsFolder, planFile, requestFile, rulingsFile, workFile } from '../core/paths.ts'
+import { requirementsItem } from '../core/plan-reading.ts'
+import { isElsewhere } from '../core/ready.ts'
+import { asHelper, asPlan, asRuling, asWork, type Session } from '../core/records.ts'
+import { fenceOf } from '../core/report.ts'
+import { partsOfSession } from '../core/savings.ts'
+import { standingRulings } from '../core/sources.ts'
+import type { BriefPart, OrderFacts } from '../core/types.ts'
+import { readEntries, readJson, readLines, readText } from '../io/store.ts'
+import { planReadingSteps, planReadingTexts, requirementsOrder as texts } from '../text/plan-reading.ts'
+import { describePart, describeRequirement, type PlanReader } from './brief-savings.ts'
+
+export function requirementsReader($: EngineInterface, session: Session): PlanReader {
+  const part: BriefPart = { name: 'requirements', applies: () => true, text: (facts) => describe($, facts) }
+  return {
+    item: { id: requirementsItem(session.name), title: texts.title },
+    ...{ checklists: ['conformance', 'words'], part, step: planReadingSteps.writeOrder },
+    ...{ goesOut: planReadingTexts.goesOut, waits: planReadingTexts.waits },
+  }
+}
+
+/** What the reader reads: the person's words, what they decided since, and each part with its requirement lines. */
+async function describe($: EngineInterface, { session, folder }: OrderFacts): Promise<string> {
+  const [record, planned, agents, request, rulings] = await Promise.all([
+    readJson($, workFile(folder), asWork),
+    readJson($, planFile(folder), asPlan),
+    readEntries($, agentsFolder(folder), asHelper),
+    readText($, requestFile(folder)),
+    readLines($, rulingsFile(folder), asRuling),
+  ])
+  if (record.kind !== 'found' || planned.kind !== 'found')
+    throw new StepFailed(planReadingSteps.readPlan, new Error('not read'))
+  const [work, plan] = [record.value, planned.value]
+  const parts = partsOfSession(plan, work.kind, session.name)
+  const facts = { plan, session, helpers: agents.items.map(({ value }) => value) }
+  const unplaced = (plan.requirements ?? [])
+    .filter((one) => !isElsewhere(one, [session.name]) && !parts.some(({ requirements }) => requirements.includes(one.id)))
+    .map(describeRequirement)
+  const answers = standingRulings(rulings.items).map(({ ruling: { number, question, answer } }) =>
+    texts.answer(number, question === null ? null : asOneLine(question), asOneLine(answer)),
+  )
+  // `plan-show` names the request and a ruling that cannot be read among what is missing, above this order's call.
+  const words = request.kind === 'found' ? request.value.trimEnd() : ''
+  const fence = fenceOf(words)
+  const sections: readonly (readonly [string, readonly string[]])[] = [
+    [texts.aim, [texts.questions]],
+    [texts.words, words === '' ? [] : [texts.asSaid(requestFile(folder)), `${fence}\n${words}\n${fence}`]],
+    [texts.answers, answers.length === 0 ? [] : [answers.join('\n')]],
+    [
+      texts.parts,
+      [
+        texts.asOf(planFile(folder)),
+        ...parts.map((part) => describePart(part, facts)),
+        ...(unplaced.length === 0 ? [] : [[texts.unplaced, '', ...unplaced].join('\n')]),
+      ],
+    ],
+  ]
+  return sections
+    .filter(([, blocks]) => blocks.length > 0)
+    .map(([heading, blocks]) => [`## ${heading}`, ...blocks].join('\n\n'))
+    .join('\n\n')
+}

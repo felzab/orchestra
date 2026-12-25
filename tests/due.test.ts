@@ -2,7 +2,8 @@
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Gap } from '../mod/core/covered.ts'
-import { type DueFacts, type LandingStand, nameDue } from '../mod/core/due.ts'
+import { type DueFacts, findWaiting, type LandingStand, nameDue } from '../mod/core/due.ts'
+import { keyOf } from '../mod/core/paths.ts'
 import type {
   Helper,
   LedgerEntry,
@@ -15,6 +16,7 @@ import type { JsonObject } from '../mod/core/types.ts'
 import { dueLine } from '../mod/events/due.ts'
 import { answerAsk } from '../mod/events/questions.ts'
 import { makeScope } from '../mod/events/session.ts'
+import { weekLine } from '../mod/events/week-stop.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { closeFixed } from '../mod/io/ledger.ts'
 import { logLine } from '../mod/io/log.ts'
@@ -26,6 +28,7 @@ import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { savingsTexts, wasteTexts } from '../mod/text/savings.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { reviewed } from './reviewed.ts'
 
 const [session] = recorded.sessions
 if (session === undefined) throw new Error('no session')
@@ -61,7 +64,7 @@ const planOf = (...items: PlannedItem[]): DueFacts['plan'] => ({ format: 1, sess
 const nothing: DueFacts = {
   work: { name: 'shop', kind: 'build', sessions: [session] },
   ...{ session, isWeekHeld: false, isAway: false, plan: null, helpers: [], running: [], filed: [] },
-  ...{ unlanded: [], entries: [], log: [], orders: [], isShut: false },
+  ...{ unlanded: [], entries: [], log: [], orders: [], takenBack: [], isShut: false },
 }
 const nameIn = (facts: Partial<DueFacts>, told: readonly string[] = []) => nameDue({ ...nothing, ...facts }, told)
 const said = (sentences: readonly string[]): string | null =>
@@ -225,8 +228,14 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
     ['one shown by another kind than the plan names', { plan: holding({ kind: 'driven', evidence: shown(null) }) }, true],
     ['one shown by the kind the plan names', { plan: holding({ kind: 'command', evidence: shown(null) }) }, false],
     ["the person's own step, and a part for an agent", { plan: holding(own, {}) }, true],
-    // What a review showed says nothing of the item that repairs what it found.
+    // What a review showed says nothing of the item that repairs what it found, and holds of what stood before its parts.
     ['one shown without a landing, where something has to land', { session: { ...session, branch: 'shop-1' }, plan: holding({ evidence: shown(null) }) }, true],
+    ...([['before the parts that were read', true], ['behind them', false]] as const).map(([where, isBefore]): readonly [string, Partial<DueFacts>, boolean] => {
+      const shownPlan = holding({ evidence: shown(null) })
+      const part = item('S2', { stage: 'slice', paths: ['src/S1.ts/till.ts'] })
+      const items = isBefore ? [...(shownPlan?.items ?? []), part] : [part, ...(shownPlan?.items ?? [])]
+      return [`one shown without a landing, ${where}`, { session: { ...session, branch: 'shop-1' }, plan: shownPlan === null ? null : { ...shownPlan, items } }, !isBefore]
+    }),
     ['a review, and no order', { work: review, plan: planOf(item('S1')) }, true],
     ['a review, and an agent', { work: review, plan: planOf(item('S1')), helpers: [reader] }, false],
     ["the work's record cannot be read", { work: null, plan: planOf(item('S1')) }, false],
@@ -239,7 +248,8 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
   const shared = { paths: ['src/S2.ts', 'src/shared.ts'] }
   const two = planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', shared), item('S3'))
-  expect(nameIn({ plan: two }).line).toBe(said([dueTexts.ready(['S1', 'S3'])]))
+  const normal = { session: { ...session, way: 'normal' as const } }
+  expect(nameIn({ ...normal, plan: two }).line).toBe(said([dueTexts.ready(['S1', 'S3'])]))
 
   const free = order('S2-BUILD', null, { paths: shared.paths })
   const heir = helper('S2-BUILD-2', { item: 'S2' })
@@ -254,8 +264,11 @@ test('of two items that share a file the first alone can begin, and an order nob
     ['its start waits', { plan: alone({ landed: '0a1b2c3' }), entries: waits }, null],
     ['an agent has started on it', { plan: alone({ landed: '0a1b2c3' }), helpers: [helper('S2-BUILD', { item: 'S2' })] }, said([dueTexts.ready(['S1'])])],
   ]
-  for (const [name, facts, line] of states) expect([name, nameIn({ orders: [free], ...facts }).line]).toEqual([name, line])
-  expect(nameIn({ plan: alone({ dropped: 'No.' }), orders: [free], isWeekHeld: true }).line).toBeNull()
+  for (const [name, facts, line] of states) expect([name, nameIn({ ...normal, orders: [free], ...facts }).line]).toEqual([name, line])
+  // While the week holds nobody hears of it, so it counts among what waits for the week.
+  const forgotten = { ...nothing, ...normal, plan: alone({ dropped: 'No.' }), orders: [free] }
+  expect(nameDue({ ...forgotten, isWeekHeld: true }, []).line).toBeNull()
+  expect(findWaiting(forgotten)).toEqual({ entries: [], items: [], others: [dueTexts.unsent('S2-BUILD', ['S1'])] })
 })
 
 test('a judged report is named until its next step has begun', () => {
@@ -439,7 +452,7 @@ test('each thing is named once, and again once its own state has changed', () =>
   ]
   let told: readonly string[] = ['what the text on the week noted']
   for (const [what, facts, sentences] of ends) {
-    const named = nameIn(facts, told)
+    const named = nameIn({ session: { ...session, way: 'normal' }, ...facts }, told)
     expect([what, named.line]).toEqual([what, said(sentences)])
     told = named.told
   }
@@ -462,7 +475,7 @@ test('what a reader proposed to save is named until each proposal has an answer,
   expect(nameIn({ helpers, orders, entries: all.slice(1) }, first.told).line).toBe(said([savingsTexts.unanswered(['L-2'])]))
   // Where a record or an order cannot be read, nobody can tell which readings there were.
   const four = planOf(...['S1', 'S2', 'S3', 'S4'].map((id) => item(id, { after: ['S9'] })), item('S9', { after: ['S1'] }))
-  const thorough = { session: { ...session, way: 'thorough' as const }, plan: four, helpers, orders, entries: all }
+  const thorough = { session: { ...session, way: 'thorough' as const }, plan: four, helpers, orders, entries: all, takenBack: ['shop-1-REQUIREMENTS-READ-PLAN'] }
   expect(nameIn(thorough)).toMatchObject({ savings: { why: 'plan' }, waste: [{ sign: 'firstLook' }] })
   expect(nameIn({ ...thorough, isShut: true })).toMatchObject({ line: null, savings: null, waste: [] })
 })
@@ -648,4 +661,38 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   folder.files.set(`${shop}/plan.json`, JSON.stringify({ ...plan, requirements: [requirement], items: [...plan.items, ...grown] }))
   expect(await end()).toBe(said([wasteTexts.grown(5, 8, ['S6', 'S7', 'S8'])]))
   expect(await end()).toBeNull()
+})
+
+test('what is left to be mended together waits for the week like a start, so the person hears of it and it goes on after the reset', async () => {
+  const made = await reviewed({ plan: { items: [item('S1')] }, files: { [`${data}/my-settings.json`]: '{"usageStopPercent":95,"continueAfterReset":true}' } })
+  const built = await made.build('S1-BUILD')
+  await made.read(['R1'], built)
+  expect((await made.call('land', { agent: 'S1-BUILD' })).exitCode).toBe(0)
+  const submitted: string[] = []
+  const resetsAt = new Date((await made.$.clock.now()) + 5 * 60 * 60_000).toISOString()
+  const $ = {
+    ...made.$,
+    session: {
+      ...made.$.session,
+      id: () => Promise.resolve(me),
+      usage: () => Promise.resolve({ context: {}, rateLimits: [{ kind: 'seven_day', percentUsed: 96, resetsAt }], promptCache: {} }),
+    },
+    prompt: { submit: ({ text }: { text: string }) => (submitted.push(text), Promise.resolve({ text })) },
+  } as unknown as EngineInterface
+  /** What is said of the stop as a turn ends. */
+  const turn = async (): Promise<string | null> => {
+    const scope = await makeScope($, run)
+    const live = await findLiveSession($, scope)
+    return live === null ? null : weekLine($, scope, live, true)
+  }
+  expect(await turn()).toBeNull()
+  await made.find('L-1', 'R1', { class: 'minor' })
+  expect(await turn()).toContain('the rest of the work waits')
+  await made.$.clock.sleep(6 * 60 * 60_000)
+  // The timer waits for a digest too, which no number of settled promises lets through.
+  for (let round = 0; round < 50 && submitted.length === 0; round += 1) {
+    await keyOf('/shop')
+    for (let turns = 0; turns < 200; turns += 1) await Promise.resolve()
+  }
+  expect(submitted).toEqual([expect.stringContaining(coveredTexts.together([{ item: 'S1', ids: ['L-1'] }], true))])
 })
