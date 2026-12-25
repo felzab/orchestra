@@ -276,10 +276,11 @@ async function findersOf(
     readonly mended: readonly Mended[]
   },
 ): Promise<readonly Finder[]> {
-  // Of another cause its reader could say no more than that it is open.
+  // Of another cause its reader could say no more than that it is open. One that this order names belongs to it, also once a
+  // reading that called it open took it off its item.
   const mends = fix.by?.mends ?? null
   const isMended = ({ id, kind, item }: LedgerEntry): boolean =>
-    kind === 'finding' && (mends === null || mends.includes(id)) && (item === undefined ? fix.by === null || fix.item === stage.item : item === fix.item)
+    kind === 'finding' && (mends === null || mends.includes(id)) && (item === undefined ? mends !== null || fix.by === null || fix.item === stage.item : item === fix.item)
   const { items: log } = await readLines($, logFolder(folder), asLogLine)
   const finders = chains.map(async (chain): Promise<Finder> => {
     const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
