@@ -16,8 +16,9 @@ import {
   type PlannedItem,
 } from '../core/records.ts'
 import type { TableRow } from '../core/requirement-table.ts'
+import { isSavingsProposal } from '../core/savings.ts'
 import { readSource } from '../core/sources.ts'
-import type { Call, EndFacts, EndPart } from '../core/types.ts'
+import type { Call, EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
@@ -27,6 +28,7 @@ import { findAllWorks } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { namedAtMost } from '../text/end-waiting.ts'
 import { handbackSteps, handbackTexts, listEntries } from '../text/handback.ts'
+import { plainText } from '../text/status.ts'
 import { agentKinds } from './agents-section.ts'
 import { countLastReaders, describeFigures, describeWishes, findMade } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
@@ -156,11 +158,11 @@ async function outcomeOf($: EngineInterface, facts: EndFacts, isFull: boolean): 
  * is to be named then.
  */
 async function inShort($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  const { call, work, session, next } = facts
+  const { work, session, next } = facts
   const isAlone = work.sessions.length === 1 && next === null
   const isSmall = session.way === 'quick' && isAlone && !isStopped(facts) && !isPlanning(work, session.name)
   if (!isSmall || (await findLeft($, facts)).length > 0) return null
-  const { items } = await readOpen($, call, work.name)
+  const { items } = await readStanding($, facts)
   if (items.some(({ holder }) => holder === 'person')) return null
   const { changes, stands } = await findDone($, facts)
   const kinds = [...new Set(kindsIn(ofSession(await judge($, facts), session.name)))]
@@ -300,8 +302,8 @@ async function describeYours($: EngineInterface, facts: EndFacts, isFull: boolea
 }
 
 async function findYours($: EngineInterface, facts: EndFacts, isFull = false): Promise<readonly string[]> {
-  const { call, work, session, next } = facts
-  const { items, unreadable } = await readOpen($, call, work.name)
+  const { work, session, next } = facts
+  const { items, unreadable } = await readStanding($, facts)
   const theirs = listEntries(
     sortEntries(items).waiting.filter(({ holder }) => holder === 'person'),
     (entry) =>
@@ -317,6 +319,16 @@ async function findYours($: EngineInterface, facts: EndFacts, isFull = false): P
     lines.push(handbackTexts.toMerge(branch, base, next?.name ?? null))
   }
   return lines
+}
+
+/**
+ * The open entries of the ledger in the words the person reads. What was proposed to save in a plan is over with the work,
+ * also where the person was asked about it.
+ */
+async function readStanding($: EngineInterface, { call, work, next }: EndFacts): Promise<Gathered<LedgerEntry>> {
+  const { items, unreadable } = await readOpen($, call, work.name)
+  const standing = items.filter((entry) => next !== null || !isSavingsProposal(entry))
+  return { items: standing.map((entry) => ({ ...entry, text: plainText(entry) })), unreadable }
 }
 
 /** How updates come by themselves, at the first handback on this computer alone. */
@@ -354,7 +366,7 @@ function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): b
 async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
   const [ledger, unlanded, agents, unread, untried] = await Promise.all([
-    readOpen($, call, work.name),
+    readStanding($, facts),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),

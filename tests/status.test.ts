@@ -11,6 +11,7 @@ import { noteEnd } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { faultTexts } from '../mod/text/faults.ts'
+import { judgeTexts } from '../mod/text/judge.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { momentOf } from '../mod/text/week-stop.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -751,6 +752,11 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
     expect.stringMatching(/^- 1 thing is left by /),
   ])
   expect(await waits([...slow, note])).toEqual([expect.stringMatching(/^- 2 notes are about orchestra itself /)])
+  const back = { id: 'L-9', kind: 'finding', holder: 'person', class: 'important', text: `${judgeTexts.openAgain('L-2')}It is slow` } as const
+  expect((await waits([...found(1, 5, { holder: 'person' }), back])).slice(0, 2)).toEqual([
+    `${many}You decide which are repaired. 1 of them is rated important:`,
+    '  - Found again after it had been settled: It is slow.',
+  ])
 
   const called = await typeStatus(inLedger(...claudes, ...stand(6)), [], 12, {}, { caller: 'coordinator' })
   for (const { id = '' } of [...claudes, ...stand(6)]) expect(called).toContain(`${id}: `)
@@ -981,6 +987,13 @@ test('a stopped agent stays listed, and names the agent that takes its work up',
   // Listed in this order, the numbers decide and not the letters: 10 comes after 2.
   const both = { ...order('S1-FIX-10', ['Succeeds: S1-FIX']), ...order('S1-FIX-2', ['Succeeds: S1-FIX']) }
   expect(await agentLines(makeAgents({ ...stopped, ...both }, []))).toContain(`${line}; S1-FIX-10 takes its work up`)
+})
+
+test('a reader of the plan for savings is listed while it is at work, and not once it was cut off', async () => {
+  const name = 'cart-1-SAVINGS-READ-PLAN'
+  const reader = agent(name, { job: 'read-plan', item: 'cart-1-SAVINGS' })
+  expect((await agentLines(makeAgents(reader, [`id-${name}`])))[1]).toContain('at work')
+  expect(await agentLines(makeAgents(reader, []))).toEqual([])
 })
 
 test('the way on closes the section once, and not while the stop stands', async () => {

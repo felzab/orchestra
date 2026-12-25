@@ -5,6 +5,7 @@ import { findUnjudged } from '../core/due.ts'
 import { agentsFolder, logFolder, reportsFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
 import { asHelper, asLogLine, type LedgerEntry } from '../core/records.ts'
+import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, Gathered } from '../core/types.ts'
 import { findRunning } from '../io/agents.ts'
 import type { Live } from '../io/holder.ts'
@@ -13,7 +14,6 @@ import { reach, readEntries, readLines } from '../io/store.ts'
 import { leaveOpen, leftName } from '../io/waiting.ts'
 import { endUnwritten, nameFile, ran } from '../io/work.ts'
 import { endWaitingTexts } from '../text/end-waiting.ts'
-import { isSavingsProposal } from './agents-section.ts'
 
 /**
  * Whether an entry is still owed once its work has ended. A claim, a call held back, an action and an agent's question

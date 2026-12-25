@@ -37,7 +37,7 @@ import { findBothWorks, findShut } from '../io/works.ts'
 import { healthTexts } from '../text/health.ts'
 import { namedAtMost } from '../text/end-waiting.ts'
 import { handbackTexts, listEntries } from '../text/handback.ts'
-import { statusTexts } from '../text/status.ts'
+import { plainText, statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
@@ -316,14 +316,17 @@ async function describeWaiting(
   return lines.length === 0 ? [] : [statusTexts.waitsHeading, ...lines]
 }
 
+/** The entry without the ids that orchestra puts into its words. The line on many findings takes these words as they are. */
+const inPlainText = <T extends LedgerEntry>(entry: T): T => ({ ...entry, text: plainText(entry) })
+
 /** The same lines for the person: first what waits for them, and of what is Claude's or was let stand the number alone. */
 function sayInShort(
   works: readonly string[],
   open: readonly LedgerEntry[],
   left: readonly WaitingEntry[],
 ): readonly string[] {
-  const here = sortEntries(open)
-  const over = sortLeft(left)
+  const here = sortEntries(open.map(inPlainText))
+  const over = sortLeft(left.map(inPlainText))
   const nameHere = (entry: LedgerEntry): string => statusTexts.entry(entry, true)
   const isOfClaude = ({ holder }: LedgerEntry): boolean => holder === 'coordinator'
   const isTheirs = ({ holder }: LedgerEntry): boolean => holder === 'person'
@@ -375,7 +378,7 @@ async function findLeft(
 /** The lines on it for a start, in short too. Claude gets each entry by `status`. */
 export async function listLeft($: EngineInterface, scope: Scope): Promise<readonly string[]> {
   const { items, faults } = await findLeft($, scope)
-  const { waiting, letStand, ownFaults } = sortLeft(items)
+  const { waiting, letStand, ownFaults } = sortLeft(items.map(inPlainText))
   return [
     ...listEntries(waiting, statusTexts.leftEntry, { isOver: true }),
     ...sayRest(letStand.map(statusTexts.leftEntry), ownFaults.length),

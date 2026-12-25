@@ -8,6 +8,7 @@ import type { Unreadable } from '../core/types.ts'
 import { doing } from './estimate.ts'
 import { became } from './handback.ts'
 import { inConversation, moment } from './holder.ts'
+import { judgeTexts } from './judge.ts'
 import { shortened } from './requirement-table.ts'
 import { listed } from './stop.ts'
 import { momentOf } from './week-stop.ts'
@@ -72,11 +73,13 @@ const until = (trigger: string | null, isPlain: boolean): string => {
   return `, until ${quoted(trigger)}`
 }
 
-/** The words of an entry without the requirement's id that orchestra itself puts behind them. */
-const withoutId = ({ text, requirement }: LedgerEntry): string => {
-  if (requirement === undefined) return text
-  const end = [` (${requirement})`, `: ${requirement}`].find((one) => text.endsWith(one)) ?? ''
-  return text.slice(0, text.length - end.length)
+/** What orchestra puts before a finding that a later report names again, as often as it was opened. */
+const namedAgain = new RegExp(`^(?:${judgeTexts.openAgain('L-\\d+')})+`)
+
+/** The words of an entry as the person reads them, without the ids that orchestra itself puts before and behind them. */
+export const plainText = ({ text, requirement }: Pick<LedgerEntry, 'text' | 'requirement'>): string => {
+  const end = [` (${requirement ?? ''})`, `: ${requirement ?? ''}`].find((one) => requirement !== undefined && text.endsWith(one)) ?? ''
+  return text.slice(0, text.length - end.length).replace(namedAgain, statusTexts.foundAgain)
 }
 
 /** The kinds of an entry as the person who typed the command reads them. Any other is a plain word as it stands. */
@@ -91,7 +94,7 @@ const plainKinds: Readonly<Record<string, string>> = {
 const inPlainWords = <T extends LedgerEntry>(entry: T): T => ({
   ...entry,
   kind: plainKinds[entry.kind] ?? entry.kind,
-  text: withoutId(entry),
+  text: plainText(entry),
 })
 
 /** Who has an entry, or that the person let it stand and it waits for nobody. */
@@ -169,6 +172,8 @@ export const statusTexts = {
   /** Behind a sentence that says "at least" or "not known". */
   notAllRead: 'Something could not be read, and a line below says what.',
   anotherAgent: 'another agent',
+  /** Before a finding that was settled once and that a later report names again. */
+  foundAgain: 'Found again after it had been settled: ',
   /** An agent by what it does and for which part of the plan, in place of its name, with a verb to follow. */
   agentFor: (job: string | null, title: string | null): string =>
     `an agent${job === null ? '' : ` that ${doing(job, 1)}`}${title === null ? '' : `, for ${quoted(title)},`}`,

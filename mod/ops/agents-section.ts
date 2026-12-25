@@ -7,6 +7,7 @@ import { modelOf } from '../core/model.ts'
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, planFile, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asPlan, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
+import { savingsItem } from '../core/savings.ts'
 import type { Call, Gathered, Section } from '../core/types.ts'
 import { hasEnded, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
@@ -16,13 +17,6 @@ import { statusTexts } from '../text/status.ts'
 
 /** The kinds of ledger entry this section names, as agents that wait; the section `waiting` names every other. */
 export const agentKinds: readonly string[] = ['dispatch', 'message']
-
-/** The item in the order of whoever reads a session's plan for savings, which stands in no plan. */
-export const savingsItem = (session: string): string => `${session}-SAVINGS`
-
-/** Whether the entry is what such a reader proposed, by the name its order gave it. What else it found is no proposal. */
-export const isSavingsProposal = ({ class: weight, from = '' }: LedgerEntry): boolean =>
-  weight === 'optional' && /^\S+-SAVINGS-READ-PLAN(?:-\d+)? /.test(from)
 
 export function agentsSection(
   $: EngineInterface,
