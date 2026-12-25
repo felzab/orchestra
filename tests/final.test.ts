@@ -309,6 +309,8 @@ interface Ended {
   readonly agent?: 'build' | 'research' | 'not accepted'
   /** The file its item names, written before the work began or in it. */
   readonly file?: 'old' | 'new'
+  /** Whether the item names the folder of that file in its place. */
+  readonly isFolder?: boolean
   readonly more?: Partial<PlannedRequirement>
 }
 
@@ -345,13 +347,15 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['made by an agent, then its words changed', { agent: 'build', changed: 'its words' }, since],
     ['made by an agent, then put off to a session', { agent: 'build', ...putOff('shop-3') }, shown],
     ['made by Claude itself', { file: 'new' }, shown],
+    ['made by Claude itself in a folder', { file: 'new', isFolder: true }, shown],
+    ['a file in its folder was there before', { file: 'old', isFolder: true }, never],
     ['studied, then made by Claude itself', { file: 'new', agent: 'research' }, shown],
     ['studied alone', { agent: 'research' }, never],
     ['an agent wrote it and was not accepted', { file: 'new', agent: 'not accepted' }, never],
     ['its file was there before', { file: 'old' }, never],
   ]
   for (const [hasGit, rows] of [[true, inGit], [false, inNoGit]] as const) {
-    const all = rows.map(([name, given, ending], index) => ({ name, ...given, ending, number: String(index + 1), path: `src/made-${String(index + 1)}.ts` }))
+    const all = rows.map(([name, given, ending], index) => ({ name, ...given, ending, number: String(index + 1), path: `src/${given.isFolder === true ? `folder-${String(index + 1)}/` : ''}made-${String(index + 1)}.ts` }))
     const changes = all.flatMap(({ number, changed }) => {
       const old = { statement: changed === 'its words' ? 'It was another.' : `REQ-${number} holds.`, proof: 'npm run old' }
       return changed === undefined ? [] : [{ requirement: `REQ-${number}`, planned: old, built: { statement: `REQ-${number} holds.`, proof: 'npm test' } }]
@@ -360,8 +364,8 @@ test('each state a wish can end in has the one ending that the records bear out'
       hasGit,
       plan: {
         requirements: all.map(({ number, more }) => wants(`REQ-${number}`, more?.carried?.holder === 'shop-3' ? 'shop-3' : 'shop-2', { source: `sentence ${number}`, ...more })),
-        items: all.map(({ number, path, isPathless, landed }) => ({
-          ...item(`S${number}`, [`REQ-${number}`], isPathless === true ? [] : [path]),
+        items: all.map(({ number, path, isPathless, isFolder, landed }) => ({
+          ...item(`S${number}`, [`REQ-${number}`], isPathless === true ? [] : [isFolder === true ? path.replace(/\/[^/]*$/, '') : path]),
           ...(landed === undefined ? {} : { landed: `commit-${number}` }),
         })),
         sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }],

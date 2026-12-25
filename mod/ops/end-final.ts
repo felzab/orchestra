@@ -10,7 +10,7 @@ import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
 import { builtIn, whyNoFinal } from '../io/last-reading.ts'
-import { FileShut, readStand } from '../io/readings.ts'
+import { FileShut, filesAt, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readText } from '../io/store.ts'
 import { readUsage } from '../io/usage.ts'
 import { nameFile } from '../io/work.ts'
@@ -74,8 +74,9 @@ export async function findMade(
   const written = taken.filter(({ isWriter }) => isWriter).map(({ at }) => at)
   if (paths.length > 0 && !own.some(({ type }) => type === 'orchestra:writer')) {
     // Claude's own stands where the plan says, and nobody reports on it.
-    const stats = await Promise.all(paths.map((path) => $.fs.stat(`${place.workspace}/${path}`).catch(() => null)))
-    written.push(...stats.flatMap((stat) => (stat?.kind === 'file' && stat.mtimeMs >= Date.parse(work.createdAt) ? [stat.mtimeMs] : [])))
+    const since = Date.parse(work.createdAt)
+    const files = (await Promise.all(paths.map((path) => filesAt($, place.workspace, path, since)))).flat()
+    written.push(...files.flatMap(({ path, at }) => (at === null || (at < since && paths.includes(path)) ? [] : [Math.max(at, since)])))
   }
   if (written.length > 0) return { how: 'built', at: Math.max(...written) }
   return paths.length === 0 && taken.length > 0 ? { how: 'studied', at: 0 } : null

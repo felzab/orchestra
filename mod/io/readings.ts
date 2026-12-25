@@ -571,7 +571,7 @@ const isOfProgram = (name: string): boolean => name.startsWith('.') || name === 
  * The file that a path names, or each in a folder that changed since then or that Git does not hold, since a picture that was
  * copied in can keep the date it had before.
  */
-async function filesAt($: EngineInterface, workspace: string, path: string, since: number): Promise<readonly FileAt[]> {
+export async function filesAt($: EngineInterface, workspace: string, path: string, since: number): Promise<readonly FileAt[]> {
   const stat = await $.fs.stat(`${workspace}/${path}`).catch(() => null)
   if (stat?.kind !== 'dir') return [{ path, at: stat?.kind === 'file' ? stat.mtimeMs : null }]
   const top = path.replaceAll('\\', '/').replace(/\/$/, '')
