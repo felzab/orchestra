@@ -425,7 +425,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     const { name } = found
     // Whoever tries the work out as a newcomer is told nothing of what others found.
     const isTold = job !== 'exercise' && job !== 'proof'
-    const soFar = isTold ? await step(steps.writeOrder, () => writeSoFar($, call, live, stand, { stage: next, place, reader: name, replaces: target.replaces })) : null
+    const soFar = isTold ? await step(steps.writeOrder, () => writeSoFar($, call, live, stand, { stage: next, place, reader: name, replaces: target.replaces, isRest })) : null
     if (soFar !== null && typeof soFar !== 'string') return soFar
     const last = [notes ?? '', soFar === null ? '' : soFarTexts.named(soFar)].filter((one) => one !== '').join('\n\n')
     const tree = next.tree === null ? target.writersTree : `${place}/tree`
@@ -498,9 +498,10 @@ function inShort(text: string, most: number): string {
 /**
  * Writes what was found and decided so far as one page for this reader, a line for each, and gives its path, or `null` where
  * there is nothing to say. An item has what was found on it or given to it, and what is read over all of the session has
- * what was found since that began or stands open. A part that took the place of others, which `replaces` names before the
- * plan does, has what was found on those too. Of two readers of one part neither is told what the other found. For whoever
- * reads a fix, `asked` are the ids of the findings they are asked about and `commits` what is new to them of it: the page
+ * what was found since that began or stands open, without what was mended, which the copy its readers have no longer holds.
+ * Whoever reads what another one left, by `isRest`, has a copy made before that and is told of it. A part that took the place
+ * of others, which `replaces` names before the plan does, has what was found on those too. Of two readers of one part
+ * neither is told what the other found. For whoever reads a fix, `asked` are the ids of the findings they are asked about and `commits` what is new to them of it: the page
  * calls nothing closed by these, since a finding of somebody else's can be the same matter.
  */
 export async function writeSoFar(
@@ -508,13 +509,14 @@ export async function writeSoFar(
   call: Call,
   { folder, session }: Live,
   { ledger, helpers, orders, plan }: Pick<Readings, 'ledger' | 'helpers' | 'orders' | 'plan'>,
-  { stage, place, reader, asked = [], commits = [], replaces = [] }: {
+  { stage, place, reader, asked = [], commits = [], replaces = [], isRest = false }: {
     readonly stage: SessionStage
     readonly place: string
     readonly reader: string
     readonly asked?: readonly string[]
     readonly commits?: readonly string[]
     readonly replaces?: readonly string[]
+    readonly isRest?: boolean
   },
 ): Promise<string | null | Extract<Outcome, { kind: 'failed' }>> {
   const filed = await readLines($, rulingsFile(folder), asRuling)
@@ -530,11 +532,15 @@ export async function writeSoFar(
   const others = stage.stage === 'slice' ? stage.readers.filter((name) => !own.includes(name)) : []
   const isOthers = (name: string): boolean => lineOf(orders, name).some((one) => others.includes(one))
   const closes = new Map(ledger.flatMap((line) => (line.event === 'close' ? [[line.id, line] as const] : [])))
+  const isByFix = (id: string): boolean =>
+    commitsIn(closes.get(id)?.evidence ?? '').some((named) => commits.some((one) => one.startsWith(named)))
+  const isMended = (id: string): boolean => closes.get(id)?.how === 'fixed'
   // One that was put to the person is a question from then on.
   const found = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
   const findings = openEntries(ledger.filter(({ event }) => event !== 'close')).filter(({ id, at, from = '', item: given }) => {
     const [name = ''] = from.split(' ')
     if (!found.has(id) || isOthers(name)) return false
+    if (isOverAll && !isRest && isMended(id) && !isByFix(id)) return false
     if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
     return given === stage.item || parts.includes(itemOf.get(name))
   })
@@ -542,8 +548,7 @@ export async function writeSoFar(
     const { id, holder, ruling, item: given = null } = entry
     if (asked.includes(id)) return soFarTexts.asked
     const close = closes.get(id)
-    const isByFix = commitsIn(close?.evidence ?? '').some((named) => commits.some((one) => one.startsWith(named)))
-    if (close?.how === 'fixed' && isByFix) return soFarTexts.byThisFix
+    if (isMended(id) && isByFix(id)) return soFarTexts.byThisFix
     if (close !== undefined) return soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
     if (isLetStand(entry) && ruling !== undefined) return soFarTexts.letStand(ruling)
     return holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)

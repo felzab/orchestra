@@ -13,7 +13,7 @@
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { lineBreaks } from '../core/order.ts'
-import { isPlanning } from '../core/names.ts'
+import { isPlanning, isPrepared } from '../core/names.ts'
 import { agentsFolder, amendmentsFile, planFile, requestFile, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { changePlan, type MetId, type NewLine, type Numbers, type PlanCall, type PlanChange, words } from '../core/plan-change.ts'
 import { type Amendment, asAmendment, asHelper, asPlan, asRuling, asWork, proofKinds, stages, type Work } from '../core/records.ts'
@@ -317,11 +317,12 @@ async function recordAdded(
     readLines($, amendmentsFile(folder), asAmendment),
   ])
   // A writer of the plan's own documents builds nothing. Their paths alone are absolute.
+  const isAhead = isPrepared(work, change.fields, open.name)
   const documents = (change.fields.items ?? []).filter(({ paths }) => paths.length > 0 && paths.every(isAbsolute))
   const sent = agents.items
     .filter(({ value: { type, session } }) => type === 'orchestra:writer' && !isPlanning(work, session))
-    // Without a plan session each session has a plan of its own, which the person knew before its own first writer.
-    .filter(({ value: { session } }) => work.kind === 'plan' || session === open.name)
+    // A plan session's plan holds for every session it prepared. Any other has one of its own, which its own writers follow.
+    .filter(({ value: { session } }) => isAhead || session === open.name)
     .filter(({ value: { item } }) => !documents.some(({ id }) => id === item))
     .map(({ value }) => Date.parse(value.dispatchedAt ?? ''))
   const first = Math.min(...sent.filter((time) => !Number.isNaN(time)))

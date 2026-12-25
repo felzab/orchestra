@@ -61,7 +61,9 @@ const read: Partial<DueFacts> = { helpers: [helper(reader)], filed: [`${reader}.
 
 test('at thorough the requirements of two parts are read before the first writer, and in no other work', () => {
   const own = { ...session, name: 'shop-2', number: 2 }
-  const planning = { ...session, name: 'shop-plan' }
+  const planning = { ...session, name: 'shop-plan', branch: null }
+  const prepared: DueFacts['work'] = { name: 'shop', kind: 'build', sessions: [{ ...planning, end: at }, session] }
+  const ahead = { number: 1, name: 'shop-1', state: 'running' as const, specification: null, preconditions: [] }
   const cases: readonly (readonly [string, Partial<DueFacts>, string])[] = [
     ['thorough, with two parts', {}, said(texts.due)],
     ['normal', { session: { ...session, way: 'normal' } }, ready('S1', 'S2')],
@@ -69,7 +71,8 @@ test('at thorough the requirements of two parts are read before the first writer
     ['one part', { plan: planOf('S1') }, ready('S1')],
     ['a second one that was given up', { plan: { format: 1, sessions: [], items: [item('S1'), item('S2', { dropped: 'No.' })] } }, ready('S1')],
     ['a later session with a wish of its own', { session: own, work: { name: 'shop', kind: 'build', sessions: [{ ...session, end: at }, own] }, helpers: [writer], log: [landed] }, said(texts.due)],
-    ['a session a plan session prepared', { work: { name: 'shop', kind: 'plan', sessions: [{ ...planning, end: at }, session] } }, ready('S1', 'S2')],
+    ['a session a plan session prepared', { work: prepared, plan: { ...planOf('S1', 'S2'), sessions: [{ ...ahead, builds: 'The till.' }] } as DueFacts['plan'] }, ready('S1', 'S2')],
+    ['a wish that came after what a plan session prepared', { work: prepared, plan: { ...planOf('S1', 'S2'), sessions: [ahead] } as DueFacts['plan'] }, said(texts.due)],
     ['a plan session', { session: planning, work: { name: 'shop', kind: 'plan', sessions: [planning] } }, ready('S1', 'S2')],
     ['a review', { work: { name: 'shop', kind: 'review', sessions: [session] } }, ready('S1', 'S2')],
     ['a writer who went out before', { helpers: [writer] }, ready('S1', 'S2')],

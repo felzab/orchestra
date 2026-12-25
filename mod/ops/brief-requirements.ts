@@ -65,7 +65,7 @@ async function describe($: EngineInterface, { session, folder }: OrderFacts): Pr
   const parts = partsOfSession(plan, work.kind, session.name)
   const facts = { plan, session, helpers: agents.items.map(({ value }) => value) }
   const unplaced = (plan.requirements ?? [])
-    .filter((one) => !isElsewhere(one, [session.name]) && !parts.some(({ requirements }) => requirements.includes(one.id)))
+    .filter((one) => (one.session ?? session.name) === session.name && !isElsewhere(one, [session.name]) && !parts.some(({ requirements }) => requirements.includes(one.id)))
     .map(describeRequirement)
   const answers = standingRulings(rulings.items).map(({ ruling: { number, question, answer, note } }) =>
     texts.answer(number, question === null ? null : asOneLine(question), asOneLine(answer), note === null ? null : asOneLine(note)),
