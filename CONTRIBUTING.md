@@ -240,9 +240,9 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   itself, one reviewer reads it, and what that one finds is mended and read again. Run it after a change to how a small
   change is made and read. Every run has to meet every criterion. It does not measure how well the reviewer reads.
 
-  The run is an ordinary session here too, since the reviewer gets a copy of the project of its own. A run took 4 minutes
-  and, with its grading, 0.1 percent of a week of the largest plan. From the root of your tree, with another number for
-  each of three runs, one after the other:
+  The run is an ordinary session here too, since the reviewer gets a copy of the project of its own. A run took 4 to 6
+  minutes and, with its grading, 0.1 percent of a week of the largest plan. From the root of your tree, with another
+  number for each of three runs, one after the other:
 
   ```sh
   small=$PWD/evals/small-change
