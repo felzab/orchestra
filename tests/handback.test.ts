@@ -698,6 +698,47 @@ test('a work of several sessions says behind its outcome what became of each wis
   // Neither where one of the two has not reported.
   const half = partsOf((await project({ ...state, log: (state.log ?? []).slice(1) }).end()).text)
   expect(half.get(headings.checked)).not.toContain('At the end')
+  // The one that did has read it all the same.
+  expect(half.get(headings.checked)).toEndWith(handbackTexts.readBy(1))
+  // Orchestra itself may take the last session as a quick one, and the whole is read all the same.
+  const sessions = [{ ...plain, end: at }, { ...now, stages: [stage], way: 'quick' }]
+  const quick = { ...files, [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions }) }
+  const changed = partsOf((await project({ ...state, files: quick }).end()).text).get(headings.checked)
+  expect(changed).toEndWith(handbackTexts.readAtLast(2))
+  expect(changed).not.toContain(handbackTexts.noReader)
+})
+
+test('the closing message says how many read a work of one session, and that nobody did only where that is so', async () => {
+  const filed = { round: 1, at, status: 'done', summary: 'Done.', done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  const given = { commit: null, base: null, tree: null, endedAt: at }
+  const stages: Session['stages'] = [
+    { ...given, item: 'S1', stage: 'slice', number: 1, readers: ['S1-A'] },
+    { ...given, item: 'S2', stage: 'slice', number: 2, readers: ['S2-A', 'S2-B'] },
+    { ...given, item: 'S2', stage: 'exercise', number: 1, readers: ['S2-USE'] },
+  ]
+  const names = stages.flatMap(({ readers }) => readers)
+  const files = {
+    [`${data}/barn/work.json`]: earlier,
+    ...Object.fromEntries(names.map((name) => [`${shop}/reports/${name}.1.json`, JSON.stringify({ name, ...filed })])),
+    ...Object.fromEntries(names.map((name) => [`${shop}/briefs/${name}.md`, `Agent: ${name}\nJob: review-code\nItem: ${name.slice(0, 2)} · A part\n`])),
+  }
+  const cases: readonly (readonly [Session['way'], number, readonly string[], string | null])[] = [
+    ['normal', 1, names, handbackTexts.readBy(1)],
+    ['thorough', 3, names, handbackTexts.readBy(4)],
+    // A report that was not accepted counts for nobody.
+    ['thorough', 3, names.slice(1), handbackTexts.readBy(3)],
+    ['normal', 0, [], null],
+    ['quick', 0, [], handbackTexts.noReader],
+  ]
+  for (const [way, count, accepted, says] of cases) {
+    const log = accepted.map((agent) => ({ kind: 'judged', agent, round: 1, verdict: 'accepted', reason: null }))
+    // What is left keeps the end of a quick one in its parts.
+    const left = { [`${shop}/ledger/0001.jsonl`]: jsonLines([entry('L-1', 'finding', 'The total rounds down', 'coordinator')]) }
+    const one = project({ session: { way, stages: stages.slice(0, count) }, log, files: { ...files, ...left } })
+    const checked = partsOf((await one.end()).text).get(headings.checked) ?? ''
+    const said = [1, 3, 4].map((number) => handbackTexts.readBy(number)).concat(handbackTexts.noReader).filter((text) => checked.includes(text))
+    expect([way, count, said]).toEqual([way, count, says === null ? [] : [says]])
+  }
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {

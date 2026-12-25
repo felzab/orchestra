@@ -22,6 +22,7 @@ import type { Call, EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
+import { FileShut, readStand } from '../io/readings.ts'
 import { leftName } from '../io/waiting.ts'
 import { endUnwritten, nameFile } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
@@ -174,7 +175,7 @@ async function inShort($: EngineInterface, facts: EndFacts): Promise<string | nu
     ...(stands === false && session.branch !== null ? [handbackTexts.gone(session.branch)] : []),
     kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shownBriefly(kinds),
     ...sayGate(facts),
-    handbackTexts.noReader,
+    ...(await sayReaders($, facts)),
     ...(yours.length === 0 ? [handbackTexts.nothingYours] : yours),
   ]
   return handbackTexts.short(work.name, changes, rest, await findUpdates($, facts))
@@ -290,11 +291,30 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds)), ...(isFull ? held.map(line) : [])]
   const unshown = all.filter(({ state }) => state === 'built').map(({ requirement }) => line(requirement.statement))
   if (unshown.length > 0 && (isFull || unshown.length <= namedAtMost)) said.push('', handbackTexts.unshown, ...unshown)
+/** Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. */
+async function sayReaders($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const atLast = await countLastReaders($, facts)
+  if (atLast > 0) return [handbackTexts.readAtLast(atLast)]
+  const readers = await countReaders($, facts)
+  if (readers > 0) return [handbackTexts.readBy(readers)]
+  return facts.session.way === 'quick' ? [handbackTexts.noReader] : []
+}
+
+/** How many read or tried out something of this session and had their report accepted, or 0 where a file of it cannot be read. */
+async function countReaders($: EngineInterface, { folder, session }: EndFacts): Promise<number> {
+  if ((session.stages ?? []).length === 0) return 0
+  try {
+    const { readings, session: read } = await readStand($, folder)
+    return new Set(readings.filter(({ stage }) => read.stages?.includes(stage)).map(({ reader }) => reader)).size
+  } catch (error) {
+    if (error instanceof FileShut) return 0
+    throw error
+  }
+}
+
   else if (unshown.length > 0) said.push('', `${handbackTexts.unshown} ${String(unshown.length)}.`)
   said.push(...sayGate(facts).flatMap((one) => ['', one]))
-  const readers = await countLastReaders($, facts)
-  if (readers > 0) said.push('', handbackTexts.readAtLast(readers))
-  if (session.way === 'quick') said.push('', handbackTexts.noReader)
+  said.push(...(await sayReaders($, facts)).flatMap((one) => ['', one]))
   return part(headings.checked, said)
 }
 
