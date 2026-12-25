@@ -266,6 +266,22 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       },
       () => wholeUnread,
     ],
+    ...([['S1', 'S2'], ['S1']] as const).map((changed): Case => [
+      `a research with ${String(changed.length)} of two results changed since, and one repair read that names no item`,
+      { kind: 'research', files },
+      async (made) => {
+        for (const item of ['S1', 'S2']) {
+          await made.build(`${item}-LOOK`, { type: 'orchestra:reviewer', job: 'research', item })
+          made.commit('/shop', `src/${item}.ts`)
+        }
+        await made.read(['W1'], tip(made), whole)
+        await made.find('L-1', 'W1', { stage: 'whole', item: undefined, class: 'minor' })
+        await made.pass()
+        for (const item of changed) made.changedAt.set(`/shop/src/${item}.ts`, Date.parse(made.now()))
+        await made.readAgain('W1', tip(made), ['L-1'])
+      },
+      () => (changed.length === 1 ? null : stays(...changed.map((item) => texts.gap({ kind: 'changed', item, isInNoCommit: true }, { by: `${item}-LOOK` })))),
+    ]),
     ['a review with a repair that is planned and not begun', { kind: 'review', plan: repaired }, reviewAll, () => null],
     [
       'a review with a repair that has not landed',

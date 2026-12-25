@@ -1,6 +1,6 @@
 // What has to be read before a session ends, and what nobody read.
 import type { EngineInterface } from 'claude-code'
-import { findGap, findStage, type Gap, isLetStand, type Ordered } from '../core/covered.ts'
+import { findGap, findStage, type Gap, isLetStand, type Ordered, type Reading } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
@@ -244,10 +244,13 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
   })
   if (read === null) return missing
   const at = await copiedAt(read)
-  // Whoever found a fault reads its repair, which the coordinator asks for by a message of its own.
+  // Whoever found a fault reads its repair, which the coordinator asks for by a message of its own. A finding that was given
+  // to no item says nothing of which result was mended where several have changed.
+  const later = results.filter(({ last }) => last > at)
+  const isAbout = (one: Reading, id: string): boolean => one.items.includes(id) || (later.length === 1 && one.items.includes(one.stage.item))
   const isReadSince = (id: string, last: number): boolean =>
-    readings.some((one) => one.isReread && Date.parse(one.at) >= last && [id, one.stage.item].some((item) => one.items.includes(item)))
-  const changed = results.filter(({ item, last }) => last > at && !isReadSince(item.id, last))
+    readings.some((one) => one.isReread && Date.parse(one.at) >= last && isAbout(one, id))
+  const changed = later.filter(({ item, last }) => !isReadSince(item.id, last))
   const byOf = (id: string): string => helpers.findLast(({ item }) => item === id)?.name ?? ''
   return [...missing, ...changed.map(({ item: { id } }): Missing => ({ gap: { kind: 'changed', item: id, isInNoCommit: true }, by: byOf(id) }))]
 }

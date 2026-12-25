@@ -609,9 +609,12 @@ async function play(walk: Walk, told: string[]) {
       named('review', { stage, ...spanOf(stage, what.startsWith('S') ? what : null, span) }),
     )
     await each(/(S\d+) was changed after it was read, and it is in no Git commit\./g, async ([item = '']) => {
-      const fixes = [...foundAt].filter(([, one]) => one.item === item).map(([id]) => id)
+      const open = (await made.entries()).filter(({ id }) => foundAt.get(id)?.item === item)
+      const fixes = open.map(({ id }) => id)
       const finder = fixes.map((id) => finderOf(id)).findLast((one) => one !== undefined)
       if (finder === undefined) return named('review', { stage: 'whole' })
+      const ungiven = open.filter((one) => one.item !== item).map(({ id }) => ({ id, item }))
+      if (ungiven.length > 0) await call('settle', { fix: ungiven })
       return answers(finder, { entries: fixes.filter((id) => finderOf(id) === finder) }, edits.filter((one) => one.item === item), true)
     })
     await each(/No part of what is to be reviewed was read yet/g, () => named('review', { stage: 'slice', ...spanOf('slice', null) }))
