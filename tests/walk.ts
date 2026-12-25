@@ -11,10 +11,10 @@ import { findSteps, nameDue } from '../mod/core/due.ts'
 import { findOpenSession } from '../mod/core/holder.ts'
 import type { Helper, LedgerEntry, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
-import type { Answer, EndFacts, JsonObject } from '../mod/core/types.ts'
+import type { Answer, EndFacts, JsonObject, RefusalFacts } from '../mod/core/types.ts'
 import { readDue } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
-import { roundsHold } from '../mod/ops/fix-rounds.ts'
+import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
 import { lookAhead } from '../mod/ops/landing-reading.ts'
 import { describeUnread, findTogether, reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
@@ -584,10 +584,17 @@ async function play(walk: Walk, told: string[]) {
     // A message that asks for a fix the person decided against is closed first, as the answer to it says.
     const waits = (await made.entries()).filter(({ trigger, agent = '' }) => trigger === 'rounds' && recordOf(agent)?.item === item)
     if (waits.length > 0) await call('settle', { close: waits.map(({ id }) => ({ id, how: 'moot', evidence: 'The person let it stay.' })) })
+    const planned = itemsOf().find(({ id }) => id === item)
+    const refusal = (): Promise<string | null> => fixRefusal($).ask({ job: 'fix', item: planned, folder: shop, scope } as unknown as RefusalFacts)
+    const held = await refusal()
+    if (held !== null) {
+      // The person is asked only for one that a part not yet begun builds on, once the item has had its last round.
+      say(`the repair of ${ids.join(' ')} is held: ${held.slice(0, 120)}`)
+      if (!ids.some((id) => held.includes(`(${id})`))) throw new Fault('refused', `${ids.join(' ')} are to be mended together: ${held}`)
+      if ((await refusal()) !== null) return
+    }
     const branch = await send(item, 'fix', ids)
     mends.set(branch.name, ids)
-    const hold = await roundsHold($).ask(scope, branch.name)
-    if (hold !== null) throw new Fault('refused', `${ids.join(' ')} are to be mended together: ${hold.sentence}`)
     await works(branch, `${branch.name} mends ${ids.join(' ')}`)
     await readBy(branch.name, ids)
   }
