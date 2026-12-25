@@ -7,7 +7,6 @@ The last column says whose an entry is. `person`: it is yours and holds in every
 computer. `project`: it is the same for everybody who works on the project, and stands in a file
 that is committed with it. `both`: it is yours, and a project may set it too.
 
-Nothing acts yet on `faultReports`: it is kept and shown. The others act in the program.
 
 ## The settings
 
@@ -58,9 +57,9 @@ first, nothing is changed and the second does not come. Your answers to the firs
 
 Your first `/orchestra:start` asks them once by itself. Type the command whenever you want to see them again, also while
 orchestra works: the answers in force are marked "(now)", and the reply lists every other value. A question is left out
-where it cannot apply: the first two where your account shows no weekly limit, the one on faults without GitHub's program
-`gh`, and the one on pages where this conversation can publish no page. Behind the command you can also say what you
-want, as in `/orchestra:setup keep working files for 30 days`, and no dialog opens.
+where it cannot apply: the first two where your account shows no weekly limit, and the one on pages where this
+conversation can publish no page. Behind the command you can also say what you want, as in
+`/orchestra:setup keep working files for 30 days`, and no dialog opens.
 
 Say it in a conversation in which orchestra works ("keep working files for 30 days"), or type it:
 
@@ -207,6 +206,10 @@ These refusals can be passed:
 - a shell command that starts Python with nothing to run on Windows, that holds backticks in double quotes, that prints
   every environment variable, or that throws away uncommitted changes or commits, as `git reset --hard`, `git restore .`,
   `git checkout -f`, `git clean` and a forced push do;
+- the landing of an agent's work that nobody has read as it is now, or on which an important finding is open;
+- a reading of work on which the project's own check or one of its writer's has not passed, or of a change of Claude's own
+  that Claude has not used yet;
+- the reading of a repair of Claude's own while somebody still has to read the repair before it;
 - a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
 
