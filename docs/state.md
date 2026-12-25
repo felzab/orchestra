@@ -266,6 +266,7 @@ folder in the data root that holds no `work.json` is no work, and orchestra leav
 | `<work>/design/` | The design documents of the work, as Markdown | Claude, from the drafts its agents write in a session that plans |
 | `<work>/specs/<session>.md` | What one planned session has to build | Claude, as for `design/` |
 | `<work>/notes/<session>.md` | The one short note a session leaves for the next, at most 6,000 bytes | Orchestra, from what was noted, at each `/orchestra:do end` of a session behind which another is planned. A change made by hand is written over at the next such call |
+| `<work>/handbacks/<session>.md` | The closing message of a session with everything in detail, as it stood when the session ended. In the chat you get the short version | Orchestra, as the session ends |
 
 The files that end in `.md` are plain text. But for the forms named above nothing in them can break:
 edit them as you like.
