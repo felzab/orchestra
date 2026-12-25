@@ -185,9 +185,12 @@ test('two throws at one place share a signature, and at two places they do not',
   expect(await signature(thrownAt('here', 'two\n    at x ([source:1]:2:3)'))).toBe(one)
   expect(await signature(thrownAt('there', 'one'))).not.toBe(one)
   // Claude Code numbers the files anew in each run, in the order in which they come up in a stack.
-  const renumbered = thrownAt('here')
-  renumbered.stack = renumbered.stack?.replace(/\[source:\d+\]/g, '[source:99]') ?? ''
-  expect(await signature(renumbered)).toBe(one)
+  // Where the memory was swept before the stack was read, it names none.
+  for (const file of ['[source:99]', 'unknown']) {
+    const renamed = thrownAt('here')
+    renamed.stack = renamed.stack?.replace(/\[source:\d+\]/g, file) ?? ''
+    expect(await signature(renamed)).toBe(one)
+  }
   expect(await signature(thrownAt('here', 'one'), 'session.end')).not.toBe(one)
   expect(await signature(Object.assign(thrownAt('here'), { name: 'PlantedError' }))).not.toBe(one)
 })

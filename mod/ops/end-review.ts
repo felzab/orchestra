@@ -1,6 +1,6 @@
 // What has to be read before a session ends, and what nobody read.
 import type { EngineInterface } from 'claude-code'
-import { findGap, findStage, type Gap, isLetStand, type Ordered } from '../core/covered.ts'
+import { findGap, findStage, isReadBy, type Gap, isLetStand, type Ordered, type Reading } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
@@ -117,7 +117,7 @@ async function findUnread($: EngineInterface, scope: Scope, stand: Stand): Promi
   const items = await findUnreadItems($, scope, stand)
   const landed = landedHere(stand).map(({ item }) => item)
   const own = parts.filter(({ id }) => landed.includes(id))
-  const { missing, read } = await findUnreadStages($, scope, stand, {
+  const { missing, read } = await findUnreadStages(stand, {
     ...{ items: own, outside: [], changed: [], isInCommit: true, item: null },
     isOnePart: parts.some((one) => isOneOfOnePart(plan, one, work.kind)),
     isHeld: async (stage) => {
@@ -153,8 +153,6 @@ interface Together extends Pick<ReadersAsked, 'items' | 'item' | 'changed' | 'ou
 
 /** The readings of all this together that are missing, and the newest one of the whole. */
 async function findUnreadStages(
-  $: EngineInterface,
-  _scope: Scope,
   { work, session, plan, ordered, readings }: Stand,
   { isHeld, ...together }: Together,
 ): Promise<{ readonly missing: readonly Missing[]; readonly read: SessionStage | null }> {
@@ -195,9 +193,9 @@ async function findUnreadParts(
       // Whether one tried it out is asked over all of it.
       const missed = findGap({ item: part.id, tips: null, trees: new Map(), isRepair: false, ...needs, isUsed: false }, stand)
       const own = { ...span, ...(isOnePart || paths.length === 0 ? {} : { paths }) }
-      const last = findStage('slice', [], { readings, ordered: ordered.filter(({ stage }) => stage.stage === 'slice' && stage.item === part.id) })
-      const read = 'read' in last ? last.read : undefined
-      const moved = await movedSince($, scope, stand, { part, cut: read }, range.commit)
+      const isReadOf = (one: Ordered): boolean => one.stage.stage === 'slice' && one.stage.item === part.id && isReadBy(needs.needed, one, readings)
+      const read = ordered.findLast(isReadOf)?.stage
+      const moved = await movedSince($, scope, stand, { part, cut: read }, range)
       // A part that was cut anew can hold more files than whoever read it was given.
       const given = read === undefined ? [] : readsOf(read, orders)
       const gap = moved.length > 0 || (given.length > 0 && paths.some((path) => !given.includes(path))) ? ({ kind: 'unread', item: part.id, stage: 'slice' } as const) : missed
@@ -212,7 +210,7 @@ async function findUnreadParts(
     const [part = null] = range.parts
     // The one part is tried out over all of it, since it never lands.
     const together = { items: range.parts, item: isOnePart ? part : null, changed, outside, isInCommit: true, isOnePart, isHeld }
-    const found = await findUnreadStages($, scope, stand, together)
+    const found = await findUnreadStages(stand, together)
     stages.push(...found.missing.map(({ gap, by }) => ({ gap: gap === null ? null : { ...gap, span }, by })))
   }
   // What the plan named beforehand and nobody has cut yet, where a range changes it. What repairs the change is no part of it.
@@ -234,7 +232,7 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
   // What a reader gets was copied as its order was written, whenever it began.
   const copiedAt = async ({ readers }: SessionStage): Promise<number> =>
     Math.min(...(await Promise.all(readers.map(async (name) => (await $.fs.stat(briefFile(folder, name)).catch(() => null))?.mtimeMs ?? 0))))
-  const { missing, read } = await findUnreadStages($, scope, stand, {
+  const { missing, read } = await findUnreadStages(stand, {
     ...{ items: results.map(({ item }) => item), item: null, changed: [], outside: [], isInCommit: false },
     isOnePart: partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind)),
     isHeld: async (stage) => {
@@ -244,10 +242,13 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
   })
   if (read === null) return missing
   const at = await copiedAt(read)
-  // Whoever found a fault reads its repair, which the coordinator asks for by a message of its own.
+  // Whoever found a fault reads its repair, which the coordinator asks for by a message of its own. A finding that was given
+  // to no item says nothing of which result was mended where several have changed.
+  const later = results.filter(({ last }) => last > at)
+  const isAbout = (one: Reading, id: string): boolean => one.items.includes(id) || (later.length === 1 && one.items.includes(one.stage.item))
   const isReadSince = (id: string, last: number): boolean =>
-    readings.some((one) => one.isReread && Date.parse(one.at) >= last && [id, one.stage.item].some((item) => one.items.includes(item)))
-  const changed = results.filter(({ item, last }) => last > at && !isReadSince(item.id, last))
+    readings.some((one) => one.isReread && Date.parse(one.at) >= last && isAbout(one, id))
+  const changed = later.filter(({ item, last }) => !isReadSince(item.id, last))
   const byOf = (id: string): string => helpers.findLast(({ item }) => item === id)?.name ?? ''
   return [...missing, ...changed.map(({ item: { id } }): Missing => ({ gap: { kind: 'changed', item: id, isInNoCommit: true }, by: byOf(id) }))]
 }

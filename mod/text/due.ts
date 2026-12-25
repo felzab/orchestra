@@ -34,6 +34,9 @@ export const dueTexts = {
   /** `ids` are the entries of the important findings, an unmet requirement among them. */
   kept: (item: string, name: string, ids: readonly string[]): string =>
     `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. Say with settle what becomes of each, or send ${name} a message.`,
+  /** The same of findings that keep no landing back. */
+  lesser: (item: string, name: string, ids: readonly string[]): string =>
+    `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
   sentBack: (item: string, name: string): string =>
     `${item} lies still: the report of ${name} was sent back and no agent has taken it up since, so send ${name} a message or call brief for a successor.`,
   question: (id: string, name: string, hasEnded = false): string =>

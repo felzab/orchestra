@@ -545,6 +545,70 @@ test('a review is cut into parts that are read and used as the items of a work a
   expect(shop.stages().find(({ stage }) => stage === 'whole')?.further?.map(({ of }) => of)).toEqual([first])
 })
 
+test('a part of a review is read again where its author changed it since, whatever was repaired in it, and not for a repair alone', async () => {
+  const shop = project({ kind: 'review', items: [] })
+  shop.commit('/shop', { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
+  const span = { range: 'main..shop-1' }
+  for (const path of ['src/1.ts', 'src/2.ts']) await shop.review({ stage: 'slice', span: { ...span, paths: [path] } })
+  for (const name of ['S1-REVIEW-CODE', 'S2-REVIEW-CODE']) shop.send(name)
+  const moved = async (): Promise<readonly [number, boolean]> => {
+    const { exitCode, text } = await shop.review({ stage: 'whole', span })
+    return [exitCode, text.includes(texts.movedOn('S2', ['src/2.ts']))]
+  }
+  shop.land('S9', { 'src/2.ts': 'mended\n' }, null)
+  expect(await moved()).toEqual([0, false])
+  shop.commit('/shop', { 'src/2.ts': 'mended\nmore\n' })
+  expect(await moved()).toEqual([1, true])
+  shop.land('S9', { 'src/2.ts': 'mended\nmore, mended\n' }, null)
+  expect(await moved()).toEqual([1, true])
+  // What the change holds no more nobody has to read.
+  shop.files.delete('/shop/src/2.ts')
+  shop.git('/shop', 'add', '--', 'src/2.ts')
+  shop.git('/shop', 'commit', '-m', 'The file goes')
+  expect(await moved()).toEqual([0, false])
+})
+
+test('a change that its author rewrote keeps its parts, and those that differ now are read again', async () => {
+  const shop = project({ kind: 'review', items: [] })
+  const at = '/shop/.claude/worktrees/feature'
+  shop.git('/shop', 'worktree', 'add', '-b', 'feature', at)
+  const old = shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
+  // The session began on the change, so its own branch holds the old commit for good.
+  shop.git('/shop', 'merge', '--ff-only', 'feature')
+  const work = JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
+  shop.write('work.json', { ...work, sessions: work.sessions.map((one) => ({ ...one, beganAt: old })) })
+  const range = 'main..feature'
+  for (const path of ['src/1.ts', 'src/2.ts']) await shop.review({ stage: 'slice', span: { range, paths: [path] } })
+  for (const name of ['S1-REVIEW-CODE', 'S2-REVIEW-CODE']) shop.send(name)
+  shop.git(at, 'switch', '--detach', `${old}^`)
+  // Another change from the same commit takes no part over.
+  shop.git(at, 'switch', '-c', 'other')
+  shop.commit(at, { 'src/1.ts': 'x\n' })
+  const beside = await shop.review({ stage: 'whole', span: { range: 'main..other' } })
+  expect([beside.exitCode, beside.text.includes(texts.noParts)]).toEqual([1, true])
+  shop.git(at, 'switch', '--detach', `${old}^`)
+  shop.git('/shop', 'update-ref', '-d', 'refs/heads/feature', old)
+  shop.git(at, 'switch', '-c', 'feature')
+  shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'c\n' })
+  const early = await shop.review({ stage: 'whole', span: { range } })
+  expect([early.exitCode, early.text.includes(texts.movedOn('S2', ['src/2.ts']))]).toEqual([1, true])
+  expect((await shop.review({ stage: 'slice', span: { range, paths: ['src/2.ts'] } })).exitCode).toBe(0)
+  expect(shop.stages().map(({ item }) => item)).toEqual(['S1', 'S2', 'S2'])
+  expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
+})
+
+test('an item whose reader was sent back is read anew once its stage is closed', async () => {
+  const shop = project({ way: 'normal' })
+  landAll(shop, 1)
+  await shop.review({ stage: 'slice', item: 'S1' })
+  const [[first] = ['']] = shop.orders()
+  shop.send(first)
+  shop.note('judged', { agent: first, round: 1, verdict: 'sent-back', reason: 'It stood at another commit.' })
+  expect((await shop.review({ stage: 'slice', item: 'S1', end: true })).exitCode).toBe(0)
+  await shop.review({ stage: 'slice', item: 'S1' })
+  expect(shop.stages().map(({ number }) => number)).toEqual([1, 2])
+})
+
 test('in each state of a stage a call leads on, and leaves nothing unread without a word', async () => {
   type Shop = ReturnType<typeof project>
   const whole = { stage: 'whole' }
@@ -667,10 +731,13 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
   }
 })
 
-test('whoever tries the work out gets the flow that is asked for, and is kept from its source alone', async () => {
-  const shop = project({ items: [{ flows: ['Buy'] }, { flows: ['Buy'] }, { flows: ['Bye'] }] })
+test('whoever tries the work out gets the flow that is asked for, and is kept from its source and what was found for it', async () => {
+  const shop = project({ items: [{ flows: ['Buy'] }, { flows: ['Buy'] }, { flows: ['Bye'] }, { paths: [] }] })
   landAll(shop, 1, 2, 3)
+  shop.agent('w4', 'S4-RESEARCH', { job: 'research', item: 'S4', tree: null, branch: null })
+  shop.note('judged', { agent: 'S4-RESEARCH', round: 1, verdict: 'accepted', reason: null })
   await shop.review({ stage: 'exercise' })
+  expect(shop.textOf(shop.orders()[0]?.[0] ?? '')).not.toContain('S4-RESEARCH')
   const [[first] = [''], [second] = ['']] = shop.orders()
   shop.send(first)
   shop.send(second, null)
@@ -814,8 +881,10 @@ test('at each level a stage has the readers it calls for, and says why where it 
       { kind: 'review', items: [{}, { paths: ['src/untouched.ts'] }] },
       async (shop) => {
         await shop.review(reviews(shop, 150, null))
-        shop.send('S3-REVIEW-CODE')
-        shop.send('S3-REVIEW-PROOF')
+        for (const agent of ['S3-REVIEW-CODE', 'S3-REVIEW-PROOF']) {
+          shop.send(agent)
+          shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
+        }
         return { stage: 'whole', span: { range: 'shop-1..feature' } }
       },
       texts.oneRead,

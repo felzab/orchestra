@@ -33,9 +33,9 @@ export const coveredTexts = {
     switch (gap.kind) {
       case 'changed':
         return gap.isInNoCommit === true
-          ? `${coveredTexts.of(gap.item)}changed after it was read, and it is in no Git commit. Have whoever found a fault in it read ` +
-              'the repair, by a message of your own that names the files and the findings. Where nobody found a fault, call ' +
-              '`review` with the stage `whole`.'
+          ? `${coveredTexts.of(gap.item)}changed after it was read, and it is in no Git commit. Where a fault found in it is still ` +
+              `open, give that to ${gap.item} with "fix" of \`settle\` and have whoever found it read the repair, by a message of your ` +
+              'own that names the files and the findings. Otherwise call `review` with the stage `whole`.'
           : `${coveredTexts.of(gap.item)}changed after it was read. Call \`review\` with "fix" as ${by} and "stage" as the one at which the ` +
               'fault was found, and send its reader the message. Where nobody found a fault, or that call finds nothing new, call ' +
               `\`review\` with the stage \`slice\`${naming(gap, isReview)}.`
@@ -58,7 +58,6 @@ export const coveredTexts = {
     '`brief`, or land it by `override` where the person agrees to that.',
   /** `told` names each file. */
   unreadable: (told: string): string => `Whether this work was read cannot be told. ${told}`,
-  unknown: 'Orchestra could not find out whether this work was read and what is open on it, so it was not merged with Git.',
   /** `ids` are the entries of the important findings. */
   open: (item: string, ids: readonly string[]): string =>
     `${ids.length === 1 ? 'An important finding' : `${String(ids.length)} important findings`} on ${item} ` +
@@ -68,7 +67,7 @@ export const coveredTexts = {
   // Why a session stays open
   stays: (session: string, whys: readonly string[]): string =>
     [
-      `The session ${session} was not ended, since something is still to be read, mended or checked. Nothing of it has begun. ` +
+      `The session ${session} was not ended, since something is still to be read, mended or checked. Orchestra itself starts none of it. ` +
         'If you typed this yourself, tell Claude to do the following and then to end the session:',
       ...whys,
     ].join(' '),

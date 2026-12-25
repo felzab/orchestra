@@ -619,8 +619,8 @@ const entry = (id: string, fields: JsonObject): string =>
   `${JSON.stringify({ id, at: recorded.createdAt, event: 'open', holder: 'coordinator', ...fields })}\n`
 
 /** The folder of `shop`, whose plan has two items on one path, and nobody ran there but the agent S1-BUILD where it `hasRun`. */
-function ordered(hasRun = false) {
-  const made = shop()
+function ordered(hasRun = false, session: Partial<Work['sessions'][0]> = {}) {
+  const made = shop(session)
   const items = ['S1', 'S2'].map((id) => ({ id, title: 'The till', paths: ['src/a.ts'], requirements: [], premises: [] }))
   made.files.set(`${shopFolder}/plan.json`, JSON.stringify({ format: 1, sessions: [], items }))
   if (hasRun) made.files.set(briefFile(shopFolder, name), `Agent: ${name}\nJob: build\nItem: S1 \u00B7 The till\n`)
@@ -631,6 +631,7 @@ function ordered(hasRun = false) {
   return {
     ...made,
     brief: (item: string, more: JsonObject = {}) => act('brief', { item, job: 'build', ...more }),
+    endStage: () => act('review', { stage: 'whole', end: true }),
     takeBack: (agent = name) => act('discard', { agent, reason: 'The item\nwas changed.' }),
     order: (agent = name) => made.files.get(briefFile(shopFolder, agent)),
     open: () => {
@@ -687,6 +688,28 @@ test('an order that took up the work of another agent gives its questions back, 
   expect(made.order(`${name}-3`)).toContain('Is tea sold?')
 })
 
+test("an order that takes a reader's work up is taken back, and the stage it read for closes without it", async () => {
+  const stage = { stage: 'whole', number: 1, item: 'S1', commit: null, base: null, tree: null, readers: [name] } as const
+  const made = ordered(true, { way: 'normal', stages: [stage] })
+  const next = `${name}-2`
+  const header = `Agent: ${next}\nJob: review-code\nItem: S1 \u00B7 The till\nSucceeds: ${name}\nStage: whole-1\n`
+  made.files.set(briefFile(shopFolder, next), header)
+  expect((await made.endStage()).exitCode).toBe(1)
+  expect(await made.takeBack(next)).toEqual({ text: discardTexts.takenBack(next), exitCode: 0 })
+  expect((await made.endStage()).exitCode).toBe(0)
+})
+
+test('what waits for a report that will not come is named as the order is taken back', async () => {
+  const made = ordered()
+  await made.brief('S1')
+  const waits = { kind: 'action', text: 'Tell the bakery.' }
+  const others = entry('L-2', { ...waits, trigger: `reported:${name}-2` }) + entry('L-3', waits)
+  made.files.set(ledger, entry('L-1', { ...waits, trigger: `reported:${name}` }) + others)
+  const text = [discardTexts.takenBack(name), discardTexts.waitsForIt(['L-1'], name)].join('\n\n')
+  expect(await made.takeBack()).toEqual({ text, exitCode: 0 })
+  expect(made.open().map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
+})
+
 test('an order stays whose agent has started, that a stage or the person holds, or that is of another work', async () => {
   const question = { kind: 'question', holder: 'person', text: coveredTexts.asks('S1', 'The till', 2), options: ['A', 'B'] }
   const cases: readonly (readonly [string, string, (made: ReturnType<typeof ordered>) => unknown, JsonObject?])[] = [
@@ -705,6 +728,16 @@ test('an order stays whose agent has started, that a stage or the person holds, 
       'another conversation holds the work',
       'another conversation',
       ({ files }) => files.set(held, JSON.stringify({ conversation: 'another', title: null, work: 'shop' })),
+    ],
+    [
+      'the work this conversation held has ended',
+      discardTexts.noAgent,
+      ({ files }) => {
+        const path = `${shopFolder}/work.json`
+        const work = JSON.parse(files.get(path) ?? '') as Work
+        const sessions = work.sessions.map((one) => ({ ...one, end: recorded.createdAt }))
+        files.set(path, JSON.stringify({ ...work, sessions, end: { at: recorded.createdAt, how: 'done' } }))
+      },
     ],
     [
       'its work has ended',

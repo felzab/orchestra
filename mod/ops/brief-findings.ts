@@ -1,6 +1,6 @@
 // The findings that stand open, as a part of the order of whoever mends them or takes up the work of who found them.
 import type { EngineInterface } from 'claude-code'
-import { findJob } from '../core/jobs.ts'
+import { isWriter } from '../core/jobs.ts'
 import { lineOf, onOneLine, readFacts, type OrderFacts as OrderRead } from '../core/order.ts'
 import { reportPage } from '../core/paths.ts'
 import type { LedgerEntry } from '../core/records.ts'
@@ -80,11 +80,6 @@ async function findShared(
     if (await hasStarted($, folder, name)) shared.push(...held.map(({ id }) => ({ id, agent: name })))
   }
   return shared
-}
-
-function isWriter(job: string): boolean {
-  const found = findJob(job)
-  return found.kind === 'job' && found.type === 'writer'
 }
 
 /** The section of the findings the order is for, each with its proof as it stands, and what the agent does with them. */

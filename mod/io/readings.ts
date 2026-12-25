@@ -23,7 +23,7 @@ import {
   reportsFolder,
   workFile,
 } from '../core/paths.ts'
-import { hasNothingLeft } from '../core/ready.ts'
+import { hasNothingLeft, isElsewhere } from '../core/ready.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import {
   asHelper,
@@ -48,8 +48,9 @@ import { type Filed, readOrders } from './agents.ts'
 import { changedPaths, treeAt } from './changed-count.ts'
 import { dataPaths } from './checklists.ts'
 import { spanOf } from './frozen-copy.ts'
-import { ask, isIn } from './git.ts'
+import { ask, git, isIn } from './git.ts'
 import { reach, readEntries, readJson, readLines } from './store.ts'
+import { branchOf } from './tree-record.ts'
 
 /** A file that could not be read, so that nobody takes what stands in it for nothing. */
 export class FileShut extends Error {
@@ -145,7 +146,7 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
       later.readers.every((reader) => readings.some((one) => one.stage === later && one.reader === reader && !one.isReread))
     const all = ordered.map((one) => one.stage)
     let isRead = false
-    for (const later of all.slice(all.indexOf(stage) + 1)) isRead ||= isReadBy(later) && (await isSameReading($, { work, orders: orders.items }, later, stage))
+    for (const later of all.slice(all.indexOf(stage) + 1)) isRead ||= isReadBy(later) && (await isSameReading($, { work, session, orders: orders.items }, later, stage))
     if (!isRead) left.push({ stage, what, left: rest })
   }
   return {
@@ -161,7 +162,11 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
  */
 export async function isSameReading(
   $: EngineInterface,
-  { work: { workspace, kind }, orders }: { readonly work: Pick<Work, 'workspace' | 'kind'>; readonly orders: readonly Filed[] },
+  { work: { workspace, kind }, session, orders }: {
+    readonly work: Pick<Work, 'workspace' | 'kind'>
+    readonly session: Session
+    readonly orders: readonly Filed[]
+  },
   later: SessionStage,
   { stage, item, base, commit, readers }: SessionStage,
 ): Promise<boolean> {
@@ -171,14 +176,20 @@ export async function isSameReading(
     if (isOfItem && (kind === 'review' || commit === null || later.commit === null)) return true
     // A part of a review that was cut anew takes in what others held.
     if ((!isOfItem && kind !== 'review') || commit === null || later.commit === null) return false
-    if (!(await isIn($, workspace, commit, later.commit, 'no'))) return false
+    const held = readsOf({ readers }, orders)
+    const isBecome = base !== null && later.base !== null && (await hasBecome($, workspace, session, { base, commit, paths: held }, { base: later.base, commit: later.commit }))
+    if (!isBecome && !(await isIn($, workspace, commit, later.commit, 'no'))) return false
     if (later.base !== null && (await isIn($, workspace, commit, later.base, 'no'))) return false
     const given = readsOf(later, orders)
-    const missing = readsOf({ readers }, orders).filter((path) => !given.includes(path))
+    const missing = held.filter((path) => !given.includes(path))
     return missing.length === 0 || (await changedPaths($, workspace, base ?? commit, later.commit, missing)).length === 0
   }
-  if (commit === null || later.base === base || later.base === null || later.commit === null) return true
-  return isOfRange($, workspace, { commit }, { base: later.base, commit: later.commit })
+  if (commit === null || base === null || later.base === null || later.commit === null) return true
+  if (await isOfRange($, workspace, { commit }, { base: later.base, commit: later.commit })) return true
+  // In a review two changes can begin at one commit.
+  if (kind !== 'review') return later.base === base
+  const paths = await changedPaths($, workspace, base, commit)
+  return hasBecome($, workspace, session, { base, commit, paths }, { base: later.base, commit: later.commit })
 }
 
 /** The files that the orders of a stage gave its readers. */
@@ -220,6 +231,15 @@ export async function neededFor(
   return { needed: planReaders(asked).length, isUsed: isUsedAlone(asked) }
 }
 
+/** Whether the item was given a requirement that the order of nobody who has read anything names, so that it was read against less. */
+export function isGivenMore({ plan, readings, orders, work }: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: Pick<PlannedItem, 'requirements'>): boolean {
+  const names = new Set(readings.flatMap(({ isReread, reader, name }) => (isReread ? [] : [reader, name])))
+  const held = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
+  const begun = work.sessions.map(({ name }) => name)
+  const owed = (plan.requirements ?? []).filter((one) => item.requirements.includes(one.id) && !isElsewhere(one, begun))
+  return !owed.every(({ id }) => held.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)))
+}
+
 /** The work of an agent that has not landed. */
 export interface Unlanded {
   readonly item: PlannedItem
@@ -250,13 +270,26 @@ export async function gapOfBranch(
     const base = (await ask($, workspace, ['merge-base', session, newest])).trim()
     return spanOf($, workspace, { base, commit: newest })
   })
-  const gap = findGap(
+  // Beside a change of the coordinator's own to the item a first build is still no repair, and who read that read none of it.
+  const isFirst =
+    stand.work.kind === 'build' &&
+    stand.helpers.some((one) => one.branch === branch && one.job === 'build') &&
+    !stand.log.some((line) => isOfKind(line, 'landed') && line.item === item.id && line.agent !== null)
+  const isHere = async ({ stage: { commit } }: Ordered): Promise<boolean> =>
+    commit !== null && (await isIn($, workspace, commit, tip, 'no')) && !(await isIn($, workspace, commit, session, 'no'))
+  const ordered: Ordered[] = []
+  for (const one of stand.ordered) if (!isFirst || item.landed === undefined || (await isHere(one))) ordered.push(one)
+  const isMend = !isFirst && isRepair(item, stand)
+  const missed = findGap(
     {
-      ...{ item: item.id, parts: partsAround(stand, item), isRepair: isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
+      ...{ item: item.id, parts: partsAround(stand, item), isRepair: isMend, ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
       trees: await treesOf($, scope, readingsOn(stand, item)),
     },
-    stand,
+    { readings: stand.readings, ordered },
   )
+  // Whoever reads a repair looks at what was found alone.
+  const isOwed = missed === null && !isMend && needs.needed > 0 && isGivenMore(stand, item)
+  const gap: Gap | null = isOwed ? { kind: 'unread', item: item.id, stage: 'slice' } : missed
   return gap === null ? null : withSpan($, scope, stand, { gap, item, commit: newest })
 }
 
@@ -287,30 +320,99 @@ export async function isOfRange(
   return commit !== null && (await isIn($, workspace, commit, range.commit, 'no')) && !(await isIn($, workspace, commit, range.base, 'no'))
 }
 
-/** The parts of a review that were given to readers in this range, and each that a call broke off at before it was. */
+/**
+ * Whether its author has taken this commit out of the change since, by an amended commit or a rebase: no branch holds it any
+ * more but the session's, where that began on it, and those that came from there.
+ */
+async function isRewritten($: EngineInterface, workspace: string, { branch, beganAt }: Session, commit: string): Promise<boolean> {
+  const listed = await git($, workspace, ['for-each-ref', '--format=%(refname)', '--contains', commit, 'refs/heads', 'refs/remotes'])
+  // Of one that git has cleared away nothing can be compared.
+  if (listed === 'missing' || listed.exitCode !== 0) return false
+  const isBegun = beganAt !== undefined && (await isIn($, workspace, commit, beganAt, 'no'))
+  const isOwn = (ref: string): boolean => ref.startsWith(`refs/heads/${branchOf('')}`) || (isBegun && ref === `refs/heads/${branch ?? ''}`)
+  return listed.stdout.split('\n').every((ref) => ref === '' || isOwn(ref))
+}
+
+/**
+ * Whether this range is what its author made of a change whose files were read before and that no branch holds any more. A
+ * range that changes none of them is another change.
+ */
+async function hasBecome(
+  $: EngineInterface,
+  workspace: string,
+  session: Session,
+  { base, commit, paths }: Pick<Range, 'base' | 'commit'> & { readonly paths: readonly string[] },
+  range: Pick<Range, 'base' | 'commit'>,
+): Promise<boolean> {
+  if (paths.length === 0) return false
+  if (!(await changedPaths($, workspace, range.base, range.commit)).some((path) => paths.includes(path))) return false
+  // What it held already before is no newer state of it.
+  if (await isIn($, workspace, range.commit, commit, 'no')) return false
+  if (!(await isIn($, workspace, base, range.base, 'no')) || (await isRepairOf($, workspace, session, range.commit))) return false
+  return isRewritten($, workspace, session, commit)
+}
+
+/** Whether a commit was made in this session, as a repair of what is reviewed, and so is none of its author's. */
+async function isRepairOf($: EngineInterface, workspace: string, { branch, beganAt }: Session, commit: string): Promise<boolean> {
+  if (branch === null || beganAt === undefined || (await isIn($, workspace, commit, beganAt, 'no'))) return false
+  return isIn($, workspace, commit, `refs/heads/${branch}`, 'no')
+}
+
+/**
+ * The parts of a review that were given to readers in this range, and each that a call broke off at before it was. One that
+ * was read before the author rewrote the change is a part of what it became, where that still changes a file of it.
+ */
 export async function partsIn(
   $: EngineInterface,
   scope: Scope,
   { plan, session }: Pick<Stand, 'plan' | 'session'>,
   range: Pick<Range, 'base' | 'commit'>,
 ): Promise<readonly { readonly part: PlannedItem; readonly cut: SessionStage | undefined }[]> {
+  const { workspace } = scope.place
+  const isBefore = async ({ paths }: PlannedItem, { base, commit }: SessionStage): Promise<boolean> =>
+    base !== null &&
+    commit !== null &&
+    (await hasBecome($, workspace, session, { base, commit, paths }, range))
   const found: { part: PlannedItem; cut: SessionStage | undefined }[] = []
   for (const part of plan.items ?? []) {
     if (part.stage !== 'slice' || part.dropped !== undefined) continue
     const cut = cutOf(session, part)
-    if (cut === undefined || (await isOfRange($, scope.place.workspace, cut, range))) found.push({ part, cut })
+    if (cut === undefined || (await isOfRange($, workspace, cut, range)) || (await isBefore(part, cut))) found.push({ part, cut })
   }
   return found
 }
 
-/** The ranges the session reviewed, by the stages that read their parts, the newest first. */
+/** The ranges the session reviewed, by the stages that read their parts: the newest first, each before an older state of the same change. */
 export async function findRanges($: EngineInterface, scope: Scope, stand: Pick<Stand, 'plan' | 'session'>): Promise<readonly Range[]> {
-  const ranges: Range[] = []
+  const { workspace } = scope.place
+  const all: Pick<Range, 'base' | 'commit'>[] = []
   for (const { base, commit } of (stand.session.stages ?? []).toReversed()) {
-    if (base === null || commit === null) continue
+    if (base !== null && commit !== null && !all.some((one) => one.base === base && one.commit === commit)) all.push({ base, commit })
+  }
+  // A newer state of the same change goes first. The order of the stages does not tell: `end` can have named an old range
+  // before anybody asked for the new one, and orders nobody went out with move on to a newer commit.
+  const old: typeof all = []
+  for (const one of all) {
+    const others = all.filter(({ commit }) => commit !== one.commit)
+    const paths = (await isRewritten($, workspace, stand.session, one.commit)) ? await changedPaths($, workspace, one.base, one.commit) : []
+    let isOld = false
+    for (const other of others) isOld ||= (await isOfRange($, workspace, one, other)) || (await hasBecome($, workspace, stand.session, { ...one, paths }, other))
+    if (isOld) old.push(one)
+  }
+  const ranges: Range[] = []
+  for (const { base, commit } of [...all.filter((one) => !old.includes(one)), ...old]) {
     const parts = (await partsIn($, scope, stand, { base, commit })).filter(({ cut }) => cut !== undefined).map(({ part }) => part)
     const isKnown = ({ id }: PlannedItem): boolean => ranges.some((one) => one.parts.some((part) => part.id === id))
-    if (!parts.every(isKnown)) ranges.push({ base, commit, parts })
+    if (parts.every(isKnown)) continue
+    // Of a change that was rewritten the newer range stands for all, also for a part whose files are in it no more.
+    let isReplaced = false
+    if (ranges.length > 0 && (await isRewritten($, workspace, stand.session, commit))) {
+      for (const one of stand.session.stages ?? []) {
+        const isTaken = one.stage === 'slice' && ranges.some((newer) => newer.parts.some(({ id }) => id === one.item))
+        isReplaced ||= isTaken && (await isOfRange($, workspace, one, { base, commit }))
+      }
+    }
+    if (!isReplaced) ranges.push({ base, commit, parts })
   }
   return ranges
 }
@@ -341,8 +443,9 @@ export async function withSpan(
   let range: Range | undefined
   let end = commit
   for (const one of ranges) {
-    // The range as it was read last, or as this commit has brought it on.
-    const isBehind = await isOfRange($, workspace, { commit }, one)
+    // The range as it was read last, which a part of it belongs to also where the change was rewritten, or as this commit has
+    // brought it on.
+    const isBehind = one.parts.some(({ id }) => id === item.id) || (await isOfRange($, workspace, { commit }, one))
     if (range !== undefined || !(isBehind || (await isOfRange($, workspace, one, { base: one.base, commit })))) continue
     range = one
     if (isBehind) end = one.commit

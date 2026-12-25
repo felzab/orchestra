@@ -1,7 +1,7 @@
 // The last round of fixes, after which only the person grants another.
 import type { EngineInterface } from 'claude-code'
 import { countRounds, findingsOn } from '../core/covered.ts'
-import { findJob } from '../core/jobs.ts'
+import { isWriter } from '../core/jobs.ts'
 import { asOneLine } from '../core/order.ts'
 import { rulingsFile, workFile } from '../core/paths.ts'
 import { isSameQuestion, matchQuestion } from '../core/questions.ts'
@@ -42,11 +42,6 @@ export function roundsHold($: EngineInterface): DispatchHold {
       return sentence === null ? null : { trigger: 'rounds', sentence }
     },
   }
-}
-
-function isWriter(job: string): boolean {
-  const found = findJob(job)
-  return found.kind === 'job' && found.type === 'writer'
 }
 
 /**

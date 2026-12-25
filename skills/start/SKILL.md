@@ -48,6 +48,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   whole: what the specification leaves open you look up in the design, the rulings or `plan.json` by a
   search. Run the command of each precondition in your own shell, each in a call of its own. One that fails,
   that a rule of the person's refuses or that did not run has failed.
+  - *The plan holds no requirement for it, and they typed what they want:* that is new work. Say the playback and
+    wait for their yes before anything goes out.
   - *Every check holds:* the typed command was the yes, but for Git where `begin` has you ask for it first. Ask
     nothing else, call `open` with `work` and `session`, and with what they typed that changes what is made in
     `request`, send out the first agents, and then end the turn with the whole playback.

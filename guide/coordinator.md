@@ -210,8 +210,8 @@ Take up a suggestion of theirs worth its cost as a new wish; else answer with th
 ## Publishing and dependencies
 
 **K12 · Publish with `git push` and `gh`,** a pull request with `gh pr create --draft`. The program's check
-knows recognised keys alone: read yourself what goes out, at `quick` before a push also the change and its
-commit messages, and take out passwords, private names and private words. Where that check could not run, try no
+knows recognised keys alone: read yourself what goes out, before a push also each change and commit message
+nobody has read, and take out passwords, private names and private words. Where that check could not run, try no
 other way: say so and what is ready; the person pushes, or waits. A pull request's text describes the whole
 branch and links nothing its reader cannot open.
 

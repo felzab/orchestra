@@ -17,6 +17,7 @@ import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession } from '../io/holder.ts'
+import { isGivenMore } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, removeFile } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
@@ -24,7 +25,7 @@ import { orderSteps as steps, readerTexts, reviewAnswers as texts } from '../tex
 import { giveCall, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { PartShut } from './review-parts.ts'
-import { askedIn, findTarget, gateRefusal, isMeant, readersOf, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
+import { askedIn, findTarget, gateRefusal, isMeant, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
 
 export { readerParts } from './review-parts.ts'
 
@@ -186,15 +187,17 @@ async function readersBefore(
   target: Target,
   { open, count }: { readonly open: SessionStage | null; readonly count: number },
 ): Promise<readonly string[] | null> {
-  const { live, plan } = stand
+  const { live, plan, readings } = stand
   const { on, commit, base } = target
   const last = live.session.stages?.findLast((one) => one.stage === 'slice' && isSame(target, one.item))
   if (last === undefined || (last.endedAt === undefined && last !== open)) return null
   const part = plan.items?.find((one) => one.id === last.item)
+  // What it was given since nobody has held it against.
+  if ('id' in on && isGivenMore(stand, on)) return null
   const areSame = 'id' in on || on.paths.every((path) => part?.paths.includes(path) === true)
   if (!areSame || last.commit !== commit || last.base !== base || last.readers.length < count) return null
-  const reported = readersOf(stand, last.item)
-  const names = last.readers.map((name) => reported.findLast(({ line }) => line.includes(name))?.name)
+  // A report that was sent back is no reading, for a landing and at the end too.
+  const names = last.readers.map((name) => readings.findLast(({ reader, isReread }) => reader === name && !isReread)?.name)
   const { chains } = await lookAtReaders($, live, last)
   const left = await leftUnread($, call, live, last, chains)
   return left.items.length > 0 || names.includes(undefined) ? null : names.filter((name) => name !== undefined)
@@ -294,7 +297,9 @@ async function chooseReaders(
   const drafts: (Pick<Reader, 'plan' | 'notes' | 'of'> & { readonly isAnywhere?: boolean })[] = []
   if (rest === null) {
     const { studies } = target
-    const said = target.commit === null ? readerTexts.results(target) : studies.length > 0 ? readerTexts.studies(studies) : null
+    // Whoever tries the result out as a newcomer has no study of it either.
+    const hasStudies = studies.length > 0 && stage !== 'exercise'
+    const said = target.commit === null ? readerTexts.results(target) : hasStudies ? readerTexts.studies(studies) : null
     const notes = said === null ? {} : { notes: said }
     drafts.push(...planReaders(asked).map((one) => ({ plan: one, ...notes })))
     if (drafts.length === 0) return ran([whyNobody(asked, stand)])
@@ -361,7 +366,8 @@ function whyNobody({ stage, way, kind, items }: ReadersAsked, stand: Stand): str
   const [first] = items
   if (first === undefined) return texts.nothingLanded
   if (stage === 'exercise') return texts.oneUsed(first.id)
-  return readersOf(stand, first.id).length > 0 ? texts.oneRead : texts.oneUnread(first.id, kind === 'review')
+  const isRead = stand.readings.some(({ stage: { stage: at, item }, isReread }) => at === 'slice' && item === first.id && !isReread)
+  return isRead ? texts.oneRead : texts.oneUnread(first.id, kind === 'review')
 }
 
 // The writing

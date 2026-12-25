@@ -87,6 +87,10 @@ export const landTexts = {
     "The log did not hold this landing yet and was completed now. Which of the project's steps ran, and how they ended, was not kept.",
   undeclared: (item: string, paths: readonly string[]): string =>
     `It also changed these files, which the plan does not name for ${item}:\n${listedPaths(paths)}`,
+  /** For an item with flows that somebody was sent to try out before the change was made. */
+  tryAgain: (item: string): string =>
+    `Whoever was sent to try ${item} out had a state without this change before them. Where it touches a flow of ${item}, ` +
+    `call \`review\` with the stage \`exercise\`, the item ${item} and that flow as "flow", once their report is accepted.`,
   steps: (steps: readonly { readonly command: string; readonly exitCode: number }[]): string =>
     `The project's steps that ran:\n${listed(steps.map(({ command, exitCode }) => `${command}: exit code ${String(exitCode)}`))}`,
 }
