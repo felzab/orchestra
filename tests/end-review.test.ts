@@ -481,7 +481,10 @@ test('what is small is mended together, what its reading brings a second time, a
     await landFix(made, 'S1-FIX-2')
 
     expect(await askAnew(made)).toBe(named(['L-2', 'L-3']))
-    if (isJoined) await join(made, ['L-2', 'L-3'], 'L-7')
+    if (isJoined) {
+      await join(made, ['L-2', 'L-3'], 'L-7')
+      expect(await askAnew(made)).toBe(named(['L-7']))
+    }
     const second = await made.build('S1-FIX-3', { job: 'fix', findings: isJoined ? ['L-7'] : ['L-2', 'L-3'] })
     expect((await made.call('land', { agent: 'S1-FIX-3' })).exitCode).toBe(1)
     if (isJoined) await made.read(['R9'], second)
@@ -490,14 +493,20 @@ test('what is small is mended together, what its reading brings a second time, a
 
     await made.find('L-5', isJoined ? 'R9' : 'W1', { class: 'minor', from: isJoined ? 'R9 1 F1' : 'W1 4 F1' })
     expect(await askAnew(made)).toBe(named(['L-5'], true))
-    if (isJoined) await join(made, ['L-5'], 'L-8')
-    await made.build('S1-FIX-4', { job: 'fix', findings: [isJoined ? 'L-8' : 'L-5'] })
-    await landFix(made, 'S1-FIX-4')
+    if (isJoined) {
+      await join(made, ['L-5'], 'L-8')
+      await mendOwn(made)
+    } else {
+      await made.build('S1-FIX-4', { job: 'fix', findings: ['L-5'] })
+      await landFix(made, 'S1-FIX-4')
+    }
     expect(await describeUnread(made.$, factsOf(made))).toBe([`## ${texts.heading}`, '', `- ${texts.lastByTests}`].join('\n'))
     // Only its writer can bring more by then. That stays, but for what nobody has weighed.
-    await made.find('L-9', 'S1-FIX-4', { stage: undefined, class: undefined, item: undefined })
-    expect(await askAnew(made)).toBe(stays(texts.weigh(['L-9'])))
-    made.append('ledger/0001.jsonl', { id: 'L-9', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+    if (!isJoined) {
+      await made.find('L-9', 'S1-FIX-4', { stage: undefined, class: undefined, item: undefined })
+      expect(await askAnew(made)).toBe(stays(texts.weigh(['L-9'])))
+      made.append('ledger/0001.jsonl', { id: 'L-9', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+    }
     expect([await made.entries(), await askAnew(made)]).toEqual([[], null])
   }
 
@@ -514,8 +523,13 @@ test('what is small is mended together, what its reading brings a second time, a
   expect((await own.entries()).map(({ repair }) => repair)).toEqual([2])
   await own.readAgain('W1', await mendOwn(own), ['L-1'])
   await own.find('L-2', 'W1', { stage: 'whole', class: 'minor', from: 'W1 3 F1' })
-  expect(await ask(own)).toBe(named(['L-2'], true))
-  await mendOwn(own)
+  await own.find('L-3', 'W1', { stage: 'whole', class: undefined, from: 'W1 3 F2' })
+  expect(await ask(own)).toBe(stays(texts.together([{ item: 'S1', ids: ['L-2', 'L-3'], unweighed: ['L-3'], isLast: true }], true)))
+  // What nobody has weighed may matter, so the last repair closes it no more than another does.
+  await own.build('S1-FIX-2', { job: 'fix', findings: ['L-2', 'L-3'] })
+  expect((await own.call('land', { agent: 'S1-FIX-2' })).exitCode).toBe(1)
+  own.append('ledger/0001.jsonl', { id: 'L-3', at: own.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  await landFix(own, 'S1-FIX-2')
   expect(await ask(own)).toBeNull()
 
   // Of the largest real run, met beside a task: a tester's and a writer's, neither of which gave it a class or an item.
