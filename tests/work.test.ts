@@ -14,7 +14,7 @@ import { renderTexts } from '../mod/text/render.ts'
 import { statusTexts } from '../mod/text/status.ts'
 import { storeTexts } from '../mod/text/store.ts'
 import { workSteps, workTexts } from '../mod/text/work.ts'
-import { inProject } from './caller.ts'
+import { callOf, inProject } from './caller.ts'
 import { type Engine, type Given, makeEngine } from './engine.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -392,6 +392,14 @@ test('a file another program holds ends the call with 1 and its name', async () 
   expect(again.text).toStartWith(workTexts.opened('shop-1', 'shop', shop))
   expect(readWork(folder).sessions).toMatchObject([{ name: 'shop-1', end: null }])
   expect(kindsOf(folder)).toEqual(['opened'])
+})
+
+test('Claude is asked for the playback once a new work stands open, and not again for a further sentence', async () => {
+  const { $ } = folderOf()
+  const open = async (input: JsonObject) => (await answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)).text
+  const first = await open({ ...newShop })
+  const more = await open({ work: 'shop', request: ['And tea.'] })
+  expect([first.endsWith(workTexts.sayPlayback), more.includes(workTexts.sayPlayback)]).toEqual([true, false])
 })
 
 test('a work that another conversation made of this name meanwhile gets no word of this one', async () => {
