@@ -451,10 +451,22 @@ test('the end of a small work with nothing left is one paragraph, and any other 
 })
 
 test('what an ended work leaves is named once, with who has it, where it stands and where it is answered', async () => {
+  const report = (name: string, notVerified: readonly string[]) => {
+    const lists = { done: [], requirements: [], findings: [], questions: [], notVerified, wrongInBrief: [], besides: [] }
+    return { [`${shop}/reports/${name}.1.json`]: JSON.stringify({ name, round: 1, at, status: 'done', summary: 'Done.', ...lists }) }
+  }
+  const judged = (agent: string, verdict = 'accepted') => ({ kind: 'judged', agent, round: 1, verdict, reason: null })
   const one = project({
     plan: { sessions: [next] },
+    // A report that was sent back after all, and one of another session.
+    log: [
+      ...[judged('S1-BUILD'), judged('S1-BUILD'), judged('S2-BUILD'), judged('S3-BUILD'), judged('S3-BUILD', 'sent-back')],
+      { ...judged('S4-BUILD'), session: 'shop-0' },
+    ],
     files: {
       [`${data}/barn/work.json`]: earlier,
+      ...{ ...report('S1-BUILD', ['A phone', 'A Mac']), ...report('S2-BUILD', []) },
+      ...{ ...report('S3-BUILD', ['A phone']), ...report('S4-BUILD', ['A phone']) },
       [`${shop}/ledger/0001.jsonl`]: jsonLines([
         entry('L-1', 'question', 'Blue or red?', 'person'),
         entry('L-2', 'step', 'Call the bank', 'person'),
@@ -480,6 +492,7 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     "- The bank opens the account. The bank has this. It is in this project's list as `shop-L-4`.",
     "- The colours are to be picked. It is in this project's list as `shop-L-5`.",
     "- The library rounds down. It is reported at https://example.org/issues/7. It is in this project's list as `shop-L-8`.",
+    handbackTexts.untried('S1-BUILD', 2, `${shop}/reports/S1-BUILD.1.md`),
   ])
   expect(text).toStartWith('6 things are still open. ')
   for (const id of [1, 2, 3, 4, 5, 8]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)

@@ -3,12 +3,12 @@
 import type { EngineInterface } from 'claude-code'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
-import { agentsFolder, amendmentsFile, reportPage } from '../core/paths.ts'
-import { asAmendment, asHelper, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
+import { agentsFolder, amendmentsFile, reportFile, reportPage } from '../core/paths.ts'
+import { asAmendment, asHelper, asReport, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import type { Call, EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
-import { readEntries, readLines } from '../io/store.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
 import { nameFile } from '../io/work.ts'
@@ -314,11 +314,12 @@ function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): b
 
 async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
-  const [ledger, unlanded, agents, unread] = await Promise.all([
+  const [ledger, unlanded, agents, unread, untried] = await Promise.all([
     readOpen($, call, work.name),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),
+    findUntried($, facts),
   ])
   const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true
   const entries = ledger.items
@@ -361,8 +362,29 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
     // Orchestra's own sentences, where Git's words or a list may stand on lines below, which belong to the same entry.
     .map(({ agent, text }) => handbackTexts.copy(itemOf(agent), text.replaceAll('\n', '\n  ')))
   const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
-  const left = [...entries, ...reports, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
+  const left = [...entries, ...reports, ...untried, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
+}
+
+/** A line for each accepted report of the session that names things its agent could not check. */
+async function findUntried($: EngineInterface, { folder, session, lines }: EndFacts): Promise<readonly string[]> {
+  // Of a report that was judged twice the later word counts.
+  const judged = new Map(
+    lines
+      .filter((one) => isOfKind(one, 'judged'))
+      .filter((one) => one.session === session.name)
+      .map((one) => [`${one.agent} ${String(one.round)}`, one]),
+  )
+  const accepted = [...judged.values()].filter(({ verdict }) => verdict === 'accepted')
+  const said = await Promise.all(
+    accepted.map(async ({ agent, round }) => {
+      const report = await readJson($, reportFile(folder, agent, round), asReport)
+      if (report.kind === 'unreadable') return nameFile(report.file)
+      const count = report.kind === 'missing' || 'unstructured' in report.value ? 0 : report.value.notVerified.length
+      return count === 0 ? null : handbackTexts.untried(agent, count, reportPage(folder, agent, round))
+    }),
+  )
+  return said.filter((one) => one !== null)
 }
 
 async function describeAmended($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {

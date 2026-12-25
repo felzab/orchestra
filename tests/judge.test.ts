@@ -156,6 +156,25 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
   expect(judgedIn(made)).toMatchObject([{ agent: name, round: 1, verdict: 'accepted', reason: null }])
 })
 
+test('each question of a report stands in the ledger as one sent by message does, and none is entered twice', async () => {
+  const { judge, lines, report, write } = makeShop()
+  const question = (text: string) => ({ event: 'open', kind: 'question', text, holder: 'coordinator', agent: name })
+  // It asked the first by message, which was answered since.
+  write({ ...question('Is it blue?'), id: 'L-1', at: recorded.createdAt })
+  write({ id: 'L-1', at: recorded.createdAt, event: 'close', how: 'answered', evidence: 'A message.' })
+  report({ questions: ['Is it round?'] })
+  report({ findings: [finding('Slow')], questions: ['Is it blue?', 'Is it cold?', 'Is it cheap?'] }, 2)
+  const { text } = await judge()
+  expect(text.split('\n').slice(-1)).toEqual([judgeTexts.asks(['L-3', 'L-4'])])
+  const entered = lines()
+  expect(entered.slice(3)).toMatchObject([
+    { ...question('Is it cold?'), id: 'L-3' },
+    { ...question('Is it cheap?'), id: 'L-4' },
+  ])
+  expect((await judge()).exitCode).toBe(0)
+  expect(lines()).toEqual(entered)
+})
+
 test('a judgement is noted with its reason and no secret, and names no landing, which the line at the end of the turn does', async () => {
   const reason = `The total is wrong, ${secretStrings.removed}.`
   const key = `ghp_${'a1B2'.repeat(9)}`

@@ -29,6 +29,7 @@ import {
   type PlannedRequirement,
   type Report,
 } from '../core/records.ts'
+import { isSameQuestion } from '../core/questions.ts'
 import { isElsewhere } from '../core/ready.ts'
 import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
@@ -69,7 +70,7 @@ export function judge($: EngineInterface): Operation {
     byHand: [
       "Read the page of the agent's last report, reports/<its name>.<round>.md in the work's folder, and of each earlier one that was not judged.",
       'Name in the line below the agent, the round, whether the report is accepted or sent back, and why.',
-      'Name there too each requirement the report does not call met, each finding, each thing the agent met beside its task, and each thing it could not check that is to be tried later. They stand in no list of what is open until each is entered.',
+      'Name there too each requirement the report does not call met, each finding, each thing the agent met beside its task, each question of the agent, and each thing it could not check that is to be tried later. They stand in no list of what is open until each is entered.',
       'Name there each entry that the report, where it read a fix, calls closed, as closed as fixed, with the commit it read.',
       "Land a writer's work only where its report is accepted and calls each requirement met.",
       noteByHand,
@@ -162,7 +163,8 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const reread = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
   // What the report names as a finding too is opened by that.
   const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
-  const open = [...named, ...again.map(({ entry }) => entry)]
+  const asked = given === null ? [] : questionsOf(given, helper, ledger.items)
+  const open = [...named, ...again.map(({ entry }) => entry), ...asked]
   const change = [
     ...placed.flatMap(({ changed }) => (changed === null ? [] : [changed])),
     ...(reread?.freed ?? []).map((id) => ({ id, fields: { item: null } })),
@@ -190,6 +192,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
       ? []
       : texts.reread({ ...reread, again: again.map(({ of }, index) => ({ of, id: ids[index] ?? '' })) })),
     ...(late.length === 0 ? [] : [texts.earlier(late.map(({ id }) => id))]),
+    ...(asked.length === 0 ? [] : [texts.asks(ids.slice(again.length))]),
     ...(given === null || given.notVerified.length === 0 ? [] : [texts.untried(given.notVerified.length, page)]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
   ]
@@ -245,6 +248,19 @@ function entriesOf(
     })),
     ...report.besides.map((text, index) => ({ ...common, text, from: `${at} B${String(index + 1)}` })),
   ]
+}
+
+/**
+ * The questions of the report as entries, as `openQuestion` in `mod/io/messages.ts` enters one that comes by message, but
+ * each that was ever entered for this agent. Those of an earlier round were answered by the message that began this one.
+ */
+function questionsOf({ questions }: GivenReport, { name }: Helper, lines: readonly LedgerLine[]): readonly NewEntry[] {
+  const known = lines.flatMap((line) =>
+    line.event === 'open' && line.kind === 'question' && line.agent === name ? [line.text] : [],
+  )
+  return questions
+    .filter((text) => !known.some((one) => isSameQuestion(one, text)))
+    .map((text) => ({ kind: 'question', text, holder: 'coordinator', agent: name }))
 }
 
 /**
