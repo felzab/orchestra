@@ -802,12 +802,16 @@ const steps: Steps = {
   undo: async (own) => {
     const log = (own.files.get('/home/ada/.local/share/orchestra/shop/log/0001.jsonl') ?? '').split('\n').filter((line) => line !== '')
     // The made-up git tells no file that went from one that was renamed, so what an earlier session brought stays.
-    const landings = log.map((line) => JSON.parse(line) as { kind: string; commit?: string; session?: string; paths?: readonly string[] })
+    const landings = log.map((line) => JSON.parse(line) as { kind: string; agent?: string | null; item?: string; commit?: string; session?: string; paths?: readonly string[] })
+    // The coordinator's own change of an item goes back whole, by one call.
+    type Line = (typeof landings)[number]
+    const pathsWith = (line: Line): readonly string[] =>
+      landings.flatMap((one) => (one === line || (line.agent === null && one.agent === null && one.item === line.item) ? (one.paths ?? []) : []))
     // It takes far lines of one file for a conflict too, so what an open branch builds on stays as well.
-    const isBuiltOn = (paths: readonly string[] = []): boolean => own.branches.some(({ edits }) => edits.some(({ path }) => paths.includes(path)))
-    const landing = own.pick(landings.filter(({ kind, session, paths }) => kind === 'landed' && session === own.session().name && !isBuiltOn(paths)))
+    const isBuiltOn = (paths: readonly string[]): boolean => own.branches.some(({ edits }) => edits.some(({ path }) => paths.includes(path)))
+    const landing = own.pick(landings.filter((one) => one.kind === 'landed' && one.session === own.session().name && !isBuiltOn(pathsWith(one))))
     if (landing?.commit === undefined || (await own.call('undo', { landing: landing.commit })).exitCode !== 0) return
-    for (const path of landing.paths ?? []) own.undone.add(path)
+    for (const path of pathsWith(landing)) own.undone.add(path)
   },
   close: async (own) => {
     const stage = own.pick(own.stages().filter(({ endedAt }) => endedAt === undefined))
