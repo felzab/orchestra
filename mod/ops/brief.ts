@@ -15,6 +15,7 @@ import { agentCallOf, type Ordered } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
 import {
   askParts,
+  earlierProofs,
   lineOf,
   readFacts,
   renderOrder,
@@ -560,11 +561,14 @@ export async function writeBrief(
   // Once an order takes up the agent's work, no second one can, so an empty one would keep the findings from it.
   if (isEmpty && earlier !== null && item.requirements.length === 0) return refuse(briefCallTexts.nothingToMend(item.id))
   const begun = work.sessions.map((one) => one.name)
+  // The item for the last run of the earlier proofs has no requirement of its own, and a note could leave one out.
+  const isLastRun = job === 'proof' && item.stage === 'final'
+  const asked = isLastRun ? { requirements: earlierProofs(requirements, begun, session.name).map(({ id }) => id) } : {}
   const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
     name: agent,
     job,
-    item: gathered.item,
+    item: { ...gathered.item, ...asked },
     base: gathered.base,
     root,
     isPlanSession,

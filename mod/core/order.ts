@@ -5,7 +5,8 @@ import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
-import { type Plan, type PlannedItem, type Stage, stages } from './records.ts'
+import { isElsewhere } from './ready.ts'
+import { type Plan, type PlannedItem, type PlannedRequirement, type Stage, stages } from './records.ts'
 import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
 
 /** What an order is rendered from. */
@@ -104,6 +105,25 @@ export async function renderOrder(
   ]
   return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
 }
+
+/**
+ * What the sessions before this one built whose proof is a command, a test's among them, so that it can be run once more on
+ * the final result. `begun` are the names of the sessions that have begun. What was carried on is owed where it went.
+ */
+export const earlierProofs = (
+  requirements: readonly PlannedRequirement[],
+  begun: readonly string[],
+  session: string,
+): readonly PlannedRequirement[] =>
+  requirements.filter(
+    (one) =>
+      (one.kind === 'command' || one.kind === 'test') &&
+      one.session !== undefined &&
+      one.session !== session &&
+      begun.includes(one.session) &&
+      one.carried === undefined &&
+      !isElsewhere(one, begun),
+  )
 
 /** The lines of the plan that bear these ids. */
 const requirementLines = ({ requirements }: Order, ids: readonly string[]): string =>

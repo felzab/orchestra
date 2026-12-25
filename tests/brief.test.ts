@@ -461,6 +461,31 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
   expect(await over({}, 'its commit')).toEqual([0, false])
 })
 
+test('the order of the last run holds each earlier proof that is a command, whatever the notes name', async () => {
+  const line = (id: string, more: object) => ({ ...requirement, id, kind: 'command', session: 'shop-0', ...more })
+  const requirements = [
+    line('REQ-1', {}),
+    line('REQ-2', { kind: 'test' }),
+    line('REQ-3', { kind: 'driven' }),
+    line('REQ-4', { dropped: { ruling: 1 } }),
+    line('REQ-5', { carried: { holder: 'shop-1', ruling: null } }),
+    line('REQ-6', { session: 'shop-1' }),
+    line('REQ-7', { session: 'shop-2' }),
+  ]
+  const last = { id: 'S3', title: 'The last run', paths: [], requirements: [], premises: [], stage: 'final' }
+  const folder = folderOf({
+    files: {
+      [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements, items: [till, last] }),
+      [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...session, name: 'shop-0', end: at }, { ...session, number: 2 }] }),
+    },
+  })
+  expect((await callBrief(folder, { item: 'S3', job: 'proof', notes: 'Run the proof of REQ-1.' })).exitCode).toBe(0)
+  const order = folder.files.get(briefFile(shop, 'S3-PROOF')) ?? ''
+  expect(readFacts(order, 'S3-PROOF')?.requirements).toEqual(['REQ-1', 'REQ-2'])
+  // Its report answers for what stands there, so the proof stands there too.
+  expect(order.split('by test, a cup is sold').length - 1).toBe(2)
+})
+
 // The findings
 
 const findingLine = (id: string, more: object): string =>
