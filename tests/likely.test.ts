@@ -158,6 +158,8 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
     { likely: { minutes: { from: 0, likely: 15, to: 15 } }, end: at(15) },
     { likely: { minutes: { from: 0, likely: 1, to: 8 } }, end: at(-1) },
   ])
+  // The rounded moment can lie up to two and a half minutes ahead. Told as due any moment, it stays that, or it would be news again.
+  expect(asTold(likely(0.4, 1), { ...told(2), isAnyMoment: true }, 'same', now).likely.minutes.likely).toBe(0.4)
   // The log has the first in front and the last behind, each taken as it was told, and another session's end is none.
   const lines = [line('toldEnd', 'now', -30, { end: at(50) }), line('toldEnd', 'now', -20, { end: at(118) })]
   expect([saidIn(told(100), lines, 'now', 'me'), saidIn(null, lines, 'now'), saidIn(null, lines.toReversed(), 'now'), saidIn(told(100), [], 'next')].map((one) => one?.end)).toEqual([at(100), at(60), at(120), undefined])

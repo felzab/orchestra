@@ -368,6 +368,13 @@ test('an end told with a pause is no end to be late for, and that the pause will
   early.seen.percent = 69
   expect([await early.notice(), await early.notice()].map((text) => text?.includes('will probably not fit into your week'))).toEqual([true, false])
 
+  // So it is where nobody asked in between.
+  const anew = begin(69)
+  await anew.notice()
+  await anew.$.clock.sleep(3 * 86_400_000)
+  Object.assign(anew.seen, { resetsAt: at(10 * 1440) })
+  expect(await anew.notice()).toContain('will probably not fit into your week')
+
   // In the same week a told end that has passed is late where no pause came, and not where the person let the work run on
   // from the stop.
   for (const [percent, stop, isLate] of [[72, 80, true], [82, 100, false]] as const) {

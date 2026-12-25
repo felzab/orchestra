@@ -308,7 +308,9 @@ export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least 
 export function asTold(likely: Likely, said: SaidEnd | null, move: Move, now: number): { readonly likely: Likely; readonly end: string | null } {
   const { from, likely: reckoned, to } = likely.minutes
   if (said === null || said.isLeast || move !== 'same' || reckoned === null || to === null) return { likely, end: toldEndOf(likely, now) }
-  const minutes = Math.max((Date.parse(said.end) - now) / 60_000, Math.min(reckoned, 1))
+  // The moment kept is a rounded one, so it can lie ahead of one told as due any moment.
+  const isStillDue = said.isAnyMoment === true && reckoned < 1
+  const minutes = isStillDue ? reckoned : Math.max((Date.parse(said.end) - now) / 60_000, Math.min(reckoned, 1))
   return { likely: { ...likely, minutes: { from: Math.min(from, minutes), likely: minutes, to: Math.max(to, minutes) } }, end: said.end }
 }
 
