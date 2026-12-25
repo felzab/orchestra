@@ -30,9 +30,10 @@ Do these in this order.
 
 ## The checks of a push
 
-An answer that names no check yet is no result: ask again. Read a failed job with
-`gh run view --log-failed <run>`, whose number stands in the check's link and in `gh run list`, and repair
-what it shows before you call `end`.
+After a push to GitHub run `gh pr checks <number> --watch`, or `gh run watch --exit-status <run>` where there is
+no pull request, in the background or under the Monitor tool. An answer that names no check yet is no result:
+ask again. Read a failed job with `gh run view --log-failed <run>`, whose number stands in the check's link and
+in `gh run list`, and repair what it shows before you call `end`.
 
 ## Calling `end`
 
