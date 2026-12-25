@@ -85,10 +85,13 @@ export function findGaps(facts: GapFacts): PlanGaps {
     .map(({ ruling }) => ruling)
   const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number)
   const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
-  // One without a path changes nothing that would be read.
+  // One without a path changes nothing that would be read, and in a session that plans no reader is chosen by a mark.
   const read = items.filter(
     ({ paths, requirements: held }) =>
-      open?.way === 'thorough' && paths.length > 0 && (held.length === 0 || held.some((id) => own.has(id))),
+      open?.way === 'thorough' &&
+      !isPlanSession &&
+      paths.length > 0 &&
+      (held.length === 0 || held.some((id) => own.has(id))),
   )
   const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
@@ -119,7 +122,9 @@ export function findGaps(facts: GapFacts): PlanGaps {
       .map((item) => ({ id: item.id, unknown: item.requirements })),
     // One that is proven or passed on needs nothing any more.
     early: laterNeeds(requirements, work).filter(([id]) => unproven.has(id)),
+    // In a review nobody reads by the tier.
     unsaid: marks
+      .filter((mark) => mark !== 'tier' || work.kind !== 'review')
       .map((mark) => [mark, read.filter((item) => item[mark] === undefined).map(({ id }) => id)] as const)
       .filter(([, ids]) => ids.length > 0),
   }

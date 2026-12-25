@@ -155,6 +155,16 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { items: unsaid, session: { way: 'thorough' } },
       { unsaid: [['tier', ['S1']], ['face', ['S1', 'S4']], ['flows', ['S1']]] },
     ],
+    [
+      'the same in a review, where nobody reads by the tier',
+      { items: unsaid, files: { [`${shop}/work.json`]: JSON.stringify({ ...recorded, kind: 'review' }) } },
+      { unsaid: [['face', ['S1', 'S4']], ['flows', ['S1']]] },
+    ],
+    [
+      'the same on a document of the plan, in a session that plans',
+      { items: [item('S1', ['REQ-1']), bare('S2', [])], files: { [`${shop}/work.json`]: JSON.stringify(planning) } },
+      { bare: [{ id: 'S2', unknown: [] }] },
+    ],
     ['the same at another level', { items: unsaid, session: { way: 'normal' } }, {}],
     ['a requirement on no item', { items: [] }, { unplaced: ['REQ-1'] }],
     ['one on an item given up', { items: [item('S1', ['REQ-1'], { dropped: 'Not wanted' })] }, { unplaced: ['REQ-1'] }],
