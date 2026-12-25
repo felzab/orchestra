@@ -365,7 +365,7 @@ async function isStillHeld($: EngineInterface, workspace: string, { branch, bega
  */
 async function shareCommit($: EngineInterface, workspace: string, ranges: readonly Pick<Range, 'base' | 'commit'>[]): Promise<boolean> {
   const [some = [], others = []] = await Promise.all(
-    ranges.map(async ({ base, commit }) => (await ask($, workspace, ['log', '--no-merges', '--format=%at %ae', `${base}..${commit}`], 'throws')).split('\n')),
+    ranges.map(async ({ base, commit }) => (await ask($, workspace, ['log', '--no-show-signature', '--no-merges', '--format=%at %ae', `${base}..${commit}`], 'throws')).split('\n')),
   )
   return some.some((one) => one !== '' && others.includes(one))
 }

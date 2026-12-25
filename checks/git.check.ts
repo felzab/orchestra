@@ -884,7 +884,7 @@ const reading: readonly Step[] = [
 ]
 
 const reflog = read(shop, 'log', '-g', '--branches', '--remotes', '--format=%gD %H')
-const written = (...range: readonly string[]): Step => read(shop, 'log', '--no-merges', '--format=%s %at %ae %ct', ...range)
+const written = (...range: readonly string[]): Step => read(shop, 'log', '--no-show-signature', '--no-merges', '--format=%s %at %ae %ct', ...range)
 
 /** What Git records of a change that its author rewrites, here or on the remote. */
 const rewriting: readonly Step[] = [
