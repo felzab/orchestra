@@ -45,7 +45,7 @@ export interface SaidEnd {
   hasPause?: boolean
 }
 
-/** What the project's newest ended work measured. `work` is the open one it is for, of the `kind` it had then. */
+/** What ended works of the project measured. `work` is the open one it is for, of the `kind` it had then. */
 export interface LastWork {
   work: string
   kind: string
@@ -53,7 +53,7 @@ export interface LastWork {
   factors: { minutes: number | null; agents: number | null } | null
   /** What one agent of each job took. */
   minutes: Record<string, number>
-  /** How many points of the week each agent took, `null` where no ended work measured it. */
+  /** How many points of the week each agent took in the newest work that measured it, `null` where none did. */
   points: number | null
 }
 

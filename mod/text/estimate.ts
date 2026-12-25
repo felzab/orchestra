@@ -128,7 +128,7 @@ export interface Expected {
 
 /**
  * What an account pays in: the points of the week measured for each agent, by this work unless `isOfOtherWork` says that
- * the project's last one did, or the model each one runs on.
+ * an earlier one of the project did, or the model each one runs on.
  */
 export type Paid =
   | { readonly kind: 'share'; readonly points: number | null; readonly isOfOtherWork?: boolean }
@@ -219,7 +219,7 @@ export const estimateTexts = {
     }
     const range = likely < 1 ? '' : `${likely < 5 ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
     const soFar = 'the measured times of the agents so far'
-    const source = { count: soFar, parts: soFar, last: 'how an earlier session went', work: "how this project's last work went" }[basis]
+    const source = { count: soFar, parts: soFar, last: 'how an earlier session went', work: 'how an earlier work of this project went' }[basis]
     return `${doneIn(basis, likely, end, now, pause !== null, isFreed)}${range}.${withPause(pause, end, ' With it, ')}${share} Based on ${source}. ${notIn}`
   },
   /** The first sentence of `ends` alone, for `status`, with how many agents that end leaves out. */
@@ -313,7 +313,7 @@ export const estimateTexts = {
       (unmeasured.length === 0 ? '' : ` ${estimateTexts.leftOut(unmeasured).join('')}`)
     if (paid.kind === 'use' || paid.points === null) return said
     const points = `about ${figure(paid.points, 2)} % of the week`
-    const taken = paid.isOfOtherWork === true ? `took ${points} in this project's last work` : `has taken ${points} so far`
+    const taken = paid.isOfOtherWork === true ? `took ${points} in an earlier work of this project` : `has taken ${points} so far`
     return `${said} Each agent ${taken}, as measured. ${ofAccount}`
   },
   /** Where agents are to come and neither this work nor an earlier one of the project measured what one takes of the week. */

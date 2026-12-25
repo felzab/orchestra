@@ -390,7 +390,7 @@ test("a work's first session takes its time from the project's newest ended work
   const none = 'There is no measured figure yet of when this is done. The plan calls for 2 agents on 1 part so far, and repairs usually add more.'
   // 60 minutes are counted, and that work took one and a half times what it had counted.
   const rough = 'As a rough guess, this is done today around 13:'
-  const whole = `${rough}30, in about 1.5 hours; it can take between 1 and 3 hours. Based on how this project's last work went. ${notIn}`
+  const whole = `${rough}30, in about 1.5 hours; it can take between 1 and 3 hours. Based on how an earlier work of this project went. ${notIn}`
   const alone = whole.replace('13:30, in about 1.5 hours; it can take between 1 and 3 hours', '13:00, in about 1 hour; it can take between 40 minutes and 2 hours')
   const cases: readonly (readonly [string, Given, readonly Ended[], string])[] = [
     ['one that ended', plan, [{}], whole],
@@ -409,7 +409,7 @@ test("a work's first session takes its time from the project's newest ended work
     ['agents of the same names', begun, [{}], whole],
     // The project's first work counted before anything was measured, so a fixed factor of one and a half stands in.
     ['one that counted too early', plan, [{ counted: 0 }], whole],
-    ['the same, where this work has measured each job itself', own, [{ counted: 0 }], whole.replace("how this project's last work went", 'the measured times of the agents so far')],
+    ['the same, where this work has measured each job itself', own, [{ counted: 0 }], whole.replace('how an earlier work of this project went', 'the measured times of the agents so far')],
   ]
   for (const [name, given, works, wanted] of cases) {
     const one = shop(given)
@@ -444,7 +444,7 @@ test("a work's first session says by the project's last work whether the week ho
   }
   const unknown = 'Nobody can say yet whether your week holds this work, since how much of a week an agent takes has not been measured yet.'
   const full = 'This will probably not fit into your week: 79 % is used, and the rest needs about 7 % more, perhaps 7 to 21 %.'
-  const each = "Each agent took about 1 % of the week in this project's last work, as measured."
+  const each = "Each agent took about 1 % of the week in an earlier work of this project, as measured."
   const one = begin({ percent: 79 }, { took: 2 })
   const answer = await one.estimate()
   expect(answer).toStartWith(full)
@@ -464,6 +464,9 @@ test("a work's first session says by the project's last work whether the week ho
     expect([works.length, said.split(unknown).length, said.includes('not fit')]).toEqual([works.length, 2, false])
   }
   expect(await begin({ percent: 79 }, {}).notice()).toContain(unknown)
+  // The newest one ran over the week's new beginning, and the one before it measured a share.
+  const older = await begin({ percent: 79 }, {}, { took: 2, end: -900 }).estimate()
+  expect([older.includes(full), older.includes(each), older.includes(unknown)]).toEqual([true, true, false])
   // Where an account pays by use there is no week, and at the stop nobody asks whether it holds.
   for (const percent of ['none', 81] as const) expect([percent, (await begin({ percent }, {}).estimate()).includes(unknown)]).toEqual([percent, false])
   // The stop goes by what this work measured alone, so seven agents of a hundredth of a point each are held all the same.

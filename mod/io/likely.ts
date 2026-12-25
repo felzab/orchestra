@@ -36,7 +36,7 @@ import {
   type Work,
 } from '../core/records.ts'
 import { timeAt } from '../core/time.ts'
-import type { Scope, Unreadable } from '../core/types.ts'
+import type { Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
 import { readOpen } from './ledger.ts'
 import { finalOf } from './last-reading.ts'
@@ -131,13 +131,13 @@ export interface Outlook {
 /** The points of the week measured for each agent. */
 export interface WeekRate {
   readonly points: number
-  /** Whether the project's last work measured them, since this one has not yet. */
+  /** Whether an earlier work of the project measured them, since this one has not yet. */
   readonly isOfOtherWork: boolean
 }
 
 /**
- * What an agent takes of the week, as this work measured it, or else the project's last one. A session that ran over the
- * week's new beginning measures nothing. The weekly stop itself goes by this work alone.
+ * What an agent takes of the week, as this work measured it, or else the newest of the project's that did. A session that
+ * ran over the week's new beginning measures nothing. The weekly stop itself goes by this work alone.
  */
 export async function readRate($: EngineInterface, scope: Scope, { work, lines }: Pick<Records, 'work' | 'lines'>): Promise<WeekRate | null> {
   const own = pointsForEach(lines)
@@ -243,6 +243,7 @@ export async function readOutlook(
  * What the newest ended work of the project measured, of those that measured a job. One that measured what the open work is
  * about comes before any other, since one the coordinator built itself measures no build. Then comes one of the same kind,
  * and then one that left a factor, which none does after a single agent. Where none left one, the minutes go by a fixed one.
+ * The share of the week comes from the newest work that measured one, whatever it is about, since many measure none.
  * The state keeps it, so that the works are looked through once in a conversation. It holds results and no records, since
  * agents of two works can have one name. A work of which a file cannot be read is passed over.
  */
@@ -256,7 +257,13 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
   const isMain = (job: string): boolean => (kind === 'build' ? job === 'build' : kind !== 'review' || job.startsWith('review-'))
-  let found: LastWork = { ...own, factors: null, minutes: {}, points: null }
+  let found: Omit<LastWork, 'points'> = { ...own, factors: null, minutes: {} }
+  const logs = new Map<string, Promise<Gathered<LogLine>>>()
+  const logOf = (name: string): Promise<Gathered<LogLine>> => {
+    const log = logs.get(name) ?? readLines($, logFolder(workFolder(place.roots, name)), asLogLine)
+    logs.set(name, log)
+    return log
+  }
   /** How well it fits, where what it measured counts for more than its kind, and its kind for more than a factor. */
   let fit = -1
   const isAlike = (one: Pick<Work, 'kind'>): number => (one.kind === kind ? 1 : 0)
@@ -264,8 +271,7 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     const { name, sessions } = one
     // Those of the same kind stand in front, so no later one can fit better.
     if (fit >= 5 + 2 * isAlike(one)) break
-    const folder = workFolder(place.roots, name)
-    const [agents, log] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, logFolder(folder), asLogLine)])
+    const [agents, log] = await Promise.all([readEntries($, agentsFolder(workFolder(place.roots, name)), asHelper), logOf(name)])
     if (agents.unreadable.length + log.unreadable.length > 0) continue
     const helpers = agents.items.map(({ value }) => value)
     const minutes = Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? ''))
@@ -274,10 +280,17 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     const its = 4 * Number(Object.keys(minutes).some(isMain)) + 2 * isAlike(one) + Number(factors !== null)
     if (its <= fit) continue
     fit = its
-    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes, points: pointsForEach(log.items) }
+    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes }
   }
-  await $.state.set(key, found)
-  return found
+  let points: number | null = null
+  for (const { name } of ended.sort((some, other) => other.endedAt - some.endedAt)) {
+    const { items, unreadable } = await logOf(name)
+    points = unreadable.length > 0 ? null : pointsForEach(items)
+    if (points !== null) break
+  }
+  const last = { ...found, points }
+  await $.state.set(key, last)
+  return last
 }
 
 export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boolean> {
