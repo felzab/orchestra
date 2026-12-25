@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { settingOf } from '../core/config.ts'
 import type { Stand as Counted } from '../core/forecast.ts'
-import { isPlanning } from '../core/names.ts'
+import { onlyPlanned } from '../core/names.ts'
 import { earlierProofs } from '../core/order.ts'
 import type { Plan, Session, Work } from '../core/records.ts'
 import type { Scope } from '../core/types.ts'
@@ -12,8 +12,7 @@ import type { Stand } from './readings.ts'
 
 /** The sessions of a work without the one that only planned it. */
 export const builtIn = (work: Work): readonly Session[] =>
-  // The kind says it no more once the first of the others began. A plan session that built after all has a branch.
-  work.sessions.filter(({ name, branch }) => !isPlanning({ ...work, kind: 'plan' }, name) || branch !== null)
+  work.sessions.filter((one) => !onlyPlanned(work, one))
 
 /** Why nobody is to read the whole of the work at this end, or `null`. */
 export async function whyNoFinal(

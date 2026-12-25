@@ -333,7 +333,7 @@ async function cited($: EngineInterface, workspace: string, beganAt: string | un
  * name, or one that the person's rules keep from being read. A question that fails counts as a yes.
  */
 async function isPrivate($: EngineInterface, path: string, folders: readonly string[]): Promise<boolean> {
-  if (!folders.some((folder) => liesIn(path, folder)) || isPrivateName(path)) return true
+  if (!folders.some((folder) => liesIn(path, folder)) || isPrivateName(path) || /\.key$/i.test(path)) return true
   return (await ruleFor($, 'read', path).catch(() => 'deny')) !== null
 }
 

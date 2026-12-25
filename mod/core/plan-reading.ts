@@ -2,6 +2,7 @@
 import { planReadingTexts as texts } from '../text/plan-reading.ts'
 import type { DueFacts } from './due.ts'
 import { isWriter } from './jobs.ts'
+import { isPrepared } from './names.ts'
 import { type Helper, isOfKind, type LedgerEntry } from './records.ts'
 import { hasWriter, partsOfSession, savingsItem } from './savings.ts'
 
@@ -43,8 +44,8 @@ export const isAskedPoint = (entry: LedgerEntry): boolean => entry.kind === 'que
 
 /**
  * `null` where nothing is held back: in every session but one at `thorough` with two parts or more, before its first
- * writer, also one whose start waits, and its first landing. Each later session brings a wish of its own, but where a plan
- * session prepared them all, its readers have read their lines.
+ * writer, also one whose start waits, and its first landing. A later session brings a wish of its own, but the lines of one
+ * that a plan session prepared its readers have read.
  *
  * It stands until a report is accepted and each finding and question of it that is the coordinator's is settled or put to
  * the person, or until the order is taken back, which is how it is left out. The number of parts, a writer, a landing and
@@ -54,7 +55,7 @@ export const isAskedPoint = (entry: LedgerEntry): boolean => entry.kind === 'que
 export function planReading(facts: ReadingFacts, unjudged: readonly string[]): PlanReading | null {
   const { work, session, plan, helpers, running, entries, log, orders, takenBack, isShut } = facts
   if (work === null || plan === null || log === null) return null
-  if (work.kind !== 'build' || session.way !== 'thorough') return null
+  if (work.kind !== 'build' || session.way !== 'thorough' || isPrepared(work, plan, session.name)) return null
 
   const isReader = (name = ''): boolean => name.startsWith(`${requirementsItem(session.name)}-`)
   const waits = (key: string, sentence: string | null = null): PlanReading => ({ key, sentence, isOrderDue: false, names: [] })
