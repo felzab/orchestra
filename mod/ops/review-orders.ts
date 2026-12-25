@@ -294,7 +294,9 @@ async function chooseReaders(
   const drafts: (Pick<Reader, 'plan' | 'notes' | 'of'> & { readonly isAnywhere?: boolean })[] = []
   if (rest === null) {
     const { studies } = target
-    const said = target.commit === null ? readerTexts.results(target) : studies.length > 0 ? readerTexts.studies(studies) : null
+    // Whoever tries the result out as a newcomer has no study of it either.
+    const hasStudies = studies.length > 0 && stage !== 'exercise'
+    const said = target.commit === null ? readerTexts.results(target) : hasStudies ? readerTexts.studies(studies) : null
     const notes = said === null ? {} : { notes: said }
     drafts.push(...planReaders(asked).map((one) => ({ plan: one, ...notes })))
     if (drafts.length === 0) return ran([whyNobody(asked, stand)])

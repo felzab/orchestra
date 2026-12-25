@@ -731,10 +731,13 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
   }
 })
 
-test('whoever tries the work out gets the flow that is asked for, and is kept from its source alone', async () => {
-  const shop = project({ items: [{ flows: ['Buy'] }, { flows: ['Buy'] }, { flows: ['Bye'] }] })
+test('whoever tries the work out gets the flow that is asked for, and is kept from its source and what was found for it', async () => {
+  const shop = project({ items: [{ flows: ['Buy'] }, { flows: ['Buy'] }, { flows: ['Bye'] }, { paths: [] }] })
   landAll(shop, 1, 2, 3)
+  shop.agent('w4', 'S4-RESEARCH', { job: 'research', item: 'S4', tree: null, branch: null })
+  shop.note('judged', { agent: 'S4-RESEARCH', round: 1, verdict: 'accepted', reason: null })
   await shop.review({ stage: 'exercise' })
+  expect(shop.textOf(shop.orders()[0]?.[0] ?? '')).not.toContain('S4-RESEARCH')
   const [[first] = [''], [second] = ['']] = shop.orders()
   shop.send(first)
   shop.send(second, null)
