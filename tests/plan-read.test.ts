@@ -12,7 +12,6 @@ import { answerCall } from '../mod/ops/do.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { end as endWork } from '../mod/ops/end.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { coveredTexts } from '../mod/text/covered.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { planReadingTexts as texts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
@@ -332,17 +331,22 @@ test('a part waits for the answer to what the reader found of its own requiremen
   expect(await none.canBegin()).toEqual({ line: said(dueTexts.ready(['S1', 'S2', 'S3']), dueTexts.unasked(1)), refused: [] })
 })
 
-test('a point the person was asked about keeps no session open, and one on what was built does', async () => {
-  const cases: readonly (readonly [string, string, boolean])[] = [
-    ['of the requirements', reader, false],
-    ['of the requirements of a session before', 'shop-0-REQUIREMENTS-READ-PLAN-2', false],
-    ['of a part', 'S1-REVIEW-CODE', true],
+test('what was found of the requirements before anybody built keeps no session open, and what was found of a part does', async () => {
+  const isAsked = { kind: 'question', holder: 'person' }
+  const cases: readonly (readonly [string, string, Partial<LedgerEntry>, boolean])[] = [
+    ['asked, of the requirements', reader, isAsked, false],
+    ['asked, of the requirements of a session before', 'shop-0-REQUIREMENTS-READ-PLAN-2', isAsked, false],
+    ['asked, of a part', 'S1-REVIEW-CODE', isAsked, true],
+    ['left open, of the requirements', reader, {}, false],
+    ['left open, of a part', 'S1-REVIEW-CODE', {}, true],
+    ['met beside, of the requirements', reader, { class: undefined }, false],
+    ['met beside, of a part', 'S1-REVIEW-CODE', { class: undefined }, true],
   ]
-  for (const [what, from, isNamed] of cases) {
+  for (const [what, from, given, isNamed] of cases) {
     const made = await reviewed()
-    await made.find('L-1', from, { kind: 'question', holder: 'person', item: undefined })
+    await made.find('L-1', from, { item: undefined, ...given })
     const own = { operations: [endWork(made.$, reviewParts(made.$))], holds: [] }
     const { text: answer } = await answerCall(made.$, own, callOf('end', 'coordinator'), run)
-    expect([what, answer.includes(coveredTexts.openAtEnd(['L-1']))]).toEqual([what, isNamed])
+    expect([what, answer.includes('L-1')]).toEqual([what, isNamed])
   }
 })

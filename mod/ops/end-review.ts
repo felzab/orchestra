@@ -19,7 +19,7 @@ import {
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
-import { isAskedPoint } from '../core/plan-reading.ts'
+import { isPlanPoint } from '../core/plan-reading.ts'
 import { isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import { isFinding, isForPerson } from '../core/questions.ts'
 import { hasNothingLeft, isOfSession } from '../core/ready.ts'
@@ -92,8 +92,8 @@ async function whysOfReading($: EngineInterface, scope: Scope, stand: Stand): Pr
 async function whysOfFindings($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
   // In a review the findings are the result, and all that is written repairs one of them.
   const isReview = stand.work.kind === 'review'
-  // One of the requirements that the person was asked about is no fault of anything built, and nobody can mend it.
-  const isOpen = (entry: LedgerEntry): boolean => entry.class === 'important' && !isLetStand(entry) && !isAskedPoint(entry)
+  // What was found of the requirements before anybody built is no fault of anything built, and nobody can mend it.
+  const isOpen = (entry: LedgerEntry): boolean => entry.class === 'important' && !isLetStand(entry) && !isPlanPoint(entry)
   const open = isReview ? [] : stand.entries.filter(isOpen).map(({ id }) => id)
   const isFixer = ({ job, type }: Helper): boolean => job === 'fix' || (isReview && type === 'orchestra:writer')
   const fixers = stand.helpers.filter(isFixer).map(({ name }) => name)
@@ -120,8 +120,9 @@ interface Small {
 }
 
 /**
- * The findings of agents that are not important and still open. A proposal to save is over with its plan. What the coordinator
- * opened itself for later work, as a lesson, and a fault of orchestra's own are meant to outlive this one.
+ * The findings of agents that are not important and still open. A proposal to save is over with its plan, and what was found of
+ * the requirements before anybody built is no fault of anything built. What the coordinator opened itself for later work, as a
+ * lesson, and a fault of orchestra's own are meant to outlive this one.
  *
  * All of them are mended together, and what the reading of that repair brings in the next one. The last is read by nobody, so
  * only its writer can bring more. That stays, and the handback names it. So does what a review found and the person did not
@@ -130,7 +131,7 @@ interface Small {
 function smallOf(stand: Stand): Small {
   const { work, entries } = stand
   const all = work.kind === 'review' ? [] : sortEntries(entries).waiting.filter((entry) => entry.class !== 'important' && !isSavingsProposal(entry))
-  const open = all.filter(({ kind, from, item }) => kind === 'finding' && (from !== undefined || item !== undefined)).filter((entry) => !isPassedOver(stand, entry))
+  const open = all.filter(({ kind, from, item }) => kind === 'finding' && (from !== undefined || item !== undefined)).filter((entry) => !isPlanPoint(entry) && !isPassedOver(stand, entry))
   const repairs = repairsFor(stand, open)
   const isBeside = (entry: LedgerEntry): boolean => entry.stage === undefined && entry.from !== undefined
   const numberOf = (entry: LedgerEntry): number => repairs.get(entry)?.repair ?? 1
