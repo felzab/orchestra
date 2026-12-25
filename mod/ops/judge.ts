@@ -44,12 +44,14 @@ import { readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
+import { landTexts } from '../text/land.ts'
 import { planReadingTexts } from '../text/plan-reading.ts'
 import { reportTexts } from '../text/report.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
+import { findUndeclared } from './land.ts'
 import { foundAs, readFiled, weighing } from './settle.ts'
 import { findGone } from './undo-findings.ts'
 
@@ -179,6 +181,9 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const read = (said?.close ?? []).map(({ evidence }) => evidence).filter((one) => one !== page)
   const gone = await step(judgeSteps.readLedger, () => findGone($, call.place.workspace, branch, lines, read))
   const reread = said === null ? null : { ...said, close: said.close.filter(({ evidence }) => !gone.includes(evidence)) }
+  const item = plan.kind === 'found' ? plan.value.items?.find(({ id }) => id === helper.item) : undefined
+  const isBuilt = verdict === 'accepted' && helper.type === 'orchestra:writer'
+  const undeclared = item === undefined || !isBuilt ? [] : await step(judgeSteps.readReport, () => findUndeclared($, call.place.workspace, branch, helper, item))
   const unmended = (said?.close ?? []).filter(({ evidence }) => gone.includes(evidence)).map(({ id }) => id)
   // What the report names as a finding too is opened by that.
   const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
@@ -211,7 +216,8 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   })
   const untried = untriedIn([report, ...earlier]).map((one) => ({ ...one, page: reportPage(folder, name, one.round) }))
   const [last, older] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
-  const head = texts.judged(name, round, verdict === 'accepted')
+  const beyond = item === undefined || undeclared.length === 0 ? [] : [landTexts.undeclared(item.id, undeclared)]
+  const head = [texts.judged(name, round, verdict === 'accepted'), ...beyond].join('\n')
   const verdicts = verdictsIn([report, ...earlier])
   const shown = new Map(told.map(({ id }, index) => [id, [...own, ...before][index]?.class]))
   const { rated, counts, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
