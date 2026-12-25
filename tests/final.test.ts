@@ -334,6 +334,7 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['nothing named, made by an agent', { isPathless: true, agent: 'build' }, shown],
     ['nothing named, studied', { isPathless: true, agent: 'research' }, 'looked into, but nobody has checked the answer yet'],
     ['made by an agent and never landed', { agent: 'build' }, never],
+    ['made and never landed, then put off to a session', { agent: 'build', ...putOff('shop-3') }, never],
     ['put off by the person, to themselves', putOff('person', 1), decided],
     ['put off to the person', putOff('person'), 'left out here and passed on to you'],
     ['put off by the person, to a session', putOff('shop-3', 1), never],
