@@ -268,8 +268,9 @@ const stopped = { kind: 'stopped' } as const
 /** An entry a report leaves, with the place in the report it came from. */
 type Reported = NewEntry & { readonly from: string }
 
+/** What nobody could see is none of them: it opens no entry, which would hold its item back, and stays unproven until the end. */
 const unmetIn = ({ requirements }: GivenReport): GivenReport['requirements'] =>
-  requirements.filter(({ verdict }) => verdict !== 'met')
+  requirements.filter(({ verdict }) => verdict !== 'met' && verdict !== 'not-seen')
 
 /**
  * The entries the report leaves, in this order: each requirement not met, each finding, each thing met beside the task.
@@ -286,7 +287,7 @@ function entriesOf(
   return [
     ...unmetIn(report).map(({ id, verdict, evidence }) => ({
       ...common,
-      text: texts.unmetEntry(verdict, id, planned.find((one) => one.id === id)?.statement ?? null),
+      text: texts.unmetEntry(id, planned.find((one) => one.id === id)?.statement ?? null),
       class: 'important' as const,
       proof: texts.unmetProof(verdict, evidence),
       requirement: id,
@@ -362,7 +363,7 @@ interface Placed {
   /** Whether it was closed and stays so, or the person lets it stand. */
   readonly isSettled: boolean
   /** What a later round changes of an entry that stands open. */
-  readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly classBy?: string; readonly item?: null; readonly text?: string; readonly proof?: string } } | null
+  readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly classBy?: string; readonly item?: null } } | null
 }
 
 const isOf = (from: string | undefined, name: string): boolean => from?.startsWith(`${name} `) ?? false
@@ -372,8 +373,7 @@ const isOf = (from: string | undefined, name: string): boolean => from?.startsWi
  * report was judged before, and otherwise by its requirement, whose words may have been amended since, or by its text, which
  * an earlier round gave alike. What a later round names again though it was closed opens anew where `opensAnew` says so,
  * with a text that names the old one. One that stands open loses the agent's item: what was done there did not mend it, and
- * the item's next landing would close it as fixed. A requirement that nobody could see before and that is broken now, or the
- * other way round, says so from then on. A report that is sent back gives no entry another class or other words.
+ * the item's next landing would close it as fixed. A report that is sent back gives no entry another class.
  */
 function findPlaces(
   reported: readonly Reported[],
@@ -405,13 +405,8 @@ function findPlaces(
     const isRegraded =
       isAccepted && kept !== undefined && entry.class !== undefined && foundAs(lines, chainOf(lines, last.id)).class !== entry.class
     const isGiven = kept?.item !== undefined && kept.item === ownItem
-    const isSeenAnew = isAccepted && kept !== undefined && entry.requirement !== undefined && texts.isUnseen(kept.text) !== texts.isUnseen(entry.text)
-    const fields = {
-      ...(isRegraded ? { class: entry.class, classBy: entry.from } : {}),
-      ...(isSeenAnew ? { text: entry.text, ...(entry.proof === undefined ? {} : { proof: entry.proof }) } : {}),
-      ...(isGiven ? { item: null } : {}),
-    }
-    const changed = Object.keys(fields).length > 0 ? { id: last.id, fields } : null
+    const fields = { ...(isRegraded ? { class: entry.class, classBy: entry.from } : {}), ...(isGiven ? { item: null } : {}) }
+    const changed = isRegraded || isGiven ? { id: last.id, fields } : null
     return { id: last.id, entry: null, isSettled: how !== undefined || (now !== undefined && isLetStand(now)), changed }
   })
 }
@@ -594,9 +589,9 @@ function tell(
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
   { head, tail, isReview, isSavings, onPlan }: Around,
 ): string {
-  const owed = unmetIn(report).map((one, index) => ({ ...one, line: texts.unmetItem(one, named[index]?.id ?? '') }))
-  const linesBy = (isUnseen: boolean) => owed.filter(({ verdict }) => (verdict === 'not-seen') === isUnseen).map(({ line }) => line)
-  const behind = named.slice(owed.length)
+  const unmet = unmetIn(report).map((one, index) => texts.unmetItem(one, named[index]?.id ?? ''))
+  const unseen = report.requirements.filter(({ verdict }) => verdict === 'not-seen').map(({ id, evidence }) => texts.item(id, evidence))
+  const behind = named.slice(unmet.length)
   const findings = report.findings.map((finding, index) => {
     const { id = '', isSettled = false } = behind[index] ?? {}
     return { id, isSettled, weight: finding.class, lines: sayFinding(id, finding) }
@@ -610,8 +605,8 @@ function tell(
   const points = [...mended, ...optional]
   return [
     head,
-    ...list(texts.unmet, linesBy(false)),
-    ...list(texts.unseen, linesBy(true)),
+    ...list(texts.unmet, unmet),
+    ...list(texts.unseen, unseen),
     ...list(texts.wrong, report.wrongInBrief.map((claim) => `- ${asOneLine(claim)}`)),
     ...(isReview
       ? list(texts.result, linesOf(points))

@@ -151,7 +151,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     from: `${name} 1 ${from}`,
   })
   expect(made.lines()).toMatchObject([
-    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('met-in-part', 'REQ-2', null), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
+    { ...common, id: 'L-1', text: judgeTexts.unmetEntry('REQ-2', null), requirement: 'REQ-2', from: `${name} 1 REQ-2` },
     entry('L-2', 'Rounds twice', 'important', 'F1'),
     entry('L-3', 'Slow', 'minor', 'F2'),
     entry('L-4', 'A longer name', 'optional', 'F3'),
@@ -416,7 +416,7 @@ test('an id not met stands in the words of the plan, in one entry also once they
   files.set(`${shop}/work.json`, (files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, '"kind":"review"'))
   report({ requirements: [inPart], findings: [finding('Slow', 'optional'), finding('Rounds twice', 'important')] })
   const { text } = await judge()
-  expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('met-in-part', 'REQ-2', 'A guest keeps the cart.') })
+  expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('REQ-2', 'A guest keeps the cart.') })
   expect(text).toContain([judgeTexts.result, ...saidOf('L-3', 'Rounds twice', 'important'), ...saidOf('L-2', 'Slow', 'optional')].join('\n'))
   expect([text.includes(judgeTexts.fix), text.includes(judgeTexts.fixOrTurnDown)]).toEqual([false, false])
   plan('A guest keeps the cart for a day.')
@@ -425,28 +425,19 @@ test('an id not met stands in the words of the plan, in one entry also once they
   expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
 })
 
-test('what nobody could see is told apart from what is broken, in the answer and in the ledger, also once somebody has seen it', async () => {
+test('what nobody could see is told apart from what is broken, and no entry holds anything back for it', async () => {
   const { judge, lines, report } = makeShop()
   const unseen = { id: 'REQ-3', verdict: 'not-seen', evidence: 'A printer would show it.' } as const
-  report({ requirements: [met, unseen, inPart] })
+  report({ requirements: [met, unseen, inPart], findings: [finding('Slow')] })
   expect((await judge()).text).toBe(
     [
       judgeTexts.judged(name, 1, true),
-      ...[judgeTexts.unmet, '- L-2: REQ-2, met in part: a guest loses it'],
-      ...[judgeTexts.unseen, '- L-1: REQ-3, not seen: A printer would show it.'],
+      ...[judgeTexts.unmet, '- L-1: REQ-2, met in part: a guest loses it'],
+      ...[judgeTexts.unseen, '- REQ-3: A printer would show it.'],
+      ...[judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor')],
     ].join('\n'),
   )
-  const held = () => openEntries(lines()).map(({ id, text, proof }) => [id, text, proof])
-  const other = ['L-2', judgeTexts.unmetEntry('met-in-part', 'REQ-2', null), judgeTexts.unmetProof('met-in-part', 'a guest loses it')]
-  expect(held()).toEqual([['L-1', judgeTexts.unmetEntry('not-seen', 'REQ-3', null), judgeTexts.unmetProof('not-seen', 'A printer would show it.')], other])
-  // A report that is sent back says nothing.
-  const broken = { id: 'REQ-3', verdict: 'not-met', evidence: 'It prints two pages.' } as const
-  report({ requirements: [broken, inPart] }, 2)
-  await judge({ verdict: 'sent-back', reason: 'Look once more.' })
-  expect(held()[0]?.[1]).toBe(judgeTexts.unmetEntry('not-seen', 'REQ-3', null))
-  report({ requirements: [broken, inPart] }, 3)
-  await judge()
-  expect(held()).toEqual([['L-1', judgeTexts.unmetEntry('not-met', 'REQ-3', null), judgeTexts.unmetProof('not-met', 'It prints two pages.')], other])
+  expect(openEntries(lines()).map(({ id, requirement }) => [id, requirement])).toEqual([['L-1', 'REQ-2'], ['L-2', undefined]])
 })
 
 test('what a later round names again has to be given to its item anew, but not what another item has', async () => {
@@ -545,7 +536,7 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   expect((await judge()).text).toContain(judgeTexts.settled([{ id: 'L-2' }]))
   expect(openIds()).toEqual(['L-4', 'L-5', 'L-6'])
   expect(openEntries(lines()).at(-1)).toMatchObject({
-    text: `${judgeTexts.openAgain('L-1')}${judgeTexts.unmetEntry('met-in-part', 'REQ-2', null)}`,
+    text: `${judgeTexts.openAgain('L-1')}${judgeTexts.unmetEntry('REQ-2', null)}`,
     requirement: 'REQ-2',
   })
   expect(judgedIn(made).map(({ round }) => round)).toEqual([1, 2, 2, 3])

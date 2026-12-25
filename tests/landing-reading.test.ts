@@ -269,6 +269,16 @@ test('where a writer found nothing to mend the refusal names a way that its own 
   await expectLanding(made, 'as it says', 'S1-BUILD', null)
 })
 
+test('what nobody here could see keeps nothing from landing, and what is not met does', async () => {
+  for (const [verdict, refusal] of [['not-seen', null], ['not-met', texts.open('S1', ['L-1'])]] as const) {
+    const made = await reviewed()
+    await made.read(['R1'], await made.build('S1-BUILD'), { report: { requirements: [{ id: 'REQ-1', verdict, evidence: 'Is the page friendly enough?' }] } })
+    expect((await made.call('judge', { agent: 'R1', verdict: 'accepted' })).exitCode).toBe(0)
+    await expectLanding(made, verdict, 'S1-BUILD', refusal)
+    expect([verdict, await made.entries()]).toEqual([verdict, refusal === null ? [] : [expect.objectContaining({ requirement: 'REQ-1' })]])
+  }
+})
+
 /** What a turn's end names. */
 async function lineOf(made: Reviewed): Promise<string | null> {
   const live = await findLiveSession(made.$, made.scope)

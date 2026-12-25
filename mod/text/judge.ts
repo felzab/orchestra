@@ -7,9 +7,6 @@ type Verdict = GivenReport['requirements'][number]['verdict']
 
 const unchanged = 'Nothing was judged.'
 
-/** How the entry of a requirement begins that nothing here could show, and that of any other that is not met. */
-const [unseen, unmet] = ['Not seen by anybody yet: ', 'Not yet met as planned: ']
-
 const idsOf = (ids: readonly string[]): string => ids.join(', ')
 
 /** How many things a report names that its agent could not check, and where it stands. */
@@ -55,10 +52,8 @@ export const judgeTexts = {
 
   // The entries
   /** The person reads it, to whom an id alone says nothing. `statement` is `null` where the plan could not be read. */
-  unmetEntry: (verdict: Verdict, id: string, statement: string | null): string =>
-    `${verdict === 'not-seen' ? unseen : unmet}${statement === null ? id : `${statement} (${id})`}`,
-  /** Whether such an entry is of one that nobody could see. */
-  isUnseen: (text: string): boolean => text.includes(unseen),
+  unmetEntry: (id: string, statement: string | null): string =>
+    statement === null ? `Not yet met as planned: ${id}` : `Not yet met as planned: ${statement} (${id})`,
   unmetProof: (verdict: Verdict, evidence: string): string => `The agent calls it ${verdictWords[verdict]}: ${evidence}`,
   finding: (title: string, place: string): string => `${title} (${place})`,
   /** Before the text of what a later round names again. */
@@ -69,10 +64,11 @@ export const judgeTexts = {
     `The report of ${name}, round ${String(round)}, is ${isAccepted ? 'accepted' : 'sent back'}.`,
   /** A line for each stands behind it, as behind each of the lists below. */
   unmet: 'Requirements not met:',
-  /** The same of those that nothing on this computer could show. */
+  /** Those that nothing on this computer could show, of which the ledger holds none. */
   unseen:
-    'Requirements that nobody could see here, which is no fault, so order no repair for one. Look yourself or have somebody look who can, ' +
-    'and enter what shows it with `prove`. What only the person can see you put to them:',
+    'Requirements that nobody could see here. That is no fault: it holds back no landing and needs no repair. Look yourself or have somebody ' +
+    'look who can, and enter what shows it with `prove`. What only the person can see you ask them about before the end, which names each ' +
+    'that is still unproven:',
   unmetItem: ({ id, verdict, evidence }: GivenReport['requirements'][number], entry: string): string =>
     `- ${entry}: ${id}, ${verdictWords[verdict]}: ${asOneLine(evidence)}`,
   item: (id: string, text: string): string => `- ${id}: ${asOneLine(text)}`,
