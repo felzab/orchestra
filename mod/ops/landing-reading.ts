@@ -34,7 +34,7 @@ import { isStanding, type Landed, landingsIn, newestFirst, undosIn } from './und
 
 /** Refuses work that nobody read as it is now, where the level asks for a reader. */
 export function unreadCheck($: EngineInterface): LandingCheck {
-  return checkOf($, 'not read', async ({ scope, agent, item, branch }, stand) => {
+  return checkOf($, 'whether anybody read this work', async ({ scope, agent, item, branch }, stand) => {
     if (stand.session.way === 'quick') return null
     if (item === null) return texts.noItem(agent.name)
     const gap = await gapOfBranch($, scope, stand, { item, branch, landCommits: agent.landCommits ?? [] })
@@ -44,7 +44,7 @@ export function unreadCheck($: EngineInterface): LandingCheck {
 
 /** Refuses work while a finding on it is open that holds it, and that the person did not let stand. */
 export function openFindingCheck($: EngineInterface): LandingCheck {
-  return checkOf($, 'important finding open', async ({ scope, agent, item, branch }, before) => {
+  return checkOf($, 'whether something in it that matters is still open', async ({ scope, agent, item, branch }, before) => {
     if (item === null) return null
     const stand = await letStand($, scope, before)
     const holding = await findHolding($, stand, await leftOpenOn($, scope, stand, { item, agent, branch }))

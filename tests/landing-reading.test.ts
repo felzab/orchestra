@@ -150,7 +150,7 @@ test('a fault in the question whether work was read lets it land and is told onc
   const before = tipOf(made)
   const { exitCode, text } = await made.call('land', { agent: 'S1-BUILD' })
   Object.assign(process, { run: goOn })
-  expect([exitCode, tipOf(made) === before, text]).toEqual([0, false, expect.stringContaining('The check "not read" broke and was skipped.')])
+  expect([exitCode, tipOf(made) === before, text]).toEqual([0, false, expect.stringContaining('The check "whether anybody read this work" broke and was skipped.')])
   expect(faultsIn(made).length).toBe(1)
 })
 
