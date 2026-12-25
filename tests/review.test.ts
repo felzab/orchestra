@@ -300,6 +300,7 @@ test('nobody reads before the tools have passed on what is read, and the person 
 
 test("the coordinator's own change goes to a reader once it was used as it is meant and wrongly", async () => {
   const code = { 'src/1.ts': 'one\n' }
+  const letter = { 'docs/1.docx': 'one\n', 'docs/1.md': 'one\n' }
   const missing = (count: number) => (landed: string) => texts.unused('S1', landed, count)
   for (const [name, way, changes, agent, uses, says] of [
     ['never used', 'normal', code, null, [], missing(0)],
@@ -308,6 +309,8 @@ test("the coordinator's own change goes to a reader once it was used as it is me
     ['used twice', 'normal', code, null, both, null],
     ['quick', 'quick', code, null, [], () => texts.atQuick],
     ['texts alone', 'normal', { 'docs/1.md': 'one\n' }, null, [], null],
+    ['a letter nobody looked at', 'normal', letter, null, [], (landed: string) => texts.unused('S1', landed, 0, true)],
+    ['a letter looked at once', 'normal', letter, null, ['its two pages, in a PDF'], null],
     ["an agent's", 'normal', code, 'S1-BUILD', [], null],
   ] as const) {
     const shop = project({ way, items: [{ requirements: ['REQ-1', 'REQ-2'] }, { requirements: ['REQ-3'] }] })

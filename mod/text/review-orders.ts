@@ -274,8 +274,13 @@ export const reviewAnswers = {
     `Whether the project's gate has passed cannot be told, so nobody was given anything to read. ${told.join(' ')}`,
 
   /** `landed` is the commit of the coordinator's own change, and `count` how often it was used since: never, or once. */
-  unused: (id: string, landed: string, count: number): string =>
-    `${id} is your own change, and ${count === 0 ? 'no use of it is' : 'only one use of it is'} recorded since it landed as ` +
+  /** `isLook` where it is a letter or slides, which nobody uses and somebody has to look at. */
+  unused: (id: string, landed: string, count: number, isLook = false): string =>
+    isLook
+      ? `${id} is your own change, and no look at it is recorded since it landed as ${landed}. Before somebody else reads it, open ` +
+        'it with its program and look at each page as whoever gets it sees it. Record that with `prove` as a proof of the kind ' +
+        `"driven". ${again}`
+      : `${id} is your own change, and ${count === 0 ? 'no use of it is' : 'only one use of it is'} recorded since it landed as ` +
     `${landed}. Before somebody else reads it, use it once as a person would and once wrongly, and see what each gives. ` +
     `Record each with \`prove\` as a proof of the kind "driven", the wrong one with what it answered. ${again}`,
 
