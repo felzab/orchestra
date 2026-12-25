@@ -19,7 +19,7 @@ import {
   wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
-import type { SaidEnd } from '../../types/index.d.ts'
+import type { LastWork, SaidEnd } from '../../types/index.d.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
   asHelper,
@@ -40,6 +40,7 @@ import { readOpen } from './ledger.ts'
 import { logLine } from './log.ts'
 import { readEntries, readJson, readLines } from './store.ts'
 import { readStand } from './week-held.ts'
+import { findAllWorks } from './works.ts'
 
 /** What the work's folder holds, read once for one answer. */
 export interface Records {
@@ -92,12 +93,14 @@ export interface Outlook {
   readonly session: Session
   readonly now: number
   readonly forecast: Forecast
+  /** The minutes one agent of each measured job takes. */
+  readonly minutes: ReadonlyMap<string, number>
   readonly parts: Parts
   /** `null` where nothing measured says one. */
   readonly likely: Likely | null
   /** The moment every answer names it by, or `null` where no likely time is known. */
   readonly end: string | null
-  /** Whether an earlier session or this one's first agents gave a figure to go by. */
+  /** Whether an earlier session, another work or this one's first agents gave a figure to go by. */
   readonly hasFigures: boolean
   readonly isStopped: boolean
   /** Whether the person's stop or the week holds something back. */
@@ -125,9 +128,17 @@ export async function readOutlook(
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const known = { kind: work.kind, plan, session, helpers }
-  const forecast = forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, minutesByJob(helpers, lines, session.name), now)
   const parts = partsIn(known)
-  if (forecast === null || parts === null) return null
+  const earlier = work.sessions.filter(({ name }) => name !== session.name)
+  const ownFactors = factorsOf(earlier, helpers, lines)
+  const ownMinutes = minutesByJob(helpers, lines, session.name)
+  const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now)
+  const own = forecastBy(ownMinutes)
+  if (own === null || parts === null) return null
+  const last = ownFactors !== null && own.unmeasured.length === 0 ? null : await readLastWork($, scope, work)
+  const factors = ownFactors ?? last?.factors ?? null
+  const minutes = new Map([...Object.entries(last?.minutes ?? {}), ...ownMinutes])
+  const forecast = forecastBy(minutes) ?? own
   const { toCome, isDone, unmeasured } = forecast
   const stand = await readStand($, scope)
   // The level calls for no repair, so one that a stop holds back is found in the ledger alone.
@@ -136,9 +147,8 @@ export async function readOutlook(
   )
   const isStopped = session.stoppedAt !== null
   const isHeld = (toCome.length > 0 || isWaiting) && (isStopped || stand?.isHeld === true)
-  const earlier = work.sessions.filter(({ name }) => name !== session.name)
-  const factors = factorsOf(earlier, helpers, lines)
-  const reckoned = likelyOf({ forecast, parts, factors, session: session.name, helpers, lines, now, isHeld })
+  const isOfOtherWork = ownFactors === null && factors !== null
+  const reckoned = likelyOf({ forecast, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
   // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
   // only those at work now were measured and a stop holds the rest back, or where nothing is left of what was counted and
   // somebody without a time is still at work or to come.
@@ -160,7 +170,7 @@ export async function readOutlook(
   const isOwn = kept?.session === session.name
   const { likely, end } = isKnown ? asTold(reckoned, isHeld || !isOwn ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
-    ...{ session, now, forecast, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
+    ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move },
   }
   if (likely === null || isHeld || points === null || stand === null) return { ...outlook, tooMuch: null }
@@ -177,6 +187,33 @@ export async function readOutlook(
   const pausesAt = now + ((endIn(likely) * (stand.stop - stand.share)) / need.need) * 60_000
   const goesOn = stand.continueAfterReset && resetsAt !== null && Date.parse(resetsAt) - pausesAt <= 24 * 60 * 60_000
   return { ...outlook, tooMuch: { need, points, resetsAt, goesOn, wasTold: wasTold(need, lines, session.name) } }
+}
+
+/**
+ * What the newest ended work of the project measured, of those that left a factor. The state keeps it, so that the works are
+ * looked through once in a conversation. It holds results and no records, since agents of two works can have one name. A
+ * work of which a file cannot be read is passed over.
+ */
+async function readLastWork($: EngineInterface, { place }: Scope, { name: open, workspace }: Work): Promise<LastWork> {
+  const key = { plugin: 'orchestra', key: 'reckonedBy' } as const
+  const { value: kept = null } = await $.state.get(key)
+  if (kept?.work === open) return kept
+  const ended = (await findAllWorks($, place.roots)).items.flatMap((one) =>
+    one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
+  )
+  let found: LastWork = { work: open, factors: null, minutes: {} }
+  for (const { name, sessions } of ended.sort((one, other) => other.endedAt - one.endedAt)) {
+    const folder = workFolder(place.roots, name)
+    const [agents, log] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, logFolder(folder), asLogLine)])
+    if (agents.unreadable.length + log.unreadable.length > 0) continue
+    const helpers = agents.items.map(({ value }) => value)
+    const factors = factorsOf(sessions, helpers, log.items)
+    if (factors === null) continue
+    found = { work: open, factors, minutes: Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? '')) }
+    break
+  }
+  await $.state.set(key, found)
+  return found
 }
 
 export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boolean> {

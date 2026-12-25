@@ -152,8 +152,8 @@ export interface Reach {
 }
 
 export interface Likely {
-  /** What it goes by: the count alone, the count by a fixed factor, or what the session before took. */
-  readonly basis: 'count' | 'parts' | 'last'
+  /** What it goes by: the count alone, the count by a fixed factor, what the session before took, or the project's last work. */
+  readonly basis: 'count' | 'parts' | 'last' | 'work'
   /** From now on. */
   readonly minutes: Reach
   /** The agents still to come. */
@@ -165,6 +165,8 @@ export interface Asked {
   readonly forecast: Pick<Forecast, 'minutes' | 'toCome'>
   readonly parts: Parts
   readonly factors: Factors | null
+  /** Whether the factors are those of another work, whose time is a rough one. */
+  readonly isOfOtherWork: boolean
   readonly session: string
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
@@ -174,7 +176,7 @@ export interface Asked {
 }
 
 /** The likely end, or `null` where nothing measured says one. */
-export function likelyOf({ forecast, parts, factors, session, helpers, lines, now, isHeld }: Asked): Likely | null {
+export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, now, isHeld }: Asked): Likely | null {
   const { minutes, toCome: called } = forecast
   if (minutes === null || (factors === null && !parts.isBegun)) return null
   const isSmall = parts.all <= few
@@ -201,7 +203,7 @@ export function likelyOf({ forecast, parts, factors, session, helpers, lines, no
       ? 0
       : counted.agents * heldFor(parts.all, factor.agents) - sentSince(own, Date.parse(counted.at))
   return {
-    basis: (factors?.minutes ?? null) === null ? 'parts' : 'last',
+    basis: isOfOtherWork ? 'work' : (factors?.minutes ?? null) === null ? 'parts' : 'last',
     minutes: reach(minutes, factor.minutes, isFloored ? (Date.parse(told.end) - now) / 60_000 : 0),
     agents: reach(called.length, factor.agents, agentsLeft),
   }

@@ -77,7 +77,7 @@ const dayOf = (at: string, now: number): string => {
 /** That it is done so many minutes from now, without a full stop. `end` is that moment as it is told. */
 const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: number, isPaused: boolean): string => {
   const opening =
-    basis === 'parts'
+    basis !== 'last'
       ? `As a rough guess${isPaused ? ' and without the pause at your weekly stop' : ''}, this is done`
       : `${isPaused ? 'Without the pause at your weekly stop this would' : 'This will'} probably be done`
   if (minutes < 1) return `${opening} any moment now; it has already taken longer than usual`
@@ -138,7 +138,7 @@ export const estimateTexts = {
   /** `jobs` are those on which no agent of the work has reported. */
   notMeasured: (jobs: readonly string[]): string =>
     `${noEnd}, since no agent of this work has reported yet that ${[...new Set(jobs)].map((job) => doing(job, 1)).join(' or that ')}.`,
-  /** Where no session before left its figures and this one has none yet. Of one part no time ever comes before it is done. */
+  /** Where neither a session nor a work before left its figures and this one has none yet. Of one part no time ever comes before it is done. */
   firstFigure: ({ all, planned }: Parts): string =>
     `There is no measured figure yet of when this is done. The plan calls for ${agents(planned)} on ${all === 1 ? '1 part' : `${String(all)} parts`} so far, ` +
     `and repairs usually add more.${all === 1 ? '' : ' A time can come once the first part is done.'}`,
@@ -166,7 +166,8 @@ export const estimateTexts = {
       )
     }
     const range = likely < 1 ? '' : `${likely < 5 ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
-    const source = basis === 'parts' ? 'the measured times of the agents so far' : 'how an earlier session went'
+    const soFar = 'the measured times of the agents so far'
+    const source = { count: soFar, parts: soFar, last: 'how an earlier session went', work: "how this project's last work went" }[basis]
     return `${doneIn(basis, likely, end, now, pause !== null)}${range}.${withPause(pause, end, ' With it, ')}${share} Based on ${source}. ${notIn}`
   },
   /** The first sentence of `ends` alone, for `status`, with how many agents that end leaves out. */

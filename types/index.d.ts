@@ -39,6 +39,15 @@ export interface SaidEnd {
   isLeast: boolean
 }
 
+/** What the project's newest ended work measured that left a factor. `work` is the open one it is for. */
+export interface LastWork {
+  work: string
+  /** How often it took what it had first counted, `null` where no ended work says it. */
+  factors: { minutes: number | null; agents: number | null } | null
+  /** What one agent of each job took. */
+  minutes: Record<string, number>
+}
+
 declare module 'claude-code' {
   interface PluginState {
     orchestra: {
@@ -107,6 +116,8 @@ declare module 'claude-code' {
       waitsForPerson: number | null
       /** The end that was last told in this conversation, by which the next answer says whether it has moved. */
       saidEnd: SaidEnd
+      /** What the open work is reckoned by where it has measured too little itself, looked up once. */
+      reckonedBy: LastWork
       /**
        * Whether Claude Code has brought a prompt of this conversation to `classic.UserPromptSubmit`. Where its built-in guard
        * loads, as on a Team or Enterprise sign-in, it passes over each `classic` event of orchestra's (docs/platform.md, D2).

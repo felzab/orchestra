@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isDeclared } from '../core/declared.ts'
 import { StepFailed } from '../core/fault.ts'
-import { type Forecast, isUnderWay, minutesByJob } from '../core/forecast.ts'
+import { isUnderWay } from '../core/forecast.ts'
 import { type Job, jobs } from '../core/jobs.ts'
 import { isPlanning } from '../core/names.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
@@ -137,7 +137,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const before = proposalsIn(ledger.items, readers).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
   const entries = openEntries(ledger.items)
   const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
-  const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, forecast: outlook.forecast })
+  const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
   const told = log.items.filter((one) => isOfKind(one, 'toldEnd')).find((one) => one.session === session.name)
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const bounds = [
@@ -215,12 +215,11 @@ interface Measured {
   readonly session: Session
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
-  readonly forecast: Forecast
+  readonly outlook: Outlook
 }
 
 /** What is still to come, and for each job what one agent takes and what each merged part took, beside the session before. */
-function forecastLines({ work, plan, session, helpers, lines, forecast }: Measured): readonly string[] {
-  const minutes = minutesByJob(helpers, lines, session.name)
+function forecastLines({ work, plan, session, helpers, lines, outlook: { forecast, minutes } }: Measured): readonly string[] {
   const { toCome } = forecast
   const forEach = (name: string | undefined, asked: Job) => {
     const landed = lines.filter((line) => isOfKind(line, 'landed')).filter((line) => line.session === name)
