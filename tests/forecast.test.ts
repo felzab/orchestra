@@ -233,6 +233,15 @@ test('a later round counts half of what a first one takes', () => {
   expect([left(1), left(2)]).toEqual([9, 4])
 })
 
+test('parts that wait for nothing are no sooner done than the agents that run at once can do them', () => {
+  const items = Array.from({ length: 40 }, (_none, index) => item(`S${String(index + 1)}`))
+  const session = { name: 'shop-2', way: 'normal', branch: 'shop-2', stages: [] } as const
+  const minutes = new Map([['build', 40], ['review-code', 15]])
+  // Each part takes 55, and one more reads the whole behind them for 15.
+  const left = (atOnce?: number) => forecastOf({ kind: 'build', plan: { format: 1, sessions: [], items }, session, helpers: [] }, minutes, now, atOnce)?.minutes
+  expect([left(20), left()]).toEqual([110 + 15, 55 + 15])
+})
+
 test('the last session of a work read at thorough counts the run of the earlier proofs and the two last readers', async () => {
   const session = { name: 'shop-2', way: 'thorough', branch: 'shop-2', stages: [stageOf('whole', 'S3')] } as const
   const items = [item('S1', { landed: '0a1b2c3' }), item('S2', { landed: '0a1b2c3' }), item('S3', { stage: 'whole', paths: [] }), item('S4', { stage: 'final', paths: [] }), item('S5', { stage: 'final', paths: [] })]

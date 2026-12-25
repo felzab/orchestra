@@ -1,6 +1,7 @@
 // What a session will really take: what `forecastOf` counts, corrected by what the last session took beyond its own count.
 // Over 36 moments of nine recorded sessions the count alone was off by about 6 times and this by about 1.7.
 import type { SaidEnd } from '../../types/index.d.ts'
+import { askedOf, type AskedPoint } from './due.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
 import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
@@ -117,6 +118,8 @@ export interface Parts {
   readonly open: number
   /** The open ones that no agent has had yet, of which one can be put before another. */
   readonly toBegin: number
+  /** The open ones that wait for the person's answer to a question on what they ask for. */
+  readonly waiting: number
   /** The agents the level calls for in all, those that have gone out among them. */
   readonly planned: number
   /**
@@ -129,8 +132,8 @@ export interface Parts {
 const isMade = (job: Job): boolean => job === 'build' || job === 'research'
 const isRead = (job: Job): boolean => typeOf(job) === 'reviewer' || job === 'review-proof'
 
-/** The parts of the session and the agents they call for, or `null` where it has no item. */
-export function partsIn(stand: Stand): Parts | null {
+/** The parts of the session and the agents they call for, or `null` where it has no item. `asked` are the open questions. */
+export function partsIn(stand: Stand, asked: readonly AskedPoint[] = []): Parts | null {
   const { plan, session, helpers, kind } = stand
   const items = new Map((plan?.items ?? []).map((item) => [item.id, item]))
   const unlanded = plan === null ? null : { ...plan, items: [...items.values()].map(({ landed: _, ...item }) => item) }
@@ -152,6 +155,7 @@ export function partsIn(stand: Stand): Parts | null {
     all: parts.length,
     open: parts.filter(isOpen).length,
     toBegin: parts.filter((item) => isOpen(item) && !sentOut.has(item.id)).length,
+    waiting: parts.filter((item) => isOpen(item) && askedOf(item, asked).length > 0).length,
     planned: whole.length,
     isBegun: (isMet(isMade) || parts.some(({ landed }) => landed !== undefined)) && isMet(isRead),
   }
@@ -215,8 +219,13 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
   // plan was cut since, the repairs of what was given up do not come either. What was told before an agent of this session
   // had reported rests on another one alone, and is held to by nothing. It counts as it was told, or the same end would be
   // told anew an hour before it, where it is rounded more finely. Once an earlier end was told behind it, nobody waits for it.
+  // A line that tells the end before it again, as where a pause came in, makes no new one.
   const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
-  const ends = since < 0 ? [] : lines.slice(since).flatMap((line) => saidIn(null, [line], session) ?? []).filter((one) => !one.isLeast)
+  const toldIn = (some: readonly LogLine[]): readonly SaidEnd[] => some.flatMap((line) => saidIn(null, [line], session) ?? [])
+  const all = toldIn(lines)
+  const from = since < 0 ? all.length : toldIn(lines.slice(0, since)).length
+  const isRepeat = (one: SaidEnd, before: SaidEnd | undefined): boolean => before?.isLeast === false && before.end === one.end
+  const ends = all.filter((one, index) => index >= from && !one.isLeast && !isRepeat(one, all[index - 1]))
   const told = ends[0] ?? null
   const isGivenUp = ends.some(({ end }) => Date.parse(end) < Date.parse(told?.end ?? ''))
   const counted = firstOf(lines, session, 'counted')
@@ -262,10 +271,6 @@ export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session:
   return { session, end: toldAt(end, (end - Date.parse(at)) / 60_000), parts: told.parts ?? null, at, ...how }
 }
 
-/** Whether the end last told still lies ahead and was told with a pause at the weekly stop. Once it has passed, the pause is why. */
-export const hadPause = (said: SaidEnd | null, now: number): boolean =>
-  said?.hasPause === true && !said.isLeast && Date.parse(said.end) >= now
-
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
 
@@ -303,7 +308,9 @@ export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least 
 export function asTold(likely: Likely, said: SaidEnd | null, move: Move, now: number): { readonly likely: Likely; readonly end: string | null } {
   const { from, likely: reckoned, to } = likely.minutes
   if (said === null || said.isLeast || move !== 'same' || reckoned === null || to === null) return { likely, end: toldEndOf(likely, now) }
-  const minutes = Math.max((Date.parse(said.end) - now) / 60_000, Math.min(reckoned, 1))
+  // The moment kept is a rounded one, so it can lie ahead of one told as due any moment.
+  const isStillDue = said.isAnyMoment === true && reckoned < 1
+  const minutes = isStillDue ? reckoned : Math.max((Date.parse(said.end) - now) / 60_000, Math.min(reckoned, 1))
   return { likely: { ...likely, minutes: { from: Math.min(from, minutes), likely: minutes, to: Math.max(to, minutes) } }, end: said.end }
 }
 
@@ -325,8 +332,52 @@ export interface WeekNeed {
 export const isTooMuch = ({ share, stop, need, within, hasExtra }: WeekNeed): boolean =>
   share < stop && share + need * within > stop && !(stop === 100 && hasExtra)
 
-/** Whether the coordinator was told that in this session, and the stop and the extra usage are as they were then. */
-export const wasTold = ({ stop, hasExtra }: WeekNeed, lines: readonly LogLine[], session: string): boolean => {
-  const last = lines.flatMap((line) => (line.session === session && isOfKind(line, 'weekFull') ? [line] : [])).at(-1)
-  return last?.stop === stop && last.hasExtra === hasExtra
+/** What the stop and the extra usage were as the coordinator was last told that in this session, or `null`. */
+export const fullIn = (lines: readonly LogLine[], session: string): LogFields<'weekFull'> | null =>
+  lines.flatMap((line) => (line.session === session && isOfKind(line, 'weekFull') ? [line] : [])).at(-1) ?? null
+
+type Stop = Pick<WeekNeed, 'share' | 'stop' | 'hasExtra'>
+export const isSameStop = (one: LogFields<'weekFull'>, { stop, hasExtra }: Stop): boolean => one.stop === stop && one.hasExtra === hasExtra
+
+const aWeek = 7 * 24 * 60 * 60_000
+
+/**
+ * Whether the pause at the weekly stop with which the end was last told has been since. It has once the week began anew, and
+ * once the share is past the stop of that time where another one counts now, by which the person let the work go on. Where
+ * nobody knows, one whose moment has passed lies behind it: where the week is not known, and where the work runs to the
+ * limit and no stop before that is on record. `resetsAt` is `null` right after a reset.
+ */
+export function hasPaused(
+  { hasPause = false, end, at = '' }: SaidEnd,
+  week: (Stop & { readonly resetsAt: string | null }) | null,
+  full: LogFields<'weekFull'> | null,
+  now: number,
+): boolean {
+  if (!hasPause) return false
+  if (week !== null && (week.resetsAt === null || Date.parse(week.resetsAt) - aWeek > Date.parse(at))) return true
+  if (week === null || (full === null && week.stop === 100)) return Date.parse(end) < now
+  return full !== null && week.share >= full.stop && !isSameStop(full, week)
+}
+
+/** What an answer says of a pause at the weekly stop. */
+export interface PauseStand {
+  /** Whether one lies ahead, so that the end is named as the one without it. */
+  readonly isAhead: boolean
+  /** What is new of it beside the end last told: that one comes, or that the one told will probably not. */
+  readonly move: 'comes' | 'goes' | null
+}
+
+/**
+ * Whether a pause lies ahead. One that was told goes only where the far end of what is needed fits as well, or it would go
+ * and come back, and it stands where nothing is known of the week. Above the stop the stop itself says what goes on, and
+ * extra usage carries the work past one of 100: none comes there, which is no news of the work.
+ */
+export function pauseOf(said: SaidEnd | null, need: WeekNeed | null, most: number | null): PauseStand {
+  // Beside a least no log keeps it, so another conversation could not say the same.
+  const wasTold = said?.hasPause === true && !said.isLeast
+  if (need === null) return { isAhead: wasTold, move: null }
+  if (isTooMuch(need)) return { isAhead: true, move: said !== null && !said.isLeast && !wasTold ? 'comes' : null }
+  if (!wasTold || need.share >= need.stop || (need.stop === 100 && need.hasExtra)) return { isAhead: false, move: null }
+  const isAhead = most === null || isTooMuch({ ...need, need: most })
+  return { isAhead, move: isAhead ? null : 'goes' }
 }

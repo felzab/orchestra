@@ -2,6 +2,7 @@
 import type { PlannedRequirement } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
 import { planTexts } from './plan.ts'
+import { verdictWords } from './report.ts'
 import { secretStrings } from './secrets.ts'
 import { noteByHand } from './work.ts'
 
@@ -57,6 +58,9 @@ export const proveTexts = {
     `The commit ${short(commit)} does not hold ${short(landing)}, with which ${item} was merged. Run the proof on that ` +
     'commit or a later one of the branch.',
   noReport: (name: string): string => `No agent ${quoted(name)} has filed a report in this work.`,
+  /** Of the newest report of the agent. */
+  notShown: (name: string, id: string, verdict: keyof typeof verdictWords): string =>
+    `The report of ${name} calls ${id} "${verdictWords[verdict]}", so it does not show that ${id} holds.`,
   noRuling: (what: string): string =>
     `${quoted(what)} names no decision of the person that stands. A look is proven by one, such as "ruling 3".`,
   noSession: 'No session of a work is open in this conversation, so nothing was proven.',
