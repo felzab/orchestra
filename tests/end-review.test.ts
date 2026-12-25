@@ -652,7 +652,8 @@ test('the last repair of a result in no commit ends with its close, unless somet
     made.changedAt.set('/shop/src/S1.ts', Date.parse(made.now()))
     expect(await ask(made)).toBe(named)
     if (weight !== null) {
-      await made.find('L-2', 'W1', { stage: 'whole', class: weight })
+      // What an agent met beside its task has no item either, so it can have been mended in any.
+      await made.find('L-2', 'W1', { stage: 'whole', class: weight, ...(weight === undefined ? { item: undefined } : {}) })
       closeBy(made, 'L-2', 'It is right now.')
     }
     closeBy(made, 'L-1', 'It is right now.')
