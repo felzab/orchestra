@@ -34,6 +34,20 @@ export interface OrderLists {
   readonly rules: readonly ChecklistRule[]
 }
 
+/** What the last reading of a work brings of its own, since it spans sessions: what is read, and who reads it. */
+export interface OwnReaders {
+  readonly findTarget: (stand: Stand, kept: SessionStage | null) => Promise<Target | string>
+  readonly chooseReaders: (asked: Asked) => Promise<readonly Reader[] | Outcome>
+}
+
+/** What readers are chosen by. `rest` is the stage whose leavings are given out, where that is all. */
+interface Asked {
+  readonly lists: OrderLists
+  readonly stand: Stand
+  readonly target: Target
+  readonly rest: SessionStage | null
+}
+
 /** One order still to be written. */
 interface Reader {
   readonly plan: ReaderPlan
@@ -49,18 +63,30 @@ interface Reader {
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
 /** Calls for several parts can come at once, and each counts the stages before it. */
-export function orderReaders($: EngineInterface, call: Call, lists: OrderLists): Promise<Outcome | Passable> {
-  return inTurn(turnOf(call), () => orderOnce($, call, lists, false))
+export function orderReaders(
+  $: EngineInterface,
+  call: Call,
+  lists: OrderLists,
+  own: OwnReaders | null = null,
+): Promise<Outcome | Passable> {
+  return inTurn(turnOf(call), () => orderOnce($, call, lists, own, false))
 }
 
 export const turnOf = ({ place }: Call): string => `${place.workspace}: the stages of its review`
 
-async function orderOnce($: EngineInterface, call: Call, lists: OrderLists, isPassed: true): Promise<Outcome>
-async function orderOnce($: EngineInterface, call: Call, lists: OrderLists, isPassed: false): Promise<Outcome | Passable>
+async function orderOnce($: EngineInterface, call: Call, lists: OrderLists, own: OwnReaders | null, isPassed: true): Promise<Outcome>
 async function orderOnce(
   $: EngineInterface,
   call: Call,
   lists: OrderLists,
+  own: OwnReaders | null,
+  isPassed: false,
+): Promise<Outcome | Passable>
+async function orderOnce(
+  $: EngineInterface,
+  call: Call,
+  lists: OrderLists,
+  own: OwnReaders | null,
   isPassed: boolean,
 ): Promise<Outcome | Passable> {
   const live = await step(steps.look, () => findLiveSession($, call))
@@ -73,13 +99,14 @@ async function orderOnce(
     if (outcome.kind !== 'ran') return outcome
     return ran([outcome.text, later, ...(await step(steps.look, () => describeForgotten($, stand, but)))])
   }
-  if (live.session.way === 'quick') return tell(ran([texts.atQuick]))
+  // The last reading is due by the level of any session, and `orderFinal` has asked for that.
+  if (live.session.way === 'quick' && own === null) return tell(ran([texts.atQuick]))
   const { stage, item } = askedIn(call)
   const isShared = item === undefined && stage !== 'slice'
   const standing = isShared ? await step(steps.look, () => findShared($, call, stand, stage)) : null
   const begun = standing === null ? null : await step(steps.look, () => howFar($, stand, standing))
   if (begun !== null && 'kind' in begun) return begun
-  const look = (kept: SessionStage | null) => step(steps.look, () => findTarget($, call, stand, kept))
+  const look = (kept: SessionStage | null) => step(steps.look, () => (own === null ? findTarget($, call, stand, kept) : own.findTarget(stand, kept)))
   // The commit stays from the moment somebody reads there.
   const going = begun?.hasBegun === true ? standing : null
   const found = await look(going)
@@ -95,20 +122,22 @@ async function orderOnce(
   if (come !== null && 'kind' in come) return come
   const isFresh = come?.hasBegun === false
   // The whole goes on once one has reported, for what that one left, and any other stage is read anew once each has.
-  const isRead = come !== null && (stage === 'whole' ? come.hasReport : isAllIn(come))
+  const goesOn = stage === 'whole' || own !== null
+  const isRead = come !== null && (goesOn ? come.hasReport : isAllIn(come))
   if (open !== null && come !== null && !isFresh && !isRead) {
     const calls = await step(steps.look, () => callsFor($, call, stand, come.unsent))
-    return refuse([texts.stillOut(nameOf(open), stage === 'whole'), texts.awaited(nameOf(open), come), ...calls].join('\n\n'))
+    return refuse([texts.stillOut(nameOf(open), goesOn), texts.awaited(nameOf(open), come), ...calls].join('\n\n'))
   }
-  const rest = isRead && stage === 'whole' ? open : null
+  const rest = isRead && goesOn ? open : null
   const kept = isFresh ? open : rest
   const later = open === null || target.later.length === 0 ? null : texts.later(nameOf(open), target.later)
-  if (rest !== null && live.session.way !== 'thorough') return tell(ran([texts.leftToNobody(nameOf(rest))]), null, later)
+  if (rest !== null && own === null && live.session.way !== 'thorough') return tell(ran([texts.leftToNobody(nameOf(rest))]), null, later)
 
   // A judgement may show that nothing is left to be read.
   const isUnmoved = open?.commit === target.commit
   if (stage === 'slice' && isUnmoved && come !== null && isRead && come.unjudged.length > 0) return tell(ran([texts.readBefore(come.unjudged)]))
-  const chosen = await step(steps.choose, () => chooseReaders($, call, { lists, stand, target, rest }))
+  const asked: Asked = { lists, stand, target, rest }
+  const chosen = await step(steps.choose, () => (own === null ? chooseReaders($, call, asked) : own.chooseReaders(asked)))
   if ('kind' in chosen) return tell(chosen, null, later)
   const before = stage === 'slice' && (open === null || isRead) ? await step(steps.look, () => readersBefore($, call, stand, target, { open, count: chosen.length })) : null
   if (before !== null) return tell(ran([texts.readBefore(before)]))
@@ -123,7 +152,7 @@ async function orderOnce(
   }
   return {
     ...{ kind: 'refused', refusal: { reason: reasons.join('\n\n'), instead: null, isPassable: true }, others: [], work: live.work },
-    goOn: () => inTurn(turnOf(call), () => orderOnce($, call, lists, true)),
+    goOn: () => inTurn(turnOf(call), () => orderOnce($, call, lists, own, true)),
   }
 }
 
@@ -304,7 +333,7 @@ async function chooseReaders(
   return readers.length === 0 ? ran([texts.nobody]) : readers
 }
 
-const blank: PlannedItem = { id: '', title: '', paths: [], requirements: [], premises: [] }
+export const blank: PlannedItem = { id: '', title: '', paths: [], requirements: [], premises: [] }
 
 /** The items that a report names as unread, each by its id, or `null` alone where it names none. */
 function itemsIn(what: string, items: readonly PlannedItem[]): readonly (string | null)[] {
@@ -433,7 +462,9 @@ async function noteItem(
 ): Promise<PlannedItem | Outcome> {
   const { stage } = askedIn(call)
   const used = work.sessions.flatMap(({ stages = [] }) => stages.map(({ item }) => item))
-  const isFree = ({ id: own }: PlannedItem): boolean => (stage === 'slice' ? replaces.includes(own) : !used.includes(own))
+  // The item for the last run of the earlier proofs bears the stage `final` too, and by its title it is none of these.
+  const isFree = ({ id: own, title }: PlannedItem): boolean =>
+    stage === 'slice' ? replaces.includes(own) : !used.includes(own) && title === nameOf({ stage, number })
   const id = kept?.item ?? plan.items?.find((one) => one.stage === stage && one.dropped === undefined && isFree(one))?.id
   const made: { item: PlannedItem | null } = { item: null }
   const written = await changeJson($, call, planFile(live.folder), asPlan, (old) => {

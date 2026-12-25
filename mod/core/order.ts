@@ -230,6 +230,8 @@ export interface OrderFacts {
   readonly requirements: readonly string[]
   /** The ids of those it holds as text alone. */
   readonly holds: readonly string[]
+  /** The commit the session stood at as the order was written, `null` without Git. */
+  readonly base: string | null
   /** The ids of the ledger's findings the order was given to mend. */
   readonly findings: readonly string[]
   /** The paths of its checklists. */
@@ -265,6 +267,7 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
     holds: listedIn(order, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    base: lines.map((line) => /^Base: .* at (\S+)$/.exec(line)?.[1]).find((commit) => commit !== undefined) ?? null,
     findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
     checklists: listedIn(order, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },

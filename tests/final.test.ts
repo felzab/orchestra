@@ -1,0 +1,238 @@
+// The end of a work of several sessions: who is due to read the whole of it, what their orders hold, and what the person
+// reads of all they asked for.
+import type { EngineInterface } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { readFacts } from '../mod/core/order.ts'
+import type { Helper, Plan, PlannedRequirement, Ruling, Session, Work } from '../mod/core/records.ts'
+import type { EndFacts, JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { finalParts } from '../mod/ops/end-final.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
+import { finalTexts as texts } from '../mod/text/final.ts'
+import { planShowTexts } from '../mod/text/plan-show.ts'
+import { reviewAnswers } from '../mod/text/review-orders.ts'
+import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+
+const folder = `${data}/shop`
+const before = '2026-01-02T03:04:05+00:00'
+const later = '2026-03-12T12:00:00+00:00'
+
+interface Given {
+  /** The levels of the sessions, the last of which is open. */
+  readonly ways?: readonly Session['way'][]
+  /** What the person set as the level themselves. */
+  readonly level?: string
+  /** Whether a session that only planned stands before the others. */
+  readonly isPlanned?: boolean
+  readonly hasGit?: boolean
+  readonly plan?: Partial<Plan>
+  readonly files?: Readonly<Record<string, string>>
+}
+
+const wants = (id: string, session: string, more: Partial<PlannedRequirement> = {}): PlannedRequirement => ({
+  ...{ id, statement: `${id} holds.`, source: 'sentence 1', proof: `npm test ${id}`, kind: 'command', session },
+  ...more,
+})
+const item = (id: string, requirements: readonly string[] = [], paths = [`src/${id}.ts`]) => ({
+  ...{ id, title: `Part ${id}`, paths, requirements, premises: [] },
+})
+const lastRun = { ...item('S9', [], []), title: 'The proofs once more', stage: 'final' } as const
+const ruling = (number: number, session: string, more: Partial<Ruling> = {}): Ruling => ({
+  ...{ number, at: before, session, question: null, options: [], recommended: null, answer: `Answer ${String(number)}` },
+  ...{ reach: 'question', source: 'chat', withdraws: null, sets: null, note: null, replaces: null },
+  ...more,
+})
+const linesOf = (lines: readonly object[]): string => lines.map((one) => `${JSON.stringify(one)}\n`).join('')
+
+/**
+ * The work `shop`. Its first session built S1 and S2, and the second S3, which changes the file of S1 too, unless `ways`
+ * names fewer.
+ */
+function project({ ways = ['thorough', 'normal'], level, isPlanned = false, hasGit = true, plan = {}, files: more = {} }: Given = {}) {
+  const lists = ['conformance', 'essential', 'practice'].map((name) => [
+    `/plugin/checklists/${name}.md`,
+    '---\napplies: always\nperspective: [intent]\n---\n\n1. Is it so?\n',
+  ])
+  const engine = inProject(
+    makeCaller({
+      now: Date.parse(later),
+      files: {
+        ...worked(me).files,
+        ...(Object.fromEntries(lists) as Record<string, string>),
+        '/shop/.gitignore': '.claude/\n',
+        ...(level === undefined ? {} : { [`${data}/my-settings.json`]: JSON.stringify({ thoroughness: level }) }),
+        ...more,
+      },
+    }),
+  )
+  const { files, made } = engine
+  const git = (...args: readonly string[]): string => {
+    const { exitCode, stdout, stderr } = made.run('/shop', args)
+    if (exitCode !== 0) throw new Error(stderr)
+    return stdout.trim()
+  }
+  const write = (path: string, value: object): void => void files.set(`${folder}/${path}`, JSON.stringify(value))
+  const log: object[] = []
+  const note = (kind: string, session: string, line: object): void => {
+    log.push({ at: before, kind, session, conversation: me, ...line })
+    files.set(`${folder}/log/0001.jsonl`, linesOf(log))
+  }
+  const land = (id: string, session: string, paths: readonly string[]): void => {
+    for (const path of paths) files.set(`/shop/${path}`, `${id}\n`)
+    git('add', '--', ...paths)
+    git('commit', '-m', `${id} lands`)
+    note('landed', session, { agent: `${id}-BUILD`, commit: git('rev-parse', 'HEAD'), item: id, paths, steps: [] })
+  }
+
+  const [first] = recorded.sessions
+  const began: string[] = []
+  const sessions = ways.map((way, index) => {
+    const name = `shop-${String(index + 1)}`
+    if (hasGit) git('switch', '-c', name)
+    const beganAt = git('rev-parse', 'HEAD')
+    began.push(beganAt)
+    if (hasGit && index === 0) for (const id of ['S1', 'S2']) land(id, name, [`src/${id}.ts`])
+    if (hasGit && index === 1) land('S3', name, ['src/S3.ts', 'src/S1.ts'])
+    const cut = hasGit ? cutAt(beganAt, { branch: name }) : { branch: null }
+    const isLast = index === ways.length - 1
+    return { ...first, ...cut, number: index + 1, name, way, end: isLast ? null : before, conversations: isLast ? [{ id: me, title: null, since: before }] : [] }
+  })
+  const planning = { ...first, name: 'shop-plan', way: 'thorough', branch: null, end: before }
+  write('work.json', { ...recorded, sessions: isPlanned ? [planning, ...sessions] : sessions })
+  write('plan.json', {
+    ...{ format: 1, sessions: [] },
+    requirements: [wants('REQ-1', 'shop-1'), wants('REQ-2', 'shop-1', { kind: 'test' }), wants('REQ-3', 'shop-2', { kind: 'driven' })],
+    items: [item('S1', ['REQ-1']), item('S2', ['REQ-2']), item('S3', ['REQ-3'], ['src/S3.ts', 'src/S1.ts']), lastRun],
+    ...plan,
+  })
+
+  const copy = (from: string, to: string): Promise<void> => Promise.resolve(void files.set(to, files.get(from) ?? ''))
+  const over = { plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) }, fs: { ...engine.$.fs, copy } }
+  const $ = { ...engine.$, ...over } as unknown as EngineInterface
+  const work = (): Work => JSON.parse(files.get(`${folder}/work.json`) ?? '') as Work
+  const textOf = (name: string): string => files.get(`${folder}/briefs/${name}.md`) ?? ''
+  const factsOf = (name: string) => {
+    const facts = readFacts(textOf(name), name)
+    if (facts === null) throw new Error(`no order ${name}`)
+    return { ...facts, checklists: facts.checklists.map((path) => path.replace(/^.*\/|\.md$/g, '')) }
+  }
+  const facts = async (more: Partial<EndFacts> = {}): Promise<EndFacts> => {
+    const session = work().sessions.at(-1)
+    if (session === undefined) throw new Error('the work has no session')
+    const call = { ...callOf('end', 'coordinator'), ...(await makeScope($, run)), notes: [] } as unknown as EndFacts['call']
+    const plan = JSON.parse(files.get(`${folder}/plan.json`) ?? '') as Plan
+    return { call, folder, work: work(), session, plan, next: null, lines: log as EndFacts['lines'], endsWork: null, isAgain: false, ...more }
+  }
+  return {
+    ...{ ...engine, $, git, note, began, textOf, factsOf, facts },
+    call: (operation: string, input: JsonObject) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run),
+    briefs: (): string[] => [...files.keys()].flatMap((path) => /\/briefs\/(.*)\.md$/.exec(path)?.[1] ?? []).sort(),
+    stage: () => work().sessions.at(-1)?.stages?.at(-1),
+    /** The agent of this order goes out and reports, and its report is accepted. */
+    report: (name: string, more: object = {}, about: Partial<Helper> = {}): void => {
+      const order = readFacts(textOf(name), name)
+      const own = { type: 'orchestra:reviewer', job: order?.job, item: order?.item, session: `shop-${String(ways.length)}`, state: 'reported', report: `${folder}/reports/${name}.1.md`, tree: null, branch: null, ...about }
+      for (const [path, text] of Object.entries(agentFiles(name.toLowerCase(), name, own as object))) files.set(path, text)
+      const lists = { done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+      write(`reports/${name}.1.json`, { name, round: 1, at: before, status: 'done', summary: 'Done.', ...lists, ...more })
+      note('judged', own.session, { agent: name, round: 1, verdict: 'accepted', reason: null })
+    },
+    /** What the bar at the end says, or `null`. */
+    bar: async (more: Partial<EndFacts> = {}): Promise<string | null> => {
+      const [bar] = finalParts($)
+      return bar?.kind === 'bar' ? bar.ask(await facts(more)) : null
+    },
+  }
+}
+
+test('the whole is read by two behind a last run of the earlier proofs, and by one more for just what one of them left', async () => {
+  const rulings = [ruling(1, 'shop-1'), ruling(2, 'shop-1', { reach: 'session' }), ruling(3, 'shop-2')]
+  const amendment = { id: 'AM-1', at: before, changes: [], reason: 'It was too much.', evidence: 'Seen.', decidedBy: 'coordinator' }
+  const shop = project({
+    files: {
+      [`${folder}/rulings.jsonl`]: linesOf(rulings),
+      [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, ruling: null, specificationLines: [], costOfReversal: 'None.' }]),
+      [`${folder}/request.md`]: '1. Sell tea.\n',
+    },
+  })
+  const final = { stage: 'final' }
+  // The item for the last run holds no requirement and is no fault of the plan.
+  expect((await shop.call('plan-show', {})).text).not.toContain('S9')
+  expect(await shop.bar()).toContain(texts.unread)
+  const early = await shop.call('review', final)
+  expect([early.exitCode, early.text.includes(texts.proofsFirst(2))]).toEqual([1, true])
+  expect(shop.briefs()).toEqual([])
+
+  expect((await shop.call('brief', { item: 'S9', job: 'proof' })).exitCode).toBe(0)
+  expect((await shop.call('review', final)).exitCode).toBe(1)
+  shop.report('S9-PROOF', {}, { type: 'orchestra:runner' })
+  // Called twice before anybody went out, it leaves the orders of the second call, on an item of its own.
+  expect((await shop.call('review', final)).exitCode).toBe(0)
+  const answer = await shop.call('review', final)
+  expect([answer.exitCode, shop.briefs().length]).toEqual([0, 3])
+  const readers = shop.stage()?.readers ?? []
+  const [one = '', two = ''] = readers
+  const tip = shop.git('rev-parse', 'HEAD')
+  const about = { item: 'S10', job: 'review-intent', stage: { stage: 'final', number: 1 }, commit: tip }
+  // Only S1 lost a file to the second session, and each reads all that both made.
+  expect(readers.map(shop.factsOf)).toMatchObject([
+    { ...about, checklists: ['conformance'], requirements: ['REQ-1'] },
+    { ...about, checklists: ['essential', 'practice'], requirements: [] },
+  ])
+  const place = '/home/ada/.cache/orchestra/shop/shop-2/review/final-1'
+  expect([shop.stage()?.base, shop.made.run(`${place}/tree`, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([shop.began[0], tip])
+  expect(shop.files.get(`${place}/change.diff`)).toContain('src/S2.ts')
+  for (const name of readers) {
+    for (const said of ['Sell tea.', 'Answer 1', 'Answer 2', 'Answer 3', 'It was too much.']) expect([name, shop.textOf(name).includes(said)]).toEqual([name, true])
+  }
+  expect((await shop.call('plan-show', {})).text).toContain(planShowTexts.noGaps)
+
+  shop.report(one, { commit: tip, unread: [{ what: 'ruling 1', left: 'All of it.' }, { what: 'ruling 2', left: 'All of it.' }] })
+  expect(await shop.bar()).toContain(two)
+  shop.report(two, { commit: tip, unread: [] })
+  expect(await shop.bar()).toBe(null)
+  expect((await shop.call('review', final)).exitCode).toBe(0)
+  const [, , third = ''] = shop.stage()?.readers ?? []
+  expect(shop.stage()?.further).toEqual([{ name: third, of: one }])
+  expect(shop.factsOf(third)).toMatchObject({ ...about, checklists: ['conformance'], requirements: [] })
+  for (const what of ['ruling 1', 'ruling 2']) expect(shop.textOf(third)).toContain(`${what}: All of it.`)
+  shop.report(third, { commit: tip, unread: [] })
+  expect((await shop.call('review', final)).text).toContain(reviewAnswers.nothingLeft('final-1'))
+})
+
+test('the last reading is due by the level of any session, but where the person set the last one lower', async () => {
+  const unproven = { requirements: [wants('REQ-1', 'shop-1', { kind: 'driven' })] }
+  const cases: readonly (readonly [string, Given, string | null])[] = [
+    ['orchestra chose the last level', {}, null],
+    ['the person set the last level', { ways: ['thorough', 'quick'], level: 'quick' }, texts.lowered],
+    ['orchestra chose quick', { ways: ['thorough', 'quick'] }, null],
+    ['all at normal', { ways: ['normal', 'normal'] }, texts.noneThorough],
+    ['one session', { ways: ['thorough'] }, texts.oneSession],
+    ['one session behind its plan', { ways: ['thorough'], isPlanned: true }, texts.oneSession],
+    ['another is to come', { plan: { sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }] } }, texts.notLast],
+  ]
+  for (const [name, given, why] of cases) {
+    // No earlier proof is a command, so the orders come at once.
+    const shop = project({ ...given, plan: { ...unproven, ...given.plan } })
+    const { exitCode, text } = await shop.call('review', { stage: 'final' })
+    expect([name, exitCode, shop.briefs().length, why === null || text === why]).toEqual([name, 0, why === null ? 2 : 0, true])
+    expect([name, (await shop.bar()) === null]).toEqual([name, why !== null])
+
+  }
+  // The end of a session with another behind it asks for nothing.
+  const next = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] } as const
+  expect(await project().bar({ next })).toBe(null)
+})
+
+test('a work in no commit is read as copies of what each of its sessions gave', async () => {
+  const plan = { requirements: [], items: [item('S1', [], ['notes/1.md']), item('S2', [], ['notes/2.md'])] }
+  const shop = project({ hasGit: false, plan, files: { '/shop/notes/1.md': 'one\n', '/shop/notes/2.md': 'two\n' } })
+  for (const [index, name] of ['S1-RESEARCH', 'S2-RESEARCH'].entries()) {
+    shop.report(name, {}, { job: 'research', item: `S${String(index + 1)}`, session: `shop-${String(index + 1)}` })
+    shop.files.set(`${folder}/reports/${name}.1.md`, 'Done.\n')
+  }
+  expect((await shop.call('review', { stage: 'final' })).exitCode).toBe(0)
+  const copies = [...shop.files.keys()].flatMap((path) => /\/review\/final-1\/tree\/(notes\/.*)$/.exec(path)?.[1] ?? [])
+  expect([shop.stage()?.commit, copies.sort()]).toEqual([null, ['notes/1.md', 'notes/2.md']])
+})
