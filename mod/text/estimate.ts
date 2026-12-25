@@ -126,6 +126,10 @@ export type Paid =
 
 const noEnd = 'There is no measured figure yet of when the work ends'
 
+/** Behind the last share of the week an answer names: it comes from two readings of the account, whoever used it. */
+const ofAccount =
+  'This is measured on the whole account: where Claude was used for anything else meanwhile, that is in it, and the agents alone take less.'
+
 export const estimateTexts = {
   unknownSession: (names: readonly string[], known: readonly string[]): string =>
     `The plan holds no session named ${names.map((name) => JSON.stringify(name)).join(', ')}. ` +
@@ -259,7 +263,7 @@ export const estimateTexts = {
       (unmeasured.length === 0 ? '' : ` ${estimateTexts.leftOut(unmeasured).join('')}`)
     if (paid.kind === 'use') return said
     if (paid.points === null) return `${said} There is no measured figure yet of their share of the week.`
-    return `${said} Each agent has taken about ${figure(paid.points, 2)} % of the week so far, as measured.`
+    return `${said} Each agent has taken about ${figure(paid.points, 2)} % of the week so far, as measured. ${ofAccount}`
   },
   expected: (sessions: readonly Expected[], paid: Paid): string =>
     [
@@ -268,9 +272,9 @@ export const estimateTexts = {
         if (paid.kind === 'use') return `${said} on ${paid.model}`
         return paid.points === null ? said : `${said}, ${share(count, paid.points)}`
       }),
-      ...(paid.kind === 'share' && paid.points === null
-        ? ['There is no measured figure yet of their share of the week.']
-        : []),
+      ...(paid.kind === 'use'
+        ? []
+        : [paid.points === null ? 'There is no measured figure yet of their share of the week.' : ofAccount]),
     ].join('\n'),
 }
 

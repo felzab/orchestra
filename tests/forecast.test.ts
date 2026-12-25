@@ -304,9 +304,16 @@ test("a session's start and end leave one line each, and the next forecast takes
     { session: 'shop-4', count: 9 },
   ]
   const share = { kind: 'share', points: 0.5 } as const
+  // Where a share is named, each form ends with whose use it is, and else neither says it.
+  const whose =
+    'This is measured on the whole account: where Claude was used for anything else meanwhile, that is in it, and the agents alone take less.'
   expect(estimateTexts.expected(agents, share)).toBe(
-    '- shop-3: 6 agents, about 3 % of the week\n- shop-4: 9 agents, about 4.5 % of the week',
+    `- shop-3: 6 agents, about 3 % of the week\n- shop-4: 9 agents, about 4.5 % of the week\n${whose}`,
   )
+  expect(estimateTexts.toCome(['build'], share)).toEndWith(` % of the week so far, as measured. ${whose}`)
+  for (const paid of [unknownShare, { kind: 'use', model: 'opus' }] as const) {
+    expect([estimateTexts.expected(agents, paid), estimateTexts.toCome(['build'], paid)].join().includes(whose)).toBe(false)
+  }
   expect(await one.estimate({ agents })).toEqual(answer(estimateTexts.expected(agents, share)))
   expect(await shop({ plan }).estimate({ agents })).toEqual(answer(estimateTexts.expected(agents, unknownShare)))
   for (const wrong of [{ session: 'shop-3', count: -1 }, { session: 'shop-3', count: 0.5 }]) {
