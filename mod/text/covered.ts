@@ -146,8 +146,11 @@ export const coveredTexts = {
     const others = groups.flatMap((group) => (group.item === null ? group.ids : []))
     const unweighed = groups.flatMap((group) => group.unweighed ?? [])
     const small = ids.filter((id) => !unweighed.includes(id))
+    const isLast = groups.some((group) => group.isLast === true)
     return [
       ...(small.length === 0 ? [] : [`What is small and still open is mended together before the end: ${listed(small)}.`]),
+      // Whoever found it called it small while somebody was still to read its repair.
+      ...(isLast && isRead && small.length > 0 ? [weighFirst(small, 'before anything is mended', true)] : []),
       ...(unweighed.length === 0
         ? []
         : [`${weighFirst(unweighed, 'before anything is mended')} Else ${unweighed.length === 1 ? 'it' : 'each'} is mended ${small.length === 0 ? 'together before the end' : 'in the same go'}.`]),
@@ -158,7 +161,7 @@ export const coveredTexts = {
               'What you made yourself you mend yourself.',
           ]),
       ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
-      ...(groups.some(({ isLast }) => isLast === true)
+      ...(isLast
         ? [
             `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but whoever found ${listed(unweighed)}, ${isInGit ? 'by `review` with "fix"' : byMessage}` : ''}: ` +
               (isInGit
