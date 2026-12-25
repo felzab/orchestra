@@ -1,8 +1,9 @@
 // The signs that a session takes more than it needs, from figures the program took itself.
-import { wasteTexts } from '../text/savings.ts'
+import { type CheckRun, wasteTexts } from '../text/savings.ts'
 import type { DueFacts } from './due.ts'
-import { toCome } from './forecast.ts'
+import { longestRound, toCome } from './forecast.ts'
 import type { Job } from './jobs.ts'
+import { atWork } from './likely.ts'
 import { isPlanning } from './names.ts'
 import { comesFromLedger, partsOf } from './readers.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type Session, type Work } from './records.ts'
@@ -76,6 +77,31 @@ function dearSentence(job: Job, { work, plan, session, helpers, log }: WasteFact
   return minutes === null && use === null ? null : wasteTexts.dear(job, { minutes, use }, calls)
 }
 
+/**
+ * The first and the last run in this session of a command of the project's own check, or `null` where none passed twice. A
+ * run that failed can have ended early. Of several commands it is the one that takes longest now.
+ */
+export function checkRuns(
+  session: string,
+  helpers: readonly Helper[],
+  log: readonly LogLine[],
+): { readonly command: string; readonly first: CheckRun; readonly last: CheckRun } | null {
+  const own = helpers.filter((one) => one.session === session)
+  const runs = log.flatMap((line) => {
+    if (!isOfKind(line, 'gateRan') || line.session !== session) return []
+    // The line is written once all of them ran.
+    const whole = line.commands.reduce((sum, { seconds }) => sum + seconds, 0)
+    const agents = atWork(own, log, Date.parse(line.at) - (whole / 2) * 1000)
+    return line.commands.flatMap(({ command, exitCode, seconds }) => (exitCode === 0 ? [{ command, seconds, agents }] : []))
+  })
+  const pairs = [...new Set(runs.map(({ command }) => command))].flatMap((command) => {
+    const [first, ...later] = runs.filter((one) => one.command === command)
+    const last = later.at(-1)
+    return first === undefined || last === undefined ? [] : [{ command, first, last }]
+  })
+  return pairs.toSorted((one, other) => other.last.seconds - one.last.seconds)[0] ?? null
+}
+
 /** The session before this one, but one that planned the work, whose agents wrote documents. */
 export function sessionBefore({ name: work, sessions }: Pick<Work, 'name' | 'sessions'>, { name }: Pick<Session, 'name'>): Session | null {
   const before = sessions.slice(0, Math.max(0, sessions.findIndex((one) => one.name === name)))
@@ -87,11 +113,13 @@ const begunAt = ({ dispatchedAt = '' }: Helper): number => Date.parse(dispatched
 /** Whether two agents ran on the same model with the same effort, without which neither figure compares. */
 export const isAlike = (one: Helper, other: Helper): boolean => one.model === other.model && one.effort === other.effort
 
-/** The minutes from the start of each to its first report, where the log holds it. A later round is a repair. */
+/** The minutes from the start of each to its first report, where the log holds it and no night. A later round is a repair. */
 export function minutesOf(some: readonly Helper[], log: readonly LogLine[]): readonly number[] {
   return some.flatMap((one) => {
     const report = log.find(({ kind, agent, round }) => kind === 'reported' && agent === one.name && round === 1)
-    return report === undefined || one.dispatchedAt === undefined ? [] : [(Date.parse(report.at) - begunAt(one)) / 60_000]
+    if (report === undefined || one.dispatchedAt === undefined) return []
+    const minutes = (Date.parse(report.at) - begunAt(one)) / 60_000
+    return minutes > longestRound ? [] : [minutes]
   })
 }
 

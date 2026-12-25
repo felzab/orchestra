@@ -37,6 +37,10 @@ figure behind them) or with "no change" and the measured reason. Sort each chang
 9. What other change of any kind would end the work sooner or spend less? (K11)
 10. Where does the result rest on one reader or one kind of evidence, and what would a second one cost? (G8)
 11. Which planned item does no requirement or ruling need, and what does dropping it save? (G2)
+12. Does the computer hold the agents up? Where the project's own check passed twice in this session, the order
+    says how long it took first and takes now, each with the agents at work then; a check that has grown takes
+    longer by itself. Without that line, answer that nothing was measured. Would fewer or more agents at once
+    end the work sooner? (K11)
 
 A figure with no source is a finding, and so is an estimate that names no measured figure it scales from.
 
