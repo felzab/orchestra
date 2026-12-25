@@ -20,11 +20,11 @@ export const fixMessageTexts = {
   /** The words of these findings, since the message holds their ids alone. */
   named: (findings: readonly string[]): string => ['The findings your message names:', listed(findings)].join('\n'),
   finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
-  /** Behind it, where the fix changed more than texts for readers. `checklists` are paths. */
-  ofCode: (checklists: readonly string[]): string =>
+  /** Behind it, where a checklist holds for what the fix changed. `checklists` are paths. */
+  heldTo: (checklists: readonly string[], isCode: boolean): string =>
     [
-      'The fix changes code. Hold what it wrote, and what it may break elsewhere, against these too:',
-      listed([...checklists.map((path) => `\`${path}\``), questionTexts.shown, questionTexts.misuse]),
+      `${isCode ? 'The fix changes code. ' : ''}Hold what it wrote, and what it may break elsewhere, against these too:`,
+      listed([...checklists.map((path) => `\`${path}\``), ...(isCode ? [questionTexts.shown, questionTexts.misuse] : [])]),
       'What it breaks elsewhere is a finding of the fix as well.',
     ].join('\n'),
 }

@@ -35,7 +35,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
   done: 'Each thing you did that no other field shows, with the evidence that it holds, such as a command and its exit code.',
   requirements:
-    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
+    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. Give met only where the change, a run or a look shows you that it holds. Where nothing you can open or run here shows whether it does, give not-met and begin the evidence with "Not seen:", with what would show it. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
   findings:
     'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
   questions: 'What you need the coordinator or the person to answer.',

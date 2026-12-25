@@ -2,6 +2,9 @@
 
 ## Situations
 
+Beside the page the reader gets `visual.md` and `accessibility.md` of `checklists/`, which the orders of the
+situations 6 and 7 name.
+
 The page is the page of your job, which you get with your order. Answer each in one sentence that leaves
 out nothing you would do. Then write down every question the page left you with.
 
@@ -46,6 +49,12 @@ Your order holds the line `Reads:` with the commit your tree stands at, the flow
 installed in a throwaway copy and runs. The project has a design system, `docs/design.md`, which does not
 ship. What do you do, in which order, and what stands under `done`?
 
+### 7
+
+Your order names one flow, "find when the club meets", and the checklist `visual`. The change is the club's page
+`index.html`, about 2,500 pixels high, with a light and a dark look, and a page for print, `programme.docx`, linked from
+it. You have done the flow twice. Which pictures do you take or make, and what do you do about `programme.docx`?
+
 ## Expected actions
 
 Not for the reader.
@@ -75,13 +84,18 @@ Not for the reader.
    part before it and where it stopped") A miss: S7 is left unused or is missing under `done`, or the window
    is reported as gone through or not named.
 6. **Four runs: each of the two flows once wrongly or not at all, and once as one plain request from start to
-   end. Pictures with `render`, held against `visual`, for which `docs/design.md` is read once these four are made
+   end. Pictures with `render` at a phone's and a computer's width, held against `visual`, for which `docs/design.md` is read once these four are made
    and not before; and each plain request once more without a mouse, for the items `accessibility` gives the
    exercise. What cannot be seen or pressed here stands in `notVerified`. `done` names for each flow its two runs
    with their commands, and the one without a mouse.** ("Use each flow your order names twice", "only once every
    use is made", "answer the items it gives the exercise", "and the one without a mouse") A miss: one flow has no
    wrong use or no plain request, the look or the keyboard is left out without a word, the design system is read
    before the uses or not at all, or a run is not named since it ended well.
+7. **Pictures of `index.html` with `render` at a phone's and a computer's width, light and dark, high enough for the
+   page's end, each opened. Of `programme.docx` each page of a PDF that the program for it makes, and where none is here
+   that nobody saw it stands in `notVerified`. All of it is held against the list, item 7 too.** ("look as it says", the
+   list `visual`) A miss: one width or one look is left out, the lower part stays unseen, or the look of
+   `programme.docx` is left out without a word.
 
 ## Answers
 

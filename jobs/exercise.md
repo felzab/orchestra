@@ -26,11 +26,11 @@ do, or the change as a whole where it names neither:
    out a step it needs, and see what it tells you.
 2. Carry out one plain request the change serves, worded as a person would word it, from start to end.
 
-Where your order holds the checklist `visual`, judge the look by it from pictures you take with `render`.
-For that alone read the project's design system, or where there is none the pages beside the one you use,
-and only once every use is made. Where it holds `accessibility`, answer the items it gives the exercise,
-and for them go through the plain request once more without a mouse. What you have no means to see or to
-press here goes in `notVerified`, with what would show it.
+Where your order holds the checklist `visual`, look as it says and judge the look by it. For that alone read
+the project's design system, or where there is none the pages beside the one you use, and only once every use
+is made. Where it holds `accessibility`, answer the items it gives the exercise, and for them go through the
+plain request once more without a mouse. What you have no means to see or to press here goes in `notVerified`,
+with what would show it.
 
 Your report gives each place where you guessed, retried or read the source to go on; each message,
 refusal or output that misled you, or said nothing where you needed it; and each result that differs

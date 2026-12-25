@@ -12,3 +12,6 @@ Where an unproven one says what a program does, the proof you make for it is a c
 Where findings share one cause, repair that cause once, so that the one change mends every place the
 cause shows, also a place no finding names. Report which findings that change closes, and each place no
 finding names that it changes, with the command that showed the fault there.
+
+Where a repair changes what a person sees, look at it before and after as the checklist `visual` says, at a
+page with `render`, and mend what your repair made worse.
