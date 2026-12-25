@@ -35,7 +35,11 @@ export interface PlanGaps {
   readonly bare: readonly { readonly id: string; readonly unknown: readonly string[] }[]
   /** Each requirement with one it needs that belongs to a later session. */
   readonly early: readonly (readonly [string, string])[]
+  /** At the level thorough, each mark the readers are divided by, with this session's items on which it was never said. */
+  readonly unsaid: readonly (readonly [mark: (typeof marks)[number], ids: readonly string[]])[]
 }
+
+const marks = ['tier', 'face', 'flows'] as const
 
 /**
  * The rulings that ended a finding the person was asked about, and those that took their place. The answer closed the
@@ -80,6 +84,12 @@ export function findGaps(facts: GapFacts): PlanGaps {
     .filter(({ numbers }) => !numbers.some(isCited))
     .map(({ ruling }) => ruling)
   const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number)
+  const own = new Set(idsOf(rows.filter(({ session }) => session === open?.name)))
+  // One without a path changes nothing that would be read.
+  const read = items.filter(
+    ({ paths, requirements: held }) =>
+      open?.way === 'thorough' && paths.length > 0 && (held.length === 0 || held.some((id) => own.has(id))),
+  )
   const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
   const known = new Set(requirements.map(({ id }) => id))
@@ -109,5 +119,8 @@ export function findGaps(facts: GapFacts): PlanGaps {
       .map((item) => ({ id: item.id, unknown: item.requirements })),
     // One that is proven or passed on needs nothing any more.
     early: laterNeeds(requirements, work).filter(([id]) => unproven.has(id)),
+    unsaid: marks
+      .map((mark) => [mark, read.filter((item) => item[mark] === undefined).map(({ id }) => id)] as const)
+      .filter(([, ids]) => ids.length > 0),
   }
 }

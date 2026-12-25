@@ -539,8 +539,8 @@ Each precondition has a `command`, a `requirement` or both.
 | `items[].after` | a list of texts or `null` | The ids of the items that have to land before it begins |
 | `items[].dropped` | text or `null` | Why it was given up |
 | `items[].stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | That it is no piece of work but a stage of the review |
-| `items[].tier` | `high` or `null` | That it touches sign-in, payments, stored data, security or what cannot be undone |
-| `items[].face` | `true` or `null` | That a person sees what it changes |
+| `items[].tier` | `high`, `false` or `null` | Whether it touches sign-in, payments, stored data, security or what cannot be undone, `null` where nobody said |
+| `items[].face` | true, false or `null` | Whether a person sees what it changes, `null` where nobody said |
 | `items[].flows` | a list of texts or `null` | The names of the ways through the finished thing that it touches |
 | `context` | a list or `null` | What asks for nothing and only explains: a sentence of `request.md` by its number, and an answer of yours as `ruling 2` |
 

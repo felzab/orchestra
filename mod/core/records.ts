@@ -242,10 +242,10 @@ export interface PlannedItem {
   readonly dropped?: string
   /** A stage of the review reads through this item, so it is no work of its own. */
   readonly stage?: Stage
-  /** It touches sign-in, payments, stored data, security or what cannot be undone. */
-  readonly tier?: 'high'
-  /** A person sees what it changes. */
-  readonly face?: true
+  /** It touches sign-in, payments, stored data, security or what cannot be undone. `false` says it does not, and missing that nobody said. */
+  readonly tier?: 'high' | false
+  /** Whether a person sees what it changes. Missing where nobody said. */
+  readonly face?: boolean
   /** The names of the flows that run through it. */
   readonly flows?: readonly string[]
 }
@@ -1048,8 +1048,8 @@ const plan = object<Plan>(
           after: listOf(itemId),
           dropped: text,
           stage: stageName,
-          tier: { enum: ['high'] },
-          face: { enum: [true] },
+          tier: { enum: ['high', false] },
+          face: { type: 'boolean' },
           flows: listOf(text),
         },
         ['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'],

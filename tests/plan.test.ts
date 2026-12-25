@@ -148,7 +148,7 @@ test('the marks the review is divided by stand with the item, and one that is wr
   const last = { title: 'The earlier proofs', paths: [], requirements: [], premises: [], stage: 'final' }
   expect((await callPlan(folder, { items: [unmarked, last] })).exitCode).toBe(0)
   const [first, ...others] = readPlan(folder).items ?? []
-  expect([first?.tier, first?.face, first?.flows, others.at(-1)?.stage]).toEqual([undefined, undefined, [], 'final'])
+  expect([first?.tier, first?.face, first?.flows, others.at(-1)?.stage]).toEqual([false, false, [], 'final'])
 
   const before = folder.files.get(planPath)
   const wrongs: readonly (readonly [object, string])[] = [

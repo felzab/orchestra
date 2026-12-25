@@ -252,7 +252,8 @@ function describePlainly({ sessions }: Plan, rows: readonly TableRow[]): readonl
 
 /**
  * What the plan leaves out, a sentence each, with each file that may hold a wish nobody has read. With `isShown` also the
- * answers no requirement cites: `end` asks without them, since the one by which the person approves the plan would bar it.
+ * answers no requirement cites and the marks nobody said: `end` asks without them, since the answer by which the person
+ * approves the plan would bar it, and a mark is of use only before the readers go out.
  */
 export async function nameGaps(
   $: EngineInterface,
@@ -274,5 +275,5 @@ export async function nameGaps(
     amendments: amendments.items,
   })
   const shut = [...rulings.unreadable, ...amendments.unreadable, ...ledger.unreadable].map(nameFile)
-  return [...gapLines(isShown ? gaps : { ...gaps, answers: [] }), ...(request === null ? [] : [request]), ...shut]
+  return [...gapLines(isShown ? gaps : { ...gaps, answers: [], unsaid: [] }), ...(request === null ? [] : [request]), ...shut]
 }

@@ -24,7 +24,7 @@ const requirement = (number: number, change: Partial<PlannedRequirement> = {}): 
   ...change,
 })
 const item = (id: string, requirements: readonly string[], change: Partial<PlannedItem> = {}): PlannedItem => ({
-  ...{ id, title: 'The till', paths: ['src/till.ts'], requirements, premises: [] },
+  ...{ id, title: 'The till', paths: ['src/till.ts'], requirements, premises: [], tier: false, face: false, flows: [] },
   ...change,
 })
 const planned = (number: number, state: 'running' | 'planned'): Plan['sessions'][number] => ({
@@ -99,7 +99,7 @@ function shopOf(
 }
 const show = (changed: Changed) => shopOf(changed).show()
 
-const none: PlanGaps = { sentences: [], rulings: [], answers: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [] }
+const none: PlanGaps = { sentences: [], rulings: [], answers: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [], unsaid: [] }
 
 test('each gap is named by its id with exit code 1, and what is settled elsewhere is not named', async () => {
   const both = [requirement(1), requirement(2, { session: 'shop-2' })]
@@ -108,6 +108,13 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   const answered = (number: number, change: Partial<Ruling> = {}) => ruling(number, { reach: 'question', source: 'dialog', ...change })
   const wide = [ruling(2, { reach: 'session' }), ruling(3, { replaces: 2 })]
   const planning = { ...recorded, kind: 'plan', sessions: recorded.sessions.map((one) => ({ ...one, name: 'shop-plan' })) }
+  const bare = (id: string, held: readonly string[], change = {}): PlannedItem =>
+    item(id, held, { ...{ tier: undefined, face: undefined, flows: undefined }, ...change })
+  // The second belongs to a later session, and the third changes no file.
+  const unsaid = [
+    ...[bare('S1', ['REQ-1']), bare('S2', ['REQ-2']), bare('S3', ['REQ-1'], { paths: [] })],
+    bare('S4', ['REQ-1'], { tier: 'high', flows: [] }),
+  ]
   const cases: readonly (readonly [string, Changed, Partial<PlanGaps>])[] = [
     ['a sound plan', {}, {}],
     ['a sentence nobody cites', { plan: { context: [] } }, { sentences: [3] }],
@@ -143,6 +150,12 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { rulings: [ruling(2), ruling(3, { answer: 'No', replaces: 2 })], requirements: cites('ruling 2, derived: L-7') },
       { rulings: [3] },
     ],
+    [
+      'a mark nobody said, as in a plan of an earlier release, at the level thorough',
+      { items: unsaid, session: { way: 'thorough' } },
+      { unsaid: [['tier', ['S1']], ['face', ['S1', 'S4']], ['flows', ['S1']]] },
+    ],
+    ['the same at another level', { items: unsaid, session: { way: 'normal' } }, {}],
     ['a requirement on no item', { items: [] }, { unplaced: ['REQ-1'] }],
     ['one on an item given up', { items: [item('S1', ['REQ-1'], { dropped: 'Not wanted' })] }, { unplaced: ['REQ-1'] }],
     ['one that was dropped before', { items: [], requirements: [requirement(1, { dropped: { ruling: 1 } }), ...both.slice(1)] }, {}],
@@ -228,13 +241,16 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
   }
 })
 
-test('an answer nobody cites is named by `plan-show` alone, since the yes to the plan is one that would keep its session open', async () => {
+test('an answer nobody cites and a mark nobody said keep no session open, since the yes to the plan is such an answer itself', async () => {
   const planning = JSON.parse(worked(me).files?.[`${shop}/work.json`] ?? '') as Work
   const sessions = planning.sessions.map((one) => ({ ...one, name: 'shop-plan', branch: null, base: null }))
   const files = { [`${shop}/work.json`]: JSON.stringify({ ...planning, kind: 'plan', sessions }) }
   const approved = ruling(2, { reach: 'question', source: 'dialog' })
   const { show, end } = shopOf({ files, rulings: [approved], plan: { sessions: [planned(1, 'planned'), planned(2, 'planned')] } }, me)
   expect([(await show()).exitCode, (await end()).exitCode]).toEqual([1, 0])
+  const building = shopOf({ items: [item('S1', ['REQ-1'], { tier: undefined })], session: { way: 'thorough' } }, me)
+  const says = gapLines({ ...none, unsaid: [['tier', ['S1']]] }).join('')
+  expect([(await building.show()).text.includes(says), (await building.end()).text.includes(says)]).toEqual([true, false])
 })
 
 test('only a requirement still to be built here is said to be on no part of the plan, and no stage of the review is listed', async () => {

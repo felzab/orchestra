@@ -36,10 +36,7 @@ interface AddedRequirement extends Partial<GivenRequirement> {
 }
 
 /** A new item, whole, or by its id a standing one with what changes. */
-interface GivenItem extends Partial<Omit<PlannedItem, 'requirements' | 'landed' | 'tier' | 'face'>> {
-  /** `false` takes either mark away. */
-  readonly tier?: 'high' | false
-  readonly face?: boolean
+interface GivenItem extends Partial<Omit<PlannedItem, 'requirements' | 'landed'>> {
   readonly requirements?: readonly GivenRequirement[]
 }
 
@@ -427,8 +424,7 @@ function changeItems(draft: Draft, items: readonly GivenItem[], work: Work): voi
     })
     const given = { ...fields, ...(requirements === undefined ? {} : { requirements: [...placed] }) }
     // The schema has held a new one to all of its fields.
-    const { tier, face, ...rest } = { ...before, id, ...given }
-    const item = { ...rest, ...(tier === 'high' ? { tier } : {}), ...(face === true ? { face } : {}) } as PlannedItem
+    const item = { ...before, id, ...given } as PlannedItem
     draft.items =
       before === undefined ? [...draft.items, item] : draft.items.map((one) => (one.id === id ? item : one))
     if (before === undefined) added.push({ id, title: item.title })

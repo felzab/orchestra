@@ -31,11 +31,15 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
     'such as "derived: L-7". One that nobody needs and that has not landed is given up there by ' +
     '"dropped".',
   early: (pairs) => `${pairs.map(([id, needed]) => planTexts.needsLater(id, needed)).join('; ')}.`,
+  unsaid: (marks) =>
+    `Nobody has said these of an item, and each counts as no, which can take a reader away: ` +
+    `${marks.map(([mark, ids]) => `"${mark}" for ${listed(ids)}`).join('; ')}. Say each with \`plan\`, a no as false and ` +
+    'no flow as an empty list.',
 }
 
 /** A sentence for each sort of gap the plan has. */
 export function gapLines(gaps: PlanGaps): readonly string[] {
-  const { sentences, rulings, answers, baseless, unplaced, unowned, bare, early } = gaps
+  const { sentences, rulings, answers, baseless, unplaced, unowned, bare, early, unsaid } = gaps
   return [
     ...(sentences.length === 0 ? [] : [texts.sentences(sentences)]),
     ...(rulings.length === 0 ? [] : [texts.rulings(rulings)]),
@@ -45,5 +49,6 @@ export function gapLines(gaps: PlanGaps): readonly string[] {
     ...(unowned.length === 0 ? [] : [texts.unowned(unowned)]),
     ...(bare.length === 0 ? [] : [texts.bare(bare)]),
     ...(early.length === 0 ? [] : [texts.early(early)]),
+    ...(unsaid.length === 0 ? [] : [texts.unsaid(unsaid)]),
   ]
 }
