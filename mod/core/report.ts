@@ -25,14 +25,19 @@ const isReadingAt = ({ order }: Filer, ...stages: readonly string[]): boolean | 
 
 /**
  * The fields that are not asked of everybody, each with whether it is asked of an agent in its present round. One who is
- * not asked may not give it. Where that cannot be told, `null`, it is taken as given. A field that is not here is asked of
- * everybody.
+ * not asked may not give it. Where that cannot be told, or where one may give it and owes nothing, `null`, it is taken as
+ * given. A field that is not here is asked of everybody.
  */
 const askedOf: Readonly<Partial<Record<string, (filer: Filer) => boolean | null>>> = {
   notTested: isWriting,
   riskiestLine: isWriting,
   checks: isWriting,
-  evidenceHolds: (filer) => isReadingAt(filer, 'slice'),
+  evidenceHolds: (filer) => {
+    // An order that names no requirement asks for no answer to one.
+    const isAsked = isReadingAt(filer, 'slice') && filer.order?.requirements.length !== 0
+    // The message on a fix asks for none, and the fix may have changed a test.
+    return isAsked === true && filer.fix !== null ? null : isAsked
+  },
   verdicts: ({ order }) => order && order.job === 'check-finding',
   reread: ({ fix }) => fix !== null,
   // The reading of a fix goes through the fix alone.
@@ -56,7 +61,7 @@ export interface Filer {
   readonly at: string
   readonly isWriter: boolean
   /** What its order says, or `null` where it has none: what only the order asks for is then taken as given. */
-  readonly order: Pick<OrderFacts, 'job' | 'requirements' | 'stage' | 'commit'> | null
+  readonly order: Pick<OrderFacts, 'job' | 'requirements' | 'holds' | 'stage' | 'commit'> | null
   /** What the message that began its round asks it to read, where that is a fix. */
   readonly fix: Pick<FixReading, 'commit' | 'entries'> | null
   /** The plan, or `null` where it cannot be read. */
@@ -74,7 +79,7 @@ export type Checked =
  * this agent is left out or given as `null` or an empty list, and nothing of it is kept. A finding with no `proof` has to
  * be marked `unproven`. Where the order is known, `requirements` and `evidenceHolds` answer each id of it and no other,
  * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message. The reading of a fix
- * owes `requirements` no id, since it goes through the fix alone. No list answers one id twice.
+ * owes these two no id, since it goes through the fix alone. No list answers one id twice.
  */
 export function checkReport(call: JsonValue, filer: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
@@ -105,8 +110,11 @@ export function checkReport(call: JsonValue, filer: Filer): Checked {
           ...offOrder(
             ...[call, 'requirements', order.requirements] as const,
             fix === null ? idsUnread(call, plan) : order.requirements,
+            order.holds,
           ),
-          ...(isAsked('evidenceHolds') === true ? offOrder(call, 'evidenceHolds', order.requirements) : []),
+          ...(isAsked('evidenceHolds') === false
+            ? []
+            : offOrder(call, 'evidenceHolds', order.requirements, fix === null ? [] : order.requirements, order.holds)),
         ]),
     ...(fix === null ? [] : offOrder(call, 'reread', fix.entries)),
     ...unclear(call),
@@ -204,24 +212,32 @@ function unclear(call: JsonObject): readonly string[] {
 }
 
 /**
- * Each answer of the list `field` whose id is none of `ids`, and in one clause every one of `ids` that has no answer and is
- * not `excused`. A field that holds no list is refused as such.
+ * Each answer of the list `field` whose id is none of `ids`, those the order `holds` as text alone in one clause, and in
+ * another every one of `ids` that has no answer and is not `excused`. A field that holds no list is refused as such.
  */
 function offOrder(
   call: JsonObject,
   field: 'requirements' | 'evidenceHolds' | 'reread',
   ids: readonly string[],
   excused: readonly string[] = [],
+  holds: readonly string[] = [],
 ): readonly string[] {
   const answers = call[field]
   const { key } = answerLists[field]
   if (!Array.isArray(answers)) return []
   const given = answers.map((answer: JsonValue) => (isObject(answer) ? answer[key] : undefined))
+  const held = holds.filter((id) => given.includes(id) && !ids.includes(id))
   const strangers = given.flatMap((id, index) =>
-    typeof id !== 'string' || ids.includes(id) ? [] : [texts.notNamed(`${field}[${String(index)}].${key}`, id)],
+    typeof id !== 'string' || ids.includes(id) || held.includes(id)
+      ? []
+      : [texts.notNamed(`${field}[${String(index)}].${key}`, id)],
   )
   const missing = ids.filter((id) => !given.includes(id) && !excused.includes(id))
-  return [...strangers, ...(missing.length === 0 ? [] : [texts.noAnswer(field, missing)])]
+  return [
+    ...(held.length === 0 ? [] : [texts.onlyHeld(field, held)]),
+    ...strangers,
+    ...(missing.length === 0 ? [] : [texts.noAnswer(field, missing)]),
+  ]
 }
 
 /** The ids of the requirements of each item the call names under `unread`, which its reader cannot answer. */
