@@ -216,7 +216,7 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
     return estimateTexts.nameEnd(noTime(outlook))
   }
   // Where the line is left out, the end last told stays the one a later move is measured by.
-  if (!isTold) return said?.isLeast === false && end !== null ? estimateTexts.stands({ ...said, hasPause: pause.isAhead }, now) : null
+  if (!isTold) return said?.isLeast === false && end !== null && likely !== null ? estimateTexts.stands(endIn(likely), end, now, pause) : null
   return nameNew($, scope, records, outlook, likely)
 }
 

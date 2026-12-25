@@ -593,6 +593,17 @@ test('a time is told as somebody says it', () => {
   ])
 })
 
+test('an end a few minutes away is named in one form, whoever asks and however often', async () => {
+  // The builder has three minutes left, and one and a half times that is likely.
+  const one = shop({
+    ...{ change: { way: 'quick' }, plan: { items: [item('S1', { landed: '0a1b2c3' }), item('S2')] } },
+    ...{ helpers: [built.helper, agent('S2', 'build', { ...running, dispatchedAt: at(-17) })], lines: [built.line] },
+  })
+  const status = async () => (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'person'), run)).text
+  for (const text of [await one.estimate('person'), await one.estimate(), await status()]) expect(text).toContain('As a rough guess, this is done in about 5 minutes')
+  expect(await one.notice()).toBe('The end last told stands: in about 5 minutes.')
+})
+
 test('the first count stands in the log once, and each new end that was told, whoever asked', async () => {
   const write = (engine: ReturnType<typeof shop>, given: Given) => {
     for (const one of given.helpers ?? []) engine.files.set(`${data}/shop/agents/${one.name}.json`, JSON.stringify(one))

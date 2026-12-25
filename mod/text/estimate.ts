@@ -77,17 +77,23 @@ const dayOf = (at: string, now: number): string => {
 /** The same, where the day is named only if it is another one, as `around 18:00`. */
 const sameDay = (at: string, now: number): string => dayOf(at, now).replace(/^today /, '')
 
-/**
- * That it is done so many minutes from now, without a full stop. `end` is that moment as it is told.
- */
+/** Whether the end is so close that a time of the clock would be past before it is read. */
+const isNear = (end: string, now: number): boolean => Date.parse(end) - now <= 5 * 60_000
+
+/** An end likely in so many minutes as every place names it. It goes by the moment that is told, so one end has one form. */
+const whenOf = (minutes: number, end: string, now: number): string => {
+  if (minutes < 1) return 'any moment now'
+  return isNear(end, now) ? 'in about 5 minutes' : dayOf(end, now)
+}
+
+/** That it is done so many minutes from now, without a full stop. `end` is that moment as it is told. */
 const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: number, { isAhead: isPaused, move }: PauseStand): string => {
   const opening =
     basis !== 'last'
       ? `As a rough guess${isPaused ? ' and without the pause at your weekly stop' : ''}, this is done`
       : `${isPaused ? 'Without the pause at your weekly stop this would' : 'This will'} probably be done`
-  if (minutes < 1) return `${opening} any moment now; it has already taken longer than usual`
-  // So close to it a time of the clock would be past before it is read.
-  return `${opening}${move === 'goes' ? ' before your week runs full after all:' : ''} ${minutes < 5 ? `in about ${span(minutes)}` : dayOf(end, now)}`
+  if (minutes < 1) return `${opening} ${whenOf(minutes, end, now)}; it has already taken longer than usual`
+  return `${opening}${move === 'goes' ? ' before your week runs full after all:' : ''} ${whenOf(minutes, end, now)}`
 }
 
 /** The pause at the weekly stop, with the moment the week begins anew. */
@@ -213,7 +219,7 @@ export const estimateTexts = {
         `A likely time comes once ${quarter === 1 ? '1 part is' : `${String(quarter)} parts are`} done.`
       )
     }
-    const range = likely < 1 ? '' : `${likely < 5 ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
+    const range = likely < 1 ? '' : `${isNear(end, now) ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
     const soFar = 'the measured times of the agents so far'
     const source = { count: soFar, parts: soFar, last: 'how an earlier session went', work: 'how an earlier work of this project went' }[basis]
     return `${doneIn(basis, likely, end, now, pause)}${range}.${isPauseNamed ? withPause(pause, end, ' With it, ') : ''}${share} Based on ${source}. ${notIn}`
@@ -272,8 +278,8 @@ export const estimateTexts = {
   /** At an agent's end, with what `estimate` would say to the person. */
   nameEnd: (said: string): string => `Name this end to the person in your reply: "${said}"`,
   /** At an agent's end that moves nothing, for the coordinator alone: the end its replies go on naming, and that there is none. */
-  stands: ({ end, isAnyMoment, hasPause }: SaidEnd, now: number): string =>
-    `The end last told stands: ${isAnyMoment === true ? 'any moment now' : sameDay(end, now)}${hasPause === true ? ', without the pause at the weekly stop' : ''}.`,
+  stands: (minutes: number, end: string, now: number, { isAhead }: PauseStand): string =>
+    `The end last told stands: ${whenOf(minutes, end, now).replace(/^today /, '')}${isAhead ? ', without the pause at the weekly stop' : ''}.`,
   nameNone: 'Name no end: the week holds new agents back.',
   /** For a person who typed the command where another conversation works. */
   notFromHere: 'This work belongs to another conversation; nothing was changed there.',
