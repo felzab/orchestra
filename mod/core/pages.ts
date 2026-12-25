@@ -7,6 +7,18 @@ import type { Stage } from './records.ts'
 /** Whether a path is text for readers, which gets the writing page and not the coding one. */
 export const isReaderText = (path: string): boolean => /\.(md|mdx|txt|rst|adoc|docx|odt|pdf|pptx|odp)$/i.test(path)
 
+/**
+ * Which of the coding and the writing page whoever reads one item holds it against: each only with the checklists that go
+ * with it, and where the item holds something of its kind.
+ */
+export const heldPages = (
+  { code, words }: { readonly code: boolean; readonly words: boolean },
+  paths: readonly string[],
+): { readonly code: boolean; readonly writing: boolean } => ({
+  code: code && (paths.length === 0 || !paths.every(isReaderText)),
+  writing: words && paths.some(isReaderText),
+})
+
 /** What the pages are chosen by. */
 export interface PagesFor {
   readonly job: Job
@@ -33,14 +45,20 @@ export function guidePages(root: string, { job, paths, isPlanSession, stage, che
   // The one reader of an item of both kinds judges its text too. Over the whole nobody has to do that again, but for a text
   // outside every item, for which the order then names the list on words.
   const holdsBoth = forReaders.length > 0 && forReaders.length < paths.length
-  const isTextRead = stage !== 'whole' || checklists.some((path) => path.endsWith('/words.md'))
+  const isGiven = (name: string): boolean => checklists.some((path) => path.endsWith(`/${name}.md`))
+  const isTextRead = stage !== 'whole' || isGiven('words')
   const readsBoth = job === 'review-code' && holdsBoth && isTextRead
+  // One who tries out can stand in for a reader who could not open the files. Its lists tell it from any other.
+  const standsIn = { code: isGiven('contract'), words: isGiven('words') }
+  const held = job === 'review-proof' ? heldPages(standsIn, paths) : { code: false, writing: false }
+  // Who reads the words of the whole looks at those in code too.
+  const readsWords = job === 'review-words' || (job === 'review-proof' && stage === 'whole' && standsIn.words)
   const pages: [string, boolean][] = [
     ['goals', job === 'review-intent' || job === 'read-plan' || (builds && isPlanSession)],
     ['method', true],
     ['traps', typeOf(job) !== 'reviewer'],
-    ['code', isCode || job === 'review-code'],
-    ['writing', isWords || readsBoth || job === 'review-words'],
+    ['code', isCode || held.code || job === 'review-code'],
+    ['writing', isWords || readsBoth || held.writing || readsWords],
   ]
-  return pages.filter(([, isGiven]) => isGiven).map(([page]) => `${root}/guide/${page}.md`)
+  return pages.filter(([, isHeld]) => isHeld).map(([page]) => `${root}/guide/${page}.md`)
 }

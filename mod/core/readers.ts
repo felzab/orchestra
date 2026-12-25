@@ -167,18 +167,27 @@ const pathsOf = ({ changed }: ReadersAsked, items: readonly PlannedItem[]): read
   changed.length > 0 ? changed : items.flatMap(({ paths }) => paths)
 const areTexts = (paths: readonly string[]): boolean => paths.length > 0 && paths.every(isReaderText)
 const isCode = (path: string): boolean => !isReaderText(path)
+/**
+ * Whether a shell is needed to see what the file holds, since the tool `Read` refuses it
+ * (https://code.claude.com/docs/en/tools-reference, "Read").
+ */
+const needsShell = (path: string): boolean => /\.(docx|odt|xlsx|ods|pptx|odp)$/i.test(path)
 
 /**
  * One reader, or two who are not told of each other. Over a change that holds code the two share the questions out, so that
  * nobody is asked the same twice: the first answers for each requirement, and the second looks at what a person is shown and
  * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
+ *
+ * A reader has no shell and takes no picture. So where the files need one to be opened, or at `normal` a person sees what
+ * the item changes, the same order goes to the job that has both. At `thorough` whoever uses the result judges its look.
  */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {
   const { way, changedLines, hasRemote, isOnePart } = asked
   const isThorough = way === 'thorough'
   const read = pathsOf(asked, [item])
   const isText = areTexts(read)
-  const job = isText ? 'review-words' : 'review-code'
+  const seesLook = way === 'normal' && item.face === true
+  const job = seesLook || read.some(needsShell) ? 'review-proof' : isText ? 'review-words' : 'review-code'
   const holdsCode = read.some(isCode)
   const spareTest = holdsCode ? (['spareTest'] as const) : []
   const shown = holdsCode ? (['shown'] as const) : []
@@ -208,8 +217,11 @@ function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderP
 
   const isLast = !isThorough && isOnePart
   const isTwice = isHighTier(asked) || (isThorough && changedLines > mostLinesForOne)
-  const reader = orderOver([item], job, isText ? ['words'] : read.some(isReaderText) ? ['code', 'words'] : ['code'], {
+  const holdsText = read.some(isReaderText)
+  const lists = [...(isText ? [] : ['logic', 'contract', 'data', 'security']), ...(holdsText ? ['words'] : [])]
+  const reader = orderOver([item], job, isText ? ['words'] : holdsText ? ['code', 'words'] : ['code'], {
     ...own,
+    checklists: seesLook ? [...lists, 'visual', 'accessibility'] : null,
     questions: [
       ...(['statements', 'evidence'] as const),
       ...spareTest,
@@ -252,11 +264,12 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
       ...(hasRemote ? (['messages'] as const) : []),
     ]
     const given = { files: outside, questions, carries }
-    if (isText) return [orderOver(items, 'review-words', ['words'], given)]
+    if (isText) return [orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-words', ['words'], given)]
     // No other reader sees a text among these files.
+    const job = outside.some(needsShell) ? 'review-proof' : 'review-code'
     return outside.some(isReaderText)
-      ? [orderOver(items, 'review-code', ['code', 'words'], { ...given, checklists: [...lists, 'words'] })]
-      : [orderOver(items, 'review-code', ['code'], { ...given, checklists: lists })]
+      ? [orderOver(items, job, ['code', 'words'], { ...given, checklists: [...lists, 'words'] })]
+      : [orderOver(items, job, ['code'], { ...given, checklists: lists })]
   }
 
   const { followed, rest } = divide(asked)
@@ -277,7 +290,9 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
       })
     }),
     ...(isText ? [] : [orderOver(items, 'review-code', ['code'], { checklists: lists, files: outside, carries: disclosure })]),
-    orderOver(items, 'review-words', ['words'], { carries: isInCommit ? ['words', 'messages'] : ['words'] }),
+    orderOver(items, read.some(needsShell) ? 'review-proof' : 'review-words', ['words'], {
+      carries: isInCommit ? ['words', 'messages'] : ['words'],
+    }),
     orderOver(items, 'review-proof', ['proof'], { carries: ['proof'] }),
   ]
 }
@@ -286,15 +301,18 @@ function readersOfWhole(asked: ReadersAsked): readonly ReaderPlan[] {
 function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   const { way, items, changed, left } = asked
   if (way !== 'thorough') return []
-  const first = readersOfWhole(asked).find(({ job }) => left.some((one) => one.job === job))
+  // Where two of them had one job, nothing here tells which left it, so its reader holds the lists of both.
+  const same = readersOfWhole(asked).filter(({ job }) => left.some((one) => one.job === job))
+  const [first] = same
   if (first === undefined) return []
+  const perspectives = [...new Set(same.flatMap((one) => one.perspectives))]
   const own = items.filter(({ id }) => left.some(({ item }) => item === id))
   const files = changed.filter((path) => left.some(({ what }) => what === path))
   const ids = requirementsOf(own)
   const answers = first.job === 'review-intent' ? { asks: ids, holds: [] } : { asks: [], holds: ids }
   const areMessagesLeft = left.some(({ what }) => what.includes('messages.txt'))
-  const carries = first.carries.filter((one) => one !== 'messages' || areMessagesLeft)
-  return [{ ...first, items: idsOf(own), flows: [], files, ...answers, carries }]
+  const carries = [...new Set(same.flatMap((one) => one.carries))].filter((one) => one !== 'messages' || areMessagesLeft)
+  return [{ ...first, perspectives, items: idsOf(own), flows: [], files, ...answers, carries }]
 }
 
 function usersOf(asked: ReadersAsked): readonly ReaderPlan[] {

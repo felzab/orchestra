@@ -2,7 +2,7 @@
 // it is asked, and for the one who holds the intent what was asked, planned and decided.
 import type { EngineInterface } from 'claude-code'
 import { onOneLine } from '../core/order.ts'
-import { guidePages, isReaderText } from '../core/pages.ts'
+import { heldPages, isReaderText } from '../core/pages.ts'
 import { agentsFolder, amendmentsFile, byHandFile, logFolder, planFile, reportPage, requestFile, rulingsFile, workFile } from '../core/paths.ts'
 import { tableOf } from '../core/requirement-table.ts'
 import {
@@ -90,13 +90,14 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
   const plan = await readPlan($, folder)
   // Only a review is cut into parts.
   const isReview = plan.items?.some((one) => one.stage === 'slice') === true
-  const pages = guidePages($.plugin.root, { job: job as Job, paths, isPlanSession: false, stage })
-  const held = pages.filter((page) => /\/(?:code|writing)\.md$/.test(page))
+  // By whose checklists it holds, since another job can stand in for `review-code` and `review-words`.
+  const reads = { code: reader.perspectives.includes('code'), words: reader.perspectives.includes('words') }
+  const held = Object.entries(heldPages(reads, paths)).flatMap(([page, isHeld]) => (isHeld ? [`${$.plugin.root}/guide/${page}.md`] : []))
   const rules = carries.includes('projectRules') ? await whereItStands($, `${workspace}/REVIEW.md`) : null
   const readings = stage === 'whole' && commit !== null ? await findReadings($, folder, items) : { pages: [], unread: [] }
-  const readsLines = job === 'review-code' || job === 'review-words'
+  const readsLines = reads.code || reads.words
   // What the readers of the items held against the rest stands in the order of the whole for these files alone.
-  const isBeside = files.length > 0 && job === 'review-code'
+  const isBeside = files.length > 0 && reads.code
   const forFiles = isBeside ? ['logic', 'words'].filter((one) => checklists?.includes(one)) : []
   const known = new Map((plan.items ?? []).map((one) => [one.id, one]))
   const lines = items.map((id) => {
