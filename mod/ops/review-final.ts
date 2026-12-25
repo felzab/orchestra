@@ -2,18 +2,17 @@
 // none of it, and before them the proofs of the earlier sessions run again.
 import type { EngineInterface } from 'claude-code'
 import { isAccepted } from '../core/covered.ts'
-import { isPlanning } from '../core/names.ts'
 import { earlierProofs, readFacts } from '../core/order.ts'
 import { reportPage } from '../core/paths.ts'
 import { isElsewhere } from '../core/ready.ts'
 import type { ReaderPlan } from '../core/readers.ts'
-import type { Session, SessionStage, Work } from '../core/records.ts'
+import type { SessionStage } from '../core/records.ts'
 import type { Call, Outcome, Passable, Scope } from '../core/types.ts'
 import { checklistsOf } from '../io/checklists.ts'
-import { readSettings } from '../io/config.ts'
 import { nameOf, spanOf } from '../io/frozen-copy.ts'
 import { commitAt } from '../io/git.ts'
 import { findLiveSession } from '../io/holder.ts'
+import { builtIn, whyNoFinal } from '../io/last-reading.ts'
 import type { Stand as Readings } from '../io/readings.ts'
 import { endUnreadable, ran, refuse, step } from '../io/work.ts'
 import { finalTexts as texts } from '../text/final.ts'
@@ -24,6 +23,8 @@ import { findUnread, lookAtReaders } from './review-end.ts'
 import { blank, orderReaders, type OrderLists, type OwnReaders } from './review-orders.ts'
 import { findTarget, readStand, type Stand, type Target } from './review-span.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
+
+export { builtIn, whyNoFinal }
 
 export async function orderFinal($: EngineInterface, call: Call, lists: OrderLists): Promise<Outcome | Passable> {
   const live = await step(steps.look, () => findLiveSession($, call))
@@ -40,27 +41,6 @@ export async function orderFinal($: EngineInterface, call: Call, lists: OrderLis
     findTarget: (stand, kept) => findWork($, call, stand, kept),
     chooseReaders: (asked) => chooseReaders($, asked),
   })
-}
-
-/** The sessions of a work without the one that only planned it. */
-export const builtIn = (work: Work): readonly Session[] =>
-  // The kind says it no more once the first of the others began. A plan session that built after all has a branch.
-  work.sessions.filter(({ name, branch }) => !isPlanning({ ...work, kind: 'plan' }, name) || branch !== null)
-
-/** Why nobody is to read the whole of the work at this end, or `null`. */
-export async function whyNoFinal(
-  $: EngineInterface,
-  scope: Scope,
-  { work, session, plan }: Pick<Readings, 'work' | 'session' | 'plan'>,
-): Promise<string | null> {
-  const sessions = builtIn(work)
-  if (plan.sessions.some(({ name, state }) => state === 'planned' && name !== session.name)) return texts.notLast
-  if (sessions.length < 2) return texts.oneSession
-  if (!sessions.some(({ way }) => way === 'thorough')) return texts.noneThorough
-  if (session.way === 'thorough') return null
-  // With `auto` the lower level was orchestra's own choice for this session, which says nothing of the whole.
-  const { value } = (await readSettings($, scope, work.name)).inForce.thoroughness
-  return value === 'quick' || value === 'normal' ? texts.lowered : null
 }
 
 /** Whether a commit holds what was built in this session. A repair behind it is read by whoever found the fault. */
