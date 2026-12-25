@@ -146,7 +146,7 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
       later.readers.every((reader) => readings.some((one) => one.stage === later && one.reader === reader && !one.isReread))
     const all = ordered.map((one) => one.stage)
     let isRead = false
-    for (const later of all.slice(all.indexOf(stage) + 1)) isRead ||= isReadBy(later) && (await isSameReading($, { work, orders: orders.items }, later, stage))
+    for (const later of all.slice(all.indexOf(stage) + 1)) isRead ||= isReadBy(later) && (await isSameReading($, { work, session, orders: orders.items }, later, stage))
     if (!isRead) left.push({ stage, what, left: rest })
   }
   return {
@@ -162,7 +162,11 @@ export async function readStand($: EngineInterface, folder: string): Promise<Sta
  */
 export async function isSameReading(
   $: EngineInterface,
-  { work: { workspace, kind }, orders }: { readonly work: Pick<Work, 'workspace' | 'kind'>; readonly orders: readonly Filed[] },
+  { work: { workspace, kind }, session, orders }: {
+    readonly work: Pick<Work, 'workspace' | 'kind'>
+    readonly session: Session
+    readonly orders: readonly Filed[]
+  },
   later: SessionStage,
   { stage, item, base, commit, readers }: SessionStage,
 ): Promise<boolean> {
@@ -178,8 +182,11 @@ export async function isSameReading(
     const missing = readsOf({ readers }, orders).filter((path) => !given.includes(path))
     return missing.length === 0 || (await changedPaths($, workspace, base ?? commit, later.commit, missing)).length === 0
   }
-  if (commit === null || later.base === base || later.base === null || later.commit === null) return true
-  return isOfRange($, workspace, { commit }, { base: later.base, commit: later.commit })
+  if (commit === null || base === null || later.base === null || later.commit === null) return true
+  if (await isOfRange($, workspace, { commit }, { base: later.base, commit: later.commit })) return true
+  // In a review two changes can begin at one commit.
+  if (kind !== 'review') return later.base === base
+  return (await isIn($, workspace, base, later.base, 'no')) && (await isRewritten($, workspace, session, commit))
 }
 
 /** The files that the orders of a stage gave its readers. */

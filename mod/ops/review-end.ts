@@ -120,7 +120,7 @@ export async function leftUnread(
   const all = session.stages ?? []
   const at = all.findIndex((one) => one.stage === stage.stage && one.number === stage.number)
   const { items: orders } = await readOrders($, folder)
-  const known = { work: { workspace: call.place.workspace, kind }, orders }
+  const known = { work: { workspace: call.place.workspace, kind }, session, orders }
   for (const later of all.slice(at + 1)) if (await isSameReading($, known, later, stage)) return nothing
   const unread = await findUnread($, folder, stage, chains)
   if (unread.items.length === 0) return unread
