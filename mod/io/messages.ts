@@ -2,6 +2,7 @@
 // agent's message opens in the ledger.
 import type { EngineInterface } from 'claude-code'
 import { messagesFile, workFile, workFolder } from '../core/paths.ts'
+import { isForPerson } from '../core/questions.ts'
 import { fenceOf } from '../core/report.ts'
 import { asHelper, asWork, type Helper } from '../core/records.ts'
 import { type FixReading, fixReadingOf } from '../core/review-message.ts'
@@ -173,10 +174,13 @@ export function openQuestion($: EngineInterface, scope: Scope, party: Party, tex
   return openEntry($, scope, { kind: 'question', text, holder: 'coordinator', agent: party.name }, party.work)
 }
 
-/** The ids of the agent's open questions, and the lines of the ledger that could not be read, which may hold more. */
+/**
+ * The ids of the agent's open questions but those that went to the person, who alone answers them, and the lines of the
+ * ledger that could not be read, which may hold more.
+ */
 export async function findQuestions($: EngineInterface, scope: Scope, party: Party): Promise<Gathered<string>> {
   const { items, unreadable } = await readOpen($, scope, party.work)
-  const ids = items.filter((entry) => entry.kind === 'question' && entry.agent === party.name).map(({ id }) => id)
+  const ids = items.filter((entry) => entry.kind === 'question' && !isForPerson(entry) && entry.agent === party.name).map(({ id }) => id)
   return { items: ids, unreadable }
 }
 
