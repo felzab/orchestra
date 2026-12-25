@@ -7,9 +7,7 @@ privacy**. Where your order names the coding page as a checklist, a departure fr
 
 **Where you begin at the stage `slice`:** the requirement lines, then the whole difference, then the line
 its writer trusts least and what it did not test, where your order quotes them. From each changed place go
-on to what calls it and what it calls, since a difference shows one side alone. Where your order asks
-which test holds nothing of its own, give one finding of the class `minor` for each test that can go, and
-name what holds the same.
+on to what calls it and what it calls, since a difference shows one side alone.
 
 **Where you begin at the stage `whole`:** the places where the items and their flows meet. Take each thing
 one part leaves behind, such as a record, a setting, a file or a message, and find who reads it. Take each

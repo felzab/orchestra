@@ -128,7 +128,7 @@ test('of two commits the second is recorded, the first is named and then recorde
 
   // A reason for which a writer's landing is refused is not asked.
   const planted: LandingCheck = { name: 'planted', isPassable: false, ask: () => Promise.resolve('planted') }
-  const registry = { operations: [land($, [planted])], holds: [] }
+  const registry = { operations: [land($, [planted])] }
   const call = callOf('land', 'coordinator', { item: 'S1', commit: second.slice(0, 7) })
   const { exitCode, text } = await answerCall($, registry, call, run)
   expect(exitCode).toBe(0)

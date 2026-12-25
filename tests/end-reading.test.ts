@@ -56,7 +56,7 @@ function readable(more: Readonly<Record<string, string>> = {}) {
   return {
     ...engine,
     end: () =>
-      answerCall($, { operations: [end($, readingParts($))], holds: [] }, callOf('end', 'coordinator'), { ...run }),
+      answerCall($, { operations: [end($, readingParts($))] }, callOf('end', 'coordinator'), { ...run }),
     /** The orders of this ending, each with its text. */
     orders: () => [...files].filter(([path]) => path.startsWith(`${shop}/briefs/shop-1-`)).map(([, text]) => text),
     append: (path: string, line: string) => files.set(path, (files.get(path) ?? '') + line),
@@ -201,7 +201,7 @@ async function endWith(
     { kind: 'section', name: 'section', text: (facts) => see('section', facts, 'The section.') },
     { kind: 'bar', name: 'bar', ask: (facts) => see('bar', facts, null) },
   ]
-  const answer = await answerCall($, { operations: [end($, parts)], holds: [] }, callOf('end', 'coordinator'), {
+  const answer = await answerCall($, { operations: [end($, parts)] }, callOf('end', 'coordinator'), {
     ...run,
   })
   return { answer, seen, next, files, set }

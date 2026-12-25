@@ -54,7 +54,7 @@ function computer({ scratchpadDir, platform = 'linux', fault, files = {} }: Sett
   const session = { ...engine.$.session, info }
   const $ = { ...engine.$, plugin: { root: '/plugin' }, fs, process, session } as unknown as EngineInterface
   const askWith = (title: string, ...items: readonly JsonObject[]) =>
-    answerCall($, { operations: [show($)], holds: [] }, callOf('show', 'coordinator', { title, items }), run)
+    answerCall($, { operations: [show($)] }, callOf('show', 'coordinator', { title, items }), run)
   const ask = (...items: readonly JsonObject[]) => askWith('The header', ...items)
   const pages = () => [...engine.files.keys()].filter((path) => /\/pages\/(?!decide)/.test(path))
   return { ...engine, ask, askWith, pages }

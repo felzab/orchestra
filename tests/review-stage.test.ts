@@ -91,7 +91,7 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
     ...engine,
     ...{ $, git, commit, read, write, agent, reader, report, judge, note, running },
     review: (input: JsonObject) =>
-      answerCall($, { operations: [review($, { parts: readerParts($), rules: [] })], holds: [] }, callOf('review', 'coordinator', input), run),
+      answerCall($, { operations: [review($, { parts: readerParts($), rules: [] })] }, callOf('review', 'coordinator', input), run),
     /** `end` with its bar, and what stays in place of the handback. */
     end: (input: JsonObject = {}) => {
       const left: EndPart = {
@@ -99,7 +99,7 @@ function project({ way = 'thorough', stages = [{}], ledger = [] }: Given = {}) {
         name: 'what is left',
         text: ({ stays = [] }) => Promise.resolve(stays.map(({ text }) => text).join('\n')),
       }
-      return answerCall($, { operations: [end($, [...stageParts($), left])], holds: [] }, callOf('end', 'coordinator', input), run)
+      return answerCall($, { operations: [end($, [...stageParts($), left])] }, callOf('end', 'coordinator', input), run)
     },
     stages: () => (JSON.parse(files.get(`${shopFolder}/work.json`) ?? '') as Work).sessions[0]?.stages ?? [],
     hasTree: () => made.checkouts().some(({ path }) => path === tree),
