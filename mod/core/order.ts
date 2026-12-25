@@ -5,7 +5,8 @@ import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
 import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
-import { type Plan, type PlannedItem, type Stage, stages } from './records.ts'
+import { isElsewhere } from './ready.ts'
+import { type Plan, type PlannedItem, type PlannedRequirement, type Stage, stages } from './records.ts'
 import type { BriefPart, OrderFacts as AskedWith, JsonValue, ReadingFacts } from './types.ts'
 
 /** What an order is rendered from. */
@@ -19,8 +20,6 @@ export interface Order {
   readonly root: string
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
-  /** Whether the job's page stands in the plugin's `jobs/`. */
-  readonly hasJobPage: boolean
   /** The path of the project's own goals, or `null` where the project has no such file. */
   readonly goalAdditions: string | null
   /** As `admittedPlaces` gives them. */
@@ -75,7 +74,11 @@ export async function renderOrder(
   const { isPlanSession, checklists } = order
   const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
-  if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
+  pages.push(`${root}/jobs/${job}.md`)
+  // Whoever checks a finding answers for that alone: a line that it breaks would open the same fault a second time.
+  const isCheck = job === 'check-finding'
+  const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
+  const held = requirementLines(order, isCheck ? item.requirements : (reading?.reader.holds ?? []))
   const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [
@@ -89,8 +92,8 @@ export async function renderOrder(
         ),
     section(briefTexts.pages, listOf(pages.map(quoted))),
     placesSection(order),
-    section(briefTexts.requirements, requirementLines(order, reading?.reader.asks ?? item.requirements)),
-    section(briefTexts.heldLines, requirementLines(order, reading?.reader.holds ?? [])),
+    section(briefTexts.requirements, requirementLines(order, asks)),
+    section(briefTexts.heldLines, held === '' ? '' : `${held}\n\n${isCheck ? briefTexts.onlyHeldAtCheck : briefTexts.onlyHeld}`),
     section(
       briefTexts.premises,
       listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
@@ -106,6 +109,24 @@ export async function renderOrder(
   ]
   return `${blocks.filter((block) => block !== '').join('\n\n')}\n`
 }
+
+/**
+ * What the sessions before this one built whose proof is a command, a test's among them, so that it can be run once more on
+ * the final result. `begun` are the names of the sessions that have begun.
+ */
+export const earlierProofs = (
+  requirements: readonly PlannedRequirement[],
+  begun: readonly string[],
+  session: string,
+): readonly PlannedRequirement[] =>
+  requirements.filter(
+    (one) =>
+      (one.kind === 'command' || one.kind === 'test') &&
+      one.session !== undefined &&
+      one.session !== session &&
+      begun.includes(one.session) &&
+      !isElsewhere(one, begun),
+  )
 
 /** The lines of the plan that bear these ids. */
 const requirementLines = ({ requirements }: Order, ids: readonly string[]): string =>
@@ -212,6 +233,8 @@ export interface OrderFacts {
   readonly requirements: readonly string[]
   /** The ids of those it holds as text alone. */
   readonly holds: readonly string[]
+  /** The commit the session stood at as the order was written, `null` without Git. */
+  readonly base: string | null
   /** The ids of the ledger's findings the order was given to mend. */
   readonly findings: readonly string[]
   /** The paths of its checklists. */
@@ -247,6 +270,7 @@ export function readFacts(order: string, name: string): OrderFacts | null {
     paths: listedIn(order, briefTexts.paths, /^- `(.*)`$/),
     requirements: listedIn(order, briefTexts.requirements, /^- (REQ-\d+) · /),
     holds: listedIn(order, briefTexts.heldLines, /^- (REQ-\d+) · /),
+    base: lines.map((line) => /^Base: .* at (\S+)$/.exec(line)?.[1]).find((commit) => commit !== undefined) ?? null,
     findings: behind(briefTexts.mends(''))?.split(', ') ?? [],
     checklists: listedIn(order, briefTexts.checklists, /^- `(.*)`$/),
     stage: stage === undefined ? null : { stage, number: Number(number) },

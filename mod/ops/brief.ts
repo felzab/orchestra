@@ -13,7 +13,16 @@ import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { agentCallOf, type Ordered } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
-import { askParts, lineOf, readFacts, renderOrder, type Earlier, type Order, type OrderFacts } from '../core/order.ts'
+import {
+  askParts,
+  earlierProofs,
+  lineOf,
+  readFacts,
+  renderOrder,
+  type Earlier,
+  type Order,
+  type OrderFacts,
+} from '../core/order.ts'
 import {
   briefFile,
   messagesFile,
@@ -55,6 +64,7 @@ import type {
 import { type Filed, isName, nextName, readOrders, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf, namesOfChecklists } from '../io/checklists.ts'
 import { readSettings, type Settings } from '../io/config.ts'
+import { commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
@@ -64,6 +74,7 @@ import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { briefCallTexts, briefSteps } from '../text/brief.ts'
 import { planTexts } from '../text/plan.ts'
+import { readerTexts } from '../text/review-orders.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
@@ -495,6 +506,8 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
   readonly name?: string
   /** Whether a person sees what is read. Left out, the item says it. */
   readonly isFace?: boolean
+  /** The commit at which the change a stage reads begins. Left out or `null`, the order names where the branch stands. */
+  readonly begins?: string | null
 }
 
 /**
@@ -504,7 +517,7 @@ type ToWrite = Extract<Read, { kind: 'read' }> & {
 export async function writeBrief(
   $: EngineInterface,
   call: Call,
-  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace }: ToWrite,
+  { facts, told, held, job, work, requirements, earlier, handedOn, name: given, isFace, begins }: ToWrite,
   { parts, rules }: Lists,
 ): Promise<Outcome> {
   const { item, session, input, folder, isPlanSession, history, reading } = facts
@@ -521,6 +534,10 @@ export async function writeBrief(
   // For another item it is an order of its own.
   const isSame = before?.job === job && before.item === item.id
   const taken = reading === undefined && isSame ? readingOf(before) : undefined
+  if (earlier !== null && taken !== undefined && (await step(briefSteps.readEarlier, () => isOver($, facts, earlier.name, taken))))
+    return refuse(briefCallTexts.readingOver(earlier.name, taken.stage, item.id))
+  // The record of a stage stands only once its orders do.
+  const start = begins ?? session.stages?.find(({ stage, number }) => stage === taken?.stage && number === taken.number)?.base
   const { perspectives, checklists: planned = fields.checklists } = reading?.reader ?? {}
   // Whoever takes up a reading holds what the agent before had to hold.
   const found: Awaited<ReturnType<typeof checklistsOf>> =
@@ -548,15 +565,17 @@ export async function writeBrief(
   // Once an order takes up the agent's work, no second one can, so an empty one would keep the findings from it.
   if (isEmpty && earlier !== null && item.requirements.length === 0) return refuse(briefCallTexts.nothingToMend(item.id))
   const begun = work.sessions.map((one) => one.name)
+  // The item for the last run of the earlier proofs has no requirement of its own, and a note could leave one out.
+  const isLastRun = job === 'proof' && item.stage === 'final'
+  const asked = isLastRun ? { requirements: earlierProofs(requirements, begun, session.name).map(({ id }) => id) } : {}
   const hasTree = gathered.hasGit && (await getsOwnTree($, folder, { job, paths: gathered.item.paths }))
   const order = (agent: string): Order => ({
     name: agent,
     job,
-    item: gathered.item,
-    base: gathered.base,
+    item: { ...gathered.item, ...asked },
+    base: gathered.base === null ? null : { ...gathered.base, commit: start ?? gathered.base.commit },
     root,
     isPlanSession,
-    hasJobPage: gathered.hasJobPage,
     goalAdditions: gathered.goalAdditions,
     places: admittedPlaces({
       type,
@@ -608,6 +627,27 @@ async function readBefore({ orders }: RefusalFacts, name: string): Promise<Order
   return text === undefined ? null : readFacts(text, name)
 }
 
+/**
+ * Whether nobody can take the reading of the agent `name` up any more: its stage was closed, or the tree its order names is
+ * gone or stands at another commit by now. The order of a runner names none, since it reads in a tree of its own.
+ */
+async function isOver(
+  $: EngineInterface,
+  { session, orders }: RefusalFacts,
+  name: string,
+  { stage, number, commit }: NonNullable<Order['reading']>,
+): Promise<boolean> {
+  const own = session.stages?.find((one) => one.stage === stage && one.number === number)
+  if (own === undefined || own.endedAt !== undefined) return true
+  const { items } = await orders()
+  // Whoever took it up before was sent to the first order for the tree.
+  const lines = lineOf(items, name).flatMap((each) => items.find((one) => one.name === each)?.text.split('\n') ?? [])
+  const [opening = '', closing = ''] = `- ${readerTexts.tree('\0')}`.split('\0')
+  const tree = lines.find((line) => line.startsWith(opening))?.slice(opening.length, -closing.length)
+  if (tree === undefined) return false
+  return !(await $.fs.exists(`${tree}/.git`)) || (await commitAt($, tree, 'HEAD')) !== commit
+}
+
 /** The reading an order was for, so that the report of whoever takes it up counts for the same one. */
 function readingOf({ stage, commit, reads, requirements, holds }: OrderFacts): Order['reading'] {
   return stage === null ? undefined : { ...stage, commit, paths: reads, reader: { asks: requirements, holds }, isTakenUp: true }
@@ -644,7 +684,6 @@ interface Gathered {
   readonly workFolder: string
   readonly hasGit: boolean
   readonly base: Order['base']
-  readonly hasJobPage: boolean
   readonly goalAdditions: Order['goalAdditions']
   readonly treeSetup: Order['treeSetup']
   readonly layers: Settings['layers']
@@ -666,12 +705,11 @@ async function gather(
   folder: string,
 ): Promise<Gathered> {
   const pagesFor = { job, paths: item.paths, isPlanSession }
-  const { jobPage: page, goalAdditions: goals } = promptFiles($.plugin.root, call.place.workspace, pagesFor)
-  const [history, settings, info, hasPage, hasGoals] = await Promise.all([
+  const { goalAdditions: goals } = promptFiles($.plugin.root, call.place.workspace, pagesFor)
+  const [history, settings, info, hasGoals] = await Promise.all([
     askHistory(),
     readSettings($, call),
     $.session.info(),
-    reach($, page, $.fs.exists(page)),
     reach($, goals, $.fs.exists(goals)),
   ])
   const copy = history.git === 'yes' ? history : null
@@ -684,7 +722,6 @@ async function gather(
     workFolder: await spelled($, folder),
     hasGit: copy !== null,
     base: copy !== null && named !== null && commit !== null ? { branch: named, commit } : null,
-    hasJobPage: hasPage.kind === 'found' && hasPage.value,
     goalAdditions: hasGoals.kind === 'found' && hasGoals.value ? goals : null,
     treeSetup: settings.inForce['tree.setup'],
     layers: settings.layers,

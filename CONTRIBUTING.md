@@ -204,8 +204,8 @@ the first takes far more of your allowance than a start:
   reader works by.
 
   An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary session,
-  and the evaluation only grades what it left. A run takes about an hour and, by estimate, 0.7 to 1.3 percent of a week of
-  the largest plan. Read first what is used, with `claude -p "/usage"`, and begin only while the week stands below 97.5
+  and the evaluation only grades what it left. A run took 19 minutes and, with its grading, 1.2 percent of a week of the
+  largest plan. Read first what is used, with `claude -p "/usage"`, and begin only while the week stands below 97.5
   percent, since this run sends out no further agent from 99 percent on.
 
   Nothing is hidden from an ordinary session. So the last commit of your tree goes into a folder without `evals/`, which
@@ -230,7 +230,7 @@ the first takes far more of your allowance than a start:
   ```sh
   python3 "$planted/key/grade.py" copies ~/shedbook/run-1/work/evidence ~/shedbook/graded-1
   claude plugin eval ~/shedbook/graded-1 --runs 1 --concurrency 4 --scaffold --ablation none --model claude-opus-5-6 \
-    --judge-model claude-opus-5-6 --threshold 0 --max-cost-usd 20 --trust-plugin --no-publish --json ~/shedbook/graded-1.json
+    --judge-model claude-opus-5-6 --threshold 0 --max-cost-usd 40 --trust-plugin --no-publish --json ~/shedbook/graded-1.json
   python3 "$planted/key/grade.py" table ~/shedbook/graded-1 ~/shedbook/graded-1.json
   ```
 

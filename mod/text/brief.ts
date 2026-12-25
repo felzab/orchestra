@@ -58,6 +58,11 @@ export const briefTexts = {
   readPaths: 'What you read',
   /** The lines of the plan that a reader knows by and gives no verdict on. */
   heldLines: 'Requirement lines you hold as text',
+  /** Behind those lines, since `readFacts` reads the ids from the first paragraph under the heading. */
+  onlyHeld:
+    'They tell you what was asked. Give no verdict on them in `requirements`: what you find wrong in one is a finding.',
+  /** The same for whoever checks findings, whose page says where another fault goes. */
+  onlyHeldAtCheck: 'They tell you what was asked. Give no verdict on them in `requirements`.',
   checklists: 'Checklists',
 
   // The findings that stand open
@@ -118,6 +123,12 @@ export const briefCallTexts = {
   afterRuns: (name: string): string =>
     `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +
     "with Claude Code's TaskStop, or send it more work with SendMessage.",
+  /** `name` is a reader's, `stage` the stage of the review it read at, and `item` the id of what it read. */
+  readingOver: (name: string, stage: string, item: string): string =>
+    `The stage that ${name} read for was closed, or the copy of the project it was to read is gone or holds another state by ` +
+    'now. No order was written. Where that stage is still open, close it first by `review` with `end` and, for the stage ' +
+    `\`slice\` or \`exercise\` of one item, with that \`item\` (${item}), or every open reading of the stage is closed. Then order ` +
+    `the reading anew: call \`review\` with the stage \`${stage}\` for the same item or range.`,
   /** A clause, as each on a field that does not fit. */
   checklistsElsewhere: (job: string): string =>
     `"checklists" goes with the job "read-plan" alone, since the job "${job}" gets those that fit what it reads`,
