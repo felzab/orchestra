@@ -24,9 +24,13 @@ export interface Running {
   readonly job: string | null
   readonly model: string | null
   readonly effort: string | null
+  /** What it waits for once its turn is over, `null` while it is at work. */
+  readonly waitsFor: 'command' | 'agent' | null
   /** The minutes since it was last heard from, `null` where no time is known. */
   readonly quiet: number | null
 }
+
+const awaited = { command: 'waits for a command of its own', agent: 'waits for another agent' }
 
 /**
  * What waits for the person, as `waitsForYou` takes it. `isBesidePage` is whether a page was named before it, and `work` the
@@ -267,11 +271,11 @@ export const statusTexts = {
 
   // The agents of the work at hand
   agentsHeading: 'Agents of this work:',
-  running: ({ name, job, model, effort, quiet }: Running): string =>
+  running: ({ name, job, model, effort, waitsFor, quiet }: Running): string =>
     `- ${name}${inBrackets(job)}` +
     (model === null ? '' : ` on ${model}`) +
     (effort === null ? '' : ` at effort ${effort}`) +
-    `, at work${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
+    `, ${waitsFor === null ? 'at work' : awaited[waitsFor]}${quiet === null ? '' : `; last heard from ${ago(quiet)}`}`,
   waitsToStart: (id: string | null, name: string | null, trigger: string | null): string =>
     `${mark(id)}${name ?? 'An agent without a name'} waits to start${until(trigger, id === null)}`,
   messageWaits: (id: string | null, name: string | null, trigger: string | null): string =>

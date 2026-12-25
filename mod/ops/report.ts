@@ -13,6 +13,7 @@ import type { FixReading } from '../core/review-message.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Found, Operation, Outcome } from '../core/types.ts'
 import { stepBack } from '../events/holder.ts'
+import { stopMoved } from '../events/search-limit.ts'
 import { scopeFor } from '../events/session.ts'
 import { findStarted, lookFor, recordFile } from '../io/agents.ts'
 import { newestFixReading } from '../io/messages.ts'
@@ -23,6 +24,7 @@ import { planTexts } from '../text/plan.ts'
 import { reportSteps, reportTexts } from '../text/report.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { takeoverStrings } from '../text/takeover.ts'
+import { watchTexts } from '../text/watch.ts'
 
 export function report($: EngineInterface): Operation {
   return {
@@ -124,7 +126,8 @@ async function runReport($: EngineInterface, call: Call): Promise<Outcome> {
   const shown = await step(reportSteps.writePage, () => writeText($, own, page, renderReport(checked.report)))
   const unshown = endUnwritten(shown)
   if (unshown !== null) return { ...unshown, text: ran([unshown.text, ...told]).text }
-  return ran([reportTexts.stored(round, page), ...told])
+  const count = await step(watchTexts.stopMoved, () => stopMoved($, agentId))
+  return ran([reportTexts.stored(round, page), count === 0 ? null : watchTexts.stopped(count), ...told])
 }
 
 /**

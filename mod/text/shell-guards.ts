@@ -3,6 +3,7 @@
 export const guardTexts = {
   python:
     'Python with nothing to run waits for a keyboard, and nobody types here: give it a script file, or the code behind -c',
+  cat: '`cat` with no file and no input waits for a keyboard, and nobody types here: name the file, or hand it its text by a pipe or a heredoc',
   backtick:
     "Inside double quotes, and in a heredoc whose delimiter is not quoted, the shell runs what stands between backticks: write literal text in single quotes or through a file, and a command's output as $(...)",
   environment:
