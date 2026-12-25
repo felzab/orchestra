@@ -117,7 +117,7 @@ async function findUnread($: EngineInterface, scope: Scope, stand: Stand): Promi
   const items = await findUnreadItems($, scope, stand)
   const landed = landedHere(stand).map(({ item }) => item)
   const own = parts.filter(({ id }) => landed.includes(id))
-  const { missing, read } = await findUnreadStages($, scope, stand, {
+  const { missing, read } = await findUnreadStages(stand, {
     ...{ items: own, outside: [], changed: [], isInCommit: true, item: null },
     isOnePart: parts.some((one) => isOneOfOnePart(plan, one, work.kind)),
     isHeld: async (stage) => {
@@ -153,8 +153,6 @@ interface Together extends Pick<ReadersAsked, 'items' | 'item' | 'changed' | 'ou
 
 /** The readings of all this together that are missing, and the newest one of the whole. */
 async function findUnreadStages(
-  $: EngineInterface,
-  _scope: Scope,
   { work, session, plan, ordered, readings }: Stand,
   { isHeld, ...together }: Together,
 ): Promise<{ readonly missing: readonly Missing[]; readonly read: SessionStage | null }> {
@@ -212,7 +210,7 @@ async function findUnreadParts(
     const [part = null] = range.parts
     // The one part is tried out over all of it, since it never lands.
     const together = { items: range.parts, item: isOnePart ? part : null, changed, outside, isInCommit: true, isOnePart, isHeld }
-    const found = await findUnreadStages($, scope, stand, together)
+    const found = await findUnreadStages(stand, together)
     stages.push(...found.missing.map(({ gap, by }) => ({ gap: gap === null ? null : { ...gap, span }, by })))
   }
   // What the plan named beforehand and nobody has cut yet, where a range changes it. What repairs the change is no part of it.
@@ -234,7 +232,7 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
   // What a reader gets was copied as its order was written, whenever it began.
   const copiedAt = async ({ readers }: SessionStage): Promise<number> =>
     Math.min(...(await Promise.all(readers.map(async (name) => (await $.fs.stat(briefFile(folder, name)).catch(() => null))?.mtimeMs ?? 0))))
-  const { missing, read } = await findUnreadStages($, scope, stand, {
+  const { missing, read } = await findUnreadStages(stand, {
     ...{ items: results.map(({ item }) => item), item: null, changed: [], outside: [], isInCommit: false },
     isOnePart: partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind)),
     isHeld: async (stage) => {
