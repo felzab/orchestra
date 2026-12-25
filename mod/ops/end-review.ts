@@ -97,7 +97,7 @@ const smallOf = ({ work, entries }: Stand): readonly LedgerEntry[] =>
 
 async function groupsOf($: EngineInterface, stand: Stand): Promise<readonly Group[]> {
   const placed = await Promise.all(smallOf(stand).map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
-  return groupFindings(placed, stand.plan)
+  return groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
 }
 
 async function whysOfSmall($: EngineInterface, stand: Stand): Promise<readonly string[]> {

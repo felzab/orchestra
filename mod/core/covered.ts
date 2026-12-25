@@ -11,6 +11,7 @@ import {
   type LedgerEntry,
   type LogLine,
   type Plan,
+  type PlannedItem,
   type Session,
   type SessionStage,
   type Stage,
@@ -243,6 +244,12 @@ export function findLeftOpen(
   })
 }
 
+/** Whether all that the item is to meet comes from findings, so that it is no part of the work but repairs one. */
+export function isForFinding({ requirements }: PlannedItem, plan: Plan): boolean {
+  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
+  return requirements.length > 0 && requirements.every((id) => comesFromLedger(known.get(id)))
+}
+
 /**
  * The parts of this session that nobody has begun and that change this file themselves, so that they would build on what is
  * wrong in it. A part that only comes behind the item may rest on the file too, which no plan says. What repairs a finding
@@ -252,12 +259,11 @@ export function buildersOn(
   path: string,
   { plan, helpers, session }: { readonly plan: Plan; readonly helpers: readonly Helper[]; readonly session: Pick<Session, 'name'> },
 ): readonly string[] {
-  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
   const isBegun = (id: string): boolean => helpers.some(({ item, type }) => item === id && type === 'orchestra:writer')
   return (plan.items ?? [])
     .filter((one) => !isStage(one) && one.landed === undefined && one.dropped === undefined && !isBegun(one.id))
     .filter((one) => isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name]))
-    .filter(({ requirements }) => requirements.length === 0 || !requirements.every((id) => comesFromLedger(known.get(id))))
+    .filter((one) => !isForFinding(one, plan))
     .filter((one) => isDeclared(one, path))
     .map(({ id }) => id)
 }
@@ -279,12 +285,20 @@ interface Placed {
 /**
  * The findings that are mended together, in as few groups as their files allow: the item that holds the files of most of them
  * takes those, and of two alike the later one, which knows what the other made. One whose file no item holds stays with the item
- * it was given to.
+ * it was given to. Only an item that `brief` takes an order for holds any. One that is still to be built gets none by a file
+ * alone, since the landing of the repair would mark it as built.
  */
-export function groupFindings(open: readonly Placed[], { items = [] }: Pick<Plan, 'items'>): readonly Group[] {
-  const real = items.filter((one) => !isStage(one) && one.dropped === undefined)
+export function groupFindings(
+  open: readonly Placed[],
+  { plan, sessions, session }: { readonly plan: Plan; readonly sessions: readonly Pick<Session, 'name'>[]; readonly session: Pick<Session, 'name' | 'branch'> },
+): readonly Group[] {
+  const begun = sessions.map(({ name }) => name)
+  const isHere = (one: PlannedItem): boolean => one.landed !== undefined || isOfSession(plan, one, session.name)
+  const real = (plan.items ?? []).filter((one) => !isStage(one) && one.dropped === undefined && isHere(one) && !hasNothingLeft(one, plan, begun))
+  // Where the session has no branch nothing ever lands.
+  const isBuilt = (one: PlannedItem): boolean => one.landed !== undefined || session.branch === null || isForFinding(one, plan)
   const holdersOf = ({ entry, path }: Placed): readonly string[] => {
-    const holders = path === null ? [] : real.filter((one) => isDeclared(one, path))
+    const holders = path === null ? [] : real.filter((one) => isBuilt(one) && isDeclared(one, path))
     return (holders.length > 0 ? holders : real.filter(({ id }) => id === entry.item)).map(({ id }) => id)
   }
   let left = open.map((one) => ({ id: one.entry.id, holders: holdersOf(one) }))

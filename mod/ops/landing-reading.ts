@@ -1,9 +1,9 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
-import { begunAt, findGap, findingsOn, findLeftOpen, type Gap, tipsOf } from '../core/covered.ts'
+import { begunAt, findGap, findingsOn, findLeftOpen, type Gap, isForFinding, tipsOf } from '../core/covered.ts'
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
-import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
+import { isOneOfOnePart, isStage } from '../core/readers.ts'
 import { type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countCommit, treeAt } from '../io/changed-count.ts'
@@ -466,13 +466,9 @@ export function isPassed(log: readonly LogLine[], commit: string, opening: strin
 }
 
 /** Whether only repairs were ever ordered on the item, or all it is to meet comes from findings. */
-function isMadeForRepair({ helpers, plan }: Pick<Stand, 'helpers' | 'plan'>, { id, requirements }: PlannedItem): boolean {
-  const writers = helpers.filter(({ item, type }) => item === id && type === 'orchestra:writer')
-  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
-  return (
-    (writers.length > 0 && writers.every(({ job }) => job === 'fix')) ||
-    (requirements.length > 0 && requirements.every((one) => comesFromLedger(known.get(one))))
-  )
+function isMadeForRepair({ helpers, plan }: Pick<Stand, 'helpers' | 'plan'>, item: PlannedItem): boolean {
+  const writers = helpers.filter((one) => one.item === item.id && one.type === 'orchestra:writer')
+  return (writers.length > 0 && writers.every(({ job }) => job === 'fix')) || isForFinding(item, plan)
 }
 
 /**
