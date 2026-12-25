@@ -72,7 +72,7 @@ export function withoutHome(text: string, home: string, beside: string | null = 
     return own
       .replace(homeOfLinux, '~')
       .replace(/(?:--wsl-(?:localhost)?-[A-Za-z0-9-]{1,40}|(?<=[\\/]))-home-[A-Za-z0-9-]+/gi, '~')
-      .replace(/(?<![\w.-])[\w.-]+(?=@[\w.-]+:[~/])/g, '~')
+      .replace(/(?<![\w.-])[\w.-]+@[\w.-]+(?=:(?:~|\/(?!\/)))/g, '~')
   }
   return (beside === null ? own : withoutFolder(own, beside))
     .replace(homeOfWindows, '~')
@@ -96,7 +96,8 @@ function withoutFolder(text: string, home: string): string {
   const [first = '', ...more] = name.split(' ')
   const whole = more.length === 0 ? spell(name) : `${spell(first)}(?:${spell(` ${more.join(' ')}`)})?`
   const dashed = `-${[...parts, name].join('-').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`
-  const prompt = String.raw`(?<![\p{L}\p{N}._-])${whole}(?=@\p{L})`
+  // The computer is often named after the person too. A version, as in `left-pad@1.2.3`, is no computer.
+  const prompt = String.raw`(?<![\p{L}\p{N}._-])${whole}@(?:\d*\p{L}[\p{L}\p{N}-]*(?:\.[\p{L}\p{N}-]+)*|\d+(?:\.\d+){3})`
   if (!isOfWindows(home)) return text.replace(new RegExp([`${slash}${[...folders, whole].join(`${slash}+`)}${nameEnds}`, dashed, prompt].join('|'), 'gu'), '~')
 
   const letter = drive.replace(':', '')
@@ -129,8 +130,13 @@ const slash = String.raw`(?:[\\/]|%5[Cc]|%2[Ff])`
 const spell = (name: string): string =>
   Array.from(name.normalize('NFC'), (sign) => {
     const ways = [sign, sign.normalize('NFD')].flatMap((way) => [way, encodeURIComponent(way)])
-    return `${/[ ']/.test(sign) ? String.raw`\\{0,4}` : ''}(?:${[...new Set(ways)].map(escape).join('|')})`
+    // In a name of another script each sign could be any other then.
+    const isBroken = sign > '~' && /\p{Script=Latin}/u.test(sign)
+    return `${/[ ']/.test(sign) ? String.raw`\\{0,4}` : ''}(?:${[...new Set(ways)].map(escape).join('|')}${isBroken ? broken : ''})`
   }).join('')
+
+/** A letter beyond ASCII that a program printed in the wrong character set, or as JSON in ASCII alone. */
+const broken = String.raw`|[^\0-\x7F]{1,4}|\?|\\{1,4}u[0-9A-Fa-f]{4}`
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -151,9 +157,13 @@ const homeOfWindows = new RegExp(
   'giu',
 )
 
-/** Any home folder of a Linux within Windows, behind `\\wsl.localhost` or `\\wsl$` as Windows has it, or as Linux prints it. */
+/**
+ * Any home folder of a Linux within Windows, behind `\\wsl.localhost` or `\\wsl$` as Windows has it, or as Linux prints it.
+ * Git Bash puts its own folder in front of such a path before a program gets it:
+ * https://www.msys2.org/docs/filesystem-paths/
+ */
 const homeOfLinux = new RegExp(
-  String.raw`(?:(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+|(?<![\p{L}\p{N}._~-])(?:/|%2F))home${slash}+(?:${anyName})`,
+  String.raw`(?:(?<!${slash})${slash}{2,}wsl(?:\.localhost|\$)${slash}+[\w.-]+${slash}+|(?:(?<![\p{L}\p{N}._~@-])|(?<=(?:Files|Programs)[\\/]Git))(?:/|%2F))home${slash}+(?:${anyName})`,
   'giu',
 )
 

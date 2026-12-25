@@ -402,8 +402,12 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     [String.raw`'C:\Users\Anna' is not recognized, 'C:UsersAnna' and /c/Users/Anna: No such file`, 'C:/Users/Anna Lee', "'~' is not recognized, '~' and ~: No such file"],
     ['`/mnt/c/Users/Anna Maria Lee` and /mnt/c/Users/Anna Maria Lee/shop', '/home/anna', '`~` and ~/shop', 'c:/Users/Anna Maria Lee'],
     // What Linux itself prints, read on Windows, and prompts.
-    ['bash: /home/lee/.bashrc: line 3, ~/.claude/projects/-home-lee-shop/x.jsonl and lee@DESKTOP-1:/srv$', 'C:/Users/anna', 'bash: ~/.bashrc: line 3, ~/.claude/projects/~/x.jsonl and ~@DESKTOP-1:/srv$'],
-    ['anna@laptop:~/shop$ npm i joanna@latest', '/home/anna', '~@laptop:~/shop$ npm i joanna@latest'],
+    ['bash: /home/lee/.bashrc: line 3, ~/.claude/projects/-home-lee-shop/x.jsonl and lee@DESKTOP-1:/srv$', 'C:/Users/anna', 'bash: ~/.bashrc: line 3, ~/.claude/projects/~/x.jsonl and ~:/srv$'],
+    ["ls: cannot access 'C:/Program Files/Git/home/anna/shop'", 'C:/Users/Anna Lee', "ls: cannot access 'C:/Program Files/Git~/shop'"],
+    ['anna@Annas-MacBook-Pro.local shop % npm i joanna@latest', '/Users/anna', '~ shop % npm i joanna@latest'],
+    ['anna@192.168.1.5: Permission denied, anna@5CG1234ABC MINGW64, anna@1.2.3', '/home/anna', '~: Permission denied, ~ MINGW64, anna@1.2.3'],
+    // A letter in the wrong character set, and as JSON in ASCII has it.
+    [String.raw`C:\Users\J` + '\ufffd' + String.raw`rg\shop, C:\Users\J` + '\u00c3\u00b6' + String.raw`rg\shop, C:\Users\J?rg\shop and "C:\\Users\\J\u00f6rg"`, 'C:/Users/J\u00f6rg', String.raw`~\shop, ~\shop, ~\shop and "~"`],
     // Languages that put no space behind it.
     [String.raw`C:\Users\annaに保存 C:\Users\anna에서`, 'C:/Users/anna', '~に保存 ~에서'],
     // Other folders, whose names only begin so.
@@ -437,6 +441,14 @@ const accounts = ['anna', 'Felicitas', 'Anna Lee', 'Jan van Dijk', 'Anna Maria L
 const inLinux = (account: string): string => (account.normalize('NFD').toLowerCase().split(' ')[0] ?? '').replace(/[^a-z.-]/g, '')
 const dashed = (path: string): string => path.replace(/[^A-Za-z0-9]/g, '-')
 const escaped = (path: string): string => path.replaceAll(/[\\ ']/g, '\\$&')
+/** Each letter beyond ASCII as a program with the wrong character set prints it, and as one that writes JSON in ASCII alone. */
+const damaged = (path: string): readonly string[] =>
+  ['\ufffd', '?', '\u251c\u2562', '\\u00f6'].map((sign) => path.replace(/[^ -~]/g, sign)).filter((one) => one !== path)
+/** Whoever sits there at computers named after them or not, and at an address. */
+const promptsOf = (account: string): readonly string[] => {
+  const own = inLinux(account).replace(/\W/g, '-')
+  return ['DESKTOP-1', '5CG1234ABC', '192.168.1.5', `${own}-desktop`, `${own}s-MacBook-Pro.local`].map((host) => `${account}@${host}`)
+}
 
 /** A path below the home folder of Windows, by whatever wrote it. */
 function ofWindows(account: string): readonly string[] {
@@ -450,19 +462,23 @@ function ofWindows(account: string): readonly string[] {
     ...[`file:///${encodeURI(slashed)}`, `file://${encodeURI(`/mnt${inShell}`)}`, encodeURIComponent(path), encodeURIComponent(inShell)],
     ...[path.replace('C:', '..\\..'), `C:\\Users\\${short}~1\\AppData\\a.ts`],
     ...[`~\\.claude\\projects\\${dashed(`C:\\Users\\${account}\\shop`)}\\a.jsonl`, `/tmp/${dashed(`/mnt/c/Users/${account}/shop`)}/a.jsonl`],
-    ...[`\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\${account}\\shop`, `${account}@DESKTOP-1 MINGW64 ~/shop`],
+    ...[`\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\${account}\\shop`, ...damaged(path), ...damaged(inShell)],
+    ...promptsOf(account).map((prompt) => `${prompt} MINGW64 ~/shop`),
   ]
 }
 /** The same for a home folder of Linux or macOS. */
 const ofUnix = (home: string): readonly string[] => [
   ...[`${home}/shop/a.ts`, home, `file://${home}/a.ts`, encodeURIComponent(`${home}/shop`), `../..${home}/a.ts`],
-  ...[`~/.claude/projects/${dashed(`${home}/shop`)}/a.jsonl`, `${home.split('/').at(-1) ?? ''}@laptop:~/shop$`],
+  ...[`~/.claude/projects/${dashed(`${home}/shop`)}/a.jsonl`, ...promptsOf(home.split('/').at(-1) ?? '').map((prompt) => `${prompt}:~/shop$`)],
 ]
-const inWsl = (home: string): readonly string[] =>
-  ['\\\\wsl.localhost\\Ubuntu', '\\\\wsl$\\Ubuntu'].flatMap((host) => {
+/** The last is what Git Bash makes of a path before Linux gets it. */
+const inWsl = (home: string): readonly string[] => [
+  ...['\\\\wsl.localhost\\Ubuntu', '\\\\wsl$\\Ubuntu'].flatMap((host) => {
     const path = `${host}${home.replaceAll('/', '\\')}\\shop`
     return [path, path.replaceAll('\\', '\\\\'), path.replaceAll('\\', '/'), `C:/claude/${dashed(path)}/a.jsonl`]
-  })
+  }),
+  `C:/Program Files/Git${home}/shop`,
+]
 
 /** What stands around a path. */
 const around: readonly ((path: string, other: string) => string)[] = [
@@ -482,7 +498,16 @@ const harmless = [
   ...['https://api.github.com/users/octocat/repos?per_page=100', 'https://a.example/home/page', "import { a } from '../users/service.ts'"],
   ...['D:\\src\\users\\list.ts', 'src/home/index.ts', '/usr/lib/node_modules/npm', '~/.claude/settings.json', 'C:\\Program Files\\Git'],
   ...['npm --root ./x', 'a@example.com', '{"a":"\\n%20\\u00e9"}', '\u4fdd\u5b58\u3067\u304d\u306a\u3044', 'git show HEAD~1:README.md'],
+  ...['left-pad@https://registry.npmjs.org/x.tgz', 'loadShop@https://a.example/a.js:12:3', "Can't resolve '@/home/Hero'"],
 ]
+
+/** Each word of a name, whole and as what is left of it without its letters beyond ASCII. */
+const wordsOf = (account: string): readonly string[] =>
+  [/[^\p{L}]+/u, /[^a-z]+/].flatMap((gap) => `${account} ${inLinux(account)}`.normalize('NFC').toLowerCase().split(gap)).filter((word) => word.length > 1)
+const isLeft = (told: string, account: string): boolean => {
+  const left = told.replace(/%[0-9a-f]{2}(?:%[0-9a-f]{2})*/gi, (codes) => decodeURIComponent(codes)).normalize('NFC').toLowerCase()
+  return wordsOf(account).some((word) => left.includes(word))
+}
 
 /** One account on one system: its home folder, with that of Windows beside it in WSL, and each path below them. */
 function seats(account: string) {
@@ -510,9 +535,7 @@ test("no drawn text holds a word of the account's name from a path or a prompt, 
     const write = oneOf([(path: string) => path, (path: string) => path.normalize('NFD'), ...(home.startsWith('C:') ? [(path: string) => path.toUpperCase(), (path: string) => path.toLowerCase()] : [])])
     const text = oneOf(around)(write(oneOf(paths)), write(oneOf(paths)))
     const told = withoutHome(text, home, beside)
-    const left = told.replace(/%[0-9a-f]{2}(?:%[0-9a-f]{2})*/gi, (codes) => decodeURIComponent(codes)).normalize('NFC').toLowerCase()
-    const words = `${account} ${inLinux(account)}`.normalize('NFC').toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1)
-    if (words.some((word) => left.includes(word))) found.push(`${home}: ${text} -> ${told}`)
+    if (isLeft(told, account)) found.push(`${home}: ${text} -> ${told}`)
     const kept = [oneOf(harmless), oneOf(harmless)].join(' ')
     const same = withoutHome(kept, home, beside)
     if (same !== kept) found.push(`${home}: ${kept} -> ${same}`)
