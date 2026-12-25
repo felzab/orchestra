@@ -34,6 +34,8 @@ async function say($: EngineInterface, folder: string, args: readonly string[], 
 }
 
 const shortOf = (name: string): string => name.replace(/^refs\/heads\//, '')
+/** The whole name of a tag, which git takes with and without what stands in front. */
+const tagOf = (name: string): string => `refs/tags/${name.replace(/^(?:refs\/)?tags\//, '')}`
 const linesOf = (text: string | null): readonly string[] => (text ?? '').split('\n').filter((line) => line !== '')
 
 /** What the push would send: `submodules` where theirs go along, and `null` where it only deletes. */
@@ -44,7 +46,11 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   const ask: Ask = (...args) => say($, folder, [...own, ...args])
   const branch = await ask('symbolic-ref', '--quiet', '--short', 'HEAD')
   const remote = push.remote === '' ? await usualRemote($, folder, ask, branch) : push.remote
-  const settings = (await ask('config', '--get-regexp', pushSettings)) ?? ''
+  // Claude Code starts a mod's git with settings of its own, `submodule.recurse=false` among them, which would cover up the
+  // person's. They have the scope `command`, as those have that the push itself gives, which `withSettings` adds.
+  const settings = linesOf(await say($, folder, ['config', '--show-scope', '--get-regexp', pushSettings]))
+    .filter((line) => !line.startsWith('command\t'))
+    .map((line) => line.replace(/^\w+\t/, ''))
   const { refs, hasTags, hasSubmodules } = withSettings(push, remote, settings)
   if (hasSubmodules) return 'submodules'
   const commitOf = (name: string) => ask('rev-parse', '--verify', '--quiet', `${name}^{commit}`)
@@ -62,7 +68,7 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
     ? ['refs/heads', 'refs/tags']
     : hasTags
       ? ['refs/tags']
-      : named.flatMap(({ source }) => (source === 'HEAD' ? [] : `refs/tags/${source.replace(/^refs\/tags\//, '')}`))
+      : named.flatMap(({ source }) => (source === 'HEAD' ? [] : tagOf(source)))
   const listed = log.refsIn(places.length === 0 ? '' : ((await ask('for-each-ref', log.refForm, ...places)) ?? ''))
   // The commit checked out can stand on no branch.
   const head = isAll ? await commitOf('HEAD') : null
@@ -119,7 +125,24 @@ async function knownThere(
 /** The commit at which the push would send this branch, or `null` where it does not send it. */
 export async function tipOf($: EngineInterface, { folder, tips }: Outgoing, branch: string): Promise<string | null> {
   if (tips !== null) return tips.find(({ names }) => names.includes(branch))?.commit ?? null
+  return branchTip($, folder, branch)
+}
+
+function branchTip($: EngineInterface, folder: string, branch: string): Promise<string | null> {
   return say($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`])
+}
+
+/** The one branch or tag that the push sends, or `null` where it sends several, or a commit by another name. */
+export async function onlyRefOf(
+  $: EngineInterface,
+  { folder, tips, listed }: Outgoing,
+): Promise<{ readonly kind: 'branch' | 'tag'; readonly name: string } | null> {
+  const [first, second] = tips ?? []
+  const name = first?.names[0]
+  if (name === undefined || second !== undefined) return null
+  const tag = tagOf(name)
+  if (listed.some((one) => one.name === tag)) return { kind: 'tag', name: tag.replace('refs/tags/', '') }
+  return (await branchTip($, folder, name)) === null ? null : { kind: 'branch', name }
 }
 
 /** Whether both send the same commits and tags. */
