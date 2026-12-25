@@ -13,7 +13,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { watchTexts } from '../mod/text/watch.ts'
-import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 const minute = 60_000
 const began = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -348,6 +348,32 @@ test("what Claude Code moved to the background of an agent's commands ends with 
     expect(await end(folder, 'completed')).not.toContain('orchestra stopped')
     expect([...folder.tasks]).toEqual(others)
   }))
+
+test('a command of an agent that only ended its turn runs on, and ends with a report that is filed later', async () => {
+  const started = `${data}/started/a1.json`
+  const index = JSON.parse(agentFiles('a1', 'S1-BUILD')[started] ?? '') as object
+  for (const [state, arrange] of [
+    ['sent back before', ({ files }: Folder) => { for (const [path, text] of Object.entries(agentFiles('a1', 'S1-BUILD', { isSentBack: true }))) files.set(path, text) }],
+    ['a call of report broke', (folder: Folder) => { folder.state.set('reportFaulted#a1', true) }],
+    ['sent out before a clear', ({ files }: Folder) => { files.set(started, JSON.stringify({ ...index, conversation: 'before-the-clear' })) }],
+  ] as const) {
+    const folder = folderOf()
+    await watched(async () => {
+      folder.add('a1')
+      await shell(folder, 'a1', 'check')
+      arrange(folder)
+      // It may end its turn more than once until the command is over.
+      for (const ended of ['first', 'second']) {
+        const text = await end(folder, 'completed')
+        expect([state, ended, text.includes('unstructured'), [...folder.tasks]]).toEqual([state, ended, true, ['check']])
+        expect(text).not.toContain('orchestra stopped')
+      }
+      expect(await report(folder)).toContain(watchTexts.stopped(1))
+      expect([state, [...folder.tasks]]).toEqual([state, []])
+      expect(await end(folder, 'completed')).toContain(watchTexts.stopped(1))
+    }, folder)
+  }
+})
 
 test('an agent that ends without a report leaves no such command either, and the coordinator reads it', async () => {
   for (const status of ['failed', 'stopped'] as const) {
