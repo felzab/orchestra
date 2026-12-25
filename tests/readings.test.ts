@@ -104,7 +104,7 @@ test('of an item that names a folder each file of this session is read, once, an
     expect([path, await ask()]).toEqual([path, null])
     await write('black.md')
     // Beside it stands what programs write.
-    for (const name of ['.DS_Store', 'node_modules/one/index.js']) await write(name)
+    for (const name of ['.DS_Store', '~$black.docx', 'node_modules/one/index.js']) await write(name)
     expect([path, await ask()]).toEqual([path, changed])
     expect([path, await read()]).toEqual([path, ['black.md', 'green/tea.md']])
     expect([path, await ask()]).toEqual([path, null])

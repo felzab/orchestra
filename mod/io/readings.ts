@@ -588,8 +588,11 @@ interface FileAt {
   readonly at: number | null
 }
 
-/** What a program writes for itself, such as the `.DS_Store` that a Mac leaves in each folder it shows. */
-const isOfProgram = (name: string): boolean => name.startsWith('.') || name === 'node_modules' || name === '__pycache__'
+/**
+ * What a program writes for itself, such as the `.DS_Store` that a Mac leaves in each folder it shows, and the file beside a
+ * document that is open in Word or Excel: https://support.microsoft.com/en-us/kb/313472.
+ */
+const isOfProgram = (name: string): boolean => name.startsWith('.') || name.startsWith('~$') || name === 'node_modules' || name === '__pycache__'
 
 /**
  * The file that a path names, or each in a folder that changed since then or that Git does not hold, since a picture that was
