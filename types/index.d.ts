@@ -39,10 +39,10 @@ export interface SaidEnd {
   isLeast: boolean
 }
 
-/** What the project's newest ended work measured that left a factor. `work` is the open one it is for. */
+/** What the project's newest ended work measured. `work` is the open one it is for. */
 export interface LastWork {
   work: string
-  /** How often it took what it had first counted, `null` where no ended work says it. */
+  /** How often it took what it had first counted, each `null` where it left none, and `null` where no ended work measured anything. */
   factors: { minutes: number | null; agents: number | null } | null
   /** What one agent of each job took. */
   minutes: Record<string, number>

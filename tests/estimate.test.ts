@@ -297,11 +297,14 @@ interface Ended {
   readonly counted?: number
   /** Whether its first agent reads too, as in a review. */
   readonly isReview?: boolean
+  /** Whether only its first agent went out. */
+  readonly isAlone?: boolean
 }
 /** The files of an ended work: 40 minutes were counted, and its builder took 40, or `builds`, and the reader behind it 20. */
-function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false }: Ended) {
+function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40, counted = 40, isReview = false, isAlone = false }: Ended) {
   const own = `${name}-1`
-  const agents = [['S1-BUILD', isReview ? 'review-code' : 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
+  const both = [['S1-BUILD', isReview ? 'review-code' : 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
+  const agents = isAlone ? both.slice(0, 1) : both
   const lines = [
     line('counted', { at: at(-400), minutes: counted, agents: 2, parts: 1 }, own),
     ...agents.map(([agentName, , , to]) => line('reported', { at: at(to), agent: agentName, round: 1 }, own)),
@@ -322,13 +325,17 @@ test("a work's first session takes its time from the project's newest ended work
   const own = { ...begun, helpers: [built.helper, read.helper], lines: [built.line, read.line] }
   const none = 'There is no measured figure yet of when this is done. The plan calls for 2 agents on 1 part so far, and repairs usually add more.'
   // 60 minutes are counted, and that work took one and a half times what it had counted.
-  const rough = 'As a rough guess, this is done today around 13:30'
-  const whole = `${rough}, in about 1.5 hours; it can take between 1 and 3 hours. Based on how this project's last work went. ${notIn}`
+  const rough = 'As a rough guess, this is done today around 13:'
+  const whole = `${rough}30, in about 1.5 hours; it can take between 1 and 3 hours. Based on how this project's last work went. ${notIn}`
   const cases: readonly (readonly [string, Given, readonly Ended[], string])[] = [
     ['one that ended', plan, [{}], whole],
     ['the newest measured nothing', plan, [{ end: -5000, builds: 100 }, { isMeasured: false }, { end: -4000 }], whole],
     ['one still open', plan, [{ end: null }], none],
     ['one of another folder', plan, [{ workspace: '/bakery' }], none],
+    ['a newer one of another kind', plan, [{ isReview: true }, { end: -4000 }], whole],
+    ['one of another kind alone', plan, [{ isReview: true }], estimateTexts.notMeasured(['build'])],
+    // One agent leaves no factor. Its 40 minutes are taken one and a half times, and the reader is named as not counted.
+    ['one of a single agent', plan, [{ isAlone: true }], whole.replace('13:30, in about 1.5 hours; it can take between 1 and 3 hours', '13:00, in about 1 hour; it can take between 40 minutes and 2 hours')],
     ['agents of the same names', begun, [{}], whole],
     // The project's first work counted before anything was measured, so a fixed factor of one and a half stands in.
     ['one that counted too early', plan, [{ counted: 0 }], whole],

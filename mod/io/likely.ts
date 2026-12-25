@@ -192,11 +192,12 @@ export async function readOutlook(
 }
 
 /**
- * What the newest ended work of the project measured, of those that left a factor. The state keeps it, so that the works are
- * looked through once in a conversation. It holds results and no records, since agents of two works can have one name. A
- * work of which a file cannot be read is passed over.
+ * What the newest ended work of the project measured, of those that measured a job. One of the same kind comes before any
+ * other, since a review measures no build. Where it left no factor its minutes go by a fixed one. The state keeps it, so that
+ * the works are looked through once in a conversation. It holds results and no records, since agents of two works can have
+ * one name. A work of which a file cannot be read is passed over.
  */
-async function readLastWork($: EngineInterface, { place }: Scope, { name: open, workspace }: Work): Promise<LastWork> {
+async function readLastWork($: EngineInterface, { place }: Scope, { name: open, kind, workspace }: Work): Promise<LastWork> {
   const key = { plugin: 'orchestra', key: 'reckonedBy' } as const
   const { value: kept = null } = await $.state.get(key)
   if (kept?.work === open) return kept
@@ -204,14 +205,15 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
   let found: LastWork = { work: open, factors: null, minutes: {} }
-  for (const { name, sessions } of ended.sort((one, other) => other.endedAt - one.endedAt)) {
+  const isAlike = (one: Pick<Work, 'kind'>): number => (one.kind === kind ? 1 : 0)
+  for (const { name, sessions } of ended.sort((one, other) => isAlike(other) - isAlike(one) || other.endedAt - one.endedAt)) {
     const folder = workFolder(place.roots, name)
     const [agents, log] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, logFolder(folder), asLogLine)])
     if (agents.unreadable.length + log.unreadable.length > 0) continue
     const helpers = agents.items.map(({ value }) => value)
-    const factors = factorsOf(sessions, helpers, log.items)
-    if (factors === null) continue
-    found = { work: open, factors, minutes: Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? '')) }
+    const minutes = Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? ''))
+    if (Object.keys(minutes).length === 0) continue
+    found = { work: open, factors: factorsOf(sessions, helpers, log.items) ?? { minutes: null, agents: null }, minutes }
     break
   }
   await $.state.set(key, found)
