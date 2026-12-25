@@ -64,7 +64,7 @@ export const judgeTexts = {
   /** In a work that only reviews something, for all three classes. */
   result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
   fixOrTurnDown: 'Optional findings, to fix in this session or to turn down:',
-  settled: (ids: readonly string[]): string => `Findings that were settled before: ${idsOf(ids)}.`,
+  settled: (ids: readonly string[]): string => `Findings that were settled before, or that the person lets stay as they are: ${idsOf(ids)}.`,
   besides: 'Met beside its task and entered in the ledger:',
   /** What an earlier round left whose report was not judged before the agent went on. */
   earlier: 'From an earlier round of this agent whose report was not judged, and entered in the ledger:',
@@ -94,7 +94,7 @@ export const judgeTexts = {
       ],
       ['The agent that read the fix says that these are mended, and they had been closed before', gone],
       [
-        'The agent that read the fix says that these are not mended. Nothing changes for them: each was given to an item after that, or ended in another way, such as by the person\'s word, or stands under a later number, whose text begins with "Open again"',
+        'The agent that read the fix says that these are not mended. Nothing changes for them: each was given to an item after that, or stays as it is or ended by the person\'s word, or ended in another way, or stands under a later number, whose text begins with "Open again"',
         settled,
       ],
     ] as const

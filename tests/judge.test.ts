@@ -499,6 +499,31 @@ test('what the reader of a fix calls open is closed by no landing, before its re
   expect(openEntries(undone.lines()).map(({ id }) => id)).toEqual(['L-2'])
 })
 
+test('what the person leaves as it is stays theirs, whoever names it again or calls it open', async () => {
+  const { judge, lines, report, write } = makeShop()
+  const findings = [finding('Rounds twice', 'important'), finding('Slow'), finding('Too loud')]
+  report({ findings, besides: ['The footer has a wrong year.'] })
+  await judge()
+  const left = ['L-1', 'L-2', 'L-4']
+  write(...left.map((id) => ({ id, at: recorded.createdAt, event: 'change', holder: 'person', ruling: 1 })))
+  const theirs = () => openEntries(lines()).flatMap(({ id, holder, ruling }) => (holder === 'person' && ruling === 1 ? [id] : []))
+  // The same report once more, and a later round.
+  for (const round of [1, 2]) {
+    report({ findings }, round)
+    const { text } = await judge()
+    expect([round, text.split('\n').slice(1), theirs()]).toEqual([
+      round,
+      [judgeTexts.fix, ...saidOf('L-3', 'Too loud', 'minor'), judgeTexts.settled(['L-1', 'L-2'])],
+      left,
+    ])
+  }
+  const reread = ['L-1', 'L-3'].map((entry) => ({ entry, state: 'open' as const, evidence: `${entry} is there.` }))
+  report({ commit: '4d5e6f7', reread }, 3)
+  const { text } = await judge()
+  expect(text.split('\n').slice(1)).toEqual(judgeTexts.reread({ close: [], left: ['L-3'], again: [], gone: [], settled: ['L-1'] }))
+  expect(theirs()).toEqual(left)
+})
+
 test('a round that was not judged before the agent went on is taken in with the next, and judged where that has no report', async () => {
   const besides = 'The footer has a wrong year.'
   const made = makeShop()

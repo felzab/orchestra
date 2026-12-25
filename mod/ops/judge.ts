@@ -1,6 +1,7 @@
 // Records the coordinator's judgement of one report. What the report leaves open is entered in the ledger first and in one
 // write, so that a call cut off in between is made again and opens nothing twice.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import {
@@ -325,7 +326,7 @@ function lateEntries(
 interface Placed {
   readonly id: string | null
   readonly entry: Reported | null
-  /** Whether it was closed and stays so. */
+  /** Whether it was closed and stays so, or the person lets it stand. */
   readonly isSettled: boolean
   /** What a later round changes of an entry that stands open. */
   readonly changed: { readonly id: string; readonly fields: { readonly class?: Reported['class']; readonly item?: null } } | null
@@ -363,12 +364,13 @@ function findPlaces(
       const text = `${texts.openAgain(last.id)}${entry.text}`
       return { id: null, entry: { ...entry, text }, isSettled: false, changed: null }
     }
-    const kept = mine === undefined ? standing.find(({ id }) => id === last.id) : undefined
+    const now = standing.find(({ id }) => id === last.id)
+    const kept = mine === undefined ? now : undefined
     const isRegraded = kept !== undefined && entry.class !== undefined && kept.class !== entry.class
     const isGiven = kept?.item !== undefined && kept.item === ownItem
     const fields = { ...(isRegraded ? { class: entry.class } : {}), ...(isGiven ? { item: null } : {}) }
     const changed = isRegraded || isGiven ? { id: last.id, fields } : null
-    return { id: last.id, entry: null, isSettled: how !== undefined, changed }
+    return { id: last.id, entry: null, isSettled: how !== undefined || (now !== undefined && isLetStand(now)), changed }
   })
 }
 
@@ -396,10 +398,12 @@ function closesOf({ name, requirements }: GivenReport, lines: readonly LedgerLin
  * fixed by then, and opens again under a new id, once for each. One that stands open loses the item it had by then, since
  * the item's next landing would close it as fixed. What got its item after the report was taken up since, and the report
  * says nothing of that. `gone` holds those called closed that stand open no more, and `settled` those called open for which
- * nothing changes.
+ * nothing changes, since they ended otherwise or the person lets them stand.
  */
 function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page: string) {
-  const open = openEntries(lines).map(({ id }) => id)
+  const entries = openEntries(lines)
+  const open = entries.map(({ id }) => id)
+  const letStand = entries.filter(isLetStand).map(({ id }) => id)
   const given = givenItems(lines)
   const closed = new Map(lines.flatMap((line) => (line.event === 'close' ? [[line.id, line.how]] : [])))
   // Each entry as it was when it ended.
@@ -411,7 +415,7 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
     }
   }
   const standing = [...said].filter(([id]) => open.includes(id))
-  const left = standing.filter(([, { isClosed }]) => !isClosed)
+  const left = standing.filter(([id, { isClosed }]) => !isClosed && !letStand.includes(id))
   const ended = [...said].filter(([id]) => !open.includes(id))
   const calledOpen = ended.filter(([, { isClosed }]) => !isClosed)
   const isGivenSince = (id: string, at: string): boolean => Date.parse(given.get(id)?.at ?? '') > Date.parse(at)
@@ -430,7 +434,9 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
     freed: left.flatMap(([id, { at }]) => (given.has(id) && !isGivenSince(id, at) ? [id] : [])),
     again,
     gone: ended.filter(([, { isClosed }]) => isClosed).map(([id]) => id),
-    settled: calledOpen.map(([id]) => id).filter((id) => !again.some(({ of }) => of === id)),
+    settled: [...standing.filter((one) => !one[1].isClosed && !left.includes(one)), ...calledOpen]
+      .map(([id]) => id)
+      .filter((id) => !again.some(({ of }) => of === id)),
   }
 }
 
