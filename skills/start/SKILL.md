@@ -49,8 +49,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
   search. Run the command of each precondition in your own shell, each in a call of its own. One that fails,
   that a rule of the person's refuses or that did not run has failed.
   - *Every check holds:* the typed command was the yes, but for Git where `begin` has you ask for it first. Ask
-    nothing else, call `open` with `work` and `session`, send out the first agents, and then end the turn
-    with the whole playback.
+    nothing else, call `open` with `work` and `session`, and with what they typed that changes what is made in
+    `request`, send out the first agents, and then end the turn with the whole playback.
   - *A check fails,* one of yours or one that `begin` names: say the playback and end with one question,
     never two. It holds by itself that nothing has begun yet, what the session builds, how many agents you
     expect, each check that failed, what each answer does, and that a remark on the plan can be written as

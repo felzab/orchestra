@@ -1,11 +1,13 @@
 // The operation `discard`: what of an agent's work is kept on which branch, when its tree goes, and that one is kept.
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import type { Helper, Work } from '../mod/core/records.ts'
+import { briefFile } from '../mod/core/paths.ts'
+import { asLedgerLine, type Helper, type LedgerLine, openEntries, type Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { discardTexts } from '../mod/text/discard.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
@@ -88,6 +90,7 @@ function shop(session: Partial<Work['sessions'][0]> = {}, change: Partial<Helper
       .map((line) => JSON.parse(line) as Line)
   return {
     ...made,
+    engine,
     git,
     does,
     write,
@@ -606,5 +609,122 @@ test('the work of an agent of an ended work is given up in the log of that work'
     other.files.set(`${data}/shop/../old/work.json`, other.files.get(`${data}/old/work.json`) ?? '')
     expect(await other.call(name, { reason, work })).toEqual({ text: discardTexts.notEnded(work), exitCode: 1 })
     expect(other.treeStands()).toBe(true)
+  }
+})
+
+// An order nobody has started on
+
+const shopFolder = `${data}/shop`
+const entry = (id: string, fields: JsonObject): string =>
+  `${JSON.stringify({ id, at: recorded.createdAt, event: 'open', holder: 'coordinator', ...fields })}\n`
+
+/** The folder of `shop`, whose plan has two items on one path, and nobody ran there but the agent S1-BUILD where it `hasRun`. */
+function ordered(hasRun = false) {
+  const made = shop()
+  const items = ['S1', 'S2'].map((id) => ({ id, title: 'The till', paths: ['src/a.ts'], requirements: [], premises: [] }))
+  made.files.set(`${shopFolder}/plan.json`, JSON.stringify({ format: 1, sessions: [], items }))
+  if (hasRun) made.files.set(briefFile(shopFolder, name), `Agent: ${name}\nJob: build\nItem: S1 \u00B7 The till\n`)
+  else made.files.delete(record)
+  const engine = { ...made.engine, plugin: { root: '/plugin' } } as unknown as EngineInterface
+  const act = (operation: string, input: JsonObject): Promise<Answer> =>
+    answerCall(engine, makeRegistry(engine), callOf(operation, 'coordinator', input), run)
+  return {
+    ...made,
+    brief: (item: string, more: JsonObject = {}) => act('brief', { item, job: 'build', ...more }),
+    takeBack: (agent = name) => act('discard', { agent, reason: 'The item\nwas changed.' }),
+    order: (agent = name) => made.files.get(briefFile(shopFolder, agent)),
+    open: () => {
+      const lines = (made.files.get(ledger) ?? '').split('\n').filter((line) => line !== '')
+      const read = lines.map((line) => asLedgerLine(JSON.parse(line) as JsonObject))
+      return openEntries(read.flatMap((one): LedgerLine[] => (one.kind === 'fits' ? [one.value] : [])))
+    },
+  }
+}
+
+test('an order that was never sent is taken back with its start that waits, its path is free, and its name is given no more', async () => {
+  const made = ordered()
+  expect((await made.brief('S1')).exitCode).toBe(0)
+  expect((await made.brief('S2')).exitCode).toBe(1)
+  const waits = { kind: 'dispatch', text: 'Send it out.', trigger: 'slot' }
+  made.files.set(ledger, entry('L-1', { ...waits, agent: name }) + entry('L-2', { ...waits, agent: 'S3-BUILD' }))
+  const before = made.order()
+  expect(await made.takeBack()).toEqual({ text: discardTexts.takenBack(name), exitCode: 0 })
+  const line = discardTexts.takenBackAt(timeAt(Date.UTC(2026, 0, 2, 3, 4, 5)), JSON.stringify('The item\nwas changed.'))
+  expect(made.order()).toBe(`${line}\n\n${before ?? ''}`)
+  expect(made.open().map(({ agent }) => agent)).toEqual(['S3-BUILD'])
+  // It is no order any more, so there is nothing left to take back.
+  const files = [...made.files].filter(([path]) => !path.includes('/log/'))
+  expect(await made.takeBack()).toEqual({ text: discardTexts.noAgent, exitCode: 1 })
+  expect([...made.files].filter(([path]) => !path.includes('/log/'))).toEqual(files)
+  expect((await made.brief('S2')).exitCode).toBe(0)
+  const token = `ghp_${'a1B2'.repeat(9)}`
+  const masked = await made.call('S2-BUILD', { reason: `Not with ${token}.` })
+  expect(masked).toEqual({ text: [discardTexts.takenBack('S2-BUILD'), secretStrings.notKept].join('\n\n'), exitCode: 0 })
+  for (const text of made.files.values()) expect(text).not.toContain(token)
+  // The same order written again is one of its own, under the next name.
+  expect((await made.brief('S1')).exitCode).toBe(0)
+  expect([made.order(), made.order(`${name}-2`)?.startsWith(`Agent: ${name}-2\n`)]).toEqual([`${line}\n\n${before ?? ''}`, true])
+})
+
+test('an order that took up the work of another agent gives its questions back, once, and that work can be taken up again', async () => {
+  const made = ordered(true)
+  const asks = { kind: 'question', agent: name }
+  made.files.set(ledger, entry('L-1', { ...asks, text: 'Is tea sold?' }) + entry('L-2', { ...asks, text: 'Which till?' }))
+  const next = `${name}-2`
+  expect((await made.brief('S1', { after: name })).exitCode).toBe(0)
+  expect(made.open()).toEqual([])
+  // The first call is cut off right before it changes the order's file.
+  made.holdFile(briefFile(shopFolder, next), 'EPERM', 1000)
+  expect((await made.takeBack(next)).exitCode).toBe(1)
+  made.holdFile(briefFile(shopFolder, next), 'EPERM', 0)
+  const text = [discardTexts.takenBack(next), discardTexts.askedAgain(name, 2)].join('\n\n')
+  expect(await made.takeBack(next)).toEqual({ text, exitCode: 0 })
+  expect(made.open()).toMatchObject([
+    { ...asks, text: 'Is tea sold?', holder: 'coordinator' },
+    { ...asks, text: 'Which till?', holder: 'coordinator' },
+  ])
+  expect((await made.brief('S1', { after: name })).exitCode).toBe(0)
+  expect(made.order(`${name}-3`)).toContain('Is tea sold?')
+})
+
+test('an order stays whose agent has started, that a stage or the person holds, or that is of another work', async () => {
+  const question = { kind: 'question', holder: 'person', text: coveredTexts.asks('S1', 'The till', 2), options: ['A', 'B'] }
+  const cases: readonly (readonly [string, string, (made: ReturnType<typeof ordered>) => unknown, JsonObject?])[] = [
+    [
+      'its agent is about to start',
+      discardTexts.nothing(name),
+      ({ files }) => files.set(record, agentFiles('a7', name, { agentId: null, tree: null, branch: null, state: 'dispatched' })[record] ?? ''),
+    ],
+    [
+      'it reads for a stage',
+      discardTexts.reads(name, 'whole'),
+      ({ files }) => files.set(briefFile(shopFolder, name), `Agent: ${name}\nJob: review-intent\nItem: S1 \u00B7 The till\nStage: whole-1\n`),
+    ],
+    ['the person is asked', discardTexts.asksPerson(name, 'S1'), ({ files }) => files.set(ledger, entry('L-1', question))],
+    [
+      'another conversation holds the work',
+      'another conversation',
+      ({ files }) => files.set(held, JSON.stringify({ conversation: 'another', title: null, work: 'shop' })),
+    ],
+    [
+      'its work has ended',
+      discardTexts.noAgent,
+      ({ files, moveToOld, order }) => {
+        moveToOld()
+        files.delete(oldRecord)
+        files.set(briefFile(`${data}/old`, name), order() ?? '')
+      },
+      { work: 'old' },
+    ],
+  ]
+  for (const [why, said, prepare, more = {}] of cases) {
+    const made = ordered()
+    await made.brief('S1')
+    prepare(made)
+    const orders = () => [...made.files].filter(([path]) => /\/(?:briefs|ledger)\//.test(path))
+    const before = orders()
+    const { text, exitCode } = await made.call(name, { reason, ...more })
+    expect([why, exitCode, orders()]).toEqual([why, 1, before])
+    expect(text).toContain(said)
   }
 })

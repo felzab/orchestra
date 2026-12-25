@@ -408,6 +408,18 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     ['anna@192.168.1.5: Permission denied, anna@5CG1234ABC MINGW64, anna@1.2.3', '/home/anna', '~: Permission denied, ~ MINGW64, anna@1.2.3'],
     ['-rw-r--r--  1 anna  staff  1234 a.json\ndrwxr-xr-x+ 2 root anna 64 b\n1 anna 2', '/home/anna', '-rw-r--r--  1 ~  staff  1234 a.json\ndrwxr-xr-x+ 2 root ~ 64 b\n1 anna 2'],
     ['-rw-r--r-- 1 Anna Lee 197121 9 a.json', 'C:/Users/Anna Lee', '-rw-r--r-- 1 ~ 197121 9 a.json'],
+    // Of Git Bash, read in WSL, where the first word alone is the name.
+    ['-rw-r--r-- 1 anna lee 197121 9 a.json', '/home/anna', '-rw-r--r-- 1 ~ 197121 9 a.json', 'c:/Users/anna lee'],
+    // Indented, in a sentence and in JSON.
+    ['  -rw-r--r-- 1 anna staff 1 a, it shows drwxr-xr-x 2 root anna 64 b, {"stdout":"total 8\\n-rw-r--r-- 1 anna staff 1 a"}', '/home/anna', '  -rw-r--r-- 1 ~ staff 1 a, it shows drwxr-xr-x 2 root ~ 64 b, {"stdout":"total 8\\n-rw-r--r-- 1 ~ staff 1 a"}'],
+    // Behind a line break as JSON writes it, and behind a colour.
+    ['{"stdout":"done\\nanna@laptop:~/shop$ ls"} \u001b[01;32manna@laptop\u001b[00m:~$', '/home/anna', '{"stdout":"done\\n~:~/shop$ ls"} \u001b[01;32m~\u001b[00m:~$'],
+    ['{"stdout":"total 4\\n/home/lee/shop"} \u001b[34m/home/lee', 'C:/Users/anna', '{"stdout":"total 4\\n~/shop"} \u001b[34m~'],
+    [String.raw`{"stdout":"done\nC:\\Users\\Anna\\shop"}`, '/home/anna', String.raw`{"stdout":"done\n~\\shop"}`],
+    [String.raw`Cannot find module 'C:\Program Files\Git\home\anna\x.js'`, 'C:/Users/Anna Lee', String.raw`Cannot find module 'C:\Program Files\Git~\x.js'`],
+    // The prompt of Bash on a Mac, and the owner of a folder as Git on Windows names it.
+    ['Annas-MacBook-Pro:my shop anna$ claude', '/Users/anna', '~$ claude'],
+    ['is owned by:\n\tDESKTOP-1/anna (S-1-5-21-1)', 'C:/Users/anna', 'is owned by:\n\t~ (S-1-5-21-1)'],
     // In WSL without the folders of Windows in `PATH`.
     [String.raw`cd /mnt/c/Users/Anna\ Lee/shop; mv /mnt/c/Users/anna src/x`, '/home/anna', 'cd ~/shop; mv ~ src/x'],
     [String.raw`D:\Anna\shop and /d/Anna/shop`, String.raw`D:\Anna`, String.raw`~\shop and ~/shop`],
@@ -455,7 +467,10 @@ const promptsOf = (account: string): readonly string[] => {
   return ['DESKTOP-1', '5CG1234ABC', '192.168.1.5', `${own}-desktop`, `${own}s-MacBook-Pro.local`].map((host) => `${account}@${host}`)
 }
 
-/** A path below the home folder of Windows, by whatever wrote it. */
+/** Two lines of `ls -l`, one with whoever owns the file and one with their group. */
+const listedOf = (name: string): readonly string[] => [`-rw-r--r-- 1 ${name} staff 12 a.json`, `drwxr-xr-x 2 root ${name} 64 b`]
+
+/** A path below the home folder of Windows, by whatever wrote it, and the lines that name the account alone. */
 function ofWindows(account: string): readonly string[] {
   const path = `C:\\Users\\${account}\\shop\\a.ts`
   const slashed = path.replaceAll('\\', '/')
@@ -468,7 +483,7 @@ function ofWindows(account: string): readonly string[] {
     ...[path.replace('C:', '..\\..'), `C:\\Users\\${short}~1\\AppData\\a.ts`],
     ...[`~\\.claude\\projects\\${dashed(`C:\\Users\\${account}\\shop`)}\\a.jsonl`, `/tmp/${dashed(`/mnt/c/Users/${account}/shop`)}/a.jsonl`],
     ...[`\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\${account}\\shop`, ...damaged(path), ...damaged(inShell)],
-    ...promptsOf(account).map((prompt) => `${prompt} MINGW64 ~/shop`),
+    ...[...promptsOf(account).map((prompt) => `${prompt} MINGW64 ~/shop`), ...listedOf(account), `DESKTOP-1/${account} (S-1-5-21-1)`],
   ]
 }
 /** The same for a home folder of Linux or macOS. */
@@ -476,13 +491,15 @@ const ofUnix = (home: string): readonly string[] => [
   ...[`${home}/shop/a.ts`, home, `file://${home}/a.ts`, encodeURIComponent(`${home}/shop`), `../..${home}/a.ts`],
   ...[`~/.claude/projects/${dashed(`${home}/shop`)}/a.jsonl`, ...promptsOf(home.split('/').at(-1) ?? '').map((prompt) => `${prompt}:~/shop$`)],
 ]
-/** The last is what Git Bash makes of a path before Linux gets it. */
+/** The lines that name an account of Linux or macOS alone, the last one the prompt of an older Mac. */
+const byName = (name: string): readonly string[] => [...listedOf(name), `${name.replace(/\W/g, '-')}s-MacBook-Pro:shop ${name}$ claude`]
+/** The last two are what Git Bash makes of a path before Linux gets it, and how a program of Windows prints that. */
 const inWsl = (home: string): readonly string[] => [
   ...['\\\\wsl.localhost\\Ubuntu', '\\\\wsl$\\Ubuntu'].flatMap((host) => {
     const path = `${host}${home.replaceAll('/', '\\')}\\shop`
     return [path, path.replaceAll('\\', '\\\\'), path.replaceAll('\\', '/'), `C:/claude/${dashed(path)}/a.jsonl`]
   }),
-  `C:/Program Files/Git${home}/shop`,
+  ...[`C:/Program Files/Git${home}/shop`, `C:\\Program Files\\Git${home.replaceAll('/', '\\')}\\shop`],
 ]
 
 /** What stands around a path. */
@@ -495,6 +512,8 @@ const around: readonly ((path: string, other: string) => string)[] = [
   (path) => `at load (${path}:12:3)`,
   (path) => `[${path}]>`,
   (path) => `${path}\nThen it stopped.`,
+  (path) => `{"stdout":"done\\n${path}"}`,
+  (path) => `\u001b[01;32m${path}\u001b[00m`,
   (path, other) => `cp ${path} ${other}`,
 ]
 
@@ -514,16 +533,20 @@ const isLeft = (told: string, account: string): boolean => {
   return wordsOf(account).some((word) => left.includes(word))
 }
 
-/** One account on one system: its home folder, with that of Windows beside it in WSL, and each path below them. */
+/**
+ * One account on one system: its home folder, with that of Windows beside it in WSL, and each path below them. The third is
+ * also a WSL without the folders of Windows in `PATH`, where a name of Windows is known up to its first space.
+ */
 function seats(account: string) {
   const inHome = `/home/${inLinux(account)}`
   const onMac = `/Users/${inLinux(account)}`
   const both = [...ofWindows(account), ...inWsl(inHome)]
+  const named = byName(inLinux(account))
   return [
     { home: `C:\\Users\\${account}`, beside: null, paths: [...both, ...ofUnix(inHome).filter((path) => !path.startsWith('..'))] },
-    { home: inHome, beside: `C:/Users/${account}`, paths: [...ofUnix(inHome), ...both] },
-    { home: inHome, beside: null, paths: ofUnix(inHome) },
-    { home: onMac, beside: null, paths: ofUnix(onMac) },
+    { home: inHome, beside: `C:/Users/${account}`, paths: [...ofUnix(inHome), ...named, ...both] },
+    { home: inHome, beside: null, paths: [...ofUnix(inHome), ...named, `C:\\Users\\${inLinux(account)}\\shop`, `/mnt/c${onMac}/shop`] },
+    { home: onMac, beside: null, paths: [...ofUnix(onMac), ...named] },
   ]
 }
 

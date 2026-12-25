@@ -1,0 +1,127 @@
+// What the person is asked and Claude reads where a call would publish a key, or may not publish yet.
+import type { Hit, Place } from '../core/push-log.ts'
+import type { Post } from '../core/pushed.ts'
+
+const things: Readonly<Record<Post['thing'], string>> = {
+  pr: 'pull request',
+  issue: 'issue',
+  release: 'release',
+  gist: 'gist',
+}
+
+/** `Stripe` is a service, and the other two are shapes. */
+function keyOf(kind: string, word = 'key'): string {
+  if (kind === 'private key') return `a ${kind}`
+  return kind === 'sign-in token' ? `a ${kind}, which works like a password` : `a ${word} of ${kind}'s`
+}
+
+const lineOf = (line: number): string => `line ${String(line)}`
+
+function placeOf(place: Place): string {
+  switch (place.at) {
+    case 'line':
+      return `${place.file}, ${lineOf(place.line)}, in the commit ${place.commit}`
+    case 'message':
+      return `the message of the commit ${place.commit}, ${lineOf(place.line)}`
+    case 'fileName':
+      return `the name of a file in the commit ${place.commit}`
+    case 'typed':
+      return place.what === 'text' ? `the text, ${lineOf(place.line)}` : `the ${place.what}`
+    case 'file':
+      return `${place.file}, ${lineOf(place.line)}`
+    case 'branch':
+      return 'the name of a branch or a tag'
+    case 'tag':
+      return `the message of the tag ${place.tag}, ${lineOf(place.line)}`
+  }
+}
+
+/** The most places Claude reads of. */
+const most = 20
+
+const named = (hits: readonly Hit[], count = hits.length): string =>
+  [
+    ...hits.slice(0, count).map(({ kind, place }) => `${placeOf(place)}: ${kind}`),
+    ...(count < hits.length ? [`and ${String(hits.length - count)} more`] : []),
+  ].join('\n')
+
+/** Where the keys stand, as a sentence. */
+function holds(hits: readonly Hit[]): string {
+  const [first] = hits
+  if (first !== undefined && hits.length === 1) {
+    return `${placeOf(first.place)} holds what looks like ${keyOf(first.kind)}.`
+  }
+  return `what looks like a key stands in ${String(hits.length)} places:\n${named(hits, most)}\n`
+}
+
+function questionWith(hits: readonly Hit[], list: string, isCut: boolean): string {
+  const [first] = hits
+  const isOne = first !== undefined && hits.length === 1
+  const found = isOne ? keyOf(first.kind, 'secret key') : `${String(hits.length)} secret keys`
+  const one = isOne ? 'it' : 'them'
+  return [
+    `Claude is about to publish your work with Git (git push). It holds what looks like ${found}${isCut ? '. Each stands in the conversation above' : ''}:`,
+    list,
+    `Anyone who sees the project could use ${one}, and deleting ${one} later does not help. Publish ${one} only if ${isOne ? 'it is' : 'they are'} made up, meant to be public, or already replaced.`,
+    'If you do not publish, nothing goes out and your work stays on this computer.',
+    `Should this push go out with the ${isOne ? 'key' : 'keys'} in it?`,
+  ].join('\n\n')
+}
+
+const nothing = 'Nothing was published'
+const noOtherWay = 'Try no other way to publish it, and rewrite no Git commit.'
+
+export const pushTexts = {
+  /** What broke, where the look had a fault of its own. */
+  check: 'the look for keys before something is published',
+
+  // The question
+  header: 'Key found',
+  no: 'Do not publish',
+  yes: 'Publish it with the key',
+  list: (hits: readonly Hit[]): string => named(hits),
+  question: (hits: readonly Hit[]): string => {
+    const [first] = hits
+    return questionWith(hits, first !== undefined && hits.length === 1 ? placeOf(first.place) : named(hits), false)
+  },
+  shortQuestion: (hits: readonly Hit[], shown: number): string => questionWith(hits, named(hits, shown), true),
+
+  // Why a call does not publish
+  /** `words` are what the person typed in place of an answer, or `null`. */
+  left: (hits: readonly Hit[], words: string | null): string =>
+    [
+      ...(words === null ? [] : [`The person answered: ${JSON.stringify(words)}.`]),
+      `${nothing}, since the person did not let this push go out: ${holds(hits)}`,
+      noOtherWay,
+      'Tell the person where it stands and what they can do: a real key they replace at its service, the new one stays out of Git,',
+      'and then you push again. The same question comes, and "Publish it with the key" is right then, since the old key no longer works.',
+      'Where they ask why: deleting the line does not help, since Git keeps every earlier version, and an answer counts for one push alone',
+    ].join(' '),
+  moved: `${nothing}: what would go out is no longer what the person was asked about, or Git could not say so. Make the call again, and they are asked about what stands there now`,
+  unanswered: (hits: readonly Hit[]): string =>
+    `${nothing}: ${holds(hits)} The person was to say whether it may go out, and no answer came. ${noOtherWay} Tell the person, and push again once they are there to answer`,
+  inName: `${nothing}: the name of a branch or a tag that would go out holds what looks like a key. Give it another name and make the call again`,
+  inPost: (thing: Post['thing'], hits: readonly Hit[]): string =>
+    `${nothing}: in this ${things[thing]} ${holds(hits)} Take it out and make the call again`,
+  tooLong: `${nothing}: GitHub takes at most 65,536 characters as the text of a pull request, and this one is longer. Move content into a file of the project, link that file in the text, and make the call again`,
+  notAlone: `${nothing}, and no part of the call ran: before the command that publishes, only one change of folder may stand in the same call, since a commit made there would go out unread. Publish in a call of its own, with each name written out and a long text in a file that --body-file or --notes-file names`,
+  skipsHooks: `${nothing}: --no-verify leaves out the project's own Git hooks, which may look for keys too. Push without it`,
+  pushesToo: `${nothing}: "gh repo create --push" sends every commit before anybody has looked through them. Create the repository without --push, and then run "git push" in a call of its own`,
+  submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push each submodule in a call of its own, and then this project with --recurse-submodules=no`,
+  gateFailed: (command: string, exitCode: number | null, commit: string): string =>
+    `${nothing}: the project's gate ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
+  gateDue: (commands: readonly string[], commit: string): string =>
+    `${nothing}: the project's gate has not run on the Git commit ${commit}: ${commands.map((command) => JSON.stringify(command)).join(', ')}. Call "gate", and push again once it has passed`,
+  gateUnsure: (told: readonly string[]): string =>
+    [`${nothing}: whether the project's gate has passed cannot be told.`, ...told].join(' '),
+
+  // Where the look could not run
+  /** `ready` says what would have gone out, or is `null` where Git does not tell. */
+  unread: (ready: string | null): string =>
+    `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready, and that they can publish it themselves with the same command, when nobody has looked for keys in it, or wait until the look runs again`,
+  tooLarge: (ready: string | null): string =>
+    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can push it themselves, when nobody has looked for keys in it`,
+  readyPush: (branch: string | null, count: number): string =>
+    `Ready to publish: ${branch === null ? '' : `the branch ${branch} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
+  readyPost: (thing: Post['thing']): string => `Ready to publish: the ${things[thing]} as the call has it`,
+}

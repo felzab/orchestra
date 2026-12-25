@@ -20,7 +20,9 @@ test('one command is one part, with nothing beside it', () => {
     parts: [
       {
         words: ['sort', '-u', 'my list.txt'],
-        redirects: [{ operator: '2>', target: 'err.txt' }],
+        filled: ['sort', '-u', 'my list.txt'],
+        isParted: false,
+        redirects: [{ operator: '2>', target: 'err.txt', filled: 'err.txt' }],
         folder: '/shop',
         isAfterPipe: false,
       },
@@ -49,6 +51,26 @@ test('the quotes of Bash are taken off, and what the shell would put in stands a
       ['env FOO=1 a; env | sort; echo if then } !x', ['env·FOO=1·a', 'env', 'sort', 'echo·if·then·}·!x']],
       ['echo $((1 + (2 * 3))) a; ((b = 3 > 2))', ['echo·$((1 + (2 * 3)))·a']],
       ['[[ a < b && $x =~ ^(a|b)(c)$ ]] && echo c', ['echo·c']],
+    ],
+  )
+})
+
+test('a sign stands in front of each variable the shell puts in, and of none that is plain text', () => {
+  const marked = ({ parts }: ShellCommand) =>
+    parts.map(({ filled, redirects }) => [...filled, ...redirects.map((each) => each.filled)].join('·').replaceAll('\0', '^'))
+  holds(
+    (command) => marked(bash(command)),
+    [
+      [`a $x "b $y \${z%.md} \${w}" '$x' \\$x "\\$x" $5 $?`, ['a·^$x·b ^$y ^${z%.md} ^${w}·$x·$x·$x·$5·$?']],
+      ['a <<E <<< "$y"\n$x \\$x\nE', ['a·^$x \\$x\n·^$y']],
+      ["a <<'E'\n$x\nE", ['a·$x\n']],
+    ],
+  )
+  holds(
+    (command) => marked(powerShell(command)),
+    [
+      [`a $x "b $env:Y $(c) \`$z $5" '$x' \${w}`, ['a·^$x·b ^$env:Y ^$(c) $z $5·$x·^${w}']],
+      ['a @"\n$x `$x\n"@ @\'\n$x\n\'@', ['a·^$x `$x·$x']],
     ],
   )
 })
