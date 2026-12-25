@@ -375,6 +375,17 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     [String.raw`C:\Users\ANNALE~1\AppData and C:\Users\ANNA~2.LEE\x`, 'C:/Users/anna lee', true, String.raw`~\AppData and ~\x`],
     // Windows as Linux within it sees it, where the name can be another one.
     ['/mnt/c/Users/Anna.Lee/shop, /mnt/d/Users/b.', '/home/anna', false, '~/shop, ~.'],
+    [String.raw`cd /mnt/c/Users/Anna\ Lee/shop, "/mnt/c/Users/Anna Lee" and /mnt/c/Users/anna and src/a.ts`, '/home/anna', false, 'cd ~/shop, "~" and ~ and src/a.ts'],
+    ['file:///mnt/c/Users/Anna%20Lee/a.mjs and %2Fmnt%2Fc%2FUsers%2FAnna%2Fshop', '/home/anna', false, 'file://~/a.mjs and ~%2Fshop'],
+    [String.raw`C:\Users\Anna\shop, "C:\\Users\\Anna Lee\\a.ts" and file:///c%3A/Users/Anna%20Lee/a.ts`, '/home/anna', false, String.raw`~\shop, "~\\a.ts" and file:///~/a.ts`],
+    ['/home/anna/.claude/projects/-mnt-c-Users-Anna-shop/x.jsonl', '/home/anna', false, '~/.claude/projects/~/x.jsonl'],
+    ['/mnt/c/Users/Anna/.claude/projects/C--Users-Anna-shop/x.jsonl', '/home/anna', false, '~/.claude/projects/~/x.jsonl'],
+    ['/mnt/c/Users/annaに保存 /mnt/c/Users/太郎/a', '/home/anna', false, '~に保存 ~/a'],
+    // A space as a shell has it, in a log too, and a path whose backslashes the shell took out.
+    [String.raw`cd /c/Users/Anna\ Lee/shop, {"command":"ls C:/Users/Anna\\ Lee/a"}`, 'C:/Users/Anna Lee', true, 'cd ~/shop, {"command":"ls ~/a"}'],
+    ['bash: cd: C:Usersannabakery: No such file or directory', 'C:/Users/anna', true, 'bash: cd: ~bakery: No such file or directory'],
+    // From a project beside the home folder.
+    [String.raw`..\..\Users\anna\AppData\x.ts and ../../Users/anna/a.ts`, 'C:/Users/anna', true, String.raw`..\~\AppData\x.ts and ../~/a.ts`],
     // Languages that put no space behind it.
     [String.raw`C:\Users\annaに保存 C:\Users\anna에서`, 'C:/Users/anna', true, '~に保存 ~에서'],
     // Other folders, whose names only begin so.
@@ -383,7 +394,11 @@ test("the person's home folder reads as ~ in the title and in each part of the t
     ['/home/a.b+c/x, /home/axb+c and /HOME/a.b+c', '/home/a.b+c', false, '~/x, /home/axb+c and /HOME/a.b+c'],
     ['/home/anna', '/', false, '/home/anna'],
   ]
-  for (const [text, home, isWindows, told] of cases) expect([text, withoutHome(text, home, isWindows)]).toEqual([text, told])
+  // What only looks like it stays on each system.
+  const others = ['https://api.github.com/users/anna', "import { a } from '../users/service.ts'", 'file:///Users/annabel/a.ts', 'src/users/anna.ts', 'The user anna is signed in.']
+  const homes = [['C:/Users/anna', true], ['/Users/anna', false], ['/home/anna', false]] as const
+  const kept = others.flatMap((text) => homes.map(([home, isWindows]) => [text, home, isWindows, text] as const))
+  for (const [text, home, isWindows, told] of [...cases, ...kept]) expect([text, home, withoutHome(text, home, isWindows)]).toEqual([text, home, told])
 
   const desk = sit()
   const at = String.raw`It failed at C:\Users\anna\a.ts`

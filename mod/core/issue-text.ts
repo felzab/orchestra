@@ -63,41 +63,64 @@ export function issueText(kind: IssueKind, { line, versions, where, what, expect
 
 /**
  * The text with `~` in the place of the home folder, whose name is mostly the person's, however it is written: with either
- * slash, in an address (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), by its short name on Windows (`ANNALE~1`), and
- * as Claude Code names its folder of a project (`C--Users-anna-bakery`). A folder whose name only begins so stays.
+ * slash, in an address (`Anna%20Lee`), as Git Bash has it (`/c/Users/anna`), with a space as a shell has it (`Anna\ Lee`), by
+ * its short name on Windows (`ANNALE~1`), and as Claude Code names its folder of a project (`C--Users-anna-bakery`). A
+ * folder whose name only begins so stays. Beside Linux or macOS each home folder of Windows goes too, as WSL sees them.
  */
 export function withoutHome(text: string, home: string, isWindows: boolean): string {
   const [drive = '', ...parts] = home.replace(/[\\/]+$/, '').split(/[\\/]+/)
   const name = parts.pop()
   if (name === undefined) return text
   const letter = drive.replace(':', '')
-  const start = letter === '' ? slash : `(?:${letter}(?::|%3A)|/(?:mnt/)?${letter})${slash}+`
+  // A path from another folder names no drive.
+  const start = letter === '' ? slash : String.raw`(?:${letter}(?::|%3A)|/(?:mnt/)?${letter}|\.\.)${slash}+`
   const last = isWindows ? String.raw`(?:${spell(name)}|[^\\/\s~]{1,8}~\d(?:\.\w{1,3})?)` : spell(name)
   const path = start + [...parts.map(spell), last].join(`${slash}+`)
   const flags = isWindows ? 'giu' : 'gu'
-  return text
+  const own = text
     .replace(new RegExp(path + nameEnds, flags), '~')
     .replace(new RegExp(`(?<![A-Za-z0-9])${[drive, ...parts, name].join('/').replace(/[^A-Za-z0-9]/g, '-')}(?![A-Za-z0-9])`, flags), '~')
-    .replace(/\/mnt\/[a-z]\/Users\/[\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}_-]/giu, '~')
+  // Bash takes the backslashes out of a path that stands without quotation marks.
+  if (isWindows) return own.replace(new RegExp(`${letter}:${[...parts, name].map(spell).join('')}`, flags), '~')
+  return own.replace(homeOfWindows, '~').replace(/(?<![A-Za-z0-9])(?:-mnt-[a-z]|[a-z]-)-Users-[A-Za-z0-9-]+/gi, '~')
 }
 
 /** Between two folders, also in an address. */
 const slash = String.raw`(?:[\\/]|%5C|%2F)`
 
 /**
- * Each sign of a name as it is and as an address has it. Two ways to read one sign alike would double with each sign what is
- * tried on a name that only begins so.
+ * Each sign of a name as it is and as an address has it, and a space behind backslashes too. Two ways to read one sign alike
+ * would double with each sign what is tried on a name that only begins so.
  */
 const spell = (name: string): string =>
   Array.from(name, (sign) => {
     const encoded = encodeURIComponent(sign)
-    return encoded === sign ? escape(sign) : `(?:${escape(sign)}|${encoded})`
+    return sign === ' ' ? space : encoded === sign ? escape(sign) : `(?:${escape(sign)}|${encoded})`
   }).join('')
+
+const space = String.raw`(?:\\{0,4} |%20)`
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** No name goes on here. The scripts named are written without a space, so that a word of theirs can follow a path. */
-const nameEnds = String.raw`(?!\.?(?![\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}])[\p{L}\p{M}\p{N}_-])`
+/** The scripts written without a space, so that a word of theirs can follow a path. */
+const unspaced = String.raw`[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}]`
+
+/** No name goes on here. */
+const nameEnds = String.raw`(?!\.?(?!${unspaced})[\p{L}\p{M}\p{N}_-])`
+
+/** A name nobody knows: up to a word in one of those scripts, unless it begins in one. */
+const anyName = [`(?!${unspaced})`, '']
+  .map((but) => String.raw`(?:\.?(?!${slash})${but}[\p{L}\p{M}\p{N}%_-])+`)
+  .join('|')
+
+/**
+ * Any home folder of Windows, as Windows or Linux has it. A second word is of the name where the path goes on behind it or
+ * its quotation ends.
+ */
+const homeOfWindows = new RegExp(
+  `(?:${slash}mnt${slash}[a-z]|(?<![A-Za-z0-9])[a-z](?::|%3A))${slash}+Users${slash}+(?:${anyName})(?:${space}(?:${anyName})(?=${slash}|["']))?`,
+  'giu',
+)
 
 /** The text as the person is shown it, each entry a line. `last` is the one on an update. */
 export const linesOf = ({ title, body, link }: IssueText, opening: readonly string[], last: string): readonly string[] =>
