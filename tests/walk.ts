@@ -806,7 +806,8 @@ function setWay({ made, say }: Session, way: Walk['way']): void {
 const steps: Steps = {
   wish: (own) => {
     const branch = own.pick(own.branches)
-    return Promise.resolve(branch === undefined ? null : own.wish(branch.item))
+    if (branch !== undefined) own.wish(branch.item)
+    return Promise.resolve()
   },
   plan: (own) => Promise.resolve(own.itemsOf().length < 4 ? own.addItem() : null),
   build: async (own) => {
