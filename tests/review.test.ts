@@ -11,6 +11,7 @@ import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
+import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { questionTexts, readerTexts, reviewAnswers as texts } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -1230,7 +1231,7 @@ test('who found a fault in code reads its fix as new code is read, and a fix of 
     ['docs/1.docx', false, true],
   ] as const) {
     const shop = project({ way: 'normal', items: [{ paths: [path], face }, {}] })
-    shop.builds('S1', { [path]: 'one\n' }, built)
+    const read = shop.builds('S1', { [path]: 'one\n' }, built)
     await shop.review({ stage: 'slice', item: 'S1' })
     const [reader = ''] = shop.stages()[0]?.readers ?? []
     shop.send(reader)
@@ -1245,5 +1246,30 @@ test('who found a fault in code reads its fix as new code is read, and a fix of 
     // Whoever judged the look of the first version judges it again.
     const forLook = ['visual', 'accessibility'].map((name) => page.includes(`/plugin/checklists/${name}.md`))
     expect([path, forLook, page.includes('changes code')]).toEqual([path, [face, face], isCode])
+    // Git shows nothing of what changed in a letter, so its reader gets the one it read before.
+    const isShut = path === 'docs/1.docx'
+    expect([path, page.includes('git show'), page.includes(fixMessageTexts.unseen([{ path, commit: read }]))]).toEqual([path, isShut, isShut])
   }
+})
+
+test('of a repaired file that only a program opens the coordinator hears which of its readers has none', async () => {
+  const shop = project({ items: [{ paths: ['docs/1.xlsx'] }, {}] })
+  shop.land('S1', { 'docs/1.xlsx': 'one\n' })
+  shop.land('S2', { 'src/2.ts': 'one\n' })
+  await shop.review({ stage: 'whole' })
+  const names = shop.orders().map(([name]) => name)
+  const nameOf = (job: string): string => names.find((name) => shop.factsOf(name).job === job) ?? ''
+  const readers = [nameOf('review-code'), nameOf('review-proof')] as const
+  for (const name of names) shop.send(name)
+  const finding = { event: 'open', at: recorded.createdAt, kind: 'finding', text: 'It is wrong.', holder: 'coordinator', item: 'S1' }
+  const lines = readers.map((name, index) => JSON.stringify({ ...finding, id: `L-${String(index + 1)}`, from: `${name} 1 F1` }))
+  shop.files.set(`${folder}/ledger/0001.jsonl`, `${lines.join('\n')}\n`)
+  const first = shop.land('S1', { 'docs/1.xlsx': 'two\n' }, null)
+  const fix = shop.land('S1', { 'docs/1.xlsx': 'three\n', 'src/1.ts': 'three\n' }, null)
+  const { exitCode, text } = await shop.review({ stage: 'whole', fix })
+  const told = readers.map((name) => [text.includes(`Send ${name} `), text.includes(fixMessageTexts.noShell(name, ['docs/1.xlsx']))])
+  expect([exitCode, told]).toEqual([0, [[true, true], [true, false]]])
+  // Of a repair in two commits the file before it is the one before the first.
+  const page = shop.files.get('/home/ada/.cache/orchestra/shop/shop-1/review/whole-1/fix-1.md') ?? ''
+  expect(page).toContain(fixMessageTexts.unseen([{ path: 'docs/1.xlsx', commit: `${first}^` }]))
 })

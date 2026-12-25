@@ -2,9 +2,11 @@
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
 import { isAccepted, isLetStand } from '../core/covered.ts'
+import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { ledgerFolder, logFolder, reportFile, workFile } from '../core/paths.ts'
+import { isOffice, needsShell } from '../core/readers.ts'
 import {
   asHelper,
   asLedgerLine,
@@ -153,9 +155,11 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     if (why !== null) return failed(ran([...said, why]).text)
     const tree = fix.by?.tree ?? `${folder}/tree`
     // Whoever judged the look of the first version judges it in the new one too.
-    const lists = chain.flatMap((one) => readFacts(stand.orders.find((order) => order.name === one)?.text ?? '', one)?.checklists ?? [])
-    const seesLook = lists.some((path) => path.endsWith('/visual.md'))
-    const held = await step(stageSteps.findFix, () => heldIn($, call, live, span.change, seesLook))
+    const given = chain.flatMap((one) => readFacts(stand.orders.find((order) => order.name === one)?.text ?? '', one) ?? [])
+    const seesLook = given.some(({ checklists }) => checklists.some((path) => path.endsWith('/visual.md')))
+    const before = await step(stageSteps.findFix, () => beforeFix($, call, span.change))
+    const paths = [...before.keys()]
+    const held = await step(stageSteps.findFix, () => heldIn($, live, paths, seesLook))
     if (typeof held === 'string') return failed(ran([...said, held]).text)
     const commits = [...span.commits, ...fix.brought]
     const soFar = await step(stageSteps.write, () => writeSoFar($, call, live, stand, { stage, place: folder, reader: name, asked: entries, commits }))
@@ -163,8 +167,12 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     // The coordinator types the message, so all that the program does not read back from it stands in a file.
     const page = `${folder}/fix-${String(written)}.md`
     const askedAbout = known.filter(({ id }) => entries.includes(id))
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, held, soFar))))
+    const unseen = [...before].filter(([path]) => needsShell(path)).map(([path, commit]) => ({ path, commit }))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, held, unseen, soFar))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
+    // `Read` shows it a PDF.
+    const shut = given.some(({ job }) => typeOf(job) === 'reviewer') ? paths.filter(isOffice) : []
+    if (shut.length > 0) said.push(fixMessageTexts.noShell(name, shut))
     said.push(texts.send(name, `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries })}`))
   }
   return { ...ran(said), kind: finders.every(({ span }) => span === null) ? 'failed' : 'ran' }
@@ -388,14 +396,22 @@ async function spanFor(
   return { change: { base, commit }, commits }
 }
 
+/** Each path the fix changed, with what holds it as it was before: of several commits that did, the one before the first. */
+async function beforeFix($: EngineInterface, call: Call, change: Shown['change']): Promise<ReadonlyMap<string, string>> {
+  const { workspace } = call.place
+  const spans = 'commits' in change ? change.commits.map((one) => [`${one}^`, one] as const) : [[change.base, change.commit] as const]
+  const changed = await Promise.all(
+    spans.map(async ([from, to]) => (await changedPaths($, workspace, from, to)).map((path) => [path, from] as const)),
+  )
+  // Of two entries for one path a map keeps the last.
+  return new Map(changed.toReversed().flat())
+}
+
 /**
  * The checklists for what the fix changed: for code as whoever reads new code holds them, and with `seesLook` those for a
  * look. It gives `null` where none holds, or why they cannot be told.
  */
-async function heldIn($: EngineInterface, call: Call, { folder }: Live, change: Shown['change'], seesLook: boolean) {
-  const { workspace } = call.place
-  const spans = 'commits' in change ? change.commits.map((one) => [`${one}^`, one] as const) : [[change.base, change.commit] as const]
-  const paths = (await Promise.all(spans.map(([from, to]) => changedPaths($, workspace, from, to)))).flat()
+async function heldIn($: EngineInterface, { folder }: Live, paths: readonly string[], seesLook: boolean) {
   const isCode = !paths.every(isReaderText)
   if (!isCode && !seesLook) return null
   const work = await readJson($, workFile(folder), asWork)
