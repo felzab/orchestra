@@ -224,8 +224,9 @@ export const reviewAnswers = {
     `No report of the stage ${stage} names anything as unread that nobody was given yet, so no order was written. Once each ` +
     'report is judged, close the stage with "end".',
   leftToNobody: (stage: string): string =>
-    `The stage ${stage} was read. At the level "normal" nobody else is sent out for what its reader left, so no order was ` +
-    'written. Close the stage with "end".',
+    `The reader of the stage ${stage} has reported. At the level "normal" nobody else is sent out for what it left, so no ` +
+    'order was written. Close the stage with "end". Where that report was sent back, make this call again behind that, which ' +
+    'has the whole read anew.',
 
   // Why nobody may read yet, which `override` passes
   noChecks: (name: string): string =>
