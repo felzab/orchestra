@@ -19,7 +19,7 @@ import {
   type Stage,
 } from './records.ts'
 
-// Until `end-review.ts` and `landing-reading.ts` take it from its own file.
+// Until `landing-reading.ts` takes it from its own file.
 export { isForFinding }
 
 /** An accepted report on something that was read. */

@@ -7,7 +7,6 @@ import {
   type Gap,
   type Group,
   groupFindings,
-  isForFinding,
   isLetStand,
   isReadBy,
   isReadByNone,
@@ -21,7 +20,7 @@ import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
-import { isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
+import { isForFinding, isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
 import { isFinding, isForPerson } from '../core/questions.ts'
 import { hasNothingLeft, isOfSession } from '../core/ready.ts'
 import { type Helper, isOfKind, type LedgerEntry, openEntries, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
