@@ -51,6 +51,19 @@ const pushForm: OptionForm = {
   attached: '',
   long: ['--repo', '--push-option', '--receive-pack', '--exec', '--recurse-submodules'],
 }
+/** The other long options of `git push` that count here. */
+const pushFlags = [
+  ...['--tags', '--follow-tags', '--all', '--branches', '--mirror', '--delete', '--dry-run'],
+  ...['--no-verify', '--no-recurse-submodules'],
+]
+/** Git takes a long option by any beginning that no other one has, and refuses one that is not clear itself. */
+const readPush = (args: readonly string[]): ReadOptions =>
+  readOptions(
+    args.map((arg) =>
+      arg.replace(/^--[a-z-]+/, (name) => [...pushFlags, ...pushForm.long].find((one) => one.startsWith(name)) ?? name),
+    ),
+    pushForm,
+  )
 const madeWith = 'tbFRBHlarmTp'
 /** The letters behind which a value stands, for each thing and verb by which `gh` sends a text. */
 const postForms: ReadonlyMap<string, string> = new Map([
@@ -147,7 +160,7 @@ export function publishingIn({ command, tool }: Pick<ShellCall, 'command' | 'too
   if (published === 'repo') return { refusal: 'pushesToo', what: null }
   if (published === 'post') return { refusal: null, what: postOf(part, before.filter(isHeredocAlone), read.variables) }
   const { args } = startedBy(part.words)
-  const { options } = readOptions(gitCallOf(args).args, pushForm)
+  const { options } = readPush(gitCallOf(args).args)
   const skipsHooks = options.some(({ name }) => name === '--no-verify')
   return { refusal: skipsHooks ? 'skipsHooks' : null, what: pushOf(part, read.variables, tool) }
 }
@@ -201,11 +214,13 @@ function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCal
   const folder = isElsewhere ? null : folders.reduce(pathFrom, part.folder)
   // The words of PowerShell hold its redirects.
   const end = tool === 'PowerShell' ? args.findIndex((arg) => /^[\d*]?>/.test(arg)) : -1
-  const { options, operands } = readOptions(end < 0 ? args : args.slice(0, end), pushForm)
+  const { options, operands } = readPush(end < 0 ? args : args.slice(0, end))
   const has = (...names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
   const [named = options.find(({ name }) => name === '--repo')?.value ?? '', ...specs] = operands
   const isUnnamed = open.test(named) || (part.isParted && operands.length === 0)
+  const sendsNothing = has('--dry-run', '-n')
   const refs = (): Push['refs'] => {
+    if (sendsNothing) return []
     if (has('--mirror')) return 'every'
     if (part.isParted || has('--all', '--branches')) return 'all'
     if (has('--delete', '-d')) return []
@@ -218,7 +233,7 @@ function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCal
     folder,
     remote: isUnnamed ? null : named,
     refs: refs(),
-    hasTags: has('--tags', '--follow-tags'),
+    hasTags: !sendsNothing && has('--tags', '--follow-tags'),
     submodules: has('--no-recurse-submodules')
       ? 'no'
       : (options.findLast(({ name }) => name === '--recurse-submodules')?.value ?? null),
@@ -398,6 +413,15 @@ export function hitsInLog(log: string): readonly Hit[] {
     })
 }
 
+/**
+ * The text cut at each of these line breaks. `split` by a pattern takes seven seconds for 100 MB in Claude Code, which gives
+ * a handler up as stuck after 20.
+ */
+function cutBefore(text: string, breaks: RegExp): readonly string[] {
+  const starts = [0, ...Array.from(text.matchAll(breaks), ({ index }) => index + 1)]
+  return starts.map((start, at) => text.slice(start, (starts[at + 1] ?? text.length + 1) - 1))
+}
+
 function hitsInFile(shown: string, commit: string): readonly Hit[] {
   const [head = '', ...hunks] = cutBefore(shown, /\n@@+ /g)
   const file = nameIn(head)
@@ -413,15 +437,6 @@ function nameIn(head: string): string {
   const named =
     /^\+\+\+ "?b\/(.*?)"?\t?$/m.exec(head) ??
     /^rename to "?(.*?)"?$/m.exec(head) ??
-/**
- * The text cut at each of these line breaks. `split` by a pattern takes seven seconds for 100 MB in Claude Code, which gives
- * a handler up as stuck after 20.
- */
-function cutBefore(text: string, breaks: RegExp): readonly string[] {
-  const starts = [0, ...Array.from(text.matchAll(breaks), ({ index }) => index + 1)]
-  return starts.map((start, at) => text.slice(start, (starts[at + 1] ?? text.length + 1) - 1))
-}
-
     /^diff --git "?a\/(.*?)"? "?b\/\1"?$/m.exec(head) ??
     /^diff --\w+ "?(.*?)"?$/m.exec(head)
   return named?.[1] ?? ''
@@ -442,10 +457,10 @@ function hitsInHunk(hunk: string, commit: string, file: string): readonly Hit[] 
   const text = lines
     .map((line) => line.slice(parents))
     .join('\n')
+    .replace(/(?:[ -~]\0){8,}/g, (wide) => wide.replaceAll('\0', ''))
   return findKeys(text).flatMap(({ kind, start, end }: FoundKey) => {
     const from = linesBefore(text, start)
     const added = lines.slice(from, linesBefore(text, end) + 1).findIndex((line) => /^\++$/.test(line.slice(0, parents)))
     return added < 0 ? [] : [{ kind, place: { at: 'line', commit, file, line: Number(first) + from + added } }]
   })
 }
-    .replace(/(?:[ -~]\0){8,}/g, (wide) => wide.replaceAll('\0', ''))

@@ -1012,7 +1012,9 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
         return ok()
       }
       if (action === 'get-url') {
-        return remote === undefined ? ended(2, '', `error: No such remote '${name}'\n`) : ok(`${remote.url}\n`)
+        if (remote === undefined) return ended(2, '', `error: No such remote '${name}'\n`)
+        const pushed = words.includes('--push') ? config.local.get(`remote.${name}.pushurl`) : undefined
+        return ok(`${pushed ?? remote.url}\n`)
       }
       // Another address is another place, which holds nothing yet. What is noted here of the one before stays.
       if (action === 'set-url') {

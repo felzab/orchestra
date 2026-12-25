@@ -115,6 +115,12 @@ const rows: readonly Row[] = [
   ['git push fork +shop-1', 'shop-1', null],
   ['git push https://example.com/shop.git shop-1', `shop-1 ${known}`, null],
   ['git push https://example.com/other.git shop-1', 'shop-1', null],
+  // By the beginning of an option
+  ['git push --al', everything, null],
+  ['git push --no-verif', null, pushTexts.skipsHooks],
+  // Nothing goes out.
+  ['git push -n --tags', null, null],
+  ['git push --dry-run', null, null],
   ['git push origin --delete old', null, null],
   ['git push origin :old', null, null],
   // Where the call does not say it: a name in a variable, a pattern, and one that git does not know.
@@ -167,6 +173,7 @@ const setUp: readonly (readonly [settings: readonly (readonly string[])[], ...Ro
   [[['config', 'push.followTags', 'true']], 'git push', `shop-1 --tags ${known}`, null],
   // Another place under the same name, which has nothing yet, though git notes here what the one before had
   [[['remote', 'set-url', 'origin', 'https://example.com/new.git']], 'git push', 'shop-1', null],
+  [[['config', 'remote.origin.pushurl', 'https://example.com/fork.git']], 'git push', 'shop-1', null],
   // Commits of submodules
   [[['config', 'submodule.recurse', 'true']], 'git push', `shop-1 ${known}`, null],
   [[['config', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
