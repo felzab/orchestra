@@ -1,4 +1,4 @@
-// What an agent leaves running: the end of a command of its own that
+// What an agent leaves running: what `status` says of one that waits for it, and the end of a command of its own that
 // Claude Code moved to the background.
 import type { AgentReportInput, AgentSpawnInput, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
@@ -106,6 +106,26 @@ async function watched(work: (folder: Folder) => Promise<void>): Promise<void> {
     await pass(folder, 5)
   }
 }
+
+// What `status` says
+
+test('an agent at work, one that waits for a command of its own and one that waits for another agent are told apart', async () => {
+  const folder = folderOf()
+  for (const [path, text] of Object.entries(agentFiles('a3', 'S3-BUILD'))) folder.files.set(path, text)
+  folder.add('a1')
+  folder.add('a2', { status: 'waiting' })
+  folder.add('a3', { status: 'waiting' })
+  folder.add('a4', { type: 'Explore', parentId: 'a3' })
+  // The agent this one had sent out has ended, so it waits for something else.
+  folder.add('a5', { type: 'Explore', parentId: 'a2', status: 'completed' })
+  const { text } = await answerCall(folder.$, makeRegistry(folder.$), callOf('status', 'coordinator'), run)
+  const lines = text.split('\n').filter((line) => /^- S\d-BUILD/.test(line))
+  expect(lines.map((line) => line.replace(/; last heard.*/, ''))).toEqual([
+    '- S1-BUILD (build), at work',
+    '- S2-BUILD (build), waits for a command of its own',
+    '- S3-BUILD (build), waits for another agent',
+  ])
+})
 
 // A command left running
 

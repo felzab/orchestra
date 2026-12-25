@@ -1,6 +1,6 @@
 // The section `Agents` of `status`: which agents of the work at hand run, which wait and why, and which were stopped or
 // failed and were not taken up. It goes by events alone, as the records and `$.state` hold them, and writes nothing.
-import type { EngineInterface } from 'claude-code'
+import type { AgentInfo, EngineInterface } from 'claude-code'
 import { isUnderWay } from '../core/forecast.ts'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { modelOf } from '../core/model.ts'
@@ -8,7 +8,7 @@ import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, planFile, reportPage, workFolder } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asPlan, type Helper, type LedgerEntry, openEntries, type Work } from '../core/records.ts'
 import type { Call, Gathered, Section } from '../core/types.ts'
-import { readOrders, runs } from '../io/agents.ts'
+import { hasEnded, readOrders, runs } from '../io/agents.ts'
 import type { Settings } from '../io/config.ts'
 import { readHeld } from '../io/holder.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -77,7 +77,7 @@ async function describeAgents(
     // A new order takes the place of one that was cut off, and `plan-show` and the end of a turn name it while it is due.
     if (!isAtWork && record.item === savingsItem(record.session)) continue
     if (isAtWork) {
-      const last = await lastHeard($, record)
+      const [last, listed] = await Promise.all([lastHeard($, record), $.agent.list()])
       const { model = null, effort = null } = record
       running.push(
         statusTexts.running({
@@ -85,6 +85,7 @@ async function describeAgents(
           job,
           model,
           effort: effort === null || String(effort) === named ? null : String(effort),
+          waitsFor: waitsFor(listed, record.agentId ?? null),
           quiet: last === null ? null : minutesBetween(last, now),
         }),
       )
@@ -104,6 +105,15 @@ async function describeAgents(
   // While the stop stands the section on the work says how to go on.
   const lines = [...running, ...waiting, ...ended, ...(isLeft && !isStopped ? [statusTexts.goOnWithLeft] : [])]
   return lines.length === 0 ? [] : [statusTexts.agentsHeading, ...lines]
+}
+
+/**
+ * What the agent waits for once its turn is over, or `null` for one at work. Claude Code says `waiting` of both and names
+ * the agent that sent out another beside that one.
+ */
+export function waitsFor(listed: readonly AgentInfo[], agentId: string | null): 'command' | 'agent' | null {
+  if (!listed.some(({ id, status }) => id === agentId && status === 'waiting')) return null
+  return listed.some(({ parentId, status }) => parentId === agentId && !hasEnded(status)) ? 'agent' : 'command'
 }
 
 const atStart = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
