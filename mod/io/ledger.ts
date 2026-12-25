@@ -19,8 +19,9 @@ import { appendLines, readJson, readLines } from './store.ts'
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
 
-/** The fields of an entry that differ from now on. `null` takes `askedAt`, `leaves`, `item` or `ruling` off. */
-type Changed = Partial<Omit<NewEntry, 'askedAt' | 'leaves' | 'item' | 'ruling'>> & {
+/** The fields of an entry that differ from now on. `null` takes `askedAt`, `leaves`, `class`, `item` or `ruling` off. */
+type Changed = Partial<Omit<NewEntry, 'askedAt' | 'leaves' | 'class' | 'item' | 'ruling'>> & {
+  readonly class?: NewEntry['class'] | null
   readonly askedAt?: string | null
   readonly leaves?: string | null
   readonly item?: string | null
@@ -214,11 +215,18 @@ export const commitsIn = (evidence: string): readonly string[] => evidence.match
  * which that one is found, so no entry opens again twice.
  */
 export const isOpenedAgain = (lines: readonly LedgerLine[], id: string): boolean =>
-  lines.some(
-    (line) =>
-      line.event === 'open' &&
-      [workTexts.openAgain(id), judgeTexts.openAgain(id)].some((words) => line.text.startsWith(words)),
-  )
+  lines.some((line) => line.event === 'open' && saysAgain(line.text, id))
+
+const saysAgain = (text: string, id: string): boolean =>
+  [workTexts.openAgain(id), judgeTexts.openAgain(id)].some((words) => text.startsWith(words))
+
+/** The entry's id behind those of the entries it was before, each closed and opened again as the next. */
+export function chainOf(lines: readonly LedgerLine[], id: string): readonly string[] {
+  const opened = lines.filter((line) => line.event === 'open')
+  const text = opened.find((line) => line.id === id)?.text ?? ''
+  const before = opened.find((line) => saysAgain(text, line.id))
+  return before === undefined ? [id] : [...chainOf(lines, before.id), id]
+}
 
 /**
  * Opens again, under a new id and with a text that names the old one, each finding a close with this commit ended, and

@@ -1,6 +1,7 @@
 // The operation `judge`: what a report leaves in the ledger over the rounds of its agent, and what the coordinator reads.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { isLetStand } from '../mod/core/covered.ts'
 import { briefFile, ledgerFolder, reportFile, reportPage } from '../mod/core/paths.ts'
 import {
   asLedgerLine,
@@ -13,6 +14,7 @@ import {
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { reopenFixed } from '../mod/io/ledger.ts'
+import { readStand } from '../mod/io/readings.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -38,6 +40,12 @@ const finding = (title: string, weight: Finding['class'] = 'minor'): Finding => 
   likelihood: 'Each time.',
   repair: 'Round once.',
   proof: 'pnpm test cart',
+})
+
+type Verdict = NonNullable<GivenReport['verdicts']>[number]
+const say = (entry: string, verdict: Verdict['verdict'], weight?: Finding['class']): Verdict => ({
+  ...{ entry, verdict, proof: `I ran ${entry}.` },
+  ...(weight === undefined ? {} : { class: weight }),
 })
 
 /** The lines of the answer on a finding. */
@@ -207,13 +215,100 @@ test('a judgement is noted with its reason and no secret, and names no landing, 
   }
 })
 
+test('the class a verdict gives a finding stands in the ledger, for its landing and the end to go by, until another says otherwise', async () => {
+  const made = makeShop({ job: 'check-finding' })
+  const { judge, lines, report, write } = made
+  const found = { event: 'open', kind: 'finding', holder: 'coordinator', harm: 'Loss.', likelihood: 'low' }
+  const given = [['L-1', 'minor'], ['L-2', 'important'], ['L-3', 'minor'], ['L-4', undefined], ['L-5', 'minor'], ['L-6', 'minor']]
+  write(...given.map(([id, weight]) => ({ ...found, id, at: recorded.createdAt, text: `${id ?? ''} is wrong.`, class: weight })))
+  const classes = () => openEntries(lines()).map(({ class: weight }) => weight)
+  const changes = () => lines().filter(({ event }) => event === 'change').length
+  // As the landing and the end ask.
+  const holding = async () => {
+    const stand = await readStand(made.$, shop)
+    return stand.entries.filter((entry) => entry.class === 'important' && !isLetStand(entry)).map(({ id }) => id)
+  }
+  expect(await holding()).toEqual(['L-2'])
+
+  const verdicts = [
+    ...[say('L-1', 'corrected', 'important'), say('L-2', 'corrected', 'minor'), say('L-3', 'corrected')],
+    // The last is one that an ended work left.
+    ...[say('L-4', 'corrected', 'minor'), say('L-5', 'corrected', 'optional'), say('L-6', 'refuted', 'important'), say('old-L-1', 'corrected', 'minor')],
+  ]
+  report({ verdicts, at: '2026-01-02T11:00:00+00:00' })
+  const before = classes()
+  await judge({ verdict: 'sent-back', reason: 'Try L-1 out.' })
+  expect(classes()).toEqual(before)
+  const { text, exitCode } = await judge()
+  expect([exitCode, classes()]).toEqual([0, ['important', 'minor', 'minor', 'minor', 'optional', 'minor']])
+  expect(text.split('\n').slice(1)).toEqual([
+    judgeTexts.verdicts,
+    ...['L-1: corrected, of class important', 'L-2: corrected, of class minor', 'L-3: corrected', 'L-4: corrected, of class minor'],
+    ...['L-5: corrected, of class optional', 'L-6: refuted, of class important', 'old-L-1: corrected, of class minor'],
+    'By the checks that count, the ledger holds these classes now: L-1 is important, L-2 is minor, L-4 is minor, L-5 is optional.',
+  ].flatMap((line) => (/^(?:old-)?L-/.test(line) ? [`- ${line}`, `  - Evidence: I ran ${line.split(':')[0] ?? ''}.`] : [line])))
+  expect(await holding()).toEqual(['L-1'])
+  // Once more it changes nothing, also behind a later word of whoever found it, which the answer then says.
+  expect([(await judge()).exitCode, changes()]).toEqual([0, 4])
+  write({ id: 'L-2', at: '2099-01-01T00:00:00+00:00', event: 'change', class: 'important' })
+  expect((await judge()).text.split('\n').at(-1)).toBe('A newer verdict or a later class counts for these: L-2.')
+  expect([changes(), await holding()]).toEqual([5, ['L-1', 'L-2']])
+
+})
+
+test('the class in force is the same in whatever order reports are judged, sent back or judged again', async () => {
+  const [finder, sound, other, late, wrong] = ['S1-READ', 'S1-CHECK-1', 'S1-CHECK-2', 'S1-CHECK-3', 'S1-CHECK-4'] as const
+  const first = [finding('Said again'), finding('Taken back', 'important'), finding('Raised by all'), finding('Not judged later')]
+  const more = [finding('Confirmed later'), finding('Lowered, then checked'), finding('Mended, then said again')]
+  // Each report by the hour it was filed. The ids are those of the first one's entries: seven findings, two things beside its task.
+  const filed: Readonly<Record<string, readonly [agent: string, hour: number, fields: Partial<GivenReport>]>> = {
+    A: [sound, 2, { verdicts: [...['L-1', 'L-3', 'L-4', 'L-5', 'L-7'].map((id) => say(id, 'corrected', 'important')), say('L-8', 'confirmed', 'important')] }],
+    B: [other, 3, { verdicts: [say('L-3', 'corrected', 'optional')] }],
+    F: [finder, 4, { findings: [finding('Said again'), finding('Raised by all', 'important'), finding('Lowered, then checked', 'optional'), finding('Mended, then said again')] }],
+    C: [late, 5, { verdicts: [say('L-4', 'not-judged'), say('L-5', 'confirmed'), say('L-6', 'corrected', 'important')] }],
+    S: [wrong, 6, { verdicts: [say('L-2', 'corrected', 'optional'), say('L-9', 'corrected', 'optional')] }],
+  }
+  const inForce = {
+    ...{ 'Said again': 'important', 'Taken back': 'important', 'Raised by all': 'important', 'Not judged later': 'important' },
+    ...{ 'Confirmed later': 'minor', 'Lowered, then checked': 'important', 'Mended, then said again': 'important' },
+    ...{ 'The till is slow.': 'important', 'The lamp is off.': undefined },
+  }
+  // `s` sends S back, which was accepted before. In the last one each is judged twice.
+  for (const order of ['ABFCSs', 'SsCFBA', 'CASFsB', 'FSBsAC', 'SCBAsF', 'CCSSFFssAABB']) {
+    const { files, judge, lines, report, write } = makeShop()
+    const file = (agent: string, round: number, hour: number, fields: Partial<GivenReport>): void => {
+      report({ ...fields, at: `2026-01-02T1${String(hour)}:00:00+00:00` })
+      const given = JSON.parse(files.get(reportFile(shop, name, 1)) ?? '') as object
+      files.set(reportFile(shop, agent, round), JSON.stringify({ ...given, name: agent, round }))
+      for (const [path, text] of Object.entries(agentFiles(`of-${agent}`, agent, { state: 'reported', rounds: round }))) files.set(path, text)
+    }
+    file(finder, 1, 1, { findings: [...first, ...more], besides: ['The till is slow.', 'The lamp is off.'] })
+    expect((await judge({ agent: finder })).exitCode).toBe(0)
+    write({ id: 'L-7', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: '4d5e6f7' })
+    for (const step of order) {
+      const [agent, hour, fields] = filed[step.toUpperCase()] ?? [finder, 4, {}]
+      file(agent, agent === finder ? 2 : 1, hour, fields)
+      const { exitCode } = await judge({ agent, ...(step === 's' ? { verdict: 'sent-back', reason: 'It tried nothing.' } : {}) })
+      expect([order, step, exitCode]).toEqual([order, step, 0])
+    }
+    const titleOf = (text: string): string => Object.keys(inForce).find((title) => text.includes(title)) ?? text
+    expect([order, Object.fromEntries(openEntries(lines()).map((one) => [titleOf(one.text), one.class]))]).toEqual([order, inForce])
+    // What its report rates otherwise is listed so, and the answer says what counts.
+    expect((await judge({ agent: finder })).text).toContain('L-1 is important')
+    // A check whose report cannot be read may still count, so nothing is taken off.
+    files.set(reportFile(shop, sound, 1), '{')
+    expect((await judge({ agent: finder })).exitCode).toBe(0)
+    expect([order, openEntries(lines()).find(({ id }) => id === 'L-1')?.class]).toEqual([order, 'important'])
+  }
+})
+
 test('a long report is answered whole, so that nobody has to open its page to decide', async () => {
   const text = (what: string, index: number): string => `${what} ${String(index)}: ${'eine Größenänderung überschreibt die Prüfsumme '.repeat(5)}`
   // The important ones stand last in the report, and one of them has no proof.
   const findings = Array.from({ length: 13 }, (_, index): Finding => ({
     ...finding(text('Title', index), index >= 10 ? 'important' : index < 3 ? 'optional' : 'minor'),
     ...{ harm: text('Harm', index), likelihood: text('Likelihood', index), repair: text('Repair', index), proof: text('Proof', index) },
-    ...(index === 12 ? { proof: null, unproven: true } : {}),
+    ...(index === 12 ? { proof: null, unproven: true } : [0, 5].includes(index) ? { unproven: true } : {}),
   }))
   const lines = 'one\n- L-99: another line'
   const [besides, wrongInBrief] = [[text('Beside', 1), lines], [text('Claim', 1), lines]]
@@ -224,8 +319,9 @@ test('a long report is answered whole, so that nobody has to open its page to de
     [title, harm, likelihood, repair, ...(weight === 'important' && proof !== null ? [proof] : [])].filter((one) => !answer.includes(one)),
   )
   expect([lacks, [text('Beside', 1), text('Claim', 1), text('Evidence', 1)].filter((one) => !answer.includes(one))]).toEqual([[], []])
-  expect(answer.split('Proof: none, since it is marked unproven')).toHaveLength(2)
-  // Of the others the proof stands on the page alone, and no text of the agent's begins a line of its own.
+  // One of each class is a guess.
+  expect(answer.split('Proof: none, since it is marked unproven')).toHaveLength(4)
+  // The proof of a lesser one stands on the page alone, and no text of the agent's begins a line of its own.
   expect([answer.includes(text('Proof', 3)), answer.includes('\n- L-99')]).toEqual([false, false])
   const order = ['important', 'minor', 'optional'].map((weight) => answer.indexOf(`, ${weight}: `))
   expect(order).toEqual([...order].sort((one, other) => one - other))
@@ -335,7 +431,7 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   close('L-3', 'fixed')
   const again = await judge()
   expect([again.exitCode, openIds()]).toEqual([0, ['L-1', 'L-2', 'L-4']])
-  expect(again.text).toContain(judgeTexts.settled(['L-3']))
+  expect(again.text).toContain(judgeTexts.settled([{ id: 'L-3' }]))
 
   // The next round meets the id, and names the one finding again and the one that was closed as fixed.
   const second = [finding('Slow'), finding('Rounds twice', 'minor')]
@@ -359,7 +455,7 @@ test('a report judged again, and a later round of the agent, open nothing twice 
   // New words had closed the finding on the id, and it is not met by those either.
   close('L-1', 'moot')
   report({ requirements: [met, inPart], findings }, 3)
-  expect((await judge()).text).toContain(judgeTexts.settled(['L-2']))
+  expect((await judge()).text).toContain(judgeTexts.settled([{ id: 'L-2' }]))
   expect(openIds()).toEqual(['L-4', 'L-5', 'L-6'])
   expect(openEntries(lines()).at(-1)).toMatchObject({
     text: `${judgeTexts.openAgain('L-1')}${judgeTexts.unmetEntry('REQ-2', null)}`,
@@ -398,8 +494,8 @@ test('each finding a reading leaves holds its stage, and its reading of the fix 
   report({ commit: '8e9f0a1', reread: first }, 3)
   report({ commit: 'b2c3d4e', reread: [said('L-2', 'closed'), said('L-3', 'open'), said('L-9', 'closed')] }, 4)
   const { text } = await judge()
-  expect(text.split('\n').slice(1, 4)).toEqual(
-    judgeTexts.reread({ close: [{ id: 'L-2' }, { id: 'L-1' }], left: ['L-3'], again: [], gone: ['L-9'], settled: [] }),
+  expect(text.split('\n').slice(1, 5)).toEqual(
+    judgeTexts.reread({ close: [{ id: 'L-2' }, { id: 'L-1' }], left: [{ id: 'L-3', evidence: 'I read the lines.' }], again: [], gone: ['L-9'], settled: [] }),
   )
   const closes = () => lines().flatMap((line) => (line.event === 'close' ? [[line.id, line.how, line.evidence]] : []))
   expect(closes()).toEqual([
@@ -465,11 +561,12 @@ test('what the reader of a fix calls open is closed by no landing, before its re
     // The change was the coordinator's own, which `land` records before anybody reads it.
     ...[ended('L-1', 'fixed'), line('L-2', 'change', { item: 'S1' }), ended('L-3', 'ruled')],
   )
-  const reread = ['L-1', 'L-2', 'L-3'].map((entry) => ({ entry, state: 'open' as const, evidence: 'It still rounds.' }))
+  const evidence = 'It still rounds.'
+  const reread = ['L-1', 'L-2', 'L-3'].map((entry) => ({ entry, state: 'open' as const, evidence }))
   report({ commit: '4d5e6f7', reread }, 2)
   const { text } = await judge()
-  expect(text.split('\n').slice(1, 4)).toEqual(
-    judgeTexts.reread({ close: [], left: ['L-2'], again: [{ of: 'L-1', id: 'L-5' }], gone: [], settled: ['L-3'] }),
+  expect(text.split('\n').slice(1, 7)).toEqual(
+    judgeTexts.reread({ close: [], left: [{ id: 'L-2', evidence }], again: [{ of: 'L-1', id: 'L-5', evidence }], gone: [], settled: [{ id: 'L-3', evidence }] }),
   )
   const items = () => openEntries(lines()).map(({ id, item, ruling }) => [id, item, ruling])
   expect(items()).toEqual([['L-2', undefined, undefined], ['L-4', undefined, undefined], ['L-5', undefined, undefined]])
@@ -483,7 +580,8 @@ test('what the reader of a fix calls open is closed by no landing, before its re
   // The item it was given to mends it.
   write({ ...ended('L-2', 'fixed', 'b2c3d4e'), at: '2026-03-03T03:04:05+00:00' })
   const before = lines()
-  expect((await judge()).text).toContain('L-1, L-2, L-3')
+  const all = ['L-1', 'L-2', 'L-3'].map((id) => ({ id, evidence }))
+  expect((await judge()).text.split('\n').slice(1)).toEqual(judgeTexts.reread({ close: [], left: [], again: [], gone: [], settled: all }))
   // An undo of the change that had closed it finds it opened again already, by other words.
   await reopenFixed(made.$, await makeScope(made.$, run), '4d5e6f7')
   expect(lines()).toEqual(before)
@@ -497,6 +595,32 @@ test('what the reader of a fix calls open is closed by no landing, before its re
   undone.report({ commit: '4d5e6f7', reread: reread.slice(0, 1) }, 2)
   await undone.judge()
   expect(openEntries(undone.lines()).map(({ id }) => id)).toEqual(['L-2'])
+})
+
+test('what the person leaves as it is stays theirs, whoever names it again or calls it open', async () => {
+  const { judge, lines, report, write } = makeShop()
+  const findings = [finding('Rounds twice', 'important'), finding('Slow'), finding('Too loud')]
+  report({ findings, besides: ['The footer has a wrong year.'] })
+  await judge()
+  const left = ['L-1', 'L-2', 'L-4']
+  write(...left.map((id) => ({ id, at: recorded.createdAt, event: 'change', holder: 'person', ruling: 1 })))
+  const theirs = () => openEntries(lines()).flatMap(({ id, holder, ruling }) => (holder === 'person' && ruling === 1 ? [id] : []))
+  // The same report once more, and a later round that rates one of them higher.
+  for (const [round, weight] of [[1, 'minor'], [2, 'important']] as const) {
+    report({ findings: findings.map((one) => (one.title === 'Slow' ? { ...one, class: weight } : one)) }, round)
+    const { text } = await judge()
+    expect([round, text.split('\n').slice(1), theirs()]).toEqual([
+      round,
+      [judgeTexts.fix, ...saidOf('L-3', 'Too loud', 'minor'), judgeTexts.settled([{ id: 'L-1' }, { id: 'L-2', class: round === 1 ? undefined : weight }])],
+      left,
+    ])
+  }
+  const reread = ['L-1', 'L-3'].map((entry) => ({ entry, state: 'open' as const, evidence: `${entry} is there.` }))
+  report({ commit: '4d5e6f7', reread }, 3)
+  const { text } = await judge()
+  expect(text.split('\n').slice(1)).toEqual(judgeTexts.reread({ close: [], left: [{ id: 'L-3', evidence: 'L-3 is there.' }], again: [], gone: [], settled: [{ id: 'L-1', evidence: 'L-1 is there.' }] }))
+  expect(text).toContain('`settle`:\n- L-3: L-3 is there.\n')
+  expect(theirs()).toEqual(left)
 })
 
 test('a round that was not judged before the agent went on is taken in with the next, and judged where that has no report', async () => {
@@ -523,6 +647,11 @@ test('a round that was not judged before the agent went on is taken in with the 
   report({ requirements: [], findings: [] }, 3)
   await judge()
   expect(openFrom().map(([id]) => id)).toEqual(['L-2', 'L-3'])
+  // What is settled by now is named as that, also where an earlier round alone names it.
+  made.write({ id: 'L-2', at: recorded.createdAt, event: 'close', how: 'not a defect', evidence: 'A verdict.' })
+  report({ findings: [finding('Slow')] }, 4)
+  report({}, 5)
+  expect((await judge()).text.split('\n').slice(1)).toEqual([judgeTexts.settled([{ id: 'L-2' }])])
 
   // The next round ended by an error.
   const broken = makeShop()

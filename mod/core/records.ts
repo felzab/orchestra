@@ -344,9 +344,11 @@ export interface LedgerOpen extends LedgerEntry {
 
 /**
  * Gives the changed fields of an entry beside its own. An empty one changes nothing, so no change takes a trigger out, but
- * for `askedAt`, `leaves`, `item` and `ruling`, which `null` takes off.
+ * for `askedAt`, `leaves`, `class`, `item` and `ruling`, which `null` takes off.
  */
-export interface LedgerChange extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'leaves' | 'item' | 'ruling'>> {
+export interface LedgerChange
+  extends Partial<Omit<LedgerEntry, 'id' | 'at' | 'askedAt' | 'leaves' | 'class' | 'item' | 'ruling'>> {
+  readonly class?: LedgerEntry['class'] | null
   readonly askedAt?: string | null
   readonly leaves?: string | null
   readonly item?: string | null
@@ -396,6 +398,11 @@ export interface LedgerEntry {
   readonly askedAt?: string
   // For a finding
   readonly class?: Finding['class']
+  /**
+   * Who changed the class: a check with its round, as `S1-CHECK 1`, or whoever found it with the place in its later report, as
+   * `S1-BUILD 2 F3`. A line that changes the class without it, as older ledgers hold, is the word of whoever found it.
+   */
+  readonly classBy?: string
   readonly harm?: string
   readonly likelihood?: string
   readonly proof?: string
@@ -894,6 +901,7 @@ const besideEntry = {
   note: text,
   askedAt: time,
   class: findingClass,
+  classBy: text,
   harm: text,
   likelihood: text,
   proof: text,
@@ -1468,15 +1476,13 @@ export const asLogLine: Form<LogLine> = (value) => {
 
 const asLedgerOpen = formOf(ledgerOpen)
 const asFilledChange = formOf(ledgerChange)
-/** Leaves a `null` of `askedAt`, of `leaves`, of `item` and of `ruling` standing, by which a change takes the field off. */
+const emptied = ['askedAt', 'leaves', 'class', 'item', 'ruling'] as const
+/** Leaves a `null` of the fields in `emptied` standing, by which a change takes the field off. */
 const asLedgerChange: Form<LedgerChange> = (value) => {
   const read = asFilledChange(value)
   if (read.kind !== 'fits' || !isObject(value)) return read
-  const askedAt = value.askedAt === null ? { askedAt: null } : {}
-  const leaves = value.leaves === null ? { leaves: null } : {}
-  const item = value.item === null ? { item: null } : {}
-  const ruling = value.ruling === null ? { ruling: null } : {}
-  return { kind: 'fits', value: { ...read.value, ...askedAt, ...leaves, ...item, ...ruling } }
+  const off = Object.fromEntries(emptied.filter((name) => value[name] === null).map((name) => [name, null]))
+  return { kind: 'fits', value: { ...read.value, ...off } }
 }
 const asLedgerClose = formOf(ledgerClose)
 
@@ -1519,11 +1525,8 @@ export function openEntries(lines: readonly LedgerLine[]): readonly LedgerEntry[
     if (event === 'open' && !given.has(line.id)) open.set(line.id, fields as LedgerEntry)
     else if (event === 'close') open.delete(line.id)
     else if (event === 'change' && entry) {
-      const { askedAt = null, leaves = null, item = null, ruling = null, ...others } = { ...entry, ...fields, at: entry.at }
-      open.set(line.id, {
-        ...{ ...others, ...(askedAt === null ? {} : { askedAt }), ...(leaves === null ? {} : { leaves }) },
-        ...{ ...(item === null ? {} : { item }), ...(ruling === null ? {} : { ruling }) },
-      })
+      const now = Object.entries({ ...entry, ...fields, at: entry.at }).filter(([, value]) => value !== null)
+      open.set(line.id, Object.fromEntries(now) as unknown as LedgerEntry)
     }
     if (event === 'open') given.add(line.id)
   }

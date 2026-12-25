@@ -295,19 +295,21 @@ const leaving = () => {
 
 test('a finding that an answer on a page leaves as it is stays open by that ruling, and closes once a later block answers otherwise', async () => {
   const { send, entries, left, files, call } = leaving()
+  files.set(`${data}/shop/request.md`, '')
+  const asksFor = async (ruling: number) => (await call('plan-show', {})).text.includes(`ruling ${String(ruling)}`)
   for (const time of ['once', 'once more']) {
     const { text, exitCode } = await send(1, '1 B', '2 A')
     expect([time, exitCode, await entries()]).toMatchObject([time, 0, [left(1)]])
     expect(text).not.toContain('was a finding')
   }
-  // The same option with a note is another ruling.
-  await send(1, '1 B: until May', '2 A')
-  expect(await entries()).toMatchObject([left(3)])
+  expect(await asksFor(1)).toBe(false)
+  // The same option with a note is another ruling, and what the note asks for stands in no entry.
+  await send(1, '1 B: but say so in the readme', '2 A')
+  expect([await entries(), await asksFor(3)]).toMatchObject([[left(3)], true])
   const { text } = await send(1, '1 A', '2 A')
   expect([await entries(), text.includes(dialogTexts.finding('L-1', 4))]).toEqual([[], true])
   // Behind the answer that took the place of the first, the plan is asked for what is to be built.
-  files.set(`${data}/shop/request.md`, '')
-  expect((await call('plan-show', {})).text).toContain('ruling 4')
+  expect(await asksFor(4)).toBe(true)
 })
 
 test('a finding that was given to an item after the person had left it is not taken from it by the old block', async () => {
