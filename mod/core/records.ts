@@ -393,6 +393,10 @@ export interface LedgerEntry {
   readonly recommended?: string
   /** With a finding that was asked: the option by which it stays as it is. */
   readonly leaves?: string
+  /** With a question on another round of fixes: the ids of the findings it is about. */
+  readonly about?: readonly string[]
+  /** With such a question: the calls that were held back for it, each once. */
+  readonly calls?: readonly string[]
   readonly note?: string
   /** When it was put to the person. */
   readonly askedAt?: string
@@ -898,6 +902,8 @@ const besideEntry = {
   options: listOf(text),
   recommended: text,
   leaves: text,
+  about: listOf(text),
+  calls: listOf(text),
   note: text,
   askedAt: time,
   class: findingClass,

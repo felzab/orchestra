@@ -347,6 +347,8 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |
 | `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours |
+| `about` | a list of texts or `null` | With a question on another round of fixes: the ids of the findings it is about |
+| `calls` | a list of texts or `null` | With such a question: the calls that were held back until you answer, each once |
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |
@@ -716,6 +718,8 @@ the highest number.
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |
 | `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours. In a line with `change`, `null` takes the choice off |
+| `about` | a list of texts or `null` | With a question on another round of fixes: the ids of the findings it is about |
+| `calls` | a list of texts or `null` | With such a question: the calls that were held back until you answer, each once |
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you. In a line with `change`, `null` takes the time off |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters. In a line with `change`, `null` takes the class off |

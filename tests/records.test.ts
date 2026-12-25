@@ -81,6 +81,8 @@ const besideEntry = {
   agent: 'CART',
   options: ['Yes', 'No'],
   recommended: 'Yes',
+  about: ['L-3'],
+  calls: ['fix L-3'],
   note: 'It costs nothing.',
   classBy: 'S1-CHECK 1',
   harm: 'A bill is too low.',
