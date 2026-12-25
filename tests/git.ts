@@ -940,6 +940,12 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
     // "--contains <commit>" lists the branches alone that hold it.
     forEachRef: (at, args) => {
       const [form, ...rest] = args
+      if (form === '--format=%(push:remotename)') {
+        allow('for-each-ref', rest, [], 1)
+        const branch = (rest[0] ?? '').replace('refs/heads/', '')
+        const ofBranch = config.local.get(`branch.${branch}.remote`) ?? ''
+        return ok(branches.has(branch) ? printed([config.local.get('remote.pushDefault') ?? ofBranch]) : '')
+      }
       if (form !== '--format=%(refname)') throw new Error('The made-up git lists the names of its branches alone.')
       allow('for-each-ref', rest, ['--contains'], Infinity, ['--contains'])
       const places = wordsOf(rest, ['--contains'])
@@ -1033,6 +1039,7 @@ export function makeGit(files: Map<string, string>, links = new Map<string, stri
       if (there !== undefined && !pastOf(tip).includes(there)) return ended(1, '', `! [rejected] ${branch}\n`)
       remote.branches.set(branch, tip)
       remote.tracked.set(branch, tip)
+      if (args.includes('-u')) config.local.set(`branch.${branch}.remote`, name)
       return ok()
     },
     // One branch by its two whole names: "fetch <remote> +refs/heads/<branch>:refs/remotes/<remote>/<branch>", and from

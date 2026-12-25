@@ -19,6 +19,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { type Hit, hitsInLog, logArgs } from '../mod/core/pushed.ts'
 import { makeGit } from '../tests/git.ts'
 
 /**
@@ -768,7 +769,12 @@ const reading: readonly Step[] = [
   ...forked,
   call(shop, 'remote', 'add', 'origin', '../origin.git'),
   call(shop, 'push', 'origin', 'main'),
-  call(shop, 'push', 'origin', 'side'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/side'),
+  call(shop, 'push', '-u', 'origin', 'side'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/side'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/nowhere'),
+  call(shop, 'config', 'remote.pushDefault', 'hub'),
+  read(shop, 'for-each-ref', '--format=%(push:remotename)', 'refs/heads/side'),
   call(shop, 'switch', '-c', 'feature/side', 'side'),
   wait(Date.UTC(2026, 5, 7, 22, 30)),
   call(shop, 'commit', '--allow-empty', '-m', 'feature'),
@@ -1008,6 +1014,112 @@ for (const [name, part] of Object.entries(parts)) {
     compare(part)
   })
 }
+
+/** A made-up key of Stripe's, put together here so that this file holds none, each number giving another. */
+const keyOf = (number: number): string => ['sk', 'live', `${String(number)}Zq7Rw2Lx9Tb4Zq7Rw2Lx9Tb`].join('_')
+const pem = (body: string): string =>
+  [
+    `${'-'.repeat(5)}BEGIN PRIVATE KEY${'-'.repeat(5)}`,
+    'b3Blbn'.repeat(10),
+    ...['1', '2'].map((line) => `${body}${line}`.repeat(8)),
+    `${'-'.repeat(5)}END PRIVATE KEY${'-'.repeat(5)}`,
+    '',
+  ].join('\n')
+
+test('what a push would publish is read from the real git, whatever the person set', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))
+  try {
+    const env = settingsIn(folder)
+    const root = join(folder, 'shop')
+    const git = (...args: readonly string[]): string => {
+      const { status, stdout, stderr } = spawnSync('git', args, { cwd: root, env, encoding: 'utf8' })
+      assert.equal(status, 0, `git ${args.join(' ')}: ${stderr}`)
+      return stdout.trim()
+    }
+    const commit = (message: string, files: Readonly<Record<string, string | null>> = {}): void => {
+      for (const [file, text] of Object.entries(files)) {
+        if (text === null) rmSync(join(root, file))
+        else writeFileSync(join(root, file), text)
+      }
+      git('add', '-A')
+      git('commit', '--allow-empty', '-m', message)
+    }
+    /** Where the keys stand in what these revisions name and the remote lacks, each commit by its subject. */
+    const found = (revisions: readonly string[], ...known: readonly string[]): readonly string[] => {
+      const shown = ({ kind, place }: Hit): string => {
+        const subject = 'commit' in place ? git('log', '-1', '--format=%s', place.commit).slice(0, 6) : ''
+        return [subject, place.at, 'file' in place ? place.file : '', 'line' in place ? place.line : '', kind].join(' ')
+      }
+      return hitsInLog(git(...logArgs([...revisions, ...known])))
+        .map(shown)
+        .sort()
+    }
+    const pushed = ['--not', '--remotes=origin']
+
+    assert.equal(spawnSync('git', ['init', '--bare', join(folder, 'origin.git')], { env }).status, 0)
+    assert.equal(spawnSync('git', ['init', '-b', 'main', root], { env }).status, 0)
+    for (const setting of [
+      ...settings,
+      ['color.ui', 'always'],
+      ['diff.noprefix', 'true'],
+      ['diff.mnemonicPrefix', 'true'],
+      ['diff.renames', 'false'],
+      ['diff.context', '0'],
+      ['diff.relative', 'true'],
+      ['diff.suppressBlankEmpty', 'true'],
+      ['log.showRoot', 'false'],
+      ['log.showSignature', 'true'],
+    ] as const)
+      git('config', ...setting)
+    git('remote', 'add', 'origin', '../origin.git')
+    commit('first', { 'old.ts': `a\nb\nc\nd\n${keyOf(0)}\n`, 'server.pem': pem('Zq7Rw2'), 'shop.txt': 'one\ntwo\n' })
+    git('push', 'origin', 'main')
+    // What is there already stays unread, and a first push to a place that holds nothing reads the whole past.
+    assert.deepEqual(found(['main'], ...pushed), [])
+    const past = ['first line old.ts 5 Stripe', 'first line server.pem 1 private key']
+    assert.deepEqual(found(['main']), past)
+
+    git('switch', '-c', 'added')
+    commit('adding', { 'pay me.ts': `a\n\n${keyOf(1)}\n` })
+    commit('taking', { 'pay me.ts': 'a\n\n' })
+    commit(`saying\n\nwith ${keyOf(2)}`)
+    commit('naming', { [`${keyOf(3)}.txt`]: '', 'bread.bin': 'a\0b' })
+    commit('moving', { [`${keyOf(3)}.txt`]: null, 'bread.bin': null, [`${keyOf(4)}.bin`]: 'a\0b' })
+    const added = [
+      'adding line pay me.ts 3 Stripe',
+      'moving fileName   Stripe',
+      'naming fileName   Stripe',
+      'saying message  3 Stripe',
+    ]
+    assert.deepEqual(found(['added'], ...pushed), added)
+    assert.deepEqual(found(['added~1'], ...pushed), added.filter((one) => !one.startsWith('moving')))
+
+    // A file that holds a public key is moved and changed elsewhere, and the body of a private key is another one below
+    // the same first two lines.
+    git('switch', '-c', 'near', 'main')
+    commit('nearby', { 'old.ts': null, 'new.ts': `a\nb\nc\nd2\n${keyOf(0)}\n` })
+    assert.deepEqual(found(['near'], ...pushed), [])
+    commit('second', { 'server.pem': pem('Kx9Tb4') })
+    assert.deepEqual(found(['near'], ...pushed), ['second line server.pem 3 private key'])
+
+    // A merge is read for what it adds itself.
+    git('switch', '-c', 'merged', 'main')
+    commit('ours', { 'shop.txt': 'one\ntwo\nthree\n' })
+    git('merge', '--no-ff', '--no-commit', 'added')
+    commit('merged', { 'shop.txt': `one\ntwo\nthree\n${keyOf(5)}\n` })
+    git('push', 'origin', 'added')
+    assert.deepEqual(found(['merged'], ...pushed), ['merged line shop.txt 4 Stripe'])
+    git('switch', 'main')
+    git('tag', '-a', 'v1', '-m', 'v1', 'merged')
+    assert.deepEqual(found(['main', '--tags'], ...pushed), ['merged line shop.txt 4 Stripe'])
+    assert.deepEqual(found(['--branches', '--tags'], ...pushed), [
+      'merged line shop.txt 4 Stripe',
+      'second line server.pem 3 private key',
+    ])
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
 
 test('a submodule in a worktree is listed, shown as changed and in the way as the real one is', () => {
   const folder = mkdtempSync(join(tmpdir(), 'orchestra-git-'))

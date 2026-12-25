@@ -1,13 +1,17 @@
-// A shell command before it runs and once it has: the guards, then the limit on a search, then the command itself.
+// A shell command before it runs and once it has: the guards, the look at what it would publish, the limit on a search, then
+// the command itself.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
+import { publishingIn } from '../core/pushed.ts'
 import { shellCallOf } from '../core/tool-calls.ts'
 import type { GoingOn } from '../core/types.ts'
 import { isOwnAgent } from '../io/agents.ts'
 import { findLiveSession } from '../io/holder.ts'
 import { type Run, settleRefusal, withContext } from '../ops/do.ts'
+import { pushTexts } from '../text/push-check.ts'
 import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
+import { lookThrough, prepare, publishes, ungated } from './push-check.ts'
 import { limitSearch, endSearch } from './search-limit.ts'
 import { makeScope } from './session.ts'
 import { guardShell } from './shell-guards.ts'
@@ -32,7 +36,7 @@ export async function holdsSession($: EngineInterface, run: Pick<Run, 'signal' |
 /**
  * The answer to a call of a shell. In a plain chat it goes on as it came. An agent of orchestra's is judged after a clear
  * too, which empties the flag while the agent works on, and is asked for first, since Claude Code's list tells it without a
- * file.
+ * file. What publishes is looked through wherever orchestra's tools are offered, so also before a session is open.
  */
 export async function answerShellCall<E extends ToolCallInput>(
   $: EngineInterface,
@@ -42,13 +46,27 @@ export async function answerShellCall<E extends ToolCallInput>(
   const call = shellCallOf(e.tool, e, e.agentId)
   if (call === null) return run.goOn(e)
   const isOwn = call.agentId !== null && (await isOwnAgent($, call.agentId))
-  if (!isOwn && !(await holdsSession($, run))) return run.goOn(e)
+  const isHeld = isOwn || (await holdsSession($, run))
+  const publishing = publishes(e) && (await isOffered($)) ? publishingIn(call, await $.session.cwd()) : null
+  if (!isHeld && publishing === null) return run.goOn(e)
   const scope = await makeScope($, run)
   run.know(scope)
 
-  const refusal = await guardShell($, scope, call)
-  const { deny, unsaved } = await settleRefusal($, scope, e.tool, call.agentId, refusal)
+  const settle = (reason: string | null, isPassable: boolean) =>
+    settleRefusal($, scope, e.tool, call.agentId, reason === null ? null : { reason, instead: null, isPassable })
+  // What no word of the person's passes comes first, so that nobody is asked for one in vain.
+  const { deny: malformed } = await settle(publishing?.refusal ? pushTexts[publishing.refusal] : null, false)
+  if (malformed !== null) return { deny: malformed }
+  const prepared = publishing === null ? null : await prepare($, publishing)
+  const barred = [
+    isHeld ? ((await guardShell($, scope, call))?.reason ?? null) : null,
+    isHeld && prepared !== null ? await ungated($, scope, prepared) : null,
+  ].filter((reason) => reason !== null)
+  const { deny, unsaved } = await settle(barred.length === 0 ? null : barred.join('. '), true)
   if (deny !== null) return { deny }
+  // The last question before the push, since the person's answer counts for this call alone.
+  const { deny: found } = await settle(prepared === null ? null : await lookThrough($, prepared), false)
+  if (found !== null) return { deny: found }
   const limited = await limitSearch($, scope, e)
   const result = await run.goOn(limited ?? e)
   return withContext(limited === null ? result : await endSearch($, result), unsaved)
