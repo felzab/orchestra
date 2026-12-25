@@ -33,7 +33,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   status:
     'How the round ended: done; done-with-concerns, where something stands that the coordinator should weigh; or needs-answer, where you wait on a question.',
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
-  done: 'Each thing you did that no entry of requirements shows, with the evidence that it holds, such as a command and its exit code.',
+  done: 'Each thing you did that no other field shows, with the evidence that it holds, such as a command and its exit code.',
   requirements:
     'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. A line you only hold as text gets none: what you find wrong in it goes in findings, and on the job check-finding in besides. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
   findings:

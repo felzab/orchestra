@@ -528,6 +528,9 @@ test('a planned session that was cut short at any step is completed by a second 
   for (const count of [0, 1, 2, 3, 4]) {
     const first = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
     expect((await call(killedAfter(first, count), 'open', input)).exitCode).toBe(1)
+    // Whoever goes on with the session finds the words there.
+    const isOpen = readWork(first).sessions.length === 2
+    expect([count, isOpen, first.files.get(path)?.includes('It sells coffee.')]).toEqual([count, count > 2, count > 1])
     const second = inProject(folderOf(Object.fromEntries(first.files)))
     expect((await call(second, 'open', input)).exitCode).toBe(0)
     expect(readWork(second).sessions).toMatchObject([{ name: 'shop-1' }, { name: 'shop-2', wayReason: 'It takes money.' }])
@@ -555,11 +558,11 @@ test('a planned session takes new words of the person without their secrets, and
   )
   expect([...folder.files]).toEqual(files)
 
-  // The session is open though its words did not go in, so the answer says that they are missing.
+  // Without its words the session is not opened, and the answer says that they are missing.
   const shut = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
   shut.holdFile(path, 'EPERM', 1000)
   const lost = await call(shut, 'open', input)
-  expect([lost.exitCode, shut.files.get(path)]).toEqual([1, '1. Make a shop.\n'])
+  expect([lost.exitCode, readWork(shut).sessions.length]).toEqual([1, 1])
   expect(lost.text).toContain([storeTexts.held(path), workTexts.wordsLost, secretStrings.notKept].join('\n\n'))
 
   // One that another conversation holds is asked for first, and nobody answers here.

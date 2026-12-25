@@ -48,7 +48,7 @@ export function discard($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runDiscard($, call),
     byHand: [
-      'Where no file of that name stands in agents/, nobody started on its order. Change nothing where the order in briefs/ has a line that opens with Stage:, since a stage of the review waits for that reader. Otherwise leave the file, since its name stays taken, and put one line and an empty one above its first line: Taken back, and why. Close the start of that name that waits in the ledger, enter each question anew that was closed there with this order as its evidence, and go on with the last step.',
+      'Where no file of that name stands in agents/, nobody started on its order. Change nothing where the order in briefs/ has a line that opens with Stage: and none that opens with Succeeds:, since a stage of the review waits for that reader, or where the ledger holds an open question to the person on another round of fixes of its item. Otherwise leave the file, since its name stays taken, and put one line and an empty one above its first line: Taken back, and why. Close the start of that name that waits in the ledger, enter each question anew that was closed there with this order as its evidence, and go on with the last step.',
       "Read the agent's tree and branch in its file in agents/, which lies in the folder of the agent's own work, also where that work has ended. Go on only where the agent does not run.",
       'Where the person said to keep its tree, add the field keptAt with the present time to that file, in the form 2026-01-02T03:04:05+01:00, and change nothing else there. Then run git worktree lock --reason "you told orchestra to keep it" <the tree> in the main folder, since Claude Code may else delete the tree after some weeks, and go on with the last step.',
       'Where git branch --show-current in the tree does not print that branch, run git switch -c <that branch>-detached there.',
@@ -94,7 +94,8 @@ async function runDiscard($: EngineInterface, call: Call): Promise<Outcome> {
   }
   if (reason === undefined) return keep($, call, about, agent)
   // Nobody sends an order of an ended work out any more, and none of another conversation is this one's to take back.
-  const taken = about.work === work ? await step(discardSteps.takeBack, () => takeBack($, call, folder, agent, reason)) : null
+  const isOver = about.work !== work || record.value.end !== null
+  const taken = isOver ? null : await step(discardSteps.takeBack, () => takeBack($, call, folder, agent, reason))
   return taken ?? giveUp($, call, about, agent, reason)
 }
 
@@ -126,7 +127,8 @@ async function takeBack(
   const entries = openEntries(ledger.items)
   const { text: why, isMasked, fault } = await maskWords($, call, reason)
   const { item, stage, succeeds } = facts
-  if (stage !== null) return failed(discardTexts.reads(agent, stage.stage))
+  // The stage names each reader `review` wrote an order for, and finds who takes one's work up by that order alone.
+  if (stage !== null && succeeds === null) return failed(discardTexts.reads(agent, stage.stage))
   if (item !== null && entries.some((one) => isForPerson(one) && one.text.includes(coveredTexts.mended(item)))) {
     return failed(discardTexts.asksPerson(agent, item))
   }
@@ -134,6 +136,7 @@ async function takeBack(
   const close = entries
     .filter((one) => one.kind === 'dispatch' && one.agent === agent)
     .map(({ id }) => ({ id, how: 'withdrawn', evidence: discardTexts.withdrawn }))
+  const waiting = entries.filter(({ trigger }) => trigger === `reported:${agent}`).map(({ id }) => id)
   const isCarried = (line: LedgerLine): boolean =>
     line.event === 'close' && line.how === briefCallTexts.handedOn && line.evidence === path
   const carried = ledger.items.filter(isCarried).map(({ id }) => id)
@@ -151,6 +154,7 @@ async function takeBack(
   return ran([
     discardTexts.takenBack(agent),
     succeeds === null || questions.length === 0 ? null : discardTexts.askedAgain(succeeds, questions.length),
+    waiting.length === 0 ? null : discardTexts.waitsForIt(waiting, agent),
     isMasked ? secretStrings.notKept : null,
     fault,
   ])
