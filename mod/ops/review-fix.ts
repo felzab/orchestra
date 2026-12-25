@@ -16,7 +16,7 @@ import {
   openEntries,
   type SessionStage,
 } from '../core/records.ts'
-import { fixMessage } from '../core/review-message.ts'
+import { fixMessage, fixPage } from '../core/review-message.ts'
 import type { Call, Outcome, Passable } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
 import { changedPaths, treeAt } from '../io/changed-count.ts'
@@ -26,9 +26,10 @@ import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { commitsIn } from '../io/ledger.ts'
 import { FileShut, readStand } from '../io/readings.ts'
-import { inTurn, readJson, readLines } from '../io/store.ts'
+import { inTurn, readJson, readLines, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
+import { fixMessageTexts } from '../text/review-message.ts'
 import { mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
 import { turnOf } from './review-orders.ts'
@@ -145,7 +146,11 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const tree = fix.by?.tree ?? `${folder}/tree`
     const code = await step(stageSteps.findFix, () => codeIn($, call, live, span.change))
     if (typeof code === 'string') return failed(ran([...said, code]).text)
-    said.push(texts.send(name, fixMessage({ commit: fix.commit, tree, diff, entries }, code)))
+    // The coordinator types the message, so all that the program does not read back from it stands in a file.
+    const page = `${folder}/fix-${String(written)}.md`
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(code))))
+    if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
+    said.push(texts.send(name, `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries })}`))
   }
   return { ...ran(said), kind: finders.every(({ span }) => span === null) ? 'failed' : 'ran' }
 }

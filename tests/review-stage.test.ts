@@ -10,6 +10,7 @@ import { end } from '../mod/ops/end.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { review } from '../mod/ops/review.ts'
 import { frozenTexts as texts } from '../mod/text/frozen-copy.ts'
+import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shopFolder = `${data}/shop`
@@ -247,6 +248,11 @@ test('the finder is asked to read what the fix changed since it last read there,
   const answer = await shop.review(reading)
   const diff = (number: number): string => `${folderOf('whole-1')}/fix-${String(number)}.diff`
   expect(answer.text).toStartWith('Send R1 this message as it stands')
+  // The coordinator types the message, so what the reader is asked stands in a page of its own.
+  const page = `${folderOf('whole-1')}/fix-1.md`
+  const message = answer.text.slice(answer.text.indexOf('\n\n') + 2).split('\n')
+  expect([message.length, message[0]]).toEqual([7, fixMessageTexts.readFirst(page)])
+  expect(shop.files.get(page)).toContain(fixMessageTexts.asks)
   expect([answer.exitCode, fixReadingOf(answer.text)]).toEqual([0, { commit: first, tree: writersTree, diff: diff(1), entries: ['L-1'] }])
   expect(shop.files.get(diff(1))).toBe('diff --git a/till.txt b/till.txt\n-one\n+ONE\n')
 
