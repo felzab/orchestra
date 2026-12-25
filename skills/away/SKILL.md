@@ -1,6 +1,6 @@
 ---
 name: away
-description: Tells orchestra that you are leaving, so that the work goes on and no question or permission prompt waits for you.
+description: Tells orchestra that you are leaving, so that the work goes on and no question or permission prompt waits for you. While Claude is working it counts only once that turn has ended: press the stop button, or Esc in a terminal, first.
 disable-model-invocation: true
 ---
 
@@ -15,7 +15,8 @@ $ARGUMENTS
 
 1. Call `away` with `state` at `on`. In `words` pass what they typed, unchanged, or `/orchestra:away`
    where they typed nothing. Where it answers that nothing was changed or that there is nothing to hold,
-   tell the person that in place of step 4.
+   tell the person that in place of step 4. Where what they typed says that they are back, such as `off`,
+   call it with `state` at `off` instead, tell them what it answers, and leave out the steps below.
 2. Where their words also ask for something, do it as you would after any message of theirs. Where that
    opens a work or a session, call `away` again right after `open`, with the same words: what it answers
    then is what you tell them in step 4.
