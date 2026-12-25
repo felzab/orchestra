@@ -2,10 +2,10 @@
 //
 // A kill can come between any two writes, so `work.json` decides: without it there is no work, and it is written whole.
 // A new work is written in the order `held/`, `request.md`, `work.json`, log. After the first two a second `open` begins
-// anew, and after the third it adds the log's line. A planned session is written in the order `held/`, `work.json`,
-// `plan.json`, `request.md`, log. After the second, a second `open` makes good what is missing behind it. The workspace is
-// judged before the first of these writes and made behind the last, so that git is touched only for a session that stands
-// in the record.
+// anew, and after the third it adds the log's line. A planned session is written in the order `held/`, `request.md`,
+// `work.json`, `plan.json`, log, so that none is open without the new words of the person. A second `open` makes good what
+// is missing, and adds no word twice. The workspace is judged before the first of these writes and made behind the last,
+// so that git is touched only for a session that stands in the record.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { isSessionName, refuseName, refuseTaken } from '../core/names.ts'
@@ -89,7 +89,7 @@ export function open($: EngineInterface): Operation {
       'For the kinds build and plan, and for a planned session, make nothing in a folder that a service syncs, and set up no Git in the home folder, at the root of a drive or in all of Desktop, Documents or Downloads. Where a sync is not sure, ask the person first.',
       `Read ${heldByHand}. Where it names another conversation whose session has no end, ask the person before going on, and open nothing while a session of the same work has none.`,
       `Make the work's folder in the data root, with work.json and request.md as ${statePage} describes them. The workspace is what git rev-parse --show-toplevel prints, and without Git the folder's path with forward slashes, on Windows as C:/Users/ada/shop.`,
-      'For a planned session add its record to work.json, set kind there to build, set its state in plan.json to running, and put each new sentence of the person into request.md under the next number.',
+      'For a planned session put each new sentence of the person into request.md under the next number, add its record to work.json, set kind there to build, and set its state in plan.json to running.',
       `Write this conversation into the folder's file in held/: ${mineByHand}.`,
       'For the kinds research, question, review and plan go to the last step.',
       "Where the folder has Git and a commit, make the session's branch by git switch --no-overwrite-ignore --no-track -c <branch> <base>, and then write it, its base and isBranchOurs at true into work.json. Where Git refuses, change nothing and tell the person what it said. The branch is named as the session. The base is the entry base in .claude/orchestra/config.json, or else the default branch of the remote, which git symbolic-ref --short refs/remotes/origin/HEAD prints; without either leave it out. Start from origin/<base> where there is no local branch of that name, or where git merge-base --is-ancestor <base> origin/<base> ends with 0. In work.json the base stands without origin/ in front. In a linked worktree make none, and write down the one that is checked out, with isBranchOurs at false.",
@@ -434,6 +434,16 @@ async function openPlanned(
   const path = requestFile(folder)
   let added = null as ReturnType<typeof addLostWords>
   const unadded =
+    words === null
+      ? null
+      : await save(workSteps.writeRequest, () =>
+          changeText($, call, path, (old) => {
+            added = addLostWords(old, words.sentences, at.slice(0, 10))
+            return added?.text ?? null
+          }),
+        )
+  const unsaved =
+    unadded ??
     (await save(workSteps.writeWork, () =>
       changeJson($, call, workFile(folder), asWork, (old): Change<Work> | null => {
         if (old === null) return null
@@ -450,16 +460,6 @@ async function openPlanned(
         return { sessions: old.sessions.map((one) => (waitsAs(one, session) ? { ...one, state: 'running' } : one)) }
       }),
     )) ??
-    (words === null
-      ? null
-      : await save(workSteps.writeRequest, () =>
-          changeText($, call, path, (old) => {
-            added = addLostWords(old, words.sentences, at.slice(0, 10))
-            return added?.text ?? null
-          }),
-        ))
-  const unsaved =
-    unadded ??
     // A session that was just entered has no line yet, and the look for one would read the whole log.
     (await save(workSteps.writeLog, () =>
       now.isOpen

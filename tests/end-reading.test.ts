@@ -7,6 +7,7 @@ import type { EndFacts, EndPart } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { readingParts } from '../mod/ops/end-reading.ts'
 import { end } from '../mod/ops/end.ts'
+import { discardTexts } from '../mod/text/discard.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { callOf, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -128,6 +129,16 @@ test('one reader gets the note and each unread changed line, and the session sta
   one.append(ledger, `${JSON.stringify(close)}\n`)
   expect((await one.end()).exitCode).toBe(0)
   expect(one.orders()).toHaveLength(3)
+})
+
+test("where the reader's order was taken back another one goes out under the next name", async () => {
+  const one = readable()
+  await one.end()
+  const path = `${shop}/briefs/shop-1-READ-PLAN.md`
+  one.files.set(path, `${discardTexts.takenBackAt(recorded.createdAt, 'The note changes.')}\n\n${one.files.get(path) ?? ''}`)
+  const told = await one.end()
+  expect([told.exitCode, one.orders().length]).toEqual([1, 2])
+  expect(told.text).toContain('"name": "shop-1-READ-PLAN-2"')
 })
 
 test('a line that was read is read again once a later amendment changed it, and with none left the note alone is', async () => {
