@@ -635,6 +635,17 @@ test('the first order of a session names its end and what the week does not hold
   await last.$.clock.sleep(3 * 86_400_000)
   Object.assign(last.seen, { resetsAt: at(10 * 1440) })
   expect([await last.notice(), await last.notice()].map((text) => text?.includes('will probably not fit into your week'))).toEqual([true, false])
+  // Asked in the week before, the person is asked in this one too once there is more than one part to begin.
+  const grown = begin({ percent: 79 }, { took: 4 })
+  const plan = (count: number) => grown.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], items: items.slice(0, count) }))
+  const isAsked = async () => (await grown.notice())?.includes(estimateTexts.askFirst)
+  expect(await isAsked()).toBe(true)
+  await grown.$.clock.sleep(3 * 86_400_000)
+  Object.assign(grown.seen, { resetsAt: at(10 * 1440) })
+  plan(1)
+  expect(await isAsked()).toBe(false)
+  plan(3)
+  expect([await isAsked(), await isAsked()]).toEqual([true, false])
 
   // Who typed for the end before has read it. What comes first nobody has asked them.
   for (const [percent, wanted] of [[20, false], [79, true]] as const) {
