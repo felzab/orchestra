@@ -4,7 +4,7 @@ import { findStage, isAccepted, type Ordered } from '../core/covered.ts'
 import { saidIn } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, requestFile, workFile } from '../core/paths.ts'
-import { type Amendment, asHelper, asWork, type Helper, isOfKind, type LogLine } from '../core/records.ts'
+import { type Amendment, asHelper, asWork, type Helper, isOfKind, type LogLine, type Plan } from '../core/records.ts'
 import type { TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
@@ -48,7 +48,7 @@ const part = (heading: string, lines: readonly string[]): string => [`## ${headi
  * What was made for a requirement, by the records alone, and when it was made last, 0 where nobody can say. `null` where
  * nothing was: work that has to land and did not is in no file of the person's.
  */
-async function findMade(
+export async function findMade(
   $: EngineInterface,
   { call: { place }, work, plan, lines }: EndFacts,
   helpers: readonly Helper[],
@@ -80,6 +80,26 @@ async function findMade(
   return paths.length === 0 && taken.length > 0 ? { how: 'studied', at: 0 } : null
 }
 
+/** The sentences of the request that ask for something, by their numbers. */
+const wishesIn = (request: string, plan: Plan | null): readonly { readonly number: number; readonly sentence: string }[] =>
+  [...request.matchAll(/^(\d+)\. (.*)$/gm)]
+    .map(([, digits, sentence = '']) => ({ number: Number(digits), sentence: sentence.trim() }))
+    .filter(({ number }) => plan?.context?.includes(number) !== true)
+
+/** How many read all of the work once more at the end of this session, or 0, also where a file of it cannot be read. */
+export async function countLastReaders($: EngineInterface, { folder, session }: EndFacts): Promise<number> {
+  if (session.stages?.some(({ stage }) => stage === 'final') !== true) return 0
+  try {
+    const { readings, ordered, session: read } = await readStand($, folder)
+    const isOwn = ({ stage }: Ordered): boolean => stage.stage === 'final' && read.stages?.includes(stage) === true
+    const found = findStage('final', [], { readings, ordered: ordered.filter(isOwn) })
+    return 'read' in found ? found.read.readers.length : 0
+  } catch (error) {
+    if (error instanceof FileShut) return 0
+    throw error
+  }
+}
+
 /** The part of the handback on everything the person asked for, or `null` where the work goes on. */
 export async function describeWishes($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, work, plan, next } = facts
@@ -106,7 +126,7 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
     const amendment = amendments.items.find((one) => one.id === notBuilt)
     const takenOut = byRuling(dropped?.ruling ?? amendment?.ruling) ?? (amendment === undefined ? null : texts.leftOutFor(asOneLine(amendment.reason)))
     if (takenOut !== null) return takenOut
-    if (row.state === 'proven') return texts.done
+    if (row.state === 'proven') return texts.settled
     const made = await findMade($, facts, helpers.map(({ value }) => value), row)
     if (made?.how === 'studied') return texts.studied
     if (made !== null) return made.at < changedAt(id) ? texts.changedSince : texts.unshown
@@ -115,9 +135,7 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
     return byRuling(carried.ruling) ?? texts.passedOn(carried.holder)
   }
   const ends = new Map(await Promise.all(rows.map(async (row) => [row, await endingOf(row)] as const)))
-  const lines = [...request.value.matchAll(/^(\d+)\. (.*)$/gm)].flatMap(([, digits, sentence = '']) => {
-    const number = Number(digits)
-    if (plan?.context?.includes(number) === true) return []
+  const lines = wishesIn(request.value, plan).map(({ number, sentence }, index) => {
     const own = [...ends].filter(([{ requirement }]) => readSource(requirement.source)?.sentences.includes(number) === true)
     const endings = [...new Set(own.map(([, ending]) => ending))]
     const said = endings.map((ending) =>
@@ -126,7 +144,8 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
         endings.length === 1 ? [] : own.filter(([, one]) => one === ending).map(([{ requirement }]) => asOneLine(requirement.statement)),
       ),
     )
-    return [texts.wish(number, sentence.trim(), said.length === 0 ? [texts.unbuilt] : said)]
+    // A sentence that asks for nothing has no line, and a gap in the numbers would read as a wish that was lost.
+    return texts.wish(index + 1, sentence, said.length === 0 ? [texts.unbuilt] : said)
   })
   // Whoever typed it reads this answer as it stands.
   return lines.length === 0 ? null : part(texts.wishes, [...lines, ...(call.caller === 'coordinator' ? ['', texts.sayWhere] : [])])

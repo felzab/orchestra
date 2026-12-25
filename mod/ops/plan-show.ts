@@ -47,6 +47,7 @@ import { tableTexts } from '../text/requirement-table.ts'
 import { statusTexts } from '../text/status.ts'
 import { giveReading } from './brief-savings.ts'
 import { readSentences } from './plan.ts'
+import { isShort } from './sections.ts'
 
 export function planShow($: EngineInterface): Operation {
   return {
@@ -138,7 +139,7 @@ export function tableSection($: EngineInterface): Section {
       const found = await readStanding($, call)
       if (found.kind !== 'found') return []
       const { folder, work, plan } = found.value
-      return describePlan(plan, await readTable($, folder, work, plan), call.caller === 'coordinator' ? 'due' : 'plain')
+      return describePlan(plan, await readTable($, folder, work, plan), call.caller === 'coordinator' ? 'due' : isShort(call) ? 'short' : 'plain')
     },
   }
 }
@@ -195,10 +196,12 @@ export async function readTable(
 
 /**
  * The items of work and the requirements, a line each. With `due` only the requirements that need something have one. With `plain`,
- * for the person who typed the command, `describePlainly` gives the requirements, and no line has an id or a commit.
+ * for the person who typed the command, `describePlainly` gives the requirements, and no line has an id or a commit. `short`
+ * is the same with the number of the requirements alone.
  */
-function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due' | 'plain'): readonly string[] {
+function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due' | 'plain' | 'short'): readonly string[] {
   const items = (plan.items ?? []).filter((item) => !isStage(item))
+  const isPlain = which === 'plain' || which === 'short'
   // Of an item whose requirements were all left out or passed on nothing is to be done, and nobody did it. By these states
   // `hasNothingLeft` in `mod/core/ready.ts` judges too.
   const progressOf = (item: PlannedItem): 'done' | 'open' | 'empty' => {
@@ -209,9 +212,9 @@ function describePlan(plan: Plan, rows: readonly TableRow[], which: 'all' | 'due
   }
   return [
     ...(items.length === 0 ? [] : [statusTexts.itemsHeading]),
-    ...items.map((item) => statusTexts.item(item, progressOf(item), which === 'plain')),
-    ...(which === 'plain'
-      ? describePlainly(plan, rows)
+    ...items.map((item) => statusTexts.item(item, progressOf(item), isPlain)),
+    ...(isPlain
+      ? describePlainly(plan, rows).slice(0, which === 'short' ? 1 : undefined)
       : [
           ...(rows.length === 0 ? [] : [tableTexts.counts(countStates(rows))]),
           ...rows.filter(({ isDue }) => which === 'all' || isDue).map(tableTexts.row),

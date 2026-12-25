@@ -280,10 +280,10 @@ test('the end of a work of several sessions names each thing asked for with what
     expect(await describeWishes(shop.$, await shop.facts())).toBe(
       [
         '## Everything you asked for\n',
-        '1. "Let people "order" bread.": done.',
+        '1. "Let people "order" bread.": settled.',
         '2. "Mail them.": built, but nobody could show yet that it works.',
-        '4. "Maybe a points card.": left out, as you decided on 12 March.',
-        `5. "Only until six.": done (It is grey); left out: Too much (It is told why).`,
+        '3. "Maybe a points card.": left out, as you decided on 12 March.',
+        `4. "Only until six.": settled (It is grey); left out: Too much (It is told why).`,
         `\n${texts.sayWhere}`,
       ].join('\n'),
     )
@@ -323,7 +323,7 @@ test('each state a wish can end in has the one ending that the records bear out'
   const inGit: readonly (readonly [string, Ended, string])[] = [
     ['taken out by the person, though it landed', { landed: before, more: { dropped: { ruling: 1 } } }, decided],
     ['taken out without a word of theirs', { more: { notBuilt: 'AM-1' } }, 'left out: Too much'],
-    ['shown', { isPathless: true, more: { evidence } }, 'done'],
+    ['shown', { isPathless: true, more: { evidence } }, 'settled'],
     ['landed', { landed: before }, shown],
     ['landed, then its proof changed', { landed: before, changed: 'its proof' }, shown],
     ['landed behind the change of its words', { landed: spring, changed: 'its words' }, shown],

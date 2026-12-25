@@ -1,6 +1,6 @@
 ---
 name: status
-description: Shows where the work stands and what waits on you.
+description: Shows where the work stands and what waits on you. Type full behind it for everything in detail.
 disable-model-invocation: true
 ---
 

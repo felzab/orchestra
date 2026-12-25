@@ -1,8 +1,8 @@
 // The handback: the reply that closes a session, read by the person. Claude gives it whole, in the person's language.
 import { asOneLine } from '../core/order.ts'
-import type { Amendment, LogFields, Plan } from '../core/records.ts'
+import type { Amendment, LedgerEntry, LogFields, Plan } from '../core/records.ts'
 import type { RequirementState } from '../core/requirement-table.ts'
-import { endWaitingTexts } from './end-waiting.ts'
+import { endWaitingTexts, namedAtMost } from './end-waiting.ts'
 import { listed } from './stop.ts'
 import type { Left } from './unlanded-section.ts'
 
@@ -55,8 +55,37 @@ const hasIt = (who: string): string =>
 /** Claude begins nothing once the session has ended, so this is how the person asks for more. */
 const toChange = 'If you want something changed, type `/orchestra:start` and what it is.'
 
-/** How many of the statements that were shown to hold are named. */
-const statementsShown = 5
+/** As many characters stand of a finding in a list of which only the first few are named. */
+const longest = 120
+
+/** A finding on one line of such a list, without the place in a file that `judge` puts behind it. */
+const inBrief = (text: string): string => {
+  const line = asOneLine(text.trim()).replace(/ \([^()]* :: .*\)$/, '')
+  return line.length <= longest ? sentence(line) : `${line.slice(0, longest).replace(/\s+\S*$/, '')}...`
+}
+
+type Listed = Pick<LedgerEntry, 'kind' | 'holder' | 'text' | 'class'>
+
+/**
+ * The lines on these entries. Each stands by itself, but that of one holder's findings, where they are many, only the first
+ * few of those rated important do, behind the number of all. What is no finding, as a question or a step, is always named,
+ * and with `isFull` so is each.
+ */
+export function listEntries<T extends Listed>(
+  entries: readonly T[],
+  name: (entry: T) => string,
+  isFull = false,
+): readonly string[] {
+  if (isFull) return entries.map(name)
+  const counts = new Map<string, number>()
+  for (const { kind, holder } of entries) if (kind === 'finding') counts.set(holder, (counts.get(holder) ?? 0) + 1)
+  const many = [...counts].filter(([, count]) => count > namedAtMost).map(([holder]) => holder)
+  const isOfMany = ({ kind, holder }: Listed): boolean => kind === 'finding' && many.includes(holder)
+  return [
+    ...entries.filter((entry) => !isOfMany(entry)).map(name),
+    ...many.map((holder) => handbackTexts.found(holder, entries.filter((entry) => isOfMany(entry) && entry.holder === holder))),
+  ]
+}
 
 /** The item an agent worked on. `hasLanded` is whether its work stands in the session's branch, so that it is named as done. */
 interface ItemOfAgent {
@@ -129,21 +158,15 @@ export const handbackTexts = {
     `The plan, the reports and the log of the work are in \`${folder}\`.`,
 
   // How it was checked
-  /** `statements` are what was shown to hold, of which the first few are named. */
-  shown: (kinds: readonly (readonly [Kind, number])[], statements: readonly string[]): string => {
-    const more = statements.length - statementsShown
-    return [
-      `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
-      ...statements.slice(0, statementsShown).map(handbackTexts.line),
-      ...(more > 0 ? [`- and ${String(more)} more`] : []),
-    ].join('\n')
-  },
+  shown: (kinds: readonly (readonly [Kind, number])[]): string =>
+    `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
   /** The same in the paragraph of a small work. */
   shownBriefly: (kinds: readonly Kind[]): string => `It was shown to hold ${listed(kinds.map((kind) => shownBy[kind]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
   /** In a session that only plans. */
   nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',
   planRead: 'The plan was read by another agent, and what it found is settled or stands below as still open.',
+  /** Behind it their number, or a line for each. */
   unshown: 'Not shown to hold:',
   gate: ({ commit, commands, notRun = [] }: LogFields<'gateRan'>): string => {
     const said = [
@@ -158,6 +181,10 @@ export const handbackTexts = {
       ? '1 change came after that and was not checked by them.'
       : `${String(changes)} changes came after that and were not checked by them.`,
   noGate: "The project's own checks did not run in this session.",
+  /** Of a work of several sessions, at the end of its last. */
+  readAtLast: (readers: number): string =>
+    `At the end ${readers === 1 ? '1 agent that had built none of it' : `${String(readers)} agents that had built none of it`} read the ` +
+    'whole work once more against everything you asked for.',
   /** At the level `quick`. */
   noReader: 'No second reader looked at this work.',
 
@@ -165,7 +192,7 @@ export const handbackTexts = {
   nothingYours: 'Nothing waits for you.',
   /** Nobody knows here whether it is merged, since a branch can stay for another reason. */
   toMerge: (branch: string, base: string, next: string | null): string =>
-    `- The work is on the Git branch \`${branch}\`. If it is not in \`${base}\` yet, tell Claude to merge it ` +
+    `- If the work on the Git branch \`${branch}\` is not in \`${base}\` yet, tell Claude to merge it ` +
     (next === null ? 'when you want it there.' : `before the session \`${next}\` begins.`),
   nothingLeft: 'Nothing is left.',
   /** Where sessions are still planned, which another part names. */
@@ -184,6 +211,38 @@ export const handbackTexts = {
   /** The same of what the person holds. */
   listedYours: (text: string, isQuestion: boolean, name: string): string =>
     [`- ${sentence(text)}`, ...(isQuestion ? [endWaitingTexts.answer] : []), endWaitingTexts.named(name)].join(' '),
+  /** The many findings of one holder. */
+  found: (holder: string, findings: readonly Listed[]): string => {
+    const important = findings.filter((one) => one.class === 'important')
+    const named = important.slice(0, namedAtMost).map(({ text }) => `  - ${inBrief(text)}`)
+    const [all, others, rest] = [findings.length, important.length - named.length, findings.length - important.length]
+    const what =
+      holder === 'person'
+        ? `${String(all)} things were found and are still open. You decide which are repaired.`
+        : `${holder === 'coordinator' ? 'Claude has' : `\`${asOneLine(holder)}\` has`} ${String(all)} things that were found and are still open.`
+    if (important.length === 0) return `- ${what} None of them is rated important.`
+    const rated = `${String(important.length)} of them ${important.length === 1 ? 'is' : 'are'} rated important`
+    return [
+      `- ${what} ${rated}` +
+        (others === 0
+          ? ':'
+          : `. The other ${String(others)} important ones count just as much as these ${String(namedAtMost)}, which were only found first:`),
+      ...named,
+      ...(rest === 0 ? [] : [`  The remaining ${String(rest)} ${rest === 1 ? 'is' : 'are'} not rated important.`]),
+    ].join('\n')
+  },
+  /** What the person let stand, so that it is no work for anybody. `lines` name them where they are few. */
+  letStand: (count: number, lines: readonly string[]): string =>
+    lines.length === 0
+      ? `- You decided to leave ${String(count)} things as they are.`
+      : [`- You decided to leave ${count === 1 ? 'this as it is' : 'these as they are'}:`, ...lines.map((one) => `  ${one}`)].join('\n'),
+  /** What a work noted of orchestra itself, which is nothing to do in this project. */
+  ownFaults: (count: number, lines: readonly string[]): string =>
+    [
+      `- ${count === 1 ? '1 note is' : `${String(count)} notes are`} about orchestra itself and not about your project. Nothing of ` +
+        'that was sent: `/orchestra:issue` writes a report, and you send it.',
+      ...lines.map((one) => `  ${one}`),
+    ].join('\n'),
   /** `page` is the path of a report that nobody judged before the person ended the work. */
   notLookedAt: (agent: string, page: string): string =>
     `- The agent ${agent} filed a report that nobody read before the work ended: \`${page}\`. To hear what it says, tell ` +
@@ -196,6 +255,8 @@ export const handbackTexts = {
   untriedBefore: (agent: string, count: number, pages: readonly string[]): string =>
     `- The agent ${agent} could not check ${count === 1 ? 'one thing' : `${String(count)} things`} at first, and its later ` +
     `report leaves open whether it did since. To find out, tell Claude to read these: ${pages.map((page) => `\`${page}\``).join(', ')}.`,
+  /** In place of both, the number of these agents alone. */
+  untriedBy: (agents: number): string => `- ${agents === 1 ? '1 agent' : `${String(agents)} agents`} could not check everything.`,
   /**
    * What an agent left that is in no landing. `item` is `null` where the plan holds none. How old it is stands nowhere,
    * since the person may read this days later.
@@ -273,6 +334,13 @@ export const handbackTexts = {
     `**Continue and start new sessions**. If \`${folder}\` is not in the **Folders** list of the settings, add it. ` +
     `Then, on the phone, open **Code** in the Claude app, tap this computer under **Devices**, choose \`${folder}\` and ` +
     'type `/orchestra:start`.',
+
+  // Behind every short text
+  isShort: 'This is the short version. For everything in detail, say: "Show me the full version."',
+  /** For the coordinator, in front of whom the person reads no path. */
+  fullAt: (path: string): string =>
+    `Claude: the full version stands in \`${path}\`, also once the work is over. Read it and give it whole where the person ` +
+    'asks for it, and leave this line out.',
 }
 
 /** The names of the parts, as the stored report of a fault gives them. */
@@ -289,4 +357,5 @@ export const handbackSteps = {
   byHand: 'say what was done by hand',
   figures: 'say what the work took',
   next: 'say how the next session begins',
+  full: 'keep the full version of the closing message',
 }
