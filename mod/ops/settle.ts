@@ -4,9 +4,33 @@
 // they stand, and the ledger's lines then go out in one write. The plan comes behind the ledger, so that a requirement
 // never reads as handed on while no entry says to whom.
 import type { EngineInterface } from 'claude-code'
+import { isAccepted } from '../core/covered.ts'
 import { isSessionName } from '../core/names.ts'
-import { briefFile, planFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
-import { asPlan, asReport, asRuling, asWork, type LedgerEntry, type Plan, stages, type Work } from '../core/records.ts'
+import {
+  briefFile,
+  ledgerFolder,
+  logFolder,
+  planFile,
+  reportsFolder,
+  rulingsFile,
+  workFile,
+  workFolder,
+} from '../core/paths.ts'
+import {
+  asLedgerLine,
+  asLogLine,
+  asPlan,
+  asReport,
+  asRuling,
+  asWork,
+  type GivenReport,
+  type LedgerEntry,
+  type LedgerLine,
+  type Plan,
+  type Report,
+  stages,
+  type Work,
+} from '../core/records.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
@@ -236,10 +260,50 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, stands, ha
   })
 }
 
+/** The accepted reports of a work, and the files without which one of them may be missing. */
+export async function readAccepted($: EngineInterface, folder: string): Promise<Gathered<Report>> {
+  const [reports, log] = await Promise.all([
+    readEntries($, reportsFolder(folder), asReport),
+    readLines($, logFolder(folder), asLogLine),
+  ])
+  const items = reports.items.map(({ value }) => value).filter(({ name, round }) => isAccepted(name, round, log.items))
+  return { items, unreadable: [...reports.unreadable, ...log.unreadable] }
+}
+
+/** The newest verdict on a finding. */
+interface Checked {
+  readonly verdict: NonNullable<GivenReport['verdicts']>[number]['verdict']
+  readonly at: string
+  /** Where it calls the finding a fault, the corrected class, or that of whoever found it where it corrects none. */
+  readonly class: LedgerEntry['class']
+}
+
 /**
- * The names of the entries whose newest verdict in a report of these works is `refuted` or corrects the class to
- * `optional`, and the reports that cannot be read. `nameOf` gives an entry's name from the one a report of that folder has for it. They are read only where one of the
- * closes needs such a verdict.
+ * The newest verdict in these reports on each finding, by the name they have for it. One is left out where whoever found it
+ * gave it another class since, so that the verdict was on another claim. `lines` are the ledger's.
+ */
+export function checkedIn(reports: readonly Report[], lines: readonly LedgerLine[]): ReadonlyMap<string, Checked> {
+  const all = reports
+    .flatMap((one) => ('unstructured' in one ? [] : (one.verdicts ?? []).map((said) => ({ ...said, at: one.at }))))
+    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+  const newest = new Map(all.map((one) => [one.entry, one]))
+  const checked = [...newest].flatMap(([entry, { verdict, at, class: corrected }]) => {
+    // The ledger holds the classes that verdicts gave beside those of whoever found it.
+    const given = all.flatMap((one) => (one.entry === entry && one.verdict === 'corrected' ? [one.class] : []))
+    const found = lines
+      .filter((line) => line.event !== 'close')
+      .findLast((line) => line.id === entry && line.class !== undefined && !given.includes(line.class))
+    if (Date.parse(found?.at ?? '') > Date.parse(at)) return []
+    const weight = verdict === 'corrected' ? (corrected ?? found?.class) : verdict === 'confirmed' ? found?.class : undefined
+    return [[entry, { verdict, at, class: weight }] as const]
+  })
+  return new Map(checked)
+}
+
+/**
+ * The names of the entries whose newest verdict in an accepted report of these works is `refuted` or corrects the class to
+ * `optional`, and the files that cannot be read. `nameOf` gives an entry's name from the one a report of that folder has
+ * for it. They are read only where one of the closes needs such a verdict.
  */
 async function findTurnedDown(
   $: EngineInterface,
@@ -249,18 +313,16 @@ async function findTurnedDown(
   if (!closes.some(({ how }) => how === 'not a defect')) return { items: [], unreadable: [] }
   const read = await Promise.all(
     works.map(async ({ folder, nameOf }) => {
-      const { items, unreadable } = await readEntries($, reportsFolder(folder), asReport)
-      const given = items.flatMap(({ value }) =>
-        'unstructured' in value
-          ? []
-          : (value.verdicts ?? []).map((one) => ({ at: value.at, name: nameOf(one.entry), one })),
-      )
-      return { given, unreadable }
+      const [{ items, unreadable }, ledger] = await Promise.all([
+        readAccepted($, folder),
+        readLines($, ledgerFolder(folder), asLedgerLine),
+      ])
+      return { checked: [...checkedIn(items, ledger.items)].map(([entry, one]) => ({ ...one, name: nameOf(entry) })), unreadable }
     }),
   )
-  const all = read.flatMap(({ given }) => given).sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
-  const newest = new Map(all.map(({ name, one }) => [name, one]))
-  const isTurnedDown = ({ verdict, class: weight }: (typeof all)[number]['one']): boolean =>
+  const all = read.flatMap(({ checked }) => checked).sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+  const newest = new Map(all.map((one) => [one.name, one]))
+  const isTurnedDown = ({ verdict, class: weight }: Checked): boolean =>
     verdict === 'refuted' || (verdict === 'corrected' && weight === 'optional')
   return {
     items: [...newest].flatMap(([name, one]) => (isTurnedDown(one) ? [name] : [])),

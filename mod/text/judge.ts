@@ -100,6 +100,9 @@ export const judgeTexts = {
     ] as const
     return lines.flatMap(([says, ids]) => (ids.length === 0 ? [] : [`${says}: ${idsOf(ids)}.`]))
   },
+  /** Those whose class a verdict changed in the ledger. */
+  regraded: (findings: readonly { readonly id: string; readonly class: string }[]): string =>
+    `Its verdicts changed the class of these in the ledger: ${idsOf(findings.map((one) => `${one.id} is now ${one.class}`))}.`,
   unmended: (ids: readonly string[]): string =>
     `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks:

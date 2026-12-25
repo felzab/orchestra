@@ -1,6 +1,7 @@
 // The operation `judge`: what a report leaves in the ledger over the rounds of its agent, and what the coordinator reads.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { isLetStand } from '../mod/core/covered.ts'
 import { briefFile, ledgerFolder, reportFile, reportPage } from '../mod/core/paths.ts'
 import {
   asLedgerLine,
@@ -13,6 +14,7 @@ import {
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { reopenFixed } from '../mod/io/ledger.ts'
+import { readStand } from '../mod/io/readings.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -205,6 +207,57 @@ test('a judgement is noted with its reason and no secret, and names no landing, 
     expect(judgedIn(made)).toMatchObject([{ verdict: input.verdict ?? 'accepted', reason: state === 'sent back' ? reason : null }])
     expect([state, text.includes(secretStrings.notKept)]).toEqual([state, state === 'sent back'])
   }
+})
+
+test('the class a verdict gives a finding stands in the ledger, for its landing and the end to go by, until another says otherwise', async () => {
+  const made = makeShop({ job: 'check-finding' })
+  const { judge, lines, report, write } = made
+  const found = { event: 'open', kind: 'finding', holder: 'coordinator', harm: 'Loss.', likelihood: 'low' }
+  const given = [['L-1', 'minor'], ['L-2', 'important'], ['L-3', 'minor'], ['L-4', undefined], ['L-5', 'minor'], ['L-6', 'minor']]
+  write(...given.map(([id, weight]) => ({ ...found, id, at: recorded.createdAt, text: `${id ?? ''} is wrong.`, class: weight })))
+  const classes = () => openEntries(lines()).map(({ class: weight }) => weight)
+  const changes = () => lines().filter(({ event }) => event === 'change').length
+  type Verdict = NonNullable<GivenReport['verdicts']>[number]
+  const say = (entry: string, verdict: Verdict['verdict'], weight?: Finding['class']): Verdict => ({
+    ...{ entry, verdict, proof: 'I ran it.' },
+    ...(weight === undefined ? {} : { class: weight }),
+  })
+  const hour = (round: number, minute = '00'): string => `2026-01-02T1${String(round)}:${minute}:00+00:00`
+  // As the landing and the end ask.
+  const holding = async () => {
+    const stand = await readStand(made.$, shop)
+    return stand.entries.filter((entry) => entry.class === 'important' && !isLetStand(entry)).map(({ id }) => id)
+  }
+  expect(await holding()).toEqual(['L-2'])
+
+  const verdicts = [
+    ...[say('L-1', 'corrected', 'important'), say('L-2', 'corrected', 'minor'), say('L-3', 'corrected')],
+    // The last is one that an ended work left.
+    ...[say('L-4', 'corrected', 'minor'), say('L-5', 'corrected', 'optional'), say('L-6', 'refuted', 'important'), say('old-L-1', 'corrected', 'minor')],
+  ]
+  report({ verdicts, at: hour(1) })
+  const before = classes()
+  await judge({ verdict: 'sent-back', reason: 'Try L-1 out.' })
+  expect(classes()).toEqual(before)
+  const { text, exitCode } = await judge()
+  expect([exitCode, classes()]).toEqual([0, ['important', 'minor', 'minor', 'minor', 'optional', 'minor']])
+  expect(text).toContain('L-1 is now important, L-2 is now minor, L-4 is now minor, L-5 is now optional.')
+  expect(await holding()).toEqual(['L-1'])
+  // Once more, also behind a later word of whoever found it, it changes nothing.
+  expect([(await judge()).exitCode, changes()]).toEqual([0, 4])
+  write({ id: 'L-2', at: '2099-01-01T00:00:00+00:00', event: 'change', class: 'important' })
+  expect([(await judge()).text.includes('is now'), changes(), await holding()]).toEqual([false, 5, ['L-1', 'L-2']])
+
+  // The later word counts, whichever was judged first: two rounds at once, and a report of another agent that was filed before.
+  report({ verdicts: [say('L-1', 'corrected', 'optional'), say('L-5', 'confirmed')], at: hour(2) }, 2)
+  report({ verdicts: [say('L-1', 'confirmed')], at: hour(3) }, 3)
+  await judge()
+  expect(classes()).toEqual(['minor', 'important', 'minor', 'minor', 'minor', 'minor'])
+  const other = { ...(JSON.parse(made.files.get(reportFile(shop, name, 2)) ?? '') as object), name: 'S1-CHECK-FINDING', round: 1 }
+  made.files.set(reportFile(shop, 'S1-CHECK-FINDING', 1), JSON.stringify(other))
+  for (const [path, file] of Object.entries(agentFiles('a8', 'S1-CHECK-FINDING', { state: 'reported' }))) made.files.set(path, file)
+  expect((await judge({ agent: 'S1-CHECK-FINDING' })).exitCode).toBe(0)
+  expect(classes()).toEqual(['minor', 'important', 'minor', 'minor', 'minor', 'minor'])
 })
 
 test('a long report is answered whole, so that nobody has to open its page to decide', async () => {

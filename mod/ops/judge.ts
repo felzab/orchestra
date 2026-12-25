@@ -48,6 +48,7 @@ import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
+import { checkedIn, readAccepted } from './settle.ts'
 import { findGone } from './undo-findings.ts'
 
 export function judge($: EngineInterface): Operation {
@@ -74,6 +75,7 @@ export function judge($: EngineInterface): Operation {
       'Name in the line below the agent, the round, whether the report is accepted or sent back, and why.',
       'Name there too each requirement the report does not call met, each finding, each thing the agent met beside its task, each question of the agent, and each thing it could not check that is to be tried later. They stand in no list of what is open until each is entered.',
       'Name there each entry that the report, where it read a fix, calls closed, as closed as fixed, with the commit it read.',
+      'Name there each finding whose class an accepted report corrects in its verdicts, with that class.',
       "Land a writer's work only where its report is accepted and calls each requirement met.",
       noteByHand,
     ],
@@ -180,9 +182,11 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
   const asked = given === null ? [] : questionsOf(given, helper, ledger.items)
   const open = [...named, ...again.map(({ entry }) => entry), ...asked]
+  const regraded = said === null ? [] : await regradedBy($, call, folder, [report, ...earlier], ledger.items)
   const change = [
     ...placed.flatMap(({ changed }) => (changed === null ? [] : [changed])),
     ...(reread?.freed ?? []).map((id) => ({ id, fields: { item: null } })),
+    ...regraded.map((one) => ({ id: one.id, fields: { class: one.class } })),
   ]
   const met = given === null || verdict === 'sent-back' ? [] : closesOf(given, ledger.items, page)
   const close = [...(reread?.close ?? []), ...met.filter(({ id }) => reread?.close.some((one) => one.id === id) !== true)]
@@ -208,6 +212,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const [last, older] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
   const head = texts.judged(name, round, verdict === 'accepted')
   const tail = [
+    ...(regraded.length === 0 ? [] : [texts.regraded(regraded)]),
     ...(reread === null
       ? []
       : texts.reread({ ...reread, again: again.map(({ of }, index) => ({ of, id: ids[index] ?? '' })) })),
@@ -438,6 +443,25 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
       .map(([id]) => id)
       .filter((id) => !again.some(({ of }) => of === id)),
   }
+}
+
+/** The class of each open finding on which one of these reports has the newest verdict of the work, where that gives it another. */
+async function regradedBy(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  reports: readonly Report[],
+  lines: readonly LedgerLine[],
+): Promise<readonly { readonly id: string; readonly class: NonNullable<LedgerOpen['class']> }[]> {
+  const named = reports.flatMap((one) => ('unstructured' in one ? [] : (one.verdicts ?? []).map(({ entry }) => entry)))
+  if (named.length === 0) return []
+  const accepted = await step(judgeSteps.readReport, () => readAccepted($, folder))
+  call.notes.push(...accepted.unreadable.map(nameFile))
+  const checked = checkedIn([...accepted.items, ...reports], lines)
+  return openEntries(lines).flatMap(({ id, kind, class: weight }) => {
+    const now = named.includes(id) && (kind === 'finding' || weight !== undefined) ? checked.get(id)?.class : undefined
+    return now === undefined || now === weight ? [] : [{ id, class: now }]
+  })
 }
 
 /** Closes the findings of agents that these requirements are not met. The sentence names those that were open. */
