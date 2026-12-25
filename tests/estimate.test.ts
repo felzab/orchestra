@@ -288,12 +288,18 @@ test('each state is said in words, and a first session names no time before one 
   )
 })
 
-/** The files of an ended work: 40 minutes were counted, and its builder took 40 and the reader behind it 20. */
-function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true }: { readonly end?: number | null; readonly workspace?: string; readonly isMeasured?: boolean }) {
+interface Ended {
+  readonly end?: number | null
+  readonly workspace?: string
+  readonly isMeasured?: boolean
+  readonly builds?: number
+}
+/** The files of an ended work: 40 minutes were counted, and its builder took 40, or `builds`, and the reader behind it 20. */
+function endedWork(name: string, { end = -200, workspace = '/shop', isMeasured = true, builds = 40 }: Ended) {
   const own = `${name}-1`
-  const agents = [['S1-BUILD', 'build', -300, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
+  const agents = [['S1-BUILD', 'build', -260 - builds, -260], ['S1-REVIEW-CODE', 'review-code', -260, -240]] as const
   const lines = [
-    line('counted', { at: at(-301), minutes: 40, agents: 2, parts: 1 }, own),
+    line('counted', { at: at(-400), minutes: 40, agents: 2, parts: 1 }, own),
     ...agents.map(([agentName, , , to]) => line('reported', { at: at(to), agent: agentName, round: 1 }, own)),
   ]
   const sessions = recorded.sessions.map((one) => ({ ...one, name: own, end: at(-200) }))
@@ -312,9 +318,9 @@ test("a work's first session takes its time from the project's newest ended work
   // 60 minutes are counted, and that work took one and a half times what it had counted.
   const rough = 'As a rough guess, this is done today around 13:30'
   const whole = `${rough}, in about 1.5 hours; it can take between 1 and 3 hours. Based on how this project's last work went. ${notIn}`
-  const cases: readonly (readonly [string, Given, readonly Parameters<typeof endedWork>[1][], string])[] = [
+  const cases: readonly (readonly [string, Given, readonly Ended[], string])[] = [
     ['one that ended', plan, [{}], whole],
-    ['the newest measured nothing', plan, [{ isMeasured: false }, { end: -4000 }], whole],
+    ['the newest measured nothing', plan, [{ end: -5000, builds: 100 }, { isMeasured: false }, { end: -4000 }], whole],
     ['one still open', plan, [{ end: null }], none],
     ['one of another folder', plan, [{ workspace: '/bakery' }], none],
     ['agents of the same names', begun, [{}], whole],
