@@ -27,12 +27,14 @@ interface State {
   readonly log?: readonly (JsonObject & { readonly kind: string })[]
   readonly files?: Readonly<Record<string, string>>
   readonly surfaces?: readonly string[]
+  /** Whether the person has read a reply since the start, `null` where nothing says so. */
+  readonly hasReplied?: boolean | null
   /** What Git answers from now on to each look at its branches, a rejection where it ran out of its time. */
   readonly listed?: () => Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }>
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed }: State) {
+function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], hasReplied = true, listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const mine = worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session })
@@ -48,6 +50,7 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
       },
     }),
   )
+  if (hasReplied !== null) engine.state.set('hasReplied', hasReplied)
   engine.made.run('/shop', ['switch', '-c', 'shop-1'])
   const { process } = engine.$
   const $ = {
@@ -756,6 +759,28 @@ test('a saving that Claude applied by itself stands with what was done unasked, 
   const log = [{ kind: 'noted', number: 1, note: 'unasked', text: 'The readme was mended' }]
   const text = (await project({ log, files: { [`${data}/barn/work.json`]: earlier, [`${shop}/ledger/0001.jsonl`]: jsonLines(ledger) } }).end()).text
   expect(partsOf(text).get(headings.unasked)).toBe('- The readme was mended.\n- The page and its mail were built side by side.')
+})
+
+test('the playback has a heading in front of how the next one begins, for Claude and where the person has read no reply yet', async () => {
+  const files = { [`${data}/barn/work.json`]: earlier }
+  const plan = { sessions: [next] }
+  const cases: readonly (readonly [string, State, Caller, boolean])[] = [
+    ['no turn has ended', { hasReplied: false }, 'coordinator', true],
+    ['nothing says whether one has', { hasReplied: null }, 'coordinator', true],
+    ['one has ended', { hasReplied: true }, 'coordinator', false],
+    ['the person typed it', { hasReplied: false }, 'person', false],
+  ]
+  for (const [name, state, caller, isAsked] of cases) {
+    const one = project({ files, plan, ...state })
+    const parts = partsOf((await one.end(caller)).text)
+    expect([name, [...parts.keys()].slice(five.length)]).toEqual([name, [...(isAsked ? [headings.playback] : []), headings.next]])
+    expect([name, parts.get(headings.playback)]).toEqual([name, isAsked ? handbackTexts.playback(false) : undefined])
+    // The kept version is the person's to open.
+    expect([name, partsOf(fullOf(one)).has(headings.playback)]).toEqual([name, false])
+  }
+  // A small, clear wish is made at `quick`, and it has no playback.
+  const quick = partsOf((await project({ files, session: { way: 'quick' }, hasReplied: false }).end()).text)
+  expect(quick.get(headings.playback)).toBe(handbackTexts.playback(true))
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {

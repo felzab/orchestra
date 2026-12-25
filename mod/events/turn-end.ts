@@ -24,8 +24,11 @@ const event = 'turn.complete'
  * asked by itself, so that one that breaks silences no other.
  */
 export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run: Run): Promise<void> {
+  if (e.agentId !== undefined) return
+  // Also where no work is held yet, since a playback that waits for a yes ends its turn before one is opened.
+  if (e.reason === 'answer') await $.state.set({ plugin: 'orchestra', key: 'hasReplied' }, true)
   // The state is asked before any file, so that a plain chat costs none.
-  if (e.agentId !== undefined || (await workToLose($)) === null) return
+  if ((await workToLose($)) === null) return
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)

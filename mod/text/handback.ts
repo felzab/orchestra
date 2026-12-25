@@ -129,6 +129,7 @@ export const handbackTexts = {
     amended: 'What was changed in the plan',
     unasked: 'What was done without being asked',
     byHand: 'What was done by hand',
+    playback: 'How I understood your request',
     next: 'How it goes on',
   },
 
@@ -334,6 +335,11 @@ export const handbackTexts = {
     return `- ${what.join(' ')} ${who} decided it: ${sentence(reason)}`
   },
 
+  /** For the coordinator, whose request held the yes. A small, clear wish has no playback, and only at `quick` it can be one. */
+  playback: (isQuick: boolean): string =>
+    'Claude: in place of this line, write the playback here as `guide/coordinator.md` has it, with the level and its reason, and ' +
+    `without its closing question.${isQuick ? ' Of a small, clear wish, which needs none, leave out the heading too.' : ''}`,
+
   /** The words are fixed. `builds` is `null` for a session whose plan does not say it. */
   next: (session: string, builds: string | null): string =>
     `Next is \`${session}\`. ${builds === null ? '' : `${whatItBuilds(builds)} `}` +
@@ -357,8 +363,7 @@ export const handbackTexts = {
   /** For the coordinator, in front of whom the person reads no path. */
   fullAt: (path: string): string =>
     'Claude: your reply to the person is the text above in their language, under its headings and in their order. What else they ' +
-    `need, such as what you decided for them, goes under the heading it belongs to, and below all of it stands the playback where ` +
-    `they have seen none. The full version stands in \`${path}\`, also ` +
+    `need, such as what you decided for them, goes under the heading it belongs to. The full version stands in \`${path}\`, also ` +
     'once the work is over: read it and give it whole where they ask for it. Leave these lines out.',
 }
 
@@ -375,6 +380,7 @@ export const handbackSteps = {
   unasked: 'say what was done unasked',
   byHand: 'say what was done by hand',
   figures: 'say what the work took',
+  playback: 'ask for the playback',
   next: 'say how the next session begins',
   full: 'keep the full version of the closing message',
 }

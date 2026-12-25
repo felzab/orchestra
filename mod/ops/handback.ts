@@ -92,6 +92,7 @@ function partsOf($: EngineInterface, isFull: boolean): readonly Part[] {
     { kind: 'section', name: handbackSteps.unasked, text: (facts) => describeUnasked($, facts) },
     { kind: 'section', name: handbackSteps.byHand, text: (facts) => Promise.resolve(listOf(headings.byHand, notesOf(facts, 'by-hand'))) },
     { kind: 'section', name: handbackSteps.figures, text: unlessTold((facts) => describeFigures($, facts)) },
+    { kind: 'section', name: handbackSteps.playback, text: (facts) => askPlayback($, facts) },
     { kind: 'section', name: handbackSteps.next, text: (facts) => Promise.resolve(nextOf(facts)) },
   ]
 }
@@ -529,6 +530,16 @@ const notesOf = ({ lines, session }: EndFacts, kind: 'unasked' | 'by-hand'): rea
     .map(({ text }) => text)
 
 const listOf = (heading: string, texts: readonly string[]): string | null => (texts.length === 0 ? null : part(heading, texts.map(line)))
+
+/**
+ * The heading under which Claude writes the playback, where the person has read no reply since the start, or where nothing
+ * says whether they have. Whoever typed `end` reads this answer as it stands.
+ */
+async function askPlayback($: EngineInterface, { call, session }: EndFacts): Promise<string | null> {
+  if (call.caller !== 'coordinator') return null
+  const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
+  return hasReplied ? null : part(headings.playback, [handbackTexts.playback(session.way === 'quick')])
+}
 
 function nextOf({ call, next }: EndFacts): string | null {
   if (next === null) return null
