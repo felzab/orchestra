@@ -181,7 +181,7 @@ test('a session is checked at the level thorough unless told otherwise, and one 
 
 test('fields that make neither a new work nor a planned session are malformed and change nothing', async () => {
   const { request, kind } = newShop
-  const inputs: JsonObject[] = [{}, { kind }, { session: 'shop-1', kind }, { session: 'shop-1', request }]
+  const inputs: JsonObject[] = [{}, { kind }, { session: 'shop-1', kind }, { session: 'shop-1', kind, request }]
   for (const input of inputs) {
     const folder = folderOf()
     const answer = await call(folder, 'open', { work: 'shop', ...input })
@@ -522,16 +522,43 @@ test('a planned session gets its record, and the plan says that it runs', async 
   expect([...folder.files]).toEqual(files)
 })
 
-test('a planned session that was cut short at any step is completed by a second call', async () => {
-  for (const count of [0, 1, 2, 3]) {
-    const first = inProject(folderOf({ ...betweenSessions() }))
-    expect((await call(killedAfter(first, count), 'open', { work: 'shop', session: 'shop-2' })).exitCode).toBe(1)
+test('a planned session that was cut short at any step is completed by a second call, and each sentence stands once', async () => {
+  const input = { work: 'shop', session: 'shop-2', wayReason: 'It takes money.', request: ['It sells coffee.', 'Make a shop.'] }
+  const path = `${shop}/request.md`
+  for (const count of [0, 1, 2, 3, 4]) {
+    const first = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
+    expect((await call(killedAfter(first, count), 'open', input)).exitCode).toBe(1)
     const second = inProject(folderOf(Object.fromEntries(first.files)))
-    expect((await call(second, 'open', { work: 'shop', session: 'shop-2' })).exitCode).toBe(0)
-    expect(readWork(second).sessions.map(({ name }) => name)).toEqual(['shop-1', 'shop-2'])
+    expect((await call(second, 'open', input)).exitCode).toBe(0)
+    expect(readWork(second).sessions).toMatchObject([{ name: 'shop-1' }, { name: 'shop-2', wayReason: 'It takes money.' }])
     expect(readPlan(second).sessions[1]?.state).toBe('running')
+    expect(second.files.get(path)).toBe('1. Make a shop.\n\n## 2026-01-02\n\n2. It sells coffee.\n3. Make a shop.\n')
     expect(kindsOf(second)).toEqual(['opened'])
   }
+})
+
+test('a planned session takes new words of the person without their secrets, and says under which numbers', async () => {
+  const token = ['ghp', 'Zq7Rw2Lx9Tb4'.repeat(3)].join('_')
+  const path = `${shop}/request.md`
+  const input = { work: 'shop', session: 'shop-2', wayReason: 'It takes money.', request: [`Use ${token} for it.`] }
+  const folder = inProject(folderOf({ ...betweenSessions(), [path]: '1. Make a shop.\n' }))
+  const { text, exitCode } = await call(folder, 'open', input)
+  expect(exitCode).toBe(0)
+  expect(text).toContain([workTexts.wordsAdded(path, 2, 2), secretStrings.notKept].join('\n\n'))
+  expect(readWork(folder).sessions[1]).toMatchObject({ name: 'shop-2', wayReason: 'It takes money.' })
+  expect(folder.files.get(path)).toBe(`1. Make a shop.\n\n## 2026-01-02\n\n2. Use ${secretStrings.removed} for it.\n`)
+  for (const kept of folder.files.values()) expect(kept).not.toContain(token)
+  // The session is open by now, and the words stand there.
+  const files = [...folder.files]
+  expect((await call(folder, 'open', input)).text).toBe(
+    [workTexts.openAlready('shop-2', 'shop'), workTexts.wordsThere].join('\n\n'),
+  )
+  expect([...folder.files]).toEqual(files)
+
+  // One that another conversation holds is asked for first, and nobody answers here.
+  const held = inProject(folderOf({ ...stopped(1), [path]: '1. Make a shop.\n' }))
+  const refused = await call(held, 'open', { ...input, session: 'shop-1' })
+  expect([refused.exitCode, held.files.get(path), readHeld(held)]).toEqual([1, '1. Make a shop.\n', JSON.parse(heldBy('old'))])
 })
 
 test('a session that cannot be opened is refused with the reason, and no file changes', async () => {

@@ -151,8 +151,8 @@ export const workTexts = {
   // What `open` answers
   needsFields:
     'a new work needs "kind" and "request" beside "work", a later instruction for a work that is open here needs ' +
-    '"request", and a planned session needs "session" and neither of the two. Where a planned session begins with new words ' +
-    'of the person, open it first with "work" and "session", and then give the words with "work" and "request"',
+    '"request", and a planned session needs "session" and no "kind", with "request" beside it where it begins with new ' +
+    'words of the person',
   /** Where a call without `kind` names a work that is not open in this conversation. */
   notOpenHere: (work: string): string =>
     `No session of a work "${work}" is open in this conversation, so the request was not kept. A new work needs "kind" ` +
