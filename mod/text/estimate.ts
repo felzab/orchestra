@@ -127,7 +127,7 @@ export type Paid =
 const noEnd = 'There is no measured figure yet of when the work ends'
 
 /** Behind the last share of the week an answer names: it comes from two readings of the account, whoever used it. */
-const ofAccount =
+export const ofAccount =
   'This is measured on the whole account: where Claude was used for anything else meanwhile, that is in it, and the agents alone take less.'
 
 export const estimateTexts = {
