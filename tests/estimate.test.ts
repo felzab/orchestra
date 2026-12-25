@@ -412,6 +412,10 @@ test('an end that hardly moved is told as this conversation told it, and one tha
   expect(await status()).toContain('done today around 14:30')
   expect(await one.estimate()).toStartWith('This will probably be done today around 14:30')
   expect(one.state.get('saidEnd')).toMatchObject({ end: at(150), parts: 5 })
+  // It keeps the parts it was told for, or a later move would not say that the plan has grown.
+  one.state.set('saidEnd', { session: 'shop-2', end: at(120), parts: 4, isLeast: false })
+  expect(await one.estimate()).toStartWith('This will probably be done today around 14:00')
+  expect(one.state.get('saidEnd')).toMatchObject({ end: at(120), parts: 4 })
 })
 
 test('typed beside the conversation at work it says the same, and that it asked for no look, and writes nothing', async () => {

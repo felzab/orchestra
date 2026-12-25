@@ -215,7 +215,9 @@ export async function keepSaid($: EngineInterface, { session, now, parts, likely
   if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true })
   if (likely === null || isHeld) return
   const least = timeAt(now + endIn(likely) * 60_000)
-  await $.state.set(key, { session: session.name, end: end ?? least, parts: parts.all, isLeast: end === null })
+  // An end told again goes with the parts it was first told for.
+  const told = move === 'same' && said?.end === end ? said.parts : parts.all
+  await $.state.set(key, { session: session.name, end: end ?? least, parts: told, isLeast: end === null })
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */
