@@ -277,7 +277,7 @@ async function play(walk: Walk, told: string[]) {
   /** Whether the report of an agent may be sent back: that of a reader, whom somebody else can stand in for. */
   const mayGoBack = (name: string): boolean => {
     const stage = stages().find(({ readers }) => readers.includes(originOf(name)))
-    return stage !== undefined && stage.stage !== 'slice'
+    return stage !== undefined
   }
   const judge = async (name: string): Promise<void> => {
     const before = ledgerIds()

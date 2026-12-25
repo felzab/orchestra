@@ -597,6 +597,18 @@ test('a change that its author rewrote keeps its parts, and those that differ no
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
 })
 
+test('an item whose reader was sent back is read anew once its stage is closed', async () => {
+  const shop = project({ way: 'normal' })
+  landAll(shop, 1)
+  await shop.review({ stage: 'slice', item: 'S1' })
+  const [[first] = ['']] = shop.orders()
+  shop.send(first)
+  shop.note('judged', { agent: first, round: 1, verdict: 'sent-back', reason: 'It stood at another commit.' })
+  expect((await shop.review({ stage: 'slice', item: 'S1', end: true })).exitCode).toBe(0)
+  await shop.review({ stage: 'slice', item: 'S1' })
+  expect(shop.stages().map(({ number }) => number)).toEqual([1, 2])
+})
+
 test('in each state of a stage a call leads on, and leaves nothing unread without a word', async () => {
   type Shop = ReturnType<typeof project>
   const whole = { stage: 'whole' }
@@ -866,8 +878,10 @@ test('at each level a stage has the readers it calls for, and says why where it 
       { kind: 'review', items: [{}, { paths: ['src/untouched.ts'] }] },
       async (shop) => {
         await shop.review(reviews(shop, 150, null))
-        shop.send('S3-REVIEW-CODE')
-        shop.send('S3-REVIEW-PROOF')
+        for (const agent of ['S3-REVIEW-CODE', 'S3-REVIEW-PROOF']) {
+          shop.send(agent)
+          shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
+        }
         return { stage: 'whole', span: { range: 'shop-1..feature' } }
       },
       texts.oneRead,
