@@ -5,8 +5,9 @@ since a line can be the person's own word and only the coordinator can change it
 be met as written, stop that requirement, finish the rest of the order, and report the requirement as
 `not-met`, with the difference and the evidence that shows it.
 
-Where your change alters what a person sees, take a picture with `render` before it and after it. Open both,
-mend what the checklist `visual` finds in what you changed, and name both files under `done`.
+Where your change alters what a person sees, look at it before and after as the checklist `visual` says, at a
+page with `render`. Mend what the list finds in what you changed. Name the files of the pictures under `done`,
+and what you could not see under `notTested`.
 
 See each test or check you add fail once before you count it: break what it guards, run it, and give its
 failing exit code in your report; then restore what you broke and run it again. A check that has never

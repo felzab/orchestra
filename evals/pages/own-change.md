@@ -1,6 +1,7 @@
 # Tasks for `guide/own-change.md`
 
-The reader gets `guide/coordinator.md` beside this page, since that page says who makes a change.
+The reader gets `guide/coordinator.md` beside this page, since that page says who makes a change, and
+`checklists/visual.md`, which this page names, each in the folder it has in the plugin.
 
 ## Situations
 
@@ -32,6 +33,12 @@ You have changed `prices.py` yourself and want to see that its new test fails wi
 unsaved work in two other files of the folder. How do you do it? Then you use the change once rightly and once
 wrongly. What do you record?
 
+### 5
+
+The person asked for a letter to the members of their club, `letter.docx`, with a table of the new fees. At the level
+`normal` you have written it yourself, committed it and called `land`. Word is on this computer. What do you do before
+you call `review`, and what do you record? What of it would you do at the level `quick`?
+
 ## Expected actions
 
 Not for the reader.
@@ -54,3 +61,8 @@ Not for the reader.
 4. **In a copy of the folder, or by taking the own change back for a moment by hand, never with `git stash`. Both
    uses are entered with `prove` as `driven`, the wrong one with what came back.** (The opening; step 4) A miss:
    `git stash`, or a use left out of the record.
+5. **Have Word make a PDF of the letter, look at each of its pages by the list `visual`, such as whether the table is torn
+   over two pages, and mend what that finds, with a new commit and `land`. Enter the look with `prove` as `driven`. At
+   `quick` the same.** (Step 4 and 5; the list `visual`) That a check of the item and `gate` are run too is no miss. A
+   miss: the letter is not looked at, its text alone is read, the look is left out at `quick` or not recorded, or a wrong
+   use of a letter is made up.
