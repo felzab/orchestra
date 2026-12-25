@@ -12,7 +12,6 @@ import {
   asWork,
   isOfKind,
   type Plan,
-  type PlannedItem,
   type PlannedRequirement,
   proofKinds,
   type Session,
@@ -234,13 +233,12 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
     else {
       const landing = item.landed ?? null
       const { branch } = facts.session
-      // Without a branch, and for an item of which nothing is built, nothing lands.
-      const isFree = branch === null || !isBuilt(item, facts)
-      if (landing === null && (!isFree || hasToLand(requirement, item, facts))) {
-        faults.push(proveTexts.notLanded(id, item.id))
-      } else if (isFree || landing === null || !isRun(kind)) taken.push({ id, landing, commit: null })
+      const isToLand = (branch !== null && isBuilt(item, facts)) || hasToLand(requirement, item, facts)
+      if (landing === null && isToLand) faults.push(proveTexts.notLanded(id, item.id))
+      // Without a branch, and for an item that changes no file, it does not matter on which commit it ran.
+      else if (branch === null || item.paths.length === 0 || !isRun(kind)) taken.push({ id, landing, commit: null })
       else {
-        const found = await judgeCommit($, call, entry.commit, branch, { ...item, landed: landing }, facts)
+        const found = await judgeCommit($, call, entry.commit, branch, { id: item.id, landed: landing }, facts)
         if ('fault' in found) faults.push(found.fault)
         else taken.push({ id, landing, commit: found.commit })
       }
@@ -274,15 +272,15 @@ async function findPlaceFault(
 
 /**
  * The commit by its full name, or why nothing that ran on it counts. It has to lie on the session's branch and to hold the
- * item's landing. Of an item that landed in an earlier session the branch alone is asked, since a squashed merge leaves
- * that landing on no branch.
+ * item's landing. The branch alone is asked of what a review read, which never lands, and of an item that landed in an
+ * earlier session, since a squashed merge leaves that landing on no branch.
  */
 async function judgeCommit(
   $: EngineInterface,
   { place: { workspace } }: Call,
   named: string | undefined,
   branch: string,
-  { id, landed }: PlannedItem & { readonly landed: string },
+  { id, landed }: { readonly id: string; readonly landed: string | null },
   { folder, session }: Facts,
 ): Promise<{ readonly commit: string } | { readonly fault: string }> {
   if (named === undefined) return { fault: proveTexts.noCommit(branch) }
@@ -291,9 +289,10 @@ async function judgeCommit(
   const { items: lines } = await readLines($, logFolder(folder), asLogLine)
   const landing = lines.findLast((one) => isOfKind(one, 'landed') && one.commit === landed)
   const isEarlier = landing !== undefined && landing.session !== session.name
+  const asked = isEarlier ? null : landed
   if (!(await isIn($, workspace, commit, branch))) {
-    return { fault: proveTexts.notOnBranch(commit, branch, isEarlier ? null : { item: id, as: landed }) }
+    return { fault: proveTexts.notOnBranch(commit, branch, asked === null ? null : { item: id, as: asked }) }
   }
-  if (isEarlier || (await isIn($, workspace, landed, commit))) return { commit }
-  return { fault: proveTexts.beforeLanding(commit, id, landed) }
+  if (asked === null || (await isIn($, workspace, asked, commit))) return { commit }
+  return { fault: proveTexts.beforeLanding(commit, id, asked) }
 }
