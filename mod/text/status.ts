@@ -146,7 +146,7 @@ export const statusTexts = {
     const parts = [
       ...(questions === 0 ? [] : [`${String(questions)} question${questions === 1 ? '' : 's'}`]),
       ...(steps === 0 ? [] : [`${String(steps)} ${steps === 1 ? 'thing' : 'things'} to do`]),
-      ...(findings === 0 ? [] : [`${String(findings)} ${findings === 1 ? 'thing' : 'things'} to decide on`]),
+      ...(findings === 0 ? [] : [`${String(findings)} ${findings === 1 ? 'finding' : 'findings'} to decide on`]),
     ]
     if (parts.length > 0) {
       const waits = `${listed(parts)} ${questions + steps + findings === 1 ? 'waits' : 'wait'} for you${isBesidePage ? ' as well' : ''}.`
@@ -183,10 +183,13 @@ export const statusTexts = {
 
   /** Behind the short version, which the person gets. */
   isShort: 'This is the short version. For everything in detail, type `/orchestra:status full`.',
+  /** Behind that at a start, whose lines Claude reads and passes on. */
+  forPerson:
+    'Claude: these lines are for the person, and "you" in them is the person. Call `status` for each entry with its name, by which `settle` closes it.',
   fullField: 'True for everything in detail. Only the person who types the command gets the short version without it.',
   /** In the full one. `path` is the file. */
   handbackAt: (session: string, path: string): string =>
-    `The closing message of the session ${quoted(session)} with everything in detail: ${path}`,
+    `The closing message of the session ${quoted(session)} with everything in detail: ${path}\nTo read it here, tell Claude: "Show me the full version."`,
 
   // The work
   workHeading: 'The work in this folder:',
@@ -230,7 +233,7 @@ export const statusTexts = {
     const things = (count: number): string => (count === 1 ? '1 thing is' : `${String(count)} things are`)
     return [
       ...(here === 0 ? [] : [`- ${things(here)} with Claude and ${here === 1 ? 'needs' : 'need'} nothing from you.`]),
-      ...(left === 0 ? [] : [`- ${things(left)} left by a work that has ended. Claude sees to ${left === 1 ? 'it' : 'them'} once you say so.`]),
+      ...(left === 0 ? [] : [`- ${things(left)} left from work that has ended. Claude sees to ${left === 1 ? 'it' : 'them'} once you say so.`]),
     ]
   },
   /** The heading of the same in the view of a start, which Claude reads. */

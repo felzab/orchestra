@@ -54,7 +54,9 @@ type Part = Extract<EndPart, { readonly kind: 'section' }>
  */
 async function keepFull($: EngineInterface, facts: EndFacts): Promise<string> {
   const { call, folder, session } = facts
-  const lines = async ({ text }: Part): Promise<readonly string[]> => [(await text(facts)) ?? '']
+  // It is the person who opens the file, so no line in it is Claude's to carry out.
+  const theirs = { ...facts, call: { ...call, caller: 'person' as const } }
+  const lines = async ({ text }: Part): Promise<readonly string[]> => [(await text(theirs)) ?? '']
   const sections = partsOf($, true).map((one) => ({ name: one.name, lines: () => lines(one) }))
   const path = handbackFile(folder, session.name)
   const whole = `${await printSections($, call, 'end', sections)}\n`

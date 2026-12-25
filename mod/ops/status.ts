@@ -383,7 +383,7 @@ export async function listLeft($: EngineInterface, scope: Scope): Promise<readon
     ...listEntries(waiting, statusTexts.leftEntry, { isOver: true }),
     ...sayRest(letStand.map(statusTexts.leftEntry), ownFaults.length),
     ...faults,
-    ...(items.length === 0 ? [] : [statusTexts.isShort]),
+    ...(items.length === 0 ? [] : [statusTexts.isShort, statusTexts.forPerson]),
   ]
 }
 

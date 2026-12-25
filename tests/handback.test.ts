@@ -673,7 +673,8 @@ test('a work of several sessions says behind its outcome what became of each wis
     files,
   }
   const both = project(state)
-  const parts = partsOf((await both.end()).text)
+  const { text: given } = await both.end()
+  const parts = partsOf(given)
   const [outcome = '', ...others] = five
   expect([...parts.keys()]).toEqual([outcome, 'Everything you asked for', ...others, headings.amended])
   expect(parts.get('Everything you asked for')).toStartWith('1. "Sort the boats.": left out')
@@ -682,6 +683,8 @@ test('a work of several sessions says behind its outcome what became of each wis
   expect(parts.get(headings.checked)).toEndWith(handbackTexts.readAtLast(2))
   expect(partsOf(fullOf(both, 'shop-2')).get(headings.amended)).toContain('The boats are sorted.')
 
+  // Claude's own line in the message is none of the file's.
+  expect([given, fullOf(both, 'shop-2')].map((text) => text.includes('Claude: write behind'))).toEqual([true, false])
   // One that is given again, as after the merge, is kept as it is given then.
   const path = `${shop}/handbacks/shop-2.md`
   both.files.set(path, 'as it was')

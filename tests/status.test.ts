@@ -731,13 +731,13 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
   ])
   expect(await waits(stand(1))).toEqual(['- "Fault 40" (something found, left as it is, as you decided)'])
   expect(await opening(typeStatus(inLedger(...claudes, ...stand(6))))).toBe(idle)
-  expect(await opening(typeStatus(inLedger(...found(1, 2, { holder: 'person' }))))).toBe('2 things to decide on wait for you. No agent is at work now.')
+  expect(await opening(typeStatus(inLedger(...found(1, 2, { holder: 'person' }))))).toBe('2 findings to decide on wait for you. No agent is at work now.')
 
   // What an ended work left waits for the person's word, and many of their findings are named as the closing message does.
   const left = { ...entry('It is slow'), id: 'L-1', kind: 'finding', holder: 'coordinator', work: 'old', movedAt: today }
   expect(await waits(claudes, { [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify(left) })).toEqual([
     '- 31 things are with Claude and need nothing from you.',
-    '- 1 thing is left by a work that has ended. Claude sees to it once you say so.',
+    '- 1 thing is left from work that has ended. Claude sees to it once you say so.',
   ])
   const many = '- 6 findings of agents are still open, and some may be about the same fault. '
   expect((await waits(found(1, 6, { holder: 'person' })))[0]).toStartWith(`${many}You decide which are repaired.`)
@@ -749,7 +749,7 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
   const slow = found(1, 1, { holder: 'coordinator' })
   expect(await waits([], { ...theirsOf([...slow, note], 'old'), ...theirsOf(slow, 'barn') })).toEqual([
     expect.stringMatching(/^- 2 notes are about orchestra itself /),
-    expect.stringMatching(/^- 1 thing is left by /),
+    expect.stringMatching(/^- 1 thing is left from /),
   ])
   expect(await waits([...slow, note])).toEqual([expect.stringMatching(/^- 2 notes are about orchestra itself /)])
   const back = { id: 'L-9', kind: 'finding', holder: 'person', class: 'important', text: `${judgeTexts.openAgain('L-2')}It is slow` } as const
