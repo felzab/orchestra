@@ -26,6 +26,11 @@ export async function untilReset($: EngineInterface, resetsAt: string | null): P
   return wait >= 0 && wait <= longest ? wait : null
 }
 
+/** Whether the work goes on at the reset without a message: as the person set it, and where the timer can wait for it. */
+export async function goesOnByItself($: EngineInterface, { continueAfterReset, resetsAt }: WeekStand): Promise<boolean> {
+  return continueAfterReset && (await untilReset($, resetsAt)) !== null
+}
+
 /** What each key of `toldDue` on this week begins with. */
 const weekOf = ({ resetsAt }: WeekStand): string => `week ${resetsAt ?? ''} `
 
@@ -65,7 +70,7 @@ export async function weekLine(
   if (!isAnswered && !isAtLimit) return null
   const found = await findMessage($, scope, live, { stand, isNear: wait !== null, told })
   if (found === null) return null
-  if (stand.isHeld) await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand))
+  if (stand.isHeld) await tellWhileAway($, scope, 'week', weekStopTexts.phone(live.work, stand, stand.continueAfterReset && wait !== null))
   if (!isAnswered) return null
   await $.state.set(toldDue, [...found.told])
   return weekStopTexts.passOn(found.message)

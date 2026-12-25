@@ -26,6 +26,7 @@ import {
   type Work,
 } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
+import { goesOnByItself } from '../events/week-stop.ts'
 import { runs } from '../io/agents.ts'
 import { findWaiting, stillOpen, type WaitingPage } from '../io/asked.ts'
 import { readRefused, readSettings } from '../io/config.ts'
@@ -130,7 +131,7 @@ async function describeHere(
   const holds = isStopped
     ? statusTexts.stopStands
     : week?.isHeld === true
-      ? statusTexts.weekHolds(week.share, week.stop, week.resetsAt)
+      ? statusTexts.weekHolds(week.share, week.stop, week.resetsAt, await goesOnByItself($, week))
       : null
   const isPlain = scope.caller === 'person'
   const isAlone = (await works).items.every((one) => one.name === name)

@@ -7,7 +7,7 @@
 // up: it is judged as the call is read, so that nothing passes its refusal, and the order then says where that agent's
 // order, reports, messages, questions, tree and branch stand, and the branches of the agents whose work came to it. That
 // an order takes the same agent's work up already is one of the reasons. Once the order is written, the agent's open
-// questions close in the ledger.
+// questions close in the ledger. Behind the first order of a session stands when it will probably be done.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
@@ -73,12 +73,14 @@ import { endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../text/brief.ts'
+import { estimateSteps } from '../text/estimate.ts'
 import { planTexts } from '../text/plan.ts'
 import { readerTexts } from '../text/review-orders.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
 import { findDue } from './brief-findings.ts'
+import { estimateAtOrder } from './estimate.ts'
 import { findMisplaced, isAbsolute, line } from './plan.ts'
 import { tellFault } from './sections.ts'
 
@@ -497,7 +499,23 @@ interface Lists {
 async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<Outcome | Passable> {
   const read = await readCall($, call)
   if (read.kind === 'end') return read.outcome
-  return judge($, call, read, lists.refusals, () => writeBrief($, call, read, lists))
+  return judge($, call, read, lists.refusals, async () => {
+    const outcome = await writeBrief($, call, read, lists)
+    return outcome.kind === 'ran' ? ran([outcome.text, await nameEnd($, call)]) : outcome
+  })
+}
+
+/**
+ * The end of the session where nobody has been told one, since the first agent goes out next. The order stands by now, and the
+ * same call made again would write another, so a fault gives its sentence in place of a throw.
+ */
+async function nameEnd($: EngineInterface, call: Call): Promise<string | null> {
+  try {
+    return await step(estimateSteps.nameEnd, () => estimateAtOrder($, call))
+  } catch (error) {
+    if (call.signal.aborted) throw error
+    return tellFault($, call, error, call, 'brief')
+  }
 }
 
 /** What an order is written from: a call as it was read, or what another operation gives in its place. */

@@ -457,19 +457,20 @@ const stopped =
 test('the message on the stop says what happens at the reset, once for each reset, and only where something is left to start', async () => {
   const ready = { items: [item('S1')] }
   const goOn = 'To go on now all the same, say "run to the limit".'
-  const start = 'Type `/orchestra:start` once the week has begun anew'
-  const off = `${start}, on ${said(23)}, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open.`
+  const start = 'Once the week has begun anew'
+  const closed = ' If this conversation is closed by then, type `/orchestra:start` in a new one.'
+  const off = `${start}, on ${said(23)}, write me a message here and I go on, or say now that I should go on by myself then, for which this computer has to stay on and this conversation open.${closed}`
   const on = { settings: { continueAfterReset: true } }
   const cases: readonly (readonly [string, Given, string | null])[] = [
     ['off, in 23 hours', ready, off],
     [
       'on, in 23 hours',
       { ...ready, ...on },
-      `I go on by myself once the week has begun anew, on ${said(23)}, if this computer is on and this conversation still open then. If not, type \`/orchestra:start\`. Say "wait for me" if you do not want that.`,
+      `I go on by myself once the week has begun anew, on ${said(23)}, if this computer is on and this conversation still open then. If not, write me a message here, or type \`/orchestra:start\` in a new conversation. Say "wait for me" if you do not want that.`,
     ],
-    ['on, in 25 hours', { ...ready, ...on, resetsAt: inHours(25) }, `${start}, on ${said(25)}. That is more than a day away, so I do not go on by myself.`],
-    ['off, in 25 hours', { ...ready, resetsAt: inHours(25) }, `${start}, on ${said(25)}.`],
-    ['no time', { ...ready, ...on, resetsAt: null }, `${start}.`],
+    ['on, in 25 hours', { ...ready, ...on, resetsAt: inHours(25) }, `${start}, on ${said(25)}, write me a message here and I go on. That is more than a day away, so I do not go on by myself.${closed}`],
+    ['off, in 25 hours', { ...ready, resetsAt: inHours(25) }, `${start}, on ${said(25)}, write me a message here and I go on.${closed}`],
+    ['no time', { ...ready, ...on, resetsAt: null }, `${start}, write me a message here and I go on.${closed}`],
     ['a held start', { entries: [waits('L-1', 'S9-BUILD', 'reset')] }, off],
     ['nothing left', { items: [item('S1', { landed: '0a1b2c3' })] }, null],
     // Nothing of a document that was accepted is left to land, and no agent goes out for it any more.
@@ -573,6 +574,12 @@ test('a person who is away is told once that the week holds the work back', asyn
       ['Nothing new starts in "shop": your weekly stop of 95 % is reached. Open the conversation to say how it goes on.'],
     ])
   }
+  // Where it goes on by itself nobody has to open anything.
+  const byItself = folderOf({ items: [item('S1')], work: { away }, settings: { continueAfterReset: true } })
+  await noteTurnEnd(byItself.$, ended, run)
+  expect(byItself.pushed).toEqual([
+    `Nothing new starts in "shop": your weekly stop of 95 % is reached. It goes on by itself on ${said(23)}, if this computer is on and the conversation open.`,
+  ])
   // That the session goes on is no reason to call anybody.
   const goes = { week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) }
   const on = folderOf({ ...goes, work: { away } })

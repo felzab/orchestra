@@ -680,8 +680,9 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   `agents` how many were still needed, and `parts` how many items of the plan were open. The next session uses it to
   tell a better end.
 - `toldEnd`: you or Claude were told when the session's work would be done, for the first time or anew because it had
-  moved. `end` is that time, and `parts` how many parts the plan had then. The ending compares the first of these with
-  the real end, and the next answer goes by the last.
+  moved. `end` is that time, and `parts` how many parts the plan had then. `as` is `gone` where you were told that this
+  time no longer holds, `anyMoment` that the work is due any moment, and `paused` that it pauses at your weekly stop
+  before that time. The ending compares the first of these with the real end, and the next answer goes by the last.
 - `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
   then, and `hasExtra` whether extra usage was on.
 - `savings`: a reading of the plan for savings became due. `why` is `plan` where the plan was first whole, `grown` where
