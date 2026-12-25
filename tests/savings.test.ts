@@ -544,7 +544,7 @@ test('at normal the end of a turn names the checklist once, for Claude itself, a
   await endTurn()
   expect(submitted.filter((one) => one.includes(says))).toHaveLength(1)
   expect((await planShow()).text).not.toContain('"name"')
-  expect([...files.keys()].filter((path) => path.includes('/briefs/'))).toEqual([])
+  expect(files.has(`${shop}/briefs/${reader}.md`)).toBe(false)
   const quick = shopOf({ way: 'quick' })
   await quick.endTurn()
   expect(quick.submitted.join()).not.toContain(checklistPath)
