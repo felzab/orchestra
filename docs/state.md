@@ -352,7 +352,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |
-| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. Where it is missing, the class is that of whoever found it |
+| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
 | `harm` | text or `null` | With a finding: what goes wrong |
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |
@@ -725,7 +725,7 @@ the highest number.
 | `note` | text or `null` | With such a question: what to know before you answer |
 | `askedAt` | a time or `null` | With such a question: when it was put to you. In a line with `change`, `null` takes the time off |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters. In a line with `change`, `null` takes the class off |
-| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. Where it is missing, the class is that of whoever found it |
+| `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
 | `harm` | text or `null` | With a finding: what goes wrong |
 | `likelihood` | text or `null` | With a finding: how likely that is |
 | `proof` | text or `null` | With a finding: what shows it |

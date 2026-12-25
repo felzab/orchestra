@@ -403,8 +403,9 @@ export interface LedgerEntry {
   // For a finding
   readonly class?: Finding['class']
   /**
-   * Who changed the class: a check with its round, as `S1-CHECK 1`, or whoever found it with the place in its later report, as
-   * `S1-BUILD 2 F3`. A line that changes the class without it, as older ledgers hold, is the word of whoever found it.
+   * Who changed the class: a check with its round, as `S1-CHECK 1`, whoever found it with the place in its later report, as
+   * `S1-BUILD 2 F3`, or `coordinator`, which only makes it higher. A line that changes the class without it, as older ledgers
+   * hold, is the word of whoever found it.
    */
   readonly classBy?: string
   readonly harm?: string

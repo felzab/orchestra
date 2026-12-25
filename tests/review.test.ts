@@ -4,12 +4,14 @@ import { expect, test } from 'claude-code/testing'
 import { readFacts } from '../mod/core/order.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Plan, PlannedItem, PlannedRequirement, SessionStage, Work } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
 import type { EndFacts, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { coveredTexts } from '../mod/text/covered.ts'
+import { estimateTexts } from '../mod/text/estimate.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { questionTexts, readerTexts, reviewAnswers as texts } from '../mod/text/review-orders.ts'
@@ -583,6 +585,23 @@ test('a review is cut into parts that are read and used as the items of a work a
   await cut('src/2.ts')
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
   expect(shop.stages().find(({ stage }) => stage === 'whole')?.further?.map(({ of }) => of)).toEqual([first])
+})
+
+test('the first readers of a work name its end, once, since no order of `brief` came before them', async () => {
+  const shop = project({ kind: 'review', items: [] })
+  const now = await shop.$.clock.now()
+  const ago = (minutes: number): string => timeAt(now - minutes * 60_000)
+  // The last review of this project took what it had counted.
+  const line = (kind: string, minutes: number, more: object) => `${JSON.stringify({ at: ago(minutes), kind, session: 'old-1', conversation: me, ...more })}\n`
+  const sessions = recorded.sessions.map((one) => ({ ...one, name: 'old-1', end: ago(200) }))
+  shop.files.set(`${data}/old/work.json`, JSON.stringify({ ...recorded, name: 'old', kind: 'review', sessions, end: { at: ago(200), how: 'done' } }))
+  const reader = { name: 'S1-REVIEW-CODE', session: 'old-1', state: 'reported', report: 'a.md', item: 'S1', job: 'review-code', dispatchedAt: ago(260) }
+  shop.files.set(`${data}/old/agents/S1-REVIEW-CODE.json`, JSON.stringify(reader))
+  shop.files.set(`${data}/old/log/0001.jsonl`, line('counted', 400, { minutes: 20, agents: 1, parts: 1 }) + line('reported', 240, { agent: 'S1-REVIEW-CODE', round: 1 }))
+  shop.commit('/shop', { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
+  const opening = estimateTexts.nameEnd('').slice(0, -1)
+  const ask = async (path: string) => (await shop.review({ stage: 'slice', span: { range: 'main..shop-1', paths: [path] } })).text.split(opening).length - 1
+  expect([await ask('src/1.ts'), await ask('src/2.ts')]).toEqual([1, 0])
 })
 
 test('a part of a review is read again where its author changed it since, whatever was repaired in it, and not for a repair alone', async () => {

@@ -509,7 +509,7 @@ async function runBrief($: EngineInterface, call: Call, lists: Lists): Promise<O
  * The end of the session where nobody has been told one, since the first agent goes out next. The order stands by now, and the
  * same call made again would write another, so a fault gives its sentence in place of a throw.
  */
-async function nameEnd($: EngineInterface, call: Call): Promise<string | null> {
+export async function nameEnd($: EngineInterface, call: Call): Promise<string | null> {
   try {
     return await step(estimateSteps.nameEnd, () => estimateAtOrder($, call))
   } catch (error) {

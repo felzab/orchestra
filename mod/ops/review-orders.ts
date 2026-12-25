@@ -34,7 +34,7 @@ import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { orderSteps as steps, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
-import { giveCall, once, writeBrief } from './brief.ts'
+import { giveCall, nameEnd, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { findOpened, PartShut } from './review-parts.ts'
 import { askedIn, findTarget, gateRefusal, isMeant, readStand, type Stand, type Target, unusedRefusal } from './review-span.ts'
@@ -481,6 +481,8 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
           [...new Set(unopened.map(({ name }) => name))],
           names.filter((name) => jobOf(item.id, name) === 'review-proof'),
         ),
+    // In a work that only reads, and in one the coordinator built itself, these are the first agents.
+    await nameEnd($, call),
   ])
 }
 
