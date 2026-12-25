@@ -286,7 +286,7 @@ export async function gapOfBranch(
   const isMend = !isFirst && isRepair(item, stand)
   const missed = findGap(
     {
-      ...{ item: item.id, parts: partsAround(stand, item), isRepair: isMend, ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
+      ...{ item: item.id, parts: partsAround(stand, item), isRepair: isMend, ...needs, tips: await Promise.all(ends.map((id) => treeOf($, scope, id))) },
       trees: await treesOf($, scope, readingsOn(stand, item)),
     },
     { readings: stand.readings, ordered },
@@ -646,6 +646,18 @@ export const isRepair = ({ id, landed }: Pick<PlannedItem, 'id' | 'landed'>, { h
   landed !== undefined ||
   helpers.filter(({ item, type }) => item === id && type === 'orchestra:writer').every(({ job }) => job === 'fix')
 
+/** What each commit holds that git was asked about, for the length of a call. It never changes, so git is asked once. */
+const heldBy = new WeakMap<Scope['place'], Map<string, string>>()
+
+/** Git's id of all that the commit of this id holds. */
+export async function treeOf($: EngineInterface, { place }: Pick<Scope, 'place'>, commit: string): Promise<string> {
+  const known = heldBy.get(place) ?? new Map<string, string>()
+  heldBy.set(place, known)
+  const tree = known.get(commit) ?? (await treeAt($, place.workspace, commit))
+  known.set(commit, tree)
+  return tree
+}
+
 /** Git's id of all that each commit held that was read. One that git has cleared away since is left out. */
 export async function treesOf(
   $: EngineInterface,
@@ -655,7 +667,7 @@ export async function treesOf(
   const commits = new Set(readings.flatMap(({ commit }) => commit ?? []))
   const trees = new Map<string, string>()
   for (const commit of commits) {
-    const tree = await treeAt($, place.workspace, commit).catch(() => null)
+    const tree = await treeOf($, { place }, commit).catch(() => null)
     signal.throwIfAborted()
     if (tree !== null) trees.set(commit, tree)
   }

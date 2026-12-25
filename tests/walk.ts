@@ -818,7 +818,7 @@ async function play(walk: Walk, told: string[]) {
       return answers(finder, { entries: fixes.filter((id) => finderOf(id) === finder) }, edits.filter((one) => one.item === item), true)
     })
     await each(/No part of what is to be reviewed was read yet/g, () => named('review', { stage: 'slice', ...spanOf('slice', null) }))
-    await each(/(S\d+) was changed for (.*?), and whoever found (?:it|each) has not read that yet\. Call `review` with "fix" as (\S+) and/g, ([, ids = '', by = '']) => readBy(by, listed(ids)))
+    await each(/(S\d+) was changed for (.*?), and no reader has said yet that (?:it|each) is gone\. Call `review` with "fix" as (\S+) and/g, ([, ids = '', by = '']) => readBy(by, listed(ids)))
     await each(/What is small and still open is mended together before the end: (.*?)\. Whether one may stay/g, async ([told = '']) => {
       // What a review found is its result, and nobody mends it unasked.
       if (isReview) throw new Fault('refused', `a review is to mend what it found: ${told}`)
@@ -838,7 +838,7 @@ async function play(walk: Walk, told: string[]) {
     await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, mendEach)
     await each(/small findings? holds? S\d+ as well: .*? will change a file that (.*?) (?:is|are) about\. Have (?:it|each) mended/gi, mendEach)
     // No reader of this session answers for it, so it is taken off the item.
-    await each(/ names ((?:L-\d+(?:, | and )?)+) under what its order has wrong or what it could not check/g, async ([all = '']) => {
+    await each(/ names ((?:L-\d+(?:, | and )?)+) under what its order has wrong, what it could not check or what it asks/g, async ([all = '']) => {
       const { exitCode, text: refused } = await call('settle', { leave: listed(all).map((id) => ({ id, holder: 'coordinator' })) })
       if (exitCode !== 0) throw new Error(refused)
     })

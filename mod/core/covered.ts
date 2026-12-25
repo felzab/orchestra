@@ -191,26 +191,42 @@ export const isLetStand = ({ holder, ruling }: LedgerEntry): boolean => holder =
  */
 export const lastRepair = 3
 
-/** Whether nobody reads the repair of this finding. One that nobody has weighed may matter, so its finder does. */
-export const isReadByNone = (lines: readonly LedgerLine[], entry: LedgerEntry): boolean =>
-  (entry.class === 'minor' || entry.class === 'optional') && repairOf(lines, entry) === lastRepair
-
-/** In which repair a finding is mended, `null` before one was named. What was opened in place of others goes with those. */
-export function repairOf(lines: readonly LedgerLine[], entry: LedgerEntry): number | null {
-  if (entry.repair !== undefined) return entry.repair
-  return Math.max(0, ...replacedBy(lines, entry).map((one) => repairOf(lines, one) ?? 0)) || null
+/** Where the numbers of the repairs stand, and the session they count for. */
+interface Numbered {
+  readonly ledger: readonly LedgerLine[]
+  readonly session: Pick<Session, 'start'>
 }
 
+/** Whether nobody reads the repair of this finding. One that nobody has weighed may matter, so it is read. */
+export const isReadByNone = (stand: Numbered, entry: LedgerEntry): boolean =>
+  (entry.class === 'minor' || entry.class === 'optional') && repairOf(stand, entry) === lastRepair
+
 /**
- * What the coordinator put together as this finding of its own: each that was open then, and that was closed as moot by the
- * same call or by one that names this finding. None for what an agent found.
+ * In which repair of this session a finding is mended, `null` before one was named: what an earlier session named it for says
+ * nothing of how often this one has mended. What was opened in place of others goes with those.
+ */
+export function repairOf(stand: Numbered, entry: LedgerEntry): number | null {
+  const { ledger, session } = stand
+  const named = ledger.findLast((line) => line.event !== 'close' && line.id === entry.id && line.repair !== undefined)
+  if (named !== undefined) return Date.parse(named.at) >= Date.parse(session.start) ? (entry.repair ?? null) : null
+  return Math.max(0, ...replacedBy(ledger, entry).map((one) => repairOf(stand, one) ?? 0)) || null
+}
+
+/** Whether a text names this entry of the ledger. */
+export const isNamedIn = (text: string, id: string): boolean => new RegExp(`\\b${id}\\b`).test(text)
+
+/**
+ * What the coordinator put together as this finding of its own: each that was open then and was closed as moot, where one of
+ * the two names the other. None for what an agent found, and none where something important is among them, so that what
+ * stands in its place counts as new and is read.
  */
 export function replacedBy(lines: readonly LedgerLine[], { id, from }: LedgerEntry): readonly LedgerEntry[] {
   const at = lines.findIndex((line) => line.event === 'open' && line.id === id)
-  if (from !== undefined || at < 0) return []
-  const isName = new RegExp(`\\b${id}\\b`)
-  const gone = lines.flatMap((line) => (line.event === 'close' && line.how === 'moot' && (line.at === lines[at]?.at || isName.test(line.evidence)) ? [line.id] : []))
-  return openEntries(lines.slice(0, at)).filter((one) => one.kind === 'finding' && one.class !== 'important' && gone.includes(one.id))
+  const own = lines[at]
+  if (from !== undefined || own?.event !== 'open') return []
+  const gone = lines.flatMap((line) => (line.event === 'close' && line.how === 'moot' && (isNamedIn(line.evidence, id) || isNamedIn(own.text, line.id)) ? [line.id] : []))
+  const replaced = openEntries(lines.slice(0, at)).filter((one) => one.kind === 'finding' && gone.includes(one.id))
+  return replaced.some((one) => one.class === 'important') ? [] : replaced
 }
 
 /** The commits a close names as its evidence, each by its whole name or its first digits, of which git shows seven. */
@@ -224,10 +240,10 @@ export const closedBy = (lines: readonly LedgerLine[], commits: readonly string[
       : [],
   )
 
-/** Whether all that these commits mend is mended a last time, so that no reading of it is asked for. */
-export function isLastRepair(lines: readonly LedgerLine[], commits: readonly string[]): boolean {
-  const closed = closedBy(lines, commits)
-  return closed.length > 0 && closed.every((entry) => isReadByNone(lines, entry))
+/** Whether all that these commits mend is mended a last time. */
+export function isLastRepair(stand: Numbered, commits: readonly string[]): boolean {
+  const closed = closedBy(stand.ledger, commits)
+  return closed.length > 0 && closed.every((entry) => isReadByNone(stand, entry))
 }
 
 /** What is known of the findings. */
@@ -270,24 +286,30 @@ export interface Landing {
   readonly way: Session['way']
   /** The name of the open session. */
   readonly session: string
+  /** What was read of the work as it is now, since its last round began: all of the item by itself, a repair in it, or `null`. */
+  readonly read: 'item' | 'repair' | null
 }
+
+/** Whether a reader of this session found it, who then says whether it is gone. */
+export const isOfReader = ({ stage, from }: LedgerEntry, helpers: readonly Helper[], session: string): boolean =>
+  stage !== undefined && helpers.some((one) => one.name === from?.split(' ')[0] && one.session === session)
 
 /**
  * The findings on an item that its landing would leave open, of which the important ones keep it from landing. One of
- * another cause, which another fix mends, is none of them, and neither is one no reader answers for that this landing
- * closes, since it was given to the item before the work began.
+ * another cause, which another fix mends, is none of them. Any other that was given to the item before the round
+ * began is closed by the landing where the item was read by itself since, as where its finder could not go on. Without that its
+ * finder is asked, and where it has none in this session, as what a writer met or the coordinator opened, whoever read a
+ * repair in the item.
  */
 export function findLeftOpen(
-  { item, begun, elsewhere, way, session }: Landing,
+  { item, begun, elsewhere, way, session, read }: Landing,
   facts: FindingFacts & { readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }> },
 ): readonly LedgerEntry[] {
   return findingsOn(item, facts).filter((entry) => {
     if (elsewhere.includes(entry.id)) return false
     if (entry.item !== item) return true
-    // Who read in an earlier session can be asked no more, and the repair has a reader of its own then.
-    const isHere = facts.helpers.some((one) => one.name === entry.from?.split(' ')[0] && one.session === session)
-    const isReaders = entry.stage !== undefined && way !== 'quick' && isHere
-    return isReaders || !(Date.parse(facts.given.get(entry.id)?.at ?? '') < begun)
+    const isAsked = way !== 'quick' && read !== 'item' && (read === 'repair' || isOfReader(entry, facts.helpers, session))
+    return isAsked || !(Date.parse(facts.given.get(entry.id)?.at ?? '') < begun)
   })
 }
 

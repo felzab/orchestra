@@ -163,8 +163,6 @@ export function startSteps($: EngineInterface): StartSteps {
 /** What a call of an operation reads. */
 export interface Registry {
   readonly operations: readonly Operation[]
-  // Nothing reads it. It goes with the last test that hands it over.
-  readonly holds?: readonly unknown[]
 }
 
 interface Lists {

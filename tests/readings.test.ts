@@ -33,6 +33,35 @@ test('a requirement that is moved to an item counts as read there once a reader 
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
 })
 
+test('git is asked once what a commit holds, however many landings and looks come after its reading', async () => {
+  const made = await reviewed()
+  const tip = (): string => made.git('/shop', 'rev-parse', 'shop-1')
+  const land = async (agent: string): Promise<void> => { expect(await made.call('land', { agent })).toMatchObject({ exitCode: 0 }) }
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await land('S1-BUILD')
+  await made.read(['W1'], tip(), { stage: 'whole', item: 'S9', job: 'review-intent' })
+  for (const id of ['L-1', 'L-2', 'L-3']) {
+    await made.find(id, 'W1', { stage: 'whole' })
+    await made.readAgain('W1', await made.build(`S1-FIX-${id}`, { job: 'fix', findings: [id] }), [id])
+    await land(`S1-FIX-${id}`)
+  }
+  const read = new Set([...made.files].flatMap(([path, text]) => (path.startsWith(`${shop}/reports/`) ? (/"commit":"(\w+)"/.exec(text)?.slice(1) ?? []) : [])))
+  // A conversation of its own, which has asked nothing yet.
+  const asked: string[] = []
+  const $ = { ...made.$, process: { ...made.$.process, run: (...given: Parameters<typeof made.$.process.run>) => {
+    const [commit = '', isTree] = (given[0].at(-1) ?? '').split('^{tree}')
+    if (isTree !== undefined && read.has(commit)) asked.push(commit)
+    return made.$.process.run(...given)
+  } } }
+  const [part] = reviewParts($)
+  const session = { name: 'shop-1', end: null }
+  for (let look = 0; look < 3; look += 1) {
+    expect(part?.kind === 'bar' ? await part.ask({ call: made.scope, folder: shop, session } as unknown as EndFacts) : '').toBeNull()
+  }
+  const landed = [...new Set(asked)].map((commit) => asked.filter((one) => one === commit).length)
+  expect([asked.length > 0, landed]).toEqual([true, landed.map(() => 1)])
+})
+
 /** A work whose result, the item S1, is in no commit. Its files lie in `docs/research`, where `old.md` was before. */
 async function inNoCommit(paths: readonly string[], way: 'normal' | 'thorough' = 'normal') {
   const headerOf = (perspective: string): string => `---\napplies: always\nperspective: [${perspective}]\n---\n\n1. Is it so?\n`

@@ -79,14 +79,16 @@ function makeShop(change: Partial<Helper> = {}) {
   }
   setRecord(change)
   const running: string[] = []
+  const status = { now: 'running' }
   const $ = {
     ...engine.$,
-    agent: { list: () => Promise.resolve(running.map((id) => ({ id, type: 'orchestra:writer', status: 'running' }))) },
+    agent: { list: () => Promise.resolve(running.map((id) => ({ id, type: 'orchestra:writer', status: status.now }))) },
   } as unknown as EngineInterface
   return {
     ...engine,
     record,
     running,
+    status,
     /** Files a report of this round, which the agent's record then is in. */
     report: (fields: Partial<GivenReport> | { readonly unstructured: string }, round = 1): void => {
       setRecord({ ...change, rounds: round })
@@ -248,7 +250,7 @@ test('the class a verdict gives a finding stands in the ledger, for its landing 
     judgeTexts.verdicts,
     ...['L-1: corrected, of class important', 'L-2: corrected, of class minor', 'L-3: corrected', 'L-4: corrected, of class minor'],
     ...['L-5: corrected, of class optional', 'L-6: refuted, of class important', 'old-L-1: corrected, of class minor'],
-    'By the checks that count, the ledger holds these classes now: L-1 is important, L-2 is minor, L-4 is minor, L-5 is optional.',
+    'The ledger holds these classes now, by the checks that count or as you weighed them: L-1 is important, L-2 is minor, L-4 is minor, L-5 is optional.',
   ].flatMap((line) => (/^(?:old-)?L-/.test(line) ? [`- ${line}`, `  - Evidence: I ran ${line.split(':')[0] ?? ''}.`] : [line])))
   expect(await holding()).toEqual(['L-1'])
   // Once more it changes nothing, also behind a later word of whoever found it, which the answer then says.
@@ -421,6 +423,21 @@ test('an id not met stands in the words of the plan, in one entry also once they
   report({ requirements: [inPart] }, 2)
   await judge()
   expect(openEntries(lines()).map(({ id }) => id)).toEqual(['L-1', 'L-2', 'L-3'])
+})
+
+test('what nobody could see is told apart from what is broken, and no entry holds anything back for it', async () => {
+  const { judge, lines, report } = makeShop()
+  const unseen = { id: 'REQ-3', verdict: 'not-seen', evidence: 'A printer would show it.' } as const
+  report({ requirements: [met, unseen, inPart], findings: [finding('Slow')] })
+  expect((await judge()).text).toBe(
+    [
+      judgeTexts.judged(name, 1, true),
+      ...[judgeTexts.unmet, '- L-1: REQ-2, met in part: a guest loses it'],
+      ...[judgeTexts.unseen, '- REQ-3: A printer would show it.'],
+      ...[judgeTexts.fix, ...saidOf('L-2', 'Slow', 'minor')],
+    ].join('\n'),
+  )
+  expect(openEntries(lines()).map(({ id, requirement }) => [id, requirement])).toEqual([['L-1', 'REQ-2'], ['L-2', undefined]])
 })
 
 test('what a later round names again has to be given to its item anew, but not what another item has', async () => {
@@ -754,6 +771,8 @@ test('a report filed as text names each id of its order as not answered, and no 
 test('no report is judged of an agent that runs, has filed none or is not of this session, nor sent back without a reason', async () => {
   const cases: readonly (readonly [string, (made: ReturnType<typeof makeShop>) => unknown, JsonObject])[] = [
     [judgeTexts.runs(name), ({ running }) => running.push('a7'), {}],
+    // Its turn is over, and a command of its own still runs.
+    [judgeTexts.waits(name), ({ running, status }) => { status.now = 'waiting'; running.push('a7') }, {}],
     [judgeTexts.noReport(name, 1), ({ files }) => files.delete(reportFile(shop, name, 1)), {}],
     [judgeTexts.noAgent, () => undefined, { agent: 'S9-BUILD' }],
     [
