@@ -555,6 +555,33 @@ test('a review that went on to repairs names each change that nobody read, and n
   expect(await other.call('review', { stage: 'slice', item: 'S1' })).toMatchObject({ exitCode: 1, text: expect.stringContaining(reviewAnswers.isStage('S1')) as unknown })
 })
 
+test('what a reader left holds no stage once nothing of it is left, and a report that was sent back leaves nothing and takes nothing over', async () => {
+  const closing = { stage: 'slice', item: 'S2', end: true } as const
+  const left = { report: { unread: [{ what: 'S2', left: 'Its errors' }] }, item: 'S2' } as const
+  // The change is taken back, and the work of another item stands on it still.
+  const gone = await reviewed({ session: { way: 'thorough' } })
+  const own = await gone.change('src/S2.ts', 'S2')
+  await gone.build('S1-BUILD')
+  await gone.read(['R2'], own, left)
+  expect((await gone.call('review', closing)).exitCode).toBe(1)
+  expect(await gone.call('undo', { landing: own })).toMatchObject({ exitCode: 0 })
+  expect(await gone.call('review', closing)).toMatchObject({ exitCode: 0 })
+
+  // Whoever was to read the rest was sent back, so it is asked for still, and the call the answer names goes through.
+  const again = await reviewed({ session: { way: 'thorough' } })
+  await again.read(['R2'], await again.change('src/S2.ts', 'S2'), left)
+  await again.read(['R3'], await again.change('src/S1.ts'), left)
+  again.log('judged', { agent: 'R3', round: 1, verdict: 'sent-back', reason: 'Look once more.' })
+  for (const name of ['R2', 'R3']) {
+    const record = JSON.parse(again.files.get(`${shop}/agents/${name}.json`) ?? '') as object
+    again.write(`agents/${name}.json`, { ...record, report: `${shop}/reports/${name}.1.json` })
+  }
+  const { exitCode, text } = await again.call('review', closing)
+  expect([exitCode, text]).toEqual([1, expect.stringContaining('(R2)')])
+  expect(text).not.toContain('(R3)')
+  expect(await again.call('review', { stage: 'slice', item: 'S2' })).toMatchObject({ exitCode: 0, text: expect.stringContaining('one order') as unknown })
+})
+
 test('the handback names what nobody read, in words without an id', async () => {
   const made = await reviewed()
   await made.build('S1-BUILD')
