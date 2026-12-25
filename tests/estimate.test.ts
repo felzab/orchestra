@@ -335,7 +335,7 @@ test("a work's first session takes its time from the project's newest ended work
     ['a newer one of another kind', plan, [{ isReview: true }, { end: -4000 }], whole],
     ['one of another kind alone', plan, [{ isReview: true }], estimateTexts.notMeasured(['build'])],
     // One agent leaves no factor. Its 40 minutes are taken one and a half times, and the reader is named as not counted.
-    ['one of a single agent', plan, [{ isAlone: true }], whole.replace('13:30, in about 1.5 hours; it can take between 1 and 3 hours', '13:00, in about 1 hour; it can take between 40 minutes and 2 hours')],
+    ['one of a single agent, and a whole one of another kind', plan, [{ isAlone: true }, { isReview: true }], whole.replace('13:30, in about 1.5 hours; it can take between 1 and 3 hours', '13:00, in about 1 hour; it can take between 40 minutes and 2 hours')],
     ['a newer one of a single agent', plan, [{ isAlone: true, builds: 10 }, { end: -4000 }], whole],
     ['agents of the same names', begun, [{}], whole],
     // The project's first work counted before anything was measured, so a fixed factor of one and a half stands in.
