@@ -6,6 +6,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
+import { reviewAnswers } from '../mod/text/review-orders.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
@@ -336,6 +337,29 @@ test('where nothing is built neither the check nor a landing is asked for, and i
       () => null,
     ],
   ])
+})
+
+test('a review that went on to repairs names each change that nobody read, and none from before', async () => {
+  const cut = { items: [planned('S1', 'The till', { stage: 'slice' })] }
+  /** The change was read, and one commit came behind the reading of the whole before the session went on to repair it. */
+  const turn = async (made: Reviewed): Promise<void> => {
+    await reviewAll(made)
+    made.commit('/shop', 'readme.md')
+    made.raise(({ stages = [] }) => ({ beganAt: tip(made), stages: stages.map((one) => ({ ...one, endedAt: made.now() })) }))
+  }
+  await expectEnds([
+    ['nothing changed since', { plan: cut }, turn, () => null],
+    ['a commit nobody recorded', { plan: cut }, async (made) => { await turn(made); made.commit('/shop', 'src/S1.ts', 'two\n') }, () => stays(texts.outside(['src/S1.ts']))],
+    ['one recorded on the part', { plan: cut }, async (made) => { await turn(made); await made.change('src/S1.ts', 'S1', 'two\n') }, (made) => stays(gapOf('changed', tip(made)))],
+  ])
+  // The step it names goes through.
+  const made = await reviewed({ plan: cut })
+  await turn(made)
+  await made.change('src/S1.ts', 'S1', 'two\n')
+  expect(await made.call('review', { stage: 'slice', item: 'S1' })).toMatchObject({ exitCode: 0, text: expect.stringContaining('has one order') as unknown })
+  const other = await reviewed({ plan: cut })
+  await turn(other)
+  expect(await other.call('review', { stage: 'slice', item: 'S1' })).toMatchObject({ exitCode: 1, text: expect.stringContaining(reviewAnswers.isStage('S1')) as unknown })
 })
 
 test('the handback names what nobody read, in words without an id', async () => {

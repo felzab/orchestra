@@ -110,7 +110,9 @@ async function findUnread($: EngineInterface, scope: Scope, stand: Stand): Promi
     return { gaps: [...parts.missing, ...(await findUnreadItems($, scope, stand)), ...parts.stages], outside: [], passed: [] }
   }
   const parts = partsOf(plan, work.kind)
-  if (work.kind !== 'build' || session.branch === null || !parts.some(({ paths }) => paths.length > 0)) {
+  // A part of a review that went on to repairs is none of the work, and a repair can stand on it all the same.
+  const hasFiles = plan.items?.some(({ dropped, paths }) => dropped === undefined && paths.length > 0) === true
+  if (work.kind !== 'build' || session.branch === null || !hasFiles) {
     return { gaps: await findUnreadResults($, scope, stand), outside: [], passed: [] }
   }
 
@@ -125,7 +127,10 @@ async function findUnread($: EngineInterface, scope: Scope, stand: Stand): Promi
       return true
     },
   })
-  const since = read?.commit ?? session.beganAt
+  const { beganAt } = session
+  // A review that went on to repairs was read as a whole before the session began its branch.
+  const isBefore = read !== null && read.commit !== null && beganAt !== undefined && !(await isIn($, scope.place.workspace, beganAt, read.commit, 'no'))
+  const since = isBefore ? beganAt : (read?.commit ?? beganAt)
   const tip = await commitAt($, scope.place.workspace, `refs/heads/${session.branch}`)
   // Once the branch was merged and went nobody can be sent to read there. Whoever reads the whole reads these files too.
   const isAsked = since !== undefined && tip !== null && !missing.some(({ gap }) => gap?.kind !== 'changed' && gap?.stage === 'whole')
