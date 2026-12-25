@@ -35,7 +35,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   summary: 'What you did and found, in words a reader who saw none of your work follows, in at most 1,500 bytes.',
   done: 'Each thing you did that no entry of requirements shows, with the evidence that it holds, such as a command and its exit code.',
   requirements:
-    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. A line you only hold as text gets none: what you find wrong in it goes in findings. Where you read a fix, only the ids it changes something for. Where your order has no such heading, an empty list.',
+    'For each requirement id that stands in your order under the heading "Requirements", and for no other: its verdict and the evidence. A line you only hold as text gets none: what you find wrong in it goes in findings. Where you read a fix, only the ids it changes something for. Where your order has no such heading, and on the job check-finding, an empty list.',
   findings:
     'Each finding: its title; class, one of important, minor and optional; place, its path and symbol; harm; likelihood; repair, the smallest repair; and proof, a command or a quoted passage, or null with unproven true.',
   questions: 'What you need the coordinator or the person to answer.',
@@ -44,7 +44,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   besides: 'What you met beside your task and left as it was.',
   notTested: "A writer's alone, and a writer gives it: what its tests do not reach. Any other agent leaves it out.",
   riskiestLine:
-    "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol. Any other agent leaves it out.",
+    "A writer's alone, and a writer gives it: the line of its change it trusts least, as path and symbol, or in words that it changed nothing. Any other agent leaves it out.",
   evidenceHolds:
     'Given by a reader whose order names the stage slice and has the heading "Requirements": for each requirement id under it, whether its named evidence would fail if the change were taken away, with the reason. Where it reads a fix, only for an id whose evidence the fix changed. Any other agent leaves it out.',
   verdicts:
@@ -52,7 +52,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   reread:
     'Given alone where a message asked you to read a fix: for each ledger id the message names, closed or open, with the evidence. Any other agent leaves it out.',
   checks:
-    "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit. Any other agent leaves it out.",
+    "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit, also where you changed nothing or stop on a question. Any other agent leaves it out.",
   unread:
     "A reader's alone, whose order names the stage whole or final, and it gives it, but not where it reads a fix: each thing the order asks it to read and it did not, such as a step, a file, a sentence or a ruling, with what is left of it. What you know only from a name, a title or another's report is unread. Name an item by its id alone, such as S7, and give no verdict on its requirements. An empty list says that you read all of it. Any other agent leaves it out.",
 }

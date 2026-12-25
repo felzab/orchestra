@@ -249,6 +249,12 @@ test('an answer an id is owed and lacks is refused naming the field and each suc
     reportTexts.notNamed('evidenceHolds[0].id', 'REQ-9'),
   ])
 
+  // The order of whoever checks a finding holds the lines of the item the finding is on, which others answer.
+  expect(faultsOf({ ...plain, requirements: [], verdicts }, checker)).toBe('taken')
+  expect(faultsOf({ ...plain, requirements: stray.requirements, verdicts }, checker)).toEqual([
+    reportTexts.notNamed('requirements[0].id', 'REQ-9'),
+  ])
+
   // One who holds each line as text alone owes no answer and may give none: a fault there is a finding, with its place.
   const second: Filer = { ...first, order: { ...order, job: 'review-code', stage: { stage: 'slice', number: 1 }, requirements: [], holds: ['REQ-3', 'REQ-4'] } }
   expect(faultsOf({ ...plain, requirements: [] }, second)).toBe('taken')
