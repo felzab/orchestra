@@ -4,6 +4,7 @@
 // the stage in the session's record and last what is read, so that a call that breaks off leaves no open stage without
 // orders. The same call made again takes back the orders nobody went out with and ends as the first would have.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { isUnderWay, jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { asOneLine, lineOf, readFacts } from '../core/order.ts'
@@ -13,6 +14,7 @@ import {
   asPlan,
   asRuling,
   asWork,
+  type LedgerEntry,
   openEntries,
   type Plan,
   type PlannedItem,
@@ -422,7 +424,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     const { name } = found
     // Whoever tries the work out as a newcomer is told nothing of what others found.
     const isTold = job !== 'exercise' && job !== 'proof'
-    const soFar = isTold ? await step(steps.writeOrder, () => writeSoFar($, call, live, stand, { stage: next, place, reader: name })) : null
+    const soFar = isTold ? await step(steps.writeOrder, () => writeSoFar($, call, live, stand, { stage: next, place, reader: name, replaces: target.replaces })) : null
     if (soFar !== null && typeof soFar !== 'string') return soFar
     const last = [notes ?? '', soFar === null ? '' : soFarTexts.named(soFar)].filter((one) => one !== '').join('\n\n')
     const tree = next.tree === null ? target.writersTree : `${place}/tree`
@@ -483,14 +485,22 @@ function inShort(text: string, most: number): string {
 /**
  * Writes what was found and decided so far as one page for this reader, a line for each, and gives its path, or `null` where
  * there is nothing to say. An item has what was found on it or given to it, and what is read over all of the session has
- * what was found since that began or stands open. Of two readers of one part neither is told what the other found.
+ * what was found since that began or stands open. A part that took the place of others, which `replaces` names before the
+ * plan does, has what was found on those too. Of two readers of one part neither is told what the other found. `asked`
+ * are the ids of the findings the reader is asked about, of which the page says no more than that.
  */
 export async function writeSoFar(
   $: EngineInterface,
   call: Call,
   { folder, session }: Live,
   { ledger, helpers, orders, plan }: Pick<Readings, 'ledger' | 'helpers' | 'orders' | 'plan'>,
-  { stage, place, reader }: { readonly stage: SessionStage; readonly place: string; readonly reader: string },
+  { stage, place, reader, asked = [], replaces = [] }: {
+    readonly stage: SessionStage
+    readonly place: string
+    readonly reader: string
+    readonly asked?: readonly string[]
+    readonly replaces?: readonly string[]
+  },
 ): Promise<string | null | Extract<Outcome, { kind: 'failed' }>> {
   const filed = await readLines($, rulingsFile(folder), asRuling)
   const [shut] = filed.unreadable
@@ -499,6 +509,8 @@ export async function writeSoFar(
   const item = plan.items?.find(({ id }) => id === stage.item)
   const isOverAll = stage.stage !== 'slice' && (item === undefined || isStage(item))
   const itemOf = new Map(helpers.map((one) => [one.name, one.item]))
+  const gone = (plan.items ?? []).filter(({ dropped }) => dropped === texts.partOf(stage.item)).map(({ id }) => id)
+  const parts: readonly (string | null | undefined)[] = [stage.item, ...replaces, ...gone]
   const own = lineOf(orders, reader)
   const others = stage.stage === 'slice' ? stage.readers.filter((name) => !own.includes(name)) : []
   const isOthers = (name: string): boolean => lineOf(orders, name).some((one) => others.includes(one))
@@ -509,14 +521,17 @@ export async function writeSoFar(
     const [name = ''] = from.split(' ')
     if (!found.has(id) || isOthers(name)) return false
     if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
-    return given === stage.item || itemOf.get(name) === stage.item
+    return given === stage.item || parts.includes(itemOf.get(name))
   })
-  const lines = findings.map(({ id, class: weight = null, text, holder, item: given = null }) => {
+  const stateOf = (entry: LedgerEntry): string => {
+    const { id, holder, ruling, item: given = null } = entry
+    if (asked.includes(id)) return soFarTexts.asked
     const close = closes.get(id)
-    const open = holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)
-    const state = close === undefined ? open : soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
-    return soFarTexts.finding(id, weight, inShort(text, 200), state)
-  })
+    if (close !== undefined) return soFarTexts.closed(close.how, inShort(close.evidence.replace(wholeHash, '$1'), 120))
+    if (isLetStand(entry) && ruling !== undefined) return soFarTexts.letStand(ruling)
+    return holder === 'person' ? soFarTexts.withPerson : soFarTexts.open(given)
+  }
+  const lines = findings.map((entry) => soFarTexts.finding(entry.id, entry.class ?? null, inShort(entry.text, 200), stateOf(entry)))
   const rulings = standingRulings(filed.items)
     .filter(({ ruling }) => isFinal || ruling.reach === 'work' || ruling.session === session.name)
     .map(({ ruling: { number, question, answer, note } }) =>

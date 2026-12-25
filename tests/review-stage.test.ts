@@ -124,11 +124,23 @@ test('a part of a review that is read anew keeps its requirements, and takes tho
   shop.commit('/shop', '1.txt', 'two\n')
   const kept = (all: readonly PlannedItem[]) => all.map(({ id, requirements, dropped }) => [id, requirements, dropped !== undefined])
   expect(kept(await read('1.txt'))).toEqual([['S1', ['REQ-1'], false], ['S2', ['REQ-2'], false]])
+  // What the reader of a part found is told to whoever reads both, though the part is given up.
+  shop.agent('x1', 'S1-REVIEW-CODE', { item: 'S1', tree: null, branch: null })
+  shop.files.set(`${shopFolder}/ledger/0001.jsonl`, `${JSON.stringify({ at: recorded.createdAt, ...finding('L-1', 'S1-REVIEW-CODE') })}\n`)
+  const isTold = (): boolean => {
+    const stage = shop.stages().at(-1)
+    const page = `${folderOf(`slice-${String(stage?.number)}`)}/so-far-${String(stage?.readers.at(-1))}.md`
+    return shop.files.get(page)?.includes('- L-1: ') === true
+  }
   // One that holds the files of both takes the place of one of them, and nothing stays on the one given up.
   expect(kept(await read('1.txt', '2.txt')).sort((one, other) => Number(one[2]) - Number(other[2]))).toEqual([
     [expect.any(String), ['REQ-1', 'REQ-2'], false],
     [expect.any(String), [], true],
   ])
+  expect(isTold()).toBe(true)
+  // The same call again writes the order anew, once the plan holds the one part alone.
+  await read('1.txt', '2.txt')
+  expect(isTold()).toBe(true)
 })
 
 test('a stage closes once each reader was judged and what one left was given to another, and says who holds it open', async () => {
@@ -255,6 +267,9 @@ test('the finder is asked to read what the fix changed since it last read there,
   const message = answer.text.slice(answer.text.indexOf('\n\n') + 2).split('\n')
   expect([message.length, message[0]]).toEqual([7, fixMessageTexts.readFirst(page)])
   expect(shop.files.get(page)).toContain(fixMessageTexts.asks)
+  // It names the ledger's ids, and the reader's own report numbered its findings otherwise.
+  expect(shop.files.get(page)).toContain(`\n- ${fixMessageTexts.finding('L-1', null, 'It adds up wrong.')}\n`)
+  expect(shop.files.get(page)).not.toContain('L-2')
   expect([answer.exitCode, fixReadingOf(answer.text)]).toEqual([0, { commit: first, tree: writersTree, diff: diff(1), entries: ['L-1'] }])
   expect(shop.files.get(diff(1))).toBe('diff --git a/till.txt b/till.txt\n-one\n+ONE\n')
 
@@ -346,18 +361,24 @@ test('what was found so far stands in short on a page, which leaves out what the
     { id: 'L-4', event: 'close', how: 'not a defect', evidence: 'The till is meant to do so' } as Partial<LedgerLine>,
     // Of another part.
     finding('L-5', 'R9'),
+    finding('L-7', 'S1-BUILD', { holder: 'person', ruling: 1 }),
+    finding('L-8', 'S1-BUILD', { holder: 'person' }),
+    finding('L-9', 'S1-BUILD', { item: 'S1' }),
   ]
   const wrong = 'It adds up wrong.'
   const lines = {
-    'L-1': soFarTexts.finding('L-1', 'minor', wrong, soFarTexts.open('S1')),
+    'L-1': soFarTexts.finding('L-1', 'minor', wrong, soFarTexts.asked),
     'L-2': soFarTexts.finding('L-2', null, wrong, soFarTexts.open(null)),
     'L-4': soFarTexts.finding('L-4', null, wrong, soFarTexts.closed('not a defect', 'The till is meant to do so')),
     'L-5': soFarTexts.finding('L-5', null, wrong, soFarTexts.open(null)),
+    'L-7': soFarTexts.finding('L-7', null, wrong, soFarTexts.letStand(1)),
+    'L-8': soFarTexts.finding('L-8', null, wrong, soFarTexts.withPerson),
+    'L-9': soFarTexts.finding('L-9', null, wrong, soFarTexts.open('S1')),
   }
   for (const [stage, isAlone, shown] of [
-    ['slice', true, ['L-1', 'L-4']],
-    ['exercise', true, ['L-1', 'L-2', 'L-4']],
-    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5']],
+    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9']],
+    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9']],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9']],
   ] as const) {
     const shop = project({ ledger, stages: [{ stage, item: isAlone ? 'S1' : 'S9' }] })
     const items = ['S1', 'S9'].map((id) => ({ id, title: 'A part', paths: [], requirements: [], premises: [], ...(id === 'S9' ? { stage: 'whole' } : {}) }))
@@ -456,6 +477,10 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   const answer = await shop.review({ ...reading, fix: last })
   expect([answer.exitCode, shop.stages()[0]?.endedAt, shop.stages()[0]?.fixes]).toEqual([0, undefined, 2])
   for (const part of [texts.openAgain('whole-1'), 'Send R1', 'Findings: L-1', 'Send R2', 'Findings: L-2']) expect(answer.text).toContain(part)
+  // The first of the two closed the finding, and whether it is mended is what R1 is asked.
+  const page = shop.files.get(`${folderOf('whole-1')}/so-far-R1.md`) ?? ''
+  expect([page.includes(`- ${soFarTexts.finding('L-1', null, 'It adds up wrong.', soFarTexts.asked)}\n`), page.includes('closed')]).toEqual([true, false])
+  expect(shop.files.get(`${folderOf('whole-1')}/fix-1.md`)).toContain(`\n- ${fixMessageTexts.finding('L-1', null, 'It adds up wrong.')}\n`)
   const change = (commit: string, line: string): string => `commit ${commit}\ndiff --git a/till.txt b/till.txt\n-${line}\n+${line.toUpperCase()}\n`
   expect(shop.files.get(`${folderOf('whole-1')}/fix-1.diff`)).toBe(change(first, 'one') + change(last, 'two'))
   expect(shop.files.get(`${tree}/till.txt`)).toBe('ONE\nTWO\nthree\nfour\nfive\n')
