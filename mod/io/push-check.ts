@@ -125,7 +125,24 @@ async function knownThere(
 /** The commit at which the push would send this branch, or `null` where it does not send it. */
 export async function tipOf($: EngineInterface, { folder, tips }: Outgoing, branch: string): Promise<string | null> {
   if (tips !== null) return tips.find(({ names }) => names.includes(branch))?.commit ?? null
+  return branchTip($, folder, branch)
+}
+
+function branchTip($: EngineInterface, folder: string, branch: string): Promise<string | null> {
   return say($, folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`])
+}
+
+/** The one branch or tag that the push sends, or `null` where it sends several, or a commit by another name. */
+export async function onlyRefOf(
+  $: EngineInterface,
+  { folder, tips, listed }: Outgoing,
+): Promise<{ readonly kind: 'branch' | 'tag'; readonly name: string } | null> {
+  const [first, second] = tips ?? []
+  const name = first?.names[0]
+  if (name === undefined || second !== undefined) return null
+  const tag = tagOf(name)
+  if (listed.some((one) => one.name === tag)) return { kind: 'tag', name: tag.replace('refs/tags/', '') }
+  return (await branchTip($, folder, name)) === null ? null : { kind: 'branch', name }
 }
 
 /** Whether both send the same commits and tags. */

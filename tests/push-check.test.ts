@@ -433,12 +433,14 @@ test('several keys are asked about in one question, each with its service, and a
 })
 
 test('where git gives no whole text the push is refused with what is ready, and nothing of it is a fault', async () => {
-  const { call } = shop({ log: clean, logEnds: 128 })
+  const { call, made } = shop({ log: clean, logEnds: 128, tag: { message: '', isThere: false } })
   for (const [command, ready] of [
     ['git push', 'the branch shop-1 with 1 commit.'],
     // Not the one that is checked out
     ['git push fork main', 'the branch main with 1 commit.'],
     ['git push fork main shop-1', '2 commits.'],
+    ['git push fork v2', 'the tag v2 with 2 commits.'],
+    [`git push fork ${made.commitOf('main') ?? ''}:refs/heads/old`, '1 commit.'],
   ] as const) {
     const { deny } = await call(command)
     expect(deny).toContain(unread)

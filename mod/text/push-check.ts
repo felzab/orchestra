@@ -126,7 +126,7 @@ export const pushTexts = {
     `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready. They can wait until the look runs again, or ${byThemselves}`,
   tooLarge: (ready: string | null): string =>
     `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can ${byThemselves}`,
-  readyPush: (branch: string | null, count: number): string =>
-    `Ready to publish: ${branch === null ? '' : `the branch ${branch} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
+  readyPush: (ref: { readonly kind: 'branch' | 'tag'; readonly name: string } | null, count: number): string =>
+    `Ready to publish: ${ref === null ? '' : `the ${ref.kind} ${ref.name} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
   readyPost: (thing: Post['thing']): string => `Ready to publish: the ${things[thing]} as the call has it`,
 }
