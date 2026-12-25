@@ -118,6 +118,10 @@ export const briefCallTexts = {
   afterRuns: (name: string): string =>
     `The agent ${quoted(name)} still runs, and a successor takes up only the work of one that does not. Stop it first ` +
     "with Claude Code's TaskStop, or send it more work with SendMessage.",
+  /** `name` is a reader's, and `stage` the stage of the review it read at. */
+  readingOver: (name: string, stage: string): string =>
+    `The stage that ${name} read for was closed, or the copy of the project it was to read is gone or holds another state by ` +
+    `now. No order was written. Order this reading anew: call \`review\` with the stage \`${stage}\`.`,
   /** A clause, as each on a field that does not fit. */
   checklistsElsewhere: (job: string): string =>
     `"checklists" goes with the job "read-plan" alone, since the job "${job}" gets those that fit what it reads`,

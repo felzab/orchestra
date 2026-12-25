@@ -13,7 +13,15 @@ import { findOpenSession } from '../core/holder.ts'
 import { findJob, getsTree, jobs, typeOf, type Job } from '../core/jobs.ts'
 import { agentCallOf, type Ordered } from '../core/model.ts'
 import { isPlanning } from '../core/names.ts'
-import { askParts, lineOf, readFacts, renderOrder, type Earlier, type Order, type OrderFacts } from '../core/order.ts'
+import {
+  askParts,
+  lineOf,
+  readFacts,
+  renderOrder,
+  type Earlier,
+  type Order,
+  type OrderFacts,
+} from '../core/order.ts'
 import {
   briefFile,
   messagesFile,
@@ -55,6 +63,7 @@ import type {
 import { type Filed, isName, nextName, readOrders, recordFile, runs } from '../io/agents.ts'
 import { checklistsOf, namesOfChecklists } from '../io/checklists.ts'
 import { readSettings, type Settings } from '../io/config.ts'
+import { commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import { look } from '../io/holder.ts'
 import { closeEntry, readOpen } from '../io/ledger.ts'
@@ -64,6 +73,7 @@ import { maskWords } from '../io/words.ts'
 import { spellPath } from '../io/workspace.ts'
 import { briefCallTexts, briefSteps } from '../text/brief.ts'
 import { planTexts } from '../text/plan.ts'
+import { readerTexts } from '../text/review-orders.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand, workTexts } from '../text/work.ts'
@@ -521,6 +531,8 @@ export async function writeBrief(
   // For another item it is an order of its own.
   const isSame = before?.job === job && before.item === item.id
   const taken = reading === undefined && isSame ? readingOf(before) : undefined
+  if (earlier !== null && taken !== undefined && (await step(briefSteps.readEarlier, () => isOver($, facts, earlier.name, taken))))
+    return refuse(briefCallTexts.readingOver(earlier.name, taken.stage))
   const { perspectives, checklists: planned = fields.checklists } = reading?.reader ?? {}
   // Whoever takes up a reading holds what the agent before had to hold.
   const found: Awaited<ReturnType<typeof checklistsOf>> =
@@ -605,6 +617,27 @@ export async function writeBrief(
 async function readBefore({ orders }: RefusalFacts, name: string): Promise<OrderFacts | null> {
   const text = (await orders()).items.find((one) => one.name === name)?.text
   return text === undefined ? null : readFacts(text, name)
+}
+
+/**
+ * Whether nobody can take the reading of the agent `name` up any more: its stage was closed, or the tree its order names is
+ * gone or stands at another commit by now. The order of a runner names none, since it reads in a tree of its own.
+ */
+async function isOver(
+  $: EngineInterface,
+  { session, orders }: RefusalFacts,
+  name: string,
+  { stage, number, commit }: NonNullable<Order['reading']>,
+): Promise<boolean> {
+  const own = session.stages?.find((one) => one.stage === stage && one.number === number)
+  if (own === undefined || own.endedAt !== undefined) return true
+  const { items } = await orders()
+  // Whoever took it up before was sent to the first order for the tree.
+  const lines = lineOf(items, name).flatMap((each) => items.find((one) => one.name === each)?.text.split('\n') ?? [])
+  const [opening = '', closing = ''] = `- ${readerTexts.tree('\0')}`.split('\0')
+  const tree = lines.find((line) => line.startsWith(opening))?.slice(opening.length, -closing.length)
+  if (tree === undefined) return false
+  return !(await $.fs.exists(`${tree}/.git`)) || (await commitAt($, tree, 'HEAD')) !== commit
 }
 
 /** The reading an order was for, so that the report of whoever takes it up counts for the same one. */

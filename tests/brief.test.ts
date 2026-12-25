@@ -12,6 +12,7 @@ import { brief, pathRefusal, writeBrief } from '../mod/ops/brief.ts'
 import { findOperation, makeRegistry } from '../mod/ops/registry.ts'
 import { briefCallTexts, briefSteps, briefTexts } from '../mod/text/brief.ts'
 import { planTexts } from '../mod/text/plan.ts'
+import { readerTexts } from '../mod/text/review-orders.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
@@ -417,8 +418,12 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     },
     [],
   )
+  const own = { stage: 'slice', number: 3, item: 'S1', commit: 'abc', base: null, tree: null, readers: ['S1-REVIEW-CODE'] }
+  const withStage = (more: object) =>
+    JSON.stringify({ ...recorded, sessions: [{ ...session, stages: [{ ...own, ...more }] }] })
   const files = {
     [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], requirements: lines, items: [till, design] }),
+    [`${shop}/work.json`]: withStage({}),
     [`${shop}/agents/S1-REVIEW-CODE.json`]: recordOf('ended', false, 'S1-REVIEW-CODE'),
     [briefFile(shop, 'S1-REVIEW-CODE')]: before,
   }
@@ -436,6 +441,24 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
   const none = { stage: null, commit: null, reads: [], isSent: false }
   expect(await read('S1', 'fix', 'S1-FIX')).toMatchObject({ ...none, requirements: ['REQ-7'] })
   expect(await read('S2', 'review-code', 'S2-REVIEW-CODE')).toMatchObject({ ...none, requirements: [], checklists: [] })
+
+  // The stage was closed since, or what was to be read there is gone or was moved on to a repair.
+  const tree = '/cache/tree'
+  const over = async (more: object, makes: 'its commit' | 'another' | null): Promise<readonly [number, boolean]> => {
+    const folder = earlierOf('ended', { ...files, [`${shop}/work.json`]: withStage(more) })
+    const git = (...args: readonly string[]) => folder.$.process.run(['git', ...args], { cwd: '/shop' })
+    const head = (await git('rev-parse', 'HEAD')).stdout.trim()
+    if (makes !== null) await git('worktree', 'add', '--detach', tree, 'HEAD')
+    const named = makes === 'its commit' ? before.replaceAll('abc', head) : before
+    if (!('endedAt' in more)) folder.files.set(briefFile(shop, 'S1-REVIEW-CODE'), `${named}\n- ${readerTexts.tree(tree)}\n`)
+    const { exitCode, text } = await callBrief(folder, { item: 'S1', job: 'review-code', after: 'S1-REVIEW-CODE' })
+    expect(folder.files.has(briefFile(shop, 'S1-REVIEW-CODE-2'))).toBe(exitCode === 0)
+    return [exitCode, text.includes(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice'))]
+  }
+  expect(await over({ endedAt: at }, null)).toEqual([1, true])
+  expect(await over({}, null)).toEqual([1, true])
+  expect(await over({}, 'another')).toEqual([1, true])
+  expect(await over({}, 'its commit')).toEqual([0, false])
 })
 
 // The findings
