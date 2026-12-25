@@ -4,8 +4,8 @@ import { findStage, isAccepted, type Ordered } from '../core/covered.ts'
 import { saidIn } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, requestFile, workFile } from '../core/paths.ts'
-import { asHelper, asWork } from '../core/records.ts'
-import { hasToLand, type TableRow } from '../core/requirement-table.ts'
+import { type Amendment, asHelper, asWork, type Helper, isOfKind, type LogLine } from '../core/records.ts'
+import type { TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
@@ -44,8 +44,45 @@ async function askFinal($: EngineInterface, { call, folder, session, next }: End
 
 const part = (heading: string, lines: readonly string[]): string => [`## ${heading}`, '', ...lines].join('\n')
 
+/**
+ * What was made for a requirement, by the records alone, and when it was made last, 0 where nobody can say. `null` where
+ * nothing was: work that has to land and did not is in no file of the person's.
+ */
+async function findMade(
+  $: EngineInterface,
+  { call: { place }, work, plan, lines }: EndFacts,
+  helpers: readonly Helper[],
+  row: TableRow,
+): Promise<{ readonly how: 'built' | 'studied'; readonly at: number } | null> {
+  const item = plan?.items?.find(({ id }) => id === row.item)
+  if (item === undefined) return null
+  const { landed, paths } = item
+  const timeOf = (line: LogLine | undefined): number => Date.parse(line?.at ?? '') || 0
+  if (landed !== undefined) return { how: 'built', at: timeOf(lines.findLast((line) => isOfKind(line, 'landed') && line.commit === landed)) }
+  const owner = work.sessions.find(({ name }) => name === row.session)
+  // One that was put off to a session that never came has no owner by now whose branch would say it.
+  const isInGit = (owner === undefined ? work.sessions : [owner]).some(({ branch }) => branch !== null)
+  if (paths.length > 0 && isInGit) return null
+
+  const own = helpers.filter((one) => one.item === item.id)
+  const taken = own.flatMap(({ name, type, rounds = 1 }) =>
+    isAccepted(name, rounds, lines)
+      ? [{ isWriter: type === 'orchestra:writer', at: timeOf(lines.findLast((line) => isOfKind(line, 'judged') && line.agent === name)) }]
+      : [],
+  )
+  const written = taken.filter(({ isWriter }) => isWriter).map(({ at }) => at)
+  if (paths.length > 0 && !own.some(({ type }) => type === 'orchestra:writer')) {
+    // Claude's own stands where the plan says, and nobody reports on it.
+    const stats = await Promise.all(paths.map((path) => $.fs.stat(`${place.workspace}/${path}`).catch(() => null)))
+    written.push(...stats.flatMap((stat) => (stat?.kind === 'file' && stat.mtimeMs >= Date.parse(work.createdAt) ? [stat.mtimeMs] : [])))
+  }
+  if (written.length > 0) return { how: 'built', at: Math.max(...written) }
+  return paths.length === 0 && taken.length > 0 ? { how: 'studied', at: 0 } : null
+}
+
 /** The part of the handback on everything the person asked for, or `null` where the work goes on. */
-export async function describeWishes($: EngineInterface, { call, folder, work, plan, next, lines: log }: EndFacts): Promise<string | null> {
+export async function describeWishes($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { call, folder, work, plan, next } = facts
   if (next !== null || builtIn(work).length < 2) return null
   const request = await readText($, requestFile(folder))
   if (request.kind === 'unreadable') return part(texts.wishes, [nameFile(request.file)])
@@ -57,40 +94,36 @@ export async function describeWishes($: EngineInterface, { call, folder, work, p
     return at === undefined ? null : texts.leftOut(at)
   }
   const { items: helpers } = await readEntries($, agentsFolder(folder), asHelper)
-  /** Whether it was made all the same: its words changed since it landed, or its result is one that never lands. */
-  const isMade = ({ requirement, item: id }: TableRow): boolean => {
-    const item = plan?.items?.find((one) => one.id === id)
-    const isTaken = ({ value: { name, item: of, rounds = 1 } }: (typeof helpers)[number]): boolean => of === id && isAccepted(name, rounds, log)
-    return item?.landed !== undefined || (item !== undefined && !hasToLand(requirement, item, work) && helpers.some(isTaken))
+  /** When its statement changed last, or 0. */
+  const changedAt = (id: string): number => {
+    const isIt = ({ requirement, planned, built }: Amendment['changes'][number]): boolean =>
+      requirement === id && planned !== null && built !== null && planned.statement !== built.statement
+    return Date.parse(amendments.items.findLast(({ changes }) => changes.some(isIt))?.at ?? '') || 0
   }
-  const endingOf = (row: TableRow): string => {
-    const { carried, dropped, notBuilt } = row.requirement
-    const amendment = amendments.items.find(({ id }) => id === notBuilt)
-    switch (row.state) {
-      case 'proven':
-        return texts.done
-      case 'built':
-        return texts.unshown
-      case 'dropped':
-        return byRuling(dropped?.ruling) ?? texts.unbuilt
-      case 'amended':
-        return byRuling(amendment?.ruling) ?? (amendment === undefined ? texts.unbuilt : texts.leftOutFor(asOneLine(amendment.reason)))
-      case 'carried':
-        // No further session comes, so whoever put it off to one did not leave it out.
-        return row.isToSession ? texts.unbuilt : (byRuling(carried?.ruling) ?? texts.passedOn(carried?.holder ?? ''))
-      case 'open':
-        return isMade(row) ? texts.unshown : texts.unbuilt
-    }
+  /** The first of these that holds: the person or the plan took it out, it was shown, something was made, somebody else has it. */
+  const endingOf = async (row: TableRow): Promise<string> => {
+    const { id, carried, dropped, notBuilt } = row.requirement
+    const amendment = amendments.items.find((one) => one.id === notBuilt)
+    const takenOut = byRuling(dropped?.ruling ?? amendment?.ruling) ?? (amendment === undefined ? null : texts.leftOutFor(asOneLine(amendment.reason)))
+    if (takenOut !== null) return takenOut
+    if (row.state === 'proven') return texts.done
+    const made = await findMade($, facts, helpers.map(({ value }) => value), row)
+    if (made?.how === 'studied') return texts.studied
+    if (made !== null) return made.at < changedAt(id) ? texts.changedSince : texts.unshown
+    // No further session comes, so whoever put it off to one did not leave it out.
+    if (carried === undefined || row.isToSession) return texts.unbuilt
+    return byRuling(carried.ruling) ?? texts.passedOn(carried.holder)
   }
+  const ends = new Map(await Promise.all(rows.map(async (row) => [row, await endingOf(row)] as const)))
   const lines = [...request.value.matchAll(/^(\d+)\. (.*)$/gm)].flatMap(([, digits, sentence = '']) => {
     const number = Number(digits)
     if (plan?.context?.includes(number) === true) return []
-    const own = rows.filter(({ requirement }) => readSource(requirement.source)?.sentences.includes(number) === true)
-    const endings = [...new Set(own.map(endingOf))]
+    const own = [...ends].filter(([{ requirement }]) => readSource(requirement.source)?.sentences.includes(number) === true)
+    const endings = [...new Set(own.map(([, ending]) => ending))]
     const said = endings.map((ending) =>
       texts.ending(
         ending,
-        endings.length === 1 ? [] : own.filter((one) => endingOf(one) === ending).map(({ requirement }) => asOneLine(requirement.statement)),
+        endings.length === 1 ? [] : own.filter(([, one]) => one === ending).map(([{ requirement }]) => asOneLine(requirement.statement)),
       ),
     )
     return [texts.wish(number, sentence.trim(), said.length === 0 ? [texts.unbuilt] : said)]

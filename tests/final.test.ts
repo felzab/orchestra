@@ -43,6 +43,7 @@ const ruling = (number: number, session: string, more: Partial<Ruling> = {}): Ru
   ...{ reach: 'question', source: 'chat', withdraws: null, sets: null, note: null, replaces: null },
   ...more,
 })
+const amendment = { at: before, changes: [], reason: 'Too much.', evidence: 'Seen.', decidedBy: 'coordinator', ruling: null, specificationLines: [], costOfReversal: 'None.' }
 const linesOf = (lines: readonly object[]): string => lines.map((one) => `${JSON.stringify(one)}\n`).join('')
 
 /**
@@ -154,11 +155,10 @@ function project({ ways = ['thorough', 'normal'], level, isPlanned = false, hasG
 
 test('the whole is read by two behind a last run of the earlier proofs, and by one more for just what one of them left', async () => {
   const rulings = [ruling(1, 'shop-1'), ruling(2, 'shop-1', { reach: 'session' }), ruling(3, 'shop-2')]
-  const amendment = { id: 'AM-1', at: before, changes: [], reason: 'It was too much.', evidence: 'Seen.', decidedBy: 'coordinator' }
   const shop = project({
     files: {
       [`${folder}/rulings.jsonl`]: linesOf(rulings),
-      [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, ruling: null, specificationLines: [], costOfReversal: 'None.' }]),
+      [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, id: 'AM-1' }]),
       [`${folder}/request.md`]: '1. Sell tea.\n',
     },
   })
@@ -192,7 +192,7 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   expect(shop.files.get(`${place}/change.diff`)).toContain('src/S2.ts')
   const beside = ['may come from other work: `src/other.ts`.', `What studies of this work found, on which it was built: ${folder}/reports/S2-RESEARCH.1.md.`]
   for (const name of readers) {
-    for (const said of ['Sell tea.', 'Answer 1', 'Answer 2', 'Answer 3', 'It was too much.', ...beside]) expect([name, shop.textOf(name).includes(said)]).toEqual([name, true])
+    for (const said of ['Sell tea.', 'Answer 1', 'Answer 2', 'Answer 3', 'Too much.', ...beside]) expect([name, shop.textOf(name).includes(said)]).toEqual([name, true])
   }
   expect((await shop.call('plan-show', {})).text).toContain(planShowTexts.noGaps)
 
@@ -259,28 +259,16 @@ test('the end of a work of several sessions names each thing asked for with what
       wants('REQ-3', 'shop-2', statement('Points are kept.', 'sentence 4', { dropped: { ruling: 1 } })),
       wants('REQ-4', 'shop-2', statement('It is grey.', 'sentence 5, ruling 1', proven)),
       wants('REQ-5', 'shop-2', statement('It is told why.', 'sentence 5', { notBuilt: 'AM-1' })),
-      // Put off to a session that never came, reworded behind its landing, and a study, which never lands.
-      wants('REQ-6', 'shop-3', statement('It is quick.', 'sentence 6', { carried: { holder: 'shop-3', ruling: 1 } })),
-      wants('REQ-7', 'shop-2', statement('It is red.', 'sentence 7', {})),
-      wants('REQ-8', 'shop-1', statement('It says which.', 'sentence 8', {})),
     ],
-    items: [...['1', '2', '4', '5', '7'].map((number) => ({ ...item(`S${number}`, [`REQ-${number}`]), landed: 'x' })), item('S8', ['REQ-8'], [])],
-    sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }],
-  } as const
-  const amendment = { at: later, changes: [], reason: 'Too much.', evidence: 'Seen.', decidedBy: 'coordinator', ruling: null, specificationLines: [], costOfReversal: 'None.' }
-  const words = (text: string) => ({ statement: text, proof: 'npm test REQ-7' })
+    items: ['1', '2', '4', '5'].map((number) => ({ ...item(`S${number}`, [`REQ-${number}`]), landed: 'x' })),
+  }
   const files = {
     [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { at: later })]),
-    [`${folder}/amendments.jsonl`]: linesOf([
-      { ...amendment, id: 'AM-1' },
-      { ...amendment, id: 'AM-2', changes: [{ requirement: 'REQ-7', planned: words('It is blue.'), built: words('It is red.') }] },
-    ]),
-    [`${folder}/request.md`]:
-      '1. Let people "order" bread.\n2. Mail them.\n3. We bake daily.\n\n## 2026-03-01\n\n4. Maybe a points card.\n5. Only until six.\n6. Be quick.\n7. Make it red.\n8. Which flour?\n',
+    [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, id: 'AM-1', at: later }]),
+    [`${folder}/request.md`]: '1. Let people "order" bread.\n2. Mail them.\n3. We bake daily.\n\n## 2026-03-01\n\n4. Maybe a points card.\n5. Only until six.\n',
   }
   for (const ways of [['thorough', 'normal'], ['normal', 'normal']] as const) {
     const shop = project({ ways, plan, files })
-    shop.report('S8-RESEARCH', {}, { job: 'research', item: 'S8', session: 'shop-1' })
     expect(await describeWishes(shop.$, await shop.facts())).toBe(
       [
         '## Everything you asked for\n',
@@ -288,9 +276,6 @@ test('the end of a work of several sessions names each thing asked for with what
         '2. "Mail them.": built, but nobody could show yet that it works.',
         '4. "Maybe a points card.": left out, as you decided on 12 March.',
         `5. "Only until six.": done (It is grey); left out: Too much (It is told why).`,
-        '6. "Be quick.": left out, since the work ended before it was built.',
-        '7. "Make it red.": built, but nobody could show yet that it works.',
-        '8. "Which flour?": built, but nobody could show yet that it works.',
         `\n${texts.sayWhere}`,
       ].join('\n'),
     )
@@ -303,6 +288,94 @@ test('the end of a work of several sessions names each thing asked for with what
   expect(await describeWishes(going.$, { ...typed, call: { ...typed.call, caller: 'person' } })).not.toContain(texts.sayWhere)
   const alone = project({ ways: ['normal'], isPlanned: true, plan, files })
   expect(await describeWishes(alone.$, await alone.facts())).toBe(null)
+})
+
+interface Ended {
+  /** Whether its item names no file. */
+  readonly isPathless?: boolean
+  /** When its item landed, or `nobody knows` where the log has no line of it. */
+  readonly landed?: string
+  /** What an amendment changed of it on 1 February. */
+  readonly changed?: 'its words' | 'its proof'
+  /** The agent whose report on it was accepted on 2 January, or with `not accepted` one whose report was not. */
+  readonly agent?: 'build' | 'research' | 'not accepted'
+  /** The file its item names, written before the work began or in it. */
+  readonly file?: 'old' | 'new'
+  readonly more?: Partial<PlannedRequirement>
+}
+
+test('each state a wish can end in has the one ending that the records bear out', async () => {
+  const spring = '2026-03-01T12:00:00+00:00'
+  const shown = 'built, but nobody could show yet that it works'
+  const since = 'built, but changed in the plan since, and nobody could show yet that it does what was last agreed'
+  const never = 'left out, since the work ended before it was built'
+  const decided = 'left out, as you decided on 12 March'
+  const evidence = [{ at: before, kind: 'command', what: 'npm test', result: '0', commit: null, landing: null }] as const
+  const putOff = (holder: string, ruling: number | null = null) => ({ more: { carried: { holder, ruling } } })
+  const inGit: readonly (readonly [string, Ended, string])[] = [
+    ['taken out by the person, though it landed', { landed: before, more: { dropped: { ruling: 1 } } }, decided],
+    ['taken out without a word of theirs', { more: { notBuilt: 'AM-1' } }, 'left out: Too much'],
+    ['shown', { isPathless: true, more: { evidence } }, 'done'],
+    ['landed', { landed: before }, shown],
+    ['landed, then its proof changed', { landed: before, changed: 'its proof' }, shown],
+    ['landed behind the change of its words', { landed: spring, changed: 'its words' }, shown],
+    ['landed, then put off to a session', { landed: before, ...putOff('shop-3', 1) }, shown],
+    ['landed, then put off to the person', { landed: before, ...putOff('person') }, shown],
+    ['landed, then its words changed', { landed: before, changed: 'its words' }, since],
+    ['landed on a day nobody knows', { landed: 'nobody knows', changed: 'its words' }, since],
+    ['nothing named, made by an agent', { isPathless: true, agent: 'build' }, shown],
+    ['nothing named, studied', { isPathless: true, agent: 'research' }, 'looked into, but nobody has checked the answer yet'],
+    ['made by an agent and never landed', { agent: 'build' }, never],
+    ['put off by the person, to themselves', putOff('person', 1), decided],
+    ['put off to the person', putOff('person'), 'left out here and passed on to you'],
+    ['put off by the person, to a session', putOff('shop-3', 1), never],
+    ['nothing at all', {}, never],
+  ]
+  const inNoGit: typeof inGit = [
+    ['made by an agent', { agent: 'build' }, shown],
+    ['made by an agent, then its words changed', { agent: 'build', changed: 'its words' }, since],
+    ['made by an agent, then put off to a session', { agent: 'build', ...putOff('shop-3') }, shown],
+    ['made by Claude itself', { file: 'new' }, shown],
+    ['studied, then made by Claude itself', { file: 'new', agent: 'research' }, shown],
+    ['studied alone', { agent: 'research' }, never],
+    ['an agent wrote it and was not accepted', { file: 'new', agent: 'not accepted' }, never],
+    ['its file was there before', { file: 'old' }, never],
+  ]
+  for (const [hasGit, rows] of [[true, inGit], [false, inNoGit]] as const) {
+    const all = rows.map(([name, given, ending], index) => ({ name, ...given, ending, number: String(index + 1), path: `src/made-${String(index + 1)}.ts` }))
+    const changes = all.flatMap(({ number, changed }) => {
+      const old = { statement: changed === 'its words' ? 'It was another.' : `REQ-${number} holds.`, proof: 'npm run old' }
+      return changed === undefined ? [] : [{ requirement: `REQ-${number}`, planned: old, built: { statement: `REQ-${number} holds.`, proof: 'npm test' } }]
+    })
+    const shop = project({
+      hasGit,
+      plan: {
+        requirements: all.map(({ number, more }) => wants(`REQ-${number}`, more?.carried?.holder === 'shop-3' ? 'shop-3' : 'shop-2', { source: `sentence ${number}`, ...more })),
+        items: all.map(({ number, path, isPathless, landed }) => ({
+          ...item(`S${number}`, [`REQ-${number}`], isPathless === true ? [] : [path]),
+          ...(landed === undefined ? {} : { landed: `commit-${number}` }),
+        })),
+        sessions: [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }],
+      },
+      files: {
+        ...Object.fromEntries(all.filter(({ file }) => file === 'old').map(({ path }) => [`/shop/${path}`, 'old\n'])),
+        [`${folder}/rulings.jsonl`]: linesOf([ruling(1, 'shop-2', { at: later })]),
+        [`${folder}/amendments.jsonl`]: linesOf([{ ...amendment, id: 'AM-1' }, { ...amendment, id: 'AM-2', at: '2026-02-01T12:00:00+00:00', changes }]),
+        [`${folder}/request.md`]: all.map(({ number, name }) => `${number}. ${name}\n`).join(''),
+      },
+    })
+    for (const { number, path, landed, agent, file } of all) {
+      if (landed !== undefined && landed !== 'nobody knows') shop.note('landed', 'shop-2', { at: landed, agent: null, commit: `commit-${number}`, item: `S${number}`, paths: [path], steps: [] })
+      if (file === 'new') await shop.$.fs.write(`/shop/${path}`, 'new\n')
+      if (agent === undefined) continue
+      const job = agent === 'research' ? 'research' : 'build'
+      const name = `S${number}-${job.toUpperCase()}`
+      shop.report(name, {}, { job, item: `S${number}`, type: job === 'build' ? 'orchestra:writer' : 'orchestra:runner' })
+      if (agent === 'not accepted') shop.note('judged', 'shop-2', { agent: name, round: 1, verdict: 'sent-back', reason: 'It breaks.' })
+    }
+    const text = await describeWishes(shop.$, await shop.facts())
+    expect(text?.split('\n').slice(2, -2)).toEqual(all.map(({ number, name, ending }) => `${number}. "${name}": ${ending}.`))
+  }
 })
 
 test('the figures of a session are its share of the week and its first forecast, and what has no source is not measured', async () => {

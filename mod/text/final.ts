@@ -42,6 +42,8 @@ export const finalTexts = {
     statements.length === 0 ? ending : `${ending} (${statements.map((one) => one.replace(/\.$/, '')).join('; ')})`,
   done: 'done',
   unshown: 'built, but nobody could show yet that it works',
+  changedSince: 'built, but changed in the plan since, and nobody could show yet that it does what was last agreed',
+  studied: 'looked into, but nobody has checked the answer yet',
   leftOut: (at: string): string => `left out, as you decided on ${dayOf(at)}`,
   leftOutFor: (reason: string): string => `left out: ${reason.replace(/\.$/, '')}`,
   passedOn: (holder: string): string => `left out here and passed on to ${holder === 'person' ? 'you' : holder}`,
