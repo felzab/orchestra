@@ -102,14 +102,14 @@ export const savingsOrder = {
   ): string => {
     const { minutes: now, before, usage } = forEach
     const against = [
-      ...(before === null ? [] : [`${count(before, 'minute', 'minutes')} in the session before`]),
-      ...(usage === null ? [] : [`${usage.toFixed(1)} times its usage`]),
+      ...(before === null ? [] : [`, against ${String(before)} in the session before`]),
+      ...(usage === null ? [] : [`, and ${times(usage, 'usage')} it took ${before === null ? 'in the session before' : 'there'}`]),
     ]
     return (
       `- ${job}: ${String(toCome)} to come${minutes === null ? '' : `, ${count(minutes, 'minute', 'minutes')} each`}.` +
       (now === null
         ? ''
-        : ` For each merged part it worked on ${count(now, 'minute', 'minutes')}${against.length === 0 ? '' : `, against ${listed(against)}`}.`)
+        : ` For each merged part it worked on ${count(now, 'minute', 'minutes')}${against.join('')}.`)
     )
   },
   /** `ids` are the requirements whose proof is `driven`. */

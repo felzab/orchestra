@@ -286,7 +286,7 @@ ${asOf(95)}
 16 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
 Repairs, the time between two agents and any job without minutes below are not in it.
 
-- build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
+- build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 in the session before, and 1.5 times the usage it took there.
 - exercise: 2 to come.
 - review-proof: 1 to come.
 - review-code: 8 to come.
@@ -381,7 +381,8 @@ test('the order compares what is alike, and one agent that waited, one figure or
   const usage = (when: string, percent: number, agents: number) =>
     line('usage', 0, { session: 'shop-1', when, percent, agents, resetsAt: '2026-01-01T00:00:00+00:00' })
   const cases: readonly (readonly [string, ReturnType<typeof shopWith>, string])[] = [
-    ['agents alike', shopWith({}), `${said}, against 20 minutes in the session before and 1.5 times its usage.\n`],
+    ['agents alike', shopWith({}), `${said}, against 20 in the session before, and 1.5 times the usage it took there.\n`],
+    ['no minutes before', shopWith({ dispatchedAt: at(-900) }), `${said}, and 1.5 times the usage it took in the session before.\n`],
     ['another model before', shopWith({ model: 'haiku' }), `${said}.\n`],
     ['past the stop, where nobody knows whether the rest fits', shopWith({}, { share: 81 }), '81 % of the week is used, and from 80 % on no new agent starts.'],
     [
