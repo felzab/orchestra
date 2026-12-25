@@ -14,7 +14,7 @@ of it changed, one picture of the place at a phone's width is enough. What follo
 window, as by `100vh`, is in no picture, whatever height you ask for: look at it in a copy in which that part
 has a fixed height. Look at each page of a PDF, and of a file that a program opens, such as one of Word or
 Excel, at each page of a PDF which that program makes from it. Where `Read` gives no range of a long PDF,
-since `pdftoppm` is missing, open it without `pages`, or in parts of at most ten pages. A text such as a
+since `pdftoppm` is missing, open it without `pages`, or cut it into files of at most ten pages. A text such as a
 Markdown file or a message in a terminal you read as it comes out, and take no picture of it. Name in your
 report what you could not see, and call it neither good nor bad.
 
@@ -28,7 +28,8 @@ report what you could not see, and call it neither good nor bad.
 7. Is anything cut off, lying over something else, out of line with its neighbours or too small to read, on
    paper also torn from what it belongs to at a page's end, and does each chart name what it shows? A page that
    people print you look at as a PDF, into which the browser that `render` names prints it with `--headless
-   --user-data-dir=<new folder> --no-pdf-header-footer --print-to-pdf=<file> <address>`. (FL1)
+   --user-data-dir=<new folder> --disable-features=msImplicitSignin --virtual-time-budget=5000
+   --no-pdf-header-footer --print-to-pdf=<file> <address>`. (FL1)
 
 Not its business: the order of the focus and what a screen reader is told (`accessibility`), whether the
 flow is the one asked for (`conformance`).
