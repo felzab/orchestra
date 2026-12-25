@@ -453,6 +453,13 @@ test('under a switch an agent that reported and waits for its own work counts as
   expect(folder.called).toEqual([])
 })
 
+test('under a switch the last agent counts as at work where it ended its turn to wait for a command of its own', async () => {
+  const folder = folderOf({ change: { isSentBack: true }, files: stoppedFiles(true), listed: [{ id: agentId, status: 'waiting' }] })
+  const { result } = await end(folder.$, endOf('completed'))
+  expect(result.text).not.toContain(endTexts.lastEnded(stopTexts.steps))
+  expect(folder.called).toEqual([])
+})
+
 /** The call of Claude Code's `PushNotification` at the last end after a switch: the sentence alone, as a phone shows it. */
 const notified = { tool: 'PushNotification', message: endTexts.canChangeNow, status: 'proactive' }
 
