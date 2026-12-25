@@ -310,8 +310,12 @@ test('an end told with a pause is no end to be late for, and that the pause will
   // It is likely to fit, and it need not.
   one.seen.percent = 40
   expect(await one.notice()).toBe(paused)
+  // The log holds it too, for a conversation that was closed and opened again.
+  one.state.clear()
+  expect(await one.notice()).toBe(paused)
   one.seen.percent = 20
   expect(await one.notice()).toStartWith(named(`${fits}, in about 8.5 hours; it can take between 4 and 13 hours.`))
+  one.state.clear()
   expect(await one.notice()).toBe('The end last told stands: around 20:30.')
   // Should it come after all, that is news again.
   one.seen.percent = 69
@@ -327,10 +331,12 @@ test('an end told with a pause is no end to be late for, and that the pause will
     expect([ask, (await answer()).includes(ask === 'status' ? estimateTexts.nameEnd(`${fits}.`) : fits), (await answer()).includes('after all')]).toEqual([ask, true, false])
   }
 
-  // Three days on, in a new week, the pause is why it is later. Told with none, it is late.
-  for (const [percent, wanted] of [[69, 'This will'], [10, 'Later than I said (on Friday around 20:30): This will']] as const) {
+  // Three days on, in a new week, the pause is why it is later, also behind a night in which all was closed. Told with none,
+  // it is late.
+  for (const [percent, wanted, closes] of [[69, 'This will', false], [69, 'This will', true], [10, 'Later than I said (on Friday around 20:30): This will', true]] as const) {
     const after = begin(percent)
     await after.notice()
+    if (closes) after.state.clear()
     await after.$.clock.sleep(3 * 86_400_000)
     Object.assign(after.seen, { percent: 3, resetsAt: at(10 * 1440) })
     expect(await after.notice()).toStartWith(named(`${wanted} probably be done today around 20:30`))
@@ -624,7 +630,7 @@ test('of two conversations that had the folder in turn the one that told an end 
     expect([name, (await one.estimate('person')).split(',')[0]]).toEqual([name, `This will probably be done today around ${wanted}`])
   }
 
-  // What the other one told is taken back once, though the log holds no line of that.
+  // What the other one told is taken back once, also where Claude Code was closed and opened behind that.
   const read = measured('S1-REVIEW-CODE', 'review-code', 20)
   const back = shop({
     ...{ plan: { items: [item('S1', { landed: '0a1b2c3' }), item('S2')] }, helpers: [read.helper] },
@@ -632,7 +638,23 @@ test('of two conversations that had the folder in turn the one that told an end 
   })
   back.state.set('saidEnd', { session: 'shop-2', end: at(30), parts: 1, isLeast: false, at: at(-60) })
   expect(await back.notice()).toContain('The time I said (around 13:00) no longer holds: ')
-  expect([await back.notice(), (await back.estimate()).includes('no longer holds')]).toEqual([null, false])
+  for (const closes of [false, true]) {
+    if (closes) back.state.clear()
+    expect([await back.notice(), (await back.estimate()).includes('no longer holds')]).toEqual([null, false])
+  }
+  // A time that can be told again is news then, though it is the one taken back.
+  back.state.clear()
+  back.files.set(`${data}/shop/plan.json`, JSON.stringify({ format: 1, sessions: [], items: [item('S1', { landed: '0a1b2c3' }), item('S2', { landed: '0a1b2c3' })] }))
+  expect(await back.notice()).toStartWith(estimateTexts.nameEnd('As a rough guess, this is done today around 13:00').slice(0, -1))
+
+  // That it is due any moment is said once as well.
+  const late = shop({
+    ...{ plan: { items: [item('S1')] }, change: { way: 'quick' }, helpers: [built.helper, agent('S1', 'fix', { ...running, name: 'S1-FIX', dispatchedAt: at(-60) }), measured('OLD-FIX', 'fix', 12, old).helper] },
+    lines: [built.line, measured('OLD-FIX', 'fix', 12, old).line, line('toldEnd', { at: at(-90), end: at(-30), parts: 1 })],
+  })
+  expect(await late.notice()).toContain('any moment now; it has already taken longer than usual')
+  late.state.clear()
+  expect(await late.notice()).toBe('The end last told stands: any moment now.')
 })
 
 test("Claude's own look at the status names an end that moved for the person, once", async () => {
@@ -987,12 +1009,8 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
   let minute = 0
   // The functions below change both, so neither type may narrow to what it begins with.
   let holder = me as Conversation
-  /**
-   * Who told the person last, and who took that end back. The log holds no line of an end taken back, nor of one said to be
-   * due any moment, so a conversation that knows it by the log alone says either once more.
-   */
-  let toldBy: Conversation | null = null
-  let goneBy: Conversation | 'nobody' | null = null
+  /** Whether the end told last was taken back, whoever told it. */
+  let isGone = false as boolean
   let way: 'quick' | 'normal' = oneOf('quick', 'normal')
   let isStopped = false as boolean
   const parts: Part[] = []
@@ -1061,11 +1079,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
       await passes(1)
       holder = holder === me ? 'other' : me
       // A conversation that was cleared, or a new one in its place, has kept nothing.
-      if (is(0.4)) {
-        states[holder].clear()
-        toldBy = null
-        if (goneBy !== null) goneBy = 'nobody'
-      }
+      if (is(0.4)) states[holder].clear()
     }
   }
   /** The minutes counted by hand, by those alone whose job was measured, and whether anybody is left at all. */
@@ -1141,18 +1155,17 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     const place = oneOf(...places)
     const reference = await tryAt('typed estimate', holder)
     const [end, move] = [endOf(reference), moveIn(reference)]
-    const isTelling = move !== '' || (end !== null && (heard === null || goneBy !== null))
+    const isTelling = move !== '' || (end !== null && (heard === null || isGone))
     // One whose moment has just passed is due any time, which is news a few minutes later alone. One told as "in about 5
     // minutes" names no moment.
-    const isDueNow = end === 'any moment now' && heard !== null && (endOf(heard.text) !== end || toldBy !== holder)
-    const isLate = isDueNow && heard !== null && toldBy === holder && goneBy === null && (heard.clock ?? heard.at + 8) <= minute - 3
+    const isDueNow = end === 'any moment now' && heard !== null && endOf(heard.text) !== end
+    const isLate = isDueNow && heard !== null && !isGone && (heard.clock ?? heard.at + 8) <= minute - 3
     const say = (what: string, text: string): void => {
       const stand = [...parts, whole].map(({ id, state, since, isLanded }) => `${id} ${state}${isLanded ? '!' : ''} ${String(since - minute)}`).join(', ')
       found.push(`${what}: seed ${String(seed)}, step ${String(step)}, ${at(minute)} counted ${String(minutes)} ${JSON.stringify([...known])} ${JSON.stringify(took)} ${way} heard ${String(heard?.clock)} (${stand}) ${text.slice(-400)}`)
     }
 
     for (const [other, by] of [[oneOf(...places), holder], [oneOf(...places.slice(0, 2)), holder === me ? 'other' : me]] as const) {
-      if (by !== holder && goneBy !== null) continue
       const text = await tryAt(other, by)
       if (other === 'notice' && !isLeft && left[holder] !== 'unknown' && text.includes(estimateTexts.nothingLeft) !== (left[holder] === 'new')) say(`that nobody is left, ${left[holder] === 'new' ? 'not said' : 'said twice'}`, text)
       if (other === 'notice' && isLate && endOf(text) !== end) say('no word that it takes longer', text)
@@ -1161,7 +1174,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
         if (endOf(text) !== null || moveIn(text) !== '') say('a notice of nothing new', text)
         // It names the end that the person heard last, and none where none stands.
         const stands = /^The end last told stands: (.*)\.$/.exec(text)?.[1] ?? null
-        if ((stands !== null) !== (end !== null && heard !== null && goneBy === null)) say('a notice that hides the end last told, or makes one up', text)
+        if ((stands !== null) !== (end !== null && heard !== null && !isGone)) say('a notice that hides the end last told, or makes one up', text)
         const isSame = stands === 'any moment now' ? heard !== null && endOf(heard.text) === stands : heard?.clock == null || momentIn(stands ?? '', now + minute * 60_000) === heard.clock
         if (stands !== null && !isSame) say('a notice with another end than was last told', text)
       } else if (endOf(text) !== end || moveIn(text) !== move) say(`${other} names another end than ${reference.split('.')[0] ?? ''}`, text)
@@ -1169,7 +1182,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
 
     const clock = end === null ? null : momentIn(end, now + minute * 60_000)
     const from = move === '' ? null : momentIn(move, now + minute * 60_000)
-    if (heard !== null && goneBy === null && !isStopped && isLeft) {
+    if (heard !== null && !isGone && !isStopped && isLeft) {
       const isEarly = heard.clock !== null && heard.clock > minute + minutes + 15 && !isUnbuilt
       if (move.endsWith('no longer holds') && isEarly) say('taken back before it was due', reference)
       if (move === '' && end === null) say('no word on the time told', reference)
@@ -1178,7 +1191,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
       if (move.startsWith('Later') && heard.clock !== null && heard.clock > minute + minutes - 2.5 && minute + factor * minutes < heard.clock + 12) say('later for no reason', reference)
       if (move.startsWith('Earlier') && ((minutes < 1 && isUnknown) || (!isLater && way === 'normal' && !known.has('review-code')))) say('earlier with nothing counted', reference)
     }
-    if ((heard === null || goneBy === holder) && move !== '') say('a move from an end that nobody told', reference)
+    if ((heard === null || isGone) && move !== '') say('a move from an end that nobody told', reference)
     if (clock !== null && clock < minute + minutes - (minutes < 57.5 ? 3 : 15)) say('an end before what is counted', reference)
 
     const text = await ask(place, holder)
@@ -1186,11 +1199,10 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     const isHeard = place !== 'status' || text.startsWith(estimateTexts.nameEnd('').slice(0, -1))
     if (isHeard && endOf(text) !== null) {
       heard = { clock, text, at: minute }
-      goneBy = null
-      toldBy = holder
+      isGone = false
       if (first === undefined) first = clock
     }
-    if (isHeard && text.includes('no longer holds')) goneBy = holder
+    if (isHeard && text.includes('no longer holds')) isGone = true
     if (isHeard && text.includes(estimateTexts.nothingLeft)) left[holder] = 'said'
     else if (isHeard && endOf(text) !== null) {
       const away = holder === me ? 'other' : me

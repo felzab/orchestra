@@ -212,7 +212,7 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
   // had reported rests on another one alone, and is held to by nothing. It counts as it was told, or the same end would be
   // told anew an hour before it, where it is rounded more finely. Once an earlier end was told behind it, nobody waits for it.
   const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
-  const ends = since < 0 ? [] : lines.slice(since).flatMap((line) => saidIn(null, [line], session) ?? [])
+  const ends = since < 0 ? [] : lines.slice(since).flatMap((line) => saidIn(null, [line], session) ?? []).filter((one) => !one.isLeast)
   const told = ends[0] ?? null
   const isGivenUp = ends.some(({ end }) => Date.parse(end) < Date.parse(told?.end ?? ''))
   const counted = firstOf(lines, session, 'counted')
@@ -244,17 +244,18 @@ const toldEndOf = (likely: Likely, now: number): string | null =>
 
 /**
  * An end told in this session: the one kept by the conversation whose id is `here`, or else the first of these lines. The log
- * has the first one told in front, and the last where its lines come in reverse. What is kept gives way to the line of another
- * conversation, unless it is known to be newer. Behind a line of its own it is never older, and may say that the end was
- * taken back.
+ * has the first one told in front, and the last where its lines come in reverse, which may say that it was taken back. What is
+ * kept gives way to the line of another conversation, unless it is known to be newer. Behind a line of its own it is never
+ * older.
  */
 export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string, here: string | null = null): SaidEnd | null {
   const told = firstOf(lines, session, 'toldEnd')
   if (kept?.session === session && (told === null || told.conversation === here || Date.parse(kept.at ?? '') > Date.parse(told.at))) return kept
   if (told === null) return null
+  const { as, at } = told
   const end = Date.parse(told.end)
-  const minutes = (end - Date.parse(told.at)) / 60_000
-  return { session, end: toldAt(end, minutes), parts: told.parts ?? null, isLeast: false, at: told.at, isAnyMoment: minutes < 1 }
+  const how = { isLeast: as === 'gone', isAnyMoment: as === 'anyMoment', hasPause: as === 'paused' }
+  return { session, end: toldAt(end, (end - Date.parse(at)) / 60_000), parts: told.parts ?? null, at, ...how }
 }
 
 /** Whether the end last told still lies ahead and was told with a pause at the weekly stop. Once it has passed, the pause is why. */

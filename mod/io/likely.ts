@@ -306,8 +306,8 @@ export async function noteTold(
 
 /**
  * Keeps the end an answer in this conversation told, by which the next one says that it has moved, or that nobody is planned
- * any more. Whoever asked, each new end stands in the log: the first is held against the real end, and the last is what the
- * next conversation goes by.
+ * any more. Whoever asked, all that was new of the end stands in the log: the first is held against the real end, and the
+ * last is what the next conversation goes by, and this one once Claude Code was closed and opened again.
  */
 export async function keepSaid(
   $: EngineInterface,
@@ -319,7 +319,10 @@ export async function keepSaid(
   const nothingLeft = { plugin: 'orchestra', key: 'saidNothingLeft' } as const
   if (forecast.isDone && !isHeld) await $.state.set(nothingLeft, { session: session.name, planned: parts.planned })
   // A time is taken back once. As a least it stands in front of no later answer.
-  if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true, at: timeAt(now) })
+  if (said !== null && move === 'gone' && !isHeld) {
+    await $.state.set(key, { ...said, isLeast: true, at: timeAt(now) })
+    await logLine($, scope, 'toldEnd', { end: said.end, ...(said.parts === null ? {} : { parts: said.parts }), as: 'gone' }, work.name)
+  }
   if (likely === null || isHeld) return
   await $.state.set(nothingLeft, null)
   const least = timeAt(now + endIn(likely) * 60_000)
@@ -327,8 +330,12 @@ export async function keepSaid(
   const told = move === 'same' && said?.end === end ? said.parts : parts.all
   const kept: SaidEnd = { session: session.name, end: end ?? least, parts: told, isLeast: end === null, at: timeAt(now) }
   const hasPause = tooMuch !== null || (hadPause(said, now) && pauseMove !== 'goes')
-  await $.state.set(key, { ...kept, isAnyMoment: endIn(likely) < 1, hasPause })
-  if (end !== null && move !== 'same') await logLine($, scope, 'toldEnd', { end: least, parts: parts.all }, work.name)
+  const isAnyMoment = endIn(likely) < 1
+  await $.state.set(key, { ...kept, isAnyMoment, hasPause })
+  const isNew = move !== 'same' || isAnyMoment !== (said?.isAnyMoment === true) || hasPause !== (said?.hasPause === true)
+  if (end === null || !isNew) return
+  const as = isAnyMoment ? { as: 'anyMoment' } as const : hasPause ? { as: 'paused' } as const : {}
+  await logLine($, scope, 'toldEnd', { end: move === 'same' ? end : least, parts: parts.all, ...as }, work.name)
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */
