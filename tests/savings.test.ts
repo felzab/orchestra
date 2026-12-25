@@ -458,6 +458,11 @@ test('beside the end first told the order names the likely one now, and what tha
   const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
     ['open', { log }, `${told}${likely}. At most`],
     ['with a pause to come', { log: [usage('start', 10, 0), usage('end', 60, 100), ...log], share: 75 }, `${told}${likely} and without the pause at the weekly stop. 75 % of the week`],
+    [
+      'with a pause that was told, and that is likely to stay away',
+      { log: [usage('start', 10, 0), usage('end', 60, 100), ...log.slice(0, -1), line('toldEnd', 1, { end: at(210), as: ['paused'] })], share: 70 },
+      `The end first told for this session, without the pause at the weekly stop: ${said(210)}. ${likely} and without the pause at the weekly stop. 70 % of the week`,
+    ],
     ['held by the week', { log, share: 81 }, `${told}81 % of the week`],
   ]
   for (const [name, more, says] of cases) {

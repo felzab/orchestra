@@ -197,7 +197,7 @@ export async function describeFigures($: EngineInterface, facts: EndFacts): Prom
   const share = shareOf(usage, now?.kind === 'read' ? now : undefined)
   call.signal.throwIfAborted()
   // Whoever was told no end expects none to be compared.
-  return part(texts.figures, [[texts.share(share), ...(told === undefined ? [] : [texts.end(told.end, ended)])].join(' ')])
+  return part(texts.figures, [[texts.share(share), ...(told === undefined ? [] : [texts.end(told.end, ended, told.as.includes('paused'))])].join(' ')])
 }
 
 /** The points of the week between the session's start and its end, which is noted only behind this part and is `now` till then. */

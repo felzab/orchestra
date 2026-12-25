@@ -486,9 +486,13 @@ test('the figures of a session are its share of the week and its first forecast,
     expect([name, text]).toEqual([name, `## Figures\n\n${share} The first forecast of its end was Tuesday at ${clock('2026-03-10T17:00:00+00:00')}; it ended on Tuesday at ${clock(end)}.`])
   }
   // A weekday alone could be that of the week before.
-  expect(texts.end('2026-03-10T16:40:00+00:00', '2026-03-18T17:25:00+00:00')).toBe(
+  expect(texts.end('2026-03-10T16:40:00+00:00', '2026-03-18T17:25:00+00:00', false)).toBe(
     `The first forecast of its end was Tuesday, 10 March, at ${clock('2026-03-10T16:40:00+00:00')}; it ended on Wednesday, 18 March, at ${clock('2026-03-18T17:25:00+00:00')}.`,
   )
+  // One that was told with a pause ahead was no forecast of the end behind that pause.
+  const paused = project()
+  paused.note('toldEnd', 'shop-2', { ...told[1], as: ['paused'] })
+  expect(await describeFigures(paused.$, await paused.facts())).toContain(' The first forecast of its end, without the pause at your weekly stop, was Tuesday at ')
   const untold = project()
   expect(await describeFigures(untold.$, await untold.facts())).toBe(`## Figures\n\n${unknown}`)
 })

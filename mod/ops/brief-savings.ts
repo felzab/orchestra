@@ -165,7 +165,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const check = checkRuns(session.name, helpers, log.items)
   const bounds = [
-    ...(told === undefined ? [] : [texts.toldEnd(told.end)]),
+    ...(told === undefined ? [] : [texts.toldEnd(told.end, told.as.includes('paused'))]),
     ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(limit),

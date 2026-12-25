@@ -154,7 +154,8 @@ export const savingsOrder = {
     `counts no agent of its own for ${ids.length === 1 ? 'it' : 'any of them'}: ${listed(ids)}. Where in the plan does each such run have its place, ` +
     'and what waits for it?',
   /** `at` is the time as orchestra's files hold it. */
-  toldEnd: (at: string): string => `The end first told for this session: about ${clock(at)}.`,
+  toldEnd: (at: string, isPaused: boolean): string =>
+    `The end first told for this session${isPaused ? ', without the pause at the weekly stop' : ''}: about ${clock(at)}.`,
   /** `at` is as `estimate` tells it, and so is which time is a rough guess. */
   likelyEnd: (
     at: string,
