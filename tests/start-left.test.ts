@@ -44,13 +44,31 @@ test('a start lists what ended works left open in the project, in a linked workt
     const [, block = ''] = text.split(`${startLeftTexts.waits}\n`)
     expect([folder, block.split('\n\n')[0]?.split('\n')]).toEqual([
       folder,
-      [step, fault].map(statusTexts.leftEntry),
+      [...[step, fault].map(statusTexts.leftEntry), statusTexts.isShort],
     ])
     expect([folder, text]).toEqual([folder, expect.stringContaining(`- ${list}/cut.json`)])
 
     for (const path of [...standing.keys()]) if (path.startsWith(list)) standing.delete(path)
     expect((await call(input)).text).not.toContain(startLeftTexts.waits)
   }
+})
+
+test('of what the person decided to leave a start gives a few by their words, and many as a number', async () => {
+  const list = `${data}/waiting/${await keyOf('/left')}`
+  const linesWith = async (count: number): Promise<readonly string[]> => {
+    const entries = Array.from({ length: count + 1 }, (_, index) => {
+      const entry = { id: `L-${String(index + 1)}`, at: recorded.createdAt, work: 'old', movedAt: recorded.createdAt }
+      const found = { ...entry, kind: 'finding', text: `Fault ${String(index)}`, holder: 'person' }
+      return index === 0 ? { ...entry, kind: 'step', text: 'Ask for the logo', holder: 'person' } : { ...found, ruling: 2 }
+    })
+    const files = Object.fromEntries(entries.map((one) => [`${list}/old-${one.id}.json`, JSON.stringify(one)]))
+    const { $ } = inProject(makeCaller({ root: '/left', files: { '/left/a.txt': '', ...files } }), '/left')
+    const { text } = await begins({ ...$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface)()
+    return text.split(`${startLeftTexts.waits}\n`)[1]?.split('\n\n')[0]?.split('\n') ?? []
+  }
+  const step = '- old-L-1: "Ask for the logo" (step, waits for you, left by the work old)'
+  expect(await linesWith(1)).toEqual([step, '- old-L-2: "Fault 1" (finding, left as it is, as you decided, left by the work old)', statusTexts.isShort])
+  expect(await linesWith(6)).toEqual([step, '- You decided to leave 6 things as they are.', statusTexts.isShort])
 })
 
 const [first] = recorded.sessions

@@ -113,6 +113,14 @@ test('words typed after /orchestra:stop that are no field end with saying to typ
   const status = await answerCommand($, { ...typed, command: 'orchestra:status', presentation, args: 'shop' }, run)
   expect(status?.text).not.toContain('alone')
   expect(status?.text).toMatch(/^\S/)
+  // Of `status` one word stands for a field, and only where nothing else is typed.
+  const short = 'This is the short version. For everything in detail, type `/orchestra:status full`.'
+  const said = async (args: string) =>
+    (await answerCommand(makeCaller(worked(me)).$, { ...typed, command: 'orchestra:status', presentation, args }, run))?.text
+  expect((await said(''))?.endsWith(short)).toBe(true)
+  expect(await said(' full ')).toStartWith('No question')
+  expect(await said('full')).not.toContain('short version')
+  expect(await said('full stop')).toContain('did not run')
   const { files } = worked(me, { end: recorded.createdAt })
   const ended = makeCaller({ files: { ...files, [`${data}/shop/request.md`]: '' } })
   Object.assign(ended.$, { agent: { list: () => Promise.resolve([]) } })

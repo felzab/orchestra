@@ -1,5 +1,6 @@
 // The parts of the answer of `begin`.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, ledgerFolder, logFolder, noteFile, planFile, workFile, workFolder } from '../core/paths.ts'
 import { findSteps, findWaiting } from '../core/due.ts'
@@ -17,7 +18,9 @@ import { describeWork, type WorkState } from '../io/work.ts'
 import type { Masked } from '../io/words.ts'
 import { commandStrings } from '../text/commands.ts'
 import { dueTexts } from '../text/due.ts'
+import { namedAtMost } from '../text/end-waiting.ts'
 import { startViewTexts } from '../text/start-view.ts'
+import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
 import { folderSection } from './folder-section.ts'
 import { readMade } from './land-direct.ts'
@@ -112,7 +115,10 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
     lines: items.length === 0 ? [] : [heading, ...items.map(startViewTexts.entry)],
     count: startViewTexts.entryCount(heading, items.length, ledgerFolder(folder)),
   })
-  const persons: ViewPart = { lines: list(startViewTexts.persons, waiting.filter((one) => !others.includes(one))).lines }
+  const theirs = waiting.filter((one) => !others.includes(one))
+  const persons: ViewPart = { lines: list(startViewTexts.persons, theirs.filter((one) => !isLetStand(one))).lines }
+  const settled = list(statusTexts.letStand, theirs.filter(isLetStand))
+  const letStand: ViewPart = settled.lines.length > namedAtMost + 1 && settled.count !== undefined ? { lines: [settled.count] } : settled
 
   if (open !== null) {
     const page = await tellWaiting($, call, { work: state.work.name, folder, session: open })
@@ -128,6 +134,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
         startViewTexts.questions,
         others.filter(({ kind }) => kind === 'question'),
       ),
+      letStand,
       ...(await planParts($, call, state, open)),
     ])
   }
@@ -157,6 +164,7 @@ async function viewOf($: EngineInterface, call: Call, state: WorkState): Promise
     persons,
     { lines: page === null ? [] : [page] },
     list(startViewTexts.inherited, others),
+    letStand,
     { lines: note !== null && hasNote?.kind === 'found' && hasNote.value ? [startViewTexts.note(note)] : [] },
   ])
 }

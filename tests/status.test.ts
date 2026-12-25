@@ -87,7 +87,7 @@ function makeStatus(files: Files = {}, env: Files = {}, extra: Extra = {}): Engi
 }
 
 /** Calls an operation of the registry, or a planted one that answers "done". */
-function call({ $ }: Engine, operation: string, caller: Caller = 'person'): Promise<Answer> {
+function call({ $ }: Engine, operation: string, caller: Caller = 'person', input: { full?: boolean } = {}): Promise<Answer> {
   const planted: Operation = {
     name: 'planted',
     summary: 'Does nothing',
@@ -100,14 +100,14 @@ function call({ $ }: Engine, operation: string, caller: Caller = 'person'): Prom
   return answerCall(
     $,
     { operations: [...makeRegistry($).operations, planted], holds: [] },
-    { operation, input: {}, caller, agentId: null, origin: caller === 'person' ? 'composer' : null },
+    { operation, input, caller, agentId: null, origin: caller === 'person' ? 'composer' : null },
     { signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
   )
 }
 
 /** What Claude reads of `status`, unless another caller is named. */
-async function printStatus(engine: Engine, caller: Caller = 'coordinator'): Promise<string> {
-  const { text, exitCode } = await call(engine, 'status', caller)
+async function printStatus(engine: Engine, caller: Caller = 'coordinator', isFull = false): Promise<string> {
+  const { text, exitCode } = await call(engine, 'status', caller, isFull ? { full: true } : {})
   expect(exitCode).toBe(0)
   return text
 }
@@ -216,7 +216,13 @@ test('what a kill left of the self-test is no work and no file that cannot be re
 test('a finished work and one of another folder do not stand in the folder', async () => {
   const finished = change(`${data}/cart/work.json`, { end: { at: today, how: 'done' } })
   const text = await printStatus(makeStatus(finished))
-  expect(text).toStartWith(statusTexts.noWork)
+  expect(text).toStartWith('The work "cart" ended on 2026-02-02 at 03:00. Type /orchestra:start for something new.\n\n')
+  // Where its closing message lies is a path, which the short version leaves out.
+  const path = `${data}/cart/handbacks/cart-1.md`
+  const told = `ended on 2026-02-02 at 03:00. Type /orchestra:start for something new.\nThe closing message of the session "cart-1" with everything in detail: ${path}\n`
+  const kept = { ...change(`${data}/cart/work.json`, { sessions: [session('cart-1', { end: today })], end: { at: today, how: 'done' } }), [path]: 'All of it.' }
+  expect([await printStatus(makeStatus(kept)), await printStatus(makeStatus(kept), 'person', true)]).toEqual([expect.stringContaining(told), expect.stringContaining(told)])
+  expect(await printStatus(makeStatus(kept), 'person')).not.toContain(path)
   // What it left open stands in `waiting/` by then.
   expect(text).not.toContain('delete the folder')
   expect(text).toContain('Ask for the logo')
@@ -395,13 +401,15 @@ test('each item of the plan has its state, and of a hundred requirements the coo
     '- REQ-2 "It adds up.": still open · S1 · cart-1',
   ])
   // The person reads each that does not hold yet, and neither an id nor a commit.
-  const typed = await printStatus(engine, 'person')
+  const typed = await printStatus(engine, 'person', true)
   const isBuilt = '- "It adds up.": built and not shown to hold'
   const isOpen = '- "It adds up.": still open'
   expect(typed.slice(typed.indexOf('The parts of the plan:')).split('\n\n')[0]?.split('\n')).toEqual([
     ...items.map((line) => line.replace(/^- S\d /, '- ').replace(' as b2', '')),
     ...[isBuilt, isOpen, isOpen],
   ])
+  const short = await printStatus(engine, 'person')
+  expect(short.slice(short.indexOf('The requirements:')).split('\n').slice(0, 2)).toEqual([items.at(-1), ''])
 })
 
 // What the person reads who typed the command
@@ -412,7 +420,7 @@ async function typeStatus(
   listed: readonly string[] = [],
   percentUsed = 12,
   more = {},
-  { said = null, caller = 'person' }: { readonly said?: object | null; readonly caller?: Caller } = {},
+  { said = null, caller = 'person', isFull = false }: { readonly said?: object | null; readonly caller?: Caller; readonly isFull?: boolean } = {},
 ): Promise<string> {
   const item = (id: string, title: string, more: object = {}) => ({
     ...{ id, title, paths: [`${id}.ts`], requirements: [`REQ-${id.slice(1)}`], premises: [], ...more },
@@ -439,7 +447,7 @@ async function typeStatus(
   const $ = { ...engine.$, agent: { list }, session: { ...engine.$.session, usage }, ...more } as unknown as EngineInterface
   if (said !== null) engine.state.set('saidEnd', said)
   const before = [...engine.files]
-  const text = await printStatus({ ...engine, $ }, caller)
+  const text = await printStatus({ ...engine, $ }, caller, isFull)
   expect([[...engine.files], engine.state.get('saidEnd') ?? null]).toEqual([before, said])
   return text
 }
@@ -457,7 +465,6 @@ const thePlan = [
   '- "The price list": merged in Git',
   '- "The receipt": open',
   'The requirements: 1 shown to hold; 1 still open.',
-  '- "The till can do 2.": still open',
 ].join('\n')
 const reads = { job: 'review-code', item: 'S1' }
 const idle = 'No question waits for you. No agent is at work now.'
@@ -513,8 +520,8 @@ test('the person who typed it reads first what waits for them and what goes on, 
           'Waiting in this folder:',
           '- "Which currency?" (question, waits for you)',
           '- "Set up a printer" (to do, waits for you)',
-          '- "The sum is off" (something found, Claude has it, a part of the plan fixes it)',
           '- "The printer fails" (a fault in a program this project uses, with: the printer project)',
+          '- 1 thing is with Claude and needs nothing from you.',
         ].join('\n'),
         thePlan,
       ],
@@ -552,7 +559,10 @@ test('the person who typed it reads first what waits for them and what goes on, 
     ],
     ['no session here', call(makeStatus(), 'status').then(({ text }) => text), [statusTexts.noWork]],
   ]
-  for (const [what, text, blocks] of cases) expect([what, await text]).toEqual([what, blocks.join('\n\n')])
+  for (const [what, text, blocks] of cases) {
+    const said = blocks[0] === statusTexts.noWork ? blocks : [...blocks, 'This is the short version. For everything in detail, type `/orchestra:status full`.']
+    expect([what, await text]).toEqual([what, said.join('\n\n')])
+  }
 })
 
 test('status names the likely end in one sentence, as it was told last where it has hardly moved, and writes nothing', async () => {
@@ -700,6 +710,40 @@ test('that no question waits or no agent works is said only where every file was
   }
 })
 
+test('the person reads what is theirs, the rest as a number, and Claude each entry', async () => {
+  const found = (from: number, count: number, more: Partial<LedgerOpen>) =>
+    Array.from({ length: count }, (_, at) => ({ id: `L-${String(from + at)}`, kind: 'finding', text: `Fault ${String(from + at)}`, ...more }))
+  const claudes = found(1, 31, { holder: 'coordinator' })
+  const stand = (count: number) => found(40, count, { holder: 'person', ruling: 1 })
+  const waits = async (entries: readonly Partial<LedgerOpen>[], more: Files = {}): Promise<readonly string[]> =>
+    (await typeStatus({ ...inLedger(...entries), ...more })).split('Waiting in this folder:\n')[1]?.split('\n\n')[0]?.split('\n') ?? []
+  const theirs = { id: 'L-60', kind: 'step', text: 'Set up a printer' }
+
+  expect(await waits([...claudes, theirs, ...stand(6)])).toEqual([
+    '- "Set up a printer" (to do, waits for you)',
+    '- You decided to leave 6 things as they are.',
+    '- 31 things are with Claude and need nothing from you.',
+  ])
+  expect(await waits(stand(1))).toEqual(['- "Fault 40" (something found, left as it is, as you decided)'])
+  expect(await opening(typeStatus(inLedger(...claudes, ...stand(6))))).toBe(idle)
+  expect(await opening(typeStatus(inLedger(...found(1, 2, { holder: 'person' }))))).toBe('2 things to decide on wait for you. No agent is at work now.')
+
+  // What an ended work left waits for the person's word, and many of their findings are named as the closing message does.
+  const left = { ...entry('It is slow'), id: 'L-1', kind: 'finding', holder: 'coordinator', work: 'old', movedAt: today }
+  expect(await waits(claudes, { [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify(left) })).toEqual([
+    '- 31 things are with Claude and need nothing from you.',
+    '- 1 thing is left by a work that has ended. Claude sees to it once you say so.',
+  ])
+  expect((await waits(found(1, 6, { holder: 'person' })))[0]).toStartWith('- 6 things were found and are still open. You decide which are repaired.')
+
+  const called = await typeStatus(inLedger(...claudes, ...stand(6)), [], 12, {}, { caller: 'coordinator' })
+  for (const { id = '' } of [...claudes, ...stand(6)]) expect(called).toContain(`${id}: `)
+  // Whoever asks for it gets each by its words, with no id and no line on a short version.
+  const full = await typeStatus(inLedger(...claudes, ...stand(6)), [], 12, {}, { isFull: true })
+  for (const { text = '' } of [...claudes, ...stand(6)]) expect(full).toContain(`- "${text}" (something found, `)
+  expect(full).not.toMatch(/L-\d|short version/)
+})
+
 test('a question of a page waits no more once the person has answered that very one in the chat', async () => {
   const [mine, other] = ['Is the page for the members right?', 'Is the page for the members right for a phone too?']
   const before = '2026-02-02T02:00:00+00:00'
@@ -744,14 +788,14 @@ test('an id that orchestra puts behind a text is not shown to the person', async
     ...inLedger(
       step,
       { kind: 'step', id: 'L-2', text: 'Ask the shop about print ()' },
-      { kind: 'finding', id: 'L-3', text: 'Not yet met as planned: REQ-7', requirement: 'REQ-7', holder: 'coordinator' },
+      { kind: 'finding', id: 'L-3', text: 'Not yet met as planned: REQ-7', requirement: 'REQ-7', holder: 'person' },
     ),
     [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify({ ...entry(''), ...step, work: 'old', movedAt: today }),
   })
   expect(text.split('\n\n')[2]?.split('\n').slice(1)).toEqual([
     '- "Still to do, since this work did not build it: It prints." (to do, waits for you)',
     '- "Ask the shop about print ()" (to do, waits for you)',
-    '- "Not yet met as planned" (something found, Claude has it)',
+    '- "Not yet met as planned" (something found, waits for you)',
     '- "Still to do, since this work did not build it: It prints." (to do, waits for you, left by the work old)',
   ])
 })
@@ -769,7 +813,7 @@ test('a long statement is cut, and what a later session builds is told as that, 
       sessions: [planned(1), planned(2, { builds: 'It builds the printer.' }), planned(3)],
       requirements: [requirement(1, 'cart-1', 'a'.repeat(81)), ...later],
     }
-    return (await typeStatus({ [`${data}/cart/plan.json`]: JSON.stringify(plan) })).split('\n\n')[2]
+    return (await typeStatus({ [`${data}/cart/plan.json`]: JSON.stringify(plan) }, [], 12, {}, { isFull: true })).split('\n\n')[2]
   }
   const own = `- "${'a'.repeat(80)}...": still open`
   expect(await read(requirement(2, 'cart-2'), requirement(3, 'cart-3'))).toBe(

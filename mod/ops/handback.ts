@@ -1,37 +1,75 @@
 // The parts of the handback, the reply that closes a session: five that stand together, what follows them where it has
 // something to name, and last how the next session begins. After a small work one paragraph stands in the place of the five.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
-import { agentsFolder, amendmentsFile, reportFile, reportPage } from '../core/paths.ts'
-import { asAmendment, asHelper, asReport, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
+import { agentsFolder, amendmentsFile, handbackFile, reportFile, reportPage } from '../core/paths.ts'
+import {
+  type Amendment,
+  asAmendment,
+  asHelper,
+  asReport,
+  type Helper,
+  isOfKind,
+  type LedgerEntry,
+  type Plan,
+  type PlannedItem,
+} from '../core/records.ts'
 import type { TableRow } from '../core/requirement-table.ts'
+import { readSource } from '../core/sources.ts'
 import type { Call, EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
-import { readEntries, readJson, readLines } from '../io/store.ts'
+import { createText, readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
-import { nameFile } from '../io/work.ts'
+import { endUnwritten, nameFile } from '../io/work.ts'
 import { findAllWorks } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
-import { handbackSteps, handbackTexts } from '../text/handback.ts'
+import { namedAtMost } from '../text/end-waiting.ts'
+import { handbackSteps, handbackTexts, listEntries } from '../text/handback.ts'
 import { agentKinds } from './agents-section.ts'
-import { describeFigures, describeWishes, findMade } from './end-final.ts'
+import { countLastReaders, describeFigures, describeWishes, findMade } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
 import { readTable } from './plan-show.ts'
+import { printSections } from './sections.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 const { headings, line, part } = handbackTexts
 
+/** The parts in the short version, which the person reads, and behind them the line on the full one, which is kept. */
 export function handbackParts($: EngineInterface): readonly EndPart[] {
+  return [...partsOf($, false), { kind: 'section', name: handbackSteps.full, text: (facts) => keepFull($, facts) }]
+}
+
+type Part = Extract<EndPart, { readonly kind: 'section' }>
+
+/**
+ * Writes the closing message with nothing left out beside the work's other files, since the branch, the trees and the
+ * conversation it is made from are gone when somebody asks for it. One that is given again keeps the first. A part that
+ * breaks costs itself alone.
+ */
+async function keepFull($: EngineInterface, facts: EndFacts): Promise<string> {
+  const { call, folder, session, isAgain } = facts
+  const lines = async ({ text }: Part): Promise<readonly string[]> => [(await text(facts)) ?? '']
+  const sections = partsOf($, true).map((one) => ({ name: one.name, lines: () => lines(one) }))
+  const path = handbackFile(folder, session.name)
+  const whole = `${await printSections($, call, 'end', sections)}\n`
+  const made = isAgain ? await createText($, call, path, whole) : await writeText($, call, path, whole)
+  const unwritten = made.kind === 'taken' ? null : endUnwritten(made)
+  if (unwritten !== null) return unwritten.text
+  return [handbackTexts.isShort, ...(call.caller === 'coordinator' ? [handbackTexts.fullAt(path)] : [])].join('\n\n')
+}
+
+function partsOf($: EngineInterface, isFull: boolean): readonly Part[] {
   /** The calls whose first part said all that the four behind it would. */
   const told = new WeakSet<Call>()
   const outcome = async (facts: EndFacts): Promise<string> => {
-    const paragraph = await inShort($, facts)
+    const paragraph = isFull ? null : await inShort($, facts)
     if (paragraph !== null) told.add(facts.call)
-    return paragraph ?? outcomeOf($, facts)
+    return paragraph ?? outcomeOf($, facts, isFull)
   }
   const unlessTold =
     (describe: (facts: EndFacts) => Promise<string | null>) =>
@@ -39,13 +77,13 @@ export function handbackParts($: EngineInterface): readonly EndPart[] {
       told.has(facts.call) ? Promise.resolve(null) : describe(facts)
   return [
     { kind: 'section', name: handbackSteps.outcome, text: outcome },
-    { kind: 'section', name: handbackSteps.done, text: unlessTold((facts) => describeDone($, facts)) },
-    { kind: 'section', name: handbackSteps.checked, text: unlessTold((facts) => checksOf($, facts)) },
-    { kind: 'section', name: handbackSteps.yours, text: unlessTold((facts) => describeYours($, facts)) },
-    { kind: 'section', name: handbackSteps.left, text: unlessTold((facts) => describeLeft($, facts)) },
-    { kind: 'section', name: handbackSteps.unread, text: (facts) => describeUnread($, facts) },
     { kind: 'section', name: handbackSteps.wishes, text: (facts) => describeWishes($, facts) },
-    { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts) },
+    { kind: 'section', name: handbackSteps.done, text: unlessTold((facts) => describeDone($, facts)) },
+    { kind: 'section', name: handbackSteps.checked, text: unlessTold((facts) => checksOf($, facts, isFull)) },
+    { kind: 'section', name: handbackSteps.yours, text: unlessTold((facts) => describeYours($, facts, isFull)) },
+    { kind: 'section', name: handbackSteps.left, text: unlessTold((facts) => describeLeft($, facts, isFull)) },
+    { kind: 'section', name: handbackSteps.unread, text: (facts) => describeUnread($, facts) },
+    { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts, isFull) },
     {
       kind: 'section',
       name: handbackSteps.unasked,
@@ -94,7 +132,7 @@ function count<T>(values: readonly T[]): readonly (readonly [T, number])[] {
   return [...new Set(values)].map((one) => [one, values.filter((value) => value === one).length] as const)
 }
 
-async function outcomeOf($: EngineInterface, facts: EndFacts): Promise<string> {
+async function outcomeOf($: EngineInterface, facts: EndFacts, isFull: boolean): Promise<string> {
   const { work, session, plan, next } = facts
   const all = await judge($, facts)
   const own = ofSession(all, session.name)
@@ -102,7 +140,9 @@ async function outcomeOf($: EngineInterface, facts: EndFacts): Promise<string> {
   if (!isBetween(facts)) {
     const builds = plan?.sessions.find(({ name }) => name === session.name)?.builds ?? null
     lines.push(handbackTexts.ended(session.name, builds))
-    if (own.length > 0) lines.push(handbackTexts.states(count(own.map(({ state }) => state))))
+    // The list of everything the person asked for says the same in their own words. A fault in it is told in its place.
+    const isListed = !isFull && (await describeWishes($, facts).catch(() => null)) !== null
+    if (own.length > 0 && !isListed) lines.push(handbackTexts.states(count(own.map(({ state }) => state))))
   }
   if (isStopped(facts)) lines.push(handbackTexts.workStopped(work.name))
   else if (next === null) lines.push(handbackTexts.workDone(work.name))
@@ -230,7 +270,7 @@ function sayGate({ lines, session }: EndFacts): readonly string[] {
   return [handbackTexts.gate(gate) + (count === 0 ? '' : ` ${handbackTexts.sinceGate(count)}`)]
 }
 
-async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
+async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): Promise<string> {
   const { folder, work, session } = facts
   if (isPlanning(work, session.name)) {
     const { items } = await readEntries($, agentsFolder(folder), asHelper)
@@ -245,31 +285,33 @@ async function checksOf($: EngineInterface, facts: EndFacts): Promise<string> {
   const own = ofSession(all, session.name)
   const kinds = kindsIn(own)
   const held = own.filter(({ state }) => state === 'proven').map(({ requirement }) => requirement.statement)
-  const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds), held)]
-  const unshown = all.filter(({ state }) => state === 'built')
-  if (unshown.length > 0) {
-    said.push('', handbackTexts.unshown, ...unshown.map(({ requirement }) => line(requirement.statement)))
-  }
+  const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds)), ...(isFull ? held.map(line) : [])]
+  const unshown = all.filter(({ state }) => state === 'built').map(({ requirement }) => line(requirement.statement))
+  if (isFull && unshown.length > 0) said.push('', handbackTexts.unshown, ...unshown)
+  else if (unshown.length > 0) said.push('', `${handbackTexts.unshown} ${String(unshown.length)}.`)
   said.push(...sayGate(facts).flatMap((one) => ['', one]))
+  const readers = await countLastReaders($, facts)
+  if (readers > 0) said.push('', handbackTexts.readAtLast(readers))
   if (session.way === 'quick') said.push('', handbackTexts.noReader)
   return part(headings.checked, said)
 }
 
-async function describeYours($: EngineInterface, facts: EndFacts): Promise<string> {
-  const lines = [...(await findYours($, facts)), ...(await findUpdates($, facts))]
+async function describeYours($: EngineInterface, facts: EndFacts, isFull: boolean): Promise<string> {
+  const lines = [...(await findYours($, facts, isFull)), ...(await findUpdates($, facts))]
   return part(headings.yours, lines.length === 0 ? [handbackTexts.nothingYours] : lines)
 }
 
-async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+async function findYours($: EngineInterface, facts: EndFacts, isFull = false): Promise<readonly string[]> {
   const { call, work, session, next } = facts
   const { items, unreadable } = await readOpen($, call, work.name)
-  const theirs = items
-    .filter(({ holder }) => holder === 'person')
-    .map((entry) =>
+  const theirs = listEntries(
+    sortEntries(items).waiting.filter(({ holder }) => holder === 'person'),
+    (entry) =>
       next === null && outlives(entry)
         ? handbackTexts.listedYours(entry.text, entry.kind === 'question', leftName(work.name, entry.id))
         : line(entry.text),
-    )
+    isFull,
+  )
   const lines = [...unreadable.map(nameFile), ...theirs]
   const { own, takenBack } = changesOf(facts)
   const { branch, base } = session
@@ -277,6 +319,25 @@ async function findYours($: EngineInterface, facts: EndFacts): Promise<readonly 
     lines.push(handbackTexts.toMerge(branch, base, next?.name ?? null))
   }
   return lines
+}
+
+/**
+ * The entries of the ledger that wait, those the person let stand, and those about orchestra itself. One of these
+ * says so in its text, as `guide/ending.md` has it, and may name others by their ids in brackets. One of those that is the
+ * person's or important waits all the same, since a text can name an entry for another reason too.
+ */
+function sortEntries(items: readonly LedgerEntry[]) {
+  const reports = items.filter(({ kind, text }) => kind === 'finding' && /\bto report\b.*\borchestra's own\b/is.test(text))
+  const isMinor = ({ kind, holder, class: weight }: LedgerEntry): boolean =>
+    kind === 'finding' && holder === 'coordinator' && weight !== 'important'
+  const isOwnFault = (entry: LedgerEntry): boolean =>
+    reports.some((one) => one === entry || (isMinor(entry) && one.text.includes(`(${entry.id})`)))
+  const others = items.filter((entry) => !isOwnFault(entry))
+  return {
+    waiting: others.filter((entry) => !isLetStand(entry)),
+    letStand: others.filter(isLetStand),
+    ownFaults: items.filter(isOwnFault),
+  }
 }
 
 /** How updates come by themselves, at the first handback on this computer alone. */
@@ -298,8 +359,8 @@ export async function findWay($: EngineInterface): Promise<'app' | 'terminal' | 
   return surfaces.includes('terminal') ? 'terminal' : 'either'
 }
 
-async function describeLeft($: EngineInterface, facts: EndFacts): Promise<string> {
-  const lines = await findLeft($, facts)
+async function describeLeft($: EngineInterface, facts: EndFacts, isFull: boolean): Promise<string> {
+  const lines = await findLeft($, facts, isFull)
   const none = facts.next === null ? handbackTexts.nothingLeft : handbackTexts.nothingBeside
   return part(headings.left, lines.length === 0 ? [none] : lines)
 }
@@ -311,27 +372,38 @@ function isLeftOut({ dropped, requirements }: PlannedItem, plan: Plan | null): b
   return dropped !== undefined || (requirements.length > 0 && requirements.every(isOut))
 }
 
-async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+async function findLeft($: EngineInterface, facts: EndFacts, isFull = false): Promise<readonly string[]> {
   const { call, folder, work, session, plan, next } = facts
   const [ledger, unlanded, agents, unread, untried] = await Promise.all([
     readOpen($, call, work.name),
     askOrNull(call, unlandedWork($, call, work.name)),
     readEntries($, agentsFolder(folder), asHelper),
     findUnread($, { folder, work: work.name, session }),
-    findUntried($, facts),
+    findUntried($, facts, isFull),
   ])
   const isSession = (holder: string | undefined): boolean => plan?.sessions.some(({ name }) => name === holder) === true
-  const entries = ledger.items
-    // An agent that waits to start, and a path an agent held, end with the session.
-    .filter(({ kind, holder }) => holder !== 'person' && kind !== 'claim' && !agentKinds.includes(kind))
-    // Once the work has ended, nobody waits for an action or for an agent's question any more.
-    .filter((entry) => next !== null || outlives(entry))
-    .map(({ id, text, holder }) => {
+  const { waiting, letStand, ownFaults } = sortEntries(ledger.items)
+  const entries = listEntries(
+    waiting
+      // An agent that waits to start, and a path an agent held, end with the session.
+      .filter(({ kind, holder }) => holder !== 'person' && kind !== 'claim' && !agentKinds.includes(kind))
+      // Once the work has ended, nobody waits for an action or for an agent's question any more.
+      .filter((entry) => next !== null || outlives(entry)),
+    ({ id, text, holder }) => {
       const isOutside = holder !== 'coordinator' && !isSession(holder)
       return next === null
         ? handbackTexts.listed(text, isOutside ? holder : null, leftName(work.name, id))
         : handbackTexts.held(text, holder, isSession(holder))
-    })
+    },
+    isFull,
+  )
+  const nameOf = ({ id, text }: LedgerEntry): string => (next === null ? handbackTexts.listed(text, null, leftName(work.name, id)) : line(text))
+  const kept = [
+    ...(letStand.length === 0
+      ? []
+      : [handbackTexts.letStand(letStand.length, isFull || letStand.length <= namedAtMost ? letStand.map(nameOf) : [])]),
+    ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, isFull ? ownFaults.map(nameOf) : [])]),
+  ]
   // What the person or somebody outside took over is left for as long as its step in the ledger is open.
   const carried = (await judge($, facts))
     .filter(({ requirement, state }) => state === 'carried' && isSession(requirement.carried?.holder))
@@ -361,7 +433,7 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
     // Orchestra's own sentences, where Git's words or a list may stand on lines below, which belong to the same entry.
     .map(({ agent, text }) => handbackTexts.copy(itemOf(agent), text.replaceAll('\n', '\n  ')))
   const reports = unread.items.map(({ name, round }) => handbackTexts.notLookedAt(name, reportPage(folder, name, round)))
-  const left = [...entries, ...reports, ...untried, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
+  const left = [...entries, ...kept, ...reports, ...untried, ...carried, ...(trees ?? [handbackTexts.unknownWork]), ...stays, ...planned]
   return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
 }
 
@@ -369,7 +441,7 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
  * What the agents of the session could not check, by their accepted reports: a line for what the last one of an agent
  * names, and one for what only those before it do. A judgement takes in the rounds before it that nobody judged.
  */
-async function findUntried($: EngineInterface, { folder, session, lines }: EndFacts): Promise<readonly string[]> {
+async function findUntried($: EngineInterface, { folder, session, lines }: EndFacts, isFull: boolean): Promise<readonly string[]> {
   // Of a report that was judged twice the later word counts.
   const judged = new Map(
     lines
@@ -391,16 +463,24 @@ async function findUntried($: EngineInterface, { folder, session, lines }: EndFa
     const before = found.filter((one) => one !== last)
     const count = before.reduce((sum, one) => sum + one.count, 0)
     const pages = [...before.map(({ round }) => round).reverse(), rounds[0]].map(pageOf)
-    return [
-      ...read.flatMap((one) => (one.kind === 'unreadable' ? [nameFile(one.file)] : [])),
-      ...(last === undefined ? [] : [handbackTexts.untried(agent, last.count, pageOf(last.round))]),
-      ...(count === 0 ? [] : [handbackTexts.untriedBefore(agent, count, pages)]),
-    ]
+    return {
+      shut: read.flatMap((one) => (one.kind === 'unreadable' ? [nameFile(one.file)] : [])),
+      lines: [
+        ...(last === undefined ? [] : [handbackTexts.untried(agent, last.count, pageOf(last.round))]),
+        ...(count === 0 ? [] : [handbackTexts.untriedBefore(agent, count, pages)]),
+      ],
+    }
   })
-  return (await Promise.all(said)).flat()
+  const agents = await Promise.all(said)
+  const named = agents.filter((one) => one.lines.length > 0)
+  return [
+    ...agents.flatMap(({ shut }) => shut),
+    ...(isFull ? named.flatMap((one) => one.lines) : named.length === 0 ? [] : [handbackTexts.untriedBy(named.length)]),
+  ]
 }
 
-async function describeAmended($: EngineInterface, { folder, work, session }: EndFacts): Promise<string | null> {
+async function describeAmended($: EngineInterface, facts: EndFacts, isFull: boolean): Promise<string | null> {
+  const { folder, work, session, plan } = facts
   const { items, unreadable } = await readLines($, amendmentsFile(folder), asAmendment)
   const from = Date.parse(session.start)
   const to = session.end === null ? Infinity : Date.parse(session.end)
@@ -408,7 +488,13 @@ async function describeAmended($: EngineInterface, { folder, work, session }: En
   const own = isPlanning(work, session.name)
     ? []
     : items.filter(({ at }) => Date.parse(at) >= from && Date.parse(at) <= to)
-  const lines = [...unreadable.map(nameFile), ...own.map(handbackTexts.amended)]
+  // The list of everything the person asked for has said of these that they left them out.
+  const isListed = !isFull && own.length > 0 && (await describeWishes($, facts).catch(() => null)) !== null
+  const isWish = (id: string): boolean =>
+    readSource(plan?.requirements?.find((one) => one.id === id)?.source ?? '')?.sentences.some((number) => plan?.context?.includes(number) !== true) === true
+  const isTold = ({ decidedBy, changes }: Amendment): boolean =>
+    isListed && decidedBy === 'person' && changes.every(({ built, requirement }) => built === null && isWish(requirement))
+  const lines = [...unreadable.map(nameFile), ...own.filter((one) => !isTold(one)).map(handbackTexts.amended)]
   return lines.length === 0 ? null : part(headings.amended, lines)
 }
 

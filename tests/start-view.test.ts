@@ -13,6 +13,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { folderTexts } from '../mod/text/folder.ts'
 import { startViewTexts } from '../mod/text/start-view.ts'
+import { statusTexts } from '../mod/text/status.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, held, inProject, makeCaller, me, recorded, run } from './caller.ts'
 
@@ -54,7 +55,7 @@ const planOf = (sessions: readonly PlannedSession[], items: readonly Partial<Pla
   })
 
 /** The ledger's lines, each an open entry with the next number. */
-const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string }[]): string =>
+const ledgerOf = (entries: readonly { kind: string; text: string; holder: string; agent?: string; item?: string; trigger?: string; ruling?: number }[]): string =>
   entries.map((entry, index) => `${JSON.stringify({ ...entry, id: `L-${String(index + 1)}`, at, event: 'open' })}\n`).join('')
 const logOf = (conversation: string): string =>
   `${JSON.stringify({ at, kind: 'opened', session: 'shop-1', conversation })}\n`
@@ -172,6 +173,14 @@ test('before a planned session the view names what it needs, what waits and what
     note,
   ])
 
+  // Many that the person let stand are a number, however much room there is.
+  const stand = Array.from({ length: 6 }, () => ({ kind: 'finding', text: 'The sign is grey', holder: 'person', ruling: 1 }))
+  const settled = engineOf({
+    ...{ [`${shop}/work.json`]: work, [`${shop}/plan.json`]: planOf([planned()]) },
+    [`${shop}/ledger/0001.jsonl`]: ledgerOf(stand),
+  })
+  expect(viewIn((await begin(settled)).text)).toBe(`Next session: "shop-2".\n${statusTexts.letStand} 6, named in ${shop}/ledger.`)
+
   // The plan's sentence stands in where no specification says what the session builds.
   const builds = 'The back office of the shop.'
   for (const [plan, said] of [
@@ -204,6 +213,8 @@ test('of a session that stopped the view says what landed, what is left, who lef
         { kind: 'step', text: 'Pay the invoice', holder: 'person' },
         { kind: 'question', text: 'Which till?', holder: 'coordinator' },
         { kind: 'finding', text: 'The till is slow', holder: 'coordinator' },
+        // Nothing the person has to do, since they decided on it.
+        { kind: 'finding', text: 'The sign is grey', holder: 'person', ruling: 1 },
         { kind: 'dispatch', text: 'Send S7-BUILD', holder: 'coordinator', agent: 'S7-BUILD', trigger: 'reset' },
       ]),
       [`${shop}/briefs/S7-BUILD.md`]: [
@@ -254,6 +265,8 @@ test('of a session that stopped the view says what landed, what is left, who lef
     '- L-2 (step): "Pay the invoice"',
     startViewTexts.questions,
     '- L-3 (question, Claude has it): "Which till?"',
+    statusTexts.letStand,
+    '- L-5 (finding): "The sign is grey"',
     'Not landed: S2 "the S2", S3 "the S3", S4 "the S4", S6 "the S6", S7 "the S7", S8 "the S8", S9 "the S9".',
     'Landed: S1 "the S1".',
     'These agents have reported, and their work has not landed: S2-BUILD (S2).',

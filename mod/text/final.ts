@@ -44,7 +44,8 @@ export const finalTexts = {
   /** With `statements` where a sentence asked for things that ended differently. */
   ending: (ending: string, statements: readonly string[]): string =>
     statements.length === 0 ? ending : `${ending} (${statements.map((one) => one.replace(/\.$/, '')).join('; ')})`,
-  done: 'done',
+  /** Of a wish and of a complaint alike: behind a fault they told of, another word can read as if it still stood. */
+  settled: 'settled',
   unshown: 'built, but nobody could show yet that it works',
   changedSince: 'built, but changed in the plan since, and nobody could show yet that it does what was last agreed',
   studied: 'looked into, but nobody has checked the answer yet',
@@ -54,7 +55,7 @@ export const finalTexts = {
   unbuilt: 'left out, since the work ended before it was built',
   /** For the coordinator, who alone knows where a person finds it. */
   sayWhere:
-    'Claude: write behind each "done" in a few plain words where the person sees it, keep every line and its order, and leave ' +
+    'Claude: write behind each "settled" in a few plain words where the person sees it, keep every line and its order, and leave ' +
     'this line out.',
 
   figures: 'Figures',
