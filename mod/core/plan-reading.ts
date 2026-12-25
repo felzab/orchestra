@@ -33,6 +33,9 @@ export const requirementsItem = (session: string): string => `${session}-REQUIRE
 export const isPlanShows = ({ item, session }: Pick<Helper, 'item' | 'session'>): boolean =>
   item === savingsItem(session) || item === requirementsItem(session)
 
+/** Whether the entry is what such a reader found of the requirements of any session and the person was asked about since. */
+export const isAskedPoint = ({ kind, from = '' }: LedgerEntry): boolean => kind === 'question' && /^\S+-REQUIREMENTS-/.test(from)
+
 /**
  * `null` where nothing is held back: in every work but one that builds in its first session at `thorough`, with two parts
  * or more, before its first writer, also one whose start waits, and its first landing. A plan session has had its readers, so the session after it asks for none.

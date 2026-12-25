@@ -8,12 +8,16 @@ import { dueLine } from '../mod/events/due.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { reviewParts } from '../mod/ops/end-review.ts'
+import { end as endWork } from '../mod/ops/end.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { planReadingTexts as texts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
 import { weekStopTexts } from '../mod/text/week-stop.ts'
 import { agentFiles, callOf, data, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { reviewed } from './reviewed.ts'
 
 const [first] = recorded.sessions
 if (first === undefined) throw new Error('no session')
@@ -239,4 +243,19 @@ As they stood when this order was written. \`${shop}/plan.json\` holds the plan 
   for (const [path, held] of written) engine.files.set(path, held)
   engine.files.set(`${shop}/request.md`, '1. Add up each sale.\n2. Take off each refund.\n3. Print it.\n')
   expect((await call('plan-show')).text).toContain(`\n\n${texts.gapsFirst} ${texts.goesOut}\n\n`)
+})
+
+test('a point the person was asked about keeps no session open, and one on what was built does', async () => {
+  const cases: readonly (readonly [string, string, boolean])[] = [
+    ['of the requirements', reader, false],
+    ['of the requirements of a session before', 'shop-0-REQUIREMENTS-READ-PLAN-2', false],
+    ['of a part', 'S1-REVIEW-CODE', true],
+  ]
+  for (const [what, from, isNamed] of cases) {
+    const made = await reviewed()
+    await made.find('L-1', from, { kind: 'question', holder: 'person', item: undefined })
+    const own = { operations: [endWork(made.$, reviewParts(made.$))], holds: [] }
+    const { text: answer } = await answerCall(made.$, own, callOf('end', 'coordinator'), run)
+    expect([what, answer.includes(coveredTexts.openAtEnd(['L-1']))]).toEqual([what, isNamed])
+  }
 })
