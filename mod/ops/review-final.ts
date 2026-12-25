@@ -187,7 +187,7 @@ async function chooseReaders(
       const isNamed = (id: string): boolean => own.some(({ what, left }) => new RegExp(`\\b${id}\\b`).test(`${what} ${left}`))
       const asks = plan.asks.filter(isNamed)
       const questions = asks.length === 0 ? plan.questions.filter((one) => one !== 'statements') : plan.questions
-      drafts.push({ plan: { ...plan, asks, questions }, notes: [readerTexts.left(own), ...shared], of: first.of })
+      drafts.push({ plan: { ...plan, asks, questions }, notes: [...shared, readerTexts.left(own)], of: first.of })
     }
     if (drafts.length === 0) return ran([reviewAnswers.nothingLeft(nameOf(rest))])
   }

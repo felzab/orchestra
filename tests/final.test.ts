@@ -163,6 +163,10 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
     },
   })
   const final = { stage: 'final' }
+  // A change of this very work that nobody recorded.
+  shop.files.set('/shop/src/notes.ts', 'notes\n')
+  shop.git('add', '--', 'src/notes.ts')
+  shop.git('commit', '-m', 'By hand')
   shop.report('S2-RESEARCH', {}, { job: 'research', item: 'S2', session: 'shop-1' })
   // The item for the last run holds no requirement and is no fault of the plan.
   expect((await shop.call('plan-show', {})).text).not.toContain('S9')
@@ -190,7 +194,8 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   const place = '/home/ada/.cache/orchestra/shop/shop-2/review/final-1'
   expect([shop.stage()?.base, shop.made.run(`${place}/tree`, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([shop.began[0], tip])
   expect(shop.files.get(`${place}/change.diff`)).toContain('src/S2.ts')
-  const beside = ['may come from other work: `src/other.ts`.', `What studies of this work found, on which it was built: ${folder}/reports/S2-RESEARCH.1.md.`]
+  const elsewhere = 'what plainly belongs to other work you do not report as needless: `src/notes.ts`, `src/other.ts`.'
+  const beside = [elsewhere, `What studies of this work found, on which it was built: ${folder}/reports/S2-RESEARCH.1.md.`]
   for (const name of readers) {
     for (const said of ['Sell tea.', 'Answer 1', 'Answer 2', 'Answer 3', 'Too much.', ...beside]) expect([name, shop.textOf(name).includes(said)]).toEqual([name, true])
   }
@@ -204,7 +209,10 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   const [, , third = ''] = shop.stage()?.readers ?? []
   expect(shop.stage()?.further).toEqual([{ name: third, of: one }])
   expect(shop.factsOf(third)).toMatchObject({ ...about, checklists: ['conformance'], requirements: [] })
-  for (const what of ['ruling 1', 'ruling 2']) expect(shop.textOf(third)).toContain(`${what}: All of it.`)
+  // What is left to it closes the note, or the files beside it would read as part of the list.
+  const order = shop.textOf(third).replaceAll(/\n +/g, '\n')
+  expect(order).toContain('it alone is yours. Beside each stands what is left of it.\nruling 1: All of it.\nruling 2: All of it.')
+  expect(order.split('it alone is yours')[0]).toContain(elsewhere)
   shop.report(third, { commit: tip, unread: [] })
   expect((await shop.call('review', final)).text).toContain(reviewAnswers.nothingLeft('final-1'))
 })

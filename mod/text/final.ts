@@ -31,7 +31,9 @@ export const finalTexts = {
   amendments: 'The amendments of the work:',
   noAmendment: 'No amendment was made in this work.',
   elsewhere: (paths: readonly string[]): string =>
-    `No recorded change of this work touched these files, so they may come from other work: ${paths.map((path) => `\`${path}\``).join(', ')}.`,
+    'No recorded change of this work touched these files. They come from other work, or from a change of this work that nobody ' +
+    'recorded. Read each: what serves the request you judge like the rest, and what plainly belongs to other work you do not ' +
+    `report as needless: ${paths.map((path) => `\`${path}\``).join(', ')}.`,
 
   // In the handback, for the person
   wishes: 'Everything you asked for',
