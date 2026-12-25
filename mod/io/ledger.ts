@@ -19,9 +19,10 @@ import { appendLines, readJson, readLines } from './store.ts'
 /** What an entry is opened with. Its id and its time are the writer's. */
 export type NewEntry = Omit<LedgerEntry, 'id' | 'at'>
 
-/** The fields of an entry that differ from now on. `null` takes `askedAt`, `item` or `ruling` off. */
-type Changed = Partial<Omit<NewEntry, 'askedAt' | 'item' | 'ruling'>> & {
+/** The fields of an entry that differ from now on. `null` takes `askedAt`, `leaves`, `item` or `ruling` off. */
+type Changed = Partial<Omit<NewEntry, 'askedAt' | 'leaves' | 'item' | 'ruling'>> & {
   readonly askedAt?: string | null
+  readonly leaves?: string | null
   readonly item?: string | null
   readonly ruling?: number | null
 }
@@ -134,7 +135,7 @@ export async function openEntry(
 }
 
 /**
- * Gives the fields of an entry that differ from now on, as `enter` does. None but `askedAt`, `item` and `ruling` can be
+ * Gives the fields of an entry that differ from now on, as `enter` does. None but those `Changed` names can be
  * emptied: an entry that waits no more is closed.
  */
 export async function changeEntry(

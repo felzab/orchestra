@@ -9,8 +9,10 @@ import type { GoingOn, Scope } from '../core/types.ts'
 import { countsAsTyped, findLiveSession, look } from '../io/holder.ts'
 import { asDialogRuling, type DialogAnswer, keepAnswers } from '../io/kept-answers.ts'
 import {
+  type Answered,
   closeByRuling,
   holdForPerson,
+  isLeaving,
   leaveUnanswered,
   type PersonQuestion,
   readForPerson,
@@ -129,7 +131,7 @@ interface Dialog {
  * https://code.claude.com/docs/en/agent-sdk/typescript, "AskUserQuestion". What each answer looks like is recorded in
  * checks/payloads/.
  */
-interface Answered {
+interface AskResult {
   readonly answers?: Readonly<Record<string, string>>
   readonly annotations?: Readonly<Record<string, { readonly notes?: string; readonly unanswered?: string }>>
   /** One reply to the whole dialog, in place of the answers. */
@@ -154,7 +156,7 @@ const refusedUnseen = /^Error: Permission to use AskUserQuestion has been denied
  */
 function readDialog(e: ToolCallInput, { deny, isError, result }: ToolCallResult): Dialog | null {
   if (deny !== undefined || (isError === true && refusedForm.test(String(result)))) return null
-  const { answers = {}, annotations = {}, response, afkTimeoutMs } = isError === true ? {} : (result as Answered)
+  const { answers = {}, annotations = {}, response, afkTimeoutMs } = isError === true ? {} : (result as AskResult)
   const answered: DialogAnswer[] = []
   const open: PersonQuestion[] = []
   for (const { meanings, ...asked } of readQuestions(e) ?? []) {
@@ -192,7 +194,10 @@ async function recordDialog(
       if (recorded.masked.length > 0) told.push(dialogTexts.notKept)
     }
   }
-  const rulings = numbers.map((ruling, place) => ({ question: answered[place]?.question ?? '', ruling }))
+  const rulings = answered.flatMap(({ question, answer }, place) => {
+    const ruling = numbers[place]
+    return ruling === undefined ? [] : [{ question, answer, ruling }]
+  })
   const said = await askPart($, ask, dialogSteps.questions, () => updateQuestions($, scope, rulings, open, wasDrawn))
   return [...told, ...(said ?? [dialogTexts.questions(numbers)])]
 }
@@ -228,13 +233,13 @@ async function takesAnswers($: EngineInterface, scope: Scope): Promise<boolean> 
 }
 
 /**
- * Closes each open question that was answered, with its ruling, and leaves each unanswered one open, as put to the person
+ * Closes each open question that was answered, with its ruling, or keeps the finding it was asked about, and leaves each unanswered one open, as put to the person
  * only where the dialog was drawn.
  */
 async function updateQuestions(
   $: EngineInterface,
   scope: Scope,
-  answered: readonly { readonly question: string; readonly ruling: number }[],
+  answered: readonly { readonly question: string; readonly answer: string; readonly ruling: number }[],
   open: readonly PersonQuestion[],
   wasDrawn: boolean,
 ): Promise<readonly string[]> {
@@ -243,14 +248,15 @@ async function updateQuestions(
   const { items, unreadable } = await readForPerson($, scope)
   // The entry may stand in a file that did not open. One damaged line would raise the sentence at every dialog.
   if (answered.length > 0 && unreadable.some(({ line }) => line === null)) told.push(missed)
-  const closes: { id: string; ruling: number }[] = []
+  const closes: Answered[] = []
   const findings: string[] = []
-  for (const { question, ruling } of answered) {
+  for (const { question, answer, ruling } of answered) {
     // An entry holds its question without the secrets.
     const entry = matchQuestion(items, (await maskWords($, scope, question)).text)
     if (entry === null) continue
-    closes.push({ id: entry.id, ruling })
-    if (isFinding(entry)) findings.push(dialogTexts.finding(entry.id, ruling))
+    const isLeft = isLeaving(entry, answer)
+    closes.push({ id: entry.id, ruling, isLeft })
+    if (isFinding(entry) && !isLeft) findings.push(dialogTexts.finding(entry.id, ruling))
   }
   if (closes.length > 0 && (await closeByRuling($, scope, closes))?.kind !== 'written') told.push(missed)
   told.push(...findings)

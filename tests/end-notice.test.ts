@@ -1,11 +1,14 @@
 // The end of an agent names the session's end to the coordinator where it has moved, so that nobody has to ask for it.
 import type { AgentReportInput, EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { saidIn } from '../mod/core/likely.ts'
 import type { Helper, LogLine } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
 import { answerReport } from '../mod/events/end.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
-import { data, faultsIn, logged, makeCaller, me, recorded, worked } from './caller.ts'
+import { callOf, data, faultsIn, logged, makeCaller, me, recorded, run as asked, worked } from './caller.ts'
 
 const now = new Date(2026, 0, 2, 12).getTime()
 const at = (minutes: number): string => timeAt(now + minutes * 60_000)
@@ -21,6 +24,8 @@ const line = (kind: string, minutes: number, given: object = {}): LogLine => ({
   ...{ at: at(minutes), kind, session: 'shop-0', conversation: me },
   ...given,
 })
+
+const item = (id: string) => ({ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [] })
 
 interface Given {
   readonly said?: number
@@ -40,7 +45,7 @@ interface Given {
 function shop({ said, percent, isStopped = false, log = '', items, way = 'quick', late = 40 }: Given) {
   const [session] = recorded.sessions
   const sessions = [
-    { ...session, name: 'shop-0', end: at(-600) },
+    { ...session, name: 'shop-0', way: 'normal', end: at(-600) },
     { ...session, number: 2, way, stoppedAt: isStopped ? at(-1) : null },
   ]
   const index = { agentId, workspace: '/shop', work: 'shop', name: 'S1-BUILD', type: 'orchestra:writer', session: 'shop-1', conversation: me, dispatchedAt: at(-50) }
@@ -56,7 +61,6 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
     ...[['OLD-1', -800], ['OLD-2', -700]].map(([name, end]) => line('reported', Number(end), { agent: name, round: 1 })),
     line('usage', -610, { when: 'end', percent: 90, agents: 2, resetsAt }),
   ]
-  const item = (id: string) => ({ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [] })
   const engine = makeCaller({
     now,
     files: {
@@ -78,7 +82,8 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
     ...{ signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined },
     goOn: ({ text }: AgentReportInput) => Promise.resolve({ text, review: 'off' as const }),
   }
-  return { ...engine, end: async (status: AgentReportInput['status'] = 'failed') => (await answerReport($, { ...e, status }, run)).text ?? '' }
+  const estimate = async () => (await answerCall($, makeRegistry($), callOf('estimate', 'person'), asked)).text
+  return { ...engine, estimate, end: async (status: AgentReportInput['status'] = 'failed') => (await answerReport($, { ...e, status }, run)).text ?? '' }
 }
 
 test("an agent's end names the session's end where it has moved by a quarter, and what the week does not hold", async () => {
@@ -96,6 +101,16 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     expect([said, logged(one).filter((kind) => kind === 'counted').length]).toEqual([said, 2])
     expect([said, logged(one).includes('toldEnd')]).toEqual([said, wanted])
   }
+  // Nobody of this session has reported yet, so its own minutes replace a time that rests on the session before.
+  expect(await shop({ items: ['S2'], way: 'normal', said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
+  // Typed before, an end is the first one told, which the ending holds against the real end. Of four parts one is left since.
+  const typed = shop({})
+  expect(await typed.estimate()).toContain('done today around 15:30')
+  const plan = `${data}/shop/plan.json`
+  typed.files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [item('S2')] }))
+  expect(await typed.end()).toContain(`${opening}Earlier than I said (around 15:30): This will probably be done today around 14:00`)
+  const lines = (typed.files.get(`${data}/shop/log/0001.jsonl`) ?? '').trim().split('\n').map((text) => JSON.parse(text) as LogLine)
+  expect(saidIn(null, lines, 'shop-1')?.end).toBe(at(210))
   // That the work does not fit is told though the end stands where it stood.
   const full = await shop({ said: 200, percent: 60 }).end()
   expect(full).toContain(`${opening}This will probably not fit into your week: 60 % is used`)
@@ -107,9 +122,14 @@ test('the last end says that nobody is planned any more, and one that leaves age
   const reader = { items: ['S2'], way: 'normal' } as const
   expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it can take longer. The share of the week is measured')
   expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
-  // A time that was told and holds no more is taken back once.
-  const gone = shop({ ...reader, late: 130, said: 300 })
-  expect(await gone.end()).toContain(`${opening}The time I said (around 17:00) no longer holds: 1 agent that checks the proofs still has to finish, and nobody has measured how long that takes. So I cannot give a new one yet. That alone holds nothing up."`)
+  // A time that still lies ahead stands though nobody measured who is left, and whoever asks hears it with who that is.
+  const stands = shop({ ...reader, late: 130, said: 15 })
+  expect(await stands.end()).not.toContain(opening)
+  const answer = await stands.estimate()
+  for (const words of ['done today around 12:15, in about 15 minutes; it can take', 'Not counted yet: 1 agent that checks the proofs']) expect(answer).toContain(words)
+  // Once it is due it is taken back, and once only.
+  const gone = shop({ ...reader, late: 130, said: 0 })
+  expect(await gone.end()).toContain(`${opening}The time I said (around 12:00) no longer holds: 1 agent that checks the proofs still has to finish, and nobody has measured how long that takes. So I cannot give a new one yet. That alone holds nothing up."`)
   expect(gone.state.get('saidEnd')).toMatchObject({ isLeast: true })
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }

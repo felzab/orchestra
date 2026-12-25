@@ -12,7 +12,7 @@ import { pushTexts } from '../text/push-check.ts'
 import { workToLose } from './holder.ts'
 import { isOffered } from './offer.ts'
 import { lookThrough, prepare, publishedIn, ungated } from './push-check.ts'
-import { limitSearch, endSearch } from './search-limit.ts'
+import { endSearch, limitSearch, noteMoved } from './search-limit.ts'
 import { makeScope } from './session.ts'
 import { fenceShell } from './shell-fence.ts'
 import { guardShell } from './shell-guards.ts'
@@ -72,6 +72,8 @@ export async function answerShellCall<E extends ToolCallInput>(
   const { deny: found } = await settle(prepared === null ? null : await lookThrough($, prepared), false)
   if (found !== null) return { deny: found }
   const limited = await limitSearch($, scope, e)
-  const result = await run.goOn(limited ?? e)
-  return withContext(limited === null ? result : await endSearch($, result), unsaved)
+  const given = await run.goOn(limited ?? e)
+  const result = limited === null ? given : await endSearch($, given)
+  if (isOwn) noteMoved(call.agentId, result)
+  return withContext(result, unsaved)
 }

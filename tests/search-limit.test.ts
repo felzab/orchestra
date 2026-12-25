@@ -46,6 +46,11 @@ test('every program that walks through folders is a search, also beside another 
     // A redirect that changes no file.
     ...['cd src 2>/dev/null && rg x', 'rg x || echo none >&2'],
     'find . | grep a | rg b | cut -c1 | tr a b | uniq | tail -1 | cat',
+    // What only reads, on its own and by a name in a folder.
+    ...['cat a; grep -r x .', 'ls src && rg x', "sed -n '1,9p' a; find .", 'date; pwd; stat a; wc -l a; du .'],
+    ...['test -d src && find src', '[ -f a ] && rg x', 'grep x a; tail -3 b; sort -k2 a; head a; find .'],
+    ...["find . | sed 's/a/b/' > list", 'find . | sort -o list', 'wc -l $(find . -name a)'],
+    ...['git status --short; rg x', 'git -C src log -3 && find .', 'git branch --show-current; git branch -a; rg x'],
   ]
   expect(await limitsOf(commands)).toEqual(commands.map((command) => [command, 120_000]))
 })
@@ -54,9 +59,14 @@ test('a command that does other work or walks through nothing is left as it is',
   const commands = [
     // Work beside the search, before and behind it.
     ...['pnpm build && grep -r x dist', 'sleep 15; find .', '(sleep 15; echo failed) | rg failed'],
-    ...["find . -name '*.ts' && sleep 15", 'grep -rl x . && pnpm build', 'cat a; grep -r x .'],
+    ...["find . -name '*.ts' && sleep 15", 'grep -rl x . && pnpm build', 'cat a; pnpm test; rg x'],
     // An edit beside the search.
-    ...['grep -rq x . || echo x >> a', 'find .; printf a >& b'],
+    ...['grep -rq x . || echo x >> a', 'find .; printf a >& b', "sed -i 's/a/b/' a; rg x", 'find .; sed -ni p a'],
+    ...['sed --in-place=.old p a; rg x', 'cat a > b; rg x', "cat > a <<'E'\nx\nE\nrg x", 'sort -o a a; find .'],
+    ...['find . | sed -i p a', 'ls > a; find .'],
+    // Git that writes.
+    ...['git add . && rg x', 'git commit -m a; find .', 'git -C src fetch; rg x', 'rg x; git checkout main'],
+    ...['git branch new; rg x', 'git branch -D old; rg x', 'rg x; git stash', 'git log > a; rg x'],
     // A search whose finds are handed on.
     ...['find . | xargs rm', "eslint $(find src -name '*.ts')", 'find . | while read f; do rm "$f"; done'],
     ...['-exec rm {} \\;', '-execdir rm {} +', '-ok rm {} \\;', '-okdir rm {} \\;', '-delete'].map(

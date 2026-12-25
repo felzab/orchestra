@@ -4,7 +4,7 @@ import { homeBeside, type IssueKind, type IssueText, issueText, linesOf, section
 import { issueFile } from '../core/paths.ts'
 import { asIssue } from '../core/records.ts'
 import type { Call, JsonObject, Operation, Outcome } from '../core/types.ts'
-import { keepShown, readVersions } from '../io/fault.ts'
+import { keepShown, lastLineOf, readVersions } from '../io/fault.ts'
 import { showLines } from '../io/long-question.ts'
 import { describeLook } from '../io/newer-release.ts'
 import { readHome, readJson } from '../io/store.ts'
@@ -70,7 +70,11 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     const found = await step(steps.readFault, () => readJson($, issueFile(call.place.roots, signature), asIssue))
     if (found.kind === 'unreadable') return endUnreadable(found.file)
     if (found.kind === 'missing') return { kind: 'failed', text: texts.noFault(signature) }
-    const given = await give($, call, 'report', issueText(kind, sectionsOf(found.value.report)), null, null)
+    const { report } = found.value
+    // The record has the versions of the day of the fault, and an update may have come since.
+    const versions = await step(steps.readVersions, () => readVersions($))
+    const last = await lastLineOf($, call, { ...report, versions })
+    const given = give($, call, 'report', issueText(kind, sectionsOf(report)), last, null, null)
     await keepShown($, call, signature)
     return given
   }
@@ -89,22 +93,23 @@ async function writeIssue($: EngineInterface, call: Call): Promise<Outcome> {
     what: said('what'),
     expected: said('expected'),
   })
-  return give($, call, kind, text, notKept, fault)
+  return give($, call, kind, text, await describeLook($, kind), notKept, fault)
 }
 
 /**
  * The person gets the text from the program itself, so that no model copies a link of several lines. What they typed the
  * call for is answered to them.
  */
-async function give(
+function give(
   $: EngineInterface,
   { caller }: Call,
   kind: Exclude<IssueKind, 'fault'>,
   text: IssueText,
+  last: string,
   notKept: string | null,
   fault: string | null,
-): Promise<Outcome> {
-  const lines = [...linesOf(text, [texts.opens(kind, text.isFilled)], await describeLook($, kind)), ...(notKept === null ? [] : ['', notKept])]
+): Outcome {
+  const lines = [...linesOf(text, [texts.opens(kind, text.isFilled)], last), ...(notKept === null ? [] : ['', notKept])]
   if (caller !== 'person') {
     for (const one of lines) {
       if (one === text.link) $.ui.log(one)

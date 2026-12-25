@@ -44,7 +44,7 @@ test('a start lists what ended works left open in the project, in a linked workt
     const [, block = ''] = text.split(`${startLeftTexts.waits}\n`)
     expect([folder, block.split('\n\n')[0]?.split('\n')]).toEqual([
       folder,
-      [...[step, fault].map(statusTexts.leftEntry), statusTexts.isShort],
+      [...[step, fault].map(statusTexts.leftEntry), statusTexts.isShort, statusTexts.forPerson],
     ])
     expect([folder, text]).toEqual([folder, expect.stringContaining(`- ${list}/cut.json`)])
 
@@ -67,8 +67,8 @@ test('of what the person decided to leave a start gives a few by their words, an
     return text.split(`${startLeftTexts.waits}\n`)[1]?.split('\n\n')[0]?.split('\n') ?? []
   }
   const step = '- old-L-1: "Ask for the logo" (step, waits for you, left by the work old)'
-  expect(await linesWith(1)).toEqual([step, '- old-L-2: "Fault 1" (finding, left as it is, as you decided, left by the work old)', statusTexts.isShort])
-  expect(await linesWith(6)).toEqual([step, '- You decided to leave 6 things as they are.', statusTexts.isShort])
+  expect(await linesWith(1)).toEqual([step, '- old-L-2: "Fault 1" (finding, left as it is, as you decided, left by the work old)', statusTexts.isShort, statusTexts.forPerson])
+  expect(await linesWith(6)).toEqual([step, '- You decided to leave 6 things as they are.', statusTexts.isShort, statusTexts.forPerson])
 })
 
 const [first] = recorded.sessions

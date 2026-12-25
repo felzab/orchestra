@@ -222,6 +222,49 @@ test('at thorough each flow through several items counts a reader and a runner, 
   expect(jobsOf(high)?.slice(0, own.length)).toEqual(own)
 })
 
+test('a later round counts half of what a first one takes', () => {
+  const plan = { format: 1, sessions: [], items: [item('S1')] } as const
+  const left = (rounds: number) =>
+    forecastOf(
+      { kind: 'build', plan, session: { name: 'shop-2', way: 'quick', branch: 'shop-2', stages: [] }, helpers: [agent('S1', 'build', { ...running, rounds, dispatchedAt: at(-1) })] },
+      new Map([['build', 10]]),
+      now,
+    )?.minutes
+  expect([left(1), left(2)]).toEqual([9, 4])
+})
+
+test('the last session of a work read at thorough counts the run of the earlier proofs and the two last readers', async () => {
+  const session = { name: 'shop-2', way: 'thorough', branch: 'shop-2', stages: [stageOf('whole', 'S3')] } as const
+  const items = [item('S1', { landed: '0a1b2c3' }), item('S2', { landed: '0a1b2c3' }), item('S3', { stage: 'whole', paths: [] }), item('S4', { stage: 'final', paths: [] }), item('S5', { stage: 'final', paths: [] })]
+  const stand = (helpers: readonly Helper[], final: Stand['final'], stages: readonly SessionStage[] = []): Stand => ({
+    ...{ kind: 'build', plan: { format: 1, sessions: [], items }, helpers, final },
+    session: { ...session, stages: [...session.stages, ...stages] },
+  })
+  const last = (...given: Parameters<typeof stand>): readonly string[] => {
+    const all = toCome(stand(...given)) ?? []
+    return all.slice(toCome(stand(given[0], null))?.length).map(({ job }) => job)
+  }
+  const both = ['review-intent', 'review-intent']
+  const proof = agent('S4', 'proof')
+  expect([last([], { hasProofs: true }), last([], { hasProofs: false }), last([proof], { hasProofs: true })]).toEqual([['proof', ...both], both, both])
+  // Once they are ordered, each place is that of the one who took it, and none of them stands in for a reader of the whole.
+  const ordered = [{ ...stageOf('final', 'S5'), readers: ['S5-REVIEW-INTENT', 'S5-REVIEW-INTENT-2'] }]
+  const one = agent('S5', 'review-intent', { name: 'S5-REVIEW-INTENT' })
+  expect(last([proof, one], { hasProofs: true }, ordered)).toEqual(['review-intent'])
+  const jobsAt = (helpers: readonly Helper[]) => toCome(stand(helpers, null))?.map(({ job }) => job)
+  expect(jobsAt([one])).toEqual(jobsAt([]))
+  // S1 and S2 are still read for 10. Then the run of the proofs comes before the two, beside the readers of the whole.
+  const minutes = new Map([['proof', 30], ['review-intent', 20], ['review-code', 10]])
+  expect(forecastOf(stand([], { hasProofs: true }), minutes, now)?.minutes).toBe(60)
+
+  // Whether they come is settled by the levels of the sessions, and the answer names them.
+  const requirement = { id: 'REQ-1', statement: 'It holds.', source: 'sentence 1', proof: 'pnpm test', kind: 'test', session: 'shop-1' } as const
+  const next = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] } as const
+  const isNamed = async (sessions: Plan['sessions']): Promise<boolean> =>
+    (await shop({ way: 'thorough', plan: { items: [item('S1')], requirements: [requirement], sessions }, lines: week('shop-1', 10, 12, 4), percent: 12 }).estimate()).text.includes('1 that runs the proofs')
+  expect([await isNamed([]), await isNamed([next])]).toEqual([true, false])
+})
+
 test('a plan session calls for the readers its page names, whichever item they go out from', () => {
   const document = (id: string, path: string) => item(id, { paths: [`/data/shop/${path}`] })
   const items = [

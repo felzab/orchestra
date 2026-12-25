@@ -1,5 +1,6 @@
 // The message that asks a reader to read a fix, and what the program reads back from it.
 import { fixMessageTexts as texts } from '../text/review-message.ts'
+import { soFarTexts } from '../text/review-orders.ts'
 
 export interface FixReading {
   readonly commit: string
@@ -12,21 +13,20 @@ export interface FixReading {
 
 const labels = [texts.commit, texts.tree, texts.diff, texts.findings]
 
-/**
- * The message's text. Its first five lines are the block `fixReadingOf` reads. `code` stands where the fix changed more than
- * texts for readers, with the paths of the checklists that hold for what it changed.
- */
-export const fixMessage = (
-  { commit, tree, diff, entries }: FixReading,
-  code: { readonly checklists: readonly string[] } | null = null,
-): string =>
+/** The five lines of the message that `fixReadingOf` reads. */
+export const fixMessage = ({ commit, tree, diff, entries }: FixReading): string =>
   [
     texts.heading,
     ...[commit, tree, diff, entries.join(', ')].map((value, index) => `${labels[index] ?? ''}${value}`),
-    '',
-    texts.asks,
-    ...(code === null ? [] : ['', texts.ofCode(code.checklists)]),
   ].join('\n')
+
+/**
+ * What the reader is asked, as a page that the message names. `code` stands where the fix changed more than texts for
+ * readers, with the paths of the checklists that hold for what it changed, and `soFar` is the page with what was found and
+ * decided, where there is one.
+ */
+export const fixPage = (code: { readonly checklists: readonly string[] } | null, soFar: string | null): string =>
+  `${[texts.asks, ...(code === null ? [] : [texts.ofCode(code.checklists)]), ...(soFar === null ? [] : [soFarTexts.named(soFar)])].join('\n\n')}\n`
 
 /** What a message asks to be read, wherever its block begins, or `null` where it holds none. */
 export function fixReadingOf(message: string): FixReading | null {

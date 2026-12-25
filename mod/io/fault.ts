@@ -17,7 +17,7 @@ import { issueTexts } from '../text/issue.ts'
 import { findStarted } from './agents.ts'
 import { readFaultReports } from './config.ts'
 import { logLine } from './log.ts'
-import { describeUpdate } from './newer-release.ts'
+import { describeLook, describeUpdate } from './newer-release.ts'
 import { changeJson, findRoots } from './store.ts'
 
 /**
@@ -179,9 +179,17 @@ async function describeReport(
   const text = issueText('fault', sectionsOf(report))
   const canReport = `${issueTexts.canReport} ${issueTexts.opens('report', text.isFilled)}`
   // This conversation shows no other, so nothing about its last line may keep it back.
-  const last = (await orNull(() => describeUpdate($, scope, report))) ?? issueTexts.look(false)
+  const last = await lastLineOf($, scope, report)
   await keepShown($, scope, report.signature)
   return linesOf(text, [faultTexts.broke(operation, isAnswered), canReport], last)
+}
+
+/**
+ * The last line of a fault's report, which names a newer release. Its look on GitHub has 3 seconds, and nothing that fails
+ * there keeps the report back.
+ */
+export async function lastLineOf($: EngineInterface, scope: Scope, report: FaultReport): Promise<string> {
+  return (await orNull(() => describeUpdate($, scope, report))) ?? (await describeLook($))
 }
 
 /** Notes that the person has the whole report. Where that fails, a later conversation shows it once more. */

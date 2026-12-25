@@ -27,7 +27,7 @@
         "never"
       ],
       "default": "show-first",
-      "description": "What happens to a report of a fault in orchestra's own code: with `show-first` you see each one, and it becomes public on GitHub, under your name, only if you send it; with `never` you are told of the fault alone, and the report stays on this computer.",
+      "description": "What happens to a report of a fault in orchestra's own code: with `show-first` you are shown a finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it; with `never` you are told of the fault alone, and the report stays on this computer.",
       "x-owner": "person",
       "x-group": "sharing"
     },
