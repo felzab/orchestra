@@ -162,6 +162,14 @@ test('the last end says that nobody is planned any more, and one that leaves age
   // Who heard it has heard it, also where Claude Code was closed and opened behind that.
   over.state.clear()
   expect(await isSaid()).toBe(false)
+  // A repair at work behind it has an end of its own, and with it nobody is planned once more, also where that end stood.
+  const [repairing, repaired] = [40, null].map((late) => shop({ ...last, late }).files.get(`${data}/shop/agents/S2-BUILD.json`) ?? '')
+  for (const round of [1, 2]) {
+    over.files.set(`${data}/shop/agents/S2-BUILD.json`, repairing ?? '')
+    expect([round, (await over.estimate()).includes('done today around 14:00')]).toEqual([round, true])
+    over.files.set(`${data}/shop/agents/S2-BUILD.json`, repaired ?? '')
+    expect([round, await isSaid(), await isSaid()]).toEqual([round, true, false])
+  }
   // Once a part has come in and is done as well, it is news again.
   const plan = JSON.parse(over.files.get(`${data}/shop/plan.json`) ?? '') as { readonly items: readonly object[] }
   over.files.set(`${data}/shop/plan.json`, JSON.stringify({ ...plan, items: [...plan.items, { ...item('S5'), landed: '0a1b2c3' }] }))
