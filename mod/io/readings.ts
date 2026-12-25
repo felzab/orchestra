@@ -12,6 +12,7 @@ import {
   tipsOf,
 } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
+import { takeInGroups } from '../core/groups.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import {
@@ -503,7 +504,10 @@ export async function withSpan(
 
 // A result in no commit
 
-/** The items whose result is there though it is in no commit, each with when it was made first and when it changed last. */
+/**
+ * The items whose result is there though it is in no commit, each with when it was made first and when it changed last. Their
+ * paths are the files: for a folder those in it that changed since the session began.
+ */
 export async function findResults(
   $: EngineInterface,
   { place: { workspace } }: Scope,
@@ -516,11 +520,37 @@ export async function findResults(
     const reports = acceptedOf(own, log)
     const isWaiting = own.length > 0 && !own.some(({ name }) => log.filter((line) => isOfKind(line, 'judged')).findLast((line) => line.agent === name)?.verdict === 'accepted')
     if (isWaiting) continue
-    const stats = await Promise.all(item.paths.map((path) => $.fs.stat(`${workspace}/${path}`).catch(() => null)))
-    const written = stats.flatMap((stat) => (stat?.kind === 'file' ? [stat.mtimeMs] : []))
+    const files = (await Promise.all(item.paths.map((path) => filesAt($, workspace, path, Date.parse(session.start))))).flat()
+    const written = files.flatMap(({ at }) => at ?? [])
     const [first = Math.min(...written)] = reports
     // The coordinator's own stands where the plan says, and nobody reports on it.
-    if (Number.isFinite(first)) found.push({ item, first, last: Math.max(first, ...reports, ...written) })
+    if (Number.isFinite(first)) found.push({ item: { ...item, paths: files.map(({ path }) => path) }, first, last: Math.max(first, ...reports, ...written) })
+  }
+  return found
+}
+
+/**
+ * The file that a path names, or each in a folder that changed since then, with when it did: `null` where nothing is there. A
+ * name that begins with a dot is none of the result, such as the `.DS_Store` that a Mac writes into each folder it shows.
+ */
+async function filesAt(
+  $: EngineInterface,
+  workspace: string,
+  path: string,
+  since: number,
+): Promise<readonly { readonly path: string; readonly at: number | null }[]> {
+  const stat = await $.fs.stat(`${workspace}/${path}`).catch(() => null)
+  if (stat?.kind !== 'dir') return [{ path, at: stat?.kind === 'file' ? stat.mtimeMs : null }]
+  const found: { path: string; at: number }[] = []
+  for (let level: readonly string[] = [path.replaceAll('\\', '/').replace(/\/$/, '')]; level.length > 0; ) {
+    const lists = await takeInGroups(level, async (folder) => {
+      const listed = await reach($, `${workspace}/${folder}`, $.fs.list(`${workspace}/${folder}`))
+      if (listed.kind === 'unreadable') throw new FileShut(listed.file)
+      return (listed.kind === 'found' ? listed.value : []).flatMap((one) => (one.isLink || one.name.startsWith('.') ? [] : [{ ...one, path: `${folder}/${one.name}` }]))
+    })
+    const all = lists.flat()
+    found.push(...all.flatMap((one) => (one.kind === 'file' && one.mtimeMs >= since ? [{ path: one.path, at: one.mtimeMs }] : [])))
+    level = all.flatMap((one) => (one.kind === 'dir' ? [one.path] : []))
   }
   return found
 }
