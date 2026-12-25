@@ -54,17 +54,21 @@ export async function noteSigns($: EngineInterface, scope: Scope, work: string, 
   for (const { sign, job, parts } of signs) await logLine($, scope, 'waste', { sign, job, parts }, work)
 }
 
-/** What the line needs besides of the accepted work that waits for its landing, and of what the coordinator made itself. */
+/**
+ * What the line needs besides of the accepted work that waits for its landing, of what the coordinator made itself, and of
+ * a message that waits for the person's word on another round of fixes.
+ */
 async function readLandings(
   $: EngineInterface,
   scope: Scope,
   { folder, session }: Live,
   facts: Omit<DueFacts, 'isWeekHeld'>,
-): Promise<Pick<DueFacts, 'landings' | 'own'>> {
+): Promise<Pick<DueFacts, 'landings' | 'own' | 'rounds'>> {
   const { accepted } = findSteps({ ...facts, isWeekHeld: false })
   const isOwnAsked =
     session.way !== 'quick' && facts.log?.some((line) => isOfKind(line, 'landed') && line.agent === null) === true
-  if (session.stoppedAt !== null || (accepted.length === 0 && !isOwnAsked)) return {}
+  const isAsked = accepted.length > 0 || isOwnAsked || facts.entries.some(({ trigger }) => trigger === 'rounds')
+  if (session.stoppedAt !== null || !isAsked) return {}
   const ask = { event: 'turn.complete', signal: scope.signal }
   return (await askPart($, ask, landingStep, () => lookAhead($, scope, folder, accepted, isOwnAsked))) ?? { landings: null }
 }

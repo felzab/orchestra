@@ -2,6 +2,7 @@
 // word after the last round of fixes is asked for and followed.
 import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
+import { lookAhead } from '../mod/ops/landing-reading.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -296,6 +297,9 @@ async function mended(rounds: number, answers: readonly string[] = [], files: Re
 const mendOnce = (made: Reviewed, text: string): Promise<void> =>
   made.readAgain('R1', made.further('S1-BUILD', text), ['L-1'], 'open')
 
+/** What a question lists below its first line, but what an answer does. */
+const listIn = (text = ''): readonly string[] => text.split('\n').filter((line) => line.startsWith('- ') || line.includes(' noted here. '))
+
 const holds = ({ $, scope }: Reviewed) => roundsHold($).ask(scope, 'S1-BUILD')
 const refuses = ({ $, scope }: Reviewed) => fixRefusal($).ask({ job: 'fix', item: planned('S1', 'The till'), folder: shop, scope } as RefusalFacts)
 
@@ -319,17 +323,37 @@ test('the last round of fixes ends where the settings say, and the person is ask
     expect([name, made.asked.length, held.filter((one) => one !== null).length]).toEqual([name, asked, asked * 3])
   }
 
-  // The harm says what a finding means, the important ones stand first, and what an agent met beside its task is not asked.
+  // What holds the part stands there by what it does to somebody, and the rest as a number, but for what an agent met
+  // beside its task. Claude gets it to say it in plain words. Where it asks nobody, the same call puts the program's own.
   const many = await mended(1)
   many.give('L-1', { class: 'minor' })
   await many.find('L-2', 'R1', { harm: 'A customer pays the fee twice' })
   await many.find('L-3', 'S1-BUILD', { class: undefined, item: undefined, stage: undefined })
   await mendOnce(many, 'round 2')
+  const lines = ['- A customer pays the fee twice (L-2)', texts.rest(1)]
+  expect([listIn((await holds(many))?.sentence), many.asked]).toEqual([lines, []])
   await holds(many)
-  expect(many.asked[0]?.split('\n').slice(2, -1)).toEqual([
-    '- Important: A customer pays the fee twice. (The sum is off (L-2))',
-    '- The sum is off (L-1)',
-  ])
+  expect(many.asked.map(listIn)).toEqual([lines])
+
+  // A small one holds it only where a part nobody has begun changes the file it lies in.
+  const about = { title: 'It is off', class: 'minor', harm: 'A sum is off', likelihood: 'low', repair: 'Mend it.', proof: 'node --test' }
+  for (const [path, isAsked] of [['src/S1.ts', false], ['src/S2.ts', true]] as const) {
+    const small = await mended(2)
+    small.give('L-1', { class: 'minor' })
+    const report = JSON.parse(small.files.get(`${shop}/reports/R1.1.json`) ?? '') as object
+    small.write('reports/R1.1.json', { ...report, findings: [{ ...about, place: { path, symbol: 'sum' } }] })
+    expect([path, listIn((await holds(small))?.sentence)]).toEqual([path, isAsked ? ['- The sum is off (L-1) (L-1)'] : []])
+  }
+
+  // What a writer has had since is only not read again, and counts among the rest.
+  const since = await mended(2)
+  await since.find('L-4', 'R1')
+  for (const kind of ['messaged', 'reported']) {
+    await since.pass()
+    since.log(kind, { agent: 'S1-BUILD', round: 2 })
+  }
+  await since.find('L-5', 'R1')
+  expect(listIn((await holds(since))?.sentence)).toEqual(['- The sum is off (L-1) (L-1)', '- The sum is off (L-5) (L-5)', texts.rest(1)])
 
   // With nothing left open, or for whoever only reads, nobody is asked.
   const closed = await mended(2)
@@ -338,11 +362,14 @@ test('the last round of fixes ends where the settings say, and the person is ask
 })
 
 test('each answer of the person is followed, whichever way the next fix would begin and however often it is asked', async () => {
-  const question = [texts.asks('S1', 'The till', 2), texts.still, '- Important: The sum is off (L-1)', texts.means].join('\n')
+  const question = [texts.asks('S1', 'The till', 2), texts.still, '- The sum is off (L-1) (L-1)', texts.means].join('\n')
   const once = await mended(2, [texts.another, texts.accept])
+  expect([await refuses(once), once.asked]).toEqual([expect.stringContaining('stands in the ledger as L-2'), []])
   expect([await refuses(once), await holds(once), once.asked]).toEqual([null, null, [question]])
+  expect((await once.entries()).map(({ id }) => id)).toEqual(['L-1'])
   await mendOnce(once, 'another')
   // The round granted is over, so the next one is asked for anew, and what is left then stands.
+  await holds(once)
   expect(await holds(once)).toEqual({ trigger: 'rounds', sentence: texts.accepted('S1', 2) })
   expect(once.asked).toHaveLength(2)
   expect(await once.entries()).toMatchObject([{ id: 'L-1', holder: 'person', ruling: 2 }])
@@ -358,12 +385,14 @@ test('each answer of the person is followed, whichever way the next fix would be
   expect(await holds(once)).toBeNull()
 
   const own = await mended(2, ['Ask my sister'])
+  await holds(own)
   expect(await holds(own)).toEqual({ trigger: 'rounds', sentence: texts.ownWords('S1', 1, 'Ask my sister') })
   expect(await refuses(own)).toBe(texts.ownWords('S1', 1, 'Ask my sister'))
   expect(own.asked).toHaveLength(1)
 
   // Nobody can answer, so the question waits in the ledger, and nothing lands or begins meanwhile.
   const away = await mended(2)
+  await refuses(away)
   expect(await refuses(away)).toBe(texts.unanswered('S1', 'L-2'))
   expect(await holds(away)).toMatchObject({ sentence: texts.unanswered('S1', 'L-2') })
   expect([away.asked.length, (await away.entries()).map(({ id }) => id)]).toEqual([1, ['L-1', 'L-2']])
@@ -372,9 +401,35 @@ test('each answer of the person is followed, whichever way the next fix would be
   await away.find('L-5', 'R1')
   const line = { number: 1, at: '2026-01-02T04:00:00+00:00', session: 'shop-1', options: [], recommended: null, reach: 'question' }
   const chat = { source: 'chat', withdraws: null, sets: null, note: null, replaces: null }
-  away.append('rulings.jsonl', { ...line, ...chat, question: away.asked[0] ?? '', answer: texts.accept })
+  // Claude has put it in its own words, by which each finding is still found.
+  const plain = [texts.asks('S1', 'The till', 2), texts.still, '- The till adds one coin too many (L-1)', texts.means].join('\n')
+  away.append('rulings.jsonl', { ...line, ...chat, question: plain, answer: texts.accept })
   away.append('ledger/0001.jsonl', { id: 'L-2', at: line.at, event: 'close', how: 'answered', evidence: 'ruling 1' })
   await expectLanding(away, 'found since', 'S1-BUILD', texts.open('S1', ['L-5']))
   expect(await holds(away)).toMatchObject({ trigger: 'rounds' })
-  expect(away.asked.slice(1)).toEqual([[texts.asks('S1', 'The till', 2), texts.still, '- Important: The sum is off (L-5)', texts.means].join('\n')])
+  await holds(away)
+  expect(away.asked.slice(1)).toEqual([[texts.asks('S1', 'The till', 2), texts.still, '- The sum is off (L-5) (L-5)', texts.means].join('\n')])
+})
+
+test('the rounds of a part do not count against what was found in the whole, and a message goes once the hold lets it', async () => {
+  const made = await mended(2, [texts.another])
+  made.append('ledger/0001.jsonl', { id: 'L-1', at: made.now(), event: 'close', how: 'moot', evidence: 'It was none.' })
+  await expectLanding(made, 'first', 'S1-BUILD', null)
+  await made.read(['W1'], tipOf(made), { stage: 'whole', item: 'S9', job: 'review-intent' })
+  await made.find('L-2', 'W1', { stage: 'whole' })
+  expect(await refuses(made)).toBeNull()
+  const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-2'] })
+  // Its finder calls it open each time, by which it lies on no item any more.
+  await made.readAgain('W1', fix, ['L-2'], 'open')
+  await made.readAgain('W1', made.further('S1-FIX', 'more'), ['L-2'], 'open')
+  const held = { kind: 'message', trigger: 'rounds', agent: 'S1-FIX', text: 'Mend it.', holder: 'coordinator' }
+  await made.pass()
+  made.append('ledger/0001.jsonl', { id: 'L-8', at: made.now(), event: 'open', ...held })
+  const free = async () => (await lookAhead(made.$, made.scope, shop, [], false)).rounds
+  expect(await free()).toEqual([])
+  expect(await refuses(made)).toContain(texts.asks('S1', 'The till', 2, true))
+  expect([await refuses(made), await free()]).toEqual([null, ['L-8']])
+  // With nothing left that it could mend, it is not named.
+  made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'close', how: 'moot', evidence: 'It was none.' })
+  expect(await free()).toEqual([])
 })

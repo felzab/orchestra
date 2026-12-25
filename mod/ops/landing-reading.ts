@@ -1,6 +1,6 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
-import { begunAt, findGap, findLeftOpen, type Gap, tipsOf } from '../core/covered.ts'
+import { begunAt, findGap, findingsOn, findLeftOpen, type Gap, tipsOf } from '../core/covered.ts'
 import type { DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
@@ -26,7 +26,7 @@ import { findLiveSession } from '../io/holder.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
-import { letStand } from './fix-rounds.ts'
+import { letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
 import { deniedCheck } from './landing-denied.ts'
@@ -125,7 +125,8 @@ async function mendedElsewhere($: EngineInterface, scope: Scope, stand: Stand, w
 }
 
 /**
- * What the landing of each accepted work would be refused for, and which changes of the coordinator's own nobody read yet.
+ * What the landing of each accepted work would be refused for, which changes of the coordinator's own nobody read yet, and
+ * which messages may go that waited for the person's word on another round of fixes, as the hold of a message has it.
  * Behind a file that cannot be read no landing is known to be free, and `status` names the file.
  */
 export async function lookAhead(
@@ -134,7 +135,7 @@ export async function lookAhead(
   folder: string,
   accepted: readonly { readonly item: string; readonly name: string }[],
   isOwnAsked: boolean,
-): Promise<Pick<DueFacts, 'landings' | 'own'>> {
+): Promise<Pick<DueFacts, 'landings' | 'own' | 'rounds'>> {
   try {
     const stand = await letStand($, scope, await readStand($, folder))
     const landings = new Map<string, LandingStand>()
@@ -151,7 +152,14 @@ export async function lookAhead(
       landings.set(id, { gap, holding, lesser, reason: isFree ? await otherReason($, scope, stand, { ...work, agent }) : null })
     }
     const own = isOwnAsked ? await findUnreadItems($, scope, stand, true) : []
-    return { landings, own: own.flatMap(({ gap, by }) => (gap === null ? [] : [{ gap, by }])) }
+    const rounds: string[] = []
+    for (const { id, trigger, agent, at } of stand.entries) {
+      const item = trigger === 'rounds' ? stand.helpers.find(({ name }) => name === agent)?.item : undefined
+      // One that comes behind the message is none it was to mend.
+      const isLeft = typeof item === 'string' && findingsOn(item, stand).some((one) => Date.parse(one.at) <= Date.parse(at))
+      if (isLeft && (await mayGoOn($, scope, stand, item))) rounds.push(id)
+    }
+    return { landings, own: own.flatMap(({ gap, by }) => (gap === null ? [] : [{ gap, by }])), rounds }
   } catch (error) {
     if (error instanceof FileShut) return { landings: null }
     throw error

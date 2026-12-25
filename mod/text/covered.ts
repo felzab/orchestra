@@ -10,10 +10,12 @@ interface About {
 
 const [another, accept] = ['Another round', 'Accept what is left']
 
-/** How Claude puts the question on another round itself: its first line finds the answer, and a yes covers what it names. */
-const anew =
-  'put the question to them once more with the ask tool: the same first line, below it each finding that is open on the item ' +
-  `now, word for word as the ledger has it, and exactly the two answers "${another}" and "${accept}", each with what it means`
+/** How Claude puts the question on another round: its first line finds the answer, and a yes covers each finding whose id it names. */
+const inPlainWords =
+  'below it "Still open:" and then for each finding a line of its own: a hyphen, one plain sentence that says what the finding does to ' +
+  'them, in words that somebody follows who has never seen code, with no name of a file, and at the end its id in brackets, such as (L-7)'
+const answers = `exactly the two answers "${another}" and "${accept}", each with what it does`
+const anew = `put the question to them once more with the ask tool: the same first line, ${inPlainWords}, and ${answers}`
 
 const closed = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
 
@@ -102,27 +104,53 @@ export const coveredTexts = {
   notToItsEnd: (what: string, left: string): string => `Not read to its end: ${closed(what)} What is missing: ${closed(left)}`,
 
   // The question behind the last round of fixes
-  /** The first line of the question, by which its answer is found again. */
-  asks: (item: string, title: string, rounds: number): string =>
-    `"${title}" ${coveredTexts.mended(item)} ${rounds === 1 ? 'once' : `${String(rounds)} times`}, and something ` +
-    'in it is still open. What should happen now?',
+  /**
+   * The first line of the question, by which its answer is found again. `isOfWhole` is whether the rounds are those of what
+   * was found with everything together.
+   */
+  asks: (item: string, title: string, rounds: number, isOfWhole = false): string =>
+    `${isOfWhole ? 'Since everything was checked together, ' : ''}"${title}" ${coveredTexts.mended(item)} ` +
+    `${rounds === 1 ? 'once' : `${String(rounds)} times`}, and something in it that matters is still open. What should happen now?`,
   /** What of that line is the same in each round. */
   mended: (item: string): string => `(${item}) was mended and looked at again`,
   /** Below the first line. `what` are the findings in their own words. */
   still: 'Still open:',
-  /** What a finding does to somebody stands first, since its own words name a place in a file. */
-  left: (finding: string, harm: string | null, isImportant: boolean): string =>
-    `- ${isImportant ? 'Important: ' : ''}${harm === null ? finding : `${closed(harm)} (${finding})`}`,
+  /** `harm` is what the finding does to somebody, since its own words name a place in a file. */
+  left: (harm: string, id: string): string => `- ${harm} (${id})`,
+  /** Below them. What is small waits for one repair of the whole, and what a writer has had is only not read again. */
+  rest: (count: number): string =>
+    count === 1
+      ? '1 more thing is noted here. It is small, or mended already and not looked at again yet. Claude sees to it before the end, ' +
+        'whatever you answer.'
+      : `${String(count)} more things are noted here. Each is small, or mended already and not looked at again yet. Claude sees to ` +
+        'them before the end, whatever you answer.',
   /** In place of the entries that do not fit into the dialog. */
   above: (count: number): string => `${String(count)} more stand in the conversation just above this question.`,
-  /** Below what is open, since the dialog has no place for what an answer means. */
+  /** Below what is open, since the dialog of the program has no place for what an answer does. */
   means:
-    'Another round: Claude has it mended and looked at once more. Accept what is left: it stays as it is, noted as open, and ' +
-    'the work goes on.',
+    `${another}: Claude has what stands above mended and looked at once more. If something that matters is open after that too, you ` +
+    `are asked again.\n${accept}: what stands above stays as it is, noted as open, and the work goes on.`,
   another,
   accept,
 
   // What the coordinator reads where no further fix begins
+  /** Before the person was asked. `lines` are the findings in the words of who found them, and `rest` is the line on the others. */
+  toWord: (
+    item: string,
+    entry: string,
+    { head, lines, rest }: { readonly head: string; readonly lines: readonly string[]; readonly rest: string | null },
+  ): string =>
+    [
+      `${item} has had its last round of fixes, so the person is asked whether another one begins, and no further fix of it starts before ` +
+        `they answered. Their question stands in the ledger as ${entry}. Put it to them now with the ask tool: this first line as it ` +
+        `stands, ${inPlainWords}${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the ` +
+        'last two lines here. Where you make the same call again without having asked them, orchestra asks with the words below.',
+      head,
+      coveredTexts.still,
+      ...lines,
+      ...(rest === null ? [] : [rest]),
+      coveredTexts.means,
+    ].join('\n'),
   unanswered: (item: string, entry: string | null): string =>
     `${item} has had its last round of fixes, and the person has not said yet whether another one begins, so no further fix ` +
     `of it starts. ${entry === null ? '' : `Their question stands in the ledger as ${entry}: ${anew}. `}` +

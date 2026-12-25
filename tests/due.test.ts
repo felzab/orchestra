@@ -266,7 +266,6 @@ test('a judged report is named until its next step has begun', () => {
   const changed: Gap = { kind: 'changed', item: 'S1' }
   const names = (gap: Gap) => [coveredTexts.gap(gap, { by: 'S1-BUILD' })]
   const held = entry('L-7', 'message', { trigger: 'rounds', agent: 'S1-BUILD' })
-  const question = entry('L-8', 'question', { holder: 'person', askedAt: at, text: coveredTexts.asks('S1', 'The till', 2) })
   const finder = helper('W1', { type: 'orchestra:reviewer', item: 'S9' })
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['accepted', accepted, lands],
@@ -299,14 +298,8 @@ test('a judged report is named until its next step has begun', () => {
     ['accepted, where nobody can say what keeps it', { ...accepted, landings: null }, []],
     ["the coordinator's own change not read", { own: [{ gap: unread, by: '0a1b2c3' }] }, names(unread)],
     ['the same, while its reader reads it', { own: [{ gap: unread, by: '0a1b2c3' }], helpers: [reader], running: [reader.name] }, []],
-    ['a fix held behind its last round, while the person is asked', { helpers: [work], entries: [held, question] }, []],
-    ['the same, once they let all of it stay', { helpers: [work], entries: [held, { ...open, item: undefined, holder: 'person', ruling: 1 }] }, []],
-    [
-      'the same, while a finding on another item is open that was given to none',
-      { helpers: [work, helper('S9-REVIEW-CODE', { item: 'S9' })], entries: [held, { ...small, from: 'S9-REVIEW-CODE 1 F1' }] },
-      [],
-    ],
-    ['the same, once they have answered', { helpers: [work], entries: [held, { ...open, item: undefined }] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
+    ["a message that waits for the person's word on another round of fixes", { helpers: [work], entries: [held], rounds: [] }, []],
+    ['the same, once it may go', { helpers: [work], entries: [held], rounds: ['L-7'] }, [dueTexts.entry('L-7', dueTexts.roundsAnswered, 'Do L-7')]],
     [
       'accepted, with a message held',
       { ...accepted, entries: [entry('L-1', 'message', { trigger: 'landed:S9-FIX', agent: 'S1-BUILD' })] },

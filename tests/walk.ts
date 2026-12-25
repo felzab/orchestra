@@ -15,6 +15,7 @@ import type { Answer, EndFacts, JsonObject } from '../mod/core/types.ts'
 import { readDue } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { roundsHold } from '../mod/ops/fix-rounds.ts'
+import { lookAhead } from '../mod/ops/landing-reading.ts'
 import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -715,7 +716,7 @@ async function play(walk: Walk, told: string[]) {
   const checkDue = async (): Promise<void> => {
     const live = await findLiveSession($, scope)
     if (live === null) throw new Error('no session is open')
-    const facts = { ...(await readDue($, scope, live)), isWeekHeld: false }
+    const facts = { ...(await readDue($, scope, live)), ...(await lookAhead($, scope, live.folder, [], false)), isWeekHeld: false }
     const line = nameDue(facts, []).line ?? ''
     for (const { id, trigger, agent = '' } of facts.entries) {
       if (trigger !== 'rounds' || !line.includes(`${id} waits no longer`)) continue

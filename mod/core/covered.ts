@@ -2,11 +2,15 @@
 //
 // The landing, the end, the line at a turn's end and the handback all ask here, so that none of them lets pass what another
 // one names. How many readers a piece of work needs says `planReaders` alone.
+import { isDeclared } from './declared.ts'
+import { comesFromLedger, isStage } from './readers.ts'
+import { hasNothingLeft, isOfSession } from './ready.ts'
 import {
   type Helper,
   isOfKind,
   type LedgerEntry,
   type LogLine,
+  type Plan,
   type Session,
   type SessionStage,
   type Stage,
@@ -239,6 +243,36 @@ export function findLeftOpen(
   })
 }
 
-/** How many rounds of fixes an item has had: each is one fix and its reading, whoever and however many read it. */
-export const countRounds = (item: string, { readings }: Pick<Readings, 'readings'>): number =>
-  new Set(readings.filter((one) => one.isReread && one.items.includes(item)).map(({ commit }) => commit)).size
+/**
+ * The parts of this session that nobody has begun and that change this file themselves, so that they would build on what is
+ * wrong in it. A part that only comes behind the item may rest on the file too, which no plan says. What repairs a finding
+ * is no such part.
+ */
+export function buildersOn(
+  path: string,
+  { plan, helpers, session }: { readonly plan: Plan; readonly helpers: readonly Helper[]; readonly session: Pick<Session, 'name'> },
+): readonly string[] {
+  const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
+  const isBegun = (id: string): boolean => helpers.some(({ item, type }) => item === id && type === 'orchestra:writer')
+  return (plan.items ?? [])
+    .filter((one) => !isStage(one) && one.landed === undefined && one.dropped === undefined && !isBegun(one.id))
+    .filter((one) => isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name]))
+    .filter(({ requirements }) => requirements.length === 0 || !requirements.every((id) => comesFromLedger(known.get(id))))
+    .filter((one) => isDeclared(one, path))
+    .map(({ id }) => id)
+}
+
+/** Whose rounds of fixes are counted: those of the part by itself, or those of what was found with everything together. */
+export type Rounds = 'part' | 'whole'
+
+/** Which rounds count against a finding on an item: whoever had more than the item before them found it in the whole. */
+export const roundsOf = (item: string, { stage, from }: LedgerEntry, helpers: readonly Helper[]): Rounds =>
+  stage === undefined || stage === 'slice' || helpers.some((one) => one.name === from?.split(' ')[0] && one.item === item)
+    ? 'part'
+    : 'whole'
+
+/** How many of these rounds an item has had: each is one fix and its reading, whoever and however many read it. */
+export const countRounds = (item: string, { readings }: Pick<Readings, 'readings'>, of: Rounds): number => {
+  const isOf = ({ stage }: Reading): boolean => (stage.stage === 'slice' || stage.item === item) === (of === 'part')
+  return new Set(readings.filter((one) => one.isReread && isOf(one) && one.items.includes(item)).map(({ commit }) => commit)).size
+}
