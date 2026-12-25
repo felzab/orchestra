@@ -203,9 +203,10 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work, i
     findWaiting($, folder, work.sessions.toReversed().map(({ name }) => name)),
   ])
   const open = openEntries(ledger.items)
-  const openOn = (one: WaitingPage) => stillOpen(one, { items: open, unreadable: ledger.unreadable })
-  const page = asked.items.find((one) => openOn(one).length > 0)
-  const onPage = page === undefined ? [] : openOn(page)
+  const pages = await Promise.all(
+    asked.items.map(async (one) => ({ page: one, items: await stillOpen($, folder, one, { items: open, unreadable: ledger.unreadable }) })),
+  )
+  const { page, items: onPage = [] } = pages.find(({ items }) => items.length > 0) ?? {}
   // A later round that was not published leaves the link at an earlier one, and no file says so.
   const file =
     page === undefined || (page.link !== null && page.round === 1) ? null : await findPageFile($, place, work.name, page)

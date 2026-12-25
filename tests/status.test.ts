@@ -700,6 +700,44 @@ test('that no question waits or no agent works is said only where every file was
   }
 })
 
+test('a question of a page waits no more once the person has answered that very one in the chat', async () => {
+  const [mine, other] = ['Is the page for the members right?', 'Is the page for the members right for a phone too?']
+  const before = '2026-02-02T02:00:00+00:00'
+  const page = (...asks: readonly string[]): Files => ({
+    [`${data}/cart/asked/ab12.json`]: JSON.stringify({
+      ...{ format: 1, page: 'ab12', session: 'cart-1', link: 'https://claude.ai/artifact/cart' },
+      rounds: [{ round: 1, at: before, state: 'waiting', items: asks.map((question) => ({ question })) }],
+    }),
+  })
+  const ruling = (question: string, at = today): Files => ({
+    [`${data}/cart/rulings.jsonl`]: `${JSON.stringify({
+      ...{ number: 1, at, session: 'cart-1', question, options: [], recommended: null, answer: 'Yes', reach: 'question' },
+      ...{ source: 'chat', withdraws: null, sets: null, note: null, replaces: null },
+    })}\n`,
+  })
+  const lines = [{ ...entry(mine), kind: 'question' }, { id: 'L-1', at: today, event: 'close', how: 'ruled', evidence: 'ruling 1' }]
+  const closed = (how: string): Files => ({
+    [`${data}/cart/ledger/0001.jsonl`]: lines.map((line) => `${JSON.stringify('how' in line ? { ...line, how } : line)}\n`).join(''),
+  })
+  for (const [what, files, open] of [
+    ['their words on it', { ...page(mine), ...ruling(mine) }, 0],
+    ['on it as the page has it', { ...page(mine, other), ...ruling(`Page ab12, round 1: ${mine}`) }, 1],
+    ['on its number', { ...page(mine, other), ...ruling(`Page ab12, questions: 2. ${mine}`) }, 1],
+    ['a question of the ledger that asked the same', { ...page(mine), ...closed('ruled') }, 0],
+    // A question that is hidden wrongly costs a decision.
+    ['one that only resembles it', { ...page(mine), ...ruling(other) }, 1],
+    ['one that is longer', { ...page(other), ...ruling(mine) }, 1],
+    ['several at once', { ...page(mine, other), ...ruling(`Page ab12: 1. ${mine} 2. ${other}`) }, 2],
+    ['another page', { ...page(mine), ...ruling(`Page cd34, round 1: ${mine}`) }, 1],
+    ['an answer from before it was asked', { ...page(mine), ...ruling(mine, longAgo) }, 1],
+    ['a question that was dropped', { ...page(mine), ...closed('moot') }, 1],
+  ] as const) {
+    const says = await opening(typeStatus(files))
+    const count = says === idle ? 0 : Number(/^(\d+) questions? waits? for you on this page/.exec(says ?? '')?.[1])
+    expect([what, count]).toEqual([what, open])
+  }
+})
+
 test('an id that orchestra puts behind a text is not shown to the person', async () => {
   const step = { kind: 'step', text: 'Still to do, since this work did not build it: It prints. (REQ-7)', requirement: 'REQ-7' }
   const text = await typeStatus({
