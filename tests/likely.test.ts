@@ -142,7 +142,8 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
   expect([due(false), due(true), due(true, 8)]).toEqual(['later', 'same', 'later'])
   // How it was told stands in the log beside it, and a line without that named no pause.
   const ofLine = (fields: JsonObject) => saidIn(null, [line('toldEnd', 'now', -22, { end: at(-20), ...fields })], 'now')
-  expect([{ as: 'gone' }, { as: 'anyMoment' }, { as: 'paused' }, {}].map(ofLine)).toMatchObject([
+  const ways: readonly JsonObject[] = [{ as: 'gone' }, { as: 'anyMoment' }, { as: 'paused' }, {}]
+  expect(ways.map(ofLine)).toMatchObject([
     { end: at(-20), isLeast: true },
     { isLeast: false, isAnyMoment: true, hasPause: false },
     { isLeast: false, isAnyMoment: false, hasPause: true },

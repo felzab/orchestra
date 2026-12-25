@@ -327,15 +327,16 @@ export async function keepSaid(
   await $.state.set(nothingLeft, null)
   const least = timeAt(now + endIn(likely) * 60_000)
   // An end told again goes with the parts it was first told for.
-  const told = move === 'same' && said?.end === end ? said.parts : parts.all
-  const kept: SaidEnd = { session: session.name, end: end ?? least, parts: told, isLeast: end === null, at: timeAt(now) }
+  const toldFor = move === 'same' && said?.end === end ? said.parts : parts.all
+  const kept: SaidEnd = { session: session.name, end: end ?? least, parts: toldFor, isLeast: end === null, at: timeAt(now) }
   const hasPause = tooMuch !== null || (hadPause(said, now) && pauseMove !== 'goes')
   const isAnyMoment = endIn(likely) < 1
   await $.state.set(key, { ...kept, isAnyMoment, hasPause })
   const isNew = move !== 'same' || isAnyMoment !== (said?.isAnyMoment === true) || hasPause !== (said?.hasPause === true)
   if (end === null || !isNew) return
-  const as = isAnyMoment ? { as: 'anyMoment' } as const : hasPause ? { as: 'paused' } as const : {}
-  await logLine($, scope, 'toldEnd', { end: move === 'same' ? end : least, parts: parts.all, ...as }, work.name)
+  const as = isAnyMoment ? 'anyMoment' : hasPause ? 'paused' : null
+  const told = { end: move === 'same' ? end : least, parts: parts.all }
+  await logLine($, scope, 'toldEnd', as === null ? told : { ...told, as }, work.name)
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */
