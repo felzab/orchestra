@@ -161,8 +161,9 @@ export async function readRate($: EngineInterface, scope: Scope, { work, lines }
 }
 
 /** How many agents Claude Code runs at once, as the person set it. */
-export const readAtOnce = async ($: EngineInterface): Promise<number> =>
-  Number(await $.env.get('CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS')) || mostAtOnce
+export async function readAtOnce($: EngineInterface): Promise<number> {
+  return Number(await $.env.get('CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS')) || mostAtOnce
+}
 
 /** `null` where the session has no item. */
 export async function readOutlook(
