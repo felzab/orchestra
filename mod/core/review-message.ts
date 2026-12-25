@@ -1,6 +1,8 @@
 // The message that asks a reader to read a fix, and what the program reads back from it.
 import { fixMessageTexts as texts } from '../text/review-message.ts'
 import { soFarTexts } from '../text/review-orders.ts'
+import { asOneLine } from './order.ts'
+import type { LedgerEntry } from './records.ts'
 
 export interface FixReading {
   readonly commit: string
@@ -21,12 +23,19 @@ export const fixMessage = ({ commit, tree, diff, entries }: FixReading): string 
   ].join('\n')
 
 /**
- * What the reader is asked, as a page that the message names. `code` stands where the fix changed more than texts for
- * readers, with the paths of the checklists that hold for what it changed, and `soFar` is the page with what was found and
- * decided, where there is one.
+ * What the reader is asked, as a page that the message names, with the words of the `findings` asked about and none of how
+ * they stand. `code` stands where the fix changed more than texts for readers, with the paths of the checklists that hold
+ * for what it changed, and `soFar` is the page with what was found and decided, where there is one.
  */
-export const fixPage = (code: { readonly checklists: readonly string[] } | null, soFar: string | null): string =>
-  `${[texts.asks, ...(code === null ? [] : [texts.ofCode(code.checklists)]), ...(soFar === null ? [] : [soFarTexts.named(soFar)])].join('\n\n')}\n`
+export const fixPage = (
+  findings: readonly LedgerEntry[],
+  code: { readonly checklists: readonly string[] } | null,
+  soFar: string | null,
+): string => {
+  const named = findings.map(({ id, class: weight = null, text }) => texts.finding(id, weight, asOneLine(text)))
+  const parts = [texts.asks, texts.named(named), code && texts.ofCode(code.checklists), soFar && soFarTexts.named(soFar)]
+  return `${parts.filter((one) => one !== null).join('\n\n')}\n`
+}
 
 /** What a message asks to be read, wherever its block begins, or `null` where it holds none. */
 export function fixReadingOf(message: string): FixReading | null {

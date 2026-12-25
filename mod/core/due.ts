@@ -3,7 +3,7 @@ import { isClosedByStart } from '../text/dispatch.ts'
 import { dueTexts } from '../text/due.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { coveredTexts } from '../text/covered.ts'
-import { type Gap, isLetStand } from './covered.ts'
+import type { Gap, Group } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
@@ -51,15 +51,31 @@ export interface DueFacts {
   readonly landings?: ReadonlyMap<string, LandingStand> | null
   /** The changes the coordinator made and recorded itself that nobody read yet, with the commit of the last one. */
   readonly own?: readonly { readonly gap: Gap; readonly by: string }[]
+  /** The entries of the messages that may go by now, of those that waited for the person's word on another round of fixes. */
+  readonly rounds?: readonly string[]
+  /** The small findings that are left once all else is done, by who mends them together. */
+  readonly together?: readonly Group[]
+}
+
+/** Small findings that hold an item, and the parts not yet begun that build on what they are about. */
+export interface BuiltOn {
+  readonly ids: readonly string[]
+  readonly parts: readonly string[]
 }
 
 /** What the landing of an item's accepted work would be refused for, by the checks of the landing itself. */
 export interface LandingStand {
   readonly gap: Gap | null
-  /** The important findings on it that are open. */
+  /** The open findings that keep it back. */
   readonly holding: readonly LedgerEntry[]
+  /** Those of them that are small, or `null` where none is. */
+  readonly builtOn: BuiltOn | null
   /** The other open ones that are the coordinator's to decide on, which hold no landing. */
   readonly lesser: readonly LedgerEntry[]
+  /** Whether the repair behind its first reading is over, behind which a small finding waits for the one before the end. */
+  readonly isMended: boolean
+  /** Whether a person sees what the item changes. */
+  readonly isSeen: boolean
   /** The sentence of any other check, or of one that could not be asked. */
   readonly reason: string | null
 }
@@ -91,7 +107,7 @@ export function nameDue(
   readonly waste: readonly WasteSign[]
 } {
   const entries = findCome(facts)
-  const { reports, accepted, sentBack, ready } = findSteps(facts)
+  const { reports, accepted, sentBack, ready, unsent } = findSteps(facts)
   const unread = findUnreadOwn(facts, reports)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
@@ -117,6 +133,9 @@ export function nameDue(
       ? []
       : [{ key: `savings ${savings.key}`, sentence: savings.sentence }]
 
+  const { together = [], session } = facts
+  const groups = isSilent || together.length === 0 ? [] : [{ key: `together ${together.flatMap(({ ids }) => ids).join(' ')}` }]
+
   const isTold = ({ key }: Due): boolean => told.includes(`${mark}${key}`)
   const fresh = <T extends Due>(all: readonly T[]): readonly T[] => all.filter((one) => !isTold(one))
   const begin = fresh(ready).map(({ item }) => item)
@@ -124,7 +143,9 @@ export function nameDue(
     ...fresh(reports).map(({ name, round }) => dueTexts.unjudged(name, round)),
     ...fresh(entries).map(({ entry, why }) => dueTexts.entry(entry.id, why, asOneLine(entry.text))),
     ...(begin.length === 0 ? [] : [dueTexts.ready(begin)]),
+    ...fresh(unsent).map(({ name, items }) => dueTexts.unsent(name, items)),
     ...fresh([...accepted, ...unread]).map(({ sentence }) => sentence),
+    ...fresh(groups).map(() => coveredTexts.together(together, session.way !== 'quick')),
     ...fresh(sentBack).map(({ item, name }) => dueTexts.sentBack(item, name)),
     ...fresh(asking).map((one) => dueTexts.question(one.id, one.agent, one.hasEnded)),
     ...fresh(unasked).map(() => dueTexts.unasked(open.length)),
@@ -132,7 +153,7 @@ export function nameDue(
     ...fresh(proposed).map(() => savingsTexts.unanswered(proposals)),
     ...fresh(signs).map(({ sentence }) => sentence),
   ]
-  const due: readonly Due[] = [...reports, ...entries, ...ready, ...accepted, ...unread, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
+  const due: readonly Due[] = [...reports, ...entries, ...ready, ...unsent, ...accepted, ...unread, ...groups, ...sentBack, ...asking, ...unasked, ...saving, ...proposed, ...signs]
   return {
     line: sentences.length === 0 ? null : [dueTexts.opening, ...sentences].join(' '),
     told: [...told.filter((key) => !key.startsWith(mark)), ...due.map(({ key }) => `${mark}${key}`)],
@@ -149,8 +170,7 @@ export function nameDue(
 export function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
   const { accepted, sentBack } = findJudged(facts, reports)
-  const ready = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
-  return { reports, accepted, sentBack, ready }
+  return { reports, accepted, sentBack, ...findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item))) }
 }
 
 /** What an agent goes out for as soon as the week lets one start. */
@@ -207,24 +227,14 @@ function findCome(facts: DueFacts) {
   })
 }
 
-function whyCome({ kind, trigger = '', agent: held = '', at }: LedgerEntry, facts: DueFacts): string | null {
-  const { isWeekHeld, running, plan, helpers, orders, entries } = facts
+function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
+  const { isWeekHeld, running, plan, helpers } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
   if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
   // Where an agent runs, the text at its end names what waits for a free place.
   if (trigger === 'slot') return isWeekHeld || running.length > 0 ? null : dueTexts.slotFree
-  if (trigger === 'rounds') {
-    const item = [...helpers, ...orders].find(({ name }) => name === held)?.item ?? ''
-    const isAsked = entries.some((entry) => isForPerson(entry) && entry.text.includes(coveredTexts.mended(item)))
-    // Where the person lets all stay that was open then, the message asks for the very fix they decided against.
-    // One given to no item is of the item that whoever reported it worked on, and of any where that was none.
-    const itemOf = ({ item: given, from }: LedgerEntry): string => given ?? helpers.find(({ name }) => name === from?.split(' ')[0])?.item ?? item
-    const isLeft = entries
-      .filter((entry) => entry.kind === 'finding' && entry.class !== undefined && Date.parse(entry.at) <= Date.parse(at))
-      .some((entry) => !isLetStand(entry) && itemOf(entry) === item)
-    return isAsked || isWeekHeld || !isLeft ? null : dueTexts.roundsAnswered
-  }
+  if (trigger === 'rounds') return isWeekHeld || facts.rounds?.includes(id) !== true ? null : dueTexts.roundsAnswered
   // `landed:<agent>` on a dispatch or a message is the hold of a landing that runs.
   if (kind !== 'action') return null
   const [event, name = ''] = trigger.split(':')
@@ -335,20 +345,23 @@ function landingOf(
 ) {
   if (facts.landings === null) return null
   const { name } = agent
-  const { gap = null, holding = [], lesser = [], reason = null } = facts.landings?.get(item) ?? {}
+  const stand = facts.landings?.get(item)
+  const { gap = null, holding = [], lesser = [], reason = null } = stand ?? {}
   const state = `${item} ${name} ${String(round)}`
   const isOut = gap !== null && isBeingRead(gap, facts, reports)
   // It was mended already, so its reader says next whether what was found is gone.
   if (gap?.kind === 'changed') return isOut ? null : unreadStep(facts, gap, name, state)
   // One that the person holds and nobody asks them about is named here, since no other line names it.
   const ids = holding.filter((one) => !isForPerson(one)).map(({ id }) => id)
-  if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids) }
+  if (ids.length > 0) return { key: `kept ${state} ${ids.join(' ')}`, sentence: dueTexts.kept(item, name, ids, stand?.builtOn) }
   if (gap !== null) return isOut ? null : unreadStep(facts, gap, name, state)
   if (holding.length > 0) return null
   if (reason !== null) return { key: `held ${state} ${reason}`, sentence: dueTexts.heldBack(item, reason) }
-  // Once it has landed its writer's tree is gone, and a repair takes an agent of its own.
+  // The first repair takes in the small ones too, since its writer still knows the work. Behind it they wait for the one
+  // before the end, and only the coordinator knows which of them the person is about to see.
   const small = lesser.map(({ id }) => id)
-  if (small.length > 0) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small) }
+  if (small.length > 0 && stand?.isMended !== true) return { key: `lesser ${state} ${small.join(' ')}`, sentence: dueTexts.lesser(item, name, small) }
+  if (small.length > 0 && stand?.isSeen === true) return { key: `seen ${state} ${small.join(' ')}`, sentence: dueTexts.seen(item, name, small) }
   // The program files the last text of an agent that ended without the call.
   const isText = agent.state === 'ended'
   return {
@@ -366,7 +379,7 @@ function findUnreadOwn(facts: DueFacts, reports: ReturnType<typeof findUnjudged>
 }
 
 const unreadStep = ({ work }: DueFacts, gap: Gap, by: string, state: string) => ({
-  key: `unread ${state} ${gap.kind} ${gap.kind === 'waits' ? gap.names.join(' ') : ''}`,
+  key: `unread ${state} ${gap.kind} ${(gap.kind === 'waits' ? gap.names : gap.kind === 'changed' ? (gap.ids ?? []) : []).join(' ')}`,
   sentence: coveredTexts.gap(gap, { by, isReview: work?.kind === 'review' }),
 })
 
@@ -390,15 +403,18 @@ function isBeingRead(gap: Gap, { helpers, running, entries }: DueFacts, reports:
  * requirement belongs to a session still to come is that session's to build. What an ended one left open is this one's. One
  * whose every requirement is shown to hold, was left out or is a step of the person's own has nothing for an agent. Without
  * the log nobody knows whose report is accepted, and without the work's record what is left, so then none is named either.
+ *
+ * `brief` refuses an item that shares a file with an open order, so of two that share one the first alone is given. `unsent`
+ * are the orders nobody started on, of an item that needs none any more, which alone keep others from beginning.
  */
 function findReady(
   { work, session, isWeekHeld, plan, helpers, unlanded, entries, log, orders }: DueFacts,
   others: ReadonlySet<string | null>,
 ) {
-  const waiting = entries.filter(({ kind }) => kind === 'dispatch')
-  const isFull = waiting.some(({ trigger }) => trigger === 'slot')
-  if (session.stoppedAt !== null || isWeekHeld || isFull) return []
-  if (work === null || plan === null || unlanded === null || log === null) return []
+  const isFull = entries.filter(({ kind }) => kind === 'dispatch').some(({ trigger }) => trigger === 'slot')
+  const none = { ready: [], unsent: [] }
+  if (session.stoppedAt !== null || isWeekHeld || isFull) return none
+  if (work === null || plan === null || unlanded === null || log === null) return none
   const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
   // One whose dispatch waits, or a message to its agent, is named by that entry.
   const starts = entries.filter(({ kind }) => kind === 'dispatch' || kind === 'message')
@@ -407,27 +423,42 @@ function findReady(
   const begun = [session, ...work.sessions].map(({ name }) => name)
   const known = new Map((plan.requirements ?? []).map((one) => [one.id, one]))
   /**
-   * Evidence without a landing is taken only where nothing has to land, so such a one is shown to hold, as `proofOf` in
-   * `mod/core/requirement-table.ts` has it: by the kind the plan names alone. That the person took back what they said of
-   * a look is not known here.
+   * Evidence without a landing shows that it holds where nothing has to land, as `proofOf` in
+   * `mod/core/requirement-table.ts` has it: by the kind the plan names alone. What a review showed stands so still on an
+   * item that repairs what was found, and says nothing of the repair. That the person took back what they said of a look is
+   * not known here.
    */
-  const isOwed = (id: string): boolean => {
+  const isOwed = (id: string, isToLand: boolean): boolean => {
     const one = known.get(id)
     if (one === undefined) return true
     const isShown =
+      !isToLand &&
       one.evidence?.some(({ landing, kind }) => landing === null && (one.kind === undefined || kind === one.kind)) === true
     return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && !isShown
   }
-  const isOwn = ({ requirements }: PlannedItem): boolean => requirements.length === 0 || requirements.some(isOwed)
+  // What a review read, of which nothing lands, is no ready item.
+  const isOwn = ({ requirements, paths }: PlannedItem): boolean =>
+    requirements.length === 0 || requirements.some((id) => isOwed(id, session.branch !== null && paths.length > 0))
   const isOpen = (name: string): boolean => unlanded.some((one) => one.name === name) || !helpers.some((one) => one.name === name)
   // `brief` compares the orders of the writers, and one claims a path only once it writes there.
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
-  const isTaken = (item: PlannedItem): boolean =>
-    ordered.some(
-      ({ item: other, paths }) =>
-        other !== item.id && (paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))),
-    )
-  return readyItems(plan, unlanded, claimed)
-    .filter((item) => !isTaken(item) && !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
-    .map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id }))
+  const isShared = (item: PlannedItem, { paths }: Pick<PlannedItem, 'paths'>): boolean =>
+    paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))
+  const free = readyItems(plan, unlanded, claimed)
+    .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
+    .map((item) => ({ item, takers: ordered.filter((one) => one.item !== item.id && isShared(item, one)) }))
+  const ready: PlannedItem[] = []
+  for (const { item, takers } of free) if (takers.length === 0 && !ready.some((one) => isShared(item, one))) ready.push(item)
+
+  const isOver = (id: string | null): boolean =>
+    plan.items?.some((one) => one.id === id && (one.landed !== undefined || one.dropped !== undefined)) === true ||
+    helpers.some(({ item, type }) => item === id && type === 'orchestra:writer')
+  const isUnsent = ({ name, item }: (typeof ordered)[number]): boolean =>
+    !helpers.some((one) => one.name === name) && !starts.some(({ agent }) => agent === name) && isOver(item)
+  const waiting = free.filter(({ takers }) => takers.length > 0 && takers.every(isUnsent))
+  const unsent = [...new Set(waiting.flatMap(({ takers }) => takers.map(({ name }) => name)))].map((name) => {
+    const items = waiting.filter(({ takers }) => takers.some((one) => one.name === name)).map(({ item }) => item.id)
+    return { key: `unsent ${name} ${items.join(' ')}`, name, items }
+  })
+  return { ready: ready.map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id })), unsent }
 }

@@ -186,7 +186,8 @@ async function ofItem($: EngineInterface, call: Call, stand: Stand, id: string):
   const item = plan.items?.find((one) => one.id === id)
   if (item === undefined) return briefCallTexts.unknownItem(id)
   if (item.dropped !== undefined) return briefCallTexts.itemDropped(id, item.dropped)
-  if (item.stage !== undefined) return texts.isStage(id)
+  // Once a review went on to repairs, one can be recorded on the part it corrects.
+  if (item.stage !== undefined && item.landed === undefined) return texts.isStage(id)
   if (branch === null || !isBuilt(stand, item)) return texts.inNoCommit(id)
   if (flow !== undefined && item.flows?.includes(flow) !== true) return texts.noFlow(id, flow, item.flows ?? [])
   if (flow !== undefined && !isTriedOut(stand, id)) return texts.notTriedOut(id)

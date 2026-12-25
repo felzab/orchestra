@@ -126,6 +126,11 @@ export const soFarTexts = {
     `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
   open: (item: string | null): string => (item === null ? 'open' : `open, to be mended with ${item}`),
   withPerson: 'open, and the person decides on it',
+  letStand: (ruling: number): string => `left as it is, as the person decided in ruling ${String(ruling)}`,
+  /** For whoever is asked just that, who must not read an answer here. */
+  asked: 'your message asks you whether it is mended',
+  /** For another one that a commit of that fix closed, which may be the same matter in other words. */
+  byThisFix: 'the fix you read is to mend it too',
   closed: (how: string, evidence: string): string => `closed, ${how}: ${evidence}`,
   rulings: '## What the person decided',
 }

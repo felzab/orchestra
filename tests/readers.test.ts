@@ -330,6 +330,8 @@ test('a work is one of one part whatever stages, repairs and things handed over 
   /** What `review` cut the part S2 as, and the item of its repair, on the same file. */
   const cutFrom2 = (number: number) => item(number, { stage: 'slice', paths: ['src/2.ts'] })
   const onSame = item(1, { paths: ['src/2.ts'] })
+  const ofTwo = item(2, { paths: ['src/2.ts', 'src/4.ts'] })
+  const cutFrom4 = item(4, { stage: 'slice', paths: ['src/4.ts'] })
   const cases: readonly (readonly [string, readonly PlannedItem[], readonly PlannedRequirement[], boolean, Work['kind']?])[] = [
     ['alone', [item(1)], [], true],
     ['beside a stage and one given up', [item(1), item(2, { stage: 'whole' }), item(3, { dropped: 'No.' })], [], true],
@@ -342,6 +344,8 @@ test('a work is one of one part whatever stages, repairs and things handed over 
     ['the one part cut of a review, planned without a path', [item(2, { paths: [] }), cutFrom2(1)], [], true, 'review'],
     ['one of two', [item(3), item(2), cutFrom2(1)], [], false, 'review'],
     ['the repair of what a review found', [item(2), cutFrom2(3), onSame], [], true],
+    ['the repair, where two parts hold the files of one item', [ofTwo, cutFrom2(3), cutFrom4, onSame], [], true],
+    ['the repair, where one of its files is in no part', [ofTwo, cutFrom2(3), onSame], [], false],
   ]
   for (const [name, items, rows, isOne, kind = 'build'] of cases) {
     const plan: Plan = { format: 1, sessions: [later], items, requirements: [row(1), ...rows] }

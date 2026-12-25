@@ -17,6 +17,9 @@ export const fixMessageTexts = {
     'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote.',
   ].join('\n'),
+  /** The words of these findings, since the message holds their ids alone. */
+  named: (findings: readonly string[]): string => ['The findings your message names:', listed(findings)].join('\n'),
+  finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
   /** Behind it, where the fix changed more than texts for readers. `checklists` are paths. */
   ofCode: (checklists: readonly string[]): string =>
     [
