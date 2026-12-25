@@ -286,7 +286,7 @@ ${asOf(95)}
 16 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
 Repairs, the time between two agents and any job without minutes below are not in it.
 
-- build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 minutes in the session before and 1.5 times its usage.
+- build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 in the session before, and 1.5 times the usage it took there.
 - exercise: 2 to come.
 - review-proof: 1 to come.
 - review-code: 8 to come.
@@ -377,11 +377,12 @@ test('the order compares what is alike, and one agent that waited, one figure or
     ]
     return shopOf({ plan: { ...plan, items }, helpers: [...own, old], ...given, log })
   }
-  const said = 'For each merged part it worked on 40 minutes'
+  const said = 'For each merged part it worked on 35 minutes'
   const usage = (when: string, percent: number, agents: number) =>
     line('usage', 0, { session: 'shop-1', when, percent, agents, resetsAt: '2026-01-01T00:00:00+00:00' })
   const cases: readonly (readonly [string, ReturnType<typeof shopWith>, string])[] = [
-    ['agents alike', shopWith({}), `${said}, against 20 minutes in the session before and 1.5 times its usage.\n`],
+    ['agents alike', shopWith({}), `${said}, against 20 in the session before, and 1.5 times the usage it took there.\n`],
+    ['no minutes before', shopWith({ dispatchedAt: at(-900) }), `${said}, and 1.5 times the usage it took in the session before.\n`],
     ['another model before', shopWith({ model: 'haiku' }), `${said}.\n`],
     ['past the stop, where nobody knows whether the rest fits', shopWith({}, { share: 81 }), '81 % of the week is used, and from 80 % on no new agent starts.'],
     [
@@ -405,6 +406,86 @@ test('the order compares what is alike, and one agent that waited, one figure or
   const shut = await planShow()
   expect(shut.text).toContain(`${shop}/agents/S9-BUILD.json`)
   expect(shut.text).not.toContain('"name"')
+})
+
+test('beside the end first told the order names the likely one now, and what that leaves out', async () => {
+  // The session before took twice the 100 minutes it had counted.
+  const old = [-900, -800].map((minutes, index) => agent(`OLD-${String(index)}`, 'build', { session: 'shop-1', item: 'S9', dispatchedAt: at(minutes) }))
+  const usage = (when: string, percent: number, agents: number) =>
+    line('usage', -950, { session: 'shop-1', when, percent, agents, resetsAt: '2026-01-01T00:00:00+00:00' })
+  const log = [
+    line('counted', -910, { session: 'shop-1', minutes: 100, agents: 2, parts: 9 }),
+    ...old.map(({ name }, index) => line('reported', -800 + 100 * index, { session: 'shop-1', agent: name, round: 1 })),
+    // S1 was first sent out an hour ago and again a minute ago, so 99 of its 100 minutes are left, and S2 waits for it.
+    line('messaged', 59, { agent: 'S1-BUILD', round: 2 }),
+    line('toldEnd', 1, { end: at(300) }),
+  ]
+  const plan = planOf(4)
+  const items = (plan.items ?? []).map((one) => (one.id === 'S2' ? { ...one, after: ['S1'] } : one))
+  const given = { plan: { ...plan, items }, helpers: [...old, agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 })] }
+  const said = (minutes: number): string => `about ${at(minutes).slice(11, 16)} on ${at(minutes).slice(0, 10)}`
+  const told = `The end first told for this session: ${said(300)}. `
+  const likely = `The likely end now, with the usual repairs: ${said(450)}, without the jobs that have no minutes`
+  const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
+    ['open', { log }, `${told}${likely}. At most`],
+    ['with a pause to come', { log: [usage('start', 10, 0), usage('end', 60, 100), ...log], share: 75 }, `${told}${likely} and without the pause at the weekly stop. 75 % of the week`],
+    ['held by the week', { log, share: 81 }, `${told}81 % of the week`],
+  ]
+  for (const [name, more, says] of cases) {
+    const { files, planShow } = shopOf({ ...given, ...more })
+    await planShow()
+    const order = files.get(`${shop}/briefs/${reader}.md`)
+    expect([name, order]).toEqual([name, expect.stringContaining(says)])
+    expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 199 minutes')])
+  }
+
+  // In a first session the time is a rough one, by the project's last work or by the agents of this one.
+  const [one] = work.sessions
+  const past = (text: LogLine | Helper): string => JSON.stringify({ ...text, session: 'old-1' })
+  const files = {
+    [`${data}/old/work.json`]: JSON.stringify({ ...work, name: 'old', sessions: [{ ...one, name: 'old-1' }], end: { at: at(-600), how: 'done' } }),
+    ...Object.fromEntries(old.map((builder) => [`${data}/old/agents/${builder.name}.json`, past(builder)])),
+    [`${data}/old/log/0001.jsonl`]: log.slice(0, 3).map((entry) => `${past(entry)}\n`).join(''),
+  }
+  // A quarter of the parts has landed, before which no time is told by these alone.
+  const begun = {
+    plan: { ...planOf(8), items: (planOf(8).items ?? []).map((part, index) => (index < 2 ? { ...part, landed: 'abc' } : part)) },
+    helpers: [agent('S1-BUILD', 'build'), agent('S1-REVIEW-CODE', 'review-code')],
+    log: ['S1-BUILD', 'S1-REVIEW-CODE'].map((name) => line('reported', 20, { agent: name, round: 1 })),
+  }
+  for (const [who, state] of [["the project's last work", { files }], ['the agents so far', begun]] as const) {
+    const rough = shopOf(state)
+    await rough.planShow()
+    expect(rough.files.get(`${shop}/briefs/${reader}.md`)).toContain(`The likely end now, a rough guess by the times of ${who}: about `)
+  }
+})
+
+test("the order says how long the project's own check took first and takes now, with the agents at work at both", async () => {
+  const gate = (minutes: number, seconds: number, given: { readonly exitCode?: number; readonly command?: string } = {}, of = 'shop-2') =>
+    line('gateRan', minutes, { session: of, commit: 'abc', commands: [{ command: 'pnpm run gate', exitCode: 0, seconds, output: 'a.txt', ...given }] })
+  // S1 worked until minute 20 and again from 30 on, S4 until 15, S2 from 25 and S5 from 30 on. When S3 ended nobody knows.
+  const helpers = [
+    agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 }),
+    agent('S2-BUILD', 'build', { state: 'running', report: null, dispatchedAt: at(25) }),
+    agent('S3-BUILD', 'build', { state: 'stopped', report: null }),
+    agent('S4-BUILD', 'build'),
+    agent('S5-BUILD', 'build', { state: 'running', report: null, dispatchedAt: at(30) }),
+  ]
+  const rounds = [line('reported', 15, { agent: 'S4-BUILD', round: 1 }), line('reported', 20, { agent: 'S1-BUILD', round: 1 }), line('messaged', 30, { agent: 'S1-BUILD', round: 2 })]
+  const opening = 'At most 64 agents run at once.'
+  const cases: readonly (readonly [string, readonly LogLine[], string])[] = [
+    [
+      'two that passed',
+      [gate(5, 50, {}, 'shop-1'), gate(6, 2, { command: 'pnpm run types' }), gate(8, 300, { exitCode: 1 }), gate(10, 61.4), gate(24, 70), gate(40, 180), gate(42, 3, { command: 'pnpm run types' }), gate(45, 400, { command: 'pnpm test' })],
+      `${opening} The project's own check \`pnpm run gate\` took 61 seconds the first time it passed in this session, with 2 agents at work, and 180 seconds the last time, with 3 at work.\n`,
+    ],
+    ['one that passed', [gate(8, 300, { exitCode: 1 }), gate(10, 60)], `${opening}\n`],
+  ]
+  for (const [name, runs, says] of cases) {
+    const { files, planShow } = shopOf({ helpers, log: [...rounds, ...runs] })
+    await planShow()
+    expect([name, files.get(`${shop}/briefs/${reader}.md`)]).toEqual([name, expect.stringContaining(says)])
+  }
 })
 
 test('the typed estimate makes a reading due in the conversation that holds the folder, and says so by itself', async () => {

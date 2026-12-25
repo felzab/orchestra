@@ -162,7 +162,8 @@ export function showFault($: EngineInterface, { isAnswered = false }: FaultPlace
 
 /**
  * The report with the link the person sends it by, or `null` where they want to be told of a fault alone, or where this
- * conversation had a report already: a release that breaks one call can bring a fault from each event.
+ * conversation had a report already: a release that breaks one call can bring a fault from each event. One taken up again
+ * counts as a new one, since Claude Code keeps none of its state.
  */
 async function describeReport(
   $: EngineInterface,

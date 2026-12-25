@@ -67,7 +67,7 @@ test('the factor is what the newest session that left one really took, within it
 test('the likely end and its range, with a session before and in a first one', () => {
   const ask = (given: Partial<Asked> & { readonly count?: number | null; readonly parts: Asked['parts'] }) =>
     likelyOf({
-      ...{ forecast: { minutes: given.count === undefined ? 60 : given.count, toCome: ['build', 'review-code'] }, factors: null },
+      ...{ forecast: { minutes: given.count === undefined ? 60 : given.count, toCome: ['build', 'review-code'] }, factors: null, isOfOtherWork: false },
       ...{ session: 'now', helpers: [], lines: [], now, isHeld: false },
       ...given,
     })

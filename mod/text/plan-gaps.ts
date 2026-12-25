@@ -21,7 +21,8 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
     `These requirements rest on decisions alone that the person has taken back or replaced: ${listed(ids)}. Change or drop each ` +
     'with `amend`, by the decision that counts now.',
   unplaced: (ids) =>
-    `These requirements are on no item, so nobody builds them: ${listed(ids)}. Place each on one with \`plan\`.`,
+    `These requirements are on no item, so nobody builds them: ${listed(ids)}. Place each on one with \`plan\`. ` +
+    'Where a review read it and it holds already, show that with `prove` instead.',
   unowned: (ids) =>
     `These requirements belong to no session: ${listed(ids)}. Give each to one with \`plan\`, in "sessions".`,
   bare: (items) =>

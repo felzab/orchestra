@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isDeclared } from '../core/declared.ts'
 import { StepFailed } from '../core/fault.ts'
-import { forecastOf, isUnderWay, minutesByJob } from '../core/forecast.ts'
+import { isUnderWay } from '../core/forecast.ts'
 import { type Job, jobs } from '../core/jobs.ts'
 import { isPlanning } from '../core/names.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
@@ -28,10 +28,11 @@ import {
 import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsReaders } from '../core/savings.ts'
 import { timeAt } from '../core/time.ts'
 import type { BriefPart, Call, OrderFacts } from '../core/types.ts'
-import { isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste.ts'
+import { checkRuns, isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste.ts'
 import { type Filed, readOrders } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { historyOf } from '../io/history.ts'
+import { type Outlook, readOutlook } from '../io/likely.ts'
 import { readEntries, readJson, readLines, removeFile } from '../io/store.ts'
 import { readStand } from '../io/week-held.ts'
 import { endUnwritten, step } from '../io/work.ts'
@@ -134,14 +135,18 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     return stands?.holder === 'coordinator' ? texts.unanswered : texts.asked
   }
   const before = proposalsIn(ledger.items, readers).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
-  const now = await $.clock.now()
-  const forecast = forecastLines({ work, plan, session, helpers, lines: log.items, now })
+  const entries = openEntries(ledger.items)
+  const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
+  const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
   const told = log.items.filter((one) => isOfKind(one, 'toldEnd')).find((one) => one.session === session.name)
-  const questions = openEntries(ledger.items).filter(({ kind, holder }) => kind === 'question' && holder === 'person')
+  const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
+  const check = checkRuns(session.name, helpers, log.items)
   const bounds = [
     ...(told === undefined ? [] : [texts.toldEnd(told.end)]),
+    ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(Number(limit) || mostAtOnce),
+    ...(check === null ? [] : [texts.check(asOneLine(check.command), check.first, check.last)]),
   ].join(' ')
   const sections: readonly (readonly [string, readonly string[]])[] = [
     [texts.openParts, [texts.asOf(planFile(folder)), ...open.map((part) => describePart(part, { plan, session, helpers }))]],
@@ -150,7 +155,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     [
       texts.forecast,
       [
-        ...[texts.forecastAsOf(timeAt(now)), ...forecast, bounds],
+        ...[texts.forecastAsOf(timeAt(await $.clock.now())), ...forecast, bounds],
         ...(questions.length === 0 ? [] : [texts.questions(questions.map(({ text }) => asOneLine(text)))]),
         ...(driven.length === 0 ? [] : [texts.driven(driven)]),
       ],
@@ -161,6 +166,14 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     .filter(([, blocks]) => blocks.length > 0)
     .map(([heading, blocks]) => [`## ${heading}`, ...blocks].join('\n\n'))
     .join('\n\n')
+}
+
+/** The end as `estimate` names it, which the count alone falls far short of. While a stop holds the work there is none. */
+function likelyEnd(outlook: Outlook | null): readonly string[] {
+  if (outlook === null || outlook.isHeld) return []
+  const { likely, end, forecast, tooMuch } = outlook
+  if (likely === null || end === null) return []
+  return [texts.likelyEnd(end, { basis: likely.basis, isPartial: forecast.unmeasured.length > 0, isPaused: tooMuch !== null })]
 }
 
 /** Whether its run was made. What was seen of a landing that was undone since counts no more. */
@@ -206,21 +219,18 @@ interface Measured {
   readonly session: Session
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
-  readonly now: number
+  readonly outlook: Outlook
 }
 
 /** What is still to come, and for each job what one agent takes and what each merged part took, beside the session before. */
-function forecastLines({ work, plan, session, helpers, lines, now }: Measured): readonly string[] {
-  const minutes = minutesByJob(helpers, lines, session.name)
-  const forecast = forecastOf({ kind: work.kind, plan, session, helpers }, minutes, now)
-  if (forecast === null) return []
+function forecastLines({ work, plan, session, helpers, lines, outlook: { forecast, minutes } }: Measured): readonly string[] {
   const { toCome } = forecast
   const forEach = (name: string | undefined, asked: Job) => {
     const landed = lines.filter((line) => isOfKind(line, 'landed')).filter((line) => line.session === name)
     const parts = new Set(landed.flatMap(({ item }) => (plan.items?.find(({ id }) => id === item)?.landed === undefined ? [] : [item])))
     const done = helpers.filter((one) => one.session === name && one.job === asked && one.report !== null)
     const teams = [...parts].map((part) => done.filter(({ item }) => item === part)).filter((team) => team.length > 0)
-    /** Of the parts of which each agent has its figure, since one without would look cheap. One that waited a night decides nothing. */
+    /** Of the parts of which each agent has its figure, since one without would look cheap. */
     const forPart = (figuresOf: (team: readonly Helper[]) => readonly number[]): number | null => {
       const sums = teams.flatMap((team) => {
         const figures = figuresOf(team)
