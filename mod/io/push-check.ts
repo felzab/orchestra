@@ -184,9 +184,15 @@ export async function readPost(
   return [...typed, ...(await Promise.all(read))]
 }
 
-/** The path without a `~` in front. Git Bash takes its home folder from `HOME`, and from the profile without one. */
+/**
+ * The path without a `~` in front, and on Windows without the `/tmp` by which Git Bash names the person's own temp folder.
+ * Git Bash takes its home folder from `HOME`, and from the profile without one.
+ */
 async function wholePath($: EngineInterface, path: string | null): Promise<string> {
   if (path === null) throw new Unread()
+  if (/^\/tmp(?:\/|$)/.test(path) && (await $.session.info()).platform === 'windows') {
+    return `${(await $.env.get('TEMP')) ?? ''}${path.slice('/tmp'.length)}`
+  }
   if (!path.startsWith('~')) return path
   return `${(await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) ?? ''}${path.slice(1)}`
 }

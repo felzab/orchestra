@@ -24,6 +24,8 @@ const leaking = shown('4c21e90', 'pays', adds('shop/payments.js', 14, `pay('${ke
 
 interface Setting extends Pick<Given, 'answers' | 'files'> {
   readonly tool?: 'Bash' | 'PowerShell'
+  /** The person's temp folder, on Windows. */
+  readonly temp?: string
   /** What git's log prints, and with which code it ends. */
   readonly log?: string
   readonly logEnds?: number
@@ -41,7 +43,9 @@ interface Setting extends Pick<Given, 'answers' | 'files'> {
  */
 function shop(setting: Setting = {}) {
   const { answers, files = {}, log = clean, logEnds = 0, isOffered = true, tool: usual = 'Bash', tag, meanwhile } = setting
-  const engine = inProject(makeCaller({ files, ...(answers === undefined ? {} : { answers }) }))
+  const { temp } = setting
+  const windows = temp === undefined ? {} : ({ platform: 'windows', env: { USERPROFILE: 'C:/Users/ada', TEMP: temp } } as const)
+  const engine = inProject(makeCaller({ files, ...windows, ...(answers === undefined ? {} : { answers }) }))
   const { made } = engine
   for (const args of [
     ['remote', 'add', 'origin', 'https://example.com/shop.git'],
@@ -254,9 +258,16 @@ test('the look goes to the folder the call names, and to the remote the branch i
   // What the fork has is not what `origin` has.
   expect((await call('git push')).look).toBe('shop-1 ^shop-1')
   // Git Bash hands git `/d/bread` as a folder of the drive.
-  const onWindows = (command: string) => publishingIn({ tool: 'Bash', command }, 'C:/shop')?.what
+  const onWindows = (command: string, tool: 'Bash' | 'PowerShell' = 'Bash') => publishingIn({ tool, command }, 'C:/shop')?.what
   expect(onWindows('git -C /d/bread push')).toMatchObject({ folder: 'd:/bread' })
   expect(onWindows('gh pr create -F /c/shop/notes.md')).toMatchObject({ files: ['c:/shop/notes.md'] })
+  expect(onWindows('gh pr create -F /tmp/notes.md', 'PowerShell')).toMatchObject({ files: ['C:/tmp/notes.md'] })
+})
+
+test('on Windows the /tmp of Git Bash is the temp folder of the person', async () => {
+  const { call } = shop({ temp: 'C:/Temp', files: { 'C:/Temp/fine.md': 'It sells bread.', 'C:/Temp/pays.md': key } })
+  expect((await call('gh pr create --title x --body-file /tmp/fine.md')).deny).toBeNull()
+  expect((await call('gh pr create --title x --body-file /tmp/pays.md')).deny).toContain('/tmp/pays.md, line 1 holds')
 })
 
 /** Fails where eight signs of the key in a row stand in any text that a person or Claude reads, or in a file. */

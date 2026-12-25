@@ -204,10 +204,13 @@ const isMove = ({ words: [name = ''] }: Part): boolean =>
   /^(?:cd|chdir|pushd|sl|set-location|push-location)$/i.test(name)
 
 /** A path as the program gets it, seen from a folder, or `null` where the command does not tell. */
-function pathFrom(folder: string | null, path: string): string | null {
+function pathFrom(folder: string | null, path: string, tool: ShellCall['tool']): string | null {
   if (open.test(path)) return null
-  // Git Bash hands a program `/c/shop` as `C:/shop`.
-  const plain = /^[A-Za-z]:/.test(folder ?? '') ? path.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:') : path
+  const [drive] = /^[A-Za-z]:/.exec(folder ?? '') ?? []
+  // Git Bash hands a program `/c/shop` as `C:/shop`, and in PowerShell a `/` in front is the root of the drive.
+  const onDrive = (): string =>
+    tool === 'Bash' ? path.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:') : path.replace(/^[\\/](?![\\/])/, `${drive ?? ''}/`)
+  const plain = drive === undefined ? path : onDrive()
   if (/^(?:[\\/~]|[A-Za-z]:)/.test(plain)) return plain
   return folder === null ? null : `${folder}/${plain}`
 }
@@ -226,7 +229,8 @@ function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCal
     ['GIT_DIR', 'GIT_WORK_TREE'].some((name) => Object.hasOwn(variables, name)) ||
     // It says what goes and where, and the command does not tell it.
     settings.some((setting) => /^(?:push|remote|url|branch|submodule)\..*[$`]/i.test(setting))
-  const folder = isElsewhere ? null : folders.reduce(pathFrom, part.folder)
+  const seenFrom = (from: string | null, path: string): string | null => pathFrom(from, path, tool)
+  const folder = isElsewhere ? null : folders.reduce(seenFrom, part.folder)
   const { options, operands: all } = readPush(args)
   const operands = withoutRedirects(all, tool)
   const has = (...names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
@@ -331,7 +335,7 @@ function postOf(
   }
   if (thing === 'release' && named[0] !== undefined) addTexts('tag', named[0])
   if (thing === 'gist') for (const file of named.length === 0 ? ['-'] : named) addFile(file)
-  const paths = files.map((file) => pathFrom(part.folder, file))
+  const paths = files.map((file) => pathFrom(part.folder, file, tool))
   return {
     kind: 'post',
     thing,
