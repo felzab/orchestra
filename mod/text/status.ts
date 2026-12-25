@@ -394,9 +394,10 @@ export const statusTexts = {
   folders: (data: string, cache: string): readonly string[] => [`- Data folder: ${data}`, `- Cache folder: ${cache}`],
   toolRefused: (operation: string, reason: string): string =>
     `- Claude Code did not take the tool "${operation}", so Claude cannot call it. You can type /orchestra:do ${operation}. It said: "${reason}"`,
-  faults: ({ count, at, event, operation }: FaultCount): string =>
+  faults: ({ count, signature, at, event, operation }: FaultCount): string =>
     `- Faults of orchestra's own: ${String(count)}, the last one ${moment(at)} ` +
-    (operation === null ? `(${event})` : `in "${operation}" (${event})`),
+    (operation === null ? `(${event})` : `in "${operation}" (${event})`) +
+    `. To report it, type /orchestra:issue (fault ${signature}).`,
   /** For a file a later orchestra wrote, `reason` is a whole sentence without the path. */
   fileUnreadable: ({ path, line, cause, reason }: Unreadable): string =>
     `- ${cause === 'newer' ? `${path}: ${reason}` : workTexts.unreadable(path, line, reason)}`,

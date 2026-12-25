@@ -1141,7 +1141,7 @@ const causes: Readonly<Record<string, { readonly line: string; readonly plant: (
     },
   },
   faults: {
-    line: '- Faults of orchestra\'s own: 3, the last one on 2026-02-02 at 03:00 in "open" (command.run)',
+    line: '- Faults of orchestra\'s own: 3, the last one on 2026-02-02 at 03:00 in "open" (command.run). To report it, type /orchestra:issue (fault a).',
     plant: () =>
       makeStatus({
         [`${data}/issues/a.json`]: issue('a', 1, today, { event: 'command.run', operation: 'open' }),
