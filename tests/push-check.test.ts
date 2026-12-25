@@ -190,6 +190,8 @@ const rows: readonly Row[] = [
   ['gh repo create shop --private --source=. --push', null, pushTexts.pushesToo],
   // Nothing of these becomes public.
   ['git switch main && gh pr merge 4 --squash', null, null],
+  ['git switch main && gh pr reopen 4', null, null],
+  ['git switch main && gh pr revert 4', null, null],
   ['gh pr view 4', null, null],
 ]
 
@@ -327,6 +329,9 @@ test('a key outside a commit stops the call without a question, and the answer n
     [`TEXT='${key}'; gh pr comment 4 -b "$TEXT"`, "the text, line 1 holds what looks like a key of Stripe's"],
     [`N=5; gh pr merge 4 --subject "$N ${key}"`, "the title holds what looks like a key of Stripe's"],
     [`gh issue close 4 --comment '${signed}'`, 'the text, line 1 holds what looks like a sign-in token, which works like a password'],
+    [`gh pr reopen 4 --comment '${key}'`, "in this pull request the text, line 1 holds what looks like a key of Stripe's"],
+    [`gh issue reopen 4 -c '${key}'`, "in this issue the text, line 1 holds what looks like a key of Stripe's"],
+    [`gh pr revert 4 --body '${key}'`, "the text, line 1 holds what looks like a key of Stripe's"],
     // Of a review this option says its kind.
     [`gh pr review 4 --comment --body '${key}'`, "the text, line 1 holds what looks like a key of Stripe's"],
     ['gh pr create --title x --body-file notes.md', `${notes}, line 3 holds what looks like a key of Stripe's`],

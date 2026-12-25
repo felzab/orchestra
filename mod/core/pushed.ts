@@ -69,9 +69,10 @@ const postForms: ReadonlyMap<string, string> = new Map([
   ...['pr create', 'pr new', 'pr edit', 'issue create', 'issue new', 'issue edit'].map((made) => [made, madeWith] as const),
   ...['pr comment', 'pr review', 'issue comment'].map((said) => [said, 'bFR'] as const),
   ...['release create', 'release new', 'release edit'].map((released) => [released, 'tnFR'] as const),
-  ['pr close', 'cR'],
+  ...['pr close', 'pr reopen', 'issue reopen'].map((moved) => [moved, 'cR'] as const),
   ['issue close', 'crR'],
   ['pr merge', 'tbFAR'],
+  ['pr revert', 'tbFR'],
   ['gist create', 'df'],
   ['gist new', 'df'],
 ])
@@ -100,7 +101,7 @@ function postIn(args: readonly string[]): (ReadOptions & { readonly verb: string
   const valued = postForms.get(verb)
   if (valued === undefined) return null
   // Of a review `--comment` says its kind, and stands alone.
-  const long = [...ghForm.long, ...longPost, ...(verb.endsWith(' close') ? ['--comment'] : [])]
+  const long = [...ghForm.long, ...longPost, ...(/ (?:close|reopen)$/.test(verb) ? ['--comment'] : [])]
   return { verb, ...readOptions(args, { valued, attached: '', long }) }
 }
 
@@ -151,7 +152,7 @@ export interface Publishing {
 const open = /[$`*?[{]/
 /** What a command that cannot be read to its end holds where it may publish behind that place. */
 export const mayPublish =
-  /\bgit\b[^\n;|&]*\spush\b|\bgh\s[^\n;|&]*\b(?:create|new|edit|comment|review|close|merge)\b/i
+  /\bgit\b[^\n;|&]*\spush\b|\bgh\s[^\n;|&]*\b(?:create|new|edit|comment|review|close|reopen|merge|revert)\b/i
 
 /** What the command publishes, or `null`. `cwd` is the folder it starts in. */
 export function publishingIn({ command, tool }: Pick<ShellCall, 'command' | 'tool'>, cwd: string): Publishing | null {
@@ -187,7 +188,7 @@ function publishedBy({ filled, isParted }: Part, tool: ShellCall['tool']): 'push
   const post = postIn(args)
   if (post === null) return null
   // These mostly send no text.
-  if (isParted || !/ (?:review|close|merge)$/.test(post.verb)) return 'post'
+  if (isParted || !/ (?:review|close|reopen|merge|revert)$/.test(post.verb)) return 'post'
   const sendsText = post.options.some(({ name, value }) => value !== '' && fields.has(name))
   return sendsText || hidesOptions(post, tool) ? 'post' : null
 }
