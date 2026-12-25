@@ -79,6 +79,7 @@ const postForms: ReadonlyMap<string, string> = new Map([
 const longPost = [
   ...['--title', '--subject', '--body', '--notes', '--desc', '--body-file', '--notes-file', '--filename', '--target'],
   ...['--base', '--head', '--milestone', '--template', '--recover', '--parent', '--type', '--tag'],
+  ...['--attach', '--discussion-category'],
   ...['--match-head-commit', '--author-email', '--reason', '--duplicate-of'],
   ...['label', 'assignee', 'reviewer', 'project', 'blocked-by', 'blocking', 'sub-issue'].flatMap((one) => [
     `--${one}`,
