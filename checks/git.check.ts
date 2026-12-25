@@ -19,7 +19,8 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { type Hit, hitsInLog, knownInput, logArgs, logEnv, pushSettings, refForm, refsIn } from '../mod/core/pushed.ts'
+import { type Hit, hitsInLog, knownInput, logArgs, logEnv, refForm, refsIn } from '../mod/core/push-log.ts'
+import { pushSettings } from '../mod/core/pushed.ts'
 import { findKeys } from '../mod/core/secrets.ts'
 import { makeGit } from '../tests/git.ts'
 

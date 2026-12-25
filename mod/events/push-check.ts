@@ -2,7 +2,8 @@
 // call, since nobody can take back what is public.
 import type { EngineInterface, HookFailure } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { cleanPath, type Hit, mayPublish, type Publishing, publishingIn } from '../core/pushed.ts'
+import { cleanPath, type Hit } from '../core/push-log.ts'
+import { mayPublish, type Publishing, publishingIn } from '../core/pushed.ts'
 import { findSecrets, takeOut } from '../core/secrets.ts'
 import { shellCallOf } from '../core/tool-calls.ts'
 import type { Scope } from '../core/types.ts'

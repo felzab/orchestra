@@ -6,7 +6,7 @@
 // It is simpler than git in three ways. A file's change on one side of a merge is one stretch of lines, from the first that
 // differs to the last. The lines that `info/exclude` and `.gitignore` hold are a name, a path from the top or a folder, with
 // `*` alone as a sign. And a remote is no repository of its own: it holds what was pushed to it from here.
-import { refForm } from '../mod/core/pushed.ts'
+import { refForm } from '../mod/core/push-log.ts'
 
 interface GitAnswer {
   readonly exitCode: number

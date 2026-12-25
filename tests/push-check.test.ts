@@ -3,7 +3,8 @@
 // checks/git.check.ts.
 import type { EngineInterface, ProcessRunInit, ProcessSpawnRequest, ToolCallInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
-import { logArgs, publishingIn, refForm } from '../mod/core/pushed.ts'
+import { logArgs, refForm } from '../mod/core/push-log.ts'
+import { publishingIn } from '../mod/core/pushed.ts'
 import { refuseUnread } from '../mod/events/push-check.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
 import { pushTexts } from '../mod/text/push-check.ts'

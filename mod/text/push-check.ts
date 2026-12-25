@@ -1,5 +1,6 @@
 // What the person is asked and Claude reads where a call would publish a key, or may not publish yet.
-import type { Hit, Place, Post } from '../core/pushed.ts'
+import type { Hit, Place } from '../core/push-log.ts'
+import type { Post } from '../core/pushed.ts'
 
 const things: Readonly<Record<Post['thing'], string>> = {
   pr: 'pull request',

@@ -1,7 +1,8 @@
 // Asks Git what a push would make public, and reads that and what `gh` would send for keys.
 import type { EngineInterface } from 'claude-code'
-import * as pushed from '../core/pushed.ts'
-import { cleanPath, type Hit, hitsIn, hitsInLog, logBreak, type Post, type Push } from '../core/pushed.ts'
+import * as log from '../core/push-log.ts'
+import { cleanPath, type Hit, hitsIn, hitsInLog, logBreak } from '../core/push-log.ts'
+import { type Post, type Push, pushSettings, withSettings } from '../core/pushed.ts'
 import { git } from './git.ts'
 import { remoteName } from './remote.ts'
 
@@ -20,7 +21,7 @@ export interface Outgoing {
   /** The branches and tags that would stand there. */
   readonly names: readonly string[]
   /** Each branch, and each tag with its message, where Git was asked for them. */
-  readonly listed: ReturnType<typeof pushed.refsIn>
+  readonly listed: ReturnType<typeof log.refsIn>
   /** Each commit the command names by the branches it is pushed from and to, or `null` where every branch goes. */
   readonly tips: readonly { readonly names: readonly string[]; readonly commit: string }[] | null
 }
@@ -45,8 +46,8 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
   const ask: Ask = (...args) => say($, folder, [...own, ...args])
   const branch = await ask('symbolic-ref', '--quiet', '--short', 'HEAD')
   const remote = push.remote === '' ? await usualRemote($, folder, ask, branch) : push.remote
-  const settings = (await ask('config', '--get-regexp', pushed.pushSettings)) ?? ''
-  const { refs, hasTags, hasSubmodules } = pushed.withSettings(push, remote, settings)
+  const settings = (await ask('config', '--get-regexp', pushSettings)) ?? ''
+  const { refs, hasTags, hasSubmodules } = withSettings(push, remote, settings)
   if (hasSubmodules) return 'submodules'
   const commitOf = (name: string) => ask('rev-parse', '--verify', '--quiet', `${name}^{commit}`)
   const named = await Promise.all(
@@ -64,7 +65,7 @@ export async function outgoingOf($: EngineInterface, push: Push): Promise<Outgoi
     : hasTags
       ? ['refs/tags']
       : named.flatMap(({ source }) => (source === 'HEAD' ? [] : `refs/tags/${source.replace(/^refs\/tags\//, '')}`))
-  const listed = pushed.refsIn(places.length === 0 ? '' : ((await ask('for-each-ref', pushed.refForm, ...places)) ?? ''))
+  const listed = log.refsIn(places.length === 0 ? '' : ((await ask('for-each-ref', log.refForm, ...places)) ?? ''))
   // The commit checked out can stand on no branch.
   const head = isAll ? await commitOf('HEAD') : null
   return {
@@ -131,8 +132,8 @@ export const isSame = (one: Outgoing, other: Outgoing): boolean => {
 }
 
 export async function countCommits($: EngineInterface, { folder, revisions, known }: Outgoing): Promise<number> {
-  const input = pushed.knownInput(known)
-  return linesOf(await say($, folder, ['rev-list', ...pushed.lessKnown, ...revisions], input)).length
+  const input = log.knownInput(known)
+  return linesOf(await say($, folder, ['rev-list', ...log.lessKnown, ...revisions], input)).length
 }
 
 /** The keys in what the push would send: in the names and the tags, then in the commits, the newest of them first. */
@@ -146,10 +147,10 @@ export async function hitsInPush($: EngineInterface, outgoing: Outgoing): Promis
   ]
   // A call of `$.process.run` gives back 4 MiB, and a first push can be longer.
   const child = $.process.spawn({
-    argv: ['git', ...pushed.logArgs(revisions)],
+    argv: ['git', ...log.logArgs(revisions)],
     cwd: folder,
-    env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', ...pushed.logEnv },
-    input: pushed.knownInput(known),
+    env: { LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0', ...log.logEnv },
+    input: log.knownInput(known),
   })
   // One commit can be as long as a file of the project, so its pieces are joined once and looked through once.
   let pieces: string[] = []
