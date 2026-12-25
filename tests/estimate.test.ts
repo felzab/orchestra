@@ -543,6 +543,21 @@ test('of two conversations that had the folder in turn the one that told an end 
   expect([await back.notice(), (await back.estimate()).includes('no longer holds')]).toEqual([null, false])
 })
 
+test("Claude's own look at the status names an end that moved for the person, once", async () => {
+  const answer = async (one: ReturnType<typeof shop>, caller: Caller) => (await answerCall(one.$, makeRegistry(one.$), callOf('status', caller), run)).text
+  const moved = () => shop({ ...planted, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(30), parts: 5 })] })
+  const said = 'Later than I said (around 12:30): This will probably be done today around 14:00.'
+  const one = moved()
+  expect(await answer(one, 'coordinator')).toContain(`- ${estimateTexts.nameEnd(said)}\n`)
+  // It counts as told, so nothing says it a second time.
+  expect(await one.notice()).toBeNull()
+  expect(await answer(one, 'coordinator')).toContain('\n- This will probably be done today around 14:00.\n')
+  const typed = await answer(moved(), 'person')
+  expect([typed.includes(said), typed.includes(estimateTexts.nameEnd('').slice(0, -1))]).toEqual([true, false])
+  // Beside the conversation at work nothing is kept, so its next notice still tells it.
+  expect(await answer(shop({ ...planted, holder: 'other' }), 'coordinator')).not.toContain(estimateTexts.nameEnd('').slice(0, -1))
+})
+
 test('a told time goes at once where a build nobody measured comes in, and stands where only readers do', async () => {
   const said = { session: 'shop-2', end: at(30), parts: 2, isLeast: false }
   const landed = { landed: '0a1b2c3' }

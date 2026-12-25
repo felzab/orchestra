@@ -138,23 +138,27 @@ function movedBy({ said, move, parts, likely, now }: Outlook): string {
 /**
  * The end in one sentence, as `status` names it, or `null` where there is none to name: with no part planned, while a stop
  * holds the work, which `status` says itself, and where a record cannot be read. It says how many agents that end
- * leaves out. Where this conversation works in the folder, the end is kept as one that was told.
+ * leaves out. Where this conversation works in the folder, the end is kept as one that was told. No notice tells it again
+ * then, so where Claude looked and it is news, the answer says to pass it on.
  */
-export async function endInOneLine($: EngineInterface, scope: Scope): Promise<string | null> {
-  const read = await readRecords($, scope)
+export async function endInOneLine($: EngineInterface, call: Call): Promise<string | null> {
+  const read = await readRecords($, call)
   const session = read.kind === 'read' ? findOpenSession(read.records.work) : null
   if (read.kind !== 'read' || session === null) return null
-  const outlook = await readOutlook($, scope, read.records, session)
+  const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null
-  const { likely, end, forecast, now, tooMuch } = outlook
+  const { likely, end, forecast, now, tooMuch, move } = outlook
   if (forecast.isDone) return estimateTexts.nothingLeft
   const isNamed = likely !== null && likely.minutes.likely !== null && end !== null
   // The least it can take is not named here, so it is not kept as told either.
-  if (await holdsFolder($, scope)) await keepSaid($, scope, read.records, isNamed ? outlook : { ...outlook, likely: null })
-  if (!isNamed) return `${movedBy(outlook)}${estimateTexts.noEndYet}`
+  const isHere = await holdsFolder($, call)
+  if (isHere) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null })
+  const isNews = isHere && call.caller === 'coordinator' && (isNamed ? move !== 'same' : move === 'gone')
+  const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
+  if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet}`)
   const pause = tooMuch === null ? null : { resetsAt: tooMuch.resetsAt, isNamed: true }
   const told = { minutes: likely.minutes.likely, end, now, pause, unmeasured: forecast.unmeasured }
-  return `${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`
+  return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
 }
 
 /** What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already. */
