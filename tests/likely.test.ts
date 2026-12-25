@@ -95,6 +95,8 @@ test('the likely end and its range, with a session before and in a first one', (
     ['a plan that was cut before it was told', ask({ parts: parts(8, 8), ...changed(12, 8) }), { basis: 'last', minutes: { from: 225, likely: 450, to: 675 }, agents: { from: 1, likely: 2, to: 3 } }],
     ['once that has passed', ask({ parts: parts(6, 6), factors, lines: told(-1).lines.slice(0, 2) }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     // Somebody who asks early hears a time that rests on another session alone, and the first one told behind it holds.
+    // With a part given up an earlier end was told, which a new part does not take back to the first one.
+    ['an earlier one told since', ask({ parts: parts(6, 6), factors, lines: [...told(210).lines.slice(0, 2), line('toldEnd', 'now', -20, { end: at(120), parts: 5 })] }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['told before anybody here had reported', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), ...told(210).lines.slice(0, 2)] }), { basis: 'last', minutes: { from: 105, likely: 210, to: 315 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['a small work behind a large one', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 1 } }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['no job measured', ask({ parts: parts(6, 6), factors, count: null }), null],
