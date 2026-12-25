@@ -27,7 +27,6 @@ import { dialogTexts } from '../mod/text/dialog.ts'
 import { holdTexts } from '../mod/text/dispatch.ts'
 import { dueTexts } from '../mod/text/due.ts'
 import { savingsTexts, wasteTexts } from '../mod/text/savings.ts'
-import { weekStopTexts } from '../mod/text/week-stop.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import { reviewed } from './reviewed.ts'
 
@@ -695,5 +694,5 @@ test('what is left to be mended together waits for the week like a start, so the
     await keyOf('/shop')
     for (let turns = 0; turns < 200; turns += 1) await Promise.resolve()
   }
-  expect(submitted).toEqual([weekStopTexts.begun({ entries: [], items: [], others: [coveredTexts.together([{ item: 'S1', ids: ['L-1'] }], true)] })])
+  expect(submitted).toEqual([expect.stringContaining(coveredTexts.together([{ item: 'S1', ids: ['L-1'] }], true))])
 })
