@@ -292,13 +292,17 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   return part(headings.checked, said)
 }
 
-/** Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. */
+/**
+ * Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. Where
+ * the level became `quick` after a part was read, nobody has to read the others.
+ */
 async function sayReaders($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const atLast = await countLastReaders($, facts)
   if (atLast > 0) return [handbackTexts.readAtLast(atLast)]
   const readers = await countReaders($, facts)
-  if (readers > 0) return [handbackTexts.readBy(readers)]
-  return facts.session.way === 'quick' ? [handbackTexts.noReader] : []
+  const isQuick = facts.session.way === 'quick'
+  if (readers > 0) return [handbackTexts.readBy(readers, isQuick)]
+  return isQuick ? [handbackTexts.noReader] : []
 }
 
 /** How many read or tried out something of this session and had their report accepted, or 0 where a file of it cannot be read. */

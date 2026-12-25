@@ -185,9 +185,12 @@ export const handbackTexts = {
       ? '1 change came after that and was not checked by them.'
       : `${String(changes)} changes came after that and were not checked by them.`,
   noGate: "The project's own checks did not run in this session.",
-  /** Of a session whose work somebody read, where nobody read the whole once more at its end. */
-  readBy: (readers: number): string =>
-    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out the work, and what ` +
+  /**
+   * Of a session whose work somebody read, where nobody read the whole once more at its end. `isPart` is for the level
+   * `quick`, at which nobody has to read the rest and no other sentence says that nobody did.
+   */
+  readBy: (readers: number, isPart = false): string =>
+    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out ${isPart ? 'a part of ' : ''}the work, and what ` +
     `${readers === 1 ? 'it' : 'they'} found is settled or stands below.`,
   /** Of a work of several sessions, at the end of its last. */
   readAtLast: (readers: number): string =>

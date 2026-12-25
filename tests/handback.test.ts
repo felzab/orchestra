@@ -737,6 +737,8 @@ test('the closing message says how many read a work of one session, and that nob
     ['thorough', 3, names.slice(1), handbackTexts.readBy(3)],
     ['normal', 0, [], null],
     ['quick', 0, [], handbackTexts.noReader],
+    // The level was lowered once the first part was read, and nothing else says that nobody read the others.
+    ['quick', 1, names, handbackTexts.readBy(1, true)],
   ]
   for (const [way, count, accepted, says] of cases) {
     const log = accepted.map((agent) => ({ kind: 'judged', agent, round: 1, verdict: 'accepted', reason: null }))
@@ -744,7 +746,7 @@ test('the closing message says how many read a work of one session, and that nob
     const left = { [`${shop}/ledger/0001.jsonl`]: jsonLines([entry('L-1', 'finding', 'The total rounds down', 'coordinator')]) }
     const one = project({ session: { way, stages: stages.slice(0, count) }, log, files: { ...files, ...left } })
     const checked = partsOf((await one.end()).text).get(headings.checked) ?? ''
-    const said = [1, 3, 4].map((number) => handbackTexts.readBy(number)).concat(handbackTexts.noReader).filter((text) => checked.includes(text))
+    const said = [1, 3, 4].flatMap((number) => [handbackTexts.readBy(number), handbackTexts.readBy(number, true)]).concat(handbackTexts.noReader).filter((text) => checked.includes(text))
     expect([way, count, said]).toEqual([way, count, says === null ? [] : [says]])
   }
 })
