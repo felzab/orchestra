@@ -11,7 +11,7 @@ import { landTexts } from '../mod/text/land.ts'
 import { faultsIn } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 import { dueLine } from '../mod/events/due.ts'
-import type { LedgerEntry, PlannedItem } from '../mod/core/records.ts'
+import type { LedgerEntry, Plan, PlannedItem } from '../mod/core/records.ts'
 import { matchQuestion } from '../mod/core/questions.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
 import { asDialogRuling } from '../mod/io/kept-answers.ts'
@@ -158,20 +158,22 @@ test('a fault in the question whether work was read lets it land and is told onc
   expect(faultsIn(made).length).toBe(1)
 })
 
-test('a finding that is weighed keeps its finder, who reads what mends it before it lands', async () => {
+// What a writer met, or the coordinator opened, has no reader of its own, so whoever reads the repair is asked about it too.
+for (const from of ['R1 1 B1', 'S1-BUILD 1 B1', undefined]) test(`what ${from ?? 'the coordinator'} found is read before it lands, once it is weighed`, async () => {
   const made = await reviewed()
   await made.read(['R1'], await made.build('S1-BUILD'))
   await made.find('L-1', 'R1')
-  await made.find('L-2', 'R1', { from: 'R1 1 B1', class: undefined, item: undefined, text: 'Where the disk is full, the last bookings are gone.' })
+  const stage = from?.startsWith('R1') === true ? { stage: 'slice' as const } : { stage: undefined }
+  await made.find('L-2', 'R1', { ...stage, from, class: undefined, item: undefined, text: 'Where the disk is full, the last bookings are gone.' })
   expect(await made.call('settle', { weigh: [{ id: 'L-2', class: 'important' }], fix: [{ id: 'L-2', item: 'S1' }] })).toMatchObject({ exitCode: 0 })
-  expect((await made.entries())[1]).toMatchObject({ id: 'L-2', class: 'important', item: 'S1', stage: 'slice', from: 'R1 1 B1' })
+  expect((await made.entries())[1]).toMatchObject({ id: 'L-2', class: 'important', item: 'S1', ...(from === undefined ? {} : { from }) })
   await made.pass()
   made.log('messaged', { agent: 'S1-BUILD', round: 2 })
   made.write('agents/S1-BUILD.json', { ...(JSON.parse(made.files.get(`${shop}/agents/S1-BUILD.json`) ?? '') as object), rounds: 2 })
   const fix = made.further('S1-BUILD', 'mended')
   expect(fixReadingOf((await made.call('review', { stage: 'slice', item: 'S1', fix: 'S1-BUILD' })).text)?.entries).toEqual(['L-1', 'L-2'])
   await made.readAgain('R1', fix, ['L-1'])
-  await expectLanding(made, 'one of two', 'S1-BUILD', texts.open('S1', ['L-2']))
+  await expectLanding(made, 'one of two', 'S1-BUILD', texts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: 'S1-BUILD' }))
   await made.readAgain('R1', fix, ['L-2'])
   await expectLanding(made, 'both', 'S1-BUILD', null)
 })
@@ -242,9 +244,7 @@ test("a turn's end names the small ones before the first repair, and behind it o
       await made.readAgain('R1', made.git(made.treeOf('S1-BUILD'), 'rev-parse', 'HEAD'), ['L-1'], 'open')
     }
     if (isUnweighed) await made.find('L-2', 'R1', { class: undefined })
-    const live = await findLiveSession(made.$, made.scope)
-    if (live === null) throw new Error('no session is open')
-    return (await dueLine(made.$, made.scope, live)).line
+    return lineOf(made)
   }
   const small = ['S1', 'S1-BUILD', ['L-1']] as const
   expect(await lineOn(false, false)).toContain(dueTexts.lesser(...small))
@@ -266,8 +266,107 @@ test('where a writer found nothing to mend the refusal names a way that its own 
   await expectLanding(made, 'as it says', 'S1-BUILD', null)
 })
 
+/** What a turn's end names. */
+async function lineOf(made: Reviewed): Promise<string | null> {
+  const live = await findLiveSession(made.$, made.scope)
+  if (live === null) throw new Error('no session is open')
+  return (await dueLine(made.$, made.scope, live)).line
+}
+/** The next round of a writer, which has reported by now. */
+async function goOn(made: Reviewed, name: string, round = 2): Promise<void> {
+  await made.pass()
+  made.log('messaged', { agent: name, round })
+  made.write(`agents/${name}.json`, { ...(JSON.parse(made.files.get(`${shop}/agents/${name}.json`) ?? '') as object), rounds: round })
+  await made.pass()
+  made.write(`reports/${name}.${String(round)}.json`, { ...(JSON.parse(made.files.get(`${shop}/reports/${name}.1.json`) ?? '') as object), round })
+  made.log('judged', { agent: name, round, verdict: 'accepted', reason: null })
+}
+
+test('what is mended and waits for the second of its finders is named with that reader, and not as something to mend', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await expectLanding(made, 'first', 'S1-BUILD', null)
+  await made.read(['W1'], tipOf(made), { stage: 'whole', item: 'S9', job: 'review-intent' })
+  await made.read(['U1'], tipOf(made), { stage: 'exercise', item: 'S9', job: 'exercise' })
+  await made.find('L-1', 'W1', { stage: 'whole' })
+  await made.find('L-2', 'U1', { stage: 'exercise' })
+  const fix = await made.build('S1-FIX', { job: 'fix', findings: ['L-1', 'L-2'] })
+  await made.readAgain('W1', fix, ['L-1'])
+  expect(await lineOf(made)).toContain(texts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: 'S1-FIX' }))
+  await made.readAgain('U1', fix, ['L-2'])
+  await expectLanding(made, 'both', 'S1-FIX', null)
+})
+
+test('a repair that was asked for by a message alone counts as the first one, so what its reading brings waits for the end', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.find('L-1', 'R1', { item: undefined, class: 'minor' })
+  await goOn(made, 'S1-BUILD')
+  await made.readAgain('R1', made.further('S1-BUILD', 'mended'), ['L-1'])
+  await made.find('L-2', 'R1', { item: undefined, class: 'minor', from: 'R1 2 F1' })
+  expect(await lineOf(made)).toContain(dueTexts.accepted('S1', 'S1-BUILD'))
+})
+
+test('a landing closes what its writer got by a message beside what its order names', async () => {
+  const made = await landedOnce()
+  await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
+  await made.find('L-9', '', { from: undefined, stage: undefined })
+  await goOn(made, 'S1-FIX')
+  await made.readAgain('W1', made.further('S1-FIX', 'the change as well'), ['L-1', 'L-9'], 'closed')
+  // Its reader said so, and here the ledger says it first by the landing.
+  const ledger = `${shop}/ledger/0001.jsonl`
+  made.files.set(ledger, (made.files.get(ledger) ?? '').split('\n').filter((line) => !(line.includes('"L-9"') && line.includes('"close"'))).join('\n'))
+  made.raise(() => ({ way: 'quick' }))
+  await expectLanding(made, 'both causes', 'S1-FIX', null)
+  // What another repair is to mend stays open.
+  expect((await made.entries()).map(({ id }) => id)).toEqual(['L-2'])
+})
+
+test('where a finder cannot go on, whoever then reads the item from the start stands for it', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.find('L-1', 'R1')
+  await goOn(made, 'S1-BUILD')
+  const fix = made.further('S1-BUILD', 'mended')
+  await expectLanding(made, 'nobody has read the repair', 'S1-BUILD', changedBy('S1-BUILD'))
+  made.raise(({ stages = [] }) => ({ stages: stages.map((one) => ({ ...one, endedAt: made.now() })) }))
+  await made.read(['R2'], fix)
+  await expectLanding(made, 'read anew', 'S1-BUILD', null)
+  expect(await made.entries()).toEqual([])
+})
+
+test('a turn that ends asks git as often about a repair, however much was read before', async () => {
+  const count = async (readers: number): Promise<number> => {
+    const made = await landedOnce()
+    for (let index = 0; index < readers; index += 1) await made.read([`X${String(index)}`], tipOf(made), { stage: 'whole', item: 'S9', job: 'review-intent' })
+    await made.readAgain('W1', await made.build('S1-FIX', { job: 'fix', findings: ['L-1'] }), ['L-1'])
+    const { run } = made.$.process
+    let calls = 0
+    Object.assign(made.$.process, { run: (...given: Parameters<typeof run>) => ((calls += 1), run(...given)) })
+    expect((await lookAhead(made.$, made.scope, shop, [{ item: 'S1', name: 'S1-FIX' }], false)).landings?.get('S1')?.gap).toBeNull()
+    return calls
+  }
+  expect(await count(30)).toBe(await count(3))
+})
+
+test("a commit of the coordinator's own is read for each thing it closed, also for what no reader found", async () => {
+  const made = await reviewed()
+  await made.read(['R1', 'R2'], await made.build('S1-BUILD'))
+  await expectLanding(made, 'first', 'S1-BUILD', null)
+  await made.find('L-1', 'R1', { class: 'minor' })
+  await made.find('L-2', 'S1-BUILD', { stage: undefined })
+  await made.find('L-3', 'R2', { class: 'minor' })
+  await made.pass()
+  made.made.clock.now = Date.parse(made.now())
+  const fix = await made.change('src/S1.ts', 'S1', 'mended\n')
+  expect(await made.entries()).toEqual([])
+  const { text } = await made.call('review', { stage: 'slice', item: 'S1', fix })
+  const messages = text.split('Reading of a fix').slice(1).map((part) => fixReadingOf(`Reading of a fix${part}`)?.entries)
+  expect(messages).toEqual([['L-1', 'L-2'], ['L-3']])
+})
+
 /** S1 has landed, a person sees it, and these small findings of W1's are mended a last time, but what the report names. */
-async function mendLast(ids: readonly string[], report: object = {}, more: Partial<LedgerEntry> = {}): Promise<Reviewed> {
+async function mendLast(ids: readonly string[], report: object = {}, more: Partial<LedgerEntry> = {}, job: 'fix' | 'build' = 'fix'): Promise<Reviewed> {
   const made = await reviewed({ plan: { items: [planned('S1', 'The till', { face: true })] } })
   await made.read(['R1'], await made.build('S1-BUILD'))
   await expectLanding(made, 'first', 'S1-BUILD', null)
@@ -276,24 +375,19 @@ async function mendLast(ids: readonly string[], report: object = {}, more: Parti
     await made.find(id, 'W1', { stage: 'whole', class: 'minor', ...(id === 'L-2' ? more : {}) })
     made.give(id, { repair: 3 })
   }
-  await made.build('S1-FIX', { job: 'fix', findings: ids })
+  await made.build('S1-FIX', { job, findings: job === 'fix' ? ids : [] })
   made.write('reports/S1-FIX.1.json', { ...(JSON.parse(made.files.get(`${shop}/reports/S1-FIX.1.json`) ?? '') as object), ...report })
   return made
 }
 
 test('the last repair lands unread, but for what its writer did not mend, which no landing closes', async () => {
-  const lineOf = async (made: Reviewed): Promise<string | null> => {
-    const live = await findLiveSession(made.$, made.scope)
-    if (live === null) throw new Error('no session is open')
-    return (await dueLine(made.$, made.scope, live)).line
-  }
   const idsOf = async (made: Reviewed): Promise<readonly string[]> => (await made.entries()).map(({ id }) => id)
   const all = await mendLast(['L-1', 'L-2'])
   expect(await lineOf(all)).toContain(dueTexts.accepted('S1', 'S1-FIX'))
   await expectLanding(all, 'all of it is mended', 'S1-FIX', null)
   expect(await idsOf(all)).toEqual([])
 
-  for (const field of ['wrongInBrief', 'notVerified']) {
+  for (const field of ['wrongInBrief', 'notVerified', 'questions']) {
     const made = await mendLast(['L-1', 'L-2'], { [field]: ['L-2: its proof does not show the fault.'] })
     await expectLanding(made, field, 'S1-FIX', changedBy('S1-FIX'))
     const fix = made.git(made.treeOf('S1-FIX'), 'rev-parse', 'HEAD')
@@ -304,16 +398,65 @@ test('the last repair lands unread, but for what its writer did not mend, which 
     expect(await idsOf(made)).toEqual(['L-2'])
   }
 
-  // No reader answers for what the coordinator opened itself, so the landing says it.
-  const own = await mendLast(['L-1', 'L-2'], { notVerified: ['L-2: no proof of it could be made.'] }, { from: undefined, stage: undefined })
+  // A question that was answered since keeps nothing, once the next round has reported.
+  const answered = await mendLast(['L-1'], { questions: ['May L-1 be a line of its own?'] })
+  answered.log('messaged', { agent: 'S1-FIX', round: 2 })
+  answered.write('agents/S1-FIX.json', { ...(JSON.parse(answered.files.get(`${shop}/agents/S1-FIX.json`) ?? '') as object), rounds: 2 })
+  await expectLanding(answered, 'the round of the answer has not reported', 'S1-FIX', changedBy('S1-FIX'))
+  answered.write('reports/S1-FIX.2.json', { ...(JSON.parse(answered.files.get(`${shop}/reports/S1-FIX.1.json`) ?? '') as object), round: 2, questions: [] })
+  await expectLanding(answered, 'mended behind the answer', 'S1-FIX', null)
+
+  // Without its fields nobody can say what was mended.
+  const lost = await mendLast(['L-1', 'L-2'])
+  lost.write('reports/S1-FIX.1.json', { name: 'S1-FIX', round: 1, at: lost.now(), unstructured: 'I mended the first one.' })
+  await expectLanding(lost, 'its last text alone', 'S1-FIX', changedBy('S1-FIX'))
+  lost.files.delete(`${shop}/reports/S1-FIX.1.json`)
+  await expectLanding(lost, 'no report', 'S1-FIX', changedBy('S1-FIX'))
+
+  // No reader answers for what the coordinator opened itself, so whoever reads this is asked, or the landing says it.
+  const coordinators = () => mendLast(['L-1', 'L-2'], { notVerified: ['L-2: no proof of it could be made.'] }, { from: undefined, stage: undefined })
+  const asked = await coordinators()
+  await expectLanding(asked, 'of the coordinator', 'S1-FIX', changedBy('S1-FIX'))
+  await asked.readAgain('W1', asked.git(asked.treeOf('S1-FIX'), 'rev-parse', 'HEAD'), ['L-1'])
+  await expectLanding(asked, 'nobody was asked', 'S1-FIX', texts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: 'S1-FIX' }))
+
+  const own = await coordinators()
   const said = texts.unmended('S1', 'S1-FIX', ['L-2'])
-  await expectLanding(own, 'of the coordinator', 'S1-FIX', changedBy('S1-FIX'))
-  await own.readAgain('W1', own.git(own.treeOf('S1-FIX'), 'rev-parse', 'HEAD'), ['L-1'])
+  const tip = own.git(own.treeOf('S1-FIX'), 'rev-parse', 'HEAD')
+  await own.readAgain('W1', tip, ['L-1'])
+  await own.read(['R9'], tip)
   await expectLanding(own, 'read, and not mended', 'S1-FIX', said)
   expect(await lineOf(own)).toContain(dueTexts.heldBack('S1', said))
   own.give('L-2', { item: null })
   await expectLanding(own, 'taken off the item', 'S1-FIX', null)
   expect(await idsOf(own)).toEqual(['L-2'])
+})
+
+/** The person wants one thing more of S1, from this source. */
+function wish(made: Reviewed, source = 'sentence 1'): void {
+  const { requirements = [], items = [], ...plan } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as Plan
+  const asked = items.map((one) => (one.id === 'S1' ? { ...one, requirements: [...one.requirements, 'REQ-9'] } : one))
+  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test' }] })
+}
+
+test('a repair is no last one where its writer was to do more than mend, or it was named so in an earlier session', async () => {
+  const hold = (made: Reviewed): void => {
+    const path = `${shop}/briefs/W1.md`
+    made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- REQ-9 · It prints a bill.\n\n`)
+  }
+  const cases: readonly (readonly [string, 'fix' | 'build', (made: Reviewed) => void, boolean])[] = [
+    ['it was sent out to build', 'build', () => undefined, false],
+    ['the person asked for more since', 'fix', (made) => { wish(made) }, false],
+    ['what it is to meet was read', 'fix', (made) => { wish(made); hold(made) }, true],
+    ['a finding asks for it', 'fix', (made) => { wish(made, 'derived: L-1') }, true],
+    ['the session began since', 'fix', (made) => { made.raise(() => ({ start: made.now() })) }, false],
+  ]
+  for (const [name, job, arrange, isLast] of cases) {
+    const made = await mendLast(['L-1'], {}, {}, job)
+    arrange(made)
+    await expectLanding(made, name, 'S1-FIX', isLast ? null : changedBy('S1-FIX'))
+    expect([name, (await made.entries()).length]).toEqual([name, isLast ? 0 : 1])
+  }
 })
 
 test('a repair is no last one where something that matters was closed by hand with a commit of its branch', async () => {
@@ -653,6 +796,8 @@ test('the question on another round holds what it is about, whichever way it goe
   for (const [lines, all] of [
     [plain, ['L-1', 'L-2']],
     [plain.map((line) => `${line}. `), ['L-1', 'L-2']],
+    // As it is told to, it says above the answers what it recommends.
+    [[...plain, 'I recommend another round: whoever pays would pay too much.'], ['L-1', 'L-2']],
     [['- Two sums are wrong (L-1, L-2).'], ['L-1', 'L-2']],
     [['- The till adds one coin too many (L-1), as L-9 did'], ['L-1']],
   ] as const) {

@@ -1,14 +1,28 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
-import { begunAt, closedBy, findGap, findingsOn, findLeftOpen, type Gap, isForFinding, isLastRepair, isReadByNone, tipsOf } from '../core/covered.ts'
+import {
+  begunAt,
+  closedBy,
+  findGap,
+  findingsOn,
+  findLeftOpen,
+  type Gap,
+  isForFinding,
+  isLastRepair,
+  isNamedIn,
+  isOfReader,
+  isReadByNone,
+  tipsOf,
+} from '../core/covered.ts'
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
-import { isOneOfOnePart, isStage } from '../core/readers.ts'
+import { comesFromLedger, isOneOfOnePart, isStage } from '../core/readers.ts'
+import { isElsewhere } from '../core/ready.ts'
 import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
-import { changedPaths, countCommit, treeAt } from '../io/changed-count.ts'
-import { ask, commitAt, isIn } from '../io/git.ts'
+import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { givenItems } from '../io/ledger.ts'
 import {
   FileShut,
@@ -21,6 +35,7 @@ import {
   type Range,
   readStand,
   type Stand,
+  treeOf,
   treesOf,
   withSpan,
 } from '../io/readings.ts'
@@ -76,11 +91,15 @@ function builtOn(holding: readonly Holding[]): BuiltOn | null {
   return small.length === 0 ? null : { ids: small.map(({ entry }) => entry.id), parts: [...new Set(small.flatMap(({ parts }) => parts))] }
 }
 
-/** Whether the repair behind the item's first reading is over: a round of the agent began behind a finding that the item had. */
-function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log }: Stand): boolean {
+/**
+ * Whether the repair behind the item's first reading is over: a round of the agent began behind a finding that the item had, or
+ * somebody has read a repair in it, which a message can have asked for without a word to the ledger.
+ */
+function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log, readings }: Stand): boolean {
   const begun = begunAt(log, agent, agent.rounds ?? 1)
   const findings = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
-  return landed !== undefined || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) < begun)
+  const isRepairRead = readings.some(({ isReread, items }) => isReread && items.includes(id))
+  return landed !== undefined || isRepairRead || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) < begun)
 }
 
 /** What is missing before the landing of this work counts as read: by the item's readers, or by whoever found what it mends. */
@@ -88,50 +107,76 @@ async function gapOf($: EngineInterface, scope: Scope, stand: Stand, { item, age
   if (await isLastOf($, scope, stand, { item, agent, branch })) return null
   const missed = await gapOfBranch($, scope, stand, { item, branch, landCommits: agent.landCommits ?? [] })
   if (missed !== null || stand.session.way === 'quick') return missed
-  // The landing closes what the item was given before its agent began, so each finder of one says before that it is gone, also
-  // where it gave the finding no class. An important one holds the landing by itself.
+  // The landing closes what the item was given before its agent began, so each finder of one says before that it is gone,
+  // whatever class it gave the finding.
   const closes = await closedOn($, scope, stand, { item, agent, branch })
   const unread = await unreadOf($, stand, agent, closes)
   const ids = (await leftOpenOn($, scope, stand, { item, agent, branch }))
-    .filter((entry) => entry.class !== 'important' && closes.includes(entry) && !unread.includes(entry))
+    .filter((entry) => closes.includes(entry) && !unread.includes(entry))
     .map(({ id }) => id)
   return ids.length === 0 ? null : { kind: 'changed', item: item.id, ids }
 }
 
 /** The open findings that the landing of this work closes: those the item was given before the agent's last round began. */
 async function closedOn($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<readonly LedgerEntry[]> {
-  const own = await mendedBy($, scope, stand, { agent, branch })
+  const own = await mendedBy($, scope, stand, agent, broughtBetween(stand.session.branch, branch))
   const given = givenItems(stand.ledger)
   const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
   return stand.entries.filter(({ id, item: on }) => on === item.id && (own === null || own.includes(id)) && Date.parse(given.get(id)?.at ?? '') < begun)
 }
 
-/** Whether all that this agent mends of the item is mended a last time. It goes in once its checks pass, and nobody reads it. */
+/**
+ * Whether one of these requirements stands in no order of anybody who has read, so that the person asked for it since. What a
+ * finding asks for is none.
+ */
+export function isAskedSince({ plan, work, orders, readings }: Stand, ids: readonly string[]): boolean {
+  const begun = work.sessions.map(({ name }) => name)
+  const names = new Set(readings.filter(({ isReread }) => !isReread).flatMap(({ reader, name }) => [reader, name]))
+  const read = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
+  return (plan.requirements ?? [])
+    .filter((one) => ids.includes(one.id) && !comesFromLedger(one) && !isElsewhere(one, begun))
+    .some(({ id }) => !read.some(({ requirements, holds }) => requirements.includes(id) || holds.includes(id)))
+}
+
+/** Whether what an agent of this name did is a repair and nothing else, by its job and by the requirements `ids` of its work. */
+const isMendOnly = (stand: Stand, name: string, ids: readonly string[]): boolean =>
+  stand.helpers.find((one) => one.name === name)?.job === 'fix' && !isAskedSince(stand, ids)
+
+/** Whether all that this agent did on the item is mended a last time. It goes in once its checks pass, and nobody reads it. */
 async function isLastOf($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<boolean> {
-  if (!isRepair(item, stand)) return false
+  if (!isRepair(item, stand) || !isMendOnly(stand, agent.name, item.requirements)) return false
   const open = await closedOn($, scope, stand, { item, agent, branch })
   const unread = await unreadOf($, stand, agent, open)
   // One that was closed by hand, with a commit of this branch, is mended by it too.
-  const listed = await ask($, scope.place.workspace, ['rev-list', `refs/heads/${stand.session.branch ?? ''}..refs/heads/${branch}`], 'throws')
-  const closed = closedBy(stand.ledger, listed.split('\n').filter((id) => id !== ''))
-  return open.length + closed.length > 0 && open.every((entry) => unread.includes(entry)) && closed.every((entry) => isReadByNone(stand.ledger, entry))
+  const closed = closedBy(stand.ledger, await commitsOn($, scope, stand, branch))
+  return open.length + closed.length > 0 && open.every((entry) => unread.includes(entry)) && closed.every((entry) => isReadByNone(stand, entry))
 }
 
-/** Those of these findings that nobody reads the repair of. Of one that a report of the agent says it did not mend, its finder does. */
+/**
+ * Those of these findings that nobody reads the repair of. One that a report of the agent says it did not mend is none of
+ * them, and none is where its last round left no report, since nobody can say then what was mended.
+ */
 async function unreadOf($: EngineInterface, stand: Stand, agent: Helper, closes: readonly LedgerEntry[]): Promise<readonly LedgerEntry[]> {
-  const last = closes.filter((entry) => isReadByNone(stand.ledger, entry))
+  const last = closes.filter((entry) => isReadByNone(stand, entry))
   if (last.length === 0) return []
-  const said = (await Promise.all(Array.from({ length: agent.rounds ?? 1 }, (_, index) => unmendedIn($, stand, agent, index + 1)))).flat()
+  const rounds = await Promise.all(Array.from({ length: agent.rounds ?? 1 }, (_, index) => unmendedIn($, stand, agent, index + 1)))
+  if (rounds.at(-1) === null) return []
+  const said = rounds.flatMap((one) => one ?? [])
   return last.filter(({ id }) => !names(said, id))
 }
 
-/** What a report of the agent has under what its order has wrong and what it could not check, where a finding goes that it did not mend. */
-async function unmendedIn($: EngineInterface, { folder }: Stand, { name }: Helper, round: number): Promise<readonly string[]> {
+/**
+ * What a report of the agent has where a finding goes that it did not mend: under what its order has wrong and what it could
+ * not check, and in its last round under its questions, which nobody has answered. `null` where it filed none.
+ */
+async function unmendedIn($: EngineInterface, { folder }: Stand, { name, rounds = 1 }: Helper, round: number): Promise<readonly string[] | null> {
   const report = await readJson($, reportFile(folder, name, round), asReport)
   if (report.kind === 'unreadable') throw new FileShut(report.file)
-  return report.kind === 'missing' || 'unstructured' in report.value ? [] : [...report.value.wrongInBrief, ...report.value.notVerified]
+  if (report.kind === 'missing' || 'unstructured' in report.value) return null
+  const { wrongInBrief, notVerified, questions } = report.value
+  return [...wrongInBrief, ...notVerified, ...(round === rounds ? questions : [])]
 }
-const names = (texts: readonly string[], id: string): boolean => texts.some((text) => new RegExp(`\\b${id}\\b`).test(text))
+const names = (texts: readonly string[], id: string): boolean => texts.some((text) => isNamedIn(text, id))
 
 /**
  * Why the landing would close as fixed what was not mended, by the agent's own last report, or `null`. One that a reader
@@ -140,7 +185,7 @@ const names = (texts: readonly string[], id: string): boolean => texts.some((tex
 async function sayUnmended($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<string | null> {
   const closes = await closedOn($, scope, stand, { item, agent, branch })
   if (closes.length === 0) return null
-  const [said, left] = [await unmendedIn($, stand, agent, agent.rounds ?? 1), await leftOpenOn($, scope, stand, { item, agent, branch })]
+  const [said, left] = [(await unmendedIn($, stand, agent, agent.rounds ?? 1)) ?? [], await leftOpenOn($, scope, stand, { item, agent, branch })]
   const ids = closes.filter((entry) => names(said, entry.id) && !left.includes(entry)).map(({ id }) => id)
   return ids.length === 0 ? null : texts.unmended(item.id, agent.name, ids)
 }
@@ -157,8 +202,32 @@ async function leftOpenOn(
   const given = givenItems(stand.ledger)
   const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
   const elsewhere = isRepair(item, stand) ? await mendedElsewhere($, scope, stand, { item, agent, branch }) : []
-  return findLeftOpen({ item: item.id, begun, elsewhere, way: stand.session.way, session: stand.session.name }, { ...stand, given })
+  const read = stand.entries.some((entry) => entry.item === item.id) ? await whatIsRead($, scope, stand, { item, agent, branch }) : null
+  return findLeftOpen({ item: item.id, begun, elsewhere, way: stand.session.way, session: stand.session.name, read }, { ...stand, given })
 }
+
+/** What was read of what this branch holds now, as `Landing` has it. */
+async function whatIsRead($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<'item' | 'repair' | null> {
+  const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
+  const own = readingsOn(stand, item).filter(({ at }) => Date.parse(at) >= begun)
+  if (own.length === 0) return null
+  const ends = tipsOf(await commitsOn($, scope, stand, branch), agent.landCommits ?? [])
+  const tips = await Promise.all(ends.map((end) => treeOf($, scope.place.workspace, end)))
+  const trees = await treesOf($, scope, own)
+  const read = own.filter(({ commit }) => tips.includes(trees.get(commit ?? '') ?? ''))
+  if (read.some(({ isReread, stage }) => !isReread && stage.stage === 'slice')) return 'item'
+  return read.some(({ isReread }) => isReread) ? 'repair' : null
+}
+
+/** The commits of an agent's branch that the session's does not hold, the newest first. */
+async function commitsOn($: EngineInterface, scope: Scope, { session }: Stand, branch: string): Promise<readonly string[]> {
+  const listed = await ask($, scope.place.workspace, ['rev-list', broughtBetween(session.branch, branch)], 'throws')
+  return listed.split('\n').filter((id) => id !== '')
+}
+
+/** What the branch of an agent brings, as git names a range: without a branch of the session all that it holds. */
+export const broughtBetween = (session: string | null, branch: string): string =>
+  `${session === null ? '' : `refs/heads/${session}..`}refs/heads/${branch}`
 
 /** The findings that each order names. */
 const namedIn = ({ orders }: Pick<Stand, 'orders'>) => orders.map(({ name, text }) => ({ name, ids: readFacts(text, name)?.findings ?? [] }))
@@ -166,27 +235,26 @@ const namedIn = ({ orders }: Pick<Stand, 'orders'>) => orders.map(({ name, text 
 /**
  * What an agent mends whose order names the findings of one cause, or `null` where it names none: those, with what an agent
  * named before it whose work it took up, what whoever read this very branch found, and what its item was given since it was
- * sent out, which reaches it by a message, unless another order names that.
+ * sent out, which reaches it by a message, unless another order names that. `brought` is the range of commits its branch
+ * brings, or that its landing brought.
  */
 export async function mendedBy(
   $: EngineInterface,
   { place: { workspace } }: Scope,
   stand: Stand,
-  { agent, branch }: Pick<Work, 'agent' | 'branch'>,
+  agent: Helper,
+  brought: string,
 ): Promise<readonly string[] | null> {
   const line = lineOf(stand.orders, agent.name)
   const own = namedIn(stand).filter(({ name }) => line.includes(name)).flatMap(({ ids }) => ids)
   if (own.length === 0) return null
-  const isHere = new Map<string, boolean>()
-  const [session, tip] = [`refs/heads/${stand.session.branch ?? ''}`, `refs/heads/${branch}`]
-  for (const { name, round, commit } of stand.readings) {
-    if (commit === null) continue
-    isHere.set(`${name} ${String(round)}`, (await isIn($, workspace, commit, tip, 'no')) && !(await isIn($, workspace, commit, session, 'no')))
-  }
+  const listed = await git($, workspace, ['rev-list', brought])
+  const commits = new Set(listed === 'missing' || listed.exitCode !== 0 ? [] : listed.stdout.split('\n'))
+  const here = new Set(stand.readings.flatMap(({ name, round, commit }) => (commit !== null && commits.has(commit) ? [`${name} ${String(round)}`] : [])))
   const opened = stand.ledger.flatMap((entry) => (entry.event === 'open' && entry.from !== undefined ? [{ id: entry.id, from: entry.from }] : []))
   // One that was closed and is open again has another id.
   const theirs = opened.flatMap(({ id, from }) => (own.includes(id) ? [from] : []))
-  const isFound = ({ from }: { readonly from: string }): boolean => theirs.includes(from) || isHere.get(from.split(' ').slice(0, 2).join(' ')) === true
+  const isFound = ({ from }: { readonly from: string }): boolean => theirs.includes(from) || here.has(from.split(' ').slice(0, 2).join(' '))
   const sent = Date.parse(agent.dispatchedAt ?? '')
   const others = namedIn(stand).filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
   const since = [...givenItems(stand.ledger)].flatMap(([id, { item, at }]) => (item === agent.item && Date.parse(at) >= sent && !others.includes(id) ? [id] : []))
@@ -199,7 +267,7 @@ export async function mendedBy(
  */
 async function mendedElsewhere($: EngineInterface, scope: Scope, stand: Stand, work: Work): Promise<readonly string[]> {
   const { agent } = work
-  const own = await mendedBy($, scope, stand, work)
+  const own = await mendedBy($, scope, stand, agent, broughtBetween(stand.session.branch, work.branch))
   if (own === null) return []
   const line = lineOf(stand.orders, agent.name)
   const others = namedIn(stand).filter(({ name }) => !line.includes(name)).flatMap(({ ids }) => ids)
@@ -443,11 +511,11 @@ async function missedOfOwn(
   scope: Scope,
   stand: Stand,
   item: PlannedItem,
-  own: readonly Landed[],
+  own: readonly Own[],
   isRepair: boolean,
 ): Promise<{ readonly gap: Gap; readonly by: string } | null> {
   const { workspace } = scope.place
-  const commits = await newestFirst($, workspace, own.flatMap(({ commit }) => (isLastRepair(stand.ledger, [commit]) ? [] : [commit])))
+  const commits = await newestFirst($, workspace, own.flatMap((one) => (isLastLanding(stand, one, [one.commit]) ? [] : [one.commit])))
   const [tip] = commits
   if (tip === undefined) return null
   const needs = await neededFor($, scope, stand, item, async () => ({
@@ -482,7 +550,10 @@ async function isReadInAll($: EngineInterface, { place: { workspace } }: Scope, 
   return false
 }
 
-/** What these commits closed and whoever found it has not read yet, where that is a reader of this session. */
+/**
+ * What these commits closed and whoever found it has not read yet, where that is a reader of this session. Each other one was
+ * put to whoever read the commit that closed it, by `review` with `fix`.
+ */
 async function unseenByFinder(
   $: EngineInterface,
   { place: { workspace } }: Scope,
@@ -498,9 +569,8 @@ async function unseenByFinder(
   const unseen: string[] = []
   const closed = commits.flatMap((by) => closedBy(ledger, [by]).map((entry) => ({ by, entry })))
   for (const { by, entry } of closed) {
-    if (entry.kind !== 'finding' || entry.stage === undefined || isReadByNone(ledger, entry)) continue
+    if (entry.kind !== 'finding' || isReadByNone(stand, entry) || !isOfReader(entry, helpers, session.name)) continue
     const [name = ''] = (entry.from ?? '').split(' ')
-    if (!helpers.some((one) => one.name === name && one.session === session.name)) continue
     let isSeen = false
     for (const { isReread, reader, commit } of readings) {
       const isHis = isReread && commit !== null && landed.includes(commit) && firstOf(reader) === firstOf(name)
@@ -519,13 +589,32 @@ async function broughtWith($: EngineInterface, { place: { workspace } }: Scope, 
 }
 
 /**
- * Whether a last repair landed in this session that nobody has read since either, by itself or with all of the work. Whoever
- * reads the whole passes over each part that was read by itself, as the order says.
+ * Whether what landed with these commits is a last repair and nothing else, so that no reading of it is asked for. What an
+ * agent was asked for stands in its order.
  */
-export async function isAnyLastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<boolean> {
+function isLastLanding(stand: Stand, { agent, item }: Own, commits: readonly string[]): boolean {
+  if (!isLastRepair(stand, commits)) return false
+  if (agent === null) return !isAskedSince(stand, stand.plan.items?.find(({ id }) => id === item)?.requirements ?? [])
+  const order = stand.orders.find(({ name }) => name === agent)
+  return isMendOnly(stand, agent, (order === undefined ? null : readFacts(order.text, agent))?.requirements ?? [])
+}
+
+/** Whether a check of the project ran behind this landing and passed. */
+function isTested({ log }: Stand, { commit }: Landed): boolean {
+  const at = log.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
+  return log.slice(at + 1).some((line) => isOfKind(line, 'gateRan') && line.commands.every(({ exitCode }) => exitCode === 0))
+}
+
+/**
+ * Whether a last repair landed in this session that nobody has read since either, by itself or with all of the work, and
+ * whether the project's checks have run on each. Whoever reads the whole passes over each part that was read by itself, as the
+ * order says.
+ */
+export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<'tested' | 'untested' | null> {
+  let found: 'tested' | null = null
   for (const one of landedHere(stand)) {
     const { commits } = await broughtWith($, scope, one)
-    if (!isLastRepair(stand.ledger, commits)) continue
+    if (!isLastLanding(stand, one, commits)) continue
     const { landCommits = [] } = stand.helpers.find(({ name }) => name === one.agent) ?? {}
     const ends = tipsOf(commits.slice(1), landCommits)
     const item = stand.plan.items?.find(({ id }) => id === one.item)
@@ -534,9 +623,10 @@ export async function isAnyLastUnread($: EngineInterface, scope: Scope, stand: S
       stand.readings.some(({ commit }) => commit !== null && ends.includes(commit)) ||
       (item !== undefined && (await readersOf($, scope, stand, item, one.commit, one.agent === null)).size > 0) ||
       (await isReadInAll($, scope, stand, one.commit, isPassedOver ? ['final'] : ['whole', 'final']))
-    if (!isRead) return true
+    if (!isRead && !isTested(stand, one)) return 'untested'
+    if (!isRead) found = 'tested'
   }
-  return false
+  return found
 }
 
 /**
@@ -549,15 +639,15 @@ async function missedOfWritten(
   scope: Scope,
   stand: Stand,
   item: PlannedItem,
-  landing: Landed,
+  landing: Own,
 ): Promise<{ readonly gap: Gap; readonly by: string; readonly isLetThrough: boolean } | null> {
   const { commit, agent } = landing
   const { commits, end } = await broughtWith($, scope, landing)
-  if (isLastRepair(stand.ledger, commits)) return null
+  if (isLastLanding(stand, landing, commits)) return null
   const { workspace } = scope.place
   const { landCommits = [] } = stand.helpers.find(({ name }) => name === agent) ?? {}
   const ends = tipsOf(commits.slice(1), landCommits)
-  const tips = end === null ? null : await Promise.all((ends.length === 0 ? [end] : ends).map((id) => treeAt($, workspace, id)))
+  const tips = end === null ? null : await Promise.all((ends.length === 0 ? [end] : ends).map((id) => treeOf($, workspace, id)))
   const trees = new Map(await treesOf($, scope, readingsOn(stand, item)))
   // Read on the session's branch, where it stands among all else.
   for (const reader of (await readersOf($, scope, stand, item, commit)).keys()) trees.set(reader, tips?.[0] ?? '')

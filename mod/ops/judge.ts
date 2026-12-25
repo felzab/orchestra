@@ -466,8 +466,8 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
     if (entry === undefined || closed.get(of) !== 'fixed') return []
     if (isGivenSince(of, at) || isOpenedAgain(lines, of)) return []
     const text = `${texts.openAgain(of)}${entry.text}`
-    // Neither the item that did not mend it nor an earlier word of the person's holds on.
-    const kept = Object.entries(entry).filter(([field]) => field !== 'item' && field !== 'ruling')
+    // Neither the item and the repair that did not mend it nor an earlier word of the person's holds on.
+    const kept = Object.entries(entry).filter(([field]) => !['item', 'repair', 'ruling'].includes(field))
     return [{ of, evidence, entry: { ...(Object.fromEntries(kept) as unknown as NewEntry), text, holder: 'coordinator' } }]
   })
   return {

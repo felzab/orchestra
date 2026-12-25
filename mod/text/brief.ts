@@ -71,8 +71,9 @@ export const briefTexts = {
   confirmFirst:
     'Before you edit anything, run the proof of each finding once as it stands, or read the quoted passage at its place. Where ' +
     'a finding is unproven, first make such a command or passage yourself. In your report give each command and its result ' +
-    'before you name any edit. Where a proof does not show the fault, change nothing for that finding and give it under ' +
-    '`wrongInBrief`. Where you can make no proof, change nothing for it and give it under `notVerified`.',
+    'before you name any edit. Where a proof does not show the fault, change nothing for that finding and give it by its id under ' +
+    '`wrongInBrief`. Where you can make no proof, change nothing for it and give it by its id under `notVerified`. A question ' +
+    'about one names its id too. What you name nowhere counts as mended.',
   /** For whoever takes up the work of the agent that found them. */
   foundBefore:
     'An agent before you found each of these, and they stand in the ledger already. Do not report them again as new: you will ' +
