@@ -158,8 +158,13 @@ test('no browser starts for a view or a size that is not taken, nor for a file t
     [{ view, widths: [390], scheme: 'blue' }, 2],
     [{ view: '/shop/gone.html', widths: [390] }, 1],
     [{ view: '/shop', widths: [390] }, 1],
+    [{ view: '/shop/poster.PDF', widths: [390] }, 1],
+    [{ view: '/shop/letter.docx', widths: [390] }, 1],
+    // The browser draws no higher picture and says nothing of what it cuts.
+    [{ view, widths: [390], height: 16_385 }, 2],
+    [{ view, widths: [390], height: 8193, scale: 2 }, 2],
   ] as const) {
-    const shop = computer()
+    const shop = computer({ files: { '/shop/poster.PDF': '', '/shop/letter.docx': '' } })
     expect([input, (await shop.ask(input)).exitCode, shop.started]).toEqual([input, exitCode, []])
     expect(faultsIn(shop)).toEqual([])
   }
