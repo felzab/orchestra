@@ -261,12 +261,21 @@ export async function gapOfBranch(
     const base = (await ask($, workspace, ['merge-base', session, newest])).trim()
     return spanOf($, workspace, { base, commit: newest })
   })
+  // Beside a change of the coordinator's own to the item a first build is still no repair, and who read that read none of it.
+  const isFirst =
+    stand.work.kind === 'build' &&
+    stand.helpers.some((one) => one.branch === branch && one.job === 'build') &&
+    !stand.log.some((line) => isOfKind(line, 'landed') && line.item === item.id && line.agent !== null)
+  const isHere = async ({ stage: { commit } }: Ordered): Promise<boolean> =>
+    commit !== null && (await isIn($, workspace, commit, tip, 'no')) && !(await isIn($, workspace, commit, session, 'no'))
+  const ordered: Ordered[] = []
+  for (const one of stand.ordered) if (!isFirst || item.landed === undefined || (await isHere(one))) ordered.push(one)
   const gap = findGap(
     {
-      ...{ item: item.id, parts: partsAround(stand, item), isRepair: isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
+      ...{ item: item.id, parts: partsAround(stand, item), isRepair: !isFirst && isRepair(item, stand), ...needs, tips: await Promise.all(ends.map((id) => treeAt($, workspace, id))) },
       trees: await treesOf($, scope, readingsOn(stand, item)),
     },
-    stand,
+    { readings: stand.readings, ordered },
   )
   return gap === null ? null : withSpan($, scope, stand, { gap, item, commit: newest })
 }
