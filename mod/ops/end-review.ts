@@ -15,6 +15,7 @@ import {
   type Ordered,
   type Reading,
   repairOf,
+  replacedBy,
 } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
@@ -53,7 +54,7 @@ import { sortEntries } from './end-waiting.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
-import { broughtBy, findUnreadItems, isPassed, landedHere, type Missing, movedSince } from './landing-reading.ts'
+import { broughtBy, findUnreadItems, isAnyLastUnread, isPassed, landedHere, type Missing, movedSince } from './landing-reading.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
 
 export function reviewParts($: EngineInterface): readonly EndPart[] {
@@ -124,7 +125,8 @@ interface Small {
  * the requirements before anybody built is no fault of anything built. What the coordinator opened itself for later work, as a
  * lesson, and a fault of orchestra's own are meant to outlive this one.
  *
- * All of them are mended together, and what the reading of that repair brings in the next one. The last is read by nobody, so
+ * All of them are mended together, and what the reading of that repair brings in the next one. Where some still wait for an
+ * earlier one, that is the one which is due, since what is new with them was read by nobody yet. The last is read by nobody, so
  * only its writer can bring more. That stays, and the handback names it. So does what a review found and the person did not
  * choose. What nobody has weighed may matter, so it does not stay unseen.
  */
@@ -138,7 +140,7 @@ function smallOf(stand: Stand): Small {
   const numberOf = (entry: LedgerEntry): number => repairs.get(entry)?.repair ?? 1
   const stays = open.filter((entry) => numberOf(entry) > lastRepair && isBeside(entry))
   const mend = open.filter((entry) => !stays.includes(entry))
-  const repair = Math.min(lastRepair, Math.max(1, ...mend.map(numberOf)))
+  const repair = Math.min(lastRepair, ...mend.map(numberOf))
   return {
     mend,
     repair,
@@ -159,13 +161,14 @@ interface Numbered {
 /**
  * The number of the repair each of these is mended in, where what came after the last one has a higher number than that. The
  * ledger holds each repair that was named, so that the count outlasts a restart. It goes on whatever important is mended in
- * between, and begins anew once all was read anew.
+ * between, and begins anew once all was read anew. What the coordinator opened itself, as a change that the person asks for,
+ * came of no reading, so its first repair is one that is read.
  */
 function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<LedgerEntry, Numbered> {
   const { ledger, readings } = stand
   const since = readAt(stand)
   const named = ledger.flatMap((line) => (line.event === 'change' && line.repair !== undefined && Date.parse(line.at) >= since ? [{ id: line.id, repair: line.repair, at: Date.parse(line.at) }] : []))
-  const nextAfter = (time: number): number => 1 + Math.max(0, ...named.flatMap(({ repair, at }) => (at < time ? [repair] : [])))
+  const nextAfter = (time: number): number => 1 + (named.findLast(({ at }) => at < time)?.repair ?? 0)
   return new Map(
     open.map((entry): [LedgerEntry, Numbered] => {
       const { id, from } = entry
@@ -175,9 +178,10 @@ function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<Led
       if (own !== undefined && own.at >= calledOpen) return [entry, { repair: own.repair, isNoted: true }]
       if (calledOpen > 0) return [entry, { repair: nextAfter(calledOpen), isNoted: false }]
       const isAgain = chainOf(ledger, id).length > 1
-      const beside = from === undefined && named.length > 0 ? repairOf(ledger, entry) : null
-      const repair = beside ?? nextAfter(from === undefined || isAgain ? Date.parse(entry.at) : beganFor(stand, from))
-      return [entry, { repair, isNoted: false }]
+      if (from !== undefined && !isAgain) return [entry, { repair: nextAfter(beganFor(stand, from)), isNoted: false }]
+      const isOfNone = !isAgain && replacedBy(ledger, entry).length === 0
+      const beside = named.length > 0 ? repairOf(ledger, entry) : null
+      return [entry, { repair: isOfNone ? 1 : (beside ?? nextAfter(Date.parse(entry.at))), isNoted: false }]
     }),
   )
 }
@@ -244,7 +248,7 @@ async function whysOfSmall($: EngineInterface, scope: Scope, stand: Stand): Prom
   const { unweighed, unasked } = small
   const groups = await nameRepair($, scope, stand, small)
   return [
-    ...(groups.length === 0 ? [] : [texts.together(groups, stand.session.way !== 'quick')]),
+    ...(groups.length === 0 ? [] : [texts.together(groups, stand.session.way !== 'quick', stand.work.kind === 'build' && stand.session.branch !== null)]),
     ...(unweighed.length === 0 ? [] : [texts.weigh(unweighed)]),
     ...(unasked.length === 0 ? [] : [texts.unasked(unasked)]),
   ]
@@ -291,6 +295,8 @@ interface Unread {
   readonly gaps: readonly Missing[]
   readonly outside: readonly string[]
   readonly passed: readonly string[]
+  /** Whether a result in no commit was changed by a last repair that nobody has read since. */
+  readonly isLastUnread?: boolean
 }
 
 /** What of the session its level asks to be read and nobody read. */
@@ -305,7 +311,8 @@ async function findUnread($: EngineInterface, scope: Scope, stand: Stand): Promi
   // A part of a review that went on to repairs is none of the work, and a repair can stand on it all the same.
   const hasFiles = plan.items?.some(({ dropped, paths }) => dropped === undefined && paths.length > 0) === true
   if (work.kind !== 'build' || session.branch === null || !hasFiles) {
-    return { gaps: await findUnreadResults($, scope, stand), outside: [], passed: [] }
+    const { missing, isLastUnread } = await findUnreadResults($, scope, stand)
+    return { gaps: missing, outside: [], passed: [], isLastUnread }
   }
 
   const items = await findUnreadItems($, scope, stand)
@@ -424,9 +431,9 @@ async function findUnreadParts(
   return ranges.length === 0 ? { missing: [{ gap: null, by: '' }], stages: [] } : { missing, stages }
 }
 
-/** What is missing of the reading of a result that is in no commit. */
-async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly Missing[]> {
-  const { plan, work, folder, readings, helpers, ledger } = stand
+/** What is missing of the reading of a result that is in no commit, and whether one was changed by a last repair, which needs none. */
+async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand): Promise<{ readonly missing: readonly Missing[]; readonly isLastUnread: boolean }> {
+  const { plan, work, folder, readings, helpers, ledger, entries } = stand
   const results = await findResults($, scope, stand)
   // What a reader gets was copied as its order was written, whenever it began.
   const copiedAt = async ({ readers }: SessionStage): Promise<number> =>
@@ -439,7 +446,7 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
       return results.every(({ first }) => first <= at)
     },
   })
-  if (read === null) return missing
+  if (read === null) return { missing, isLastUnread: false }
   const at = await copiedAt(read)
   // Whoever found a fault reads its repair, which the coordinator asks for by a message of its own. A finding that was given
   // to no item says nothing of which result was mended where several have changed.
@@ -447,15 +454,23 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
   const isAbout = (one: Reading, id: string): boolean => one.items.includes(id) || (later.length === 1 && one.items.includes(one.stage.item))
   const isReadSince = (id: string, last: number): boolean =>
     readings.some((one) => one.isReread && Date.parse(one.at) >= last && isAbout(one, id))
-  // The last repair of what is small ends with its close, which no commit names here.
-  const isLastSince = (id: string, last: number): boolean =>
-    ledger.some((line, index) => {
-      const entry = line.event === 'close' && line.how === 'fixed' && Date.parse(line.at) >= last ? openEntries(ledger.slice(0, index)).find((one) => one.id === line.id) : undefined
-      return entry?.item === id && isReadByNone(ledger, entry)
-    })
-  const changed = later.filter(({ item, last }) => !isReadSince(item.id, last) && !isLastSince(item.id, last))
+  // The last repair of what is small ends with its close, which no commit names here. It is no such repair where something
+  // was closed with it that somebody has to read. One that was given to no item can have been mended in any.
+  const isLastSince = (id: string, last: number): boolean => {
+    const closed = ledger
+      .flatMap((line, index) => (line.event === 'close' && line.how === 'fixed' && Date.parse(line.at) >= last ? openEntries(ledger.slice(0, index)).filter((one) => one.id === line.id) : []))
+      .filter(({ kind, item }) => kind === 'finding' && (item === undefined || item === id))
+    // One that is still open is closed next, as the answer of `end` says then.
+    const isDue = entries.some((entry) => entry.kind === 'finding' && entry.item === id && isReadByNone(ledger, entry))
+    return (isDue || closed.some(({ item }) => item === id)) && closed.every((entry) => isReadByNone(ledger, entry))
+  }
+  const unread = later.filter(({ item, last }) => !isReadSince(item.id, last))
+  const changed = unread.filter(({ item, last }) => !isLastSince(item.id, last))
   const byOf = (id: string): string => helpers.findLast(({ item }) => item === id)?.name ?? ''
-  return [...missing, ...changed.map(({ item: { id } }): Missing => ({ gap: { kind: 'changed', item: id, isInNoCommit: true }, by: byOf(id) }))]
+  return {
+    missing: [...missing, ...changed.map(({ item: { id } }): Missing => ({ gap: { kind: 'changed', item: id, isInNoCommit: true }, by: byOf(id) }))],
+    isLastUnread: changed.length < unread.length,
+  }
 }
 
 /**
@@ -509,17 +524,15 @@ export async function describeUnread($: EngineInterface, facts: EndFacts): Promi
 async function linesOf($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const { call, folder, plan } = facts
   const stand = await readStand($, folder)
-  const { ledger, session } = stand
-  const { gaps, outside, passed } = await findUnread($, call, stand)
+  const { gaps, outside, passed, isLastUnread = false } = await findUnread($, call, stand)
   const files = [...outside, ...passed]
   // `end` asks for it before the work ends, unless the person ends it earlier.
   const isLastMissing = (await whyNoFinal($, call, stand)) === null && (await countLastReaders($, facts)) === 0
-  const ended = ledger.flatMap((line, at) => (line.event === 'close' && line.how === 'fixed' ? openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id) : []))
-  const isAnyLast = session.way !== 'quick' && ended.some((entry) => isReadByNone(ledger, entry))
   return [
     ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
     ...(isLastMissing ? [texts.notReadAtLast] : []),
-    ...(isAnyLast ? [texts.lastByTests] : []),
+    ...(stand.session.way !== 'quick' && (await isAnyLastUnread($, call, stand)) ? [texts.lastByTests] : []),
+    ...(isLastUnread ? [texts.lastByNobody] : []),
     ...(files.length === 0 ? [] : [texts.outsideNotRead(files)]),
     // A reader names an item it left by its id.
     ...stand.left.map(({ what, left }) => texts.notToItsEnd(plan?.items?.find(({ id }) => id === what)?.title ?? what, left)),
