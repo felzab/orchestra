@@ -104,6 +104,7 @@ async function heldBy(given: Partial<Parameters<ChecklistRule['files']>[0]>, mor
 
 test('an order names the checklists of its reader that hold for what is read, and one that builds those of its paths', async () => {
   const face = { isFace: true }
+  const seen = { ...itemOn('src/a.ts'), paths: ['src/a.ts', 'docs/a.md', 'src/hot/b.ts'], face: true }
   const research = { work: { ...recorded, kind: 'research' as const } }
   for (const [given, names] of [
     [{ job: 'review-code' }, ['contract', 'data', 'logic', 'security']],
@@ -116,6 +117,10 @@ test('an order names the checklists of its reader that hold for what is read, an
     [{ job: 'read-plan', paths: [] }, ['words']],
     // Neither a word nor a missing reader matters to one that builds.
     [{ job: 'build' }, ['cost', 'logic', 'words', 'own/nobody']],
+    // It holds the list by which a look is judged, and no other of a word.
+    [{ job: 'build', item: seen }, ['cost', 'logic', 'visual', 'words', 'own/nobody']],
+    [{ job: 'fix', item: seen }, ['cost', 'logic', 'visual', 'words', 'own/nobody']],
+    [{ job: 'measure', item: seen }, ['cost', 'logic', 'words', 'own/nobody']],
     [{ job: 'review-proof', paths: ['src/a.ts'] }, ['operations', 'tests']],
     [{ job: 'review-proof', ...research, paths: ['a.md'] }, ['operations', 'sources', 'tests']],
     [{ job: 'exercise', ...face }, ['accessibility', 'visual']],

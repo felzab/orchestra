@@ -24,6 +24,8 @@ export async function checklistsOf(rules: readonly ChecklistRule[], facts: Facts
  * The rule of the headers. A job that reads gets the checklists its header field `perspective` names it for, or those the
  * call or the reader's plan names, each where its `applies` holds for what is read. Any other job gets each checklist whose
  * `applies` holds a glob that matches one of the item's paths, and a word there, such as `always`, matches nothing for it.
+ * One that builds what a person sees gets those of the word `face` too, so that whoever builds a look and whoever judges it
+ * hold it against one list.
  * A path that a glob behind `!` matches as well counts as not matched. A folder that is not there gives none, and one or a
  * file that is there and cannot be read is given back as such.
  */
@@ -32,7 +34,7 @@ export function appliesRule($: EngineInterface): ChecklistRule {
     name: 'applies',
     files: async (facts) => {
       const { shipped, own, unreadable } = await checklistsIn($, facts.work.workspace)
-      const stands = isReading(facts.job) ? isHeld : matchesGlob
+      const stands = isReading(facts.job) ? isHeld : isForWork
       const items = settled(shipped, own).filter((one) => stands(one, facts))
       return { items: items.map(({ path }) => path), unreadable }
     },
@@ -54,11 +56,16 @@ const readingJobs: Partial<Record<string, Perspective>> = {
 } satisfies Partial<Record<Job, Perspective>>
 
 const isReading = (job: string): boolean => readingJobs[job] !== undefined
+const builds = (job: string): boolean => job === 'build' || job === 'fix'
 
 const pathsRead = ({ item, paths = item.paths }: Facts): readonly string[] => paths
 
 const matchesGlob = ({ applies }: Checklist, facts: Facts): boolean =>
   applies.kind === 'globs' && isMatched(applies.globs, pathsRead(facts))
+
+/** Whether the order of any other job names the checklist. */
+const isForWork = (one: Checklist, facts: Facts): boolean =>
+  matchesGlob(one, facts) || (builds(facts.job) && one.applies.kind === 'word' && one.applies.word === 'face' && facts.item.face === true)
 
 /** Whether the order of a job that reads names the checklist. */
 function isHeld(one: Settled, facts: Facts): boolean {
