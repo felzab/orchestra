@@ -1,11 +1,13 @@
 import type { EngineInterface } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
+import { partsIn } from '../core/likely.ts'
 import {
   agentsFolder,
   handbackFile,
   heldFile,
   ledgerFolder,
+  planFile,
   policiesFolder,
   sessionCacheFolder,
   workFile,
@@ -14,6 +16,7 @@ import {
 import {
   asHelper,
   asLedgerLine,
+  asPlan,
   asPolicy,
   asWaitingEntry,
   asWork,
@@ -168,20 +171,22 @@ interface Around {
   readonly naming: Promise<string | null>
 }
 
-/** What the person who typed the command reads first, with what waits for them before all else. */
+/** What the person who typed the command reads first: how much is done, then what waits for them, and the rest behind it. */
 async function openPlainly(
   $: EngineInterface,
   scope: Call,
   work: Work,
   { title, isThisOne, isAlone, holds, naming }: Around,
 ): Promise<readonly string[]> {
-  const [waits, agents, end] = await Promise.all([
+  const [parts, waits, agents, end] = await Promise.all([
+    countParts($, scope, work),
     findForPerson($, scope, work, isThisOne),
     isThisOne ? findJobs($, scope, work.name) : null,
     naming,
   ])
   const { page, questions, steps, findings } = waits
   const said = [
+    page === null ? parts : null,
     statusTexts.waitsForYou({
       ...{ questions, steps, findings, isWhole: waits.isWhole, isBesidePage: page !== null },
       work: isAlone ? null : work.name,
@@ -191,7 +196,22 @@ async function openPlainly(
     holds,
     end,
   ]
-  return [...(page === null ? [] : [page]), said.filter((one) => one !== null).join(' ')]
+  return [...(page === null ? [] : [parts, page]), said.filter((one) => one !== null).join(' ')].filter((one) => one !== null)
+}
+
+/** How many parts of the open session are in, by the count its likely end is told with, or `null` where it has none. */
+async function countParts($: EngineInterface, { place }: Scope, work: Work): Promise<string | null> {
+  const folder = workFolder(place.roots, work.name)
+  const session = findOpenSession(work)
+  const [plan, helpers] = await Promise.all([
+    readJson($, planFile(folder), asPlan),
+    readEntries($, agentsFolder(folder), asHelper),
+  ])
+  if (session === null || plan.kind !== 'found') return null
+  // Who reads the whole at the end is no part.
+  const own = helpers.items.map(({ value }) => value)
+  const parts = partsIn({ kind: work.kind, plan: plan.value, session, helpers: own, final: null })
+  return parts === null || parts.all === 0 ? null : statusTexts.partsIn(parts.all - parts.open, parts.all)
 }
 
 /** Where the last closing message of the work lies with nothing left out, also once a later session is open. */

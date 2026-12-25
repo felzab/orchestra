@@ -474,17 +474,19 @@ const thePlan = [
 const reads = { job: 'review-code', item: 'S1' }
 const idle = 'No question waits for you. No agent is at work now.'
 const noEnd = ' When this is done is not known yet.'
+/** Of the plan that `typeStatus` puts in. */
+const partsIn = '1 of 2 parts is in. '
 
 test('the person who typed it reads first what waits for them and what goes on, and no id, commit, version or folder', async () => {
   const heard = 'on opus, at work; last heard from 30 minutes ago'
   const builds = { job: 'build', item: 'S2' }
   const cases: readonly (readonly [string, Promise<string>, readonly string[]])[] = [
-    ['nothing runs', typeStatus(), [`${idle}${noEnd}`, theWork, thePlan]],
+    ['nothing runs', typeStatus(), [`${partsIn}${idle}${noEnd}`, theWork, thePlan]],
     [
       'one agent',
       typeStatus(agent('S1-REVIEW-CODE', reads), ['S1-REVIEW-CODE']),
       [
-        `No question waits for you. One agent is at work: it reads the code.${noEnd}`,
+        `${partsIn}No question waits for you. One agent is at work: it reads the code.${noEnd}`,
         theWork,
         `Agents of this work:\n- An agent that reads the code, for "The price list", ${heard}`,
         thePlan,
@@ -497,7 +499,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         ['S1-REVIEW-CODE', 'S2-BUILD', 'S2-BUILD-2'],
       ),
       [
-        `No question waits for you. 3 agents are at work: 1 reads the code and 2 build.${noEnd}`,
+        `${partsIn}No question waits for you. 3 agents are at work: 1 reads the code and 2 build.${noEnd}`,
         theWork,
         [
           'Agents of this work:',
@@ -519,7 +521,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         ),
       ),
       [
-        `1 question and 1 thing to do wait for you. No agent is at work now.${noEnd}`,
+        `${partsIn}1 question and 1 thing to do wait for you. No agent is at work now.${noEnd}`,
         theWork,
         [
           'Waiting in this folder:',
@@ -545,7 +547,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         96,
       ),
       [
-        `1 question waits for you. No agent is at work now. New agents wait: 96 % of this week's Claude allowance is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
+        `${partsIn}1 question waits for you. No agent is at work now. New agents wait: 96 % of this week's Claude allowance is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
         theWork,
         'Waiting in this folder:\n- "Which currency?" (question, waits for you)',
         'Agents of this work:\n- An agent that builds, for "The receipt", waits to start, held at your weekly stop',
@@ -556,7 +558,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
       'another work waits in the folder',
       typeStatus({ [`${data}/menu/work.json`]: work('menu', session('menu-1')) }),
       [
-        `${idle.replace('question', 'question of the work "cart"')}${noEnd}`,
+        `${partsIn}${idle.replace('question', 'question of the work "cart"')}${noEnd}`,
         theWork,
         'Waiting in this folder:\n- "menu" (build): session "menu-1", level of checking: quick, has not ended; last worked on 2026-01-02 at 03:04 in this conversation.',
         thePlan,
@@ -619,7 +621,7 @@ test('status names the likely end in one sentence, as it was told last where it 
 
 /** The block a typed `status` opens with, without the sentence on the end, which has a test of its own. */
 const opening = async (text: Promise<string>): Promise<string | undefined> =>
-  (await text).split('\n\n')[0]?.replace(noEnd, '')
+  (await text).split('\n\n')[0]?.replace(noEnd, '').replace(/^1 of 2 parts is in\.\s/, '')
 
 test('a page that waits for answers is named first, with how many of its questions are open and where it is', async () => {
   const link = 'https://claude.ai/artifact/cart'
@@ -1059,7 +1061,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })),
   })
   expect(text).toStartWith(
-    'No question waits for you. No agent is at work now. Nothing new starts until you go on: type /orchestra:start.\n\n',
+    '1 of 2 parts is in. No question waits for you. No agent is at work now. Nothing new starts until you go on: type /orchestra:start.\n\n',
   )
   expect(text.split('\n\n')[2]?.split('\n')).toEqual([
     'Agents of this work:',
@@ -1082,7 +1084,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
   })
   expect(beside).toStartWith(
-    '1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. When this is done is not known yet.\n\n',
+    '1 of 2 parts is in.\n1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. When this is done is not known yet.\n\n',
   )
   for (const line of [
     '- "Ask for the logo" (to do, waits for you, left by the work old)',
