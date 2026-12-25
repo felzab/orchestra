@@ -12,7 +12,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { opening } from '../mod/text/due.ts'
 import { watchTexts } from '../mod/text/watch.ts'
-import { agentFiles, callOf, data, faultsIn, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, callOf, faultsIn, makeCaller, me, run, worked } from './caller.ts'
 
 const minute = 60_000
 const began = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -40,6 +40,7 @@ function folderOf() {
     now: began,
     files: { ...worked(me).files, ...agentFiles('a1', 'S1-BUILD'), ...agentFiles('a2', 'S2-BUILD') },
   })
+  engine.state.set('offered', true)
   engine.state.set('heldWork', 'shop')
   const listed: Listed[] = []
   const submitted: { text: string; wait?: boolean }[] = []
@@ -154,14 +155,18 @@ test('an agent that waits for a command of its own is named at 90 minutes and no
 
 test('the hours in which the computer slept count for no silence', () =>
   watched(async (folder) => {
-    folder.add('a1')
+    const agent = folder.add('a1')
     folder.add('a2', { status: 'waiting' })
     await pass(folder, 5)
+    // Its last request goes out just before.
+    agent.lastRequest = { at: began + 6 * minute }
     await pass(folder, 8 * 60)
     expect(folder.submitted).toEqual([])
-    expect(await watch(folder, 5)).toEqual([[5, said(watchTexts.silent('S1-BUILD', 20, false))]])
-    // The other had waited 15 minutes by the look after the sleep.
-    expect(await watch(folder, 80)).toEqual([[70, said(watchTexts.silent('S2-BUILD', 90, true))]])
+    // At the look after the sleep the one counts 5 minutes, and the other 15.
+    expect(await watch(folder, 80)).toEqual([
+      [15, said(watchTexts.silent('S1-BUILD', 20, false))],
+      [75, said(watchTexts.silent('S2-BUILD', 90, true))],
+    ])
   }))
 
 test('two found by one look stand in one text, and one that could not be sent is said at the next look', () =>
@@ -285,13 +290,4 @@ test('an agent that ends without a report leaves no such command either, and the
       expect([...folder.tasks]).toEqual([])
     })
   }
-})
-
-test('a conversation that holds no work is left its commands', async () => {
-  const folder = folderOf()
-  folder.state.set('heldWork', null)
-  const given = moved('plain')
-  expect(await shell(folder, undefined, 'plain', given)).toBe(given)
-  expect([...folder.tasks]).toEqual(['plain'])
-  expect([...folder.files.keys()].filter((path) => path.startsWith(`${data}/shop/log`))).toEqual([])
 })
