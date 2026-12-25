@@ -130,7 +130,8 @@ interface Small {
  */
 function smallOf(stand: Stand): Small {
   const { work, entries } = stand
-  const all = work.kind === 'review' ? [] : sortEntries(entries).waiting.filter((entry) => entry.class !== 'important' && !isSavingsProposal(entry))
+  const waiting = work.kind === 'review' ? [] : sortEntries(entries).waiting.filter((entry) => !isSavingsProposal(entry))
+  const all = waiting.filter((entry) => entry.class !== 'important')
   const open = all.filter(({ kind, from, item }) => kind === 'finding' && (from !== undefined || item !== undefined)).filter((entry) => !isPlanPoint(entry) && !isPassedOver(stand, entry))
   const repairs = repairsFor(stand, open)
   const isBeside = (entry: LedgerEntry): boolean => entry.stage === undefined && entry.from !== undefined
@@ -143,8 +144,9 @@ function smallOf(stand: Stand): Small {
     repair,
     unnoted: mend.filter((entry) => repairs.get(entry)?.isNoted !== true || numberOf(entry) !== repair).map(({ id }) => id),
     unweighed: stays.filter((entry) => entry.class === undefined).map(({ id }) => id),
-    // It has a note once somebody tried to put it. The person's silence then holds no end.
-    unasked: all.filter((entry) => isForPerson(entry) && isFinding(entry) && entry.askedAt === undefined && entry.note === undefined).map(({ id }) => id),
+    // It has a note once somebody tried to put it. The person's silence then holds no end. An important one is named by
+    // itself, but for one on the requirements, which nobody can mend.
+    unasked: waiting.filter((entry) => (entry.class !== 'important' || isPlanPoint(entry)) && isForPerson(entry) && isFinding(entry) && entry.askedAt === undefined && entry.note === undefined).map(({ id }) => id),
   }
 }
 

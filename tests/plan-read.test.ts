@@ -332,10 +332,13 @@ test('a part waits for the answer to what the reader found of its own requiremen
 })
 
 test('what was found of the requirements before anybody built keeps no session open, and what was found of a part does', async () => {
-  const isAsked = { kind: 'question', holder: 'person' }
+  const isUnasked = { kind: 'question', holder: 'person' }
+  const isAsked = { ...isUnasked, askedAt: at }
   const cases: readonly (readonly [string, string, Partial<LedgerEntry>, boolean])[] = [
     ['asked, of the requirements', reader, isAsked, false],
     ['asked, of the requirements of a session before', 'shop-0-REQUIREMENTS-READ-PLAN-2', isAsked, false],
+    // Only the person can decide it, and they have not seen it.
+    ['still to be put to them, of the requirements', reader, isUnasked, true],
     ['asked, of a part', 'S1-REVIEW-CODE', isAsked, true],
     ['left open, of the requirements', reader, {}, false],
     ['left open, of a part', 'S1-REVIEW-CODE', {}, true],
