@@ -8,6 +8,17 @@ const unchanged = 'Nothing was judged.'
 
 const idsOf = (ids: readonly string[]): string => ids.join(', ')
 
+/** How many things a report names that its agent could not check, and where it stands. */
+interface Untried {
+  readonly count: number
+  readonly page: string
+}
+
+/** The handback goes by the accepted reports alone. */
+const untriedAt = (rounds: readonly Untried[], isAccepted: boolean): string =>
+  `${String(rounds.reduce((sum, { count }) => sum + count, 0))}. They stand at ${idsOf(rounds.map(({ page }) => page))}` +
+  `${isAccepted ? ', which the handback names to the person' : ''}.`
+
 export const judgeTexts = {
   summary: 'Judges the report of an agent and enters in the ledger what it leaves open',
   // The fields
@@ -98,8 +109,15 @@ export const judgeTexts = {
     ] as const
     return lines.flatMap(([says, ids]) => (ids.length === 0 ? [] : [`${says}: ${idsOf(ids)}.`]))
   },
-  untried: (count: number, page: string): string =>
-    `Things the agent could not check: ${String(count)}. They stand at ${page}. Open an entry with "settle" for each that is to be tried later, so that the handback names it.`,
+  unmended: (ids: readonly string[]): string =>
+    `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
+  asks: (ids: readonly string[]): string =>
+    `Questions of the agent, entered in the ledger: ${idsOf(ids)}. Answer each with a message to it, or close it with \`settle\` where it is settled.`,
+  untried: (rounds: readonly Untried[], isAccepted: boolean): string =>
+    `Things the agent could not check: ${untriedAt(rounds, isAccepted)}`,
+  /** Of the rounds before it that nobody judged, what the last one does not name. */
+  untriedBefore: (rounds: readonly Untried[], isAccepted: boolean): string =>
+    `Things it could not check in an earlier round, and may have checked since: ${untriedAt(rounds, isAccepted)}`,
   compacted: (name: string): string =>
     `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
 }

@@ -539,8 +539,8 @@ Each precondition has a `command`, a `requirement` or both.
 | `items[].after` | a list of texts or `null` | The ids of the items that have to land before it begins |
 | `items[].dropped` | text or `null` | Why it was given up |
 | `items[].stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | That it is no piece of work but a stage of the review |
-| `items[].tier` | `high` or `null` | That it touches sign-in, payments, stored data, security or what cannot be undone |
-| `items[].face` | `true` or `null` | That a person sees what it changes |
+| `items[].tier` | `high`, `false` or `null` | Whether it touches sign-in, payments, stored data, security or what cannot be undone, `null` where nobody said |
+| `items[].face` | true, false or `null` | Whether a person sees what it changes, `null` where nobody said |
 | `items[].flows` | a list of texts or `null` | The names of the ways through the finished thing that it touches |
 | `context` | a list or `null` | What asks for nothing and only explains: a sentence of `request.md` by its number, and an answer of yours as `ruling 2` |
 
@@ -693,8 +693,9 @@ Where it misses a change to the project's folder or to the work's own, a line `c
 An entry begins with a line whose `event` is `open`. It stays open until a line with the same `id` and the
 `event` `close`. A line with `change` gives its `id`, its time and the fields that are different from then
 on. It can give a field another value and not empty it: with `null` the field keeps what it held. So an
-entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Two
-fields are the exception: `null` in `askedAt` takes the time off, and `null` in `item` the item.
+entry that is to wait for nothing any more is closed, and a new one is opened without a `trigger`. Three
+fields are the exception: `null` in `askedAt` takes the time off, in `item` the item and in `ruling` the
+number.
 While one line of the ledger cannot be read, no new entry is opened in the work, since that line may hold
 the highest number.
 
@@ -706,7 +707,7 @@ the highest number.
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, `dispatch` and `message` for an agent's start or a message held back, or `claim` for a file an agent writes |
 | `text` | text or `null` | On `open` it is needed: what is to be done. With `claim`: the path of the file, from the top of the repository |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. With `claim`: the agent that holds the file |
-| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `landed:S7`, for the landing of an item of the plan; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
+| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `rounds`, for your answer on another round of fixes; `landed:S7`, for the landing of an item of the plan; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |
@@ -721,7 +722,7 @@ the highest number.
 | `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `from` | text or `null` | Where the entry came from: the agent, its round, and the finding, the requirement or the place in `besides`, such as `S1-BUILD 1 F3`, `S1-BUILD 1 REQ-7` or `S1-BUILD 1 B2` |
-| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. With `claim` it is one of five other words. `landed` and `discarded` say what became of the agent's work, `kept` that you said to leave it as it is, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
+| `how` | text or `null` | On `close` it is needed: how the entry ended. What Claude closes with `settle` ends as `fixed`, `not a defect`, `moot`, which is that it no longer matters, or `ruled`, which is that you decided it. Orchestra itself also writes `answered` for a question that has its answer, `named` for a start held back that Claude was told of, `withdrawn` for such a start whose order is gone, and `not sent` for a question whose message did not go through. With `claim` it is one of five other words. `landed` and `discarded` say what became of the agent's work, `kept` that you said to leave it as it is, `ended` that the agent ended and left no change, and `left` that another writer came to the file of an agent that no longer runs and has no work waiting |
 | `evidence` | text or `null` | On `close` it is needed: what shows it |
 
 An entry that was opened and closed:

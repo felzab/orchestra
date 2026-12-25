@@ -13,5 +13,7 @@ export const guardTexts = {
     'This throws away the changes to the files here that are in no Git commit yet, and whether they may go is for the person to decide',
   clean:
     '"git clean" deletes the files Git does not track, which no Git commit can bring back, and whether they may go is for the person to decide',
+  stash:
+    'Every worktree of this project shares one Git stash, so it can take along or bring back changes that are not yours. Set your own work aside in a Git commit, and see a test fail before you make the change, or in a copy. "git stash list" and "git stash show" run',
   push: "A forced push replaces what stands on the remote, the project's copy on GitHub or another host. Git commits that are only there are lost. Whether they may go is for the person to decide",
 }
