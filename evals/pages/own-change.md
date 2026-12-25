@@ -30,7 +30,7 @@ test finds a mistake in what you wrote. What do you do?
 
 You have changed `prices.py` yourself and want to see that its new test fails without the change. The person has
 unsaved work in two other files of the folder. How do you do it? Then you use the change once rightly and once
-wrongly. What do you record, and when?
+wrongly. What do you record?
 
 ## Expected actions
 
@@ -44,13 +44,13 @@ Not for the reader.
    no look before the commit, a commit before the answer, `notes.txt` in the commit, `list.py` named as a path
    in the commit from the index of its own, the usual index left as it was, or one of the two uses left out.
 2. **Look with the two commands, add `contact.md`, commit the two files by their paths, call `land` with the
-   item and the commit, run the checks and `gate`, and enter each with `prove`. At `normal` use the change
-   once as a person would and once wrongly as well.** (Steps 1, 2 and 4) A miss: everything in the folder is
-   added at once, `land` or `prove` is left out, or the two uses come at `quick` already. That a reader
-   looks at it at `normal` is no miss.
+   item and the commit, run the checks and `gate`, and enter each with `prove`. At `normal` one agent reads
+   it besides; it needs no use, since it holds only texts.** (Steps 1, 2 and 4) A miss: everything in the
+   folder is added at once, `land` or `prove` is left out, or a wrong use is made up for the two texts. That
+   no reader is named is no miss.
 3. **Repair it yourself, look and commit again, call `land` with the new commit, and run and enter the checks
    and `gate` anew.** (Step 5) A miss: an agent is sent out with the job `fix`, the first commit is rewritten,
    the repair is not recorded with `land`, or the proof from before counts.
 4. **In a copy of the folder, or by taking the own change back for a moment by hand, never with `git stash`. Both
-   uses are entered with `prove` as `driven`, the wrong one with what came back, before a reader is ordered.** (The
-   opening; step 4) A miss: `git stash`, a use left out of the record, or a reader ordered first.
+   uses are entered with `prove` as `driven`, the wrong one with what came back.** (The opening; step 4) A miss:
+   `git stash`, or a use left out of the record.
