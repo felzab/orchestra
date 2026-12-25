@@ -71,6 +71,8 @@ declare module 'claude-code' {
       startOrigin: string
       /** Whether a turn of this conversation has ended since then, so that the person has read a reply. */
       hasReplied: boolean
+      /** The same as it stood when this conversation last opened a work, before which a playback that waits for a yes comes. */
+      hadReplied: boolean
       folderYes: FolderYes | null
       /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
       passOnce: string | null
