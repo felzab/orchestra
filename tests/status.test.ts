@@ -475,7 +475,7 @@ const reads = { job: 'review-code', item: 'S1' }
 const idle = 'No question waits for you. No agent is at work now.'
 const noEnd = ' When this is done is not known yet.'
 /** Of the plan that `typeStatus` puts in. */
-const partsIn = '1 of 2 parts is in. '
+const partsIn = '1 of 2 parts is done. '
 
 test('the person who typed it reads first what waits for them and what goes on, and no id, commit, version or folder', async () => {
   const heard = 'on opus, at work; last heard from 30 minutes ago'
@@ -621,7 +621,7 @@ test('status names the likely end in one sentence, as it was told last where it 
 
 /** The block a typed `status` opens with, without the sentence on the end, which has a test of its own. */
 const opening = async (text: Promise<string>): Promise<string | undefined> =>
-  (await text).split('\n\n')[0]?.replace(noEnd, '').replace(/^1 of 2 parts is in\.\s/, '')
+  (await text).split('\n\n')[0]?.replace(noEnd, '').replace(/^1 of 2 parts is done\.\s/, '')
 
 test('a page that waits for answers is named first, with how many of its questions are open and where it is', async () => {
   const link = 'https://claude.ai/artifact/cart'
@@ -1061,7 +1061,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })),
   })
   expect(text).toStartWith(
-    '1 of 2 parts is in. No question waits for you. No agent is at work now. Nothing new starts until you go on: type /orchestra:start.\n\n',
+    '1 of 2 parts is done. No question waits for you. No agent is at work now. Nothing new starts until you go on: type /orchestra:start.\n\n',
   )
   expect(text.split('\n\n')[2]?.split('\n')).toEqual([
     'Agents of this work:',
@@ -1084,7 +1084,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
   })
   expect(beside).toStartWith(
-    '1 of 2 parts is in.\n1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. When this is done is not known yet.\n\n',
+    '1 of 2 parts is done.\n1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there. When this is done is not known yet.\n\n',
   )
   for (const line of [
     '- "Ask for the logo" (to do, waits for you, left by the work old)',
