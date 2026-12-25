@@ -34,7 +34,7 @@ import { checkRuns, isAlike, middle, minutesOf, sessionBefore, usesOf } from '..
 import { type Filed, readOrders } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { historyOf } from '../io/history.ts'
-import { type Outlook, readOutlook } from '../io/likely.ts'
+import { type Outlook, readAtOnce, readOutlook } from '../io/likely.ts'
 import { readEntries, readJson, readLines, removeFile } from '../io/store.ts'
 import { readStand } from '../io/week-held.ts'
 import { endUnwritten, step } from '../io/work.ts'
@@ -44,9 +44,6 @@ import { lessonsPart } from './brief-lessons.ts'
 import { once, writeBrief } from './brief.ts'
 
 const job: Job = 'read-plan'
-
-/** Claude Code's own limit where the person set none: https://code.claude.com/docs/en/env-vars */
-const mostAtOnce = 64
 
 export function savingsPart($: EngineInterface): BriefPart {
   return {
@@ -128,7 +125,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     readLines($, ledgerFolder(folder), asLedgerLine),
     readLines($, rulingsFile(folder), asRuling),
     readStand($, scope),
-    $.env.get('CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS'),
+    readAtOnce($),
   ])
   if (record.kind !== 'found' || planned.kind !== 'found') throw new StepFailed(savingsSteps.readPlan, new Error('not read'))
   const [work, plan] = [record.value, planned.value]
@@ -171,7 +168,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     ...(told === null ? [] : [texts.toldEnd(told.end)]),
     ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
-    texts.atOnce(Number(limit) || mostAtOnce),
+    texts.atOnce(limit),
     ...(check === null ? [] : [texts.check(asOneLine(check.command), check.first, check.last)]),
   ].join(' ')
   const sections: readonly (readonly [string, readonly string[]])[] = [

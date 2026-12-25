@@ -1,6 +1,6 @@
 // The likely end, reckoned by hand: what the session before took, how it is held, and what a first session may say.
 import { expect, test } from 'claude-code/testing'
-import { type Asked, asTold, endIn, factorsOf, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn, wasTold } from '../mod/core/likely.ts'
+import { type Asked, asTold, endIn, factorsOf, fullIn, inTheirRounds, isTooMuch, likelyOf, moveOf, partsIn, saidIn } from '../mod/core/likely.ts'
 import { forecastOf, minutesByJob } from '../mod/core/forecast.ts'
 import type { Helper, LogLine, PlannedItem } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -71,7 +71,7 @@ test('the likely end and its range, with a session before and in a first one', (
       ...{ session: 'now', helpers: [], lines: [], now, isHeld: false },
       ...given,
     })
-  const parts = (all: number, open: number, isBegun = true) => ({ all, open, toBegin: open, planned: 2 * all, isBegun })
+  const parts = (all: number, open: number, isBegun = true) => ({ all, open, toBegin: open, waiting: 0, planned: 2 * all, isBegun })
   const factors = { minutes: 2, agents: 4 }
   const reported = line('reported', 'now', -40, { agent: 'B', round: 1 })
   const told = (end: number) => ({ lines: [reported, line('toldEnd', 'now', -30, { end: at(end) }), line('counted', 'now', -30, { minutes: 90, agents: 3, parts: 6 })] })
@@ -98,6 +98,9 @@ test('the likely end and its range, with a session before and in a first one', (
     // With a part given up an earlier end was told, which a new part does not take back to the first one.
     ['an earlier one told since', ask({ parts: parts(6, 6), factors, lines: [...told(210).lines.slice(0, 2), line('toldEnd', 'now', -20, { end: at(120), parts: 5 })] }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['told before anybody here had reported', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), ...told(210).lines.slice(0, 2)] }), { basis: 'last', minutes: { from: 105, likely: 210, to: 315 }, agents: { from: 4, likely: 8, to: 12 } }],
+    // A line behind the first report that tells the same end again, since a pause came in, makes no new one of it.
+    ['told before, and again since with a pause', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), told(210).lines[0] ?? reported, line('toldEnd', 'now', -30, { end: at(390), as: 'paused' })] }), { basis: 'last', minutes: { from: 60, likely: 120, to: 180 }, agents: { from: 4, likely: 8, to: 12 } }],
+    ['taken back between the two, so told anew', ask({ parts: parts(6, 6), factors, lines: [line('toldEnd', 'now', -50, { end: at(400) }), reported, line('toldEnd', 'now', -35, { end: at(390), as: 'gone' }), line('toldEnd', 'now', -30, { end: at(390) })] }), { basis: 'last', minutes: { from: 195, likely: 390, to: 585 }, agents: { from: 4, likely: 8, to: 12 } }],
     ['a small work behind a large one', ask({ parts: parts(3, 3), factors: { minutes: 5, agents: 1 } }), { basis: 'last', minutes: { from: 60, likely: 180, to: 180 }, agents: { from: 2, likely: 2, to: 6 } }],
     ['no job measured', ask({ parts: parts(6, 6), factors, count: null }), null],
     ['a first session, before both have reported', ask({ parts: parts(6, 6, false) }), null],
@@ -155,6 +158,8 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
     { likely: { minutes: { from: 0, likely: 15, to: 15 } }, end: at(15) },
     { likely: { minutes: { from: 0, likely: 1, to: 8 } }, end: at(-1) },
   ])
+  // The rounded moment can lie up to two and a half minutes ahead. Told as due any moment, it stays that, or it would be news again.
+  expect(asTold(likely(0.4, 1), { ...told(2), isAnyMoment: true }, 'same', now).likely.minutes.likely).toBe(0.4)
   // The log has the first in front and the last behind, each taken as it was told, and another session's end is none.
   const lines = [line('toldEnd', 'now', -30, { end: at(50) }), line('toldEnd', 'now', -20, { end: at(118) })]
   expect([saidIn(told(100), lines, 'now', 'me'), saidIn(null, lines, 'now'), saidIn(null, lines.toReversed(), 'now'), saidIn(told(100), [], 'next')].map((one) => one?.end)).toEqual([at(100), at(60), at(120), undefined])
@@ -163,7 +168,7 @@ test('a later end counts from a quarter of an hour on, and an earlier one only w
 test('two real works name a new end only where it is news', () => {
   // Each moment at which an agent ended, or somebody asked, with the minutes counted then, a repair by half of its job's, and
   // how many agents were still to come. The work of the table's name ended at 18:34, and of the first no end is known.
-  const parts = (all: number, isBegun = true) => ({ all, open: all, toBegin: all, planned: 13, isBegun })
+  const parts = (all: number, isBegun = true) => ({ all, open: all, toBegin: all, waiting: 0, planned: 13, isBegun })
   const works: Readonly<Record<string, readonly (readonly [string, number, number, Asked['parts'], string?])[]>> = {
     'a plan that grew from three parts to four': [
       ['17:30:35', 30.2, 11, parts(3, false), '18:15'],
@@ -218,7 +223,7 @@ test('what the week holds is reckoned up to its new beginning, and told once in 
   const need = { share: 69, stop: 80, need: 33, within: 1, hasExtra: false }
   expect([isTooMuch(need), isTooMuch({ ...need, within: 60 / 500 })]).toEqual([true, false])
   const lines = [line('weekFull', 'before', -900, { stop: 80, hasExtra: false })]
-  expect([wasTold(need, lines, 'before'), wasTold(need, lines, 'now')]).toEqual([true, false])
+  expect([fullIn(lines, 'before'), fullIn(lines, 'now')]).toMatchObject([{ stop: 80, hasExtra: false }, null])
 })
 
 test('a night in a round makes no job long, and a round that a message began is not counted from the first', () => {
@@ -252,7 +257,7 @@ test('the parts are counted over the whole plan of the session, and one is done 
     })
   // S2 was read and waits for its landing, and a study never lands.
   const built = [helper('A', 'now', -90, { item: 'S2' }), helper('B', 'now', -90, { item: 'S4', job: 'research' })]
-  expect(of(built)).toEqual({ all: 3, open: 1, toBegin: 0, planned: 6, isBegun: false })
+  expect(of(built)).toEqual({ all: 3, open: 1, toBegin: 0, waiting: 0, planned: 6, isBegun: false })
   // An agent that ended with no report leaves its part to begin.
   expect(of([helper('A', 'now', -90, { item: 'S2', state: 'failed', report: null })])).toMatchObject({ open: 2, toBegin: 2 })
   expect(of([...built, helper('C', 'now', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(true)

@@ -390,16 +390,19 @@ test('what was found so far stands in short on a page, which leaves out what the
     // What was mended is told of one part alone, since all of a long work would fill the page.
     'L-10': soFarTexts.finding('L-10', null, wrong, soFarTexts.closed('fixed', 'pnpm test: 0')),
   }
-  for (const [stage, isAlone, shown] of [
-    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10']],
-    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10']],
-    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9']],
+  for (const [stage, isAlone, shown, kind] of [
+    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10'], 'build'],
+    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10'], 'build'],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9'], 'build'],
+    // The commit of somebody else's change still holds what was mended here.
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-10'], 'review'],
   ] as const) {
     const shop = project({ ledger, stages: [{ stage, item: isAlone ? 'S1' : 'S9' }] })
     const items = ['S1', 'S9'].map((id) => ({ id, title: 'A part', paths: [], requirements: [], premises: [], ...(id === 'S9' ? { stage: 'whole' } : {}) }))
     shop.write('plan.json', { format: 1, sessions: [], items })
     shop.agent('b1', 'S1-BUILD', { item: 'S1' })
     shop.agent('r9', 'R9', { item: 'S2' })
+    shop.write('work.json', { ...(JSON.parse(shop.files.get(`${shopFolder}/work.json`) ?? '') as Work), kind })
     if (isAlone) for (const [id, name] of [['r1', 'R1'], ['r2', 'R2']] as const) shop.agent(id, name, { item: 'S1', tree: null, branch: null })
     shop.files.set(`${shopFolder}/rulings.jsonl`, rulings.map((one) => `${JSON.stringify(one)}\n`).join(''))
     shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nthree\nfour\nfive\n')

@@ -163,15 +163,15 @@ in that reply. Tell what is new:
   with why and what changes.
 - An answer, a playback, a text given to you: whole.
 
-Nothing waits only where the ledger holds no question for them. In an answer and once all is in, say what you
-checked and assumed, or that you assumed nothing.
+Nothing waits only where the ledger holds no question for them; link a waiting page in each reply. In an
+answer and once all is in, say what you checked and assumed, or that you assumed nothing.
 
-Asked what no reply said, answer from the log, records and list of agents, or say nothing was noted.
+Asked what no reply said, answer from the log and records, or say nothing was noted.
 
 Asked for a new session, open it where a tool allows and say that they type `/orchestra:start` there; this one goes on.
 
-With another Claude account they go on here: ask nothing about it, write no handoff, and call `stop` with
-`finish` unless they typed `/orchestra:switch`.
+With another Claude account they go on here: ask nothing, write no handoff, and call `stop` with `finish`
+unless they typed `/orchestra:switch`.
 
 **K9 · Only their own words make them away.** Pass them to `away`, open no dialog, enter each question with
 `settle`, keep a page's questions for their return, and go on with the plan. Work that touches an earlier

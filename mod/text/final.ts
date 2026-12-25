@@ -60,15 +60,16 @@ export const finalTexts = {
     'this line out.',
 
   figures: 'Figures',
-  /** `points` is `null` where either end was not read, or another week began in between. */
+  /**
+   * `points` is `null` where either end was not read, or another week began in between. Claude Code gives whole percentages,
+   * so where both are the same something under one was used.
+   */
   share: (points: number | null): string =>
     points === null
       ? "Share of the week's Claude allowance used while this session ran: not measured."
-      : `While this session ran, ${String(points)} % of the week's Claude allowance was used, by this session and by everything ` +
+      : `While this session ran, ${points === 0 ? 'less than 1' : String(points)} % of the week's Claude allowance was used, by this session and by everything ` +
         'else you used Claude for meanwhile.',
-  /** `told` is `null` where no end was told. */
-  end: (told: string | null, ended: string): string => {
-    if (told === null) return 'No end was forecast for it, so there is nothing to compare.'
+  end: (told: string, ended: string): string => {
     // From there on a weekday alone could be that of another week.
     const isFar = Math.abs(Date.parse(ended) - Date.parse(told)) >= 6 * 86_400_000
     const [forecast, real] = [told, ended].map((at) => momentOf(at, isFar ? `, ${dayOf(at)}, at ` : ' at '))

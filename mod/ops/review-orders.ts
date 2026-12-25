@@ -499,7 +499,7 @@ function inShort(text: string, most: number): string {
  * Writes what was found and decided so far as one page for this reader, a line for each, and gives its path, or `null` where
  * there is nothing to say. An item has what was found on it or given to it, and what is read over all of the session has
  * what was found since that began or stands open, without what was mended, which the copy its readers have no longer holds.
- * Whoever reads what another one left, by `isRest`, has a copy made before that and is told of it. A part that took the place
+ * In a review that copy is the author's own commit, where each such fault still stands, so there it is told. Whoever reads what another one left, by `isRest`, has a copy made before that and is told of it. A part that took the place
  * of others, which `replaces` names before the plan does, has what was found on those too. Of two readers of one part
  * neither is told what the other found. For whoever reads a fix, `asked` are the ids of the findings they are asked about and `commits` what is new to them of it: the page
  * calls nothing closed by these, since a finding of somebody else's can be the same matter.
@@ -507,7 +507,7 @@ function inShort(text: string, most: number): string {
 export async function writeSoFar(
   $: EngineInterface,
   call: Call,
-  { folder, session }: Live,
+  { folder, session, kind }: Live,
   { ledger, helpers, orders, plan }: Pick<Readings, 'ledger' | 'helpers' | 'orders' | 'plan'>,
   { stage, place, reader, asked = [], commits = [], replaces = [], isRest = false }: {
     readonly stage: SessionStage
@@ -540,7 +540,7 @@ export async function writeSoFar(
   const findings = openEntries(ledger.filter(({ event }) => event !== 'close')).filter(({ id, at, from = '', item: given }) => {
     const [name = ''] = from.split(' ')
     if (!found.has(id) || isOthers(name)) return false
-    if (isOverAll && !isRest && isMended(id) && !isByFix(id)) return false
+    if (isOverAll && kind !== 'review' && !isRest && isMended(id) && !isByFix(id)) return false
     if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
     return given === stage.item || parts.includes(itemOf.get(name))
   })

@@ -264,20 +264,40 @@ test('with agents at work the person says what becomes of them, and without an a
   }
 })
 
-test('nobody is stopped for a session that would stay open without what they do', async () => {
+test('nobody is stopped for a session that would stay open all the same', async () => {
   const { wait, stop, stay } = endPartTexts
   const stages: Session['stages'] = [{ stage: 'whole', number: 1, item: 'S9', commit: null, base: null, tree: null, readers: ['S9-REVIEW-CODE'] }]
   const reader = { type: 'orchestra:reviewer', job: 'review-code', item: 'S9' }
-  const cases: readonly (readonly [string, string, Partial<Helper>, Given, JsonObject, readonly string[] | null])[] = [
-    ['a reader of an open stage', 'S9-REVIEW-CODE', reader, { session: { stages } }, {}, null],
-    ['the same, and the whole work ends', 'S9-REVIEW-CODE', reader, { session: { stages } }, { endsWork: 'Stop here.' }, [wait, stop, stay]],
-    ['the writer of a repair', 'S1-FIX', { job: 'fix', item: 'S1' }, {}, {}, [wait, stay]],
-    ['the same, and the whole work ends', 'S1-FIX', { job: 'fix', item: 'S1' }, {}, { endsWork: 'Stop here.' }, [wait, stop, stay]],
-    ['the reader of the note', 'shop-1-READ-PLAN', { type: 'orchestra:runner', job: 'read-plan', item: 'shop-1' }, { plan: { sessions: [planned('shop-2')] } }, {}, [wait, stay]],
-    ['a study', 'S1-RESEARCH', { type: 'orchestra:runner', job: 'research', item: 'S1' }, {}, {}, [wait, stop, stay]],
+  const study = { type: 'orchestra:runner', job: 'research', item: 'S1' }
+  const found = (change: object, ...more: readonly object[]) => ({
+    files: { [`${shop}/ledger/0001.jsonl`]: jsonLines([{ id: 'L-1', at, event: 'open', kind: 'finding', text: 'It adds up wrong.', holder: 'coordinator', from: 'S1-REVIEW-CODE 1 F1', ...change }, ...more]) },
+  })
+  // As `settle` puts a finding to the person.
+  const asked = { id: 'L-1', at, event: 'change', kind: 'question', text: 'Up or down?', holder: 'person', options: ['Up', 'Down'], recommended: 'Up', leaves: 'Down', item: null, ruling: null }
+  const filed = agentFiles('a8', 'S2-READ', { state: 'reported', type: 'orchestra:reviewer', job: 'review-code', item: 'S2', tree: null, branch: null })
+  const [plain] = recorded.sessions
+  if (plain === undefined) throw new Error('no session')
+  const quick: Session = { ...plain, ...cutAt('0a1b2c3', { isBranchOurs: false }), way: 'quick', conversations: [{ id: me, title: null, since: at }] }
+  // A work of two sessions, one of them at thorough, is read once more as a whole.
+  const last = { work: { sessions: [{ ...quick, name: 'shop-0', way: 'thorough' as const, branch: null, conversations: [], end: at }, { ...quick, number: 2 }] } }
+  /** The last says that the agents may be stopped, that nobody is asked, or why the session stays open without them. */
+  const cases: readonly (readonly [string, string, Partial<Helper>, Given, JsonObject, 'stop' | 'unasked' | 'needed' | 'anyway'])[] = [
+    ['a reader of an open stage', 'S9-REVIEW-CODE', reader, { session: { stages } }, {}, 'unasked'],
+    ['the same, and the whole work ends', 'S9-REVIEW-CODE', reader, { session: { stages } }, { endsWork: 'Stop here.' }, 'stop'],
+    ['the writer of a repair', 'S1-FIX', { job: 'fix', item: 'S1' }, {}, {}, 'needed'],
+    ['the same, and the whole work ends', 'S1-FIX', { job: 'fix', item: 'S1' }, {}, { endsWork: 'Stop here.' }, 'stop'],
+    ['the reader of the note', 'shop-1-READ-PLAN', { type: 'orchestra:runner', job: 'read-plan', item: 'shop-1' }, { plan: { sessions: [planned('shop-2')] } }, {}, 'needed'],
+    ['a study', 'S1-RESEARCH', study, {}, {}, 'stop'],
+    ['a study, and something important is open', 'S1-RESEARCH', study, found({ class: 'important' }), {}, 'anyway'],
+    ['the same, and the whole work ends', 'S1-RESEARCH', study, found({ class: 'important' }), { endsWork: 'Stop here.' }, 'stop'],
+    ['a study, and something small is to be mended', 'S1-RESEARCH', study, found({ class: 'minor' }), {}, 'anyway'],
+    ['a study, and what the person has to decide was not put to them', 'S1-RESEARCH', study, found({ class: 'minor' }, asked), {}, 'anyway'],
+    ['a study, and a report nobody judged', 'S1-RESEARCH', study, { files: { ...filed, [`${shop}/reports/S2-READ.1.json`]: '{}' } }, {}, 'anyway'],
+    ['a study, and nobody read the whole work at its end', 'S1-RESEARCH', study, last, {}, 'anyway'],
   ]
-  for (const [name, agent, change, given, input, offered] of cases) {
-    const one = project({ ...given, answers: [stop] })
+  for (const [name, agent, change, given, input, how] of cases) {
+    const hold = how === 'needed' || how === 'anyway' ? how : null
+    const one = project({ ...given, answers: [hold === null ? stop : wait] })
     one.addAgent('a7', agent, change)
     one.listed.push({ id: 'a7', status: 'running', type: change.type ?? 'orchestra:writer' })
     const options: unknown[] = []
@@ -293,12 +313,17 @@ test('nobody is stopped for a session that would stay open without what they do'
       },
     }
     const parts = endParts(seen).filter(({ kind, name: part }) => kind === 'question' || part === askAboutStages)
-    const isOffered = offered?.includes(stop) === true
+    const ledger = one.files.get(`${shop}/ledger/0001.jsonl`)
     const { exitCode } = await one.end(input, parts, { engine: seen })
-    expect([name, options]).toEqual([name, offered === null ? [] : [offered]])
-    expect([name, one.asked.some((question) => question.includes('If you stop an agent'))]).toEqual([name, isOffered])
-    if (offered === null) expect([name, exitCode, one.called]).toEqual([name, 1, []])
-    if (isOffered) expect([name, exitCode, one.called.some(({ tool }) => tool === 'TaskStop')]).toEqual([name, 0, true])
+    expect([name, options]).toEqual([name, how === 'unasked' ? [] : [hold === null ? [wait, stop, stay] : [wait, stay]]])
+    const question = endPartTexts.question('shop-1', input.endsWork === undefined ? null : 'shop', [agent], hold)
+    expect([name, one.asked]).toEqual([name, how === 'unasked' ? [] : [question]])
+    // Whoever wants the agent to stop is sent to the command for it, and not to end all of the work.
+    expect([name, question.includes('If you stop an agent'), question.includes('/orchestra:stop')]).toEqual([name, hold === null, hold !== null])
+    const isStopped = one.called.some(({ tool }) => tool === 'TaskStop')
+    expect([name, exitCode, isStopped]).toEqual([name, how === 'stop' ? 0 : 1, how === 'stop'])
+    // The look at what is left notes nothing, as in which repair a finding is mended.
+    if (how === 'anyway') expect([name, one.files.get(`${shop}/ledger/0001.jsonl`)]).toEqual([name, ledger])
   }
 })
 

@@ -299,11 +299,14 @@ export interface Forecast {
   readonly unmeasured: readonly string[]
 }
 
+/** How many agents Claude Code runs at once where the person set no number: https://code.claude.com/docs/en/env-vars */
+export const mostAtOnce = 64
+
 /**
- * How long the session's agents still need, where each goes out as soon as what it waits for is done, or `null` where
- * the session has no item. `now` is in milliseconds.
+ * How long the session's agents still need, where each goes out as soon as what it waits for is done and a place among those
+ * that run at once is free, or `null` where the session has no item. `now` is in milliseconds.
  */
-export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, now: number): Forecast | null {
+export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, now: number, atOnce = mostAtOnce): Forecast | null {
   const places = placesOf(stand)
   if (places === null) return null
   const all = allOf(places)
@@ -334,18 +337,26 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
 
   const rows = new Map(places.rows.map((row) => [row.item.id, row]))
   const ends = new Map<string, number>()
+  /** What the agents of all items take one after the other. */
+  let inTurn = 0
+  const longestOf = (some: readonly Place[]): number => {
+    const all = some.map(left)
+    inTurn += all.reduce((sum, its) => sum + Math.max(0, its), 0)
+    return longest(all)
+  }
   /** When the item is done. No items wait for each other in a circle, since `plan` refuses one. */
   const endOf = (row: Row): number => {
     const known = ends.get(row.item.id)
     if (known !== undefined) return known
     const before = (row.item.after ?? []).flatMap((id) => rows.get(id) ?? [])
-    const readers = row.readers.reduce((sum, stage) => sum + longest(stage.map(left)), 0)
-    const end = longest(before.map(endOf)) + longest(row.build.map(left)) + readers
+    const readers = row.readers.reduce((sum, stage) => sum + longestOf(stage), 0)
+    const end = longest(before.map(endOf)) + longestOf(row.build) + readers
     ends.set(row.item.id, end)
     return end
   }
   const final = places.final.reduce((sum, stage) => sum + longest(stage.map(left)), 0)
-  const called = longest(places.rows.map(endOf)) + longest([...places.whole.map(left), final])
+  const chain = longest(places.rows.map(endOf))
+  const called = Math.max(chain, inTurn / atOnce) + longest([...places.whole.map(left), final])
   const end = longest([called, ...beside.map((agent) => left({ job: 'fix', agent }))])
   return {
     toCome: all.filter(isMissing).map(({ job }) => job),

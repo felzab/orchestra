@@ -79,6 +79,24 @@ async function askReview($: EngineInterface, { call, folder, session }: EndFacts
   }
 }
 
+/**
+ * Whether something is still to be read or mended before the session ends, for the question about the agents that run. It
+ * writes nothing, where `askReview` notes in which repair each finding is mended. The project's own check is not asked for:
+ * it comes last, and holds up nobody who wants to end now.
+ */
+export async function isReviewLeft($: EngineInterface, { call, folder, session }: EndFacts): Promise<boolean> {
+  if (session.end !== null) return false
+  try {
+    const stand = await readStand($, folder)
+    const whys = [...(await whysOfReading($, call, stand)), ...(await whysOfFindings($, call, stand))]
+    const { mend, unweighed, unasked } = smallOf(stand)
+    return whys.length + mend.length + unweighed.length + unasked.length > 0
+  } catch (error) {
+    if (error instanceof FileShut) return true
+    throw error
+  }
+}
+
 async function whysOfReading($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
   const isReview = stand.work.kind === 'review'
   const { gaps, outside } = await findUnread($, scope, stand)

@@ -42,7 +42,9 @@ export const isPlanning = ({ name, kind }: Pick<Work, 'name' | 'kind'>, session:
 export const onlyPlanned = (work: Pick<Work, 'name'>, { name, branch }: Pick<Session, 'name' | 'branch'>): boolean =>
   isPlanning({ ...work, kind: 'plan' }, name) && branch === null
 
-/** Whether a plan session prepared this session, and not a wish that came later. Only what is planned ahead says what it builds. */
+/**
+ * Whether a plan session prepared this session, and not a wish that came later: only what it prepared has a specification.
+ */
 export const isPrepared = (work: Pick<Work, 'name' | 'sessions'>, plan: Pick<Plan, 'sessions'>, session: string): boolean =>
   work.sessions.some((one) => onlyPlanned(work, one)) &&
-  plan.sessions.some(({ name, builds }) => name === session && builds !== undefined)
+  plan.sessions.some(({ name, specification }) => name === session && specification !== null)
