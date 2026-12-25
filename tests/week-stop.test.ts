@@ -339,8 +339,12 @@ test('what still goes out above the stop counts those who read the whole work la
   const orders = Object.fromEntries(
     await Promise.all([part, last].map(async (on) => [briefFile(shop, `${on.id}-PROOF`), await orderOf(`${on.id}-PROOF`, 'proof', on)])),
   ) as Record<string, string>
+  const ruling = { number: 1, at: timeAt(now), session: 'shop-1', question: null, options: [], answer: 'Check it less.', source: 'chat' }
+  const isLess = 'the person asked for less in this session alone'
   for (const [what, isOrdered, held, count] of [
     ['before anybody asked for the reading', false, null, 3],
+    // One counts as to come wherever somebody wants to start one.
+    [isLess, false, null, 1],
     ['its orders are written', true, null, 3],
     ['the run of the proof is held', true, 'S2-PROOF', 3],
     ['a run on a part is held', true, 'S1-PROOF', 4],
@@ -350,6 +354,7 @@ test('what still goes out above the stop counts those who read the whole work la
       ...{ week: 95, helpers, log: measured(0.1), entries: held === null ? [] : [waits('L-1', held, 'reset')] },
       files: {
         ...orders,
+        ...(what === isLess ? { [`${shop}/rulings.jsonl`]: linesOf([{ ...ruling, reach: 'session', sets: { thoroughness: 'quick' } }]) } : {}),
         [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: own }),
         [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: isOrdered ? [part, last] : [part], requirements: [requirement] }),
       },
