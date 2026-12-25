@@ -87,7 +87,7 @@ test('each kind of file goes to somebody who can open it, and at normal what a p
     ],
     ['a poster', { item: item(['a.pdf'], face) }, ['review-proof: accessibility visual words | traps writing']],
 
-    // `Read` opens a PDF of more than ten pages only with a program that may be missing.
+    // `Read` gives a range of a long PDF only with a program that may be missing.
     ...['pdf', 'doc', 'docx', 'docm', 'odt', 'ppt', 'pptx', 'pptm', 'odp'].map(
       (ending) => [ending, { item: item([`a.${ending}`]) }, ['review-proof: words | traps writing']] as const,
     ),

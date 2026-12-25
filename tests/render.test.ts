@@ -160,6 +160,7 @@ test('no browser starts for a view or a size that is not taken, nor for a file t
     [{ view: '/shop', widths: [390] }, 1],
     [{ view: '/shop/poster.PDF', widths: [390] }, 1],
     [{ view: '/shop/letter.docx', widths: [390] }, 1],
+    [{ view: 'http://localhost:3000/poster.pdf?page=2', widths: [390] }, 1],
     // The browser draws no higher picture and says nothing of what it cuts.
     [{ view, widths: [390], height: 16_385 }, 2],
     [{ view, widths: [390], height: 8193, scale: 2 }, 2],
