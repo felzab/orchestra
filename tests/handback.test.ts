@@ -528,7 +528,7 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     handbackTexts.untriedBefore('S7-BUILD', 2, [1, 2, 3].map((round) => `${shop}/reports/S7-BUILD.${String(round)}.md`)),
     handbackTexts.untried('S8-BUILD', 1, `${shop}/reports/S8-BUILD.2.md`),
   ]))
-  expect(text).toStartWith('6 things are still open. ')
+  expect(text).toStartWith("6 things are still open. They stand in this project's list, which `/orchestra:status full` shows whole. ")
   for (const id of [1, 2, 3, 4, 5, 8]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)
 })
 
