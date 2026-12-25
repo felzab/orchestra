@@ -179,6 +179,11 @@ test('a dialog waits once for a report nobody judged and for an item that can be
     }
     put(plan(item('S9')))
     expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet([], ['S9']), null])
+    // A state nothing changed in keeps its order, by which the end of a turn takes back its own note.
+    const told = { plugin: 'orchestra', key: 'toldDue' } as const
+    const before = [...((await $.state.get(told)).value ?? []), 'due ready S9']
+    await $.state.set(told, before)
+    expect([name, await ask(), (await $.state.get(told)).value]).toEqual([name, null, before])
     put(plan(item('S9', { dropped: 'Nobody needs it.' })))
     expect([name, await ask()]).toEqual([name, null])
     put(plan(item('S9')))

@@ -83,7 +83,9 @@ async function holdForDue($: EngineInterface, scope: Scope): Promise<string | nu
   // An agent and an item of the next work may have the same names.
   const keyOf = ({ key }: { readonly key: string }): string => `ask ${live.work} ${key}`
   const due = [...steps.reports, ...steps.ready].map(keyOf)
-  await $.state.set(toldDue, [...told.filter((key) => !key.startsWith('ask ')), ...due])
+  // In the order it has, by which a text that did not go in at a turn's end finds its own note unchanged.
+  const kept = told.filter((key) => !key.startsWith('ask ') || due.includes(key))
+  await $.state.set(toldDue, [...kept, ...due.filter((key) => !told.includes(key))])
   const reports = steps.reports.filter((one) => !told.includes(keyOf(one)))
   const ready = steps.ready.filter((one) => !told.includes(keyOf(one)))
   if (reports.length + ready.length === 0) return null
