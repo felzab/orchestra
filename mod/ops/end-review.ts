@@ -197,7 +197,7 @@ async function findUnreadParts(
       const own = { ...span, ...(isOnePart || paths.length === 0 ? {} : { paths }) }
       const last = findStage('slice', [], { readings, ordered: ordered.filter(({ stage }) => stage.stage === 'slice' && stage.item === part.id) })
       const read = 'read' in last ? last.read : undefined
-      const moved = await movedSince($, scope, stand, { part, cut: read }, range.commit)
+      const moved = await movedSince($, scope, stand, { part, cut: read }, range)
       // A part that was cut anew can hold more files than whoever read it was given.
       const given = read === undefined ? [] : readsOf(read, orders)
       const gap = moved.length > 0 || (given.length > 0 && paths.some((path) => !given.includes(path))) ? ({ kind: 'unread', item: part.id, stage: 'slice' } as const) : missed

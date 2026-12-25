@@ -203,6 +203,8 @@ async function play(walk: Walk, told: string[]) {
       const tip = git(at, 'rev-parse', 'HEAD')
       if (undone.has(path)) return false
       const isAlone = branches.every((one) => one.tree === at || !one.edits.some((other) => other.path === path))
+      // What the session repairs in a review never goes into the change itself.
+      if (at === beside('feature')) return true
       return isAlone && own.every(({ commit }) => commit === null || isIn(commit, tip) || !isIn(commit, tipOfSession))
     }
     const path = pick(paths.filter(isFree)) ?? `src/${item ?? 'else'}/${line}.ts`
@@ -212,7 +214,8 @@ async function play(walk: Walk, told: string[]) {
     say(`${about}: ${line} in ${path}`)
     return written
   }
-  const pathsOf = (item: string): string[] => walk.work === 'question' ? [`docs/${item}.md`] : [`src/${item}.ts`, `src/${item}.ts`, `docs/${item}.md`, `src/${item}/new.ts`]
+  const pathsOf = (item: string): readonly string[] =>
+    walk.work !== 'build' ? (plan().items?.find(({ id }) => id === item)?.paths ?? []) : [`src/${item}.ts`, `src/${item}.ts`, `docs/${item}.md`, `src/${item}/new.ts`]
 
   const call = async (operation: string, input: JsonObject): Promise<Answer> => {
     await pass()

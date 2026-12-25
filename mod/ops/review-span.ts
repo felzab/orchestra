@@ -464,7 +464,7 @@ async function ofRange(
   if (parts.length === 0) return texts.noParts
   // The commit of a stage that somebody reads at stays, whatever came since.
   for (const { part, cut } of kept === null ? cuts : []) {
-    const moved = await movedSince($, call, stand, { part, cut }, commit)
+    const moved = await movedSince($, call, stand, { part, cut }, { base, commit })
     if (moved.length > 0) return texts.movedOn(part.id, moved)
   }
   const whole: Range = { base, commit, parts }

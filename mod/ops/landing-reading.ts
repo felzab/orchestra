@@ -16,6 +16,7 @@ import {
   neededFor,
   partsAround,
   readingsOn,
+  type Range,
   readStand,
   type Stand,
   treesOf,
@@ -238,20 +239,38 @@ export async function askToTryAgain($: EngineInterface, scope: Scope, folder: st
 }
 
 /**
- * The files of a part of a review that changed behind the commit it was last given to readers at. What a repair changed is
- * asked about by its landing.
+ * The files of a part of a review that the range still changes and that changed behind the commit the part was last given to
+ * readers at. One that repairs alone have changed since is none: their landings ask about them.
  */
 export async function movedSince(
   $: EngineInterface,
   { place }: Scope,
   stand: Stand,
   { part, cut }: { readonly part: PlannedItem; readonly cut: { readonly commit: string | null } | undefined },
-  commit: string,
+  { base, commit }: Pick<Range, 'base' | 'commit'>,
 ): Promise<readonly string[]> {
+  const { workspace } = place
   const seen = cut?.commit ?? commit
   if (seen === commit) return []
-  const mended = landedHere(stand).flatMap(({ paths }) => paths)
-  return (await changedPaths($, place.workspace, seen, commit, part.paths)).filter((path) => !mended.includes(path))
+  const moved: string[] = []
+  for (const path of await changedPaths($, workspace, seen, commit, part.paths)) {
+    const isSame = async (from: string, to: string): Promise<boolean> => (await changedPaths($, workspace, from, to, [path])).length === 0
+    if (await isSame(base, commit)) continue
+    const repairs: string[] = []
+    for (const one of landedHere(stand)) {
+      const isSince = one.paths.includes(path) && (await isIn($, workspace, one.commit, commit, 'no')) && !(await isIn($, workspace, one.commit, seen, 'no'))
+      if (isSince) repairs.push(one.commit)
+    }
+    // Between two of them, and before the first and behind the last, the file has to have stayed as it was.
+    let last = seen
+    let isRepaired = repairs.length > 0
+    for (const repair of (await newestFirst($, workspace, repairs)).toReversed()) {
+      isRepaired &&= await isSame(last, `${repair}^1`)
+      last = repair
+    }
+    if (!isRepaired || !(await isSame(last, commit))) moved.push(path)
+  }
+  return moved
 }
 
 /**
