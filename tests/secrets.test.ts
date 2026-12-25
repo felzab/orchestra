@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { cutPieces, findMasked, findSecrets, takeOut } from '../mod/core/secrets.ts'
+import { cutPieces, findKeys, findMasked, findSecrets, takeOut } from '../mod/core/secrets.ts'
 
 // Every key here is made up and put together as the test runs, so that no scanner takes this file for a leak.
 const body = (length: number): string => 'Zq7Rw2Lx9Tb4'.repeat(Math.ceil(length / 12)).slice(0, length)
@@ -24,8 +24,8 @@ const keys: Readonly<Record<string, string>> = {
   'a temporary access key of AWS': `ASIA${capitals(16)}`,
   'a bearer token of AWS': `ABIA${capitals(16)}`,
   'a credential for one context of AWS': `ACCA${capitals(16)}`,
-  'a long-term key of Bedrock': `ABSK${body(128)}`,
-  'a short-term key of Bedrock': ['bedrock', 'api', 'key', body(200)].join('-'),
+  "a long-term key of AWS's Bedrock": `ABSK${body(128)}`,
+  "a short-term key of AWS's Bedrock": ['bedrock', 'api', 'key', body(200)].join('-'),
   'an API key of Google': `AIza${body(35)}`,
   'an authorization key of Google': ['AQ', body(50)].join('.'),
   'a client secret of Google': ['GOCSPX', body(28)].join('-'),
@@ -55,10 +55,16 @@ const keys: Readonly<Record<string, string>> = {
   'a signed token': signed,
 }
 
-test('a key of each kind is found whole, alone and wherever it stands', () => {
+test('a key of each kind is found whole, alone and wherever it stands, with the service it belongs to', () => {
   for (const [name, key] of Object.entries(keys)) {
-    const texts = [key, `Please use ${key} for the upload.`, `It is ${key}.`, `["${key}",\`${key}\`]\\n${key}\\n`]
-    const left = ['#', 'Please use # for the upload.', 'It is #.', '["#",`#`]\\n#\\n']
+    const kinds = findKeys(key).map(({ kind }) => kind)
+    expect([name, kinds, kinds.every((kind) => name.includes(kind))]).toEqual([name, [kinds[0]], true])
+    const texts = [
+      ...[key, `Please use ${key} for the upload.`, `It is ${key}.`, `["${key}",\`${key}\`]\\n${key}\\n`],
+    ]
+    const left = [
+      ...['#', 'Please use # for the upload.', 'It is #.', '["#",`#`]\\n#\\n'],
+    ]
     expect({ name, left: texts.map(clean) }).toEqual({ name, left })
   }
 })
