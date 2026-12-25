@@ -75,6 +75,10 @@ export async function renderOrder(
   const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
   pages.push(`${root}/jobs/${job}.md`)
+  // Whoever checks a finding answers for that alone: a line that it breaks would open the same fault a second time.
+  const isCheck = job === 'check-finding'
+  const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
+  const holds = isCheck ? item.requirements : (reading?.reader.holds ?? [])
   const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [
@@ -88,8 +92,8 @@ export async function renderOrder(
         ),
     section(briefTexts.pages, listOf(pages.map(quoted))),
     placesSection(order),
-    section(briefTexts.requirements, requirementLines(order, reading?.reader.asks ?? item.requirements)),
-    section(briefTexts.heldLines, requirementLines(order, reading?.reader.holds ?? [])),
+    section(briefTexts.requirements, requirementLines(order, asks)),
+    section(briefTexts.heldLines, requirementLines(order, holds)),
     section(
       briefTexts.premises,
       listOf(item.premises.map(({ claim, source }) => briefTexts.premise(oneLine(claim), oneLine(source)))),
