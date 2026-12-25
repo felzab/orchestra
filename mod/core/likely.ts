@@ -207,9 +207,10 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
   }
   // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks. Where the
   // plan was cut since, the repairs of what was given up do not come either. What was told before an agent of this session
-  // had reported rests on another one alone, and is held to by nothing.
+  // had reported rests on another one alone, and is held to by nothing. It counts as it was told, or the same end would be
+  // told anew an hour before it, where it is rounded more finely.
   const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
-  const told = since < 0 ? null : firstOf(lines.slice(since), session, 'toldEnd')
+  const told = since < 0 ? null : saidIn(null, lines.slice(since), session)
   const counted = firstOf(lines, session, 'counted')
   const isFloored = told !== null && called.length > 0 && !isHeld && parts.all >= (told.parts ?? 0)
   const own = helpers.filter((one) => one.session === session)
