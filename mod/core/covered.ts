@@ -127,9 +127,13 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
 export const isReadBy = (needed: number, one: Ordered, readings: readonly Reading[]): boolean =>
   one.readers.length - lacking(one, readings).length >= needed
 
-/** Whether a report of one of its readers is still to come. A stage that was closed gets none any more. */
+/**
+ * Whether a report of one of its readers is still to come. A stage that was closed gets none any more, and nor does one of
+ * whose first report was sent back and who has read a fix since.
+ */
 const isWaiting = (one: Ordered, readings: readonly Reading[]): boolean =>
-  one.stage.endedAt === undefined && lacking(one, readings).length > 0
+  one.stage.endedAt === undefined &&
+  lacking(one, readings).some(({ reader }) => !readings.some(({ stage, reader: name }) => stage === one.stage && name === reader))
 
 /** The readers of a stage of whom no report on all of it was accepted. */
 const lacking = ({ stage, readers }: Ordered, readings: readonly Reading[]): Ordered['readers'] =>
