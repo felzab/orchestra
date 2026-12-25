@@ -528,7 +528,7 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     handbackTexts.untriedBefore('S7-BUILD', 2, [1, 2, 3].map((round) => `${shop}/reports/S7-BUILD.${String(round)}.md`)),
     handbackTexts.untried('S8-BUILD', 1, `${shop}/reports/S8-BUILD.2.md`),
   ]))
-  expect(text).toStartWith("6 things are still open. They stand in this project's list, which `/orchestra:status full` shows whole. ")
+  expect(text).toStartWith('6 things are still open. When one is done, tell Claude here, ')
   for (const id of [1, 2, 3, 4, 5, 8]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)
 })
 
@@ -570,8 +570,8 @@ test('of a long list the person gets what is theirs to do, the first important f
   expect(partsOf(text).get(headings.yours)?.split('\n')).toEqual([
     "- Call the bank. It is in this project's list as `shop-L-1`.",
     expect.stringContaining('- Blue or red? Tell Claude your answer here'),
-    '- 142 things were found and are still open. You decide which are repaired. 60 of them are rated important. The other 55 ' +
-      'important ones count just as much as these 5, which were only found first:',
+    '- 142 findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some ' +
+      'repaired, type `/orchestra:start` and say which. 60 of them are rated important. The other 55 important ones count just as much as these 5, which were only found first:',
     ...[4, 5, 6, 7, 8].map(named),
     '  The remaining 82 are not rated important.',
   ])
@@ -585,10 +585,18 @@ test('of a long list the person gets what is theirs to do, the first important f
   const claudes = Array.from({ length: 6 }, (_, at) => found(at + 1, 'coordinator', at === 5 ? { class: 'important' } : {}))
   const going = await ended(claudes, { plan: { ...state.plan, sessions: [next] }, log: [] })
   expect(partsOf(going).get(headings.left)?.split('\n')).toEqual([
-    '- Claude has 6 things that were found and are still open. 1 of them is rated important:',
+    '- 6 findings of agents are still open, and some may be about the same fault. Claude has them. 1 of them is rated important:',
     named(6),
     '  The remaining 5 are not rated important.',
   ])
+  // Once the work has ended nobody has them, also not the session that was to come.
+  const important = claudes.map((one, at) => ({ ...one, class: 'important', holder: at === 0 ? next.name : 'coordinator' }))
+  const over = partsOf(await engineOf(important, { plan: { ...state.plan, sessions: [next] }, log: [] }).stop())
+  expect(over.get(headings.left)?.split('\n')[0]).toBe(
+    '- 6 findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some ' +
+      'repaired, type `/orchestra:start` and say which. 6 of them are rated important. The other important one counts just as ' +
+      'much as these 5, which were only found first:',
+  )
 
   // What the person let stand is nobody's work, and what is wrong with orchestra is nothing of the project's.
   const stand = (count: number) => Array.from({ length: count }, (_, at) => found(at + 10, 'person', { ruling: 3 }))
@@ -597,7 +605,10 @@ test('of a long list the person gets what is theirs to do, the first important f
     found(2, 'coordinator', { class: 'important' }),
     entry('L-3', 'finding', "One to report, faults of orchestra's own: the picture is grey (L-1), as beside (L-2)", 'coordinator'),
   ]
-  const quiet = partsOf(await ended([...stand(2), ...own], { log: [] }))
+  const said = await ended([...stand(2), ...own], { log: [] })
+  const quiet = partsOf(said)
+  expect(said).toStartWith("One thing is still open. It stands below with its name in this project's list")
+  expect(await ended([...stand(2), ...own.slice(2)], { log: [] })).toStartWith(`## ${headings.outcome}`)
   expect(quiet.get(headings.yours)).toBe(handbackTexts.nothingYours)
   expect(quiet.get(headings.left)?.split('\n')).toEqual([
     expect.stringMatching(/fault 2 at the desk .*`shop-L-2`\.$/),
@@ -661,11 +672,14 @@ test('a work of several sessions says behind its outcome what became of each wis
   expect(parts.get(headings.checked)).toEndWith(handbackTexts.readAtLast(2))
   expect(partsOf(fullOf(both, 'shop-2')).get(headings.amended)).toContain('The boats are sorted.')
 
-  // What was kept as the session ended stands, though the branch is gone by the time it is asked for again.
+  // One that is given again, as after the merge, is kept as it is given then.
   const path = `${shop}/handbacks/shop-2.md`
   both.files.set(path, 'as it was')
   await both.end()
-  expect(both.files.get(path)).toBe('as it was')
+  expect(partsOf(both.files.get(path) ?? '').has(outcome)).toBe(true)
+  // Where it cannot be kept, the short version says so.
+  both.holdFile(path, 'EPERM', 1000)
+  expect((await both.end('person')).text).toMatch(/This is the short version, and the full one could not be kept\. .*\/orchestra:do end`\.$/)
   // Neither where one of the two has not reported.
   const half = partsOf((await project({ ...state, log: (state.log ?? []).slice(1) }).end()).text)
   expect(half.get(headings.checked)).not.toContain('At the end')
@@ -742,7 +756,7 @@ test('where the person ends the work, each requirement nobody closed is named in
   const parts = partsOf(await one.stop())
   expect(parts.get(headings.outcome)).toContain(handbackTexts.workStopped('shop'))
   expect(parts.get(headings.outcome)).toEndWith(`${handbackTexts.unmet}\n- It exports.\n- It counts stock.\n- It rounds up.`)
-  expect(parts.get(headings.checked)).toContain(`${handbackTexts.unshown} 1.\n`)
+  expect(parts.get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
   expect(partsOf(fullOf(one)).get(headings.checked)).toContain(`${handbackTexts.unshown}\n- It prints.\n`)
   expect(parts.get(headings.left)).toContain(handbackTexts.branch('worktree-agent-a7', true))
   const commit = one.made.commitOf('worktree-agent-a7')?.slice(0, 7) ?? ''

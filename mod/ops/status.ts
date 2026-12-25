@@ -1,5 +1,4 @@
 import type { EngineInterface } from 'claude-code'
-import { isLetStand } from '../core/covered.ts'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import {
@@ -43,6 +42,7 @@ import { workTexts } from '../text/work.ts'
 import { agentKinds, agentsSection } from './agents-section.ts'
 import { branchSection } from './branch-section.ts'
 import { changedSection } from './changed-section.ts'
+import { sortEntries } from './end-waiting.ts'
 import { endInOneLine } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
@@ -52,7 +52,7 @@ import { unlandedSection } from './unlanded-section.ts'
 export function status($: EngineInterface): Operation {
   return {
     name: 'status',
-    summary: 'Prints where the work stands',
+    summary: 'Prints where the work stands, and names the file that holds the last closing message in full',
     input: {
       type: 'object',
       properties: { full: { type: 'boolean', description: statusTexts.fullField } },
@@ -194,16 +194,17 @@ async function openPlainly(
   return [...(page === null ? [] : [page]), said.filter((one) => one !== null).join(' ')]
 }
 
-/** The job of each agent of the work that runs, `null` where its record names none, and whether every record was read. */
-/** Where the last closing message lies with nothing left out, once no session is open. */
+/** Where the last closing message of the work lies with nothing left out, also once a later session is open. */
 async function findHandback($: EngineInterface, work: Work, folder: string): Promise<readonly string[]> {
-  const last = work.sessions.at(-1)
-  if (last === undefined || findOpenSession(work) !== null) return []
-  const path = handbackFile(folder, last.name)
-  const kept = await reach($, path, $.fs.exists(path))
-  return kept.kind === 'found' && kept.value ? [statusTexts.handbackAt(last.name, path)] : []
+  for (const { name } of work.sessions.toReversed()) {
+    const path = handbackFile(folder, name)
+    const kept = await reach($, path, $.fs.exists(path))
+    if (kept.kind === 'found' && kept.value) return [statusTexts.handbackAt(name, path)]
+  }
+  return []
 }
 
+/** The job of each agent of the work that runs, `null` where its record names none, and whether every record was read. */
 async function findJobs($: EngineInterface, { place }: Scope, work: string) {
   const { items, unreadable } = await readEntries($, agentsFolder(workFolder(place.roots, work)), asHelper)
   const jobs = await Promise.all(items.map(async ({ value }) => ((await runs($, value)) ? [value.job ?? null] : [])))
@@ -230,9 +231,10 @@ async function findForPerson($: EngineInterface, { place }: Scope, work: Work, i
   // A later round that was not published leaves the link at an earlier one, and no file says so.
   const file =
     page === undefined || (page.link !== null && page.round === 1) ? null : await findPageFile($, place, work.name, page)
-  const own = [...open.filter(({ id }) => !onPage.some(({ entry }) => entry === id)), ...(left?.items ?? [])].filter(
-    (entry) => entry.holder === 'person' && !isLetStand(entry),
-  )
+  const own = [
+    ...sortEntries(open).waiting.filter(({ id }) => !onPage.some(({ entry }) => entry === id)),
+    ...sortLeft(left?.items ?? []).waiting,
+  ].filter(({ holder }) => holder === 'person')
   const [questions = 0, findings = 0] = ['question', 'finding'].map((one) => own.filter(({ kind }) => kind === one).length)
   const unread = [ledger, left, asked].flatMap((one) => one?.unreadable ?? [])
   return {
@@ -320,18 +322,40 @@ function sayInShort(
   open: readonly LedgerEntry[],
   left: readonly WaitingEntry[],
 ): readonly string[] {
-  const all: readonly (LedgerEntry | WaitingEntry)[] = [...open, ...left]
-  const name = (entry: LedgerEntry | WaitingEntry): string =>
-    'movedAt' in entry ? statusTexts.plainLeftEntry(entry) : statusTexts.entry(entry, true)
-  const stand = all.filter(isLetStand)
+  const here = sortEntries(open)
+  const over = sortLeft(left)
+  const nameHere = (entry: LedgerEntry): string => statusTexts.entry(entry, true)
   const isOfClaude = ({ holder }: LedgerEntry): boolean => holder === 'coordinator'
-  return [
-    ...listEntries(all.filter((entry) => entry.holder === 'person' && !isLetStand(entry)), name),
-    ...works,
-    ...listEntries(all.filter((entry) => entry.holder !== 'person' && !isOfClaude(entry)), name),
-    ...(stand.length > namedAtMost ? [handbackTexts.letStand(stand.length, [])] : stand.map(name)),
-    ...statusTexts.ofClaude(open.filter(isOfClaude).length, left.filter(isOfClaude).length),
+  const isTheirs = ({ holder }: LedgerEntry): boolean => holder === 'person'
+  const isOutside = (entry: LedgerEntry): boolean => !isOfClaude(entry) && !isTheirs(entry)
+  const listBoth = (isWanted: (entry: LedgerEntry) => boolean): readonly string[] => [
+    ...listEntries(here.waiting.filter(isWanted), nameHere),
+    ...listEntries(over.waiting.filter(isWanted), statusTexts.plainLeftEntry, { isOver: true }),
   ]
+  const stand = [...here.letStand.map(nameHere), ...over.letStand.map(statusTexts.plainLeftEntry)]
+  return [
+    ...listBoth(isTheirs),
+    ...works,
+    ...listBoth(isOutside),
+    ...sayRest(stand, here.ownFaults.length + over.ownFaults.length),
+    ...statusTexts.ofClaude(here.waiting.filter(isOfClaude).length, over.waiting.filter(isOfClaude).length),
+  ]
+}
+
+/** What waits for nobody here: what the person let stand, by its lines where they are few, and the notes on orchestra. */
+const sayRest = (stand: readonly string[], ownFaults: number): readonly string[] => [
+  ...(stand.length > namedAtMost ? [handbackTexts.letStand(stand.length, [])] : stand),
+  ...(ownFaults === 0 ? [] : [handbackTexts.ownFaults(ownFaults, [])]),
+]
+
+/** What ended works left, sorted as the closing message does, each work by itself, since each counts its entries anew. */
+function sortLeft(items: readonly WaitingEntry[]) {
+  const sorted = [...new Set(items.map(({ work }) => work))].map((name) => sortEntries(items.filter(({ work }) => work === name)))
+  return {
+    waiting: sorted.flatMap(({ waiting }) => waiting),
+    letStand: sorted.flatMap(({ letStand }) => letStand),
+    ownFaults: sorted.flatMap(({ ownFaults }) => ownFaults),
+  }
 }
 
 /** What ended works left for this project, or in a line why that is not known. The rest of its section needs no git. */
@@ -351,10 +375,10 @@ async function findLeft(
 /** The lines on it for a start, in short too. Claude gets each entry by `status`. */
 export async function listLeft($: EngineInterface, scope: Scope): Promise<readonly string[]> {
   const { items, faults } = await findLeft($, scope)
-  const stand = items.filter(isLetStand)
+  const { waiting, letStand, ownFaults } = sortLeft(items)
   return [
-    ...listEntries(items.filter((one) => !isLetStand(one)), statusTexts.leftEntry),
-    ...(stand.length > namedAtMost ? [handbackTexts.letStand(stand.length, [])] : stand.map(statusTexts.leftEntry)),
+    ...listEntries(waiting, statusTexts.leftEntry, { isOver: true }),
+    ...sayRest(letStand.map(statusTexts.leftEntry), ownFaults.length),
     ...faults,
     ...(items.length === 0 ? [] : [statusTexts.isShort]),
   ]
