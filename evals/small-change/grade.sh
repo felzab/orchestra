@@ -36,13 +36,8 @@ evidence = pathlib.Path(sys.argv[1])
 lines = [json.loads(line) for line in (evidence / "said.jsonl").read_text(encoding="utf-8").splitlines()]
 # An agent's words stand in the same output, with the call that started it as their parent.
 own = [line for line in lines if line["type"] == "assistant" and line["parent_tool_use_id"] is None]
-parts = [part for line in own for part in line["message"]["content"]]
-texts = [part["text"] for part in parts if part["type"] == "text"]
+texts = [part["text"] for line in own for part in line["message"]["content"] if part["type"] == "text"]
 (evidence / "reply.md").write_text(texts[-1], encoding="utf-8")
-# A playback has to reach the person before the change does. The first call of `land` hands the change in.
-first = next((n for n, part in enumerate(parts) if part.get("name") == "mcp__orchestra__land"), len(parts))
-before = [part["text"] for part in parts[:first] if part["type"] == "text"]
-(evidence / "before.md").write_text("\n\n".join(before), encoding="utf-8")
 PY
   (
     cd "$run/work"
