@@ -105,6 +105,10 @@ test('the last end says that nobody is planned any more, and one that leaves age
   const reader = { items: ['S2'], way: 'normal' } as const
   expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it can take longer."')
   expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
+  // A time that was told and holds no more is taken back once.
+  const gone = shop({ ...reader, late: 130, said: 300 })
+  expect(await gone.end()).toContain(`${opening}The time I said (around 17:00) no longer holds: There is no measured figure yet of when the work ends, since no agent of this work has reported yet that checks the proofs."`)
+  expect(gone.state.get('saidEnd')).toMatchObject({ isLeast: true })
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }
   // Behind one that failed the repair is what is left.

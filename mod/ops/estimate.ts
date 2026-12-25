@@ -86,7 +86,7 @@ async function readPaid($: EngineInterface, scope: Scope, lines: readonly LogLin
 
 /** The answer, a paragraph each. `isAsked` is whether it goes to the coordinator that works here. */
 function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (string | null)[] {
-  const { forecast, parts, likely, hasFigures, isStopped, isHeld } = outlook
+  const { forecast, likely, isStopped, isHeld } = outlook
   const { toCome, isDone, unmeasured } = forecast
   if (isHeld && toCome.length === 0) return [estimateTexts.held(null, isStopped)]
   if (isDone) return [estimateTexts.nothingLeft]
@@ -95,7 +95,7 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
     const isMeasured = paid.kind === 'share' && paid.points !== null
     return [
       isHeld ? estimateTexts.noEndNow(isStopped) : null,
-      `${movedBy(outlook)}${hasFigures ? estimateTexts.notMeasured(unmeasured) : estimateTexts.firstFigure(parts)}`,
+      noTime(outlook),
       isMeasured && toCome.length > 0 ? estimateTexts.toCome(toCome, paid) : null,
     ]
   }
@@ -106,6 +106,10 @@ function describe(outlook: Outlook, paid: Paid, isAsked: boolean): readonly (str
   if (isHeld) return [estimateTexts.held(likely.minutes, isStopped), count]
   return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count]
 }
+
+/** Why no time can be told, behind the one told before where there was one. */
+const noTime = (outlook: Outlook): string =>
+  `${movedBy(outlook)}${outlook.hasFigures ? estimateTexts.notMeasured(outlook.forecast.unmeasured) : estimateTexts.firstFigure(outlook.parts)}`
 
 /** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */
 function tell(outlook: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {
@@ -150,8 +154,8 @@ const toAsk = ({ tooMuch }: Outlook): readonly string[] =>
 
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
- * yet or where it has moved, once that the work does not fit into the week, and that nobody is planned any more. `null` where none
- * of these is so. What a call of `estimate` notes in the log is noted here too.
+ * yet or where it has moved, once that the one told no longer holds or that the work does not fit into the week, and that nobody
+ * is planned any more. `null` where none of these is so. What a call of `estimate` notes in the log is noted here too.
  */
 export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<string | null> {
   const own = await readOwn($, scope)
@@ -162,6 +166,10 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   // Where the line is left out, the end last told stays the one a later move is measured by.
   await noteTold($, scope, records, isTold ? outlook : { ...outlook, likely: null })
   if (forecast.isDone && !isHeld) return estimateTexts.nameEnd(estimateTexts.nothingLeft)
+  if (likely === null && move === 'gone') {
+    await keepSaid($, outlook)
+    return estimateTexts.nameEnd(noTime(outlook))
+  }
   if (!isTold) return null
   await keepSaid($, outlook)
   const told = [...tell(outlook, likely, true, pointsForEach(records.lines)), ...estimateTexts.leftOut(forecast.unmeasured)].join(' ')
