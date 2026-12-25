@@ -170,7 +170,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const given = 'unstructured' in report ? null : { ...report, requirements: report.requirements.filter(isOwed) }
   const own = given === null ? [] : entriesOf(given, helper, planned)
   const before = lateEntries(earlier, helper, own)
-  const placed = findPlaces([...own, ...before], ledger.items, helper)
+  const placed = findPlaces([...own, ...before], ledger.items, helper, verdict === 'accepted')
   const named = placed.flatMap(({ entry }) => (entry === null ? [] : [entry]))
   // A claim that is sent back closes nothing.
   const said = verdict === 'sent-back' ? null : rereadOf([report, ...earlier], ledger.items, page)
@@ -352,12 +352,13 @@ const isOf = (from: string | undefined, name: string): boolean => from?.startsWi
  * report was judged before, and otherwise by its requirement, whose words may have been amended since, or by its text, which
  * an earlier round gave alike. What a later round names again though it was closed opens anew where `opensAnew` says so,
  * with a text that names the old one. One that stands open loses the agent's item: what was done there did not mend it, and
- * the item's next landing would close it as fixed.
+ * the item's next landing would close it as fixed. A report that is sent back gives no entry another class.
  */
 function findPlaces(
   reported: readonly Reported[],
   lines: readonly LedgerLine[],
   { name, item: ownItem }: Helper,
+  isAccepted: boolean,
 ): readonly Placed[] {
   const own = lines.filter((line): line is LedgerOpen => line.event === 'open' && isOf(line.from, name))
   const closed = new Map(lines.flatMap((line) => (line.event === 'close' ? [[line.id, line.how]] : [])))
@@ -381,7 +382,7 @@ function findPlaces(
     const kept = mine === undefined ? now : undefined
     // The class the entry holds may be a check's, which the finder's old one said again does not take off.
     const isRegraded =
-      kept !== undefined && entry.class !== undefined && foundAs(lines, chainOf(lines, last.id)).class !== entry.class
+      isAccepted && kept !== undefined && entry.class !== undefined && foundAs(lines, chainOf(lines, last.id)).class !== entry.class
     const isGiven = kept?.item !== undefined && kept.item === ownItem
     const fields = { ...(isRegraded ? { class: entry.class, classBy: entry.from } : {}), ...(isGiven ? { item: null } : {}) }
     const changed = isRegraded || isGiven ? { id: last.id, fields } : null

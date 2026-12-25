@@ -73,7 +73,7 @@ function proofOf(requirement: Requirement, facts: TableFacts): Evidence | undefi
 }
 
 /** What the last amendment that changed its statement or its proof made of the statement, where one did. */
-const newWords = (id: string, amendments: readonly Amendment[]): string | undefined =>
+export const newWords = (id: string, amendments: readonly Amendment[]): string | undefined =>
   amendments
     .flatMap(({ changes }) => changes)
     .findLast(({ requirement, planned, built }) => requirement === id && planned !== null && built !== null)?.built

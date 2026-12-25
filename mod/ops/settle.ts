@@ -7,6 +7,7 @@ import type { EngineInterface } from 'claude-code'
 import { isAccepted } from '../core/covered.ts'
 import { isSessionName } from '../core/names.ts'
 import {
+  amendmentsFile,
   briefFile,
   ledgerFolder,
   logFolder,
@@ -19,10 +20,12 @@ import {
 import {
   asLedgerLine,
   asLogLine,
+  asAmendment,
   asPlan,
   asReport,
   asRuling,
   asWork,
+  type Amendment,
   type GivenReport,
   type LedgerEntry,
   type LedgerLine,
@@ -32,6 +35,7 @@ import {
   stages,
   type Work,
 } from '../core/records.ts'
+import { newWords } from '../core/requirement-table.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
@@ -309,7 +313,8 @@ export function foundAs(lines: readonly LedgerLine[], ids: readonly string[]): {
  * What counts on a finding, by its id or the name a report has for it. It follows from what is filed alone, so it is the
  * same in whatever order the reports were judged. A verdict counts once its report is accepted, and until whoever found the
  * finding gives it another class. The class is that of the newest one that rates it, which neither `refuted` nor
- * `not-judged` does. One on an entry that ended rates what that was opened again as.
+ * `not-judged` does, and where that one names none, the finder's, or else that of an earlier one. One on an entry that ended
+ * rates what that was opened again as.
  */
 export function weighing({ reports, log, lines }: Filed): (id: string) => Weighed {
   const filedAt = new Map(reports.map(({ name, round, at }) => [`${name} ${String(round)}`, at]))
@@ -324,9 +329,10 @@ export function weighing({ reports, log, lines }: Filed): (id: string) => Weighe
     const found = foundAs(lines, ids)
     const since = Date.parse(filedAt.get(found.from.split(' ', 2).join(' ')) ?? found.at)
     const said = all.filter(({ entry, at }) => ids.includes(entry) && !(since > Date.parse(at)))
-    const rated = said.findLast(({ verdict }) => verdict === 'corrected' || verdict === 'confirmed')
-    const [first, second] = rated?.verdict === 'corrected' ? [rated.class, found.class] : [found.class, rated?.class]
-    return { newest: said.findLast(({ entry }) => entry === id), rated, class: first ?? second }
+    const rating = said.filter(({ verdict }) => verdict === 'corrected' || verdict === 'confirmed')
+    const rated = rating.at(-1)
+    const earlier = rating.findLast((one) => one.class !== undefined)
+    return { newest: said.findLast(({ entry }) => entry === id), rated, class: rated?.class ?? found.class ?? earlier?.class }
   }
 }
 
@@ -412,6 +418,7 @@ interface Standing {
   readonly plan: Plan | null
   /** The rulings that count. */
   readonly rulings: ReturnType<typeof standingRulings>
+  readonly amendments: readonly Amendment[]
   /** The triggers of the call that name an agent without an order. */
   readonly strangers: readonly string[]
   /** The entries that a verdict lets close as no defect. */
@@ -427,10 +434,11 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
   if (work.kind === 'missing') return refuse(workTexts.noWork(held.held.work))
   if (work.value.end !== null) return refuse(settleTexts.workEnded(work.value.name))
 
-  const [ledger, plan, rulings, turnedDown] = await Promise.all([
+  const [ledger, plan, rulings, amendments, turnedDown] = await Promise.all([
     readOpen($, call),
     readJson($, planFile(folder), asPlan),
     readLines($, rulingsFile(folder), asRuling),
+    readLines($, amendmentsFile(folder), asAmendment),
     findTurnedDown($, given.close ?? [], [{ folder, nameOf: (entry) => entry }]),
   ])
   const strangers: string[] = []
@@ -443,6 +451,7 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     entries: ledger.items,
     plan: plan.kind === 'found' ? plan.value : null,
     rulings: standingRulings(rulings.items),
+    amendments: amendments.items,
     strangers,
     turnedDown: turnedDown.items,
   }
@@ -546,9 +555,18 @@ async function write(
       continue
     }
     const items = (standing.plan?.items ?? []).filter((one) => one.dropped === undefined && one.requirements.includes(requirement))
-    const isBuilt = items.length > 0 && items.every(({ landed }) => landed !== undefined)
+    const isLanded = items.length > 0 && items.every(({ landed }) => landed !== undefined)
     const statement = statementOf(requirement)
-    const told = isBuilt ? settleTexts.toTry(requirement, statement, holder) : settleTexts.step(requirement, statement)
+    const notShown = settleTexts.notShown(requirement, statement)
+    // What landed may be the old words, and without a branch nothing says of an item that it was made.
+    const isOpen = isLanded ? newWords(requirement, standing.amendments) !== undefined : items.length > 0 && !hasBranch(standing.work)
+    // The finding that it is not met closed as it was carried the first time.
+    const isUnsure = unmet.length > 0 || opened?.text === notShown || isOpen
+    const told = isUnsure
+      ? notShown
+      : isLanded
+        ? settleTexts.toTry(requirement, statement, holder)
+        : settleTexts.step(requirement, statement)
     if (opened === undefined) steps.push({ kind: 'step', text: told, holder, requirement })
     else moved.push({ id: opened.id, fields: { holder, text: told } })
   }
