@@ -681,7 +681,8 @@ async function play(walk: Walk, told: string[]) {
     if (refused !== null && !names('agents').some((name) => refused.includes(name))) throw new Fault('refused', `${ids.join(' ')} are to be mended together on ${refused}`)
     const branch = await send(item, 'fix', ids)
     mends.set(branch.name, ids)
-    const left = unmendedLuck.left > 0 && drawUnmended() < 0.3 ? ids.slice(-1) : []
+    // Mostly in the last repair, whose landing nobody has looked at before.
+    const left = unmendedLuck.left > 0 && drawUnmended() < (ids.every(isMendedLast) ? 0.7 : 0.1) ? ids.slice(-1) : []
     unmendedLuck.left -= left.length
     unmended.set(branch.name, left)
     await works(branch, `${branch.name} mends ${ids.join(' ')}${left.length === 0 ? '' : `, but for ${left.join(' ')}`}`, left)
