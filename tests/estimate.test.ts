@@ -535,7 +535,7 @@ test('an end that moved says from which one, by the clock of the day it was told
   const nine = first(2, both)
   const grown = shop({ ...nine, plan: { items: [...(nine.plan?.items ?? []), item('S7'), item('S8'), item('S9')] } })
   grown.state.set('saidEnd', { session: 'shop-2', end: at(510), parts: 8, isLeast: false })
-  expect(await grown.notice()).toBeNull()
+  expect(await grown.notice()).toBe('The end last told stands: around 20:30.')
   expect(await grown.estimate()).toStartWith('As a rough guess, this is done today around 20:30')
 
   // Behind a told time no figure is left, since nobody has read yet and the builder is late.
@@ -601,7 +601,7 @@ test("Claude's own look at the status names an end that moved for the person, on
   const one = moved()
   expect(await answer(one, 'coordinator')).toContain(`- ${estimateTexts.nameEnd(said)}\n`)
   // It counts as told, so nothing says it a second time.
-  expect(await one.notice()).toBeNull()
+  expect(await one.notice()).toBe('The end last told stands: around 14:00.')
   expect(await answer(one, 'coordinator')).toContain('\n- This will probably be done today around 14:00.\n')
   const typed = await answer(moved(), 'person')
   expect([typed.includes(said), typed.includes(estimateTexts.nameEnd('').slice(0, -1))]).toEqual([true, false])
@@ -635,7 +635,7 @@ test('a told time goes at once where a build nobody measured comes in, and stand
     return one
   }
   const stands = raised(30)
-  expect(await stands.notice()).toBeNull()
+  expect(await stands.notice()).toBe('The end last told stands: around 12:30.')
   const answer = await stands.estimate()
   expect(answer).toStartWith('As a rough guess, this is done today around 12:30, in about 30 minutes')
   expect(answer).toContain('Not counted yet: 3 agents that read the code, so it can take longer.')
@@ -656,7 +656,7 @@ test('a told time stands where nothing counted is left, though an earlier one wa
     helpers: known.map(({ helper }) => helper),
     lines: [before, ...known.map((past) => past.line), ...[60, 180].map((end) => line('toldEnd', { at: at(-90), end: at(end), parts: 1 }))],
   })
-  expect(await one.notice()).toBeNull()
+  expect(await one.notice()).toBe('The end last told stands: around 15:00.')
   const answer = await one.estimate()
   expect(answer).toStartWith('This will probably be done today around 15:00')
   expect(answer).toContain('Not counted yet: 1 agent that reads the code, so it can take longer.')
@@ -1115,6 +1115,11 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
       if (other === 'notice' && isDueNow) continue
       if (other === 'notice' && !isTelling) {
         if (endOf(text) !== null || moveIn(text) !== '') say('a notice of nothing new', text)
+        // It names the end that the person heard last, and none where none stands.
+        const stands = /^The end last told stands: (.*)\.$/.exec(text)?.[1] ?? null
+        if ((stands !== null) !== (end !== null && heard !== null && goneBy === null)) say('a notice that hides the end last told, or makes one up', text)
+        const isSame = stands === 'any moment now' ? heard !== null && endOf(heard.text) === stands : heard?.clock == null || momentIn(stands ?? '', now + minute * 60_000) === heard.clock
+        if (stands !== null && !isSame) say('a notice with another end than was last told', text)
       } else if (endOf(text) !== end || moveIn(text) !== move) say(`${other} names another end than ${reference.split('.')[0] ?? ''}`, text)
     }
 

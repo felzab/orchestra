@@ -176,16 +176,20 @@ const toAsk = ({ tooMuch }: Outlook): readonly string[] =>
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
  * yet or where it has moved, and once that the one told no longer holds, that the work does not fit into the week, or that nobody
- * is planned any more. `null` where none of these is so. What a call of `estimate` notes in the log is noted here too.
+ * is planned any more. Where the end told stands it says that one, for the line that closes the coordinator's reply, since the
+ * conversation may have been compacted or cleared behind it, and while the week holds new agents that none does. `null` where
+ * no end was told. What a call of `estimate` notes in the log is noted here too.
  */
 export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<string | null> {
   const own = await readOwn($, scope)
   if (own === null) return null
   const { records, outlook } = own
-  const { likely, isHeld, tooMuch, move, forecast } = outlook
-  const isTold = likely !== null && !isHeld && (move !== 'same' || (tooMuch !== null && !tooMuch.wasTold))
+  const { likely, end, isHeld, isStopped, tooMuch, said, move, forecast, now } = outlook
+  const isTold = likely !== null && (move !== 'same' || (tooMuch !== null && !tooMuch.wasTold))
+  const hasEnd = said !== null && !said.isLeast
   await noteTold($, scope, records, outlook)
-  if (forecast.isDone && !isHeld) {
+  if (isHeld) return hasEnd && !isStopped ? estimateTexts.nameNone : null
+  if (forecast.isDone) {
     // Each repair that ends leaves nobody planned again, which is no news.
     if (outlook.isLeftHeard) return null
     await keepSaid($, scope, records, outlook)
@@ -196,7 +200,7 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
     return estimateTexts.nameEnd(noTime(outlook))
   }
   // Where the line is left out, the end last told stays the one a later move is measured by.
-  if (!isTold) return null
+  if (!isTold) return hasEnd && end !== null ? estimateTexts.stands(said, now) : null
   await keepSaid($, scope, records, outlook)
   const paid = await readPaid($, scope, records)
   const points = paid.kind === 'share' ? paid.points : null

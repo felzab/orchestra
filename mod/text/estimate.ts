@@ -74,6 +74,9 @@ const dayOf = (at: string, now: number): string => {
   return `on ${Math.abs(Date.parse(at) - now) < 6 * 86_400_000 ? momentOf(at, ' around ') : `${day}${time}`}`
 }
 
+/** The same, where the day is named only if it is another one, as `around 18:00`. */
+const sameDay = (at: string, now: number): string => dayOf(at, now).replace(/^today /, '')
+
 /** That it is done so many minutes from now, without a full stop. `end` is that moment as it is told. */
 const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: number, isPaused: boolean): string => {
   const opening =
@@ -206,7 +209,7 @@ export const estimateTexts = {
   /** In front of `ends`, how it differs from the end last told, or nothing where it does not. */
   moved: (move: Move, { end }: SaidEnd, now: number, hasGrown: boolean): string => {
     if (move === 'same' || move === 'first') return ''
-    const before = dayOf(end, now).replace(/^today /, '')
+    const before = sameDay(end, now)
     const why = hasGrown ? ', since the plan has grown' : ''
     if (move === 'gone') return `The time I said (${before}) no longer holds${why}: `
     return move === 'later' ? `Later than I said (${before})${why}: ` : `Earlier than I said (${before}): `
@@ -239,6 +242,10 @@ export const estimateTexts = {
     'While they are away, take the order you recommend and tell them.',
   /** At an agent's end, with what `estimate` would say to the person. */
   nameEnd: (said: string): string => `Name this end to the person in your reply: "${said}"`,
+  /** At an agent's end that moves nothing, for the coordinator alone: the end its replies go on naming, and that there is none. */
+  stands: ({ end, isAnyMoment }: SaidEnd, now: number): string =>
+    `The end last told stands: ${isAnyMoment === true ? 'any moment now' : sameDay(end, now)}.`,
+  nameNone: 'Name no end: the week holds new agents back.',
   /** For a person who typed the command where another conversation works. */
   notFromHere: 'This work belongs to another conversation; nothing was changed there.',
   /** Behind the end, which of the agents it leaves out. */

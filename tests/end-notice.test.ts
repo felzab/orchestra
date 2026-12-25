@@ -94,6 +94,8 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     const before = said === undefined ? '' : 'Later than I said (around 14:30), since the plan has grown: '
     expect([said, text.includes(`${opening}${before}This will probably be done today around 15:30`)]).toEqual([said, wanted])
     expect([said, text.includes(opening)]).toEqual([said, wanted])
+    // Where nothing is new the coordinator reads which end its last line is to name, and from an end just told it knows.
+    expect([said, /The end last told .*/.exec(text)?.[0]]).toEqual([said, wanted ? undefined : `The end last told stands: around ${at(said).slice(11, 16)}.`])
     // Whose use a share of the week is stands with it wherever one is named.
     for (const words of ['% of your week', 'The share of the week is measured on the whole account']) expect([said, words, text.includes(words)]).toEqual([said, words, wanted])
     expect([said, one.state.get('saidEnd')]).toMatchObject([said, { end: at(wanted ? 210 : said) }])
@@ -103,6 +105,12 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   }
   // Nobody of this session has reported yet, so its own minutes replace a time that rests on the session before.
   expect(await shop({ items: ['S2'], way: 'normal', said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
+  // A conversation that was compacted or cleared reads it all the same, from the log.
+  const cleared = shop({ log: `${JSON.stringify(line('toldEnd', -20, { session: 'shop-1', end: at(220), parts: 4 }))}\n` })
+  expect(await cleared.end()).toContain('\nThe end last told stands: around 15:30.')
+  // While the week holds new agents no end stands, and where none was told there is none to take back.
+  expect((await shop({ said: 220, percent: 90 }).end()).split('\n')).toContain('Name no end: the week holds new agents back.')
+  expect(await shop({ percent: 90 }).end()).not.toContain('Name no end')
   // Typed before, an end is the first one told, which the ending holds against the real end. Of four parts one is left since.
   const typed = shop({})
   expect(await typed.estimate()).toContain('done today around 15:30')
