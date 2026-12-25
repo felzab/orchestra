@@ -318,8 +318,10 @@ const nothing: Unread = { items: [], unreadable: [] }
 const isHandedOn = ({ further = [] }: SessionStage, chain: readonly string[]): boolean => further.some(({ of }) => chain.includes(of))
 
 /** What the first readers of a stage left, where no further reader got it. */
-export const findUnread = ($: EngineInterface, folder: string, stage: SessionStage, chains: Readers['chains']): Promise<Unread> =>
-  unreadOf($, folder, chains.filter((chain) => !isHandedOn(stage, chain) && stage.further?.some(({ name }) => chain.includes(name)) !== true))
+export async function findUnread($: EngineInterface, folder: string, stage: SessionStage, chains: Readers['chains']): Promise<Unread> {
+  const isFurther = (chain: readonly string[]): boolean => stage.further?.some(({ name }) => chain.includes(name)) === true
+  return unreadOf($, folder, chains.filter((chain) => !isHandedOn(stage, chain) && !isFurther(chain)))
+}
 
 /** What these readers named as unread in their newest report that answers this. */
 async function unreadOf($: EngineInterface, folder: string, chains: Readers['chains']): Promise<Unread> {
