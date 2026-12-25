@@ -69,8 +69,9 @@ const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
 
 /**
  * Names each finished report nobody judged and each item that can begin, or gives `null`: nothing goes out while a dialog
- * waits. Each is named once and stays in `toldDue`, which the text at a turn's end keeps under keys of its own. So the call
- * made again opens the dialog, as where the judging needs the answer. The set-up's own dialog is held by nothing.
+ * waits. Each is named once and stays in `toldDue` for as long as it is due, beside what the text at a turn's end keeps
+ * there under keys of its own. So the call made again opens the dialog, as where the judging needs the answer. The set-up's
+ * own dialog is held by nothing.
  */
 async function holdForDue($: EngineInterface, scope: Scope): Promise<string | null> {
   const { value: isSetUp = false } = await $.state.get({ plugin: 'orchestra', key: 'setUpOpen' })
@@ -79,11 +80,13 @@ async function holdForDue($: EngineInterface, scope: Scope): Promise<string | nu
   const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
   const { value: told = [] } = await $.state.get(toldDue)
   const steps = findSteps({ ...facts, isWeekHeld: isHeld })
-  const fresh = <T extends { readonly key: string }>(all: readonly T[]): readonly T[] =>
-    all.filter(({ key }) => !told.includes(`ask ${key}`))
-  const [reports, ready] = [fresh(steps.reports), fresh(steps.ready)]
+  // An agent and an item of the next work may have the same names.
+  const keyOf = ({ key }: { readonly key: string }): string => `ask ${live.work} ${key}`
+  const due = [...steps.reports, ...steps.ready].map(keyOf)
+  await $.state.set(toldDue, [...told.filter((key) => !key.startsWith('ask ')), ...due])
+  const reports = steps.reports.filter((one) => !told.includes(keyOf(one)))
+  const ready = steps.ready.filter((one) => !told.includes(keyOf(one)))
   if (reports.length + ready.length === 0) return null
-  await $.state.set(toldDue, [...told, ...[...reports, ...ready].map(({ key }) => `ask ${key}`)])
   return dialogTexts.notYet(reports, ready.map(({ item }) => item))
 }
 

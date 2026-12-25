@@ -15,7 +15,7 @@ import {
 } from '../mod/io/questions.ts'
 import { dialogTexts } from '../mod/text/dialog.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
-import { agentFiles, cutAt, data, inProject, makeCaller, me, run, worked } from './caller.ts'
+import { agentFiles, cutAt, data, held, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const now = Date.UTC(2026, 0, 2, 3, 4, 5)
 const sketch = '\n\n+------+\n| Blue |\n+------+'
@@ -173,8 +173,25 @@ test('a dialog waits once for a report nobody judged and for an item that can be
     expect([name, await ask()]).toEqual([name, first])
     if (first === null) continue
     expect([name, await ask()]).toEqual([name, null])
-    // What has come since is another state.
-    for (const [path, text] of Object.entries(plan(item('S9')))) engine.files.set(path, text)
+    // What has come since is another state, and so is an item that can begin a second time.
+    const put = (files: Readonly<Record<string, string>>): void => {
+      for (const [path, text] of Object.entries(files)) engine.files.set(path, text)
+    }
+    put(plan(item('S9')))
     expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet([], ['S9']), null])
+    put(plan(item('S9', { dropped: 'Nobody needs it.' })))
+    expect([name, await ask()]).toEqual([name, null])
+    put(plan(item('S9')))
+    expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet([], ['S9']), null])
+
+    // The next work of the conversation gives its agents and items the same names.
+    const next = (text: string): string => text.replaceAll('"shop"', '"till"').replaceAll('shop-1', 'till-1')
+    for (const [path, text] of [...engine.files]) {
+      if (path === held) engine.files.set(path, next(text))
+      if (path.startsWith(`${data}/shop/`)) engine.files.set(path.replace(`${data}/shop/`, `${data}/till/`), next(text))
+    }
+    engine.state.set('heldWork', 'till')
+    const left = first.includes(unjudged.name) ? [unjudged] : []
+    expect([name, await ask(), await ask()]).toEqual([name, dialogTexts.notYet(left, ['S9']), null])
   }
 })
