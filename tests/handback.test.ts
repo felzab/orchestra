@@ -539,7 +539,7 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     handbackTexts.untriedBefore('S7-BUILD', 2, [1, 2, 3].map((round) => `${shop}/reports/S7-BUILD.${String(round)}.md`)),
     handbackTexts.untried('S8-BUILD', 1, `${shop}/reports/S8-BUILD.2.md`),
   ]))
-  expect(text).toStartWith('6 things are still open. When you have seen to one yourself, tell Claude here, ')
+  expect(text).toStartWith('6 things are still open. When you have taken care of one yourself, tell Claude here, ')
   for (const id of [1, 2, 3, 4, 5, 8]) expect(text.split(`shop-L-${String(id)}`)).toHaveLength(2)
 })
 
@@ -582,7 +582,7 @@ test('of a long list the person gets what is theirs to do, the first important f
     "- Call the bank. It is in this project's list as `shop-L-1`.",
     expect.stringContaining('- Blue or red? Tell Claude your answer here'),
     '- 142 findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some ' +
-      'repaired, type `/orchestra:start` and say which. 60 of them are rated important. Here are the 5 that were found first; the other 55 matter just as much:',
+      'repaired, type `/orchestra:start` and say which. 60 of them are rated important, and all of these matter equally. Here are the 5 that were found first:',
     ...[4, 5, 6, 7, 8].map(named),
     '  The remaining 82 are not rated important.',
   ])
@@ -606,8 +606,8 @@ test('of a long list the person gets what is theirs to do, the first important f
   const over = partsOf(await engineOf(important, { plan: { ...state.plan, sessions: [next] }, log: [] }).stop())
   expect(over.get(headings.left)?.split('\n')[0]).toBe(
     '- 6 findings of agents are still open, and some may be about the same fault. Nobody works on them now: if you want some ' +
-      'repaired, type `/orchestra:start` and say which. 6 of them are rated important. Here are the 5 ' +
-      'that were found first; the other one matters just as much:',
+      'repaired, type `/orchestra:start` and say which. 6 of them are rated important, and all of these matter equally. Here are the 5 ' +
+      'that were found first:',
   )
 
   // What the person let stand is nobody's work, and what is wrong with orchestra is nothing of the project's.

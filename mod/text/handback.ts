@@ -170,7 +170,7 @@ export const handbackTexts = {
   nothingBuilt: 'Nothing is built yet, so there was nothing to try out.',
   planRead: 'The plan was read by another agent, and what it found is settled or stands below as still open.',
   /** Behind it their number, or a line for each. */
-  unshown: 'Built, but nothing has shown yet that it works:',
+  unshown: 'Built, but not yet shown to work as it is now:',
   gate: ({ commit, commands, notRun = [] }: LogFields<'gateRan'>): string => {
     const said = [
       ...commands.map(({ command, exitCode }) => [command, ended(exitCode)] as const),
@@ -221,7 +221,7 @@ export const handbackTexts = {
   found: (holder: string, findings: readonly Listed[], isOver: boolean): string => {
     const important = findings.filter((one) => one.class === 'important')
     const named = important.slice(0, namedAtMost).map(({ text }) => `  - ${inBrief(text)}`)
-    const [all, others, rest] = [findings.length, important.length - named.length, findings.length - important.length]
+    const [all, rest] = [findings.length, findings.length - important.length]
     const isOutside = holder !== 'person' && holder !== 'coordinator'
     const whose = isOutside
       ? hasThem(asOneLine(holder))
@@ -233,11 +233,10 @@ export const handbackTexts = {
     const what = `${String(all)} findings of agents are still open, and some may be about the same fault. ${whose}`
     if (important.length === 0) return `- ${what} None of them is rated important.`
     const rated = `${String(important.length)} of them ${important.length === 1 ? 'is' : 'are'} rated important`
+    const isCut = important.length > named.length
     return [
       `- ${what} ${rated}` +
-        (others === 0
-          ? ':'
-          : `. Here are the ${String(namedAtMost)} that were found first; the other ${others === 1 ? 'one matters' : `${String(others)} matter`} just as much:`),
+        (isCut ? `, and all of these matter equally. Here are the ${String(namedAtMost)} that were found first:` : ':'),
       ...named,
       ...(rest === 0 ? [] : [`  The remaining ${String(rest)} ${rest === 1 ? 'is' : 'are'} not rated important.`]),
     ].join('\n')
