@@ -28,25 +28,6 @@ export interface KeptAnswer {
   at: string
 }
 
-/** An end of a session as somebody was told it. */
-export interface SaidEnd {
-  session: string
-  /** The moment that was named, rounded as it was told. */
-  end: string
-  /** How many parts the plan held then, `null` where nobody kept it. */
-  parts: number | null
-  /** Whether no likely time was told and this is the least it can take. */
-  isLeast: boolean
-  /** When this conversation told it or took it back, by which the newer of two conversations is found. */
-  at?: string
-  /** Whether it was told as due any moment, which is news once. */
-  isAnyMoment?: boolean
-  /** Whether it was told as the end without a pause at the weekly stop, which then lay ahead. */
-  hasPause?: boolean
-  /** Whether what the work takes of the week was told with it, or with one before it, which `status` leaves out. */
-  hasWeek?: boolean
-}
-
 /** What ended works of the project measured. `work` is the open one it is for, of the `kind` it had then. */
 export interface LastWork {
   work: string
@@ -127,13 +108,6 @@ declare module 'claude-code' {
        * then, or once the person has written a message since.
        */
       waitsForPerson: number | null
-      /** The end that was last told in this conversation, by which the next answer says whether it has moved. */
-      saidEnd: SaidEnd
-      /**
-       * That the person heard in this conversation that no further agent is planned, with how many the plan called for in all
-       * then, so that it is said again only for a plan that has grown. `null` once an end was told since.
-       */
-      saidNothingLeft: { session: string; planned: number } | null
       /** What the open work is reckoned by where it has measured too little itself, looked up once. */
       reckonedBy: LastWork
       /**

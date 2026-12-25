@@ -186,7 +186,7 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
 /** The part of the handback with the figures of the work, or `null`. It is not asked for where one paragraph said it all. */
 export async function describeFigures($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, session, lines } = facts
-  const told = saidIn(null, lines, session.name)
+  const told = saidIn(lines, session.name).find(({ isLeast }) => !isLeast)
   // The facts stand as before this call, which has recorded the end by now.
   const work = session.end === null ? await readJson($, workFile(folder), asWork) : null
   const recorded = work?.kind === 'found' ? work.value.sessions.find(({ name }) => name === session.name)?.end : session.end

@@ -60,6 +60,7 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
     line('counted', -940, { minutes: 100, agents: 1, parts: 9 }),
     ...[['OLD-1', -800], ['OLD-2', -700]].map(([name, end]) => line('reported', Number(end), { agent: name, round: 1 })),
     line('usage', -610, { when: 'end', percent: 90, agents: 2, resetsAt }),
+    ...(said === undefined ? [] : [line('toldEnd', -30, { session: 'shop-1', end: at(said), parts: 3, as: [] })]),
   ]
   const engine = makeCaller({
     now,
@@ -72,7 +73,6 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
       [`${data}/shop/log/0001.jsonl`]: `${lines.map((one) => JSON.stringify(one)).join('\n')}\n${log}`,
     },
   })
-  if (said !== undefined) engine.state.set('saidEnd', { session: 'shop-1', end: at(said), parts: 3, isLeast: false })
   const usage = () =>
     Promise.resolve({ rateLimits: percent === undefined ? [] : [{ kind: 'seven_day', percentUsed: percent, resetsAt }] })
   const own = { agent: { list: () => Promise.resolve([]) }, session: { ...engine.$.session, usage } }
@@ -83,7 +83,8 @@ function shop({ said, percent, isStopped = false, log = '', items, way = 'quick'
     goOn: ({ text }: AgentReportInput) => Promise.resolve({ text, review: 'off' as const }),
   }
   const estimate = async () => (await answerCall($, makeRegistry($), callOf('estimate', 'person'), asked)).text
-  return { ...engine, estimate, end: async (status: AgentReportInput['status'] = 'failed') => (await answerReport($, { ...e, status }, run)).text ?? '' }
+  const told = () => saidIn((engine.files.get(`${data}/shop/log/0001.jsonl`) ?? '').trim().split('\n').map((text) => JSON.parse(text) as LogLine), 'shop-1')
+  return { ...engine, estimate, told, end: async (status: AgentReportInput['status'] = 'failed') => (await answerReport($, { ...e, status }, run)).text ?? '' }
 }
 
 test("an agent's end names the session's end where it has moved by a quarter, and what the week does not hold", async () => {
@@ -98,10 +99,9 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     expect([said, /The end last told .*/.exec(text)?.[0]]).toEqual([said, wanted ? undefined : `The end last told stands: around ${at(said).slice(11, 16)}.`])
     // Whose use a share of the week is stands with it wherever one is named.
     for (const words of ['% of your week', 'The share of the week is measured on the whole account']) expect([said, words, text.includes(words)]).toEqual([said, words, wanted])
-    expect([said, one.state.get('saidEnd')]).toMatchObject([said, { end: at(wanted ? 210 : said) }])
     // The count is noted either way, and the end only where it is told.
+    expect([said, one.told().map(({ end }) => end)]).toEqual([said, [...(said === undefined ? [] : [at(said)]), ...(wanted ? [at(210)] : [])]])
     expect([said, logged(one).filter((kind) => kind === 'counted').length]).toEqual([said, 2])
-    expect([said, logged(one).includes('toldEnd')]).toEqual([said, wanted])
   }
   // Nobody of this session has reported yet, so its own minutes replace a time that rests on the session before.
   expect(await shop({ items: ['S2'], way: 'normal', said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
@@ -117,8 +117,7 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   const plan = `${data}/shop/plan.json`
   typed.files.set(plan, JSON.stringify({ format: 1, sessions: [], items: [item('S2')] }))
   expect(await typed.end()).toContain(`${opening}Earlier than I said (around 15:30): This will probably be done today around 14:00`)
-  const lines = (typed.files.get(`${data}/shop/log/0001.jsonl`) ?? '').trim().split('\n').map((text) => JSON.parse(text) as LogLine)
-  expect(saidIn(null, lines, 'shop-1')?.end).toBe(at(210))
+  expect(typed.told()[0]?.end).toBe(at(210))
   // That the work does not fit is told though the end stands where it stood.
   const full = await shop({ said: 200, percent: 60 }).end()
   expect(full).toContain(`${opening}This will probably not fit into your week: 60 % is used`)
@@ -150,7 +149,7 @@ test('the last end says that nobody is planned any more, and one that leaves age
   // Once it is due it is taken back, and once only.
   const gone = shop({ ...reader, late: 130, said: 0 })
   expect(await gone.end()).toContain(`${opening}The time I said (around 12:00) no longer holds: 1 agent that checks the proofs still has to finish, and nobody has measured how long that takes. So I cannot give a new one yet. That alone holds nothing up."`)
-  expect(gone.state.get('saidEnd')).toMatchObject({ isLeast: true })
+  expect(gone.told().at(-1)?.isLeast).toBe(true)
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }
   // Behind one that failed the repair is what is left.
@@ -160,6 +159,9 @@ test('the last end says that nobody is planned any more, and one that leaves age
   const over = shop(last)
   const isSaid = async () => (await over.end()).includes(estimateTexts.nothingLeft)
   expect([await isSaid(), await isSaid()]).toEqual([true, false])
+  // Who heard it has heard it, also where Claude Code was closed and opened behind that.
+  over.state.clear()
+  expect(await isSaid()).toBe(false)
   // Once a part has come in and is done as well, it is news again.
   const plan = JSON.parse(over.files.get(`${data}/shop/plan.json`) ?? '') as { readonly items: readonly object[] }
   over.files.set(`${data}/shop/plan.json`, JSON.stringify({ ...plan, items: [...plan.items, { ...item('S5'), landed: '0a1b2c3' }] }))
