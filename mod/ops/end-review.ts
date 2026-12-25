@@ -54,7 +54,7 @@ import { sortEntries } from './end-waiting.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
-import { broughtBy, findUnreadItems, isAnyLastUnread, isPassed, landedHere, type Missing, movedSince } from './landing-reading.ts'
+import { broughtBy, findUnreadItems, isAskedSince, isPassed, landedHere, lastUnread, type Missing, movedSince } from './landing-reading.ts'
 import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
 
 export function reviewParts($: EngineInterface): readonly EndPart[] {
@@ -180,7 +180,7 @@ function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<Led
       const isAgain = chainOf(ledger, id).length > 1
       if (from !== undefined && !isAgain) return [entry, { repair: nextAfter(beganFor(stand, from)), isNoted: false }]
       const isOfNone = !isAgain && replacedBy(ledger, entry).length === 0
-      const beside = named.length > 0 ? repairOf(ledger, entry) : null
+      const beside = named.length > 0 ? repairOf(stand, entry) : null
       return [entry, { repair: isOfNone ? 1 : (beside ?? nextAfter(Date.parse(entry.at))), isNoted: false }]
     }),
   )
@@ -461,11 +461,11 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
       .flatMap((line, index) => (line.event === 'close' && line.how === 'fixed' && Date.parse(line.at) >= last ? openEntries(ledger.slice(0, index)).filter((one) => one.id === line.id) : []))
       .filter(({ kind, item }) => kind === 'finding' && (item === undefined || item === id))
     // One that is still open is closed next, as the answer of `end` says then.
-    const isDue = entries.some((entry) => entry.kind === 'finding' && entry.item === id && isReadByNone(ledger, entry))
-    return (isDue || closed.some(({ item }) => item === id)) && closed.every((entry) => isReadByNone(ledger, entry))
+    const isDue = entries.some((entry) => entry.kind === 'finding' && entry.item === id && isReadByNone(stand, entry))
+    return (isDue || closed.some(({ item }) => item === id)) && closed.every((entry) => isReadByNone(stand, entry))
   }
   const unread = later.filter(({ item, last }) => !isReadSince(item.id, last))
-  const changed = unread.filter(({ item, last }) => !isLastSince(item.id, last))
+  const changed = unread.filter(({ item, last }) => isAskedSince(stand, item.requirements) || !isLastSince(item.id, last))
   const byOf = (id: string): string => helpers.findLast(({ item }) => item === id)?.name ?? ''
   return {
     missing: [...missing, ...changed.map(({ item: { id } }): Missing => ({ gap: { kind: 'changed', item: id, isInNoCommit: true }, by: byOf(id) }))],
@@ -527,12 +527,12 @@ async function linesOf($: EngineInterface, facts: EndFacts): Promise<readonly st
   const { gaps, outside, passed, isLastUnread = false } = await findUnread($, call, stand)
   const files = [...outside, ...passed]
   // `end` asks for it before the work ends, unless the person ends it earlier.
+  const last = stand.session.way === 'quick' ? null : await lastUnread($, call, stand)
   const isLastMissing = (await whyNoFinal($, call, stand)) === null && (await countLastReaders($, facts)) === 0
   return [
     ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
     ...(isLastMissing ? [texts.notReadAtLast] : []),
-    ...(stand.session.way !== 'quick' && (await isAnyLastUnread($, call, stand)) ? [texts.lastByTests] : []),
-    ...(isLastUnread ? [texts.lastByNobody] : []),
+    ...(last === 'tested' ? [texts.lastByTests] : last === 'untested' || isLastUnread ? [texts.lastByNobody] : []),
     ...(files.length === 0 ? [] : [texts.outsideNotRead(files)]),
     // A reader names an item it left by its id.
     ...stand.left.map(({ what, left }) => texts.notToItsEnd(plan?.items?.find(({ id }) => id === what)?.title ?? what, left)),

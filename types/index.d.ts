@@ -69,6 +69,8 @@ declare module 'claude-code' {
       typedStart: TypedStart | null
       /** The kind of the origin with which `/orchestra:start` last ran in this conversation: the person's or a script's. */
       startOrigin: string
+      /** Whether a turn of this conversation has ended since then, so that the person has read a reply. */
+      hasReplied: boolean
       folderYes: FolderYes | null
       /** The reason `override` was given: the next refusal is passed where it may be, with it in the log, and uses it up. */
       passOnce: string | null

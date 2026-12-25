@@ -3,8 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { begunAt } from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
-import { readFacts } from '../core/order.ts'
-import { briefFile, logFolder, planFile } from '../core/paths.ts'
+import { logFolder, planFile } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
 import type {
   AgentTree,
@@ -18,6 +17,7 @@ import type {
   Phase,
   Refusal,
   Scope,
+  Written,
 } from '../core/types.ts'
 import { timeAt } from '../core/time.ts'
 import { clearLanded } from '../io/after-landing.ts'
@@ -33,7 +33,8 @@ import { closeFixed } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
 import { mergeInTree, mergeLast } from '../io/merge.ts'
 import { runBetweenLooks } from '../io/outside-changes.ts'
-import { reach, readJson, readLines, readText } from '../io/store.ts'
+import { FileShut, readStand } from '../io/readings.ts'
+import { reach, readJson, readLines } from '../io/store.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
 import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { landAgainTexts } from '../text/land-again.ts'
@@ -43,7 +44,7 @@ import { noteByHand } from '../text/work.ts'
 import { landDirect } from './land-direct.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
-import { askToTryAgain } from './landing-reading.ts'
+import { askToTryAgain, mendedBy } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 import { noteLanded } from './undo-parts.ts'
 
@@ -490,7 +491,7 @@ async function settle(
       ? []
       : await step(landSteps.record, async () => [
           await noteLanded($, scope, planFile(folder), item.id, () => commit),
-          Number.isNaN(begun) ? null : await closeFixed($, scope, item.id, commit, timeAt(begun), await namedBy($, folder, name)),
+          Number.isNaN(begun) ? null : await closeMended($, scope, folder, { agent, item: item.id, commit, begun }),
         ])
   const unplanned = unwritten.flatMap((written) => endUnwritten(written)?.text ?? [])
   await step(landSteps.record, () => steps.endClaims(scope, { work, name, why: 'landed' }))
@@ -517,10 +518,19 @@ async function settle(
   return unlogged === null && unplanned.length === 0 ? told : failed(told.text)
 }
 
-/** The ids of the findings the agent's order names, or none. */
-async function namedBy($: EngineInterface, folder: string, name: string): Promise<readonly string[]> {
-  const order = await readText($, briefFile(folder, name))
-  // Else findings of another cause would close with this one.
-  if (order.kind === 'unreadable') throw new Error(nameFile(order.file))
-  return order.kind === 'found' ? (readFacts(order.value, name)?.findings ?? []) : []
+/** Closes what the landing mends, by the same answer that its checks went by before the merge. */
+async function closeMended(
+  $: EngineInterface,
+  scope: Scope,
+  folder: string,
+  { agent, item, commit, begun }: { readonly agent: Helper; readonly item: string; readonly commit: string; readonly begun: number },
+): Promise<Written | null> {
+  try {
+    const named = await mendedBy($, scope, await readStand($, folder), agent, `${commit}^1..${commit}^2`)
+    return await closeFixed($, scope, item, commit, timeAt(begun), named ?? [])
+  } catch (error) {
+    // Else findings of another cause would close with this one.
+    if (error instanceof FileShut) return { kind: 'unreadable', file: error.file }
+    throw error
+  }
 }

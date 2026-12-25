@@ -1,11 +1,11 @@
 // Prepares the reading of a fix by the reader who found the fault: what the fix changed as one file, the tree to read it in,
 // and the message the coordinator sends.
 import type { EngineInterface } from 'claude-code'
-import { commitsIn, isAccepted, isLetStand } from '../core/covered.ts'
+import { commitsIn, isAccepted, isLetStand, isOfReader } from '../core/covered.ts'
 import { typeOf } from '../core/jobs.ts'
 import { readFacts } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
-import { ledgerFolder, logFolder, reportFile, workFile } from '../core/paths.ts'
+import { agentsFolder, ledgerFolder, logFolder, reportFile, workFile } from '../core/paths.ts'
 import { isOffice, needsShell } from '../core/readers.ts'
 import {
   asHelper,
@@ -28,11 +28,11 @@ import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { FileShut, readStand } from '../io/readings.ts'
-import { inTurn, readJson, readLines, writeText } from '../io/store.ts'
+import { inTurn, readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
 import { fixMessageTexts } from '../text/review-message.ts'
-import { mendedBy } from './landing-reading.ts'
+import { broughtBetween, mendedBy } from './landing-reading.ts'
 import { lookAtReaders } from './review-end.ts'
 import { turnOf, writeSoFar } from './review-orders.ts'
 import { isStanding, type Landed, undosIn } from './undo-parts.ts'
@@ -182,7 +182,10 @@ interface Asked extends Finder {
   readonly out: readonly string[]
 }
 
-/** The readers of these stages that the fix is for, also where nothing of it is new to one of them. */
+/**
+ * The readers of these stages that the fix is for, also where nothing of it is new to one of them. What the fix mends and no
+ * reader of this session found is put to the first who reads it, since somebody has to say whether it is gone.
+ */
 async function whoReads(
   $: EngineInterface,
   call: Call,
@@ -217,10 +220,21 @@ async function whoReads(
   const asked = found.filter(({ entries }) => entries.length > 0)
   // One that nobody was given is asked about only where the fix has none that somebody was.
   const aimed = asked.filter(({ given }) => given.length > 0)
-  if (aimed.length > 0) return aimed.map((one) => ({ ...one, entries: one.given }))
   // Each commit needs a reader, so one that came after all was called closed goes to whoever called it so.
-  const again = found.filter(({ span, confirmed }) => span !== null && confirmed.length > 0)
-  return asked.length > 0 ? asked : again.map((one) => ({ ...one, entries: one.confirmed }))
+  const again = found.filter(({ span, confirmed }) => span !== null && confirmed.length > 0).map((one) => ({ ...one, entries: one.confirmed }))
+  const chosen = aimed.length > 0 ? aimed.map((one) => ({ ...one, entries: one.given })) : asked.length > 0 ? asked : again
+  const first = chosen.find(({ span }) => span !== null)
+  if (first === undefined) return chosen
+  const { items: helpers } = await step(stageSteps.findFix, () => readEntries($, agentsFolder(live.folder), asHelper))
+  // One on the branch of an agent that is closed there was answered. The coordinator's own landing closes before anybody has read.
+  const isDue = (by: string | null): boolean => by === null || (fix.by === null && first.span?.commits.includes(by) === true)
+  const theirs = chosen.flatMap(({ entries }) => entries)
+  const others = mended.filter(
+    ({ entry, closedBy, isGiven: isItems }) =>
+      isItems && !theirs.includes(entry.id) && isDue(closedBy) && isMendedBy(fix, first.stage, entry) && !isOfReader(entry, helpers.map(({ value }) => value), live.session.name),
+  )
+  const entries = [...new Set([...first.entries, ...others.map(({ entry }) => entry.id)])]
+  return chosen.map((one) => (one === first ? { ...one, entries } : one))
 }
 
 /**
@@ -285,7 +299,7 @@ async function findFix($: EngineInterface, call: Call, { folder, session }: Live
   const left = from.stdout.trim()
   const stand = await readStand($, folder).catch(shutIn)
   if ('file' in stand) return nameFile(stand.file)
-  const mends = await mendedBy($, call, stand, { agent: record.value, branch })
+  const mends = await mendedBy($, call, stand, record.value, broughtBetween(session.branch, branch))
   return { commit, item, by: { name, tree, left, mends }, own: await commitsBetween($, workspace, left, commit), brought: [] }
 }
 
@@ -299,8 +313,19 @@ async function commitsBetween($: EngineInterface, folder: string, from: string, 
   return (await ask($, folder, ['rev-list', `${from}..${to}`], 'throws')).split('\n').filter((line) => line !== '')
 }
 
+/** Whether the fix may mend this finding: one given to the fix's item, or to none so far. */
+function isMendedBy({ by, item: on }: Fix, stage: SessionStage, entry: LedgerEntry): boolean {
+  // Of another cause its reader could say no more than that it is open. One that this order names belongs to it, also once a
+  // reading that called it open took it off its item.
+  const mends = by?.mends ?? null
+  const { id, kind, item } = entry
+  // Nobody mends what the person leaves as it is.
+  if (kind !== 'finding' || isLetStand(entry)) return false
+  return (mends === null || mends.includes(id)) && (item === undefined ? mends !== null || by === null || on === stage.item : item === on)
+}
+
 /**
- * Each reader of the stage with a finding that the fix mends: one given to the fix's item, or to none so far. One that is
+ * Each reader of the stage with a finding that the fix mends, as `isMendedBy` says. One that is
  * closed is asked about where the commit that closed it is new to the reader, so that nobody is asked twice.
  */
 async function findersOf(
@@ -314,18 +339,9 @@ async function findersOf(
     readonly mended: readonly Mended[]
   },
 ): Promise<readonly Finder[]> {
-  // Of another cause its reader could say no more than that it is open. One that this order names belongs to it, also once a
-  // reading that called it open took it off its item.
-  const mends = fix.by?.mends ?? null
-  const isMended = (entry: LedgerEntry): boolean => {
-    const { id, kind, item } = entry
-    // Nobody mends what the person leaves as it is.
-    if (kind !== 'finding' || isLetStand(entry)) return false
-    return (mends === null || mends.includes(id)) && (item === undefined ? mends !== null || fix.by === null || fix.item === stage.item : item === fix.item)
-  }
   const { items: log } = await readLines($, logFolder(folder), asLogLine)
   const finders = chains.map(async (chain): Promise<Finder> => {
-    const own = mended.filter(({ entry }) => isMended(entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
+    const own = mended.filter(({ entry }) => isMendedBy(fix, stage, entry) && chain.includes(entry.from?.split(' ')[0] ?? ''))
     if (own.length === 0) return { stage, chain, entries: [], given: [], confirmed: [], span: null }
     const read: string[] = []
     for (const name of chain.toReversed()) {

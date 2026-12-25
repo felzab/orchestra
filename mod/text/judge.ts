@@ -42,6 +42,11 @@ export const judgeTexts = {
   otherSession: (name: string, session: string): string =>
     `${name} belongs to the session "${session}", which has ended. ${unchanged} Read its report in the reports folder of the work, and enter what is still open with "settle".`,
   runs: (name: string): string => `${name} still runs. ${unchanged} Make the same call once it has ended.`,
+  /** For one whose turn is over, which Claude Code counts as at work for as long as a command of its own runs. */
+  waits: (name: string): string =>
+    `${name} has ended its turn, and a command it started still runs. ${unchanged} Where that command ends by itself, make the same call then. ` +
+    'One that never ends, such as a server, holds it for good: send it a message to stop the command, or stop the agent with ' +
+    "Claude Code's TaskStop, and make the same call again.",
   noReport: (name: string, round: number): string =>
     `No report of ${name} is filed for its round ${String(round)}. ${unchanged}`,
 
@@ -59,6 +64,11 @@ export const judgeTexts = {
     `The report of ${name}, round ${String(round)}, is ${isAccepted ? 'accepted' : 'sent back'}.`,
   /** A line for each stands behind it, as behind each of the lists below. */
   unmet: 'Requirements not met:',
+  /** Those that nothing on this computer could show, of which the ledger holds none. */
+  unseen:
+    'Requirements that nobody could see here. That is no fault: it holds back no landing and needs no repair. Look yourself or have somebody ' +
+    'look who can, and enter what shows it with `prove`. What only the person can see you ask them about before the end, which names each ' +
+    'that is still unproven:',
   unmetItem: ({ id, verdict, evidence }: GivenReport['requirements'][number], entry: string): string =>
     `- ${entry}: ${id}, ${verdictWords[verdict]}: ${asOneLine(evidence)}`,
   item: (id: string, text: string): string => `- ${id}: ${asOneLine(text)}`,
@@ -115,7 +125,7 @@ export const judgeTexts = {
   past: (ids: readonly string[]): string => `A newer verdict or a later class counts for these: ${idsOf(ids)}.`,
   /** Each finding that got another class by this judgement, or that the answer lists under another. */
   rated: (findings: readonly { readonly id: string; readonly class?: string | undefined }[]): string =>
-    `By the checks that count, the ledger holds these classes now: ${idsOf(findings.map((one) => `${one.id} is ${one.class ?? 'without one'}`))}.`,
+    `The ledger holds these classes now, by the checks that count or as you weighed them: ${idsOf(findings.map((one) => `${one.id} is ${one.class ?? 'without one'}`))}.`,
   unmended: (ids: readonly string[]): string =>
     `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks:

@@ -15,7 +15,9 @@ const [another, accept] = ['Another round', 'Accept what is left']
 const inPlainWords =
   'below it "Still open:" and then for each finding listed here a line of its own: a hyphen, one plain sentence that says what the finding ' +
   'does to them, in words that somebody follows who has never seen code, with no name of a file, and at the end its id in brackets, such as (L-7)'
-const answers = `exactly the two answers "${another}" and "${accept}", each with what it does`
+const answers =
+  `one sentence of yours that says which of the two answers you recommend and why, and exactly the two answers "${another}" and ` +
+  `"${accept}", each with what it does`
 
 /** The question on another round, by its parts. */
 interface Question {
@@ -34,17 +36,18 @@ const putIt = (when: string, { head, lines, rest, unweighed }: Question): { read
   how:
     (unweighed.length === 0 ? '' : `${weighFirst(unweighed, 'else `minor`, and make this call again before you ask')} `) +
     `Put it to them ${when} with the ask tool: the first line below as it stands, ${inPlainWords}` +
-    `${rest === null ? '' : ', then the line on the other things as it stands'}, and ${answers}, by the last two lines here.`,
+    `${rest === null ? '' : ', then the line on the other things as it stands'}, then ${answers}, by the last two lines here. What you recommend stands in that sentence alone and in no answer.`,
   below: [head, coveredTexts.still, ...lines, ...(rest === null ? [] : [rest]), coveredTexts.means],
 })
 
 /**
  * Has Claude give what matters its class: of findings without one, which an agent met beside its task, or, with `isAgain`, of
- * those that somebody called small. The entry stays, so whoever found it reads its repair. `then` ends the sentence.
+ * those that somebody called small, which an accepted check can have settled. The entry stays, so its repair is read. `then`
+ * ends the sentence.
  */
 const weighFirst = (ids: readonly string[], then: string, isAgain = false): string =>
   `${isAgain ? `Look at ${listed(ids)} once more` : `Nobody has weighed ${listed(ids)} yet`}: where ${ids.length === 1 ? 'it' : 'one of them'} touches ` +
-  'data, money, security or privacy, or gives a wrong result that nobody would notice, give it the class `important` with "weigh" of ' +
+  `data, money, security or privacy, or gives a wrong result that nobody would notice, ${isAgain ? 'and no accepted check gave it its class, ' : ''}give it the class \`important\` with "weigh" of ` +
   `\`settle\`, ${then}.`
 
 /** How a reader is asked where the repair is in no Git commit, of which `review` could tell what changed. */
@@ -70,8 +73,9 @@ export const coveredTexts = {
         if (gap.ids !== undefined) {
           const them = gap.ids.length === 1 ? 'it' : 'each'
           return (
-            `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and whoever found ${them} has not read that yet. Call \`review\` ` +
-            `with "fix" as ${by} and "stage" as the one at which ${them} was found, and send its reader the message. Where that call finds ` +
+            `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and no reader has said yet that ${them} is gone. Call \`review\` ` +
+            `with "fix" as ${by} and "stage" as the one at which ${them} was found, or for what no reader of this session found as that ` +
+            'of whoever reads this repair, and send its reader the message. Where that call finds ' +
             'nothing new, nothing was changed for it: say with `settle` what becomes of it, for which one that is not `optional` needs the ' +
             "verdict of an agent on the job `check-finding`, or the person's word."
           )
@@ -109,9 +113,9 @@ export const coveredTexts = {
     `${ids.length === 1 ? 'is' : 'are'} open: ${listed(ids)}. Have each mended and the repair read, or ask the person whether ` +
     'it may stay, and record a yes with `settle`.',
 
-  /** `ids` are findings the landing would close, though the last report of the agent names each as one it did not mend. */
+  /** `ids` are findings the landing would close, though the last report of the agent names each where one goes that it did not mend. */
   unmended: (item: string, agent: string, ids: readonly string[]): string =>
-    `${agent} names ${listed(ids)} under what its order has wrong or what it could not check, and this landing would close ` +
+    `${agent} names ${listed(ids)} under what its order has wrong, what it could not check or what it asks, and this landing would close ` +
     `${ids.length === 1 ? 'it' : 'each'} as \`fixed\`. What was not mended you take off ${item} with "leave" of \`settle\`, with coordinator as its ` +
     `holder, or you send ${agent} a message to mend it. What was mended all the same you close there as \`fixed\` with the Git commit.`,
 
@@ -163,7 +167,7 @@ export const coveredTexts = {
       ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
       ...(isLast
         ? [
-            `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but whoever found ${listed(unweighed)}, ${isInGit ? 'by `review` with "fix"' : byMessage}` : ''}: ` +
+            `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but for ${listed(unweighed)}, whose repair a reader reads, ${isInGit ? 'by `review` with "fix"' : byMessage}` : ''}: ` +
               (isInGit
                 ? 'let it land once the checks of its item pass. A Git commit of your own closes all that its item was given, so before it take ' +
                   'off the item, with "leave" of `settle`, what you did not mend.'
@@ -203,7 +207,7 @@ export const coveredTexts = {
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
   lastByTests: 'The last small repairs were checked by the tests alone: nobody has read them.',
-  /** The same for a result in no Git commit, where no test ran. */
+  /** The same where no check of the project has run and passed since, as for a result in no Git commit. */
   lastByNobody: 'Nobody but whoever made them has looked at the last small repairs.',
   notReadAtLast: 'Nobody has read the whole work once more against everything you asked for.',
   outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,

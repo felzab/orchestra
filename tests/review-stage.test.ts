@@ -270,7 +270,8 @@ test('the finder is asked to read what the fix changed since it last read there,
   // It names the ledger's ids, and the reader's own report numbered its findings otherwise.
   expect(shop.files.get(page)).toContain(`\n- ${fixMessageTexts.finding('L-1', null, 'It adds up wrong.')}\n`)
   expect(shop.files.get(page)).not.toContain('L-2')
-  expect([answer.exitCode, fixReadingOf(answer.text)]).toEqual([0, { commit: first, tree: writersTree, diff: diff(1), entries: ['L-1'] }])
+  // What the writer met on the item has no reader of its own, so this one is asked about it too.
+  expect([answer.exitCode, fixReadingOf(answer.text)]).toEqual([0, { commit: first, tree: writersTree, diff: diff(1), entries: ['L-1', 'L-3'] }])
   expect(shop.files.get(diff(1))).toBe('diff --git a/till.txt b/till.txt\n-one\n+ONE\n')
 
   // It has read that one. The session's branch comes in, and then a second fix.
@@ -279,19 +280,19 @@ test('the finder is asked to read what the fix changed since it last read there,
   expect(await shop.review(reading)).toEqual({ text: `R1: ${texts.nothingNew('S1-FIX')}`, exitCode: 1 })
   shop.git(writersTree, 'merge', '--no-ff', '--no-edit', 'shop-1')
   expect((await shop.review(reading)).exitCode).toBe(1)
-  // It called the finding closed, and no other finding of the item has a reader for what comes after that.
+  // It called one finding closed, and what comes after that has a reader all the same.
   const ledger = `${shopFolder}/ledger/0001.jsonl`
   const close = { at: recorded.createdAt, id: 'L-1', event: 'close', how: 'fixed', evidence: first }
   shop.files.set(ledger, `${shop.files.get(ledger) ?? ''}${JSON.stringify(close)}\n`)
   const second = shop.commit(writersTree, 'till.txt', 'ONE\ntwo\nTHREE\nfour\nLANDED\n')
   const again = await shop.review(reading)
-  expect(fixReadingOf(again.text)).toMatchObject({ commit: second, diff: diff(2), entries: ['L-1'] })
+  expect(fixReadingOf(again.text)).toMatchObject({ commit: second, diff: diff(2), entries: ['L-1', 'L-3'] })
   expect(shop.files.get(diff(2))).toBe('diff --git a/till.txt b/till.txt\n-three\n+THREE\n')
   shop.report('R1', { commit: second }, 3)
   shop.agent('r1', 'R1', { rounds: 3 })
   expect((await shop.review(reading)).text).toBe(texts.noFindings('whole'))
   const third = shop.commit(writersTree, 'till.txt', 'ONE\nTWO\nTHREE\nfour\nLANDED\n')
-  expect(fixReadingOf((await shop.review(reading)).text)).toMatchObject({ commit: third, entries: ['L-1'] })
+  expect(fixReadingOf((await shop.review(reading)).text)).toMatchObject({ commit: third, entries: ['L-1', 'L-3'] })
   expect(shop.files.get(diff(3))).toBe('diff --git a/till.txt b/till.txt\n-two\n+TWO\n')
   expect([shop.stages()[0]?.fixes, shop.made.run(tree, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([3, shop.read])
 
@@ -299,7 +300,7 @@ test('the finder is asked to read what the fix changed since it last read there,
   shop.git('/shop', 'merge', '--no-ff', '--no-edit', 'worktree-agent-w1')
   const merge = shop.made.commitOf('HEAD') ?? ''
   shop.note('landed', { agent: 'S1-FIX', commit: merge, item: 'S1', paths: ['till.txt'], steps: [] })
-  expect(fixReadingOf((await shop.review({ ...reading, fix: merge })).text)).toMatchObject({ commit: merge, entries: ['L-1'] })
+  expect(fixReadingOf((await shop.review({ ...reading, fix: merge })).text)).toMatchObject({ commit: merge, entries: ['L-1', 'L-3'] })
   shop.report('R1', { commit: third }, 4)
   shop.agent('r1', 'R1', { rounds: 4 })
   expect((await shop.review({ ...reading, fix: merge })).text).toBe(texts.noFindings('whole'))
@@ -384,7 +385,8 @@ test('what was found so far stands in short on a page, which leaves out what the
     'L-5': soFarTexts.finding('L-5', null, wrong, soFarTexts.open(null)),
     'L-7': soFarTexts.finding('L-7', null, wrong, soFarTexts.letStand(1)),
     'L-8': soFarTexts.finding('L-8', null, wrong, soFarTexts.withPerson),
-    'L-9': soFarTexts.finding('L-9', null, wrong, soFarTexts.open('S1')),
+    // It is the item's and no reader found it, so whoever reads the fix is asked about it.
+    'L-9': soFarTexts.finding('L-9', null, wrong, soFarTexts.asked),
     // What was mended is told of one part alone, since all of a long work would fill the page.
     'L-10': soFarTexts.finding('L-10', null, wrong, soFarTexts.closed('fixed', 'pnpm test: 0')),
   }
@@ -474,6 +476,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
     shop.agent(id, name, { tree: null, branch: null, rounds: round })
   }
   reads('r1', 'R1', between, 2)
+  shop.agent('r9', 'R9', { item: 'S1', tree: null, branch: null })
   // The first of the two has closed the finding, and nobody was asked about the other yet.
   const lines = [
     finding('L-1', 'R1', { item: 'S1' }),
@@ -482,6 +485,9 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
     // The same matter as somebody else found it, closed by the same landing, and one of an earlier fix.
     finding('L-3', 'S1-BUILD', { item: 'S1' }),
     { id: 'L-3', event: 'close', how: 'fixed', evidence: first.slice(0, 7) } as Partial<LedgerLine>,
+    // One that a reader of another stage is to answer for.
+    finding('L-5', 'R9', { item: 'S1', stage: 'slice' }),
+    { id: 'L-5', event: 'close', how: 'fixed', evidence: first.slice(0, 7) } as Partial<LedgerLine>,
     finding('L-4', 'S1-BUILD'),
     { id: 'L-4', event: 'close', how: 'fixed', evidence: 'by ' + between.slice(0, 7) } as Partial<LedgerLine>,
   ]
@@ -497,7 +503,7 @@ test("for a fix of the coordinator's the readers' tree goes on to it, once each 
   for (const part of [texts.openAgain('whole-1'), 'Send R1', 'Findings: L-1', 'Send R2', 'Findings: L-2']) expect(answer.text).toContain(part)
   // The first of the two closed the finding, and whether it is mended is what R1 is asked.
   const page = shop.files.get(`${folderOf('whole-1')}/so-far-R1.md`) ?? ''
-  const states = { 'L-1': soFarTexts.asked, 'L-3': soFarTexts.byThisFix }
+  const states = { 'L-1': soFarTexts.asked, 'L-2': soFarTexts.open('S1'), 'L-3': soFarTexts.asked, 'L-5': soFarTexts.byThisFix }
   for (const [id, state] of Object.entries(states)) expect(page).toContain(`- ${soFarTexts.finding(id, null, 'It adds up wrong.', state)}\n`)
   // What an earlier fix mended is not in their tree any more.
   expect(page).not.toContain('L-4')

@@ -25,7 +25,7 @@ export const dueTexts = {
   roundsAnswered: 'nothing holds back another round of fixes any more',
   slotFree: 'no agent runs and there is room for one',
   ready: (items: readonly string[]): string =>
-    `${listed(items)} can begin: send out an agent for each, build it yourself where one reader can hold the whole work, or leave it where it waits for something, and write the person nothing about it. Where a page waits for the person's answers, give its link or its file again in your reply.`,
+    `${listed(items)} can begin: send out an agent for each, and write the person nothing about it. Where a page waits for the person's answers, give its link or its file again in your reply.`,
   /** `name` is of an order that no agent was started on, though its item has landed, was given up or has another agent. */
   unsent: (name: string, items: readonly string[]): string =>
     `${listed(items)} can begin once the order of ${name} is out of the way, which holds the same files and on which no agent was ever started. Take it back with discard, or send it out where it is still wanted.`,
@@ -38,10 +38,10 @@ export const dueTexts = {
   heldBack: (item: string, reason: string): string => `${item} is not to be merged with Git yet. ${closed(reason)}`,
   /** `ids` are the entries of the findings that hold it, an unmet requirement among them. */
   kept: (item: string, name: string, ids: readonly string[], builtOn: BuiltOn | null = null): string =>
-    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} `}Say with settle what becomes of each, or send ${name} a message.`,
+    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} `}Say with settle what becomes of each, or give each to ${item} with "fix" of settle and send ${name} a message.`,
   /** The same of findings that keep no landing back. */
   lesser: (item: string, name: string, ids: readonly string[]): string =>
-    `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
+    `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Give ${ids.length === 1 ? 'it' : 'them'} to ${item} with "fix" of settle and send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,
   /** The same behind the first repair, on an item whose change a person sees. */
   seen: (item: string, name: string, ids: readonly string[]): string =>
     `${item} waits to be merged with Git, and ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} small and still open. Where the person would see ${ids.length === 1 ? 'it' : 'one of them'} in what you are about to show them, send ${name} a message to mend that first. Otherwise land it by calling land with the agent ${name}, since what is small is mended together before the end.`,

@@ -51,6 +51,7 @@ import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
+import { waitsFor } from './agents-section.ts'
 import { findUndeclared } from './land.ts'
 import { foundAs, readFiled, weighing } from './settle.ts'
 import { findGone } from './undo-findings.ts'
@@ -127,7 +128,10 @@ async function findReport($: EngineInterface, call: Call, agent: string): Promis
   const { name, rounds = 1 } = read.value
   if (read.value.session !== session.name) return failed(texts.otherSession(name, read.value.session))
   // It may still replace the report of its round.
-  if (await runs($, read.value)) return failed(texts.runs(name))
+  if (await runs($, read.value)) {
+    const isHeldByCommand = waitsFor(await $.agent.list(), read.value.agentId ?? null) === 'command'
+    return failed(isHeldByCommand ? texts.waits(name) : texts.runs(name))
+  }
   const log = await readLines($, logFolder(folder), asLogLine)
   const judged = log.items.map((line) => (isOfKind(line, 'judged') && line.agent === name ? line.round : 0))
   // A message can start the agent again before its report is judged, and its last round can end without one.
@@ -264,8 +268,9 @@ const stopped = { kind: 'stopped' } as const
 /** An entry a report leaves, with the place in the report it came from. */
 type Reported = NewEntry & { readonly from: string }
 
+/** What nobody could see is none of them: it opens no entry, which would hold its item back, and stays unproven until the end. */
 const unmetIn = ({ requirements }: GivenReport): GivenReport['requirements'] =>
-  requirements.filter(({ verdict }) => verdict !== 'met')
+  requirements.filter(({ verdict }) => verdict !== 'met' && verdict !== 'not-seen')
 
 /**
  * The entries the report leaves, in this order: each requirement not met, each finding, each thing met beside the task.
@@ -456,8 +461,8 @@ function rereadOf(reports: readonly Report[], lines: readonly LedgerLine[], page
     if (entry === undefined || closed.get(of) !== 'fixed') return []
     if (isGivenSince(of, at) || isOpenedAgain(lines, of)) return []
     const text = `${texts.openAgain(of)}${entry.text}`
-    // Neither the item that did not mend it nor an earlier word of the person's holds on.
-    const kept = Object.entries(entry).filter(([field]) => field !== 'item' && field !== 'ruling')
+    // Neither the item and the repair that did not mend it nor an earlier word of the person's holds on.
+    const kept = Object.entries(entry).filter(([field]) => !['item', 'repair', 'ruling'].includes(field))
     return [{ of, evidence, entry: { ...(Object.fromEntries(kept) as unknown as NewEntry), text, holder: 'coordinator' } }]
   })
   return {
@@ -585,6 +590,7 @@ function tell(
   { head, tail, isReview, isSavings, onPlan }: Around,
 ): string {
   const unmet = unmetIn(report).map((one, index) => texts.unmetItem(one, named[index]?.id ?? ''))
+  const unseen = report.requirements.filter(({ verdict }) => verdict === 'not-seen').map(({ id, evidence }) => texts.item(id, evidence))
   const behind = named.slice(unmet.length)
   const findings = report.findings.map((finding, index) => {
     const { id = '', isSettled = false } = behind[index] ?? {}
@@ -600,6 +606,7 @@ function tell(
   return [
     head,
     ...list(texts.unmet, unmet),
+    ...list(texts.unseen, unseen),
     ...list(texts.wrong, report.wrongInBrief.map((claim) => `- ${asOneLine(claim)}`)),
     ...(isReview
       ? list(texts.result, linesOf(points))

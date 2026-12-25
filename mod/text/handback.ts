@@ -129,6 +129,7 @@ export const handbackTexts = {
     amended: 'What was changed in the plan',
     unasked: 'What was done without being asked',
     byHand: 'What was done by hand',
+    playback: 'How I understood your request',
     next: 'How it goes on',
   },
 
@@ -184,11 +185,15 @@ export const handbackTexts = {
       ? '1 change came after that and was not checked by them.'
       : `${String(changes)} changes came after that and were not checked by them.`,
   noGate: "The project's own checks did not run in this session.",
+  /** Of a session whose work somebody read, where nobody read the whole once more at its end. */
+  readBy: (readers: number): string =>
+    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out the work, and what ` +
+    `${readers === 1 ? 'it' : 'they'} found is settled or stands below.`,
   /** Of a work of several sessions, at the end of its last. */
   readAtLast: (readers: number): string =>
     `At the end ${readers === 1 ? '1 agent that had built none of it' : `${String(readers)} agents that had built none of it`} read the ` +
     'whole work once more against everything you asked for.',
-  /** At the level `quick`. */
+  /** At the level `quick`, where nobody did. */
   noReader: 'No second reader looked at this work.',
 
   // What is the person's, and what is left
@@ -324,11 +329,16 @@ export const handbackTexts = {
       if (planned.statement !== built.statement) {
         return `Planned: ${sentence(planned.statement)} Now: ${sentence(built.statement)}`
       }
-      return `${sentence(built.statement)} It is now shown to hold in another way: ${sentence(built.proof)}`
+      return `${sentence(built.statement)} It is now shown to hold in another way: ${sentence(built.proof)} Before: ${sentence(planned.proof)}`
     })
     const who = decidedBy === 'person' ? 'You' : 'Claude'
     return `- ${what.join(' ')} ${who} decided it: ${sentence(reason)}`
   },
+
+  /** For the coordinator, whose request held the yes. A small, clear wish has no playback, and only at `quick` it can be one. */
+  playback: (isQuick: boolean): string =>
+    'Claude: in place of this line, write the playback here as `guide/coordinator.md` has it, with the level and its reason, and ' +
+    `without its closing question.${isQuick ? ' Of a small, clear wish, which needs none, leave out the heading too.' : ''}`,
 
   /** The words are fixed. `builds` is `null` for a session whose plan does not say it. */
   next: (session: string, builds: string | null): string =>
@@ -353,8 +363,7 @@ export const handbackTexts = {
   /** For the coordinator, in front of whom the person reads no path. */
   fullAt: (path: string): string =>
     'Claude: your reply to the person is the text above in their language, under its headings and in their order. What else they ' +
-    `need, such as what you decided for them, goes under the heading it belongs to, and below all of it stands the playback where ` +
-    `they have seen none. The full version stands in \`${path}\`, also ` +
+    `need, such as what you decided for them, goes under the heading it belongs to. The full version stands in \`${path}\`, also ` +
     'once the work is over: read it and give it whole where they ask for it. Leave these lines out.',
 }
 
@@ -371,6 +380,7 @@ export const handbackSteps = {
   unasked: 'say what was done unasked',
   byHand: 'say what was done by hand',
   figures: 'say what the work took',
+  playback: 'ask for the playback',
   next: 'say how the next session begins',
   full: 'keep the full version of the closing message',
 }

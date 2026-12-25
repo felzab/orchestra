@@ -9,7 +9,7 @@ import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
-import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
+import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import {
   type Helper,
@@ -79,6 +79,8 @@ export interface DueFacts {
   readonly takenBack: readonly string[]
   /** As `askedPoints` gives them. */
   readonly asked: readonly AskedPoint[]
+  /** The path of the checklist for savings. Missing where nobody sends the coordinator itself through it. */
+  readonly checklist?: string
   /**
    * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
    * where it could not be told, so that no landing is named then.
@@ -160,7 +162,7 @@ export function nameDue(
   const waste = isLooked ? findWaste(facts) : []
   const signs = waste.flatMap((sign) => (sign.sentence === null ? [] : [{ key: `waste ${sign.job ?? sign.sign}`, sentence: sign.sentence, sign }]))
   // One thing too: what is left of the proposals is named again once some of them were answered.
-  const proposals = isLooked ? unanswered(facts.entries, savingsReaders(facts)).map(({ id }) => id) : []
+  const proposals = isLooked ? unanswered(facts.entries).map(({ id }) => id) : []
   const proposed = proposals.length === 0 ? [] : [{ key: `proposed ${proposals.join(' ')}` }]
   // Its reader goes out beside the agents that build, so not before the reading that comes ahead of them.
   const savings = facts.isShut || reading !== null ? null : savingsDue(facts)
