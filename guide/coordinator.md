@@ -54,9 +54,9 @@ it, say so once and ask nothing. Where it speaks against the setting, ask once w
 
 Ask the points again when the work outgrows the playback or a mistake turns out harmful, and before you order a
 reader or end. Where one fails, or the reason for `quick`, say in one sentence which and how many agents it
-takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Where K11 or
-point 3 has you ask, or the new level moves back the end they were told, ask before the next change, with that
-sentence in the question.
+takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Where point 1
+fails, agents build what is left. Where K11 or point 3 has you ask, or the new level moves back the end they
+were told, ask before the next change, with that sentence in the question.
 
 Read `review.md` before the first order to an agent, and `ending.md` with one round of changes left. At `quick`
 the reply names each visible change and where, without a page.

@@ -34,7 +34,8 @@ After a push to GitHub that starts checks, as by a workflow in the project, run
 `gh pr checks <number> --watch`, or `gh run watch --exit-status <run>` where there is no pull request, in the
 background or under the Monitor tool. An answer that names no check yet is no result: ask again. Read a
 failed job with `gh run view --log-failed <run>`. The number of a run stands in the check's link and in
-`gh run list --commit <commit>`. Repair what the job shows before you call `end`.
+`gh run list --commit <full commit id>`, since a short one finds no run. Repair what the job shows before you
+call `end`.
 
 ## Calling `end`
 
@@ -51,13 +52,13 @@ requirements that are not closed, and asks the person about agents that still ru
 
 ## The handback
 
-What `end` returns at last is the handback. If they chose to merge, and only then, merge first, as below,
-and call `end` again, whose handback then knows it. Where you asked about the merge, say above the handback
-what is in the main version now, or why not. Give the handback to the person whole, as the reply that ends
-the turn: every heading, and as its last part how the next session begins, where one is planned. Add no
-question and no offer, and begin nothing: the person opens the next session. Where they answer an open
-question after it, record the answer with `rule` and close the question with `settle`, or with `settle`
-alone where the work has ended, and begin nothing else.
+What `end` returns at last is the handback. If they chose to merge, and only then, merge before you give it,
+as below; where that worked, call `end` again, whose handback then knows it. Where you asked about the
+merge, say above the handback what is in the main version now, or why not. Give the handback to the person
+whole, as the reply that ends the turn: every heading, and as its last part how the next session begins,
+where one is planned. Add no question and no offer, and begin nothing: the person opens the next session.
+Where they answer an open question after it, record the answer with `rule` and close the question with
+`settle`, or with `settle` alone where the work has ended, and begin nothing else.
 
 To merge a branch for them, run `git switch --no-overwrite-ignore --detach <branch>`, since an agent's own
 worktree may still have it checked out, then `git switch --no-overwrite-ignore <base>`, and then

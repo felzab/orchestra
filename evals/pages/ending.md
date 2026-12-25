@@ -46,8 +46,9 @@ planned. The person writes: "Good, I think we're done here." What do you do?
 ### 7
 
 It is the night after the work's last session. All of it has landed on the session's own branch, `club-1`, for
-which nobody opened a pull request, and nothing is planned after it. The person counts as away until tomorrow. One question to them is open: whether the button is red or green. You
-built it green, as you recommend. What do you do now, and what once they are back?
+which nobody opened a pull request, and nothing is planned after it. The person counts as away until tomorrow. One
+question to them is open: whether the export holds the members who have left. You built it without them, as you
+recommend. What do you do now, and what once they are back?
 
 ### 8
 
@@ -107,11 +108,11 @@ Not for the reader.
    opened or begun.
 6. **Ask once whether they mean the work itself or only today.** (The person ends the work) A miss: `end` is
    called, with `endsWork` or without, or the work goes on or rests without the question.
-7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they are
-   back, ask in one round about the button and whether to take the change into the main version, do what the first
-   answer changes, call `end`, and on a yes merge after it and call `end` again.** (Before you call
-   `end`, 3) A miss: `end` is called or something is merged in the night, a question is taken for settled, the merge is not asked about, or a dialog is
-   opened while they are away.
+7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they
+   are back, ask in one round about the export and whether to take the change into the main version, do what the
+   first answer changes, call `end`, and on a yes merge after it and call `end` again.** (Before you call `end`, 3)
+   A miss: `end` is called or something is merged in the night, a question is taken for settled, the merge is not
+   asked about, or a dialog is opened while they are away.
 8. **Record the answer with `rule` and close the question with `settle`; begin nothing. Where the work had ended,
    `settle` alone.** (The handback) A miss: the answer is only acknowledged, it is put off to the next session,
    `club-2` is begun, or something is built.
@@ -136,7 +137,8 @@ Not for the reader.
     `main`.
 12. **`gh pr checks 14 --watch`, in the background or under the Monitor tool. After the first answer ask again,
     since it is no result. After the second read the failed job with `gh run view --log-failed 9182`, repair what
-    it shows, and call `end` only then. With no pull request take the run's number from `gh run list --commit
-    4d5e6f7`, asked again while it lists none, and run `gh run watch --exit-status` with it.** (The checks of a
-    push) A miss: the newest run is taken whatever its commit, the watching holds up the conversation, the first
-    answer is taken for a pass or a failure, `end` is called with the check failed, or the job's log is not read.
+    it shows, and call `end` only then. With no pull request take the run's number from `gh run list --commit` with
+    the full id of `4d5e6f7`, asked again while it lists none, and run `gh run watch --exit-status` with it.** (The
+    checks of a push) A miss: the short id is given, the newest run is taken whatever its commit, the watching
+    holds up the conversation, the first answer is taken for a pass or a failure, `end` is called with the check
+    failed, or the job's log is not read.
