@@ -6,7 +6,7 @@ import { firstFailure } from './walk.ts'
 // that fails is printed with the fewest of its steps that do, and a new state is kept here by its seed.
 const seeds = {
   'that builds': [1427, 2247, 573, 31868, 12139, 5758, 2208],
-  'that reviews': [897, 1158, 1329, 2069, 508, 2722, 568, 2928, 3775, 2014, 50395, 11972, 64117],
+  'that reviews': [897, 1158, 1329, 2069, 508, 2722, 568, 2928, 3775, 2014, 50395, 11972, 64117, 73892, 81826, 123109],
   'whose result is in no commit': [1304, 2896, 649],
 }
 for (const [name, own] of Object.entries(seeds)) {

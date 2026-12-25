@@ -125,7 +125,7 @@ export async function leftUnread(
   const unread = await findUnread($, folder, stage, chains)
   if (unread.items.length === 0) return unread
   if (kind === 'build' && stage.stage !== 'final' && (await isGone($, call, live, stage))) return nothing
-  if (stage.stage === 'whole' && kind === 'review' && (await isOnePartNow($, call, live, stage))) return nothing
+  if (stage.stage === 'whole' && kind === 'review' && (await isWholeOver($, call, live, stage))) return nothing
   if (stage.stage !== 'slice') return unread
   const before = all.slice(0, at).findLast((one) => one.stage === 'slice' && one.item === stage.item && one.commit === stage.commit)
   if (before === undefined) return unread
@@ -133,14 +133,17 @@ export async function leftUnread(
   return left.items.length > 0 ? nothing : unread
 }
 
-/** Whether the range of this stage was cut anew as one part, whose readers have seen all of it, so that no whole is read. */
-async function isOnePartNow($: EngineInterface, call: Call, { folder, session }: Live, stage: SessionStage): Promise<boolean> {
+/**
+ * Whether nobody reads the whole of this stage's range any more: the range was cut anew as one part, whose readers have seen
+ * all of it, or the change was rewritten, and what it became is read as a range of its own.
+ */
+async function isWholeOver($: EngineInterface, call: Call, { folder, session }: Live, stage: SessionStage): Promise<boolean> {
   const plan = await readJson($, planFile(folder), asPlan)
   if (plan.kind !== 'found') return false
   for (const range of await findRanges($, call, { plan: plan.value, session })) {
     if (await isOfRange($, call.place.workspace, stage, range)) return (await readRange($, call, range)).isOnePart
   }
-  return false
+  return true
 }
 
 /**

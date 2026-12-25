@@ -308,6 +308,12 @@ async function isRewritten($: EngineInterface, workspace: string, { branch, bega
   return listed.stdout.split('\n').every((ref) => ref === '' || isOwn(ref))
 }
 
+/** Whether a commit was made in this session, as a repair of what is reviewed, and so is none of its author's. */
+async function isRepairOf($: EngineInterface, workspace: string, { branch, beganAt }: Session, commit: string): Promise<boolean> {
+  if (branch === null || beganAt === undefined || (await isIn($, workspace, commit, beganAt, 'no'))) return false
+  return isIn($, workspace, commit, `refs/heads/${branch}`, 'no')
+}
+
 /**
  * The parts of a review that were given to readers in this range, and each that a call broke off at before it was. One that
  * was read before the author rewrote the change is a part of what it became, where that still changes a file of it.
@@ -324,6 +330,7 @@ export async function partsIn(
     commit !== null &&
     (await isIn($, workspace, base, range.base, 'no')) &&
     (await changedPaths($, workspace, range.base, range.commit)).some((path) => paths.includes(path)) &&
+    !(await isRepairOf($, workspace, session, range.commit)) &&
     (await isRewritten($, workspace, session, commit))
   const found: { part: PlannedItem; cut: SessionStage | undefined }[] = []
   for (const part of plan.items ?? []) {
@@ -381,8 +388,9 @@ export async function withSpan(
   let range: Range | undefined
   let end = commit
   for (const one of ranges) {
-    // The range as it was read last, or as this commit has brought it on.
-    const isBehind = await isOfRange($, workspace, { commit }, one)
+    // The range as it was read last, which a part of it belongs to also where the change was rewritten, or as this commit has
+    // brought it on.
+    const isBehind = one.parts.some(({ id }) => id === item.id) || (await isOfRange($, workspace, { commit }, one))
     if (range !== undefined || !(isBehind || (await isOfRange($, workspace, one, { base: one.base, commit })))) continue
     range = one
     if (isBehind) end = one.commit
