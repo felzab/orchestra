@@ -292,8 +292,10 @@ test('a part waits for the answer to what the reader found of its own requiremen
     made.state.set('heldWork', 'shop')
     /** Nobody gets an order to build before all that was found is settled or asked, for this reason. */
     const isHeld = async (reason: string): Promise<void> => {
-      const { exitCode, text } = await made.call('brief', { item: 'S1', job: 'build' })
-      expect([exitCode, text]).toEqual([1, expect.stringContaining(reason)])
+      for (const job of ['build', 'fix']) {
+        const { exitCode, text } = await made.call('brief', { item: 'S1', job, ...(job === 'fix' ? { findings: ['L-1'] } : {}) })
+        expect([job, exitCode, text]).toEqual([job, 1, expect.stringContaining(reason)])
+      }
     }
     await isHeld(texts.due)
     const files = agentFiles('a1', reader, { state: 'reported', type: 'orchestra:reviewer', job: 'read-plan', item: 'shop-1-REQUIREMENTS', tree: null, branch: null })
