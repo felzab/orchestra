@@ -188,8 +188,7 @@ export async function isSameReading(
   if (await isOfRange($, workspace, { commit }, { base: later.base, commit: later.commit })) return true
   // In a review two changes can begin at one commit.
   if (kind !== 'review') return later.base === base
-  const paths = await changedPaths($, workspace, base, commit)
-  return hasBecome($, workspace, session, { base, commit, paths }, { base: later.base, commit: later.commit })
+  return hasBecome($, workspace, session, { base, commit }, { base: later.base, commit: later.commit })
 }
 
 /** The files that the orders of a stage gave its readers. */
@@ -317,39 +316,79 @@ export async function isOfRange(
   { commit }: Pick<SessionStage, 'commit'>,
   range: Pick<Range, 'base' | 'commit'>,
 ): Promise<boolean> {
+  // Also where git has cleared the commit away since, so that what it held is not taken for a range without a part.
+  if (commit === range.commit) return true
   return commit !== null && (await isIn($, workspace, commit, range.commit, 'no')) && !(await isIn($, workspace, commit, range.base, 'no'))
 }
 
 /**
- * Whether its author has taken this commit out of the change since, by an amended commit or a rebase: no branch holds it any
- * more but the session's, where that began on it, and those that came from there.
+ * The names of the branches that stood at one commit and later at the other, and at the first no more, as Git's reflog holds
+ * it: https://git-scm.com/docs/git-reflog. A branch of a remote has a reflog of its own, by which a `git fetch` tells of what
+ * somebody else pushed anew. Where Git has none, as in a fresh clone or behind a deleted branch, nothing says that they moved.
  */
-async function isRewritten($: EngineInterface, workspace: string, { branch, beganAt }: Session, commit: string): Promise<boolean> {
+async function movedFrom($: EngineInterface, workspace: string, commit: string, later: string): Promise<readonly string[]> {
+  const listed = await git($, workspace, ['log', '-g', '--branches', '--remotes', '--format=%gD %H'])
+  if (listed === 'missing' || listed.exitCode !== 0) return []
+  // Of each branch the newest entry comes first.
+  const newest = new Map<string, string>()
+  const moved: string[] = []
+  for (const line of listed.stdout.split('\n')) {
+    const [, ref = '', id = ''] = /^(.+)@\{.*\} (\w+)$/.exec(line) ?? []
+    if (id !== commit && id !== later) continue
+    if (!newest.has(ref)) newest.set(ref, id)
+    if (id === commit && newest.get(ref) === later) moved.push(nameOf(ref))
+  }
+  return moved
+}
+
+/** The name of a branch, which that of a remote shares with the one here that follows it. */
+const nameOf = (ref: string): string => ref.replace(/^refs\/(?:heads|remotes\/[^/]+)\//, '')
+
+/**
+ * Whether a branch holds this commit still, so that it is a change of its own. The branches of these names do not count, nor
+ * the session's, where that began on it, and those that came from there. What git cannot say counts as a yes.
+ */
+async function isStillHeld($: EngineInterface, workspace: string, { branch, beganAt }: Session, commit: string, names: readonly string[]): Promise<boolean> {
   const listed = await git($, workspace, ['for-each-ref', '--format=%(refname)', '--contains', commit, 'refs/heads', 'refs/remotes'])
-  // Of one that git has cleared away nothing can be compared.
-  if (listed === 'missing' || listed.exitCode !== 0) return false
+  if (listed === 'missing' || listed.exitCode !== 0) return true
   const isBegun = beganAt !== undefined && (await isIn($, workspace, commit, beganAt, 'no'))
   const isOwn = (ref: string): boolean => ref.startsWith(`refs/heads/${branchOf('')}`) || (isBegun && ref === `refs/heads/${branch ?? ''}`)
-  return listed.stdout.split('\n').every((ref) => ref === '' || isOwn(ref))
+  return listed.stdout.split('\n').some((ref) => ref !== '' && !isOwn(ref) && !names.includes(nameOf(ref)))
 }
 
 /**
- * Whether this range is what its author made of a change whose files were read before and that no branch holds any more. A
- * range that changes none of them is another change.
+ * Whether two ranges have a commit in common by its author and the time it was written, which `git commit --amend` and
+ * `git rebase` keep. One branch can be used for one change and then for another, and those have none.
+ */
+async function shareCommit($: EngineInterface, workspace: string, ranges: readonly Pick<Range, 'base' | 'commit'>[]): Promise<boolean> {
+  const [some = [], others = []] = await Promise.all(
+    ranges.map(async ({ base, commit }) => (await ask($, workspace, ['log', '--no-merges', '--format=%at %ae', `${base}..${commit}`], 'throws')).split('\n')),
+  )
+  return some.some((one) => one !== '' && others.includes(one))
+}
+
+/**
+ * Whether this range is what its author made of a change whose files were read before, by an amended commit or a rebase. A
+ * range that changes none of these files is another change, and so is each of which Git does not tell for certain: one that is
+ * asked for twice costs a reading, and one that is taken for read costs what nobody read. Without `paths` all that the
+ * change held was read.
  */
 async function hasBecome(
   $: EngineInterface,
   workspace: string,
   session: Session,
-  { base, commit, paths }: Pick<Range, 'base' | 'commit'> & { readonly paths: readonly string[] },
+  { base, commit, paths }: Pick<Range, 'base' | 'commit'> & { readonly paths?: readonly string[] },
   range: Pick<Range, 'base' | 'commit'>,
 ): Promise<boolean> {
-  if (paths.length === 0) return false
-  if (!(await changedPaths($, workspace, range.base, range.commit)).some((path) => paths.includes(path))) return false
+  if (range.commit === commit) return false
+  const names = await movedFrom($, workspace, commit, range.commit)
+  if (names.length === 0 || (await isStillHeld($, workspace, session, commit, names))) return false
+  if (!(await isIn($, workspace, base, range.base, 'no')) || (await isRepairOf($, workspace, session, range.commit))) return false
   // What it held already before is no newer state of it.
   if (await isIn($, workspace, range.commit, commit, 'no')) return false
-  if (!(await isIn($, workspace, base, range.base, 'no')) || (await isRepairOf($, workspace, session, range.commit))) return false
-  return isRewritten($, workspace, session, commit)
+  const read = paths ?? (await changedPaths($, workspace, base, commit))
+  if (!(await changedPaths($, workspace, range.base, range.commit)).some((path) => read.includes(path))) return false
+  return shareCommit($, workspace, [{ base, commit }, range])
 }
 
 /** Whether a commit was made in this session, as a repair of what is reviewed, and so is none of its author's. */
@@ -394,9 +433,8 @@ export async function findRanges($: EngineInterface, scope: Scope, stand: Pick<S
   const old: typeof all = []
   for (const one of all) {
     const others = all.filter(({ commit }) => commit !== one.commit)
-    const paths = (await isRewritten($, workspace, stand.session, one.commit)) ? await changedPaths($, workspace, one.base, one.commit) : []
     let isOld = false
-    for (const other of others) isOld ||= (await isOfRange($, workspace, one, other)) || (await hasBecome($, workspace, stand.session, { ...one, paths }, other))
+    for (const other of others) isOld ||= (await isOfRange($, workspace, one, other)) || (await hasBecome($, workspace, stand.session, one, other))
     if (isOld) old.push(one)
   }
   const ranges: Range[] = []
@@ -406,9 +444,10 @@ export async function findRanges($: EngineInterface, scope: Scope, stand: Pick<S
     if (parts.every(isKnown)) continue
     // Of a change that was rewritten the newer range stands for all, also for a part whose files are in it no more.
     let isReplaced = false
-    if (ranges.length > 0 && (await isRewritten($, workspace, stand.session, commit))) {
+    for (const newer of ranges) {
+      if (!(await hasBecome($, workspace, stand.session, { base, commit }, newer))) continue
       for (const one of stand.session.stages ?? []) {
-        const isTaken = one.stage === 'slice' && ranges.some((newer) => newer.parts.some(({ id }) => id === one.item))
+        const isTaken = one.stage === 'slice' && newer.parts.some(({ id }) => id === one.item)
         isReplaced ||= isTaken && (await isOfRange($, workspace, one, { base, commit }))
       }
     }

@@ -4,9 +4,12 @@ import { expect, test } from 'claude-code/testing'
 import { readFacts } from '../mod/core/order.ts'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Plan, PlannedItem, PlannedRequirement, SessionStage, Work } from '../mod/core/records.ts'
-import type { JsonObject } from '../mod/core/types.ts'
+import type { EndFacts, JsonObject } from '../mod/core/types.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { describeUnread, reviewParts } from '../mod/ops/end-review.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { questionTexts, readerTexts, reviewAnswers as texts } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
@@ -568,33 +571,147 @@ test('a part of a review is read again where its author changed it since, whatev
   expect(await moved()).toEqual([0, false])
 })
 
-test('a change that its author rewrote keeps its parts, and those that differ now are read again', async () => {
-  const shop = project({ kind: 'review', items: [] })
-  const at = '/shop/.claude/worktrees/feature'
-  shop.git('/shop', 'worktree', 'add', '-b', 'feature', at)
-  const old = shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
-  // The session began on the change, so its own branch holds the old commit for good.
-  shop.git('/shop', 'merge', '--ff-only', 'feature')
-  const work = JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
-  shop.write('work.json', { ...work, sessions: work.sessions.map((one) => ({ ...one, beganAt: old })) })
-  const range = 'main..feature'
-  for (const path of ['src/1.ts', 'src/2.ts']) await shop.review({ stage: 'slice', span: { range, paths: [path] } })
-  for (const name of ['S1-REVIEW-CODE', 'S2-REVIEW-CODE']) shop.send(name)
-  shop.git(at, 'switch', '--detach', `${old}^`)
-  // Another change from the same commit takes no part over.
-  shop.git(at, 'switch', '-c', 'other')
-  shop.commit(at, { 'src/1.ts': 'x\n' })
-  const beside = await shop.review({ stage: 'whole', span: { range: 'main..other' } })
-  expect([beside.exitCode, beside.text.includes(texts.noParts)]).toEqual([1, true])
-  shop.git(at, 'switch', '--detach', `${old}^`)
-  shop.git('/shop', 'update-ref', '-d', 'refs/heads/feature', old)
-  shop.git(at, 'switch', '-c', 'feature')
-  shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'c\n' })
-  const early = await shop.review({ stage: 'whole', span: { range } })
-  expect([early.exitCode, early.text.includes(texts.movedOn('S2', ['src/2.ts']))]).toEqual([1, true])
-  expect((await shop.review({ stage: 'slice', span: { range, paths: ['src/2.ts'] } })).exitCode).toBe(0)
-  expect(shop.stages().map(({ item }) => item)).toEqual(['S1', 'S2', 'S2'])
-  expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
+test('a change that its author rewrote keeps what was read of it, and what may be another change is asked for by itself', async () => {
+  type Shop = ReturnType<typeof project>
+  const [at, there] = ['/shop/.claude/worktrees/feature', '/shop/.claude/worktrees/there']
+  const later = { 'src/2.ts': 'c\n' }
+  const amend = (shop: Shop, folderOf = at): void => {
+    shop.files.set(`${folderOf}/src/2.ts`, later['src/2.ts'])
+    shop.git(folderOf, 'add', '--', 'src/2.ts')
+    shop.git(folderOf, 'commit', '--amend', '--no-edit')
+  }
+  const push = (shop: Shop): void => {
+    shop.git('/shop', 'remote', 'add', 'origin', 'https://example.com/shop.git')
+    shop.git('/shop', 'push', 'origin', 'feature')
+  }
+  const lose = (shop: Shop): void => {
+    const tip = shop.made.commitOf('feature') ?? ''
+    shop.git(at, 'switch', '--detach', tip)
+    shop.git('/shop', 'update-ref', '-d', 'refs/heads/feature', tip)
+  }
+  const { movedOn, noParts } = texts
+  const again = movedOn('S2', ['src/2.ts'])
+  /** How the change goes on, on which branch it then stands, what a call for its whole says, what the parts read are after it, and whose whole is asked for. */
+  const cases: readonly (readonly [string, (shop: Shop, old: string) => void, string, string | null, readonly string[], readonly ('new' | 'old')[]])[] = [
+    ['amended before its push', (shop) => { amend(shop) }, 'feature', again, ['S1', 'S2', 'S2'], ['new']],
+    ['amended behind its push', (shop) => { push(shop); amend(shop) }, 'feature', again, ['S1', 'S2', 'S2'], ['new']],
+    [
+      'amended, and a file of it left out',
+      (shop, old) => {
+        shop.git(at, 'reset', '--merge', 'main')
+        shop.commit(at, { ...later, 'src/3.ts': 'd\n' })
+        shop.git(at, 'commit', '--amend', '-C', old)
+      },
+      'feature',
+      again,
+      ['S1', 'S2', 'S2'],
+      ['new'],
+    ],
+    [
+      'pushed anew by somebody else, and fetched',
+      (shop, old) => {
+        push(shop)
+        shop.git('/shop', 'worktree', 'add', '--detach', there, old)
+        amend(shop, there)
+        shop.made.moveOnRemote('origin', 'feature', shop.made.run(there, ['rev-parse', 'HEAD']).stdout.trim())
+        shop.git('/shop', 'fetch', 'origin', '+refs/heads/feature:refs/remotes/origin/feature')
+      },
+      'origin/feature',
+      again,
+      ['S1', 'S2', 'S2'],
+      ['new'],
+    ],
+    [
+      'rebased onto a newer start',
+      (shop, old) => {
+        shop.git('/shop', 'worktree', 'add', there, 'main')
+        shop.commit(there, { 'src/else.ts': 'x\n' })
+        shop.git(at, 'reset', '--merge', 'main')
+        shop.git(at, 'cherry-pick', old)
+      },
+      'feature',
+      null,
+      ['S1', 'S2'],
+      ['new'],
+    ],
+    [
+      'a second change, where the first lost its branch',
+      (shop) => {
+        lose(shop)
+        shop.git(at, 'switch', '-c', 'other', 'main')
+        shop.commit(at, { ...later, 'src/3.ts': 'd\n' })
+      },
+      'other',
+      noParts,
+      ['S1', 'S2', 'S3'],
+      ['new', 'old'],
+    ],
+    [
+      'a second change on the same branch',
+      (shop) => {
+        shop.git(at, 'reset', '--merge', 'main')
+        shop.commit(at, { ...later, 'src/3.ts': 'd\n' })
+      },
+      'feature',
+      noParts,
+      ['S1', 'S2', 'S3'],
+      ['new', 'old'],
+    ],
+    [
+      'amended on a branch of its own, and the first stands still',
+      (shop) => { shop.git(at, 'switch', '-c', 'other'); amend(shop) },
+      'other',
+      noParts,
+      ['S1', 'S2', 'S3'],
+      ['new', 'old'],
+    ],
+    [
+      // As in a fresh clone, on a second computer or once its entries have run out.
+      'amended, where Git has no reflog of it',
+      (shop) => { amend(shop); lose(shop); shop.git(at, 'switch', '-c', 'feature') },
+      'feature',
+      noParts,
+      ['S1', 'S2', 'S3'],
+      ['new', 'old'],
+    ],
+  ]
+  for (const [name, goesOn, branch, refusal, items, asked] of cases) {
+    const shop = project({ kind: 'review', items: [], way: 'normal' })
+    shop.git('/shop', 'worktree', 'add', '-b', 'feature', at)
+    const old = shop.commit(at, { 'src/1.ts': 'a\n', 'src/2.ts': 'b\n' })
+    // The session began on the change, so its own branch holds the old commit for good.
+    shop.git('/shop', 'merge', '--ff-only', 'feature')
+    const work = (): Work => JSON.parse(shop.files.get(`${folder}/work.json`) ?? '') as Work
+    shop.write('work.json', { ...work(), sessions: work().sessions.map((one) => ({ ...one, beganAt: old })) })
+    const read = async (range: string, path: string): Promise<void> => {
+      await shop.review({ stage: 'slice', span: { range, paths: [path] } })
+      const [[reader] = ['']] = shop.orders()
+      shop.send(reader)
+      shop.note('judged', { agent: reader, round: 1, verdict: 'accepted', reason: null })
+      await shop.review({ stage: 'slice', end: true })
+    }
+    for (const path of ['src/1.ts', 'src/2.ts']) await read('main..feature', path)
+    shop.made.clock.now += 60_000
+    goesOn(shop, old)
+    const range = `main..${branch}`
+    const whole = await shop.review({ stage: 'whole', span: { range } })
+    expect([name, whole.exitCode, whole.text.includes(refusal ?? '')]).toEqual([name, refusal === null ? 0 : 1, true])
+    if (refusal === null) await shop.review({ stage: 'whole', end: true })
+    else await read(range, 'src/2.ts')
+    expect([name, shop.stages().flatMap(({ stage, item }) => (stage === 'slice' ? [item] : []))]).toEqual([name, items])
+    const facts = { call: await makeScope(shop.$, run), folder, work: work(), session: work().sessions[0], plan: shop.plan() } as unknown as EndFacts
+    const [part] = reviewParts(shop.$)
+    const why = (part?.kind === 'bar' ? await part.ask(facts) : null) ?? ''
+    const ends = { new: shop.made.commitOf(branch) ?? '', old }
+    expect([name, [...why.matchAll(/the stage `whole` and "span" as {"range":"\w+\.\.(\w+)"}/g)].map(([, end = '']) => end)]).toEqual([name, asked.map((one) => ends[one].slice(0, 12))])
+    const lines = (await describeUnread(shop.$, facts))?.split('\n').filter((line) => line.startsWith('- '))
+    expect([name, lines]).toEqual([name, asked.map(() => `- ${coveredTexts.wholeNotRead}`)])
+    if (name !== cases.at(-1)?.[0]) continue
+    // Where Git has not even the old commit any more, nothing says that it was read: the question breaks, and the person is told.
+    const gone = work().sessions.map(({ stages = [], ...one }) => ({ ...one, stages: stages.map((read) => (read.commit === old ? { ...read, commit: 'f'.repeat(40) } : read)) }))
+    shop.write('work.json', { ...work(), sessions: gone })
+    await expect(describeUnread(shop.$, facts)).rejects.toThrow('f'.repeat(40))
+  }
 })
 
 test('an item whose reader was sent back is read anew once its stage is closed', async () => {
