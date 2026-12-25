@@ -5,7 +5,7 @@ import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
 import { isOneOfOnePart, isStage } from '../core/readers.ts'
-import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
+import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
 import { changedPaths, countCommit, treeAt } from '../io/changed-count.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
@@ -474,9 +474,9 @@ const isOwed = (stand: Stand, item: PlannedItem): boolean =>
   stand.work.kind !== 'review' && isOneOfOnePart(stand.plan, item, stand.work.kind) && isGivenMore(stand, item)
 
 /** Whether an accepted report on all of the session, or on a range of a review, takes in this commit. */
-async function isReadInAll($: EngineInterface, { place: { workspace } }: Scope, { readings }: Stand, commit: string): Promise<boolean> {
+async function isReadInAll($: EngineInterface, { place: { workspace } }: Scope, { readings }: Stand, commit: string, by: readonly Stage[] = ['whole', 'final']): Promise<boolean> {
   for (const { stage, isReread, commit: read } of readings) {
-    if (isReread || read === null || (stage.stage !== 'whole' && stage.stage !== 'final')) continue
+    if (isReread || read === null || !by.includes(stage.stage)) continue
     if ((await isIn($, workspace, commit, read, 'no')) && (stage.base === null || !(await isIn($, workspace, commit, stage.base, 'no')))) return true
   }
   return false
@@ -518,7 +518,10 @@ async function broughtWith($: EngineInterface, { place: { workspace } }: Scope, 
   return { commits: [commit, ...listed.split('\n').filter((id) => id !== '')], end }
 }
 
-/** Whether a last repair landed in this session that nobody has read since either, by itself or with all of the session. */
+/**
+ * Whether a last repair landed in this session that nobody has read since either, by itself or with all of the work. Whoever
+ * reads the whole passes over each part that was read by itself, as the order says.
+ */
 export async function isAnyLastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<boolean> {
   for (const one of landedHere(stand)) {
     const { commits } = await broughtWith($, scope, one)
@@ -526,10 +529,11 @@ export async function isAnyLastUnread($: EngineInterface, scope: Scope, stand: S
     const { landCommits = [] } = stand.helpers.find(({ name }) => name === one.agent) ?? {}
     const ends = tipsOf(commits.slice(1), landCommits)
     const item = stand.plan.items?.find(({ id }) => id === one.item)
+    const isPassedOver = stand.readings.some(({ stage, isReread }) => !isReread && stage.stage === 'slice' && stage.item === one.item)
     const isRead =
       stand.readings.some(({ commit }) => commit !== null && ends.includes(commit)) ||
       (item !== undefined && (await readersOf($, scope, stand, item, one.commit, one.agent === null)).size > 0) ||
-      (await isReadInAll($, scope, stand, one.commit))
+      (await isReadInAll($, scope, stand, one.commit, isPassedOver ? ['final'] : ['whole', 'final']))
     if (!isRead) return true
   }
   return false
