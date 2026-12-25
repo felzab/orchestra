@@ -14,7 +14,9 @@ export const finalTexts = {
   // Why there is no last reading, for the coordinator
   oneSession: `${nobody} it was built in one session.`,
   noneThorough: `${nobody} none of its sessions went at the level "thorough".`,
-  notLast: 'Another session of this work is still planned, and the whole is read at the end of the last one. No order was written.',
+  notLast:
+    'Another session of this work is still planned, and whether the whole is read once more is settled at the end of the last ' +
+    'one. No order was written.',
   lowered: `${nobody} the person set the level of its last session lower.`,
   proofsFirst: (count: number): string =>
     `${count === 1 ? 'One requirement of an earlier session has a command as its proof' : `${String(count)} requirements of earlier sessions have a command as their proof`}, ` +
