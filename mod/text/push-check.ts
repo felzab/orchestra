@@ -72,6 +72,9 @@ const nothing = 'Nothing was published'
 const noOtherWay = 'Try no other way to publish it, and rewrite no Git commit.'
 /** The person is shown it after an `override` too, beside a push that ran, so it may not say that nothing went out. */
 const waits = "A push of a session's branch waits for the project's gate"
+/** For the person, who may never have opened a terminal. */
+const byThemselves =
+  'publish it themselves, though nobody has looked for keys in it: give them the whole command, and name the folder in which they open a terminal and paste it'
 
 export const pushTexts = {
   /** What broke, where the look had a fault of its own. */
@@ -120,9 +123,9 @@ export const pushTexts = {
   // Where the look could not run
   /** `ready` says what would have gone out, or is `null` where Git does not tell. */
   unread: (ready: string | null): string =>
-    `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready, and that they can publish it themselves with the same command, when nobody has looked for keys in it, or wait until the look runs again`,
+    `${nothing}, since the look for keys could not run. ${ready ?? 'What the call would have sent is still on this computer, as it was'}. Where the call leaves a folder, a file or a text to a variable or a command, or names a file that is not there, write it out whole and make the call once more. Otherwise try no other way: tell the person this and what is ready. They can wait until the look runs again, or ${byThemselves}`,
   tooLarge: (ready: string | null): string =>
-    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can push it themselves, when nobody has looked for keys in it`,
+    `${nothing}: this push is too large to be looked through in one go. ${ready ?? 'What it would have sent is still on this computer, as it was'}. Push it in parts, the older commits first: git push origin <commit>:refs/heads/<branch>. While a session is live its gate counts for the newest commit alone, so each earlier part needs \`override\`. Where one commit alone is too large, tell the person that they can ${byThemselves}`,
   readyPush: (branch: string | null, count: number): string =>
     `Ready to publish: ${branch === null ? '' : `the branch ${branch} with `}${count === 1 ? '1 commit' : `${String(count)} commits`}`,
   readyPost: (thing: Post['thing']): string => `Ready to publish: the ${things[thing]} as the call has it`,
