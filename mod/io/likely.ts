@@ -242,11 +242,13 @@ export async function readOutlook(
   const resetsAt = stand?.resetsAt ?? null
   if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null, pause: { ...pauseOf(said, null, null), resetsAt } }
   const { points } = rate
+  // By the moment that is told, so that the next answer, which goes by that one, finds the same.
+  const ends = end === null ? now + endIn(likely) * 60_000 : Date.parse(end)
   const need: WeekNeed = {
     share: stand.share,
     stop: stand.stop,
     need: (likely.agents.likely ?? likely.agents.from) * points,
-    within: endIn(likely) < 1 || resetsAt === null ? 1 : Math.min(1, (Date.parse(resetsAt) - now) / 60_000 / endIn(likely)),
+    within: resetsAt === null || Date.parse(resetsAt) >= ends ? 1 : (Date.parse(resetsAt) - now) / (ends - now),
     hasExtra,
   }
   const most = likely.agents.to
@@ -368,7 +370,8 @@ export async function keepSaid(
   // An end told again goes with the parts it was first told for.
   const toldFor = move === 'same' && said?.end === end ? said.parts : parts.all
   const kept: SaidEnd = { session: session.name, end: end ?? least, parts: toldFor, isLeast: end === null, at: timeAt(now) }
-  const hasPause = pause.isAhead
+  // Beside a least the person hears of the week alone, which counts until an end is told.
+  const hasPause = pause.isAhead || (end === null && said?.hasPause === true)
   const isAnyMoment = endIn(likely) < 1
   await $.state.set(key, { ...kept, isAnyMoment, hasPause, hasWeek: hasWeek || said?.hasWeek === true })
   const isNew = move !== 'same' || isAnyMoment !== (said?.isAnyMoment === true) || hasPause !== (said?.hasPause === true)

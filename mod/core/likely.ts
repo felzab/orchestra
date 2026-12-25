@@ -341,8 +341,9 @@ const aWeek = 7 * 24 * 60 * 60_000
 
 /**
  * Whether the pause at the weekly stop with which the end was last told has been since. It has once the week began anew, and
- * once the share is past the stop of that time where another one counts now, by which the person let the work go on. Where the
- * week or that stop is not known, one whose moment has passed lies behind it. `resetsAt` is `null` right after a reset.
+ * once the share is past the stop of that time where another one counts now, by which the person let the work go on. Where
+ * nobody knows, one whose moment has passed lies behind it: where the week is not known, and where the work runs to the
+ * limit and no stop before that is on record. `resetsAt` is `null` right after a reset.
  */
 export function hasPaused(
   { hasPause = false, end, at = '' }: SaidEnd,
@@ -352,8 +353,8 @@ export function hasPaused(
 ): boolean {
   if (!hasPause) return false
   if (week !== null && (week.resetsAt === null || Date.parse(week.resetsAt) - aWeek > Date.parse(at))) return true
-  if (week === null || full === null) return Date.parse(end) < now
-  return week.share >= full.stop && !isSameStop(full, week)
+  if (week === null || (full === null && week.stop === 100)) return Date.parse(end) < now
+  return full !== null && week.share >= full.stop && !isSameStop(full, week)
 }
 
 /** What an answer says of a pause at the weekly stop. */
@@ -370,7 +371,8 @@ export interface PauseStand {
  * extra usage carries the work past one of 100: none comes there, which is no news of the work.
  */
 export function pauseOf(said: SaidEnd | null, need: WeekNeed | null, most: number | null): PauseStand {
-  const wasTold = said?.hasPause === true
+  // Beside a least no log keeps it, so another conversation could not say the same.
+  const wasTold = said?.hasPause === true && !said.isLeast
   if (need === null) return { isAhead: wasTold, move: null }
   if (isTooMuch(need)) return { isAhead: true, move: said !== null && !said.isLeast && !wasTold ? 'comes' : null }
   if (!wasTold || need.share >= need.stop || (need.stop === 100 && need.hasExtra)) return { isAhead: false, move: null }

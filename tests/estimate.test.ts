@@ -1087,7 +1087,8 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
     lines.push(line('toldEnd', { at: at(-280), end: at(told.minutes), parts: told.parts }))
   }
   const said = is(0.5) ? { session: 'shop-2', end: at(nearby()), parts: Math.max(1, parts.length - upTo(1)), isLeast: is(0.1) } : null
-  if (said !== null) Object.assign(said, { hasPause: said.parts % 2 === 0 })
+  // Told in this week or in the one before, which was over at least four days ago.
+  if (said !== null) Object.assign(said, { hasPause: said.parts % 2 === 0, at: at(counted % 3 < 1 ? -9 * 1440 : -30) })
   const isStopped = is(0.1)
   const percent = oneOf(5, 40, 77, 78, 79, 79, 79, 85)
   const resetIn = oneOf(2 * 60, 5 * 60, 20 * 60, 64 * 60)
@@ -1119,6 +1120,9 @@ function spansIn(text: string): { readonly about: number; readonly range: readon
 }
 /** The end a text names, as `today around 14:30` or `any moment now`, and what stands in front of it. */
 const endOf = (text: string): string | null => /(?:probably be|this is) done (?:before your week runs full after all: )?(any moment now|in about \d+ minutes|.*? around \d\d:\d\d)/.exec(text)?.[1] ?? null
+/** The same of any answer, also of the line that says that the end last told stands, which leaves the day out where it is today. */
+const namedIn = (text: string): string | null => (endOf(text) ?? /^The end last told stands: (.*?)(?:, without the pause.*)?\.$/.exec(text)?.[1])?.replace(/^today /, '') ?? null
+const namesPause = (text: string): boolean => /without the pause at (?:your|the) weekly stop/i.test(text)
 const moveIn = (text: string): string => /(?:Later|Earlier) than I said \(.*?\)|The time I said \(.*?\) no longer holds/.exec(text)?.[0] ?? ''
 
 /** What is untrue in the answers of one state. */
@@ -1127,12 +1131,14 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
   const engine = shop(given)
   // Each of the two keeps what it tells, so whichever comes first is asked in a folder of its own.
   const other = shop(given)
-  for (const one of [engine, other]) if (said !== null) one.state.set('saidEnd', said)
+  const third = shop(given)
+  for (const one of [engine, other, third]) if (said !== null) one.state.set('saidEnd', said)
   const status = async ({ $ }: typeof engine = engine): Promise<string> => {
     const lines = (await answerCall($, makeRegistry($), callOf('status', 'coordinator'), run)).text.split('\n\n')[0]?.split('\n') ?? []
     return lines.filter((one) => /done|are left/.test(one)).join('\n')
   }
   const before = await status(other)
+  const notice = (await third.notice()) ?? ''
   const text = await engine.estimate('person')
   const kept = engine.state.get('saidEnd')
   const after = await status()
@@ -1146,7 +1152,12 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
   // The log holds it to the half hour, since it was told hours before.
   const heard = said === null ? (told === null ? null : toldAt(now + told.minutes * 60_000, told.minutes + 280)) : said.isLeast ? null : said.end
   const isFloor = told !== null && said === null && toCome.length > 0 && given.lines?.some(({ kind, session }) => kind === 'reported' && session === 'shop-2') === true
+  const hadPause = said !== null && !said.isLeast && said.parts % 2 === 0
+  const isLastWeeks = hadPause && counted % 3 < 1
   const checks: readonly (readonly [string, boolean])[] = [
+    ['a notice names another end', end !== null && namedIn(notice) !== null && namedIn(notice) !== namedIn(text)],
+    ['two places differ on the pause', end !== null && [before, after, again, ...(namedIn(notice) === null ? [] : [notice])].some((one) => namesPause(one) !== namesPause(text))],
+    ['late or freed behind a pause that has been', isLastWeeks && /than I said|after all/.test(`${before}${text}${after}${again}${notice}`)],
     ['status names another end', endOf(before) !== end || endOf(after) !== end],
     ['the next answer names another end', endOf(again) !== end || JSON.stringify(engine.state.get('saidEnd')) !== JSON.stringify(kept)],
     ['status tells the move otherwise', end !== null && moveIn(before) !== move],
@@ -1159,8 +1170,8 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
     ['any moment now too early', end === 'any moment now' && (toCome.length > 0 || isAsked(working.map(({ job }) => job)) || working.some(({ left }) => left >= 1))],
     ['any moment now later than said', end === 'any moment now' && move.startsWith('Later')],
     ['a pause that ends before the end', `${before}${again}`.includes('not before') && clock !== null && resetIn <= clock],
-    // One told with a pause whose moment has passed is behind that pause.
-    ['another end without a word', clock !== null && move === '' && heard !== null && at(clock) !== heard && !(said !== null && said.parts % 2 === 0 && Date.parse(said.end) < now)],
+    // One told with a pause is behind it in a new week.
+    ['another end without a word', clock !== null && move === '' && heard !== null && at(clock) !== heard && !isLastWeeks],
     ['a move to where it was', clock !== null && move !== '' && (move.startsWith('Later') ? clock <= (momentIn(move) ?? 0) : clock >= (momentIn(move) ?? 0))],
     ['two times that do not agree', clock !== null && spans !== null && Math.abs(spans.about - clock) > (spans.about < 57.5 ? 5 : spans.about < 600 ? 30 : 45)],
     ['a time outside its range', (spans?.range ?? null) !== null && spans !== null && (spans.about < (spans.range?.[0] ?? 0) || spans.about > (spans.range?.[1] ?? 0))],
@@ -1202,8 +1213,8 @@ interface Part {
   isLanded: boolean
 }
 
-/** What is untrue in the answers of one work, over its steps. */
-async function walk(seed: number, steps: number): Promise<readonly string[]> {
+/** What is untrue in the answers of one work, over its steps. `hasWeek` is whether the account has a week that fills and begins anew. */
+async function walk(seed: number, steps: number, hasWeek = false): Promise<readonly string[]> {
   const { upTo, oneOf, is } = drawer(seed)
   // The session before took 40 minutes where it had counted 20. A first session has none before it.
   const isLater = is(0.4)
@@ -1211,8 +1222,15 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
   const known = new Map<string, number>(olds.map(({ helper }, index) => [helper.job ?? '', index === 0 ? 40 : 20]))
   const one = shop({
     helpers: olds.map(({ helper }) => helper),
-    lines: isLater ? [line('counted', { at: at(-301), minutes: 20, agents: 2, parts: 9 }, 'shop-1'), ...olds.map((past) => past.line)] : [],
+    lines: [
+      ...(isLater ? [line('counted', { at: at(-301), minutes: 20, agents: 2, parts: 9 }, 'shop-1'), ...olds.map((past) => past.line)] : []),
+      // Three points for each agent.
+      ...(hasWeek ? [['start', 10, 0], ['end', 22, 4]] : []).map(([when = '', percent = 0, agents = 0]) => line('usage', { when, percent, agents, resetsAt: monday, stop: 80, at: at(-600) }, 'shop-1')),
+    ],
   })
+  // Drawn by itself, so that a seed gives the same work with a week and without.
+  const chance = drawer(seed + 100_000)
+  const usedUp = { percent: 40 + chance.upTo(38), stop: 80, resetIn: 60 + chance.upTo(900), newSince: -1 }
   const states = { [me]: one.state, other: new Map<string, unknown>() }
   const others = {
     get: ({ key }: { key: string }) => Promise.resolve({ value: states.other.get(key), version: 0 }),
@@ -1259,6 +1277,22 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     known.set(job, took[job].reduce((sum, its) => sum + its, 0) / took[job].length)
     part.state = job === 'build' ? 'built' : 'read'
     if (is(0.7)) part.isLanded = true
+    usedUp.percent = Math.min(99, usedUp.percent + 1 + chance.upTo(4))
+  }
+  /** The week goes on: it may begin anew, and the person may let the work run on from the stop. */
+  const fills = (): void => {
+    if (minute >= usedUp.resetIn) Object.assign(usedUp, { percent: 1 + chance.upTo(78), resetIn: usedUp.resetIn + 7 * 1440, newSince: minute })
+    if (usedUp.percent >= usedUp.stop && chance.is(0.4)) usedUp.stop = 100
+    Object.assign(one.seen, { percent: usedUp.percent, resetsAt: at(usedUp.resetIn) })
+    one.files.set(rulingsPath, stopAt(usedUp.stop))
+  }
+  /** Whether the pause the person heard of has been: in a new week, or past the stop Claude was told of where another counts. */
+  const hasBeen = (): boolean => {
+    if (heard === null || !namesPause(heard.text)) return false
+    const lines = (one.files.get(`${folder}/log/0001.jsonl`) ?? '').split('\n').filter((text) => text.includes('"weekFull"'))
+    const full = lines.map((text) => JSON.parse(text) as { readonly stop: number }).at(-1)
+    if (usedUp.newSince > heard.at) return true
+    return full === undefined ? usedUp.stop === 100 && (heard.clock ?? heard.at + 5) < minute : usedUp.percent >= full.stop && usedUp.stop !== full.stop
   }
   const standing = (): readonly Part[] => parts.filter(({ state }) => state !== 'dropped')
   const write = (): void => {
@@ -1365,10 +1399,16 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
       if (parts.length - standing().length > before.dropped && states[by].size > 0) left[by] = 'unknown'
     }
     write()
+    if (hasWeek) fills()
+    // Told as later and by no moment, it stands no more once the pause has been.
+    if (hasBeen()) isGone = true
     const { minutes, isLeft, isUnbuilt, isUnknown, factor } = count()
     const place = oneOf(...places)
     const reference = await tryAt('typed estimate', holder)
     const [end, move] = [endOf(reference), moveIn(reference)]
+    const isHeld = isStopped || reference.startsWith('There is no end to tell now')
+    /** What is told of the week beside an end that stands, which no other law here is about. */
+    const isOfWeek = (text: string): boolean => /will probably not fit|after all/.test(text)
     const isTelling = move !== '' || (end !== null && (heard === null || isGone))
     // One whose moment has just passed is due any time, which is news a few minutes later alone. One told as "in about 5
     // minutes" names no moment.
@@ -1381,22 +1421,24 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
 
     for (const [other, by] of [[oneOf(...places), holder], [oneOf(...places.slice(0, 2)), holder === me ? 'other' : me]] as const) {
       const text = await tryAt(other, by)
+      if (end !== null && namedIn(text) !== null && namesPause(text) !== namesPause(reference)) say(`${other} says otherwise of the pause`, text)
+      if (/after all/.test(text) && (heard === null || !namesPause(heard.text) || isGone)) say('a pause goes that nobody waits for', text)
       if (other === 'notice' && !isLeft && left[holder] !== 'unknown' && text.includes(estimateTexts.nothingLeft) !== (left[holder] === 'new')) say(`that nobody is left, ${left[holder] === 'new' ? 'not said' : 'said twice'}`, text)
       if (other === 'notice' && isLate && endOf(text) !== end) say('no word that it takes longer', text)
       if (other === 'notice' && isDueNow) continue
       if (other === 'notice' && !isTelling) {
+        if (isOfWeek(text)) continue
         if (endOf(text) !== null || moveIn(text) !== '') say('a notice of nothing new', text)
         // It names the end that the person heard last, and none where none stands.
         const stands = /^The end last told stands: (.*)\.$/.exec(text)?.[1] ?? null
         if ((stands !== null) !== (end !== null && heard !== null && !isGone)) say('a notice that hides the end last told, or makes one up', text)
-        const isSame = stands === 'any moment now' ? heard !== null && endOf(heard.text) === stands : heard?.clock == null || momentIn(stands ?? '', now + minute * 60_000) === heard.clock
-        if (stands !== null && !isSame) say('a notice with another end than was last told', text)
+        if (stands !== null && namedIn(text) !== namedIn(reference)) say('a notice with another end than was last told', text)
       } else if (endOf(text) !== end || moveIn(text) !== move) say(`${other} names another end than ${reference.split('.')[0] ?? ''}`, text)
     }
 
     const clock = end === null ? null : momentIn(end, now + minute * 60_000)
     const from = move === '' ? null : momentIn(move, now + minute * 60_000)
-    if (heard !== null && !isGone && !isStopped && isLeft) {
+    if (heard !== null && !isGone && !isHeld && isLeft) {
       const isEarly = heard.clock !== null && heard.clock > minute + minutes + 15 && !isUnbuilt
       if (move.endsWith('no longer holds') && isEarly) say('taken back before it was due', reference)
       if (move === '' && end === null) say('no word on the time told', reference)
@@ -1426,6 +1468,8 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     if (isTelling || isDueNow) {
       for (const again of [oneOf(...places), 'notice'] as const) {
         const text = await tryAt(again, holder)
+        // What was typed or read in `status` alone Claude has not heard of the week.
+        if (isOfWeek(text) && !['estimate', 'notice'].includes(place)) continue
         if (moveIn(text) !== '' || (again === 'notice' && endOf(text) !== null)) say(`told twice, by ${place} and ${again}`, text)
       }
     }
@@ -1444,6 +1488,16 @@ for (const seeds of [[0, 1, 5], [9, 12, 19, 20], [42, 43, 319], [1263, 3728, 276
   test(`however a work goes on, the person hears each new end once and from everywhere the same: works ${seeds.join(', ')}`, async () => {
     const found: string[] = []
     for (const seed of seeds) found.push(...(await walk(seed, 12)))
+    expect(found).toEqual([])
+  })
+}
+
+// The same where the week fills, runs up to the stop and begins anew. Each of these was found among thousands as well: two
+// conversations that did not say the same of a pause (1286, 1967), and a told end that went without a word (1178, 1346).
+for (const seeds of [[1, 1178, 1286], [2, 1346, 1967]]) {
+  test(`however the week goes on beside it, every place says the same of the pause: works ${seeds.join(', ')}`, async () => {
+    const found: string[] = []
+    for (const seed of seeds) found.push(...(await walk(seed, 12, true)))
     expect(found).toEqual([])
   })
 }
