@@ -38,6 +38,7 @@ import {
   type Work,
 } from '../core/records.ts'
 import { newWords } from '../core/requirement-table.ts'
+import { isSavingsProposal } from '../core/savings.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
 import { look } from '../io/holder.ts'
@@ -639,6 +640,13 @@ async function write(
     ],
     close: [...close.map(({ id, how, evidence = '' }) => ({ id, how, evidence })), ...over],
   }
+  /** Whether `end` asks for the person's word on it. A review's findings are its result, and a point on the plan is no fault. */
+  const needsWord = ({ id, holder, ruling }: (typeof leave)[number]): boolean => {
+    const entry = standing.entries.find((one) => one.id === id)
+    if (holder !== 'person' || ruling !== undefined || standing.work.kind === 'review' || entry?.kind !== 'finding') return false
+    return (entry.class === 'important' || entry.from !== undefined) && !isSavingsProposal(entry) && !isPlanPoint(entry)
+  }
+  const unasked = leave.filter(needsWord).map(({ id }) => id)
   const entered = await step(settleSteps.writeLedger, () => enter($, call, lines))
   if (entered?.kind !== 'entered') return endUnwritten(entered) ?? failed(statusTexts.noWork)
   const said = [
@@ -649,6 +657,7 @@ async function write(
     weigh.length > 0 ? settleTexts.weighed(weigh) : null,
     ask.length > 0 ? settleTexts.asked(ask.map(({ id }) => id)) : null,
     leave.length > 0 ? settleTexts.left(leave) : null,
+    unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
   ]
   if (carry.length === 0) return ran(said)
