@@ -44,8 +44,7 @@ export const onlyPlanned = (work: Pick<Work, 'name'>, { name, branch }: Pick<Ses
 
 /**
  * Whether a plan session prepared this session, and not a wish that came later: only what it prepared has a specification.
- * At `quick` nobody read what it planned, so that counts as prepared by none.
  */
 export const isPrepared = (work: Pick<Work, 'name' | 'sessions'>, plan: Pick<Plan, 'sessions'>, session: string): boolean =>
-  work.sessions.some((one) => onlyPlanned(work, one) && one.way !== 'quick') &&
+  work.sessions.some((one) => onlyPlanned(work, one)) &&
   plan.sessions.some(({ name, specification }) => name === session && specification !== null)

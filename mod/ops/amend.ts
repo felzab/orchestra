@@ -342,7 +342,7 @@ function faultsIn(
       // How it is shown is no word of theirs, but giving a proof takes back that it is not built, and a weaker one shows less.
       else if (bar === 'needed' && (!hasWords || changesStatement || one.notBuilt !== undefined || isWeaker(kind, one.kind))) {
         faults.push(amendTexts.needsRuling(id, one.source))
-      }
+      } else if (one.kind === 'look' && kind !== undefined && kind !== 'look') faults.push(amendTexts.ownLook(id))
     } else if (bar === 'notStanding') faults.push(amendTexts.notStanding(id, ruling))
     // One that was added departs from nothing, and may come from the very ruling that asked for it.
     else if (bar === 'notLater' && added !== true) faults.push(amendTexts.notLater(id, one.source, ruling))

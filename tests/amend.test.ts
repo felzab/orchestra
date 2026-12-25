@@ -167,6 +167,12 @@ test("a new proof of a line from the person's words goes without their ruling on
       }
     }
   }
+  // Of a line that Claude derived, their own look alone is theirs.
+  const derived = (kind: 'look' | 'test') => folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'derived: the till', kind })] }) })
+  const looked = await callAmend(derived('look'), [{ requirement: 'REQ-2', proof, kind: 'reading' }])
+  expect([looked.exitCode, looked.text.includes(amendTexts.ownLook('REQ-2'))]).toEqual([1, true])
+  expect((await callAmend(derived('look'), [{ requirement: 'REQ-2', proof: 'they say so', kind: 'look' }])).text).not.toContain(amendTexts.ownLook('REQ-2'))
+  expect((await callAmend(derived('test'), [{ requirement: 'REQ-2', proof, kind: 'reading' }])).exitCode).toBe(0)
   // With their ruling a weaker one goes, and a proof whose kind nobody wrote down may have been a test.
   expect((await callAmend(folderOf(), [{ requirement: 'REQ-2', proof, kind: 'look' }], { ruling: 4 })).exitCode).toBe(0)
   const bare = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: undefined })] }) })
