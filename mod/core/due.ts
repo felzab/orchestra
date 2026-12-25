@@ -142,6 +142,8 @@ export function nameDue(
   const isHeld = facts.isAway || facts.session.stoppedAt !== null
   const open = questions
     .filter(({ holder, askedAt }) => !isHeld && holder === 'person' && askedAt === undefined)
+    // Nobody needs an answer on what is gone since, and the next fix or landing closes that question.
+    .filter(({ about }) => about?.every((id) => !facts.entries.some((one) => one.id === id)) !== true)
     .map(({ id }) => id)
   // One thing, since the sentence counts them: one that did not fit into a dialog is named again with those that are left.
   const unasked = open.length === 0 ? [] : [{ key: `unasked ${open.join(' ')}` }]
