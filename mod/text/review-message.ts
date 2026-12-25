@@ -17,6 +17,15 @@ export const fixMessageTexts = {
     'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote.',
   ].join('\n'),
+  /**
+   * Of files that only a program opens Git says no more than that they differ. `commit` holds the file as it was before the
+   * fix.
+   */
+  unseen: (files: readonly { readonly path: string; readonly commit: string }[]): string =>
+    [
+      'Of these files the diff shows only that they changed. The command beside each gives the file as it was before the fix: with a shell, compare the two.',
+      listed(files.map(({ path, commit }) => `\`${path}\`: \`git show "${commit}:${path}"\``)),
+    ].join('\n'),
   /** The words of these findings, since the message holds their ids alone. */
   named: (findings: readonly string[]): string => ['The findings your message names:', listed(findings)].join('\n'),
   finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
@@ -25,6 +34,13 @@ export const fixMessageTexts = {
     [
       `${isCode ? 'The fix changes code. ' : ''}Hold what it wrote, and what it may break elsewhere, against these too:`,
       listed([...checklists.map((path) => `\`${path}\``), ...(isCode ? [questionTexts.shown, questionTexts.misuse] : [])]),
+      ...(checklists.some((path) => path.endsWith('/visual.md')) ? [fixMessageTexts.forLook] : []),
       'What it breaks elsewhere is a finding of the fix as well.',
     ].join('\n'),
+  /** The program cannot tell from the paths whether what the fix changed shows. */
+  forLook: 'Work those on the look and on `accessibility` only where the fix changes what a person sees.',
+  /** For the coordinator, before the message, where the reader has no shell. */
+  noShell: (reader: string, files: readonly string[]): string =>
+    `${reader} has no program for ${files.join(', ')}, which this fix changed, and cannot see whether the fault there is gone. ` +
+    'Order an agent with the job `check-finding` for that, which has a shell.',
 }
