@@ -13,6 +13,7 @@ import { endInOneLine, estimateAtEnd } from '../mod/ops/estimate.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { estimateTexts } from '../mod/text/estimate.ts'
 import { statusTexts } from '../mod/text/status.ts'
+import { stopTexts } from '../mod/text/stop.ts'
 import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
 
 /** Noon of a Friday on the clock of the computer that runs this. */
@@ -684,6 +685,15 @@ test('who takes a stopped session up again hears at once that the end told befor
   // Claude's own look names none, and the first agent's end says it no second time.
   expect(await begin()).not.toContain('This will probably')
   expect(await one.notice()).toBe('The end last told stands: around 12:40.')
+
+  // Whoever says so in words hears it too.
+  const said = shop({
+    ...{ plan: planted.plan, helpers: cut, change: { way: 'quick', stoppedAt: at(-700) } },
+    lines: [...planted.lines, line('toldEnd', { at: at(-880), end: at(-780), parts: 5 })],
+  })
+  const goOn = async () => (await answerCall(said.$, makeRegistry(said.$), callOf('stop', 'coordinator', { goOn: true }), run)).text
+  expect(await goOn()).toBe([stopTexts.lifted, estimateTexts.nameEnd('Later than I said (yesterday around 23:00): This will probably be done today around 12:40.')].join('\n\n'))
+  expect(await goOn()).toBe(stopTexts.noStop)
 })
 
 test('while a stop holds the work, the answer says what lets it go on, also where that is the reset itself or a message', async () => {

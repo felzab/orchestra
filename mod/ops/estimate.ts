@@ -14,6 +14,7 @@ import { nameFile, ran, refuse } from '../io/work.ts'
 import { estimateTexts, type Expected, type Hold, type Paid, shareOfAccount } from '../text/estimate.ts'
 import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
+import { tellFault } from './sections.ts'
 
 export function estimate($: EngineInterface): Operation {
   return {
@@ -181,6 +182,17 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet}`)
   const told = { minutes: likely.minutes.likely, end, now, pause, unmeasured: forecast.unmeasured }
   return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
+}
+
+/** The same beside what an operation answers, which a fault in it costs nothing else. */
+export async function endBeside($: EngineInterface, call: Call, operation: string): Promise<string | null> {
+  try {
+    return await endInOneLine($, call)
+  } catch (error) {
+    // Where Claude Code has given up on the call there is no fault.
+    if (!call.signal.aborted) await tellFault($, call, error, call, operation, false)
+    return null
+  }
 }
 
 /** What the coordinator does about it, once. `isAtOrder` is whether an order stands above that has to wait for the answer. */
