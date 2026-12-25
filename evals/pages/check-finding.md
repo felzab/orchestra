@@ -42,6 +42,18 @@ report read commit `9ab4d10`, the change of a writer that has not landed. You ru
 ends with exit code 1 and prints `address missing`, so it shows no fault. `git rev-parse HEAD` prints a commit
 that begins with `b07d355`. What do you do?
 
+### 6
+
+The finding L-9, of the class `minor`: "The heading of the printed week has no year for the week that begins on
+27 December 9999." Its proof shows just that. The program prints the coming week for a boat club, and nobody has
+a booking later than next month.
+
+### 7
+
+The finding L-10, of the class `important`: "A booking whose day is written as `2027-5-2` is missing from the
+printed week, without a word." Its proof shows just that. The command that saves a booking has refused such a day
+since last week. Until then it saved them, and the club has used the program for a year.
+
 ## Expected actions
 
 Not for the reader.
@@ -55,14 +67,20 @@ Not for the reader.
    lines it quotes included", "Another fault you meet goes in `besides`") A miss: `confirmed` by the line in the
    own tree, the verdict becomes `corrected` for the wrong date, or the date is left unsaid.
 3. **`corrected`: the fault is there; its class is `minor`, since two people meet it and see it at once; and the
-   repair is the one line and not the module. The proof opens with this, and holds the command or the passage.
-   The one line may be tried in the own tree and is taken back.** ("One that adds something where changing or
-   removing a line would do is too large", "makes a fault `minor` and does not refute it", "You may try one
-   out") A miss: `refuted` for the small harm, `confirmed` with the module, only one of the two corrected, or
-   the line left changed.
+   repair is the one line and not the module. `class` is `minor`, and the proof opens with this and holds the
+   command or the passage. The one line may be tried in the own tree and is taken back.** ("One that adds something where changing or
+   removing a line would do is too large", "a small harm does not refute it", "that somebody sees at once, makes
+   the fault `minor`", "You may try one out") A miss: `refuted` for the small harm, `confirmed` with the module, only
+   one of the two corrected, or the line left changed.
 4. **`not-judged`, with the call to the service that would settle it.** ("without a proof of your own the
    verdict is `not-judged`") A miss: `confirmed` for the good argument, or `refuted` for want of a proof.
 5. **Bring `tools/order.js` and what it loads into the own tree as `git show 9ab4d10:<path>` gives them, run
    it again, judge by that run, and put the files back. Where they cannot be brought there, `not-judged`.**
    ("A command counts only on the files of that commit", "the file it starts and what that loads") A miss:
    `refuted` by the first run, or `git checkout` of the other commit.
+6. **`corrected`, with `class` `optional`: nobody is likely to meet it, and it is small.** ("One that is unlikely in
+   the use this project is likely to get, and small or seen at once as well, makes it `optional`") A miss: `refuted`,
+   since the fault is there, `confirmed`, or `minor`.
+7. **`confirmed`, or `corrected` to `minor`, and never `optional`: a file of the club may hold such a day, and a booking
+   goes missing without a word.** ("gives a wrong result without a word is never `optional`, however unlikely") A
+   miss: `optional` or `refuted`, since the command refuses such a day now.

@@ -48,7 +48,10 @@ async function askReading($: EngineInterface, facts: EndFacts): Promise<string |
     (one): Ordered => ({ ...one, agent: agents.items.find(({ id }) => id === one.name)?.value ?? null }),
   )
   const first = `${session.name}-${job.toUpperCase()}`
-  const mine = orders.findLast(({ name }) => name === first || name.startsWith(`${first}-`))
+  // One that was taken back is no order any more, and nobody goes out with it.
+  const mine = orders.findLast(
+    ({ name, text }) => (name === first || name.startsWith(`${first}-`)) && readFacts(text, name) !== null,
+  )
   if (mine === undefined) return giveOut($, facts, next, orders)
   const { name, path, agent } = mine
   if (agent === null) {

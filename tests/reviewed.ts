@@ -161,7 +161,7 @@ export async function reviewed({ kind = 'build', session, plan, answers = [], fi
     find: async (id: string, from: string, more: Partial<LedgerEntry> = {}): Promise<void> => {
       await pass()
       const own = { kind: 'finding', text: `The sum is off (${id})`, holder: 'coordinator', class: 'important', item: 'S1' }
-      append('ledger/0001.jsonl', { id, at: now(), event: 'open', stage: 'slice', from: `${from} 1 F1`, ...own, ...more })
+      append('ledger/0001.jsonl', { id, at: now(), event: 'open', stage: 'slice', from: `${from} 1 F${id.slice(2)}`, ...own, ...more })
     },
     /** What the person says of an entry, by the number of their ruling where they gave one. */
     give: (id: string, fields: object): void => {

@@ -70,7 +70,7 @@ function factsOf({ parts = 4, agents, way = 'thorough', helpers = [], checklist 
   return {
     ...{ work: planning, session: { ...session, way }, plan, log },
     helpers: [...helpers, ...upTo(others).map((number) => agent(`S9-MEASURE-${String(number)}`, 'measure'))],
-    orders: [{ name: reader, item: null, succeeds: null, checklists: [`/plugin/checklists/${checklist}.md`] }],
+    orders: [{ name: reader, item: null, succeeds: null, job: 'read-plan' as const, paths: [], checklists: [`/plugin/checklists/${checklist}.md`] }],
   }
 }
 
@@ -283,7 +283,7 @@ S6 Part 6
 
 ${asOf(95)}
 
-16 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
+18 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
 Repairs, the time between two agents and any job without minutes below are not in it.
 
 - build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 in the session before, and 1.5 times the usage it took there.
@@ -291,7 +291,7 @@ Repairs, the time between two agents and any job without minutes below are not i
 - review-proof: 1 to come.
 - review-code: 8 to come.
 - review-words: 1 to come.
-- review-intent: 1 to come.
+- review-intent: 3 to come.
 
 The end first told for this session: about 13:00 on 2026-01-02. 41 % of the week is used, and from 80 % on no new agent starts. \
 At most 64 agents run at once.
@@ -416,16 +416,17 @@ test('beside the end first told the order names the likely one now, and what tha
   const log = [
     line('counted', -910, { session: 'shop-1', minutes: 100, agents: 2, parts: 9 }),
     ...old.map(({ name }, index) => line('reported', -800 + 100 * index, { session: 'shop-1', agent: name, round: 1 })),
-    // S1 was first sent out an hour ago and again a minute ago, so 99 of its 100 minutes are left, and S2 waits for it.
+    // S1 was first sent out an hour ago and again a minute ago, so 49 of the 50 minutes of a second round are left, and
+    // S2 waits for it.
     line('messaged', 59, { agent: 'S1-BUILD', round: 2 }),
-    line('toldEnd', 1, { end: at(300) }),
+    line('toldEnd', 1, { end: at(200) }),
   ]
   const plan = planOf(4)
   const items = (plan.items ?? []).map((one) => (one.id === 'S2' ? { ...one, after: ['S1'] } : one))
   const given = { plan: { ...plan, items }, helpers: [...old, agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 })] }
   const said = (minutes: number): string => `about ${at(minutes).slice(11, 16)} on ${at(minutes).slice(0, 10)}`
-  const told = `The end first told for this session: ${said(300)}. `
-  const likely = `The likely end now, with the usual repairs: ${said(450)}, without the jobs that have no minutes`
+  const told = `The end first told for this session: ${said(200)}. `
+  const likely = `The likely end now, with the usual repairs: ${said(360)}, without the jobs that have no minutes`
   const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
     ['open', { log }, `${told}${likely}. At most`],
     ['with a pause to come', { log: [usage('start', 10, 0), usage('end', 60, 100), ...log], share: 75 }, `${told}${likely} and without the pause at the weekly stop. 75 % of the week`],
@@ -436,7 +437,7 @@ test('beside the end first told the order names the likely one now, and what tha
     await planShow()
     const order = files.get(`${shop}/briefs/${reader}.md`)
     expect([name, order]).toEqual([name, expect.stringContaining(says)])
-    expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 199 minutes')])
+    expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 149 minutes')])
   }
 
   // In a first session the time is a rough one, by the project's last work or by the agents of this one.

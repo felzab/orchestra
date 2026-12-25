@@ -23,6 +23,9 @@ export const startViewTexts = {
     'This conversation is in default mode, where Claude Code asks the person about each edit of an agent and each ' +
     'command they have not allowed. Say in half a sentence of your reply that accept-edits mode spares them the first ' +
     'and auto mode both.',
+  acceptEditsMode:
+    'This conversation is in accept-edits mode, where Claude Code asks the person about each command of an agent that ' +
+    'they have not allowed. Say in half a sentence of your reply that auto mode spares them that.',
 
   // A work that waits and is not gone on with
   /** Without it Claude searches the whole data root for the plan of such a work. */

@@ -8,6 +8,7 @@ import {
   factorsOf,
   firstOf,
   inTheirRounds,
+  isDue,
   isTooMuch,
   type Likely,
   likelyOf,
@@ -19,6 +20,7 @@ import {
   wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
+import { earlierProofs } from '../core/order.ts'
 import type { LastWork, SaidEnd } from '../../types/index.d.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
@@ -37,6 +39,7 @@ import { timeAt } from '../core/time.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
 import { readOpen } from './ledger.ts'
+import { whyNoFinal } from './last-reading.ts'
 import { logLine } from './log.ts'
 import { readEntries, readJson, readLines } from './store.ts'
 import { readStand } from './week-held.ts'
@@ -57,12 +60,13 @@ export async function readRecords(
   scope: Scope,
 ): Promise<
   | { readonly kind: 'read'; readonly records: Records }
-  | { readonly kind: 'noWork' }
+  /** `ended` is the folder's last work, where that is over. */
+  | { readonly kind: 'noWork'; readonly ended: Work | null }
   | { readonly kind: 'unreadable'; readonly files: readonly Unreadable[] }
 > {
   const held = await readHeld($, scope)
   if (held.kind === 'unreadable') return { kind: 'unreadable', files: [held.file] }
-  if (held.kind === 'missing') return { kind: 'noWork' }
+  if (held.kind === 'missing') return { kind: 'noWork', ended: null }
   const folder = workFolder(scope.place.roots, held.value.work)
   const [work, plan, agents, log, ledger] = await Promise.all([
     readJson($, workFile(folder), asWork),
@@ -75,7 +79,8 @@ export async function readRecords(
   const unread = [work, plan].flatMap((one) => (one.kind === 'unreadable' ? [one.file] : []))
   const files = [...unread, ...agents.unreadable, ...log.unreadable, ...ledger.unreadable]
   if (files.length > 0) return { kind: 'unreadable', files }
-  if (work.kind !== 'found' || work.value.end !== null) return { kind: 'noWork' }
+  if (work.kind !== 'found') return { kind: 'noWork', ended: null }
+  if (work.value.end !== null) return { kind: 'noWork', ended: work.value }
   return {
     kind: 'read',
     records: {
@@ -127,7 +132,10 @@ export async function readOutlook(
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
-  const known = { kind: work.kind, plan, session, helpers }
+  const hasFinal = plan !== null && (await whyNoFinal($, scope, { work, session, plan })) === null
+  const begun = work.sessions.map(({ name }) => name)
+  const final = hasFinal ? { hasProofs: earlierProofs(plan.requirements ?? [], begun, session.name).length > 0 } : null
+  const known = { kind: work.kind, plan, session, helpers, final }
   const parts = partsIn(known)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
@@ -150,27 +158,30 @@ export async function readOutlook(
   // One that counted before anything was measured leaves no factor, so its minutes alone can be what the time comes from.
   const isOfOtherWork =
     ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
-  const reckoned = likelyOf({ forecast, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
+  const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
+  const said = saidIn(kept, lines.toReversed(), session.name)
+  const least = forecast.minutes ?? 0
+  const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
+  const stands = wasNamed && !isDue(said, now, least)
+  // A time that still lies ahead is told again where nobody left was measured.
+  const counted = { ...forecast, minutes: stands ? least : forecast.minutes }
+  const reckoned = likelyOf({ forecast: counted, parts, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld })
+  const points = pointsForEach(lines)
+  // Nothing is left of what was counted, and somebody without a time is still at work or to come.
+  const isOpen = reckoned !== null && endIn(reckoned) < 1 && unmeasured.length > 0
   // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
-  // only those at work now were measured and a stop holds the rest back, or where nothing is left of what was counted and
-  // somebody without a time is still at work or to come.
-  const isLate = reckoned !== null && endIn(reckoned) < 1
+  // only those at work now were measured and a stop holds the rest back, or where the end is open and no time told before
+  // still lies ahead.
   const isUnknown =
     isDone ||
     unmeasured.includes('build') ||
     (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
-    (isLate && unmeasured.length > 0)
-  const points = pointsForEach(lines)
-  const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
-  const said = saidIn(kept, lines, session.name)
-  // A time that was told goes where none can be told any more, unless a stop or the end of all is why.
-  const isGone = !isHeld && !isDone && said !== null && !said.isLeast
+    (isOpen && !stands)
   const isKnown = reckoned !== null && !isUnknown
-  const move = isKnown ? moveOf(reckoned, said, now, forecast.minutes ?? 0) : isGone ? 'gone' : 'same'
-  // What a stop holds is told from its end on, and as no moment. The log holds the end first told alone, and a later one may
-  // have been told since, so only what this conversation told is told again.
-  const isOwn = kept?.session === session.name
-  const { likely, end } = isKnown ? asTold(reckoned, isHeld || !isOwn ? null : said, move, now) : { likely: null, end: null }
+  // A time that was told goes where none can be told any more, once it is due, unless a stop or the end of all is why.
+  const move = !isKnown ? (wasNamed && !stands ? 'gone' : 'same') : isOpen ? 'same' : moveOf(reckoned, said, now, least, parts.isBegun)
+  // What a stop holds is told from its end on, and as no moment.
+  const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move },
@@ -192,11 +203,11 @@ export async function readOutlook(
 }
 
 /**
- * What the newest ended work of the project measured, of those that measured a job. One of the same kind comes before any
- * other, since a review measures no build, and among those of the same kind one that left a factor before one that did not, as
- * after a single agent. Where none left one, the minutes go by a fixed one. The state keeps it, so that the works are looked
- * through once in a conversation. It holds results and no records, since agents of two works can have one name. A work of
- * which a file cannot be read is passed over.
+ * What the newest ended work of the project measured, of those that measured a job. One that measured what the open work is
+ * about comes before any other, since one the coordinator built itself measures no build. Then comes one of the same kind,
+ * and then one that left a factor, which none does after a single agent. Where none left one, the minutes go by a fixed one.
+ * The state keeps it, so that the works are looked through once in a conversation. It holds results and no records, since
+ * agents of two works can have one name. A work of which a file cannot be read is passed over.
  */
 async function readLastWork($: EngineInterface, { place }: Scope, { name: open, kind, workspace }: Work): Promise<LastWork> {
   const key = { plugin: 'orchestra', key: 'reckonedBy' } as const
@@ -207,11 +218,15 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
   const ended = (await findAllWorks($, place.roots)).items.flatMap((one) =>
     one.workspace === workspace && one.end !== null ? [{ ...one, endedAt: Date.parse(one.end.at) }] : [],
   )
-  let measured: LastWork | null = null
-  let spare: LastWork | null = null
+  const isMain = (job: string): boolean => (kind === 'build' ? job === 'build' : kind !== 'review' || job.startsWith('review-'))
+  let found: LastWork = { ...own, factors: null, minutes: {} }
+  /** How well it fits, where what it measured counts for more than its kind, and its kind for more than a factor. */
+  let fit = -1
   const isAlike = (one: Pick<Work, 'kind'>): number => (one.kind === kind ? 1 : 0)
-  for (const { name, kind: its, sessions } of ended.sort((one, other) => isAlike(other) - isAlike(one) || other.endedAt - one.endedAt)) {
-    if (spare !== null && its !== kind) break
+  for (const one of ended.sort((some, other) => isAlike(other) - isAlike(some) || other.endedAt - some.endedAt)) {
+    const { name, sessions } = one
+    // Those of the same kind stand in front, so no later one can fit better.
+    if (fit >= 5 + 2 * isAlike(one)) break
     const folder = workFolder(place.roots, name)
     const [agents, log] = await Promise.all([readEntries($, agentsFolder(folder), asHelper), readLines($, logFolder(folder), asLogLine)])
     if (agents.unreadable.length + log.unreadable.length > 0) continue
@@ -219,13 +234,11 @@ async function readLastWork($: EngineInterface, { place }: Scope, { name: open, 
     const minutes = Object.fromEntries(minutesByJob(helpers, log.items, sessions.at(-1)?.name ?? ''))
     if (Object.keys(minutes).length === 0) continue
     const factors = factorsOf(sessions, helpers, log.items)
-    if (factors !== null) {
-      measured = { ...own, factors, minutes }
-      break
-    }
-    spare ??= { ...own, factors: { minutes: null, agents: null }, minutes }
+    const its = 4 * Number(Object.keys(minutes).some(isMain)) + 2 * isAlike(one) + Number(factors !== null)
+    if (its <= fit) continue
+    fit = its
+    found = { ...own, factors: factors ?? { minutes: null, agents: null }, minutes }
   }
-  const found = measured ?? spare ?? { ...own, factors: null, minutes: {} }
   await $.state.set(key, found)
   return found
 }
@@ -235,23 +248,18 @@ export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boo
 }
 
 /**
- * Notes what the coordinator was told: what was first counted and the end it was first told, each once a session, that the
- * work does not fit into the week. A line that cannot be written is written by the next answer, so nobody is told.
+ * Notes what the coordinator was told beside the end: once a session what was first counted, and that the work does not fit
+ * into the week. A line that cannot be written is written by the next answer, so nobody is told.
  */
 export async function noteTold(
   $: EngineInterface,
   scope: Scope,
   { work, lines }: Records,
-  { session, now, forecast, parts, likely, isHeld, tooMuch }: Outlook,
+  { session, forecast, parts, tooMuch }: Outlook,
 ): Promise<void> {
   if (firstOf(lines, session.name, 'counted') === null) {
     const counted = { minutes: Math.round(forecast.minutes ?? 0), agents: forecast.toCome.length, parts: parts.open }
     await logLine($, scope, 'counted', counted, work.name)
-  }
-  if (likely === null || isHeld) return
-  const end = timeAt(now + endIn(likely) * 60_000)
-  if (likely.minutes.likely !== null && firstOf(lines, session.name, 'toldEnd') === null) {
-    await logLine($, scope, 'toldEnd', { end, parts: parts.all }, work.name)
   }
   if (tooMuch !== null && !tooMuch.wasTold) {
     const { stop, hasExtra } = tooMuch.need
@@ -259,8 +267,16 @@ export async function noteTold(
   }
 }
 
-/** Keeps the end an answer in this conversation told, by which the next one says that it has moved. */
-export async function keepSaid($: EngineInterface, { session, now, parts, likely, end, said, move, isHeld }: Outlook): Promise<void> {
+/**
+ * Keeps the end an answer in this conversation told, by which the next one says that it has moved. Whoever asked, each new
+ * one stands in the log: the first is held against the real end, and the last is what the next conversation goes by.
+ */
+export async function keepSaid(
+  $: EngineInterface,
+  scope: Scope,
+  { work }: Records,
+  { session, now, parts, likely, end, said, move, isHeld }: Outlook,
+): Promise<void> {
   const key = { plugin: 'orchestra', key: 'saidEnd' } as const
   // A time is taken back once. As a least it stands in front of no later answer.
   if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true })
@@ -269,6 +285,7 @@ export async function keepSaid($: EngineInterface, { session, now, parts, likely
   // An end told again goes with the parts it was first told for.
   const told = move === 'same' && said?.end === end ? said.parts : parts.all
   await $.state.set(key, { session: session.name, end: end ?? least, parts: told, isLeast: end === null })
+  if (end !== null && move !== 'same') await logLine($, scope, 'toldEnd', { end: least, parts: parts.all }, work.name)
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */

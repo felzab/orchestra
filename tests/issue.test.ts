@@ -140,12 +140,15 @@ test('the first fault of its sort shows the whole report with its link, and with
     expect(first).toBe('Orchestra had a fault of its own and could not answer this command.')
   }
 
-  const quiet = sit({ faultReports: 'never', tags: ['1.0.2'] })
+  const quiet = sit({ faultReports: 'never', tags: ['1.0.3'] })
   const told = await meet(quiet, error)
   const signature = quiet.issues()[0]?.signature ?? ''
   expect([told, quiet.calls]).toEqual([[faultTexts.recorded(null, signature)], []])
+  // Updated since: what the person has is said as of now, and not as of the fault.
+  quiet.files.set('/plugin/.claude-plugin/plugin.json', JSON.stringify({ version: '1.0.2' }))
   const asked = (await issue(quiet, { kind: 'fault', signature })).text
   expect(asked).toContain(`Signature: ${signature}\n`)
+  expect(asked).toContain('orchestra 1.0.3 is out, and you have 1.0.2.')
 })
 
 test('ten throws show one report and leave the count 10, and it holds no path and no name of anybody', async () => {

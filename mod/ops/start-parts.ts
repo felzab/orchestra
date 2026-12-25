@@ -92,10 +92,11 @@ function listWorks(scope: Scope, { states }: View): readonly string[] {
   ])
 }
 
-/** In default mode alone each edit of an agent asks the person. */
+/** Default mode asks the person about an agent's edits and its commands, and accept-edits mode about its commands. */
 async function nameMode($: EngineInterface): Promise<readonly string[]> {
   const { value: mode } = await $.state.get({ plugin: 'engine', key: 'mode' })
-  return mode === 'default' ? [startViewTexts.defaultMode] : []
+  if (mode === 'default') return [startViewTexts.defaultMode]
+  return mode === 'acceptEdits' ? [startViewTexts.acceptEditsMode] : []
 }
 
 // The start view

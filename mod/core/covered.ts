@@ -101,8 +101,7 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
   if (isRepair && isReadAgain) return null
 
   const slices = ordered.filter(({ stage }) => stage.stage === 'slice' && [item, ...parts].includes(stage.item))
-  const isRead = (one: Ordered): boolean => one.readers.length - lacking(one, readings).length >= needed
-  const read = slices.filter(isRead)
+  const read = slices.filter((one) => isReadBy(needed, one, readings))
   const newest = slices.at(-1)
   if (read.length === 0 && !(tips === null && isReadAgain)) {
     // Whoever found the fault reads the repair, so nobody new is ordered for it but where a reading of it has begun.
@@ -124,9 +123,17 @@ export function findGap(asked: ItemAsked, { readings, ordered }: Readings): Gap 
   return uses.some((one) => lacking(one, readings).length === 0) ? null : gapOf(uses.at(-1), 1, readings, { item, stage: 'exercise' })
 }
 
-/** Whether a report of one of its readers is still to come. A stage that was closed gets none any more. */
+/** Whether as many of its readers as this have read all of it. */
+export const isReadBy = (needed: number, one: Ordered, readings: readonly Reading[]): boolean =>
+  one.readers.length - lacking(one, readings).length >= needed
+
+/**
+ * Whether a report of one of its readers is still to come. A stage that was closed gets none any more, and nor does one of
+ * whose first report was sent back and who has read a fix since.
+ */
 const isWaiting = (one: Ordered, readings: readonly Reading[]): boolean =>
-  one.stage.endedAt === undefined && lacking(one, readings).length > 0
+  one.stage.endedAt === undefined &&
+  lacking(one, readings).some(({ reader }) => !readings.some(({ stage, reader: name }) => stage === one.stage && name === reader))
 
 /** The readers of a stage of whom no report on all of it was accepted. */
 const lacking = ({ stage, readers }: Ordered, readings: readonly Reading[]): Ordered['readers'] =>
@@ -214,16 +221,15 @@ export interface Landing {
 }
 
 /**
- * The important findings that keep the work of an item from landing. One of another cause, which another fix mends, is none
- * of them, and neither is one no reader answers for that this landing closes, since it was given to the item before the work
- * began.
+ * The findings on an item that its landing would leave open, of which the important ones keep it from landing. One of
+ * another cause, which another fix mends, is none of them, and neither is one no reader answers for that this landing
+ * closes, since it was given to the item before the work began.
  */
-export function findHolding(
+export function findLeftOpen(
   { item, begun, elsewhere, way, session }: Landing,
   facts: FindingFacts & { readonly given: ReadonlyMap<string, { readonly item: string; readonly at: string }> },
 ): readonly LedgerEntry[] {
   return findingsOn(item, facts).filter((entry) => {
-    if (entry.class !== 'important') return false
     if (elsewhere.includes(entry.id)) return false
     if (entry.item !== item) return true
     // Who read in an earlier session can be asked no more, and the repair has a reader of its own then.

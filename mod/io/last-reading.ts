@@ -1,0 +1,29 @@
+// Whether a session ends with a reading of the whole work once more, by agents that built none of it.
+import type { EngineInterface } from 'claude-code'
+import { isPlanning } from '../core/names.ts'
+import type { Session, Work } from '../core/records.ts'
+import type { Scope } from '../core/types.ts'
+import { finalTexts as texts } from '../text/final.ts'
+import { readSettings } from './config.ts'
+import type { Stand } from './readings.ts'
+
+/** The sessions of a work without the one that only planned it. */
+export const builtIn = (work: Work): readonly Session[] =>
+  // The kind says it no more once the first of the others began. A plan session that built after all has a branch.
+  work.sessions.filter(({ name, branch }) => !isPlanning({ ...work, kind: 'plan' }, name) || branch !== null)
+
+/** Why nobody is to read the whole of the work at this end, or `null`. */
+export async function whyNoFinal(
+  $: EngineInterface,
+  scope: Scope,
+  { work, session, plan }: Pick<Stand, 'work' | 'session' | 'plan'>,
+): Promise<string | null> {
+  const sessions = builtIn(work)
+  if (plan.sessions.some(({ name, state }) => state === 'planned' && name !== session.name)) return texts.notLast
+  if (sessions.length < 2) return texts.oneSession
+  if (!sessions.some(({ way }) => way === 'thorough')) return texts.noneThorough
+  if (session.way === 'thorough') return null
+  // With `auto` the lower level was orchestra's own choice for this session, which says nothing of the whole.
+  const { value } = (await readSettings($, scope, work.name)).inForce.thoroughness
+  return value === 'quick' || value === 'normal' ? texts.lowered : null
+}

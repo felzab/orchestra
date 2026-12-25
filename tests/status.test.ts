@@ -223,6 +223,9 @@ test('a finished work and one of another folder do not stand in the folder', asy
   const kept = { ...change(`${data}/cart/work.json`, { sessions: [session('cart-1', { end: today })], end: { at: today, how: 'done' } }), [path]: 'All of it.' }
   expect([await printStatus(makeStatus(kept)), await printStatus(makeStatus(kept), 'person', true)]).toEqual([expect.stringContaining(told), expect.stringContaining(told)])
   expect(await printStatus(makeStatus(kept), 'person')).not.toContain(path)
+  // Also once a later session is open.
+  const later = { ...change(`${data}/cart/work.json`, { sessions: [session('cart-1', { end: today }), session('cart-2')] }), [path]: 'All of it.' }
+  expect(await printStatus(makeStatus(later))).toContain(path)
   // What it left open stands in `waiting/` by then.
   expect(text).not.toContain('delete the folder')
   expect(text).toContain('Ask for the logo')
@@ -448,7 +451,8 @@ async function typeStatus(
   if (said !== null) engine.state.set('saidEnd', said)
   const before = [...engine.files]
   const text = await printStatus({ ...engine, $ }, caller, isFull)
-  expect([[...engine.files], engine.state.get('saidEnd') ?? null]).toEqual([before, said])
+  // The end it names is kept in the log as one that was told, and nothing else is written.
+  expect([...engine.files].map(([path, held]) => [path, held.replace(/^.*"kind":"toldEnd".*\n/gm, '')])).toEqual(before)
   return text
 }
 
@@ -565,7 +569,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
   }
 })
 
-test('status names the likely end in one sentence, as it was told last where it has hardly moved, and writes nothing', async () => {
+test('status names the likely end in one sentence, as it was told last where it has hardly moved, and writes nothing else', async () => {
   const at = (minutes: number): string => timeAt(now + minutes * 60_000)
   const line = (kind: string, minutes: number, given: object, name = 'cart-0') =>
     `${JSON.stringify({ at: at(minutes), kind, session: name, conversation: me, ...given })}\n`
@@ -734,7 +738,19 @@ test('the person reads what is theirs, the rest as a number, and Claude each ent
     '- 31 things are with Claude and need nothing from you.',
     '- 1 thing is left by a work that has ended. Claude sees to it once you say so.',
   ])
-  expect((await waits(found(1, 6, { holder: 'person' })))[0]).toStartWith('- 6 things were found and are still open. You decide which are repaired.')
+  const many = '- 6 findings of agents are still open, and some may be about the same fault. '
+  expect((await waits(found(1, 6, { holder: 'person' })))[0]).toStartWith(`${many}You decide which are repaired.`)
+  const theirsOf = (entries: readonly Partial<LedgerOpen>[], work: string): Files =>
+    Object.fromEntries(entries.map((one) => [`${data}/waiting/${key}/${work}-${one.id ?? ''}.json`, JSON.stringify({ ...left, ...one, work })]))
+  expect((await waits([], theirsOf(found(1, 6, { holder: 'person' }), 'old')))[0]).toStartWith(`${many}Nobody works on them now: `)
+  // A note on orchestra is nothing Claude sees to here. Each work counts its entries anew, so its ids mean its own alone.
+  const note = { id: 'L-3', kind: 'finding', holder: 'coordinator', text: "One to report, a fault of orchestra's own: it is grey (L-1)" }
+  const slow = found(1, 1, { holder: 'coordinator' })
+  expect(await waits([], { ...theirsOf([...slow, note], 'old'), ...theirsOf(slow, 'barn') })).toEqual([
+    expect.stringMatching(/^- 2 notes are about orchestra itself /),
+    expect.stringMatching(/^- 1 thing is left by /),
+  ])
+  expect(await waits([...slow, note])).toEqual([expect.stringMatching(/^- 2 notes are about orchestra itself /)])
 
   const called = await typeStatus(inLedger(...claudes, ...stand(6)), [], 12, {}, { caller: 'coordinator' })
   for (const { id = '' } of [...claudes, ...stand(6)]) expect(called).toContain(`${id}: `)

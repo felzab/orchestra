@@ -62,7 +62,7 @@ const holds: Readonly<Record<AskedName, (value: JsonValue) => string>> = {
   }),
   agentModel: (value) => `agents run on ${raised(plain(value))}`,
   faultReports: said({
-    'show-first': 'faults are shown to you before anything is sent',
+    'show-first': 'reports of faults go out only if you send them',
     never: 'reports of faults stay on this computer',
   }),
   publishPages: said({
@@ -80,7 +80,7 @@ const lines: Readonly<Record<EntryName, (value: JsonValue) => string | null>> = 
     false: 'Work held at the weekly stop: waits for you after the weekly reset',
   }),
   faultReports: said({
-    'show-first': 'Reports of faults in orchestra: shown to you before anything is sent',
+    'show-first': 'Reports of faults in orchestra: shown to you, and only you can send them',
     never: 'Reports of faults in orchestra: stay on this computer',
   }),
   publishPages: said({

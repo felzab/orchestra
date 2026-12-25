@@ -37,6 +37,8 @@ export interface SaidEnd {
   parts: number | null
   /** Whether no likely time was told and this is the least it can take. */
   isLeast: boolean
+  /** When this conversation told it or took it back, by which the newer of two conversations is found. */
+  at?: string
 }
 
 /** What the project's newest ended work measured. `work` is the open one it is for, of the `kind` it had then. */

@@ -491,11 +491,13 @@ test('begin says where the files of each work stand that waits and is not gone o
   }
 })
 
-test('begin names accept-edits and auto mode in default mode, and in no other', async () => {
+test('begin names what spares the person questions in default and in accept-edits mode, and in no other', async () => {
+  const { defaultMode, acceptEditsMode } = startViewTexts
   for (const mode of ['default', 'acceptEdits', 'bypassPermissions', 'dontAsk', 'auto', 'plan', undefined]) {
     const folder = engineOf({})
     folder.state.set('mode', mode)
-    expect((await begin(folder)).text.includes(startViewTexts.defaultMode), String(mode)).toBe(mode === 'default')
+    const { text } = await begin(folder)
+    expect([mode, text.includes(defaultMode), text.includes(acceptEditsMode)]).toEqual([mode, mode === 'default', mode === 'acceptEdits'])
   }
 })
 

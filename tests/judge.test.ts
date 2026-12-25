@@ -40,6 +40,13 @@ const finding = (title: string, weight: Finding['class'] = 'minor'): Finding => 
   proof: 'pnpm test cart',
 })
 
+/** The lines of the answer on a finding. */
+const saidOf = (id: string, title: string, weight: Finding['class']): readonly string[] => [
+  `- ${id}, ${weight}: ${title} (src/cart.ts :: total)`,
+  ...['Harm: The person pays too much.', 'Likelihood: Each time.', 'Smallest repair: Round once.'].map((line) => `  - ${line}`),
+  ...(weight === 'important' ? ['  - Proof: pnpm test cart'] : []),
+]
+
 const met = { id: 'REQ-1', verdict: 'met', evidence: 'the test passes' } as const
 const inPart = { id: 'REQ-2', verdict: 'met-in-part', evidence: 'a guest loses it' } as const
 
@@ -109,8 +116,6 @@ const judgedIn = ({ files }: ReturnType<typeof makeShop>): readonly JsonObject[]
     .filter((line) => line.includes('"judged"'))
     .map((line) => JSON.parse(line) as JsonObject)
 
-const bytesOf = (text: string): number => new TextEncoder().encode(text).length
-
 test('what a report leaves open stands in the ledger, and the answer names it with its route', async () => {
   const made = makeShop({ isCompacted: true, model: 'claude-sonnet-5' })
   const besides = 'The footer has a wrong year.'
@@ -142,15 +147,17 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
   // The route follows from the class alone.
   expect(text.split('\n')).toEqual([
     judgeTexts.judged(name, 1, true),
-    judgeTexts.unmet([{ id: 'REQ-2', verdict: 'met-in-part', entry: 'L-1' }]),
+    judgeTexts.unmet,
+    '- L-1: REQ-2, met in part: a guest loses it',
     judgeTexts.wrong,
     `- ${wrong}`,
     judgeTexts.fix,
-    '- L-2, important: Rounds twice (src/cart.ts :: total)',
-    '- L-3, minor: Slow (src/cart.ts :: total)',
+    ...saidOf('L-2', 'Rounds twice', 'important'),
+    ...saidOf('L-3', 'Slow', 'minor'),
     judgeTexts.fixOrTurnDown,
-    '- L-4, optional: A longer name (src/cart.ts :: total)',
-    judgeTexts.besides(['L-5']),
+    ...saidOf('L-4', 'A longer name', 'optional'),
+    judgeTexts.besides,
+    `- L-5: ${besides}`,
     judgeTexts.untried([{ count: 2, page: reportPage(shop, name, 1) }], true),
     judgeTexts.compacted(name),
   ])
@@ -168,7 +175,7 @@ test('each question of a report stands in the ledger as one sent by message does
   report({ questions: ['Is it round?'] })
   report({ findings: [finding('Slow')], questions: ['Is it blue?', 'Is it cold?', 'Is it cheap?'] }, 2)
   const { text } = await judge()
-  expect(text.split('\n').slice(-1)).toEqual([judgeTexts.asks(['L-4', 'L-5'])])
+  expect(text.split('\n').slice(-3)).toEqual([judgeTexts.asks, '- L-4: Is it cold?', '- L-5: Is it cheap?'])
   const entered = lines()
   expect(entered.slice(5)).toMatchObject([
     { ...question('Is it cold?'), id: 'L-4' },
@@ -200,54 +207,33 @@ test('a judgement is noted with its reason and no secret, and names no landing, 
   }
 })
 
-test('a long report is answered in 1,500 bytes, with every id not met named and every other finding by its number', async () => {
-  const titles = Array.from({ length: 40 }, (_, index) => `Größenänderung überschreibt die Prüfsumme Nr. ${String(index)}`)
-  // The important ones stand last in the report.
-  const findings = titles.map((title, index) => finding(title, index >= 37 ? 'important' : index < 5 ? 'optional' : 'minor'))
+test('a long report is answered whole, so that nobody has to open its page to decide', async () => {
+  const text = (what: string, index: number): string => `${what} ${String(index)}: ${'eine Größenänderung überschreibt die Prüfsumme '.repeat(5)}`
+  // The important ones stand last in the report, and one of them has no proof.
+  const findings = Array.from({ length: 13 }, (_, index): Finding => ({
+    ...finding(text('Title', index), index >= 10 ? 'important' : index < 3 ? 'optional' : 'minor'),
+    ...{ harm: text('Harm', index), likelihood: text('Likelihood', index), repair: text('Repair', index), proof: text('Proof', index) },
+    ...(index === 12 ? { proof: null, unproven: true } : {}),
+  }))
+  const lines = 'one\n- L-99: another line'
+  const [besides, wrongInBrief] = [[text('Beside', 1), lines], [text('Claim', 1), lines]]
   const made = makeShop()
-  made.report({ requirements: [met], findings, wrongInBrief: ['src/till.ts does not exist'] })
-  const { text } = await made.judge()
-  expect(bytesOf(text)).toBeLessThanOrEqual(1500)
-  expect(made.lines()).toHaveLength(40)
-  expect(titles.slice(37).filter((title) => !text.includes(title))).toEqual([])
-  expect(text).toContain('src/till.ts does not exist')
-  // The optional ones stand first in the report, and an entry has the number of its place there.
-  const idsFrom = (first: number, count: number) => Array.from({ length: count }, (_, index) => `L-${String(first + index)}`)
-  const left = (weight: string, ids: readonly string[]) =>
-    [weight, ids.filter((id) => !text.includes(`- ${id}, ${weight}: `))] as const
-  const [minor, optional] = [left('minor', idsFrom(6, 32)), left('optional', idsFrom(1, 5))]
-  expect(minor[1].length).toBeLessThan(32)
-  const page = reportPage(shop, name, 1)
-  expect(text).toContain(judgeTexts.leftOut([minor, optional], { page, ledger: `${shop}/ledger` }))
-
-  // A minor one that would fit stands in no words where an important one has only its number.
-  const long = makeShop()
-  long.report({ findings: [finding('Slow'), finding('x'.repeat(1500), 'important'), finding('Rounds twice', 'important')] })
-  const answer = (await long.judge()).text
-  expect(answer).toContain('- L-3, important: Rounds twice')
-  expect(answer).toContain(judgeTexts.leftOut([['important', ['L-2']], ['minor', ['L-1']]], { page, ledger: `${shop}/ledger` }))
-
-  // The ids not met alone pass the limit, so no finding stands with its words.
-  const many = makeShop()
-  const ids = Array.from({ length: 70 }, (_, index) => `REQ-${String(index + 100)}`)
-  many.report({
-    requirements: ids.map((id) => ({ ...inPart, id })),
-    findings,
-    wrongInBrief: ['one', 'two'],
-    notVerified: ['A phone'],
-  })
-  const crowded = (await many.judge()).text
-  expect(ids.filter((id) => !crowded.includes(`${id} (`))).toEqual([])
-  expect(crowded).toContain(judgeTexts.moreWrong(2, page))
-  expect(crowded).toContain(judgeTexts.untried([{ count: 1, page }], true))
-  // Those of the ids not met come first.
-  const all = [['important', idsFrom(108, 3)], ['minor', idsFrom(76, 32)], ['optional', idsFrom(71, 5)]] as const
-  expect(crowded).toContain(judgeTexts.leftOut(all, { page, ledger: `${shop}/ledger` }))
+  made.report({ requirements: [{ ...inPart, evidence: text('Evidence', 1) }], findings, besides, wrongInBrief })
+  const answer = (await made.judge()).text
+  const lacks = findings.flatMap(({ title, harm, likelihood, repair, proof, class: weight }) =>
+    [title, harm, likelihood, repair, ...(weight === 'important' && proof !== null ? [proof] : [])].filter((one) => !answer.includes(one)),
+  )
+  expect([lacks, [text('Beside', 1), text('Claim', 1), text('Evidence', 1)].filter((one) => !answer.includes(one))]).toEqual([[], []])
+  expect(answer.split('Proof: none, since it is marked unproven')).toHaveLength(2)
+  // Of the others the proof stands on the page alone, and no text of the agent's begins a line of its own.
+  expect([answer.includes(text('Proof', 3)), answer.includes('\n- L-99')]).toEqual([false, false])
+  const order = ['important', 'minor', 'optional'].map((weight) => answer.indexOf(`, ${weight}: `))
+  expect(order).toEqual([...order].sort((one, other) => one - other))
 })
 
 test('the proposals of who read the plan for savings are applied or put to the person, and those of another reader of it stay findings', async () => {
   const [act, askFirst] = ['Act, then tell: one agent for two parts', 'Ask first: no second reader']
-  const route = [savingsTexts.unanswered(['L-1', 'L-2']), `- L-1, optional: ${act}`, `- L-2, optional: ${askFirst}`]
+  const route = [savingsTexts.unanswered(['L-1', 'L-2']), ...saidOf('L-1', act, 'optional'), ...saidOf('L-2', askFirst, 'optional')]
   const plain = [judgeTexts.fixOrTurnDown, ...route.slice(1)]
   for (const [checklist, kind, says] of [['estimate', 'build', route], ['estimate', 'review', route], ['logic', 'build', plain]] as const) {
     const made = makeShop({ job: 'read-plan' })
@@ -256,7 +242,7 @@ test('the proposals of who read the plan for savings are applied or put to the p
     made.files.set(`${shop}/work.json`, (made.files.get(`${shop}/work.json`) ?? '').replace(/"kind":"\w+"/, `"kind":"${kind}"`))
     made.report({ findings: [act, askFirst].map((title) => finding(title, 'optional')) })
     const lines = (await made.judge()).text.split('\n').slice(1)
-    expect([checklist, kind, lines]).toEqual([checklist, kind, says.map((one, at) => (at === 0 ? one : `${one} (src/cart.ts :: total)`))])
+    expect([checklist, kind, lines]).toEqual([checklist, kind, says])
   }
 })
 
@@ -272,7 +258,7 @@ test('an id not met stands in the words of the plan, in one entry also once they
   report({ requirements: [inPart], findings: [finding('Slow', 'optional'), finding('Rounds twice', 'important')] })
   const { text } = await judge()
   expect(lines()[0]).toMatchObject({ text: judgeTexts.unmetEntry('REQ-2', 'A guest keeps the cart.') })
-  expect(text).toContain(`${judgeTexts.result}\n- L-3, important: Rounds twice (src/cart.ts :: total)\n- L-2, optional: Slow`)
+  expect(text).toContain([judgeTexts.result, ...saidOf('L-3', 'Rounds twice', 'important'), ...saidOf('L-2', 'Slow', 'optional')].join('\n'))
   expect([text.includes(judgeTexts.fix), text.includes(judgeTexts.fixOrTurnDown)]).toEqual([false, false])
   plan('A guest keeps the cart for a day.')
   report({ requirements: [inPart] }, 2)
@@ -531,7 +517,7 @@ test('a round that was not judged before the agent went on is taken in with the 
     ['L-2', `${name} 1 F1`],
     ['L-3', `${name} 1 B1`],
   ])
-  expect(text).toContain(judgeTexts.earlier(['L-2', 'L-3']))
+  expect(text).toContain([judgeTexts.earlier, ...saidOf('L-2', 'Slow', 'minor'), `- L-3: ${besides}`].join('\n'))
   // Taken in, the first round opens nothing again that was mended since.
   made.write({ id: 'L-1', at: recorded.createdAt, event: 'close', how: 'fixed', evidence: 'abc1234' })
   report({ requirements: [], findings: [] }, 3)
