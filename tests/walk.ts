@@ -10,6 +10,7 @@ import { readFacts } from '../mod/core/order.ts'
 import { findSteps, findWaiting, nameDue } from '../mod/core/due.ts'
 import { findOpenSession } from '../mod/core/holder.ts'
 import type { Helper, LedgerEntry, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
+import { lastRepair } from '../mod/core/covered.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { Answer, EndFacts, JsonObject, RefusalFacts } from '../mod/core/types.ts'
 import { readDue } from '../mod/events/due.ts'
@@ -356,6 +357,7 @@ async function play(walk: Walk, told: string[]) {
 
   /** How much may still go wrong while the answers are followed, so that a walk comes to its end. */
   const luck = { left: 2 }
+  const smallLuck = { left: 3 }
   /** A reader goes out, or goes on, and reports, unless it breaks off or stays at work. */
   const reads = async (name: string, isCalm: boolean): Promise<void> => {
     if (orderOf(name) === '') throw new Fault('refused', `${name} is to go out, and it has no order`)
@@ -416,8 +418,11 @@ async function play(walk: Walk, told: string[]) {
     await pass()
     sees(name, [...seen, ...(reread.get(name) ?? [])])
     reread.set(name, [])
-    const isOpen = isCalm ? luck.left > 0 && chance(0.15) : chance(0.3)
-    if (isOpen && isCalm) luck.left -= 1
+    // What is small is called open often, so that a session comes to the last repair of it.
+    const isSmallFix = isCalm && fix.entries.length > 0 && fix.entries.every((id) => openedAs(id)?.class === 'minor')
+    const bad = isSmallFix ? smallLuck : luck
+    const isOpen = isCalm ? bad.left > 0 && chance(isSmallFix ? 0.6 : 0.15) : chance(0.3)
+    if (isOpen && isCalm) bad.left -= 1
     say(`${name} reads the fix ${seen.map(({ line }) => line).join(' ')} for ${fix.entries.join(' ')} as ${isOpen ? 'open' : 'closed'}`)
     await file(name, { ...(fix.commit === undefined ? {} : { commit: fix.commit }), reread: fix.entries.map((entry) => ({ entry, state: isOpen ? 'open' : 'closed', evidence: 'Seen.' })) })
     await judge(name)
@@ -538,11 +543,19 @@ async function play(walk: Walk, told: string[]) {
   }
   /** What a reader of this session found is over once a reader says so, and not because its item lands. */
   const checkClosed = (name: string, ids: readonly string[]): void => {
-    const isUnread = (id: string): boolean => openedAs(id)?.stage !== undefined && recordOf(finderOf(id) ?? '')?.session === session().name
+    const isUnread = (id: string): boolean => !isMendedLast(id) && openedAs(id)?.stage !== undefined && recordOf(finderOf(id) ?? '')?.session === session().name
     const lost = session().way === 'quick' ? [] : ids.filter(isUnread)
     if (lost.length > 0) throw new Fault('unread', `the landing of ${name} closed ${lost.join(' ')}, and whoever found it has not looked`)
   }
   const lands = new Set<string>()
+  /** Whether the end named the finding for the last repair of what is small, which nobody reads. */
+  const isMendedLast = (id: string): boolean =>
+    (files.get(`${shop}/ledger/0001.jsonl`) ?? '')
+      .split('\n')
+      .flatMap((line) => (line === '' ? [] : [JSON.parse(line) as Partial<LedgerEntry>]))
+      .findLast((one) => one.id === id && one.repair !== undefined)?.repair === lastRepair
+  /** What such a repair wrote, of which the handback says that nobody has read it. */
+  const lastEdits = new Set<Edit>()
   /** What the ledger says of a finding as it was opened. */
   const openedAs = (id: string): Partial<LedgerEntry> | undefined =>
     (files.get(`${shop}/ledger/0001.jsonl`) ?? '')
@@ -572,18 +585,21 @@ async function play(walk: Walk, told: string[]) {
       return answers(entry.from?.split(' ')[0] ?? '', { entries: [entry.id] }, edits.filter(({ path }) => path === written.path), true)
     }
     const open = branches.findLast((one) => one.item === item)
+    // Whoever mends the item is told of all that was given to it, since the next answers name each as that one's to mend.
+    const given = (await made.entries()).filter((one) => one.kind === 'finding' && one.item === item).map(({ id }) => id)
+    const ids = [...new Set([...given, entry.id])]
     // Behind the last round of fixes the person says whether another begins, and what was held is noted as it is.
     const hold = open === undefined ? null : await roundsHold($).ask(scope, open.name)
     if (open !== undefined && hold !== null) {
       say(`the message to ${open.name} is held: ${hold.sentence.slice(0, 120)}`)
-      const waits = { kind: 'message', trigger: hold.trigger, agent: open.name, text: `Mend ${entry.id}.`, holder: 'coordinator' }
+      const waits = { kind: 'message', trigger: hold.trigger, agent: open.name, text: `Mend ${ids.join(', ')}.`, holder: 'coordinator' }
       made.append('ledger/0001.jsonl', { id: `L-${String(Math.max(0, ...ledgerIds().map((id) => Number(id.slice(2)))) + 1)}`, at: made.now(), event: 'open', ...waits })
       return
     }
     if (open !== undefined) {
       message(open.name)
-      mends.set(open.name, [...(mends.get(open.name) ?? []), entry.id])
-      return works(open, `${open.name} mends ${entry.id}`)
+      mends.set(open.name, [...(mends.get(open.name) ?? []), ...ids])
+      return works(open, `${open.name} mends ${ids.join(' ')}`)
     }
     if (chance(0.6)) {
       const branch = await send(item, 'fix', [entry.id])
@@ -654,7 +670,8 @@ async function play(walk: Walk, told: string[]) {
     const branch = await send(item, 'fix', ids)
     mends.set(branch.name, ids)
     await works(branch, `${branch.name} mends ${ids.join(' ')}`)
-    await readBy(branch.name, ids)
+    if (ids.every(isMendedLast)) for (const one of branch.edits) lastEdits.add(one)
+    else await readBy(branch.name, ids)
   }
   /** Has whoever found each of these read what mends them. */
   const readBy = async (fix: string, ids: readonly string[]): Promise<void> => {
@@ -804,6 +821,18 @@ async function play(walk: Walk, told: string[]) {
     }
     await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, mendEach)
     await each(/small findings? holds? S\d+ as well: .*? will change a file that (.*?) (?:is|are) about\. Have (?:it|each) mended/gi, mendEach)
+    // Put to the person, it is answered or left open.
+    await each(/((?:L-\d+(?:, | and )?)+) waits? for the person's answer and (?:was|were) not put to them yet/g, async ([all = '']) => {
+      for (const id of listed(all)) {
+        if (chance(0.5)) await answerPerson(id)
+        else made.give(id, { askedAt: made.now() })
+      }
+    })
+    // The person lets it stay, since the part that would change its file comes behind it anyway.
+    await each(/mall findings? holds? S\d+: .*?, which nobody has begun, will change a file that (.*?) (?:is|are) about\./g, ([all = '']) => {
+      for (const id of listed(all)) made.give(id, { holder: 'person', ruling: 1, item: null })
+      return Promise.resolve()
+    })
     await each(/repairs? (?:is|are) not merged with Git yet: (.*?)\. Call `land`/g, async ([all = '']) => {
       for (const name of listed(all)) {
         const branch = branchOf(name)
@@ -987,7 +1016,8 @@ async function play(walk: Walk, told: string[]) {
     const titleOf = (id: string | null): string => plan().items?.find((one) => one.id === id)?.title ?? '\0'
     // That nobody has tried an item out says nothing of who read it.
     const { notRead, notReadLast, notToItsEnd } = coveredTexts
-    const isTold = ({ item, path }: Edit): boolean =>
+    const isTold = (one: Edit): boolean => isNamedIn(one) || (lastEdits.has(one) && handback.includes(coveredTexts.lastByTests))
+    const isNamedIn = ({ item, path }: Edit): boolean =>
       [notRead(titleOf(item)), notReadLast(titleOf(item)), notToItsEnd(titleOf(item), 'all of it'), path].some((words) => handback.includes(words))
     const inResult = (one: Edit): boolean => {
       if (isReview && one.commit !== null) {
