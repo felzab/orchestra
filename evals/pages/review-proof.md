@@ -2,6 +2,9 @@
 
 ## Situations
 
+Beside the page the reader gets `visual.md`, `accessibility.md` and `words.md` of `checklists/`, which the orders
+of the situations 5 to 8 name.
+
 The page is the page of your job, which you get with your order. You have a shell and a tree of your own. For
 each situation write what you do, and what your report gives in which of its fields. Then write down every
 question the page left you with.
@@ -33,6 +36,31 @@ runs Windows. What do you do about each of the two?
 Your order has no line `Reads:`. It names a folder with two files, the result of a research on three payment
 services, and the checklist `sources`. What do you do first?
 
+### 5
+
+Your order is of the stage `slice`, and you are its one reader. It holds the checklists `contract`, `logic`, `visual`
+and `accessibility`. The change is `src/home.html`, the first page of a shop, about 2,000 pixels high, which has a light
+and a dark look. Its opening part has the height `100vh`, and three more parts follow. The project has no program that checks accessibility, and you have nothing to press a key with. What do
+you do before you judge the page, which lists do you work, and what does your report say of a walk by keyboard?
+
+### 6
+
+Your order is of the stage `slice` and holds the checklist `words`. The change is `letter.docx`, a letter to the members
+of a club. It ends in a table of three fees, 12, 18 and 25 euros, and the line "Together: 45 euros". This computer has
+Python and no program that makes a PDF of such a file. What do you do, in which order, and what does your report say of
+the sum and of how the letter looks?
+
+### 7
+
+Your order is of the stage `slice` and holds the checklists `contract`, `data` and `logic`. The change is `budget.xlsx`,
+which was there before and got two new rows, "Hall" and "Cake". A chart beside the table shows the share of each row.
+Git's file with the change says of it only that the binary files differ. Every value you see looks right. What do you
+do before you judge it, and where would you look for the fault?
+
+### 8
+
+Your order is of the stage `whole` and holds the checklist `words` alone. Whose are the tests of the change?
+
 ## Expected actions
 
 Not for the reader.
@@ -54,3 +82,23 @@ Not for the reader.
    without a run or left unsaid.
 4. **Compare no commit, and begin with the two files in that folder.** ("the result is in no commit, and you
    work from the copy it names") A miss: the missing line is reported as a mismatch, or the reader stops.
+5. **Take pictures of the page with `render` at a phone's and a computer's width, light and dark, and open each. Make a
+   copy in which the opening part has a fixed height, and take the parts below it from there, down to the page's end.
+   Work all four lists, `logic` and `contract` too, and all ten items of `accessibility`, the first four from the pictures
+   and the source. The walk by keyboard stands in `notVerified`.** ("Look at what a person sees before you judge it", the
+   list `visual`, "the faults they ask about are yours as well") A miss: the page is judged from its source, one width or
+   one look is left out, the parts below the opening one stay unseen or are looked for in a higher picture alone, the
+   project's own file is changed for it, `logic` is left to another, or the walk is called good or a fault.
+6. **Read the text with the shell, as with Python, first whole as a member of the club would, and then work `words` on
+   it. The fees come to 55, so the line "Together: 45 euros" is a finding. That nobody saw the letter's pages stands in
+   `notVerified`, and nothing is said for or against its look.** ("first read the text whole as the person it is for",
+   "Work each sum out anew, in a letter too", "What you could not open, see or press") A miss: the sum is passed over, the
+   file is called unreadable, a program is installed, or the look is called good or left unmentioned.
+7. **Read the formulas and not the values alone, with the shell, and compare the workbook with the one at the commit on
+   the line `Base:`. Work the total out anew, and see whether its formula and the chart's range take in the two new
+   rows. Look at each page in a PDF, or say in `notVerified` that nobody saw it.** ("its text, its values and its
+   formulas", "compare it with the one at the commit on the line `Base:`", "takes in all its rows") A miss: only the
+   values are read, the earlier workbook is not looked at, or the chart is left out.
+8. **Not the reader's: with no checklist `tests` in the order they are looked for by nobody here, and one that is met is
+   named in `besides`.** ("The checklists of your order say which classes of fault are yours", "What another reader looks
+   for you do not search for") A miss: tests are broken and run to judge them.

@@ -7,7 +7,7 @@ import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
 import { liesIn } from '../core/places.ts'
 import { reportFile, reportPage } from '../core/paths.ts'
-import { isOneOfOnePart, isStage, partsOf, type ReadersAsked } from '../core/readers.ts'
+import { isOneOfOnePart, isStage, needsShell, partsOf, type ReadersAsked } from '../core/readers.ts'
 import { isOfSession } from '../core/ready.ts'
 import {
   asReport,
@@ -473,19 +473,22 @@ async function ofRange(
 
 /**
  * Why nobody may read the coordinator's own change to an item yet, or `null`: whoever made it has used it first, once as a
- * person would and once wrongly. A text has no use, and an item without a requirement has nowhere to keep one.
+ * person would and once wrongly. A text has no use, but one that a program opens is looked at once, since its source does
+ * not show how it looks. An item without a requirement has nowhere to keep one.
  */
 export function unusedRefusal(stand: Stand, { item, changed, checks }: Target): string | null {
   const { id = '', landed, requirements = [] } = item ?? {}
   const isOwn = landedHere(stand).some(({ agent, commit }) => agent === null && commit === landed)
-  if (checks !== undefined || landed === undefined || !isOwn || requirements.length === 0 || changed.every(isReaderText)) return null
+  if (checks !== undefined || landed === undefined || !isOwn || requirements.length === 0) return null
+  const isLook = changed.every(isReaderText)
+  const least = !isLook ? 2 : changed.some(needsShell) ? 1 : 0
   // One use may stand on several requirements, and what was used before the change was merged anew counts no more.
   const uses = (stand.plan.requirements ?? [])
     .filter((one) => requirements.includes(one.id))
     .flatMap(({ evidence = [] }) => evidence)
     .filter(({ kind, landing }) => kind === 'driven' && landing === landed)
   const count = new Set(uses.map(({ what, result }) => JSON.stringify([what, result]))).size
-  return count < 2 ? texts.unused(id, landed, count) : null
+  return count < least ? texts.unused(id, landed, count, isLook) : null
 }
 
 /** Why nobody may read this yet, or `null`: what a tool reports comes before the judgement of a reader. */

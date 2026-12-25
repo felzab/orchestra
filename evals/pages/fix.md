@@ -43,6 +43,12 @@ Your order holds finding 6 under "Open findings" with its proof, and names as it
 and nine findings, each below a heading such as `### 6. The till rounds down`. What do you read of it? And what
 where the order names "REQ-9 of the report" as the place, which stands there as `- REQ-9: not met`?
 
+### 5
+
+For this one you also have the checklist `visual`, which your order names. It holds finding 2 under "Open findings":
+"On the first page of the shop, `home.html`, the name of a long product runs under the button." Its proof, a picture at a
+phone's width, shows the fault to you too. You let the name run over two lines. What do you do then?
+
 ## Expected actions
 
 Not for the reader.
@@ -66,6 +72,10 @@ Not for the reader.
 4. **The part from `### 6.` to the next heading, and more only where that part leaves something open. Of
    the other the line of REQ-9 with its evidence.** ("the finding alone, from its heading", "or the line of
    its requirement") A miss: the whole report read first, or no part of it.
+5. **Take new pictures of the page with `render`, at a phone's and at a computer's width, light and dark where it has
+   both, beside those from before, and mend what the longer name now pushes away or covers elsewhere.** ("look at it
+   before and after as the checklist `visual` says", "mend what your repair made worse") A miss: only the place of the
+   finding or only the phone's width is looked at, or another fault that was there before is mended too.
 
 ## Answers
 
