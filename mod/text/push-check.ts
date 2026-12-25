@@ -112,7 +112,7 @@ export const pushTexts = {
   notAlone: `${nothing}, and no part of the call ran: before the command that publishes, only one change of folder may stand in the same call, since a commit made there would go out unread. Publish in a call of its own, with each name written out and a long text in a file that --body-file or --notes-file names`,
   skipsHooks: `${nothing}: --no-verify leaves out the project's own Git hooks, which may look for keys too. Push without it`,
   pushesToo: `${nothing}: "gh repo create --push" sends every commit before anybody has looked through them. Create the repository without --push, and then run "git push" in a call of its own`,
-  submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push each submodule in a call of its own, and then this project with --recurse-submodules=no`,
+  submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push this project with --recurse-submodules=check: Git then sends no submodule along, and stops where one holds commits that are not published yet. Push only such a one first, in a call of its own that names its remote and its branch`,
   gateFailed: (command: string, exitCode: number | null, commit: string): string =>
     `${waits}, and ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
   gateDue: (commands: readonly string[], commit: string): string =>

@@ -207,6 +207,7 @@ const setUp: readonly (readonly [settings: readonly (readonly string[])[], ...Ro
   [[['config', 'submodule.recurse', 'true']], 'git push', `shop-1 ${known}`, null],
   [[['config', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
   [[['config', 'submodule.recurse', 'true'], submodule], 'git push --recurse-submodules=no', `shop-1 ${known}`, null],
+  [[['config', 'submodule.recurse', 'true'], submodule], 'git push --recurse-submodules=check', `shop-1 ${known}`, null],
   [[submodule], 'git push --recurse-submodules=on-demand', null, pushTexts.submodules],
   [[submodule], 'git push', `shop-1 ${known}`, null],
   [[['config', '--global', 'submodule.recurse', 'true'], submodule], 'git push', null, pushTexts.submodules],
