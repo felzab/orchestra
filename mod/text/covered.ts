@@ -64,7 +64,9 @@ export const coveredTexts = {
           const them = gap.ids.length === 1 ? 'it' : 'each'
           return (
             `${coveredTexts.of(gap.item)}changed for ${listed(gap.ids)}, and whoever found ${them} has not read that yet. Call \`review\` ` +
-            `with "fix" as ${by} and "stage" as the one at which ${them} was found, and send its reader the message.`
+            `with "fix" as ${by} and "stage" as the one at which ${them} was found, and send its reader the message. Where that call finds ` +
+            'nothing new, nothing was changed for it: say with `settle` what becomes of it, for which one that is not `optional` needs the ' +
+            "verdict of an agent on the job `check-finding`, or the person's word."
           )
         }
         return gap.isInNoCommit === true
@@ -103,7 +105,7 @@ export const coveredTexts = {
   restsOn: ({ ids, parts }: BuiltOn): string =>
     `${listed(parts)}, which nobody has begun, will change a file that ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} about.`,
   openBelow: (item: string, builtOn: BuiltOn): string =>
-    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item} as well: ${coveredTexts.restsOn(builtOn)} Have ` +
+    `${builtOn.ids.length === 1 ? 'A small finding holds' : 'Small findings hold'} ${item}: ${coveredTexts.restsOn(builtOn)} Have ` +
     `${builtOn.ids.length === 1 ? 'it' : 'each'} mended and the repair read, or ask the person whether it may stay, and record a yes with \`settle\`.`,
 
   // Why a session stays open
