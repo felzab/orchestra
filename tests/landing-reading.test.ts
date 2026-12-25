@@ -6,6 +6,7 @@ import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
+import { faultsIn } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 
 /** The tip of the session's branch. */
@@ -101,6 +102,24 @@ test('work lands only once it was read as it is now', async () => {
   await passed.build('S1-BUILD')
   passed.state.set('passOnce', 'The person agreed.')
   await expectLanding(passed, 'passed', 'S1-BUILD', null)
+})
+
+test('a fault in the question whether work was read lets it land and is told once, and a file that cannot be read does not', async () => {
+  const made = await reviewed()
+  await made.build('S1-BUILD')
+  const { run: goOn } = made.$.process
+  const process = Object.assign(made.$.process, {
+    run: (...given: Parameters<typeof goOn>) =>
+      given[0].includes('rev-list') && given[0].some((word) => word.startsWith('refs/heads/shop-1..')) ? Promise.reject(new Error('planted')) : goOn(...given),
+  })
+  made.files.set(`${shop}/agents/S9-BUILD.json`, '{')
+  await expectLanding(made, 'shut', 'S1-BUILD', 'S9-BUILD.json')
+  made.files.delete(`${shop}/agents/S9-BUILD.json`)
+  const before = tipOf(made)
+  const { exitCode, text } = await made.call('land', { agent: 'S1-BUILD' })
+  Object.assign(process, { run: goOn })
+  expect([exitCode, tipOf(made) === before, text]).toEqual([0, false, expect.stringContaining('The check "not read" broke and was skipped.')])
+  expect(faultsIn(made).length).toBe(1)
 })
 
 test('an important finding keeps work from landing until it is mended and read, or the person lets it stand', async () => {

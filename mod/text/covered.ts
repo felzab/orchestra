@@ -58,7 +58,6 @@ export const coveredTexts = {
     '`brief`, or land it by `override` where the person agrees to that.',
   /** `told` names each file. */
   unreadable: (told: string): string => `Whether this work was read cannot be told. ${told}`,
-  unknown: 'Orchestra could not find out whether this work was read and what is open on it, so it was not merged with Git.',
   /** `ids` are the entries of the important findings. */
   open: (item: string, ids: readonly string[]): string =>
     `${ids.length === 1 ? 'An important finding' : `${String(ids.length)} important findings`} on ${item} ` +

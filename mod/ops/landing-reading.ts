@@ -28,7 +28,7 @@ import { coveredTexts as texts } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
 import { letStand } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
-import { askChecks, tellBroken } from './landing-checks.ts'
+import { askChecks } from './landing-checks.ts'
 import { deniedCheck } from './landing-denied.ts'
 import { isStanding, type Landed, landingsIn, newestFirst, undosIn } from './undo-parts.ts'
 
@@ -149,7 +149,7 @@ async function otherReason(
   return refusal?.reason ?? null
 }
 
-/** Where it cannot be told nothing lands, as beside the person's changes: a check that breaks would be passed over. */
+/** Behind a file that cannot be read nothing lands, since that may say what keeps it. Any other fault passes the check over. */
 function checkOf(
   $: EngineInterface,
   name: string,
@@ -164,10 +164,8 @@ function checkOf(
         if (live === null) throw new Error('no session is open')
         return await look(facts, await readStand($, live.folder))
       } catch (error) {
-        if (facts.scope.signal.aborted) throw error
         if (error instanceof FileShut) return texts.unreadable(nameFile(error.file))
-        await tellBroken($, facts, name, error)
-        return texts.unknown
+        throw error
       }
     },
   }
