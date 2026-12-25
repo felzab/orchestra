@@ -27,12 +27,14 @@ interface State {
   readonly log?: readonly (JsonObject & { readonly kind: string })[]
   readonly files?: Readonly<Record<string, string>>
   readonly surfaces?: readonly string[]
+  /** Whether the person has read a reply since the start, `null` where nothing says so. */
+  readonly hasReplied?: boolean | null
   /** What Git answers from now on to each look at its branches, a rejection where it ran out of its time. */
   readonly listed?: () => Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }>
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], listed }: State) {
+function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], hasReplied = true, listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const mine = worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session })
@@ -48,6 +50,7 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
       },
     }),
   )
+  if (hasReplied !== null) engine.state.set('hasReplied', hasReplied)
   engine.made.run('/shop', ['switch', '-c', 'shop-1'])
   const { process } = engine.$
   const $ = {
@@ -226,6 +229,7 @@ test('each thing of the session stands once under its heading, and last how the 
           changes: [
             { requirement: 'REQ-1', planned: words('It adds'), built: words('It adds up.') },
             { requirement: 'REQ-2', planned: words('It prints'), built: null, dropped: true },
+            { requirement: 'REQ-3', planned: { ...words('It rounds'), proof: 'reading: no command can tell' }, built: { ...words('It rounds'), proof: 'test: pnpm test' } },
           ],
           reason: 'Nobody prints',
           decidedBy: 'person',
@@ -309,7 +313,8 @@ test('each thing of the session stands once under its heading, and last how the 
   // The one that comes next stands under how it goes on.
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(
-    '- Planned: It adds. Now: It adds up. Given up: It prints. You decided it: Nobody prints.',
+    '- Planned: It adds. Now: It adds up. Given up: It prints. ' +
+      'It rounds. It is now shown to hold in another way: test: pnpm test. Before: reading: no command can tell. You decided it: Nobody prints.',
   )
   expect(under(headings.unasked)).toBe('- The readme was mended.')
   expect(under(headings.byHand)).toBe('- The branch was merged by hand.')
@@ -698,6 +703,84 @@ test('a work of several sessions says behind its outcome what became of each wis
   // Neither where one of the two has not reported.
   const half = partsOf((await project({ ...state, log: (state.log ?? []).slice(1) }).end()).text)
   expect(half.get(headings.checked)).not.toContain('At the end')
+  // The one that did has read it all the same.
+  expect(half.get(headings.checked)).toEndWith(handbackTexts.readBy(1))
+  // Orchestra itself may take the last session as a quick one, and the whole is read all the same.
+  const sessions = [{ ...plain, end: at }, { ...now, stages: [stage], way: 'quick' }]
+  const quick = { ...files, [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions }) }
+  const changed = partsOf((await project({ ...state, files: quick }).end()).text).get(headings.checked)
+  expect(changed).toEndWith(handbackTexts.readAtLast(2))
+  expect(changed).not.toContain(handbackTexts.noReader)
+})
+
+test('the closing message says how many read a work of one session, and that nobody did only where that is so', async () => {
+  const filed = { round: 1, at, status: 'done', summary: 'Done.', done: [], requirements: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
+  const given = { commit: null, base: null, tree: null, endedAt: at }
+  const stages: Session['stages'] = [
+    { ...given, item: 'S1', stage: 'slice', number: 1, readers: ['S1-A'] },
+    { ...given, item: 'S2', stage: 'slice', number: 2, readers: ['S2-A', 'S2-B'] },
+    { ...given, item: 'S2', stage: 'exercise', number: 1, readers: ['S2-USE'] },
+  ]
+  const names = stages.flatMap(({ readers }) => readers)
+  const files = {
+    [`${data}/barn/work.json`]: earlier,
+    ...Object.fromEntries(names.map((name) => [`${shop}/reports/${name}.1.json`, JSON.stringify({ name, ...filed })])),
+    ...Object.fromEntries(names.map((name) => [`${shop}/briefs/${name}.md`, `Agent: ${name}\nJob: review-code\nItem: ${name.slice(0, 2)} · A part\n`])),
+  }
+  const cases: readonly (readonly [Session['way'], number, readonly string[], string | null])[] = [
+    ['normal', 1, names, handbackTexts.readBy(1)],
+    ['thorough', 3, names, handbackTexts.readBy(4)],
+    // A report that was not accepted counts for nobody.
+    ['thorough', 3, names.slice(1), handbackTexts.readBy(3)],
+    ['normal', 0, [], null],
+    ['quick', 0, [], handbackTexts.noReader],
+  ]
+  for (const [way, count, accepted, says] of cases) {
+    const log = accepted.map((agent) => ({ kind: 'judged', agent, round: 1, verdict: 'accepted', reason: null }))
+    // What is left keeps the end of a quick one in its parts.
+    const left = { [`${shop}/ledger/0001.jsonl`]: jsonLines([entry('L-1', 'finding', 'The total rounds down', 'coordinator')]) }
+    const one = project({ session: { way, stages: stages.slice(0, count) }, log, files: { ...files, ...left } })
+    const checked = partsOf((await one.end()).text).get(headings.checked) ?? ''
+    const said = [1, 3, 4].map((number) => handbackTexts.readBy(number)).concat(handbackTexts.noReader).filter((text) => checked.includes(text))
+    expect([way, count, said]).toEqual([way, count, says === null ? [] : [says]])
+  }
+})
+
+test('a saving that Claude applied by itself stands with what was done unasked, and one it refused does not', async () => {
+  const close = (id: string, evidence: string, given: object = {}) => ({ id, at, event: 'close', how: 'not a defect', evidence, ...given })
+  const ids = ['L-1', 'L-2', 'L-3', 'L-4', 'L-5']
+  const ledger = [
+    ...ids.map((id) => entry(id, 'finding', 'Act, then tell: S2 goes out with S1', 'coordinator', id === 'L-5' ? { class: 'minor', from: 'S1-REVIEW-CODE 1 F1' } : saving)),
+    close('L-1', 'applied: The page and its mail were built side by side'),
+    close('L-2', 'refused: it is a check'),
+    // Two with nothing to tell in this session, and one that is no proposal.
+    ...[close('L-3', 'applied'), close('L-4', 'applied: The shelf went first', { at: '2026-01-01T00:00:00+00:00' }), close('L-5', 'applied: The total is right')],
+  ]
+  const log = [{ kind: 'noted', number: 1, note: 'unasked', text: 'The readme was mended' }]
+  const text = (await project({ log, files: { [`${data}/barn/work.json`]: earlier, [`${shop}/ledger/0001.jsonl`]: jsonLines(ledger) } }).end()).text
+  expect(partsOf(text).get(headings.unasked)).toBe('- The readme was mended.\n- The page and its mail were built side by side.')
+})
+
+test('the playback has a heading in front of how the next one begins, for Claude and where the person has read no reply yet', async () => {
+  const files = { [`${data}/barn/work.json`]: earlier }
+  const plan = { sessions: [next] }
+  const cases: readonly (readonly [string, State, Caller, boolean])[] = [
+    ['no turn has ended', { hasReplied: false }, 'coordinator', true],
+    ['nothing says whether one has', { hasReplied: null }, 'coordinator', true],
+    ['one has ended', { hasReplied: true }, 'coordinator', false],
+    ['the person typed it', { hasReplied: false }, 'person', false],
+  ]
+  for (const [name, state, caller, isAsked] of cases) {
+    const one = project({ files, plan, ...state })
+    const parts = partsOf((await one.end(caller)).text)
+    expect([name, [...parts.keys()].slice(five.length)]).toEqual([name, [...(isAsked ? [headings.playback] : []), headings.next]])
+    expect([name, parts.get(headings.playback)]).toEqual([name, isAsked ? handbackTexts.playback(false) : undefined])
+    // The kept version is the person's to open.
+    expect([name, partsOf(fullOf(one)).has(headings.playback)]).toEqual([name, false])
+  }
+  // A small, clear wish is made at `quick`, and it has no playback.
+  const quick = partsOf((await project({ files, session: { way: 'quick' }, hasReplied: false }).end()).text)
+  expect(quick.get(headings.playback)).toBe(handbackTexts.playback(true))
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {

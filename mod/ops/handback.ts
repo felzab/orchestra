@@ -3,23 +3,26 @@
 import type { EngineInterface } from 'claude-code'
 import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
-import { agentsFolder, amendmentsFile, handbackFile, reportFile, reportPage } from '../core/paths.ts'
+import { agentsFolder, amendmentsFile, handbackFile, ledgerFolder, reportFile, reportPage } from '../core/paths.ts'
 import {
   type Amendment,
   asAmendment,
   asHelper,
+  asLedgerLine,
   asReport,
   type Helper,
   isOfKind,
   type LedgerEntry,
   type Plan,
   type PlannedItem,
+  type Session,
 } from '../core/records.ts'
 import type { TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { readSource } from '../core/sources.ts'
 import type { Call, EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
+import { FileShut, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { unlandedWork } from '../io/unlanded.ts'
 import { leftName } from '../io/waiting.ts'
@@ -86,17 +89,10 @@ function partsOf($: EngineInterface, isFull: boolean): readonly Part[] {
     { kind: 'section', name: handbackSteps.left, text: unlessTold((facts) => describeLeft($, facts, isFull)) },
     { kind: 'section', name: handbackSteps.unread, text: (facts) => describeUnread($, facts) },
     { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts, isFull) },
-    {
-      kind: 'section',
-      name: handbackSteps.unasked,
-      text: (facts) => Promise.resolve(notesOf(facts, 'unasked', headings.unasked)),
-    },
-    {
-      kind: 'section',
-      name: handbackSteps.byHand,
-      text: (facts) => Promise.resolve(notesOf(facts, 'by-hand', headings.byHand)),
-    },
+    { kind: 'section', name: handbackSteps.unasked, text: (facts) => describeUnasked($, facts) },
+    { kind: 'section', name: handbackSteps.byHand, text: (facts) => Promise.resolve(listOf(headings.byHand, notesOf(facts, 'by-hand'))) },
     { kind: 'section', name: handbackSteps.figures, text: unlessTold((facts) => describeFigures($, facts)) },
+    { kind: 'section', name: handbackSteps.playback, text: (facts) => askPlayback($, facts) },
     { kind: 'section', name: handbackSteps.next, text: (facts) => Promise.resolve(nextOf(facts)) },
   ]
 }
@@ -174,7 +170,7 @@ async function inShort($: EngineInterface, facts: EndFacts): Promise<string | nu
     ...(stands === false && session.branch !== null ? [handbackTexts.gone(session.branch)] : []),
     kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shownBriefly(kinds),
     ...sayGate(facts),
-    handbackTexts.noReader,
+    ...(await sayReaders($, facts)),
     ...(yours.length === 0 ? [handbackTexts.nothingYours] : yours),
   ]
   return handbackTexts.short(work.name, changes, rest, await findUpdates($, facts))
@@ -292,10 +288,29 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   if (unshown.length > 0 && (isFull || unshown.length <= namedAtMost)) said.push('', handbackTexts.unshown, ...unshown)
   else if (unshown.length > 0) said.push('', `${handbackTexts.unshown} ${String(unshown.length)}.`)
   said.push(...sayGate(facts).flatMap((one) => ['', one]))
-  const readers = await countLastReaders($, facts)
-  if (readers > 0) said.push('', handbackTexts.readAtLast(readers))
-  if (session.way === 'quick') said.push('', handbackTexts.noReader)
+  said.push(...(await sayReaders($, facts)).flatMap((one) => ['', one]))
   return part(headings.checked, said)
+}
+
+/** Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. */
+async function sayReaders($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const atLast = await countLastReaders($, facts)
+  if (atLast > 0) return [handbackTexts.readAtLast(atLast)]
+  const readers = await countReaders($, facts)
+  if (readers > 0) return [handbackTexts.readBy(readers)]
+  return facts.session.way === 'quick' ? [handbackTexts.noReader] : []
+}
+
+/** How many read or tried out something of this session and had their report accepted, or 0 where a file of it cannot be read. */
+async function countReaders($: EngineInterface, { folder, session }: EndFacts): Promise<number> {
+  if ((session.stages ?? []).length === 0) return 0
+  try {
+    const { readings, session: read } = await readStand($, folder)
+    return new Set(readings.filter(({ stage }) => read.stages?.includes(stage)).map(({ reader }) => reader)).size
+  } catch (error) {
+    if (error instanceof FileShut) return 0
+    throw error
+  }
 }
 
 async function describeYours($: EngineInterface, facts: EndFacts, isFull: boolean): Promise<string> {
@@ -476,12 +491,10 @@ async function findUntried($: EngineInterface, { folder, session, lines }: EndFa
 async function describeAmended($: EngineInterface, facts: EndFacts, isFull: boolean): Promise<string | null> {
   const { folder, work, session, plan } = facts
   const { items, unreadable } = await readLines($, amendmentsFile(folder), asAmendment)
-  const from = Date.parse(session.start)
-  const to = session.end === null ? Infinity : Date.parse(session.end)
   // Those of a session that only plans repaired drafts, before the person approved the plan as it stands.
   const own = isPlanning(work, session.name)
     ? []
-    : items.filter(({ at }) => Date.parse(at) >= from && Date.parse(at) <= to)
+    : items.filter(isWithin(session))
   // The list of everything the person asked for has said of these that they left them out.
   const isListed = !isFull && own.length > 0 && (await describeWishes($, facts).catch(() => null)) !== null
   const isWish = (id: string): boolean =>
@@ -492,10 +505,40 @@ async function describeAmended($: EngineInterface, facts: EndFacts, isFull: bool
   return lines.length === 0 ? null : part(headings.amended, lines)
 }
 
-/** The session's entries of one kind that nothing replaced, or `null` where it has none. */
-function notesOf({ lines, session }: EndFacts, kind: 'unasked' | 'by-hand', heading: string): string | null {
-  const noted = standingNotes(lines, session.name).filter(({ note }) => note === kind)
-  return noted.length === 0 ? null : part(heading, noted.map(({ text }) => line(text)))
+const isWithin =
+  ({ start, end }: Session) =>
+  ({ at }: { readonly at: string }): boolean =>
+    Date.parse(at) >= Date.parse(start) && (end === null || Date.parse(at) <= Date.parse(end))
+
+/**
+ * What was noted as done without being asked, and behind it each saving that Claude applied by itself, whose place is the
+ * ledger alone. A ledger that cannot be read is named with what is left.
+ */
+async function describeUnasked($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const { items } = await readLines($, ledgerFolder(facts.folder), asLedgerLine)
+  const proposed = items.flatMap((one) => (one.event === 'open' && isSavingsProposal(one) ? [one.id] : []))
+  const applied = items.filter(isWithin(facts.session)).flatMap((one) =>
+    one.event === 'close' && one.how === 'not a defect' && proposed.includes(one.id) ? (/^applied: *(\S.*)$/is.exec(one.evidence)?.[1] ?? []) : [],
+  )
+  return listOf(headings.unasked, [...notesOf(facts, 'unasked'), ...applied])
+}
+
+/** The session's entries of one kind that nothing replaced. */
+const notesOf = ({ lines, session }: EndFacts, kind: 'unasked' | 'by-hand'): readonly string[] =>
+  standingNotes(lines, session.name)
+    .filter(({ note }) => note === kind)
+    .map(({ text }) => text)
+
+const listOf = (heading: string, texts: readonly string[]): string | null => (texts.length === 0 ? null : part(heading, texts.map(line)))
+
+/**
+ * The heading under which Claude writes the playback, where the person has read no reply since the start, or where nothing
+ * says whether they have. Whoever typed `end` reads this answer as it stands.
+ */
+async function askPlayback($: EngineInterface, { call, session }: EndFacts): Promise<string | null> {
+  if (call.caller !== 'coordinator') return null
+  const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
+  return hasReplied ? null : part(headings.playback, [handbackTexts.playback(session.way === 'quick')])
 }
 
 function nextOf({ call, next }: EndFacts): string | null {

@@ -1,14 +1,14 @@
 // The end of a turn of the main conversation: what is due is named, and the conversation may be compacted.
 import type { EngineInterface, TurnCompleteInput } from 'claude-code'
-import { openParts, savingsChecklist, savingsTyped } from '../core/savings.ts'
+import { savingsTyped } from '../core/savings.ts'
 import type { Scope } from '../core/types.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
 import { logLine } from '../io/log.ts'
 import type { Run } from '../ops/do.ts'
 import { opening } from '../text/due.ts'
-import { savingsTexts } from '../text/savings.ts'
+import { lookTexts, savingsTexts } from '../text/savings.ts'
 import { tellNothingRuns } from './away.ts'
-import { type DueLine, dueLine, noteSigns, readDue } from './due.ts'
+import { type DueLine, dueLine, lookPath, noteSigns, readDue } from './due.ts'
 import { workToLose } from './holder.ts'
 import { compactAtSeam } from './seam.ts'
 import { makeScope } from './session.ts'
@@ -24,8 +24,11 @@ const event = 'turn.complete'
  * asked by itself, so that one that breaks silences no other.
  */
 export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run: Run): Promise<void> {
+  if (e.agentId !== undefined) return
+  // Also where no work is held yet, since a playback that waits for a yes ends its turn before one is opened.
+  if (e.reason === 'answer') await $.state.set({ plugin: 'orchestra', key: 'hasReplied' }, true)
   // The state is asked before any file, so that a plain chat costs none.
-  if (e.agentId !== undefined || (await workToLose($)) === null) return
+  if ((await workToLose($)) === null) return
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
@@ -49,31 +52,31 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
 
 /**
  * After the person typed `/orchestra:estimate`: makes a reading of the plan for savings due where one may go out, and names
- * it with what else is due. Below `thorough` the coordinator looks itself. No turn ends behind a command the program
- * answers, and Claude Code runs one that is typed during a turn only after it.
+ * it with what else is due. Below `thorough` the coordinator looks itself. It gives the sentence that tells the person so,
+ * or `null` where nobody looks. No turn ends behind a command the program answers, and Claude Code runs one that is typed
+ * during a turn only after it.
  */
-export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<void> {
-  if ((await workToLose($)) === null) return
+export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<string | null> {
+  if ((await workToLose($)) === null) return null
   const scope = await makeScope($, run)
   run.know(scope)
   const live = await findLiveSession($, scope)
-  if (live === null || live.session.stoppedAt !== null) return
-  const facts = await readDue($, scope, live)
-  const { work, plan, session, helpers, log } = facts
-  if (session.way !== 'thorough') {
-    if (work === null || plan === null || log === null || openParts(plan, { work, session, helpers, log }).length === 0) return
-    const told = await readTold($)
-    const text = savingsTexts.lookYourself(`${$.plugin.root}/checklists/${savingsChecklist}.md`)
-    submitLater($, `${opening} ${text}`, told, told, () => Promise.resolve())
-    return
-  }
-  const asked = savingsTyped(facts)
-  if (asked === null) return
-  await logLine($, scope, 'savings', { ...asked }, live.work)
+  if (live === null || live.session.stoppedAt !== null) return null
+  const asked = savingsTyped(await readDue($, scope, live))
+  if (asked === null) return null
   const before = await readTold($)
+  if (asked.who !== 'reader') {
+    const isRunning = asked.who === 'running'
+    const text = isRunning ? savingsTexts.running : savingsTexts.lookTyped(lookPath($))
+    submitLater($, `${opening} ${text}`, before, before, () => Promise.resolve())
+    return isRunning ? lookTexts.running : lookTexts.begins
+  }
+  await logLine($, scope, 'savings', { ...asked.noted }, live.work)
   const due = await dueLine($, scope, live)
-  if (due.line === null) return
-  submitLater($, `${opening} ${due.line}`, before, await readTold($), () => noteNamed($, scope, live, due))
+  const after = await readTold($)
+  if (due.line !== null) submitLater($, `${opening} ${due.line}`, before, after, () => noteNamed($, scope, live, due))
+  // It is told of there once it was named, now or for the same reading before.
+  return after.some((key) => key.startsWith('due savings ')) ? lookTexts.begins : lookTexts.later
 }
 
 /** Runs after the handler that read `scope` is over, whose signal says nothing of it then. */

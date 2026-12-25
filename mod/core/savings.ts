@@ -30,7 +30,7 @@ export interface SavingsLook {
   readonly sentence: string | null
 }
 
-export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'orders' | 'log'>
+export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'orders' | 'log' | 'checklist'>
 
 /** The one checklist a reader of a plan for savings holds, and no other reader of a plan. */
 export const savingsChecklist = 'estimate'
@@ -43,16 +43,23 @@ const growth = 1.5
 /**
  * `null` where nothing is due and nothing is to be noted. One that became due stands until a reader has reported, so one
  * that died has read nothing, and but for a typed one while enough parts are open. A growth is counted from the last one,
- * or from the agents that were planned as the first writer went out.
+ * or from the agents that were planned as the first writer went out. At `normal` the coordinator looks itself, once before
+ * the first writer goes out.
  */
 export function savingsDue(facts: SavingsFacts): SavingsLook | null {
-  const stand = standOf(facts)
+  const { session, checklist } = facts
+  const stand = session.way === 'quick' ? null : standOf(facts)
   if (stand === null) return null
   const { agents, open, last } = stand
   const look = (why: SavingsLook['why'], count = agents, isNoted = false): SavingsLook => ({
     ...{ key: `${why} ${String(count)}`, why, agents: count, isNoted },
-    sentence: why === 'firstWriter' ? null : savingsTexts.due,
+    sentence: why === 'firstWriter' ? null : why === 'typed' ? savingsTexts.dueTyped : savingsTexts.due,
   })
+  if (session.way === 'normal') {
+    if (open < fewestParts || hasWriter(facts)) return null
+    const sentence = checklist === undefined ? null : savingsTexts.lookYourself(checklist)
+    return { ...look('plan', last?.agents, last !== null), sentence }
+  }
   if (last === null) {
     if (open >= fewestParts) return look('plan')
     return hasWriter(facts) ? look('firstWriter') : null
@@ -65,16 +72,23 @@ export function savingsDue(facts: SavingsFacts): SavingsLook | null {
   return agents >= last.agents * growth && open >= fewestParts ? look('grown') : null
 }
 
-/** The reading the person asks for by typing the command, or `null` where none may go out. It is not kept for later. */
-export function savingsTyped(facts: SavingsFacts): Pick<SavingsLook, 'why' | 'agents'> | null {
+/**
+ * What the person sets going by typing the command: nothing more while a reader is at it, a reading that is due then, or
+ * below `thorough` a look of the coordinator's own. `null` where nothing is left to look at.
+ */
+export function savingsTyped(
+  facts: SavingsFacts,
+): { readonly who: 'running' | 'coordinator' } | { readonly who: 'reader'; readonly noted: Pick<SavingsLook, 'why' | 'agents'> } | null {
+  if (savingsReaders(facts).some(isUnderWay)) return { who: 'running' }
   const stand = standOf(facts)
-  return stand === null ? null : { why: 'typed', agents: stand.agents }
+  if (stand === null) return null
+  return facts.session.way === 'thorough' ? { who: 'reader', noted: { why: 'typed', agents: stand.agents } } : { who: 'coordinator' }
 }
 
-/** What decides whether a reading may go out at all, or `null` where none may: below `thorough`, and while one runs. */
+/** What decides whether the plan is to be looked at, or `null` where it is not: with no part open, and while a reader is at it. */
 function standOf(facts: SavingsFacts) {
   const { work, session, plan, helpers, log } = facts
-  if (work === null || plan === null || log === null || session.way !== 'thorough') return null
+  if (work === null || plan === null || log === null) return null
   const readers = savingsReaders(facts)
   if (readers.some(isUnderWay)) return null
   const called = toCome({ kind: work.kind, plan, session, helpers })
@@ -112,7 +126,10 @@ export function savingsReaders({ session, helpers, orders }: {
 /** The item in the order of whoever reads a session's plan for savings, which stands in no plan. */
 export const savingsItem = (session: string): string => `${session}-SAVINGS`
 
-/** Whether the entry is what such a reader proposed, by the name its order gave it. What else it found is no proposal. */
+/**
+ * Whether the entry is what such a reader proposed, by the name its order gave it. By `jobs/read-plan.md` each proposal is
+ * of the class `optional`, and what else it found is of another.
+ */
 export const isSavingsProposal = ({ class: weight, from = '' }: LedgerEntry): boolean =>
   weight === 'optional' && /^\S+-SAVINGS-READ-PLAN(?:-\d+)? /.test(from)
 
@@ -120,22 +137,15 @@ export const isSavingsProposal = ({ class: weight, from = '' }: LedgerEntry): bo
 export const isSavingsOrder = (checklists: readonly string[]): boolean =>
   checklists.length === 1 && checklists[0]?.endsWith(`/${savingsChecklist}.md`) === true
 
-/**
- * What such readers proposed that nobody has answered yet. A question put to the person is an answer, and so is the item
- * that builds it.
- */
-export const unanswered = (entries: readonly LedgerEntry[], readers: readonly Helper[]): readonly LedgerEntry[] =>
-  entries.filter((entry) => entry.holder === 'coordinator' && entry.item === undefined && isProposal(entry, readers))
-
-/** By `jobs/read-plan.md` each proposal is of the class `optional`, and what else such a reader found is of another. */
-const isProposal = ({ kind, class: weight, from = '' }: LedgerEntry, readers: readonly Helper[]): boolean =>
-  kind === 'finding' && weight === 'optional' && readers.some(({ name }) => from.startsWith(`${name} `))
+/** The proposals nobody has answered yet. A question put to the person is an answer, and so is the item that builds it. */
+export const unanswered = (entries: readonly LedgerEntry[]): readonly LedgerEntry[] =>
+  entries.filter((entry) => entry.holder === 'coordinator' && entry.item === undefined && isSavingsProposal(entry))
 
 /** Each proposal of such readers with what became of it, as the ledger has it. */
 export function proposalsIn(lines: readonly LedgerLine[], readers: readonly Helper[]) {
   const open = new Map(openEntries(lines).map((entry) => [entry.id, entry]))
   return lines.flatMap((line) => {
-    if (line.event !== 'open' || !isProposal(line, readers)) return []
+    if (line.event !== 'open' || !isSavingsProposal(line) || !readers.some(({ name }) => line.from?.startsWith(`${name} `))) return []
     const closed = lines.findLast((one) => one.id === line.id && one.event === 'close')
     return [{ text: line.text, open: open.get(line.id) ?? null, closed: closed?.event === 'close' ? closed : null }]
   })

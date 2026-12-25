@@ -1,6 +1,6 @@
 ---
 name: estimate
-description: Says when the work will probably be done and what it takes of your week.
+description: Says when the work will probably be done and what it takes of your week, and has the plan looked over for what would make the work better or faster. `/orchestra:status` names the end without that look.
 disable-model-invocation: true
 ---
 

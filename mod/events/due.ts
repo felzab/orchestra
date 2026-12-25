@@ -4,6 +4,7 @@ import { askedPoints, type DueFacts, findSteps, findWaiting, nameDue, type Waiti
 import { readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, reportsFolder, workFile } from '../core/paths.ts'
 import { asHelper, asLedgerLine, asLogLine, asPlan, asWork, isOfKind, openEntries } from '../core/records.ts'
+import { savingsChecklist } from '../core/savings.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import type { WasteSign } from '../core/waste.ts'
 import { findRunning, readOrders } from '../io/agents.ts'
@@ -21,6 +22,11 @@ import { askPart } from './turn.ts'
 
 const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
 
+/** The checklist that the coordinator goes through itself where no agent goes out for it. */
+export function lookPath($: EngineInterface): string {
+  return `${$.plugin.root}/checklists/${savingsChecklist}.md`
+}
+
 /** What is due in one text, or `null`, and the signs of waste it names, which `noteSigns` writes once it went in. */
 export interface DueLine {
   readonly line: string | null
@@ -35,7 +41,8 @@ export interface DueLine {
  * broken line of the ledger or the log, which stays so, costs itself alone.
  */
 export async function dueLine($: EngineInterface, scope: Scope, live: Live): Promise<DueLine> {
-  const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
+  const [read, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
+  const facts = live.session.way === 'normal' ? { ...read, checklist: lookPath($) } : read
   const { value: told = [] } = await $.state.get(toldDue)
   const [landings, together] = await Promise.all([readLandings($, scope, live, facts), readTogether($, scope, live, facts)])
   const named = nameDue({ ...facts, ...landings, together, isWeekHeld: isHeld }, told)
