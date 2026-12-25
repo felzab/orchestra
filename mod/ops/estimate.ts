@@ -171,9 +171,12 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
 }
 
-/** What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already. */
-const toAsk = ({ tooMuch }: Outlook): readonly string[] =>
-  tooMuch === null || tooMuch.wasTold || tooMuch.need.stop === 100 ? [] : [estimateTexts.askFirst]
+/**
+ * What the coordinator does about it, once. With a stop of 100 the person let the work run to the limit already, and with
+ * fewer than two parts to begin there is no order to choose.
+ */
+const toAsk = ({ tooMuch, parts }: Outlook): readonly string[] =>
+  tooMuch === null || tooMuch.wasTold || tooMuch.need.stop === 100 || parts.toBegin < 2 ? [] : [estimateTexts.askFirst]
 
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told

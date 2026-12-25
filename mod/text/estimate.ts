@@ -240,9 +240,10 @@ export const estimateTexts = {
       `At ${String(stop)} % the work pauses${pause} What is finished by then stays.`
     )
   },
-  /** For the coordinator, behind `weekFull` as it is told the first time. */
+  /** For the coordinator, behind `weekFull` as it is told the first time. A part that can begin holds a dialog back once. */
   askFirst:
-    'Ask the person which part they want first, unless the request or an earlier answer says so or lets the work run to the limit. ' +
+    'Judge the reports that are in, send no new part out yet, and ask the person which part they want first, unless the request or an earlier answer says so or lets the work run to the limit. ' +
+    'Where the dialog is held back for a part that can begin, make the same call again at once. ' +
     'Then order the parts still to begin so that what is finished before the pause can be used by itself, and go on. ' +
     'While they are away, take the order you recommend and tell them.',
   /** At an agent's end, with what `estimate` would say to the person. */

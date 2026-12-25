@@ -115,6 +115,8 @@ function minutesAtWork(helpers: readonly Helper[], lines: readonly LogLine[], si
 export interface Parts {
   readonly all: number
   readonly open: number
+  /** The open ones that no agent has had yet, of which one can be put before another. */
+  readonly toBegin: number
   /** The agents the level calls for in all, those that have gone out among them. */
   readonly planned: number
   /**
@@ -145,9 +147,11 @@ export function partsIn(stand: Stand): Parts | null {
   const reported = helpers.filter((one) => one.session === session.name && one.report !== null).map(({ job }) => job)
   const isMet = (isMeant: (job: Job) => boolean): boolean =>
     !called.some(({ job }) => isMeant(job)) || reported.some((job) => isMeant(job as Job))
+  const sentOut = new Set(helpers.filter((one) => isUnderWay(one) || one.report !== null).map(({ item }) => item))
   return {
     all: parts.length,
     open: parts.filter(isOpen).length,
+    toBegin: parts.filter((item) => isOpen(item) && !sentOut.has(item.id)).length,
     planned: whole.length,
     isBegun: (isMet(isMade) || parts.some(({ landed }) => landed !== undefined)) && isMet(isRead),
   }

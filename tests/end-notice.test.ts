@@ -123,6 +123,18 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   const full = await shop({ said: 200, percent: 60 }).end()
   expect(full).toContain(`${opening}This will probably not fit into your week: 60 % is used`)
   expect(full).toContain(estimateTexts.askFirst)
+  // With one part left to begin there is no order to choose, and with none that has not gone out neither.
+  for (const items of [['S1', 'S2', 'S3'], ['S2', 'S3'], ['S2']]) {
+    const text = await shop({ items, percent: 79 }).end()
+    expect([items, text.includes('will probably not fit into your week'), text.includes(estimateTexts.askFirst)]).toEqual([items, items.length > 1, items.length === 3])
+  }
+  // The dialog can be held back for a part that can begin, which the question is to come before.
+  expect(estimateTexts.askFirst).toBe(
+    'Judge the reports that are in, send no new part out yet, and ask the person which part they want first, unless the request or an earlier answer says so or lets the work run to the limit. ' +
+      'Where the dialog is held back for a part that can begin, make the same call again at once. ' +
+      'Then order the parts still to begin so that what is finished before the pause can be used by itself, and go on. ' +
+      'While they are away, take the order you recommend and tell them.',
+  )
 })
 
 test('the last end says that nobody is planned any more, and one that leaves agents out names them', async () => {
