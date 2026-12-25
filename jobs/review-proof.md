@@ -23,11 +23,11 @@ that test alone, put the file back as `git show HEAD:<path>` gives it and run it
 codes. A test that stays green is your finding, with the line you broke as its proof. Commit nothing.
 
 **Look at what a person sees before you judge it,** as `visual` says. A file that a program opens, such as one
-of Word or Excel, you read with your shell, its text, its values and its formulas, and look at each page in a
-PDF made from it. Where it was there before, compare it with the one at the commit on the line `Base:`, since
-the file with the change shows nothing of it. Work each sum out anew, in a letter too, and see that each
-formula and each chart takes in all its rows. What you could not open, see or press goes in `notVerified`, and
-you call it neither good nor bad.
+of Word or Excel, you read with your shell, its text, its values and its formulas, and where your order holds
+`visual`, look at each page in a PDF made from it. Where it was there before, compare it with the one at the
+commit on the line `Base:`, since the file with the change shows nothing of it. Work each sum out anew, in a
+letter too, and see that each formula and each chart takes in all its rows. What you could not open, see or
+press goes in `notVerified`, and you call it neither good nor bad.
 
 Answer `cost` with a measurement and never by reading. What this computer cannot show, such as another
 system, goes in `notVerified` with the command that would show it there.
