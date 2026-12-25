@@ -251,7 +251,7 @@ export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session:
   if (kept?.session === session && (told === null || told.conversation === here || Date.parse(kept.at ?? '') > Date.parse(told.at))) return kept
   if (told === null) return null
   const end = Date.parse(told.end)
-  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false }
+  return { session, end: toldAt(end, (end - Date.parse(told.at)) / 60_000), parts: told.parts ?? null, isLeast: false, at: told.at }
 }
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
@@ -268,13 +268,14 @@ export const isDue = ({ end }: SaidEnd, now: number, least: number): boolean => 
  * a quarter of an hour on, or where the one told lies before what is counted now, in `least` minutes. An earlier one is
  * seldom right, so it counts from half an hour on and only where even the far end of its range lies before the one told.
  * As long as the time rests on another session alone, which is until this one has begun, a quarter of an hour is enough.
- * Either way it has to be a quarter of the minutes left.
+ * Either way it has to be a quarter of the minutes left. That it is due any moment is told once, however long that lasts.
  */
 export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least = 0, isBegun = true): Move {
   // Behind a least alone the first time is no other time than one told before.
   if (said === null || (said.isLeast && likely.minutes.likely !== null)) return 'first'
   if (!said.isLeast && likely.minutes.likely === null) return 'gone'
   const minutes = endIn(likely)
+  if (minutes < 1 && Date.parse(said.end) <= Date.parse(said.at ?? '') + 2.5 * 60_000) return 'same'
   const end = toldEndOf(likely, now)
   const moved = ((end === null ? now + minutes * 60_000 : Date.parse(end)) - Date.parse(said.end)) / 60_000
   const isFar = (from: number): boolean => Math.abs(moved) >= Math.max(from, minutes / 4)
