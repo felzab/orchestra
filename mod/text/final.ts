@@ -68,7 +68,7 @@ export const finalTexts = {
         'else you used Claude for meanwhile.',
   /** `told` is `null` where no end was told. */
   end: (told: string | null, ended: string): string => {
-    if (told === null) return 'The first forecast of its end against its real end: not measured.'
+    if (told === null) return 'No end was forecast for it, so there is nothing to compare.'
     // From there on a weekday alone could be that of another week.
     const isFar = Math.abs(Date.parse(ended) - Date.parse(told)) >= 6 * 86_400_000
     const [forecast, real] = [told, ended].map((at) => momentOf(at, isFar ? `, ${dayOf(at)}, at ` : ' at '))
