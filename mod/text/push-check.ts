@@ -70,6 +70,8 @@ function questionWith(hits: readonly Hit[], list: string, isCut: boolean): strin
 
 const nothing = 'Nothing was published'
 const noOtherWay = 'Try no other way to publish it, and rewrite no Git commit.'
+/** The person is shown it after an `override` too, beside a push that ran, so it may not say that nothing went out. */
+const waits = "A push of a session's branch waits for the project's gate"
 
 export const pushTexts = {
   /** What broke, where the look had a fault of its own. */
@@ -109,11 +111,11 @@ export const pushTexts = {
   pushesToo: `${nothing}: "gh repo create --push" sends every commit before anybody has looked through them. Create the repository without --push, and then run "git push" in a call of its own`,
   submodules: `${nothing}: the settings of Git, or the command, send the commits of submodules along, and nobody has looked through those. Push each submodule in a call of its own, and then this project with --recurse-submodules=no`,
   gateFailed: (command: string, exitCode: number | null, commit: string): string =>
-    `${nothing}: the project's gate ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
+    `${waits}, and ${JSON.stringify(command)} ${exitCode === null ? 'came to no end' : `ended with ${String(exitCode)}`} on the Git commit ${commit}. Repair what it found, call "gate", and push again`,
   gateDue: (commands: readonly string[], commit: string): string =>
-    `${nothing}: the project's gate has not run on the Git commit ${commit}: ${commands.map((command) => JSON.stringify(command)).join(', ')}. Call "gate", and push again once it has passed`,
+    `${waits}, which has not run on the Git commit ${commit}: ${commands.map((command) => JSON.stringify(command)).join(', ')}. Call "gate", and push again once it has passed`,
   gateUnsure: (told: readonly string[]): string =>
-    [`${nothing}: whether the project's gate has passed cannot be told.`, ...told].join(' '),
+    [`${waits}, and whether that has passed cannot be told.`, ...told].join(' '),
 
   // Where the look could not run
   /** `ready` says what would have gone out, or is `null` where Git does not tell. */

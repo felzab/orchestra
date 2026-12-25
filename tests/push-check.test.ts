@@ -13,7 +13,7 @@ import { answerShellCall } from '../mod/events/shell.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { settle } from '../mod/ops/settle.ts'
 import { pushTexts } from '../mod/text/push-check.ts'
-import { broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, shownIn, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
 // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
@@ -446,6 +446,9 @@ test('in a plain chat a push runs unread', async () => {
   expect(await call('git push')).toEqual({ deny: null, look: null })
 })
 
+/** What the person was shown beside the answers. */
+const toldOf = (engine: ReturnType<typeof shop>): string => shownIn(engine).join('\n')
+
 test('while a session is live its branch goes out once the gate has passed on that commit, or past an override', async () => {
   const config = { '/shop/.claude/orchestra/config.json': JSON.stringify({ gate: 'npm test' }) }
   const live = () => {
@@ -473,14 +476,20 @@ test('while a session is live its branch goes out once the gate has passed on th
     engine.state.set('passOnce', 'the person agreed')
     expect([command, (await engine.call(command)).deny]).toEqual([command, null])
     expect(logged(engine)).toContain('overridden')
+    expect([command, toldOf(engine)]).toEqual([command, expect.stringContaining('ended with 1')])
+    expect(toldOf(engine)).not.toContain('Nothing was published')
     expect([command, (await engine.call(command)).deny === null]).toEqual([command, false])
     engine.gated(0)
     expect([command, (await engine.call(command)).deny]).toEqual([command, null])
   }
   // An older commit of it, as where a push is too large to be looked through in one go
-  const { call, gated } = live()
-  gated(0)
-  expect((await call('git push origin main:refs/heads/shop-1')).deny).toContain('has not run')
+  const older = live()
+  older.gated(0)
+  expect((await older.call('git push origin main:refs/heads/shop-1')).deny).toContain('has not run')
+  older.state.set('passOnce', 'it goes out in parts')
+  expect((await older.call('git push origin main:refs/heads/shop-1')).deny).toBeNull()
+  expect(toldOf(older)).toContain('has not run')
+  expect(toldOf(older)).not.toContain('Nothing was published')
   // Neither sends that branch.
   for (const command of ['git push origin main', 'git push --tags']) {
     expect([command, (await live().call(command)).deny]).toEqual([command, null])
