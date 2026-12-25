@@ -525,6 +525,7 @@ test('what is small is mended together, what its reading brings a second time, a
   await own.find('L-2', 'W1', { stage: 'whole', class: 'minor', from: 'W1 3 F1' })
   await own.find('L-3', 'W1', { stage: 'whole', class: undefined, from: 'W1 3 F2' })
   expect(await ask(own)).toBe(stays(texts.together([{ item: 'S1', ids: ['L-2', 'L-3'], unweighed: ['L-3'], isLast: true }], true)))
+  expect(await ask(own)).toContain('nobody reads it but whoever found L-3')
   // What nobody has weighed may matter, so the last repair closes it no more than another does.
   await own.build('S1-FIX-2', { job: 'fix', findings: ['L-2', 'L-3'] })
   expect((await own.call('land', { agent: 'S1-FIX-2' })).exitCode).toBe(1)

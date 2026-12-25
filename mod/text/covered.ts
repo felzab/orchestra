@@ -146,7 +146,10 @@ export const coveredTexts = {
           ]),
       ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
       ...(groups.some(({ isLast }) => isLast === true)
-        ? ['This is the last such repair, so nobody reads it: let it land once the checks of its item pass.']
+        ? [
+            `This is the last such repair, so nobody reads it${isRead && unweighed.length > 0 ? ` but whoever found ${listed(unweighed)}, by \`review\` with "fix"` : ''}: ` +
+              'let it land once the checks of its item pass.',
+          ]
         : isRead
           ? ['Then have whoever found each read the repair, by `review` with "fix".']
           : []),
