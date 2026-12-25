@@ -391,8 +391,7 @@ export function hitsInLog(log: string): readonly Hit[] {
       const [, commit = '', message = '', patch = ''] = /^(\w{7})\w*\n([^\0]*)\0([^]*)$/.exec(shown) ?? []
       return [
         ...hitsIn(message, (line) => ({ at: 'message', commit, line })),
-        ...patch
-          .split(/\n(?=diff --(?:git|cc|combined) )/)
+        ...cutBefore(patch, /\ndiff --(?:git|cc|combined) /g)
           .slice(1)
           .flatMap((file) => hitsInFile(file, commit)),
       ]
@@ -400,7 +399,7 @@ export function hitsInLog(log: string): readonly Hit[] {
 }
 
 function hitsInFile(shown: string, commit: string): readonly Hit[] {
-  const [head = '', ...hunks] = shown.split(/\n(?=@@+ )/)
+  const [head = '', ...hunks] = cutBefore(shown, /\n@@+ /g)
   const file = nameIn(head)
   const isNew = /^(?:new file mode|rename to) /m.test(head)
   return [
@@ -414,6 +413,15 @@ function nameIn(head: string): string {
   const named =
     /^\+\+\+ "?b\/(.*?)"?\t?$/m.exec(head) ??
     /^rename to "?(.*?)"?$/m.exec(head) ??
+/**
+ * The text cut at each of these line breaks. `split` by a pattern takes seven seconds for 100 MB in Claude Code, which gives
+ * a handler up as stuck after 20.
+ */
+function cutBefore(text: string, breaks: RegExp): readonly string[] {
+  const starts = [0, ...Array.from(text.matchAll(breaks), ({ index }) => index + 1)]
+  return starts.map((start, at) => text.slice(start, (starts[at + 1] ?? text.length + 1) - 1))
+}
+
     /^diff --git "?a\/(.*?)"? "?b\/\1"?$/m.exec(head) ??
     /^diff --\w+ "?(.*?)"?$/m.exec(head)
   return named?.[1] ?? ''
@@ -432,7 +440,7 @@ function hitsInHunk(hunk: string, commit: string, file: string): readonly Hit[] 
     .filter((line) => !line.startsWith('\\') && !line.slice(0, parents).includes('-'))
   // In a file in UTF-16, as PowerShell writes one by `>`, a NUL stands behind each plain letter.
   const text = lines
-    .map((line) => line.slice(parents).replace(/(?:[ -~]\0){8,}/g, (wide) => wide.replaceAll('\0', '')))
+    .map((line) => line.slice(parents))
     .join('\n')
   return findKeys(text).flatMap(({ kind, start, end }: FoundKey) => {
     const from = linesBefore(text, start)
@@ -440,3 +448,4 @@ function hitsInHunk(hunk: string, commit: string, file: string): readonly Hit[] 
     return added < 0 ? [] : [{ kind, place: { at: 'line', commit, file, line: Number(first) + from + added } }]
   })
 }
+    .replace(/(?:[ -~]\0){8,}/g, (wide) => wide.replaceAll('\0', ''))

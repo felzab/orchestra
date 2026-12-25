@@ -153,7 +153,6 @@ export async function hitsInPush($: EngineInterface, outgoing: Outgoing): Promis
   })
   // One commit can be as long as a file of the project, so its pieces are joined once and looked through once.
   let pieces: string[] = []
-  let end = ''
   for (;;) {
     const next = await child.next()
     if (next.done === true) {
@@ -163,9 +162,8 @@ export async function hitsInPush($: EngineInterface, outgoing: Outgoing): Promis
     const { stream, text } = next.value
     if (stream !== 'stdout') continue
     pieces.push(text)
-    const seam = end + text
-    end = seam.slice(1 - logBreak.length)
-    if (!seam.includes(logBreak)) continue
+    // A commit whose beginning two pieces part is cut off with the next one.
+    if (!text.includes(logBreak)) continue
     const all = pieces.join('')
     const at = all.lastIndexOf(logBreak)
     hits.push(...hitsInLog(all.slice(0, at)))
