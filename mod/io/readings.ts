@@ -230,9 +230,11 @@ export async function neededFor(
   return { needed: planReaders(asked).length, isUsed: isUsedAlone(asked) }
 }
 
-/** Whether the item was given a requirement that the order of nobody who has read anything names, so that it was read against less. */
-export function isGivenMore({ plan, readings, orders, work }: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: Pick<PlannedItem, 'requirements'>): boolean {
-  const names = new Set(readings.flatMap(({ isReread, reader, name }) => (isReread ? [] : [reader, name])))
+/** Whether the item was given a requirement that the order of nobody who has read it by itself names, so that it was read against less. */
+export function isGivenMore(stand: Pick<Stand, 'plan' | 'readings' | 'orders' | 'work'>, item: PlannedItem): boolean {
+  const { plan, orders, work } = stand
+  const own = readingsOn(stand, item).filter(({ stage, isReread }) => stage.stage === 'slice' && !isReread)
+  const names = new Set(own.flatMap(({ reader, name }) => [reader, name]))
   const held = orders.filter(({ name }) => names.has(name)).flatMap(({ name, text }) => readFacts(text, name) ?? [])
   const begun = work.sessions.map(({ name }) => name)
   const owed = (plan.requirements ?? []).filter((one) => item.requirements.includes(one.id) && !isElsewhere(one, begun))
@@ -534,7 +536,7 @@ export const partsAround = ({ plan, work }: Pick<Stand, 'plan' | 'work'>, { path
     : (plan.items ?? []).filter((one) => one.stage === 'slice' && paths.every((path) => isDeclared(one, path))).map(({ id }) => id)
 
 /** The readings that can be about the item: its own, those of a part around it, and any of a fix, whose commit says which. */
-export function readingsOn(stand: Stand, item: PlannedItem): readonly Reading[] {
+export function readingsOn(stand: Pick<Stand, 'plan' | 'readings' | 'work'>, item: PlannedItem): readonly Reading[] {
   const ids = [item.id, ...partsAround(stand, item)]
   return stand.readings.filter(({ isReread, items }) => isReread || items.some((id) => ids.includes(id)))
 }
