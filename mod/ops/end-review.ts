@@ -519,6 +519,6 @@ function sayGap(gap: Gap | null, items: readonly PlannedItem[]): string {
   const isUse = gap.kind !== 'changed' && gap.stage === 'exercise'
   if (gap.item === null) return isUse ? texts.wholeNotTried : texts.wholeNotRead
   const title = items.find(({ id }) => id === gap.item)?.title ?? gap.item
-  if (gap.kind === 'changed') return texts.notReadLast(title)
+  if (gap.kind === 'changed') return gap.ids === undefined ? texts.notReadLast(title) : texts.notReadByFinder(title)
   return isUse ? texts.notTried(title) : texts.notRead(title)
 }

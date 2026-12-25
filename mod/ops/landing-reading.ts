@@ -1,6 +1,6 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
-import { begunAt, findGap, findingsOn, findLeftOpen, type Gap, isForFinding, isLastRepair, isReadByNone, tipsOf } from '../core/covered.ts'
+import { begunAt, closedBy, findGap, findingsOn, findLeftOpen, type Gap, isForFinding, isLastRepair, isReadByNone, tipsOf } from '../core/covered.ts'
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { isOneOfOnePart, isStage } from '../core/readers.ts'
@@ -12,6 +12,7 @@ import { givenItems } from '../io/ledger.ts'
 import {
   FileShut,
   gapOfBranch,
+  isGivenMore,
   isRepair,
   neededFor,
   partsAround,
@@ -388,7 +389,10 @@ export async function findUnreadItems(
   return missing
 }
 
-/** A change of the coordinator's own has to have been read up to its last commit, by as many as its own files ask for. */
+/**
+ * A change of the coordinator's own has to have been read, each commit of it, by as many as its own files ask for, and by each
+ * finder of what it closed, since its landing closes that before anybody has read it.
+ */
 async function missedOfOwn(
   $: EngineInterface,
   scope: Scope,
@@ -406,8 +410,60 @@ async function missedOfOwn(
     changedLines: (await Promise.all(commits.map((one) => countCommit($, workspace, one)))).reduce((sum, count) => sum + count, 0),
   }))
   const parts = partsAround(stand, item)
-  const gap = findGap({ item: item.id, parts, tips: [tip], trees: await readersOf($, scope, stand, item, tip), isRepair, ...needs }, stand)
-  return gap === null ? null : { gap: await withSpan($, scope, stand, { gap, item, commit: tip }), by: tip }
+  const missed = async (gap: Gap, by: string) => ({ gap: await withSpan($, scope, stand, { gap, item, commit: by }), by })
+  for (const commit of commits) {
+    // Whoever read all of the session had what is mended since before them.
+    if (commit !== tip && (await isReadInAll($, scope, stand, commit))) continue
+    const trees = await readersOf($, scope, stand, item, commit, true)
+    const gap = findGap({ item: item.id, parts, tips: [commit], trees, isRepair, ...needs }, stand)
+    if (gap !== null) return missed(gap, commit)
+  }
+  if (needs.needed === 0) return null
+  if (!isRepair && isOwed(stand, item)) return missed({ kind: 'unread', item: item.id, stage: 'slice' }, tip)
+  const ids = await unseenByFinder($, scope, stand, item, commits)
+  return ids.length === 0 ? null : missed({ kind: 'changed', item: item.id, ids }, tip)
+}
+
+/** Whether the one part of a work was given a requirement since it was read. In a work of several the reader of the whole gets that. */
+const isOwed = (stand: Stand, item: PlannedItem): boolean =>
+  stand.work.kind !== 'review' && isOneOfOnePart(stand.plan, item, stand.work.kind) && isGivenMore(stand, item)
+
+/** Whether an accepted report on all of the session, or on a range of a review, takes in this commit. */
+async function isReadInAll($: EngineInterface, { place: { workspace } }: Scope, { readings }: Stand, commit: string): Promise<boolean> {
+  for (const { stage, isReread, commit: read } of readings) {
+    if (isReread || read === null || (stage.stage !== 'whole' && stage.stage !== 'final')) continue
+    if ((await isIn($, workspace, commit, read, 'no')) && (stage.base === null || !(await isIn($, workspace, commit, stage.base, 'no')))) return true
+  }
+  return false
+}
+
+/** What these commits closed and whoever found it has not read yet, where that is a reader of this session. */
+async function unseenByFinder(
+  $: EngineInterface,
+  { place: { workspace } }: Scope,
+  stand: Stand,
+  { id }: PlannedItem,
+  commits: readonly string[],
+): Promise<readonly string[]> {
+  // The findings of a review are its result.
+  if (stand.work.kind === 'review') return []
+  const { ledger, helpers, orders, readings, session } = stand
+  const landed = landedHere(stand).flatMap((one) => (one.item === id ? [one.commit] : []))
+  const firstOf = (name: string): string => lineOf(orders, name).at(-1) ?? name
+  const unseen: string[] = []
+  const closed = commits.flatMap((by) => closedBy(ledger, by).map((entry) => ({ by, entry })))
+  for (const { by, entry } of closed) {
+    if (entry.kind !== 'finding' || entry.stage === undefined || isReadByNone(ledger, entry)) continue
+    const [name = ''] = (entry.from ?? '').split(' ')
+    if (!helpers.some((one) => one.name === name && one.session === session.name)) continue
+    let isSeen = false
+    for (const { isReread, reader, commit } of readings) {
+      const isHis = isReread && commit !== null && landed.includes(commit) && firstOf(reader) === firstOf(name)
+      isSeen ||= isHis && (await isIn($, workspace, by, commit, 'no'))
+    }
+    if (!isSeen) unseen.push(entry.id)
+  }
+  return unseen
 }
 
 /**
@@ -437,28 +493,35 @@ async function missedOfWritten(
   const { needed, isUsed } = await neededFor($, scope, stand, item, () => Promise.resolve({ paths: [], changedLines: 0 }))
   const isOnePart = isOneOfOnePart(stand.plan, item, stand.work.kind)
   const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
-  const gap = findGap(asked, stand)
+  const missed = findGap(asked, stand)
+  const gap: Gap | null = missed === null && !asked.isRepair && needed > 0 && isOwed(stand, item) ? { kind: 'unread', item: item.id, stage: 'slice' } : missed
   if (gap === null) return null
   return { gap: await withSpan($, scope, stand, { gap, item, commit }), by: commit, isLetThrough: isLetThrough(stand, item, commit) }
 }
 
 /**
  * The commits read at which this one was read too: any that holds it behind the one where its reading begins, and for a fix
- * that very one. Each stands for it.
+ * that very one. Each stands for it. Of the coordinator's own, `isOwn`, whoever reads a later fix is given each commit before
+ * it too that was not on the branch yet when the reader first read there.
  */
 async function readersOf(
   $: EngineInterface,
-  { place: { workspace } }: Scope,
+  { place }: Scope,
   stand: Stand,
   item: PlannedItem,
   commit: string,
+  isOwn = false,
 ): Promise<ReadonlyMap<string, string>> {
+  const { workspace } = place
   const found = new Map<string, string>()
+  const landed = isOwn ? landedHere(stand).flatMap((one) => (one.item === item.id ? [one.commit] : [])) : []
   for (const { commit: read, isReread, stage } of readingsOn(stand, item)) {
     if (read === null) continue
     const isHeld = async (): Promise<boolean> =>
       (await isIn($, workspace, commit, read, 'no')) && (stage.base === null || !(await isIn($, workspace, commit, stage.base, 'no')))
-    if (isReread ? read === commit : await isHeld()) found.set(read, commit)
+    const isGiven = async (): Promise<boolean> =>
+      landed.includes(read) && (await isIn($, workspace, commit, read, 'no')) && (stage.commit === null || !(await isIn($, workspace, commit, stage.commit, 'no')))
+    if (isReread ? read === commit || (await isGiven()) : await isHeld()) found.set(read, commit)
   }
   return found
 }

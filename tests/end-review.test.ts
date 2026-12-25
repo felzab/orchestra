@@ -209,6 +209,44 @@ test("a change of the coordinator's own is read up to its last commit, and what 
       () => null,
     ],
     [
+      'one of its commits was read by nobody, and whoever read the last one was never given it',
+      {},
+      async (made) => {
+        await done(made)
+        const unseen = await made.change('docs/S1.md')
+        await made.read(['R2'], await made.change('src/S2.ts', 'S2'), { item: 'S2', base: unseen })
+        await made.find('L-1', 'R2', { class: 'minor' })
+        await made.readAgain('R2', await made.change('src/S1.ts', 'S1', 'more\n'), ['L-1'])
+        await made.read(['W2'], tip(made), { ...whole, base: tip(made) })
+      },
+      (made) => stays(gapOf('changed', made.git('/shop', 'rev-parse', 'shop-1~2'))),
+    ],
+    ...[false, true].map((isRead): Case => [
+      `it mends what two found, of whom ${isRead ? 'each' : 'one'} has read it`,
+      {},
+      async (made) => {
+        await done(made)
+        await made.find('L-1', 'R1', { class: 'minor' })
+        await made.find('L-2', 'W1', { stage: 'whole' })
+        const fix = await mendOwn(made)
+        await made.readAgain('W1', fix, ['L-2'])
+        if (isRead) await made.readAgain('R1', fix, ['L-1'])
+      },
+      (made) => (isRead ? null : stays(texts.gap({ kind: 'changed', item: 'S1', ids: ['L-1'] }, { by: tip(made) }))),
+    ]),
+    ...[false, true].map((isOwn): Case => [
+      `the one part of a work was given a requirement since it was read, ${isOwn ? 'as a change of its own' : 'once it had landed'}`,
+      { plan: onePart },
+      async (made) => {
+        await made.read(['R1'], isOwn ? await made.change('src/S1.ts') : await made.build('S1-BUILD'))
+        if (!isOwn) expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
+        const { items } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as { readonly items: readonly object[] }
+        const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0' }
+        made.write('plan.json', { format: 1, sessions: [], items: items.map((one) => ({ ...one, requirements: ['REQ-2'] })), requirements: [wish] })
+      },
+      () => stays(gapOf('unread')),
+    ]),
+    [
       'an item landed at quick, and once the level was raised a repair of it was read',
       { session: { way: 'quick' } },
       async (made) => {

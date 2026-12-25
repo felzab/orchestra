@@ -177,6 +177,7 @@ export const coveredTexts = {
   heading: 'What nobody has read',
   notRead: (title: string): string => `${closed(title)} Nobody but whoever made it has looked at it.`,
   notReadLast: (title: string): string => `${closed(title)} Its last change was looked at by nobody but whoever made it.`,
+  notReadByFinder: (title: string): string => `${closed(title)} Not everybody who found a fault in it has looked at its repair.`,
   notTried: (title: string): string => `${closed(title)} Nobody has tried it out.`,
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
