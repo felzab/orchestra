@@ -7,7 +7,7 @@ import type { Helper, Plan, PlannedRequirement, Ruling, Session, Work } from '..
 import type { EndFacts, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
-import { describeFigures, describeWishes, finalParts } from '../mod/ops/end-final.ts'
+import { countLastReaders, describeFigures, describeWishes, finalParts } from '../mod/ops/end-final.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { finalTexts as texts } from '../mod/text/final.ts'
 import { planShowTexts } from '../mod/text/plan-show.ts'
@@ -225,6 +225,8 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   shop.report(third, { commit: tip, unread: [] })
   // The copy this one reads was made before, so what was mended since can stand in it.
   expect(toldOf(third)).toEqual(['- L-1', '- L-2'])
+  // The third read nothing but these two rulings.
+  expect(await countLastReaders(shop.$, await shop.facts())).toBe(2)
   expect((await shop.call('review', final)).text).toContain(reviewAnswers.nothingLeft('final-1'))
 })
 
