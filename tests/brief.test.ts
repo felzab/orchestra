@@ -444,7 +444,7 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
 
   // The stage was closed since, or what was to be read there is gone or was moved on to a repair.
   const tree = '/cache/tree'
-  const over = async (more: object, makes: 'its commit' | 'another' | null): Promise<readonly [number, boolean]> => {
+  const over = async (more: object, makes: 'its commit' | 'another' | null, then?: (folder: ReturnType<typeof earlierOf>) => Promise<void>): Promise<readonly [number, boolean]> => {
     const folder = earlierOf('ended', { ...files, [`${shop}/work.json`]: withStage(more) })
     const git = (...args: readonly string[]) => folder.$.process.run(['git', ...args], { cwd: '/shop' })
     const head = (await git('rev-parse', 'HEAD')).stdout.trim()
@@ -453,11 +453,27 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
     if (!('endedAt' in more)) folder.files.set(briefFile(shop, 'S1-REVIEW-CODE'), `${named}\n- ${readerTexts.tree(tree)}\n`)
     const { exitCode, text } = await callBrief(folder, { item: 'S1', job: 'review-code', after: 'S1-REVIEW-CODE' })
     expect(folder.files.has(briefFile(shop, 'S1-REVIEW-CODE-2'))).toBe(exitCode === 0)
+    await then?.(folder)
     return [exitCode, text.includes(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice'))]
   }
   expect(await over({ endedAt: at }, null)).toEqual([1, true])
   expect(await over({}, null)).toEqual([1, true])
-  expect(await over({}, 'another')).toEqual([1, true])
+  const wayOut = async ({ $, files }: ReturnType<typeof earlierOf>): Promise<void> => {
+    files.set('/shop/src/till.ts', 'tea\n')
+    const git = (...args: readonly string[]) => $.process.run(['git', ...args], { cwd: '/shop' })
+    await git('add', '--', 'src/till.ts')
+    await git('commit', '-m', 'The till')
+    const commit = (await git('rev-parse', 'HEAD')).stdout.trim()
+    files.set(`${shop}/log/0001.jsonl`, `${JSON.stringify({ at, kind: 'landed', session: 'shop-1', conversation: me, agent: 'S1-BUILD', commit, item: 'S1', paths: ['src/till.ts'], steps: [] })}\n`)
+    const review = (more: JsonObject) => answerCall($, makeRegistry($), callOf('review', 'coordinator', { stage: 'slice', item: 'S1', ...more }), run)
+    // While the stage is open, this call sends back to `brief`, so the refusal names the one that closes it first.
+    const again = await review({})
+    expect([again.exitCode, again.text]).toEqual([1, expect.stringContaining('`brief` with "after"')])
+    expect(briefCallTexts.readingOver('S1-REVIEW-CODE', 'slice')).toContain('`review` with `end`')
+    expect((await review({ end: true })).exitCode).toBe(0)
+    expect((await review({})).text).not.toContain('"after"')
+  }
+  expect(await over({}, 'another', wayOut)).toEqual([1, true])
   expect(await over({}, 'its commit')).toEqual([0, false])
 })
 
@@ -471,7 +487,10 @@ test('the order of the last run holds each earlier proof that is a command, what
     line('REQ-5', { session: 'shop-1', carried: { holder: 'shop-1', ruling: null } }),
     line('REQ-6', { session: 'shop-1' }),
     line('REQ-7', { session: 'shop-2' }),
+    // Passed on by the first session to the second, which built it.
+    line('REQ-8', { session: 'shop-0b', carried: { holder: 'shop-0b', ruling: null } }),
   ]
+  const ended = ['shop-0', 'shop-0b'].map((name) => ({ ...session, name, end: at }))
   const last = { id: 'S3', title: 'The last run', paths: [], requirements: [], premises: [], stage: 'final' }
   const folder = folderOf({
     files: {
@@ -487,10 +506,7 @@ test('the order of the last run holds each earlier proof that is a command, what
 })
 
 // The findings
-    // Passed on by the first session to the second, which built it.
-    line('REQ-8', { session: 'shop-0b', carried: { holder: 'shop-0b', ruling: null } }),
 
-  const ended = ['shop-0', 'shop-0b'].map((name) => ({ ...session, name, end: at }))
 const findingLine = (id: string, more: object): string =>
   `${JSON.stringify({ id, at, event: 'open', kind: 'finding', text: `The till ${id}\n## Paths`, holder: 'coordinator', ...more })}\n`
 
