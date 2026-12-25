@@ -286,6 +286,8 @@ test('an answered question is closed by its ruling, and one with a note alone st
 /** The question L-1 of a page's first item, asked about a finding that "Square" leaves as it is. */
 const leaving = () => {
   const desk = deskOf([asks({ ...choose, entry: 'L-1' }, choose)])
+  // Whoever shows the plan asks who is at work.
+  Object.assign(desk.$, { agent: { list: () => Promise.resolve([]) } })
   const found = { event: 'open', kind: 'finding', text: 'The sum is off.', holder: 'coordinator', class: 'important', harm: 'Loss.', likelihood: 'low' }
   const question = { event: 'change', kind: 'question', text: 'Which shape?', holder: 'person', options: ['Round', 'Square'], recommended: 'Round', leaves: 'Square' }
   desk.files.set(ledger, [found, question].map((line) => `${JSON.stringify({ id: 'L-1', at, ...line })}\n`).join(''))
