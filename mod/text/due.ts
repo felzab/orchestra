@@ -40,7 +40,7 @@ export const dueTexts = {
   sentBack: (item: string, name: string): string =>
     `${item} lies still: the report of ${name} was sent back and no agent has taken it up since, so send ${name} a message or call brief for a successor.`,
   question: (id: string, name: string, hasEnded = false): string =>
-    `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it.' : ' to it.'}`,
+    `Answer the question of ${name} (${id}) with a message${hasEnded ? ', which starts it again, or close it with settle where its report has settled it. Where only the person can answer it, put it to them with the ask tool instead, and then close it as ruled with settle.' : ' to it.'}`,
   /** Every question that counts, those named before among them. */
   unasked: (count: number): string =>
     count === 1
