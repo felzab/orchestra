@@ -228,9 +228,10 @@ async function whoReads(
   const { items: helpers } = await step(stageSteps.findFix, () => readEntries($, agentsFolder(live.folder), asHelper))
   // One on the branch of an agent that is closed there was answered. The coordinator's own landing closes before anybody has read.
   const isDue = (by: string | null): boolean => by === null || (fix.by === null && first.span?.commits.includes(by) === true)
+  const theirs = chosen.flatMap(({ entries }) => entries)
   const others = mended.filter(
     ({ entry, closedBy, isGiven: isItems }) =>
-      isItems && isDue(closedBy) && isMendedBy(fix, first.stage, entry) && !isOfReader(entry, helpers.map(({ value }) => value), live.session.name),
+      isItems && !theirs.includes(entry.id) && isDue(closedBy) && isMendedBy(fix, first.stage, entry) && !isOfReader(entry, helpers.map(({ value }) => value), live.session.name),
   )
   const entries = [...new Set([...first.entries, ...others.map(({ entry }) => entry.id)])]
   return chosen.map((one) => (one === first ? { ...one, entries } : one))
