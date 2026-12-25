@@ -5,10 +5,15 @@ import type { EngineInterface, ProcessRunInit, ProcessSpawnRequest, ToolCallInpu
 import { expect, test } from 'claude-code/testing'
 import { logArgs, refForm } from '../mod/core/push-log.ts'
 import { publishingIn } from '../mod/core/pushed.ts'
+import { endAway } from '../mod/events/away.ts'
 import { refuseUnread } from '../mod/events/push-check.ts'
+import { answerAsk } from '../mod/events/questions.ts'
+import { makeScope } from '../mod/events/session.ts'
 import { answerShellCall } from '../mod/events/shell.ts'
+import { answerCall } from '../mod/ops/do.ts'
+import { settle } from '../mod/ops/settle.ts'
 import { pushTexts } from '../mod/text/push-check.ts'
-import { broken, cutAt, data, inProject, logged, makeCaller, me, run, worked } from './caller.ts'
+import { broken, callOf, cutAt, data, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Given } from './engine.ts'
 
 // Made up, and put together as the test runs, so that no scanner takes this file for a leak.
@@ -80,13 +85,20 @@ function shop(setting: Setting = {}) {
     },
   }
   const choices: string[][] = []
-  const ask = (question: string, { options }: { readonly options: string[] }) => {
-    choices.push(options)
-    if (meanwhile !== undefined) made.run('/shop', meanwhile)
-    return engine.$.ui.ask(question, options)
+  // As Claude Code opens it, through the handler that holds a dialog back while the person is away.
+  const ask = async (question: string, { options }: { readonly options: string[] }) => {
+    const goOn = async () => {
+      choices.push(options)
+      if (meanwhile !== undefined) made.run('/shop', meanwhile)
+      return { result: await engine.$.ui.ask(question, options) }
+    }
+    const e = { tool: 'AskUserQuestion', tool_use_id: 'u2', questions: [] } as unknown as ToolCallInput
+    const { deny, result } = await answerAsk($, e, { ...run, goOn }, { plugin: 'orchestra@inline' })
+    if (deny !== undefined) throw new Error(`orchestra: $.ui.ask: ${deny}`)
+    return result
   }
   const agent = { list: () => Promise.resolve([{ id: 'a1', type: 'orchestra:writer' }]) }
-  const $ = { ...engine.$, agent, process, ui: { ...engine.$.ui, ask } } as unknown as EngineInterface
+  const $: EngineInterface = { ...engine.$, agent, process, ui: { ...engine.$.ui, ask } } as unknown as EngineInterface
   const call = async (command: string, tool = usual, agentId?: string) => {
     looks.length = 0
     let ran = 0
@@ -340,6 +352,24 @@ test('a key in a commit goes out on the answer to its one question alone, and th
   expect(alone).not.toContain('nobody can answer')
   expect([asked.length, made.commitOf('main'), made.commitOf('shop-1')]).toEqual([4, ...before])
   for (const deny of [left, typed, alone]) keepsBack(engine, deny)
+})
+
+test('a push that met a key while the person was away is kept for them, and asks them once they are back', async () => {
+  const { files = {} } = worked(me)
+  const record = `${data}/shop/work.json`
+  const away = { ...(JSON.parse(files[record] ?? '') as object), away: { since: recorded.createdAt } }
+  const engine = shop({ log: leaking, answers: [pushTexts.yes], files: { ...files, [record]: JSON.stringify(away) } })
+  engine.state.set('heldWork', 'shop')
+  const { deny } = await engine.call('git push')
+  expect([deny?.includes('enter it with `settle` as a question to them'), engine.asked]).toEqual([true, []])
+  keepsBack(engine, deny)
+  const text = 'May the push go out with the key in shop/payments.js?'
+  const entry = { kind: 'question', text, holder: 'person', options: ['No', 'Yes'], recommended: 'No' }
+  const registry = { operations: [settle(engine.$)], holds: [] }
+  const settled = await answerCall(engine.$, registry, callOf('settle', 'coordinator', { open: [entry] }), run)
+  expect(settled).toMatchObject({ exitCode: 0 })
+  expect(await endAway(engine.$, await makeScope(engine.$, run))).toContain('1 question waits for you')
+  expect([(await engine.call('git push')).deny, engine.asked.length]).toEqual([null, 1])
 })
 
 test('the message of a tag that goes along is looked through, and that of one the place has already is not', async () => {

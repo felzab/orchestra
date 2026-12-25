@@ -99,7 +99,7 @@ export const pushTexts = {
     ].join(' '),
   moved: `${nothing}: what would go out is no longer what the person was asked about, or Git could not say so. Make the call again, and they are asked about what stands there now`,
   unanswered: (hits: readonly Hit[]): string =>
-    `${nothing}: ${holds(hits)} The person was to say whether it may go out, and no answer came. ${noOtherWay} Tell the person, and push again once they are there to answer`,
+    `${nothing}: ${holds(hits)} The person was to say whether it may go out, and no answer came. ${noOtherWay} Tell the person, and where a work is open enter it with \`settle\` as a question to them that names this push, since nothing else keeps it for them. Once a dialog can reach them make this call again, which asks them itself, and then close the entry`,
   inName: `${nothing}: the name of a branch or a tag that would go out holds what looks like a key. Give it another name and make the call again`,
   inPost: (thing: Post['thing'], hits: readonly Hit[]): string =>
     `${nothing}: in this ${things[thing]} ${holds(hits)} Take it out and make the call again`,
