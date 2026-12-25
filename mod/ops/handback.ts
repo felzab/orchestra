@@ -5,7 +5,7 @@ import { isPlanning } from '../core/names.ts'
 import { standingNotes } from '../core/noted.ts'
 import { agentsFolder, amendmentsFile, reportFile, reportPage } from '../core/paths.ts'
 import { asAmendment, asHelper, asReport, type Helper, isOfKind, type Plan, type PlannedItem } from '../core/records.ts'
-import type { RequirementState } from '../core/requirement-table.ts'
+import type { TableRow } from '../core/requirement-table.ts'
 import type { Call, EndFacts, EndPart } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
@@ -16,7 +16,7 @@ import { findAllWorks } from '../io/works.ts'
 import { listBranches } from '../io/workspace.ts'
 import { handbackSteps, handbackTexts } from '../text/handback.ts'
 import { agentKinds } from './agents-section.ts'
-import { describeFigures, describeWishes } from './end-final.ts'
+import { describeFigures, describeWishes, findMade } from './end-final.ts'
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
@@ -62,10 +62,7 @@ export function handbackParts($: EngineInterface): readonly EndPart[] {
 }
 
 type Requirement = NonNullable<Plan['requirements']>[number]
-interface Judged {
-  readonly requirement: Requirement
-  readonly state: RequirementState
-}
+type Judged = TableRow
 
 /** The person ended the work here, in this call or in the one whose handback is given again. */
 const isStopped = ({ endsWork, work }: EndFacts): boolean => endsWork !== null || work.end?.how === 'stopped'
@@ -82,9 +79,9 @@ async function judge($: EngineInterface, facts: EndFacts): Promise<readonly Judg
   if (plan === null) return []
   const isLost = ({ carried }: Requirement): boolean =>
     isStopped(facts) && plan.sessions.some(({ name }) => name === carried?.holder)
-  return (await readTable($, folder, work, plan)).map(({ requirement, state }) => ({
-    requirement,
-    state: state === 'carried' && isLost(requirement) ? 'open' : state,
+  return (await readTable($, folder, work, plan)).map((row) => ({
+    ...row,
+    state: row.state === 'carried' && isLost(row.requirement) ? 'open' : row.state,
   }))
 }
 
@@ -195,11 +192,12 @@ async function findDone(
       changes.push(handbackTexts.session(name, builds, specification === null ? null : `${folder}/${specification}`))
     }
   } else if (session.branch === null && changes.length === 0) {
-    // Nothing lands where the session has no branch, so what was planned and proven says what was made.
-    const proven = ofSession(await judge($, facts), session.name).flatMap(({ requirement: { id }, state }) =>
-      state === 'proven' ? [id] : [],
-    )
-    const made = items.filter(({ requirements }) => requirements.some((id) => proven.includes(id)))
+    // Nothing lands where the session has no branch, so what was proven or built by the records says what was made.
+    const helpers = (await readEntries($, agentsFolder(folder), asHelper)).items.map(({ value }) => value)
+    const isMade = async (row: Judged): Promise<boolean> =>
+      row.state === 'proven' || (await findMade($, facts, helpers, row))?.how === 'built'
+    const rows = await Promise.all(ofSession(await judge($, facts), session.name).map(async (row) => ((await isMade(row)) ? [row.requirement.id] : [])))
+    const made = items.filter(({ requirements }) => requirements.some((id) => rows.flat().includes(id)))
     changes.push(...made.map(({ title, paths }) => handbackTexts.change(title, paths)))
   }
   return { changes, stands: changes.length === 0 ? null : await hasBranch($, facts) }

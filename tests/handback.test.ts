@@ -329,6 +329,18 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(text).not.toContain('No second reader')
   expect([...reads.values()].join('\n')).not.toMatch(/branch|own checks/)
 
+  // One that nobody has shown yet was made all the same, by a writer whose report was accepted.
+  const unshown = { requirements: [requirement('REQ-1', 'It says which till fits.')], items: plan.items }
+  const written = agentFiles('a7', 'S1-BUILD', { state: 'reported', report: 'S1-BUILD.1.json', tree: null, branch: null })
+  const log = [{ kind: 'judged', agent: 'S1-BUILD', round: 1, verdict: 'accepted', reason: null }]
+  for (const [name, state, says] of [
+    ['made', { files: { ...files, ...written }, log }, '- The comparison: `src/planned.ts`\n'],
+    ['not begun', { files }, handbackTexts.nothingDone],
+  ] as const) {
+    const built = partsOf((await project({ ...state, plan: unshown, session: { branch: null, base: null } }).end()).text)
+    expect([name, built.get(headings.done)]).toEqual([name, expect.stringMatching(new RegExp(`^${says}`))])
+  }
+
   const first = ['- It does 1.', '- It does 2.', '- It does 3.', '- It does 4.', '- It does 5.']
   for (const [held, more] of [[5, []], [7, ['- and 2 more']]] as const) {
     const requirements = Array.from({ length: held }, (_, at) => requirement(`REQ-${String(at + 1)}`, `It does ${String(at + 1)}`, shown(null)))

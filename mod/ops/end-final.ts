@@ -48,7 +48,7 @@ const part = (heading: string, lines: readonly string[]): string => [`## ${headi
  * What was made for a requirement, by the records alone, and when it was made last, 0 where nobody can say. `null` where
  * nothing was: work that has to land and did not is in no file of the person's.
  */
-async function findMade(
+export async function findMade(
   $: EngineInterface,
   { call: { place }, work, plan, lines }: EndFacts,
   helpers: readonly Helper[],
