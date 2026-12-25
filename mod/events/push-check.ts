@@ -151,7 +151,7 @@ export async function refuseUnread(
   $: EngineInterface,
   e: Call,
   recorded: Promise<unknown>,
-  failure: HookFailure['kind'],
+  { kind, message = '' }: Pick<HookFailure, 'kind' | 'message'>,
 ): Promise<string | null> {
   const published = publishedIn(e)
   if (published === null) return null
@@ -159,8 +159,10 @@ export async function refuseUnread(
   const ready = forAWhile($, readyIn($, e))
   if (!(await isOffered($).catch(() => true))) return null
   await isWritten
-  // What takes the whole time is the look through the commits.
-  const say = failure === 'timeout' && published === 'push' ? pushTexts.tooLarge : pushTexts.unread
+  // What takes the whole time is the look through the commits. In one of 200 MB it works on for 20 seconds without a pause,
+  // and Claude Code 2.1.358 then ends its "hooks worker" and calls that a throw.
+  const isOutOfTime = kind === 'timeout' || message.includes('hooks worker')
+  const say = isOutOfTime && published === 'push' ? pushTexts.tooLarge : pushTexts.unread
   const refusal = { reason: say(await ready), instead: null, isPassable: false }
   return commandStrings.refused(e.tool, refusal, e.agentId === undefined ? 'coordinator' : 'agent')
 }

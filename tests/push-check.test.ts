@@ -341,15 +341,18 @@ test('past a fault a push is refused whatever becomes of the record of the fault
   const { $ } = shop()
   const call = (command: string) => ({ tool: 'Bash', command })
   const never = new Promise(() => undefined)
+  const [thrown, late] = [{ kind: 'throw' }, { kind: 'timeout' }] as const
   for (const recorded of [broken(), never])
-    expect(await refuseUnread($, call('git push'), recorded, 'throw')).toContain(unread)
+    expect(await refuseUnread($, call('git push'), recorded, thrown)).toContain(unread)
   const mute = { ...$, state: { ...$.state, get: broken }, clock: { ...$.clock, sleep: broken } } as unknown as EngineInterface
-  expect(await refuseUnread(mute, call('git push'), never, 'throw')).toContain(unread)
-  expect(await refuseUnread($, call('git status'), never, 'throw')).toBeNull()
-  expect(await refuseUnread(shop({ isOffered: false }).$, call('git push'), never, 'throw')).toBeNull()
+  expect(await refuseUnread(mute, call('git push'), never, thrown)).toContain(unread)
+  expect(await refuseUnread($, call('git status'), never, thrown)).toBeNull()
+  expect(await refuseUnread(shop({ isOffered: false }).$, call('git push'), never, thrown)).toBeNull()
   // Out of its time it says what helps then.
-  expect(await refuseUnread($, call('git push'), never, 'timeout')).toContain(pushTexts.tooLarge(null))
-  expect(await refuseUnread($, call('gh pr create --title x --body y'), never, 'timeout')).toContain(unread)
+  const stuck = { kind: 'throw', message: 'no answer to a heartbeat within 20000ms: the hooks worker is wedged' } as const
+  for (const failure of [late, stuck])
+    expect(await refuseUnread($, call('git push'), never, failure)).toContain(pushTexts.tooLarge(null))
+  expect(await refuseUnread($, call('gh pr create --title x --body y'), never, late)).toContain(unread)
 })
 
 test('in a plain chat a push runs unread', async () => {

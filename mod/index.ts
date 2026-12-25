@@ -339,7 +339,7 @@ export const register: Register = (on) => {
   ).catch(async ($, e, next) => {
     if (next.called) return undefined
     const recorded = afterFault($, placeOfShell(e), next.error)
-    const unread = await refuseUnread($, e, recorded, next.error.kind)
+    const unread = await refuseUnread($, e, recorded, next.error)
     if (unread !== null) return { deny: unread }
     await recorded
     return next(e)
