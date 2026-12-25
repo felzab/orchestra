@@ -5,6 +5,7 @@ import { isDeclared } from '../core/declared.ts'
 import { StepFailed } from '../core/fault.ts'
 import { isUnderWay } from '../core/forecast.ts'
 import { type Job, jobs } from '../core/jobs.ts'
+import { saidIn } from '../core/likely.ts'
 import { isPlanning } from '../core/names.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import { agentsFolder, ledgerFolder, logFolder, planFile, rulingsFile, workFile } from '../core/paths.ts'
@@ -162,11 +163,12 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const entries = openEntries(ledger.items)
   const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
-  const told = log.items.filter((one) => isOfKind(one, 'toldEnd')).find((one) => one.session === session.name)
+  // As the person was told it, which the line in the log is not rounded to.
+  const told = saidIn(null, log.items, session.name)
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const check = checkRuns(session.name, helpers, log.items)
   const bounds = [
-    ...(told === undefined ? [] : [texts.toldEnd(told.end)]),
+    ...(told === null ? [] : [texts.toldEnd(told.end)]),
     ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(Number(limit) || mostAtOnce),
