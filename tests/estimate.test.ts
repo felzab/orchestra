@@ -89,10 +89,10 @@ function shop({ kind = 'build', plan = {}, change = {}, helpers = [], lines = []
       [rulingsPath]: stopAt(stop, goesOn),
     },
   })
-  const seen = { percent }
+  const seen = { percent, resetsAt }
   const usage = () =>
     Promise.resolve({
-      rateLimits: typeof seen.percent === 'number' ? [{ kind: 'seven_day', percentUsed: seen.percent, resetsAt }] : [],
+      rateLimits: typeof seen.percent === 'number' ? [{ kind: 'seven_day', percentUsed: seen.percent, resetsAt: seen.resetsAt }] : [],
       ...(seen.percent === undefined ? {} : { promptCache: {} }),
     })
   const own = { agent: { list: () => Promise.resolve([]) }, session: { ...engine.$.session, usage } }
@@ -294,6 +294,47 @@ test('each state is said in words, and a first session names no time before one 
   expect(await shop({ ...goesOn, resetsAt: at(20 * 60) }).estimate()).toContain(
     ' At 80 % the work pauses and goes on by itself from Saturday at 08:00, if this computer is on and this conversation open. What',
   )
+})
+
+test('an end told with a pause is no end to be late for, and that the pause will probably not come is said once', async () => {
+  // As above, 33 % of the week are likely to be used, and 49 at the most.
+  const olds = [measured('OLD-1', 'build', 60, old), measured('OLD-2', 'review-code', 20, old), ...[3, 4, 5].map((n) => measured(`OLD-${String(n)}`, 'exercise', 9, old))]
+  const counted = line('counted', { at: at(-301), minutes: 5, agents: 1, parts: 9 }, 'shop-1')
+  const begin = (percent: number) => shop({ ...first(0, []), helpers: olds.map(({ helper }) => helper), lines: [...week, counted, ...olds.map((one) => one.line)], percent })
+  const named = (said: string): string => estimateTexts.nameEnd(said).slice(0, -1)
+  const paused = 'The end last told stands: around 20:30, without the pause at the weekly stop.'
+  const fits = 'This will probably be done before your week runs full after all: today around 20:30'
+
+  const one = begin(69)
+  expect(await one.notice()).toContain('Without the pause at your weekly stop this would probably be done today around 20:30')
+  // It is likely to fit, and it need not.
+  one.seen.percent = 40
+  expect(await one.notice()).toBe(paused)
+  one.seen.percent = 20
+  expect(await one.notice()).toStartWith(named(`${fits}, in about 8.5 hours; it can take between 4 and 13 hours.`))
+  expect(await one.notice()).toBe('The end last told stands: around 20:30.')
+  // Should it come after all, that is news again.
+  one.seen.percent = 69
+  expect(await one.notice()).toStartWith(named('This will probably not fit into your week: 69 % is used'))
+  expect(await one.notice()).toBe(paused)
+
+  // Whoever asks reads it, and Claude's own look passes it on.
+  for (const ask of ['estimate', 'status'] as const) {
+    const asked = begin(69)
+    await asked.notice()
+    asked.seen.percent = 20
+    const answer = async (): Promise<string> => (await answerCall(asked.$, makeRegistry(asked.$), callOf(ask, 'coordinator'), run)).text
+    expect([ask, (await answer()).includes(ask === 'status' ? estimateTexts.nameEnd(`${fits}.`) : fits), (await answer()).includes('after all')]).toEqual([ask, true, false])
+  }
+
+  // Three days on, in a new week, the pause is why it is later. Told with none, it is late.
+  for (const [percent, wanted] of [[69, 'This will'], [10, 'Later than I said (on Friday around 20:30): This will']] as const) {
+    const after = begin(percent)
+    await after.notice()
+    await after.$.clock.sleep(3 * 86_400_000)
+    Object.assign(after.seen, { percent: 3, resetsAt: at(10 * 1440) })
+    expect(await after.notice()).toStartWith(named(`${wanted} probably be done today around 20:30`))
+  }
 })
 
 interface Ended {
@@ -810,6 +851,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
     lines.push(line('toldEnd', { at: at(-280), end: at(told.minutes), parts: told.parts }))
   }
   const said = is(0.5) ? { session: 'shop-2', end: at(nearby()), parts: Math.max(1, parts.length - upTo(1)), isLeast: is(0.1) } : null
+  if (said !== null) Object.assign(said, { hasPause: said.parts % 2 === 0 })
   const isStopped = is(0.1)
   const percent = oneOf(5, 40, 77, 78, 79, 79, 79, 85)
   const resetIn = oneOf(2 * 60, 5 * 60, 20 * 60, 64 * 60)
@@ -840,7 +882,7 @@ function spansIn(text: string): { readonly about: number; readonly range: readon
   return { about: inMinutes(about[1] ?? '', about[2] ?? ''), range: range === null ? null : [inMinutes(from, unit ?? last), inMinutes(to, last)] }
 }
 /** The end a text names, as `today around 14:30` or `any moment now`, and what stands in front of it. */
-const endOf = (text: string): string | null => /(?:probably be|this is) done (any moment now|in about \d+ minutes|.*? around \d\d:\d\d)/.exec(text)?.[1] ?? null
+const endOf = (text: string): string | null => /(?:probably be|this is) done (?:before your week runs full after all: )?(any moment now|in about \d+ minutes|.*? around \d\d:\d\d)/.exec(text)?.[1] ?? null
 const moveIn = (text: string): string => /(?:Later|Earlier) than I said \(.*?\)|The time I said \(.*?\) no longer holds/.exec(text)?.[0] ?? ''
 
 /** What is untrue in the answers of one state. */
@@ -872,7 +914,8 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
     ['status names another end', endOf(before) !== end || endOf(after) !== end],
     ['the next answer names another end', endOf(again) !== end || JSON.stringify(engine.state.get('saidEnd')) !== JSON.stringify(kept)],
     ['status tells the move otherwise', end !== null && moveIn(before) !== move],
-    ['a move is told twice', moveIn(after) !== '' || moveIn(again) !== ''],
+    ['a move is told twice', moveIn(after) !== '' || moveIn(again) !== '' || `${after}${again}`.includes('after all')],
+    ['a pause goes that nobody told, or that may still come', text.includes('after all') && (said?.end === undefined || said.parts % 2 !== 0 || /at your weekly stop|not fit/.test(text))],
     ['status hides who is not counted', end !== null && text.includes('Not counted yet') !== before.includes('not counted yet')],
     ['an end without the time of a build', end !== null && builds && !known.has('build')],
     ['no end though the builds are measured', end === null && hasFactor && all > 0 && !isHeld && counted >= 1 && (!builds || known.has('build'))],
@@ -880,7 +923,8 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
     ['any moment now too early', end === 'any moment now' && (toCome.length > 0 || isAsked(working.map(({ job }) => job)) || working.some(({ left }) => left >= 1))],
     ['any moment now later than said', end === 'any moment now' && move.startsWith('Later')],
     ['a pause that ends before the end', `${before}${again}`.includes('not before') && clock !== null && resetIn <= clock],
-    ['another end without a word', clock !== null && move === '' && heard !== null && at(clock) !== heard],
+    // One told with a pause whose moment has passed is behind that pause.
+    ['another end without a word', clock !== null && move === '' && heard !== null && at(clock) !== heard && !(said !== null && said.parts % 2 === 0 && Date.parse(said.end) < now)],
     ['a move to where it was', clock !== null && move !== '' && (move.startsWith('Later') ? clock <= (momentIn(move) ?? 0) : clock >= (momentIn(move) ?? 0))],
     ['two times that do not agree', clock !== null && spans !== null && Math.abs(spans.about - clock) > (spans.about < 57.5 ? 5 : spans.about < 600 ? 30 : 45)],
     ['a time outside its range', (spans?.range ?? null) !== null && spans !== null && (spans.about < (spans.range?.[0] ?? 0) || spans.about > (spans.range?.[1] ?? 0))],

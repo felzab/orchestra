@@ -257,6 +257,10 @@ export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session:
   return { session, end: toldAt(end, minutes), parts: told.parts ?? null, isLeast: false, at: told.at, isAnyMoment: minutes < 1 }
 }
 
+/** Whether the end last told still lies ahead and was told with a pause at the weekly stop. Once it has passed, the pause is why. */
+export const hadPause = (said: SaidEnd | null, now: number): boolean =>
+  said?.hasPause === true && !said.isLeast && Date.parse(said.end) >= now
+
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'
 
