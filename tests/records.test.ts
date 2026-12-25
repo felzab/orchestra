@@ -81,6 +81,8 @@ const besideEntry = {
   agent: 'CART',
   options: ['Yes', 'No'],
   recommended: 'Yes',
+  about: ['L-3'],
+  calls: ['fix L-3'],
   note: 'It costs nothing.',
   classBy: 'S1-CHECK 1',
   harm: 'A bill is too low.',
@@ -88,6 +90,7 @@ const besideEntry = {
   proof: 'grep -n tax src/cart.ts',
   stage: 'slice',
   requirement: 'REQ-4',
+  repair: 1,
   from: 'S1-BUILD 1 F3',
 } as const
 const waiting: Required<WaitingEntry> = {
