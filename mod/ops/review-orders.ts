@@ -4,7 +4,7 @@
 // the stage in the session's record and last what is read, so that a call that breaks off leaves no open stage without
 // orders. The same call made again takes back the orders nobody went out with and ends as the first would have.
 import type { EngineInterface } from 'claude-code'
-import { isLetStand } from '../core/covered.ts'
+import { commitsIn, isLetStand } from '../core/covered.ts'
 import { isUnderWay, jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { asOneLine, lineOf, readFacts } from '../core/order.ts'
@@ -29,7 +29,6 @@ import { readSettings } from '../io/config.ts'
 import { folderOf, freeze, moveTree, nameOf } from '../io/frozen-copy.ts'
 import { historyOf } from '../io/history.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
-import { commitsIn } from '../io/ledger.ts'
 import { isGivenMore, type Stand as Readings } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/store.ts'
