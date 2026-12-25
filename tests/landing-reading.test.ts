@@ -158,6 +158,24 @@ test('a fault in the question whether work was read lets it land and is told onc
   expect(faultsIn(made).length).toBe(1)
 })
 
+test('a finding that is weighed keeps its finder, who reads what mends it before it lands', async () => {
+  const made = await reviewed()
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.find('L-1', 'R1')
+  await made.find('L-2', 'R1', { from: 'R1 1 B1', class: undefined, item: undefined, text: 'Where the disk is full, the last bookings are gone.' })
+  expect(await made.call('settle', { weigh: [{ id: 'L-2', class: 'important' }], fix: [{ id: 'L-2', item: 'S1' }] })).toMatchObject({ exitCode: 0 })
+  expect((await made.entries())[1]).toMatchObject({ id: 'L-2', class: 'important', item: 'S1', stage: 'slice', from: 'R1 1 B1' })
+  await made.pass()
+  made.log('messaged', { agent: 'S1-BUILD', round: 2 })
+  made.write('agents/S1-BUILD.json', { ...(JSON.parse(made.files.get(`${shop}/agents/S1-BUILD.json`) ?? '') as object), rounds: 2 })
+  const fix = made.further('S1-BUILD', 'mended')
+  expect(fixReadingOf((await made.call('review', { stage: 'slice', item: 'S1', fix: 'S1-BUILD' })).text)?.entries).toEqual(['L-1', 'L-2'])
+  await made.readAgain('R1', fix, ['L-1'])
+  await expectLanding(made, 'one of two', 'S1-BUILD', texts.open('S1', ['L-2']))
+  await made.readAgain('R1', fix, ['L-2'])
+  await expectLanding(made, 'both', 'S1-BUILD', null)
+})
+
 /** What the first round of this reader found, each of class `minor`, in these files, as the ledger numbers them. */
 function placeIn(made: Reviewed, reader: string, paths: readonly string[]): void {
   const about = { title: 'It is off', class: 'minor', harm: 'A sum is off', likelihood: 'low', repair: 'Mend it.', proof: 'node --test' }
@@ -645,10 +663,16 @@ test('a finding of another cause is none that a writer had, and one that nobody 
 
   // Of the largest real run: a lost booking and a name in the files, each met beside a task.
   const real = await mended(2)
-  await real.find('L-28', 'R1', { from: 'R1 1 B2', class: undefined, text: "Two commands at the same moment: the later save drops the other's change." })
+  const lost = "Two commands at the same moment: the later save drops the other's change."
+  await real.find('L-28', 'R1', { from: 'R1 1 B2', class: undefined, text: lost })
   await real.find('L-29', 'R1', { class: 'minor' })
   const said = (await refuses(real)) ?? ''
   expect(said).toContain('Nobody has weighed L-28 yet')
   expect(listIn(said)).toEqual([off('L-1'), texts.rest(2, 1)])
+  // Weighed as it says, before anybody was asked: the same call gives the whole question anew, and opens no dialog.
+  for (const [weight, lines] of [['minor', [off('L-1'), texts.rest(2)]], ['important', [off('L-1'), `- ${lost} (L-28)`, texts.rest(1)]]] as const) {
+    expect(await real.call('settle', { weigh: [{ id: 'L-28', class: weight }] })).toMatchObject({ exitCode: 0 })
+    expect([weight, listIn((await refuses(real)) ?? ''), real.asked]).toEqual([weight, lines, []])
+  }
   expect([texts.rest(1, 1), texts.rest(2, 2)].filter((line) => line.includes('small'))).toEqual([])
 })
