@@ -226,10 +226,13 @@ test('the last reading is due by the level of any session, but where the person 
 })
 
 test('a work in no commit is read as copies of what each of its sessions gave', async () => {
-  const plan = { requirements: [], items: [item('S1', [], ['notes/1.md']), item('S2', [], ['notes/2.md'])] }
-  const shop = project({ hasGit: false, plan, files: { '/shop/notes/1.md': 'one\n', '/shop/notes/2.md': 'two\n' } })
+  // Each file is named by the report of its session alone, and Git holds neither.
+  const plan = { requirements: [], items: [item('S1', [], []), item('S2', [], [])] }
+  const files = { '/shop/.gitignore': 'notes/\n', '/shop/notes/1.md': 'one\n', '/shop/notes/2.md': 'two\n' }
+  const shop = project({ hasGit: false, plan, files })
   for (const [index, name] of ['S1-RESEARCH', 'S2-RESEARCH'].entries()) {
-    shop.report(name, {}, { job: 'research', item: `S${String(index + 1)}`, session: `shop-${String(index + 1)}` })
+    const number = String(index + 1)
+    shop.report(name, { summary: `It stands in \`notes/${number}.md\`.` }, { job: 'research', item: `S${number}`, session: `shop-${number}` })
     shop.files.set(`${folder}/reports/${name}.1.md`, 'Done.\n')
   }
   expect((await shop.call('review', { stage: 'final' })).exitCode).toBe(0)
