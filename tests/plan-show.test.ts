@@ -1,8 +1,11 @@
 // What `plan-show` names as missing in a plan, and with which exit code.
+import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { PlanGaps } from '../mod/core/plan-gaps.ts'
 import type { Amendment, Plan, PlannedItem, PlannedRequirement, Ruling, Work } from '../mod/core/records.ts'
 import { answerCall } from '../mod/ops/do.ts'
+import { planParts } from '../mod/ops/end-plan.ts'
+import { end } from '../mod/ops/end.ts'
 import { planShow } from '../mod/ops/plan-show.ts'
 import { gapLines } from '../mod/text/plan-gaps.ts'
 import { planShowTexts } from '../mod/text/plan-show.ts'
@@ -89,17 +92,20 @@ function shopOf(
       ...files,
     },
   })
-  const registry = { operations: [planShow(engine.$)], holds: [] }
-  return { ...engine, show: () => answerCall(engine.$, registry, callOf('plan-show', 'coordinator'), run) }
+  const $ = { ...engine.$, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+  const registry = { operations: [planShow($), end($, planParts($))], holds: [] }
+  const call = (name: string) => answerCall($, registry, callOf(name, 'coordinator'), run)
+  return { ...engine, show: () => call('plan-show'), end: () => call('end') }
 }
 const show = (changed: Changed) => shopOf(changed).show()
 
-const none: PlanGaps = { sentences: [], rulings: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [] }
+const none: PlanGaps = { sentences: [], rulings: [], answers: [], baseless: [], unplaced: [], unowned: [], bare: [], early: [] }
 
 test('each gap is named by its id with exit code 1, and what is settled elsewhere is not named', async () => {
   const both = [requirement(1), requirement(2, { session: 'shop-2' })]
   const cites = (source: string) => [...both, requirement(3, { source, session: 'shop-2' })]
   const evidence = [{ at, kind: 'test', what: 'pnpm test', result: '0', commit: null, landing: null }] as const
+  const answered = (number: number, change: Partial<Ruling> = {}) => ruling(number, { reach: 'question', source: 'dialog', ...change })
   const wide = [ruling(2, { reach: 'session' }), ruling(3, { replaces: 2 })]
   const planning = { ...recorded, kind: 'plan', sessions: recorded.sessions.map((one) => ({ ...one, name: 'shop-plan' })) }
   const cases: readonly (readonly [string, Changed, Partial<PlanGaps>])[] = [
@@ -188,6 +194,18 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
       { files: { [`${shop}/work.json`]: JSON.stringify(planning) }, requirements: [...both, loose(3)] },
       { unowned: ['REQ-3'] },
     ],
+    // One the coordinator gave this reach itself, one with a wider reach, one that is cited, and one on a finding.
+    [
+      'an answer of a dialog and one of a page, in a session that plans',
+      {
+        files: { [`${shop}/work.json`]: JSON.stringify(planning), ...onFinding(7) },
+        requirements: cites('ruling 6'),
+        rulings: [answered(2), answered(3, { source: 'page' }), ...[4, 5].map((one) => answered(one, one === 4 ? { source: 'chat' } : { reach: 'session' })), answered(6), answered(7)],
+      },
+      { answers: [2, 3], rulings: [7] },
+    ],
+    ['the same marked as context', { files: { [`${shop}/work.json`]: JSON.stringify(planning) }, rulings: [answered(2)], plan: { context: [3, 'ruling 2'] } }, {}],
+    ['the same in a session that builds', { rulings: [answered(2)] }, {}],
     [
       'a session that needs a later one',
       { requirements: [requirement(1, { needs: ['REQ-2'] }), requirement(2, { session: 'shop-2' })] },
@@ -208,6 +226,15 @@ test('each gap is named by its id with exit code 1, and what is settled elsewher
     const end = lines.length === 0 ? planShowTexts.noGaps : [planShowTexts.gapsHeading, ...lines].join('\n')
     expect([name, text.split('\n\n').at(-1), exitCode]).toEqual([name, end, lines.length === 0 ? 0 : 1])
   }
+})
+
+test('an answer nobody cites is named by `plan-show` alone, since the yes to the plan is one that would keep its session open', async () => {
+  const planning = JSON.parse(worked(me).files?.[`${shop}/work.json`] ?? '') as Work
+  const sessions = planning.sessions.map((one) => ({ ...one, name: 'shop-plan', branch: null, base: null }))
+  const files = { [`${shop}/work.json`]: JSON.stringify({ ...planning, kind: 'plan', sessions }) }
+  const approved = ruling(2, { reach: 'question', source: 'dialog' })
+  const { show, end } = shopOf({ files, rulings: [approved], plan: { sessions: [planned(1, 'planned'), planned(2, 'planned')] } }, me)
+  expect([(await show()).exitCode, (await end()).exitCode]).toEqual([1, 0])
 })
 
 test('only a requirement still to be built here is said to be on no part of the plan, and no stage of the review is listed', async () => {

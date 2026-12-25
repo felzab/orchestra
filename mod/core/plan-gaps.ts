@@ -1,4 +1,6 @@
 // What a plan leaves out: `plan-show` names it before the first agent goes out, and `end` asks for it again.
+import { findOpenSession } from './holder.ts'
+import { isPlanning } from './names.ts'
 import { laterNeeds } from './plan-change.ts'
 import { isFinding } from './questions.ts'
 import { isStage } from './readers.ts'
@@ -21,6 +23,8 @@ export interface PlanGaps {
   readonly sentences: readonly number[]
   /** The same of the rulings that hold for the whole work or answer a finding, each by its newest number. */
   readonly rulings: readonly number[]
+  /** In a session that plans, the same of what the person answered in a dialog or on a page, which holds for its question alone. */
+  readonly answers: readonly number[]
   /** The requirements whose source names rulings alone, none of which stands any more. */
   readonly baseless: readonly string[]
   /** Those of a session that has begun which are on no item. */
@@ -68,17 +72,24 @@ export function findGaps(facts: GapFacts): PlanGaps {
   const left = rows.filter(({ state }) => state !== 'dropped' && state !== 'amended' && state !== 'carried')
   const idsOf = (some: typeof left): readonly string[] => some.map(({ requirement }) => requirement.id)
   const ofFindings = onFindings(ledger, rulings)
+  const open = findOpenSession(work)
+  const isPlanSession = open !== null && isPlanning(work, open.name)
+  const uncited = standing
+    // The program acts on a value it sets and on a withdrawal by itself.
+    .filter(({ ruling: { sets, withdraws } }) => sets === null && withdraws === null)
+    .filter(({ numbers }) => !numbers.some(isCited))
+    .map(({ ruling }) => ruling)
+  const isAsked = ({ reach, number }: Ruling): boolean => reach === 'work' || ofFindings.has(number)
   const unproven = new Set(idsOf(left.filter(({ state }) => state !== 'proven')))
   const placed = new Set(items.flatMap((item) => item.requirements))
   const known = new Set(requirements.map(({ id }) => id))
   return {
     sentences: sentences.filter((number) => !citedSentences.has(number)),
-    rulings: standing
-      // The program acts on a value it sets and on a withdrawal by itself.
-      .filter(({ ruling: { sets, withdraws } }) => sets === null && withdraws === null)
-      .filter(({ ruling: { reach, number } }) => reach === 'work' || ofFindings.has(number))
-      .filter(({ numbers }) => !numbers.some(isCited))
-      .map(({ ruling }) => ruling.number),
+    rulings: uncited.filter(isAsked).map(({ number }) => number),
+    // In chat the coordinator gives the reach itself.
+    answers: uncited
+      .filter((one) => isPlanSession && one.reach === 'question' && one.source !== 'chat' && !isAsked(one))
+      .map(({ number }) => number),
     baseless: idsOf(
       left.filter(({ requirement }) => {
         const source = readSource(requirement.source)

@@ -13,6 +13,10 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
     `No requirement and no amendment cites these decisions of the person, for the whole work or on a finding: ` +
     `${listed(numbers.map((number) => `ruling ${String(number)}`))}. Give each a requirement with \`plan\`, or name it ` +
     'there in "context", such as "ruling 2", where nothing is built for it.',
+  answers: (numbers) =>
+    `The person answered these questions, and no requirement cites the answers: ` +
+    `${listed(numbers.map((number) => `ruling ${String(number)}`))}. Give each that shapes the work a requirement with \`plan\`, ` +
+    'and name the others there in "context", such as "ruling 2".',
   baseless: (ids) =>
     `These requirements rest on decisions alone that the person has taken back or replaced: ${listed(ids)}. Change or drop each ` +
     'with `amend`, by the decision that counts now.',
@@ -30,10 +34,12 @@ const texts: { readonly [K in keyof PlanGaps]: (found: PlanGaps[K]) => string } 
 }
 
 /** A sentence for each sort of gap the plan has. */
-export function gapLines({ sentences, rulings, baseless, unplaced, unowned, bare, early }: PlanGaps): readonly string[] {
+export function gapLines(gaps: PlanGaps): readonly string[] {
+  const { sentences, rulings, answers, baseless, unplaced, unowned, bare, early } = gaps
   return [
     ...(sentences.length === 0 ? [] : [texts.sentences(sentences)]),
     ...(rulings.length === 0 ? [] : [texts.rulings(rulings)]),
+    ...(answers.length === 0 ? [] : [texts.answers(answers)]),
     ...(baseless.length === 0 ? [] : [texts.baseless(baseless)]),
     ...(unplaced.length === 0 ? [] : [texts.unplaced(unplaced)]),
     ...(unowned.length === 0 ? [] : [texts.unowned(unowned)]),
