@@ -20,7 +20,6 @@ import {
   wasTold,
   type WeekNeed,
 } from '../core/likely.ts'
-import { earlierProofs } from '../core/order.ts'
 import type { LastWork, SaidEnd } from '../../types/index.d.ts'
 import { agentsFolder, logFolder, planFile, workFile, workFolder } from '../core/paths.ts'
 import {
@@ -39,7 +38,7 @@ import { timeAt } from '../core/time.ts'
 import type { Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld } from './holder.ts'
 import { readOpen } from './ledger.ts'
-import { whyNoFinal } from './last-reading.ts'
+import { finalOf } from './last-reading.ts'
 import { logLine } from './log.ts'
 import { readEntries, readJson, readLines } from './store.ts'
 import { readStand } from './week-held.ts'
@@ -132,9 +131,7 @@ export async function readOutlook(
   session: Session,
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
-  const hasFinal = plan !== null && (await whyNoFinal($, scope, { work, session, plan })) === null
-  const names = work.sessions.map(({ name }) => name)
-  const final = hasFinal ? { hasProofs: earlierProofs(plan.requirements ?? [], names, session.name).length > 0 } : null
+  const final = await finalOf($, scope, { work, session, plan })
   const known = { kind: work.kind, plan, session, helpers, final }
   const parts = partsIn(known)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
