@@ -24,7 +24,7 @@ const itemOf = (id: string, paths: readonly string[]): PlannedItem => ({
 function shopOf(one: readonly string[], two: readonly string[]) {
   const conversations = [{ id: me, title: null, since: recorded.createdAt }]
   const plan = JSON.stringify({ format: 1, sessions: [], items: [itemOf('S1', one), itemOf('S2', two)] })
-  const engine = makeCaller({ files: { ...worked(me, { conversations }).files, [`${shop}/plan.json`]: plan } })
+  const engine = makeCaller({ files: { ...worked(me, { conversations, way: 'normal' }).files, [`${shop}/plan.json`]: plan } })
   const git = makeGit(engine.files)
   for (const args of [
     ['init', '-b', 'main'],
