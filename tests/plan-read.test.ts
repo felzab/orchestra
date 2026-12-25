@@ -327,6 +327,12 @@ test('a part waits for the answer to what the reader found of its own requiremen
   await second.answer()
   expect(await second.canBegin()).toEqual({ line: ready('S1', 'S2', 'S3'), refused: [] })
 
+  // A range names what lies between its ends too.
+  for (const range of ['REQ-1 to REQ-3', 'REQ-1–3']) {
+    const { line, refused } = await (await askedAbout(range)).canBegin()
+    expect([range, line, refused.length]).toEqual([range, said(dueTexts.unasked(1)), 3])
+  }
+
   const none = await askedAbout('the whole of it')
   expect(await none.canBegin()).toEqual({ line: said(dueTexts.ready(['S1', 'S2', 'S3']), dueTexts.unasked(1)), refused: [] })
 })
