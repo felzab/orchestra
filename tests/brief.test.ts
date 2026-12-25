@@ -50,7 +50,7 @@ const session: Session = {
  */
 function folderOf({ hasGit = true, files = {} }: { hasGit?: boolean; files?: Readonly<Record<string, string>> } = {}) {
   const mine = worked(me, { conversations: session.conversations, branch: 'shop-1' })
-  const plans = { [`${shop}/plan.json`]: planOf([till, design]), [`${root}/jobs/build.md`]: '# build\n' }
+  const plans = { [`${shop}/plan.json`]: planOf([till, design]) }
   // The agents' trees are no part of the project.
   const ignored = { '/shop/.gitignore': '.claude/worktrees/\n' }
   const engine = makeCaller({ files: { ...mine.files, ...plans, ...ignored, ...files } })
@@ -119,7 +119,6 @@ test('the order stands at its path as the renderer gives it, and the call names 
     base: { branch: 'shop-1', commit },
     root,
     isPlanSession: false,
-    hasJobPage: true,
     goalAdditions: null,
     places: admittedPlaces({
       type: 'writer',
@@ -409,7 +408,7 @@ test("whoever takes up a reading gets its stage, its commit, what it reads and w
   const before = await renderOrder(
     {
       ...{ name: 'S1-REVIEW-CODE', job: 'review-code', item: till, base: null, root, isPlanSession: false },
-      ...{ hasJobPage: false, goalAdditions: null, places: [], requirements: lines, workFolder: shop },
+      ...{ goalAdditions: null, places: [], requirements: lines, workFolder: shop },
       ...{ treeSetup: { value: null, source: 'default' }, earlier: null, checklists: ['/a.md'], notes: null },
       reading: {
         ...{ stage: 'slice', number: 3, commit: 'abc', paths: ['docs/a.md'] },

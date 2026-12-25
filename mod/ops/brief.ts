@@ -556,7 +556,6 @@ export async function writeBrief(
     base: gathered.base,
     root,
     isPlanSession,
-    hasJobPage: gathered.hasJobPage,
     goalAdditions: gathered.goalAdditions,
     places: admittedPlaces({
       type,
@@ -644,7 +643,6 @@ interface Gathered {
   readonly workFolder: string
   readonly hasGit: boolean
   readonly base: Order['base']
-  readonly hasJobPage: boolean
   readonly goalAdditions: Order['goalAdditions']
   readonly treeSetup: Order['treeSetup']
   readonly layers: Settings['layers']
@@ -666,12 +664,11 @@ async function gather(
   folder: string,
 ): Promise<Gathered> {
   const pagesFor = { job, paths: item.paths, isPlanSession }
-  const { jobPage: page, goalAdditions: goals } = promptFiles($.plugin.root, call.place.workspace, pagesFor)
-  const [history, settings, info, hasPage, hasGoals] = await Promise.all([
+  const { goalAdditions: goals } = promptFiles($.plugin.root, call.place.workspace, pagesFor)
+  const [history, settings, info, hasGoals] = await Promise.all([
     askHistory(),
     readSettings($, call),
     $.session.info(),
-    reach($, page, $.fs.exists(page)),
     reach($, goals, $.fs.exists(goals)),
   ])
   const copy = history.git === 'yes' ? history : null
@@ -684,7 +681,6 @@ async function gather(
     workFolder: await spelled($, folder),
     hasGit: copy !== null,
     base: copy !== null && named !== null && commit !== null ? { branch: named, commit } : null,
-    hasJobPage: hasPage.kind === 'found' && hasPage.value,
     goalAdditions: hasGoals.kind === 'found' && hasGoals.value ? goals : null,
     treeSetup: settings.inForce['tree.setup'],
     layers: settings.layers,

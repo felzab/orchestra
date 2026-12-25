@@ -19,8 +19,6 @@ export interface Order {
   readonly root: string
   /** Whether the session is the work's plan session, the one named `<work>-plan`. */
   readonly isPlanSession: boolean
-  /** Whether the job's page stands in the plugin's `jobs/`. */
-  readonly hasJobPage: boolean
   /** The path of the project's own goals, or `null` where the project has no such file. */
   readonly goalAdditions: string | null
   /** As `admittedPlaces` gives them. */
@@ -75,7 +73,7 @@ export async function renderOrder(
   const { isPlanSession, checklists } = order
   const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
-  if (order.hasJobPage) pages.push(`${root}/jobs/${job}.md`)
+  pages.push(`${root}/jobs/${job}.md`)
   const always = [briefTexts.report]
   if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [

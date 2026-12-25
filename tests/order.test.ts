@@ -50,7 +50,6 @@ const render = (job: Job, given: Partial<Order> = {}, added: readonly string[] =
       base: { branch: 'shop-1', commit: '0a1b2c3' },
       root,
       isPlanSession: false,
-      hasJobPage: true,
       goalAdditions: null,
       places: placesFor(job),
       requirements: [...ownLines, requirement(200)],
@@ -210,13 +209,12 @@ test('the notes stand last as one indented block, so that no line of them opens 
   expect(await render('build', { notes })).toBe(`${await render('build')}\n## Notes from the coordinator\n\n${block}`)
 })
 
-test("a reviewer's order says that it changes no file, tells of no question as a runner's does, and names no job page that is not there", async () => {
-  const text = await render('read-plan', { hasJobPage: false })
+test("a reviewer's order says that it changes no file, and tells of no question as a runner's does", async () => {
+  const text = await render('read-plan')
   expect(text).toContain(briefTexts.writeNothing)
   expect(text).toContain(briefTexts.report)
   expect(text).not.toContain(briefTexts.question)
   expect(await render('research')).toContain(briefTexts.question)
-  expect(text).not.toContain('/jobs/')
 })
 
 test('without git a build order differs in the line Base and in the place of its own tree', async () => {
