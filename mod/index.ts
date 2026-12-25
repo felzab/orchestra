@@ -24,6 +24,7 @@ import { noteOwnWindow } from './events/own-window.ts'
 import { publishedIn, refuseUnread } from './events/push-check.ts'
 import { answerAsk } from './events/questions.ts'
 import { answerRelease } from './events/release.ts'
+import { isReminderLeftOut } from './events/reminder.ts'
 import { answerCompact } from './events/seam.ts'
 import { findHeldWork, makeScope, registerTools } from './events/session.ts'
 import { layBaseRef } from './events/settings.ts'
@@ -124,6 +125,17 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => {
     if (next.called) return undefined
     await afterFault($, placeAt('classic.UserPromptSubmit'), next.error)
+    return next(e)
+  })
+
+  on('prompt.attachment', { type: 'silent_turn_reminder' }, async ($, e, next) => {
+    const isLeftOut = await guard($, placeAt('prompt.attachment', e.agentId), next.signal, () =>
+      isReminderLeftOut($, e),
+    )
+    return isLeftOut ? { text: null } : next(e)
+  }).catch(async ($, e, next) => {
+    if (next.called) return undefined
+    await afterFault($, placeAt('prompt.attachment', e.agentId), next.error)
     return next(e)
   })
 

@@ -4,13 +4,17 @@ import { questionTexts } from './review-orders.ts'
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
 export const fixMessageTexts = {
+  /** The first line of the message. The program reads back the five behind it. */
+  readFirst: (page: string): string =>
+    `Read \`${page}\` before anything else: it says how to read this fix and what your report has to answer.`,
   heading: 'Reading of a fix',
   commit: 'Commit: ',
   tree: 'Tree: ',
   diff: 'Diff: ',
   findings: 'Findings: ',
+  /** The page. */
   asks: [
-    'The findings named above have been mended. Read the diff, which holds what the fix changed and nothing else, and what it touches in the tree at that commit.',
+    'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote.',
   ].join('\n'),
   /** Behind it, where the fix changed more than texts for readers. `checklists` are paths. */

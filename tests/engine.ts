@@ -197,6 +197,19 @@ export function makeEngine(given: Given = {}): Engine {
         timers.add(timer)
         return { cancel: () => timers.delete(timer) }
       },
+      // Once at most in each `sleep`, as after a computer slept, and its next time counts from there.
+      every: (milliseconds: number, run: () => void) => {
+        const timer = {
+          at: now + milliseconds,
+          run: () => {
+            timer.at = now + milliseconds
+            timers.add(timer)
+            run()
+          },
+        }
+        timers.add(timer)
+        return { cancel: () => timers.delete(timer) }
+      },
     },
     state: {
       // Unless a test says otherwise the conversation has had its one whole report of a fault, and tells each by its sentence.

@@ -997,9 +997,10 @@ test('who found a fault in code reads its fix as new code is read, and a fix of 
     const finding = { id: 'L-1', event: 'open', at: recorded.createdAt, kind: 'finding', text: 'It is wrong.', holder: 'coordinator' }
     shop.files.set(`${folder}/ledger/0001.jsonl`, `${JSON.stringify({ ...finding, item: 'S1', from: `${reader} 1 F1` })}\n`)
     shop.commit('/shop/.claude/worktrees/agent-w1', { [path]: 'two\n' })
-    const { exitCode, text } = await shop.review({ stage: 'slice', item: 'S1', fix: 'S1-BUILD' })
+    const { exitCode } = await shop.review({ stage: 'slice', item: 'S1', fix: 'S1-BUILD' })
+    const page = shop.files.get('/home/ada/.cache/orchestra/shop/shop-1/review/slice-1/fix-1.md') ?? ''
     const lists = ['logic', 'data'].map((name) => `/plugin/checklists/${name}.md`)
-    const has = [...lists, questionTexts.shown, questionTexts.misuse].map((part) => text.includes(part))
-    expect([path, exitCode, has]).toEqual([path, 0, [isCode, isCode, isCode, isCode]])
+    const has = [...lists, questionTexts.shown, questionTexts.misuse].map((part) => page.includes(part))
+    expect([path, exitCode, page !== '', has]).toEqual([path, 0, true, [isCode, isCode, isCode, isCode]])
   }
 })

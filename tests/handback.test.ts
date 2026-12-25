@@ -8,6 +8,10 @@ import { end } from '../mod/ops/end.ts'
 import { handbackParts } from '../mod/ops/handback.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
+import { judgeTexts } from '../mod/text/judge.ts'
+import { settleTexts } from '../mod/text/settle.ts'
+import { plainText, statusTexts } from '../mod/text/status.ts'
+import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, cutAt, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const { headings, updates } = handbackTexts
@@ -132,6 +136,8 @@ const earlier = JSON.stringify({
   end: { at, how: 'done' },
   sessions: recorded.sessions.map((one) => ({ ...one, name: 'barn-1', end: at })),
 })
+
+const saving = { class: 'optional', from: 'shop-1-SAVINGS-READ-PLAN 1 F1' }
 
 test('each thing of the session stands once under its heading, and last how the next one begins', async () => {
   const words = (statement: string) => ({ statement, proof: 'A test' })
@@ -496,9 +502,13 @@ test('what an ended work leaves is named once, with who has it, where it stands 
       [`${shop}/ledger/0001.jsonl`]: jsonLines([
         entry('L-1', 'question', 'Blue or red?', 'person'),
         entry('L-2', 'step', 'Call the bank', 'person'),
-        entry('L-3', 'finding', 'The total rounds down', 'coordinator'),
-        entry('L-4', 'step', 'The bank opens the account', 'the bank'),
+        // Orchestra's own ids say nothing to the person.
+        entry('L-3', 'finding', `${judgeTexts.openAgain('L-9')}The total rounds down`, 'coordinator'),
+        entry('L-4', 'step', settleTexts.step('REQ-4', 'The bank opens the account'), 'the bank', { requirement: 'REQ-4' }),
         entry('L-5', 'step', 'The colours are to be picked', 'shop-2'),
+        // Two savings, for a plan that is over.
+        entry('L-10', 'finding', 'Act, then tell: one writer for both', 'coordinator', saving),
+        entry('L-11', 'question', 'Land the sign first?', 'person', saving),
         entry('L-8', 'upstream', 'The library rounds down', 'https://example.org/issues/7'),
         // Both waited for agents of this work.
         entry('L-6', 'question', 'Which currency is meant?', 'coordinator', { agent: 'S1-BUILD' }),
@@ -514,8 +524,9 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     "- Call the bank. It is in this project's list as `shop-L-2`.",
   ])
   const left = (untried: readonly string[]): readonly string[] => [
-    "- The total rounds down. It is in this project's list as `shop-L-3`.",
-    "- The bank opens the account. The bank has this. It is in this project's list as `shop-L-4`.",
+    "- Found again after it had been settled: The total rounds down. It is in this project's list as `shop-L-3`.",
+    '- Still to do, since this work did not build it: The bank opens the account. The bank has this. ' +
+      "It is in this project's list as `shop-L-4`.",
     "- The colours are to be picked. It is in this project's list as `shop-L-5`.",
     "- The library rounds down. It is reported at https://example.org/issues/7. It is in this project's list as `shop-L-8`.",
     ...untried,
@@ -583,10 +594,11 @@ test('of a long list the person gets what is theirs to do, the first important f
     [2, 3, 4].map((id) => `- A member of the club who comes too late finds fault ${String(id)} at the desk ${place}. It is in this project's list as \`shop-L-${String(id)}\`.`),
   )
   const claudes = Array.from({ length: 6 }, (_, at) => found(at + 1, 'coordinator', at === 5 ? { class: 'important' } : {}))
-  const going = await ended(claudes, { plan: { ...state.plan, sessions: [next] }, log: [] })
+  const back = { ...claudes[5], text: `${judgeTexts.openAgain('L-4')}The desk is shut` }
+  const going = await ended([...claudes.slice(0, 5), back], { plan: { ...state.plan, sessions: [next] }, log: [] })
   expect(partsOf(going).get(headings.left)?.split('\n')).toEqual([
     '- 6 findings of agents are still open, and some may be about the same fault. Claude has them. 1 of them is rated important:',
-    named(6),
+    '  - Found again after it had been settled: The desk is shut.',
     '  The remaining 5 are not rated important.',
   ])
   // Once the work has ended nobody has them, also not the session that was to come.
@@ -663,7 +675,8 @@ test('a work of several sessions says behind its outcome what became of each wis
     files,
   }
   const both = project(state)
-  const parts = partsOf((await both.end()).text)
+  const { text: given } = await both.end()
+  const parts = partsOf(given)
   const [outcome = '', ...others] = five
   expect([...parts.keys()]).toEqual([outcome, 'Everything you asked for', ...others, headings.amended])
   expect(parts.get('Everything you asked for')).toStartWith('1. "Sort the boats.": left out')
@@ -672,6 +685,8 @@ test('a work of several sessions says behind its outcome what became of each wis
   expect(parts.get(headings.checked)).toEndWith(handbackTexts.readAtLast(2))
   expect(partsOf(fullOf(both, 'shop-2')).get(headings.amended)).toContain('The boats are sorted.')
 
+  // Claude's own line in the message is none of the file's.
+  expect([given, fullOf(both, 'shop-2')].map((text) => text.includes('Claude: write behind'))).toEqual([true, false])
   // One that is given again, as after the merge, is kept as it is given then.
   const path = `${shop}/handbacks/shop-2.md`
   both.files.set(path, 'as it was')
@@ -780,4 +795,11 @@ test('the first handback on a computer alone says how updates come by themselves
   // The person ends the work between two sessions, so the last one had its handback already.
   const between = partsOf(await project({ session: { end: at } }).stop())
   expect(between.get(headings.yours)).toBe(handbackTexts.nothingYours)
+})
+
+test('a finding that is open once more says why, without the id it had before', () => {
+  const plain = (text: string) => plainText({ text })
+  expect(plain(`${workTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.undone}The total rounds down`)
+  expect(plain(`${workTexts.openAgain('L-12')}${judgeTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.undone}The total rounds down`)
+  expect(plain(`${judgeTexts.openAgain('L-12')}${workTexts.openAgain('L-9')}The total rounds down`)).toBe(`${statusTexts.foundAgain}The total rounds down`)
 })

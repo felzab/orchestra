@@ -158,7 +158,11 @@ export const briefCallTexts = {
   noFinding: (item: string, isSuccessor: boolean): string =>
     `This order holds no finding, since no open one was given to ${item}. That is right only where the requirements of ${item} ` +
     `say what is to be repaired. Otherwise ${isSuccessor ? '' : 'do not start this agent: '}give each finding to ${item} with ` +
-    `\`settle\` and its field \`fix\`, and ${isSuccessor ? 'send it to this agent in a message once it runs' : 'call `brief` again'}.`,
+    `\`settle\` and its field \`fix\`, and ${
+      isSuccessor
+        ? 'send it to this agent in a message once it runs.'
+        : 'call `brief` again. Take this order back with `discard`, since it keeps its paths from the orders of other items as long as it stands.'
+    }`,
   leftOut: (ids: readonly string[], item: string): string =>
     `Open findings of ${item} that this order leaves out: ${ids.join(', ')}. Each needs an order of its own, unless an agent ` +
     'has it already.',
@@ -175,6 +179,8 @@ export const briefCallTexts = {
   // What it answers
   /** The `Agent` call follows it, as JSON. */
   briefed: (path: string): string => `The order stands in ${path}. Make this call of the tool Agent, as it stands:`,
+  /** Behind it. `name` is the agent whose work the order takes up. */
+  notesHold: (name: string): string => `The order points to that of ${name}, whose notes hold on: do not give them again.`,
   /** How an open question of an earlier agent was closed, in its line of the ledger. */
   handedOn: "carried by the successor's order",
   /** The call's `description`, which Claude Code shows while the agent works. */

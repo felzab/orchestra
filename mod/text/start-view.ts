@@ -83,7 +83,7 @@ export const startViewTexts = {
 
   // The open entries
   persons: 'The person has these to do or to answer:',
-  questions: 'Other open questions:',
+  undecided: 'Other open questions, and findings nobody has decided on:',
   inherited: 'Left open by earlier sessions:',
   /** The person's stand under a heading that says so. */
   entry: ({ id, kind, text, holder, item }: LedgerEntry): string => {

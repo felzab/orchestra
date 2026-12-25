@@ -25,7 +25,7 @@ import {
   type Session,
   type Work,
 } from '../core/records.ts'
-import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsReaders } from '../core/savings.ts'
+import { isSavingsOrder, openParts, partsOfSession, proposalsIn, savingsChecklist, savingsItem, savingsReaders } from '../core/savings.ts'
 import { timeAt } from '../core/time.ts'
 import type { BriefPart, Call, OrderFacts } from '../core/types.ts'
 import { checkRuns, isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste.ts'
@@ -38,7 +38,6 @@ import { readStand } from '../io/week-held.ts'
 import { endUnwritten, step } from '../io/work.ts'
 import { briefTexts } from '../text/brief.ts'
 import { savingsOrder as texts, savingsSteps, savingsTexts } from '../text/savings.ts'
-import { savingsItem } from './agents-section.ts'
 import { lessonsPart } from './brief-lessons.ts'
 import { once, writeBrief } from './brief.ts'
 
