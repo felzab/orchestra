@@ -540,7 +540,7 @@ export async function writeSoFar(
   const findings = openEntries(ledger.filter(({ event }) => event !== 'close')).filter(({ id, at, from = '', item: given }) => {
     const [name = ''] = from.split(' ')
     if (!found.has(id) || isOthers(name)) return false
-    if (isOverAll && !isRest && isMended(id) && !asked.includes(id) && !isByFix(id)) return false
+    if (isOverAll && !isRest && isMended(id) && !isByFix(id)) return false
     if (isOverAll) return isFinal || !closes.has(id) || Date.parse(at) >= Date.parse(session.start)
     return given === stage.item || parts.includes(itemOf.get(name))
   })
