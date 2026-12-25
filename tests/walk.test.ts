@@ -5,7 +5,7 @@ import { firstFailure } from './walk.ts'
 // Each of these seeds came into a state of its own where an answer once led in a circle or hid what nobody had read. A walk
 // that fails is printed with the fewest of its steps that do, and a new state is kept here by its seed.
 const seeds = {
-  'that builds': [1427, 2247, 573, 31868, 12139, 5758, 2208],
+  'that builds': [1427, 2247, 573, 31868, 12139, 5758, 2208, 4823, 4433],
   'that reviews': [897, 1158, 1329, 2069, 508, 2722, 568, 2928, 3775, 2014, 50395, 11972, 64117, 73892, 81826, 123109, 29713, 36044, 203507, 210490, 295901, 492032],
   'whose result is in no commit': [1304, 2896, 649],
 }

@@ -39,6 +39,14 @@ test('work lands only once it was read as it is now', async () => {
       changedBy('S1-BUILD'),
     ],
     [
+      'the coordinator changed the same item, and only that was read',
+      {},
+      async (made) => {
+        await made.read(['R1'], await made.change('src/S1/own.ts'))
+      },
+      unread,
+    ],
+    [
       'a commit made anew with the same content',
       {},
       async (made) => {
@@ -249,6 +257,11 @@ test('a repair whose own reader calls the finding open does not land, and one of
   await made.find('L-3', 'W1', { stage: 'whole' })
   expect(await askedFor()).toEqual(['L-1', 'L-3'])
   made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'close', how: 'moot', evidence: 'It was none.' })
+  // A reading that was sent back read nothing, so the same is asked again.
+  await made.readAgain('W1', fix, [])
+  expect(await askedFor()).toBeUndefined()
+  made.log('judged', { agent: 'W1', round: 2, verdict: 'sent-back', reason: 'Look once more.' })
+  expect(await askedFor()).toEqual(['L-1'])
   await made.readAgain('W1', fix, ['L-1'], 'open')
   await expectLanding(made, 'read as open', 'S1-FIX', texts.open('S1', ['L-1']))
   const other = await made.build('S1-FIX-B', { job: 'fix', findings: ['L-2'] })
