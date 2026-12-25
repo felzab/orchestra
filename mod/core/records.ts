@@ -415,6 +415,8 @@ export interface LedgerEntry {
   /** The number of the ruling by which the person lets it stay open. */
   readonly ruling?: number
   readonly requirement?: string
+  /** With one that is not important: in which of the repairs before the end it is mended, from 1 to `lastRepair`. */
+  readonly repair?: number
   /** The plan's item that mends the finding. Its next landing whose work began after that closes it. */
   readonly item?: string
   /**
@@ -914,6 +916,7 @@ const besideEntry = {
   stage: stageName,
   ruling: ordinal,
   requirement: requirementId,
+  repair: ordinal,
   item: itemId,
   from: text,
 }

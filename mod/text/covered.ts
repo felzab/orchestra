@@ -145,10 +145,22 @@ export const coveredTexts = {
               'What you made yourself you mend yourself.',
           ]),
       ...(others.length === 0 ? [] : [`No item holds ${listed(others)}, so add one for ${others.length === 1 ? 'it' : 'them'} with \`plan\`.`]),
-      ...(isRead ? ['Then have whoever found each read the repair, by `review` with "fix".'] : []),
+      ...(groups.some(({ isLast }) => isLast === true)
+        ? ['This is the last such repair, so nobody reads it: let it land once the checks of its item pass.']
+        : isRead
+          ? ['Then have whoever found each read the repair, by `review` with "fix".']
+          : []),
       'Whether one may stay the person decides: ask them, and record a yes with `settle`, by which you also close what is no defect.',
     ].join(' ')
   },
+  /** What an agent met beside the last such repair, and nobody has weighed. The rest of it stays, and the handback names it. */
+  weigh: (ids: readonly string[]): string =>
+    `${weighFirst(ids, 'and give the new one its item')} Else open it anew as \`minor\` without an item and close the old one in the same way: no ` +
+    'further repair of what is small begins, and the closing message names what is left open.',
+  /** Findings that are to be put to the person, and that nobody has tried to put to them. */
+  unasked: (ids: readonly string[]): string =>
+    `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} for the person's answer and ${ids.length === 1 ? 'was' : 'were'} not put to them ` +
+    `yet: put ${ids.length === 1 ? 'it' : 'each'} to them with the ask tool.`,
   notLanded: (agents: readonly string[]): string =>
     `${agents.length === 1 ? 'This repair is' : 'These repairs are'} not merged with Git yet: ${listed(agents)}. Call \`land\` ` +
     'on each, or `discard` where it is not wanted.',
@@ -168,6 +180,7 @@ export const coveredTexts = {
   notTried: (title: string): string => `${closed(title)} Nobody has tried it out.`,
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
+  lastByTests: 'The last small repairs were checked by the tests alone: nobody has read them.',
   outsideNotRead: (paths: readonly string[]): string => `Nobody but whoever changed them has looked at ${listed(paths)}.`,
   /** What a reader itself said it had not read. `what` is the title of an item, or the reader's own words. */
   notToItsEnd: (what: string, left: string): string => `Not read to its end: ${closed(what)} What is missing: ${closed(left)}`,

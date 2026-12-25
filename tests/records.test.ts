@@ -90,6 +90,7 @@ const besideEntry = {
   proof: 'grep -n tax src/cart.ts',
   stage: 'slice',
   requirement: 'REQ-4',
+  repair: 1,
   from: 'S1-BUILD 1 F3',
 } as const
 const waiting: Required<WaitingEntry> = {

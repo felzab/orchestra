@@ -1,18 +1,35 @@
 // What has to be read before a session ends, and what nobody read.
 import type { EngineInterface } from 'claude-code'
-import { findGap, findStage, type Gap, type Group, groupFindings, isLetStand, isReadBy, type Ordered, type Reading } from '../core/covered.ts'
+import {
+  begunAt,
+  findGap,
+  findStage,
+  type Gap,
+  type Group,
+  groupFindings,
+  isForFinding,
+  isLetStand,
+  isReadBy,
+  isReadByNone,
+  lastRepair,
+  type Ordered,
+  type Reading,
+  repairOf,
+} from '../core/covered.ts'
 import { isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, partsOf, planReaders, type ReadersAsked } from '../core/readers.ts'
+import { isFinding, isForPerson } from '../core/questions.ts'
 import { hasNothingLeft, isOfSession } from '../core/ready.ts'
-import type { Helper, LedgerEntry, PlannedItem, SessionStage, Stage } from '../core/records.ts'
+import { type Helper, isOfKind, type LedgerEntry, openEntries, type PlannedItem, type SessionStage, type Stage } from '../core/records.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import type { EndFacts, EndPart, Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
 import { settingsPath } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt, isIn } from '../io/git.ts'
+import { chainOf, enter } from '../io/ledger.ts'
 import {
   FileShut,
   findRanges,
@@ -34,7 +51,7 @@ import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
 import { broughtBy, findUnreadItems, isPassed, landedHere, type Missing, movedSince } from './landing-reading.ts'
-import { landingsIn, undosIn } from './undo-parts.ts'
+import { isStanding, landingsIn, undosIn } from './undo-parts.ts'
 
 export function reviewParts($: EngineInterface): readonly EndPart[] {
   return [{ kind: 'bar', name: askAboutReading, ask: (facts) => askReview($, facts) }]
@@ -46,8 +63,8 @@ async function askReview($: EngineInterface, { call, folder, session }: EndFacts
   try {
     const stand = await letStand($, call, await readStand($, folder))
     const whys = [...(await whysOfReading($, call, stand)), ...(await whysOfFindings($, call, stand))]
-    // What is small waits until nothing of weight is left to be read or mended, so that one repair takes in all of it.
-    if (whys.length === 0) whys.push(...(await whysOfSmall($, stand)))
+    // What is small waits until nothing of weight is left to be read or mended, so that a repair takes in all of it.
+    if (whys.length === 0) whys.push(...(await whysOfSmall($, call, stand)))
     // A repair makes a commit of its own, so the project's check is asked for once all else is done.
     if (whys.length === 0) whys.push(...(await whysOfGate($, call, stand)))
     return whys.length === 0 ? null : texts.stays(session.name, whys)
@@ -83,26 +100,146 @@ async function whysOfFindings($: EngineInterface, scope: Scope, stand: Stand): P
   ]
 }
 
-/**
- * The findings of agents that are small, open and to be mended or decided on before the end. A proposal to save is over with
- * its plan. What the coordinator opened itself for later work, as a lesson, and a fault of orchestra's own are meant to
- * outlive this one.
- */
-const smallOf = ({ work, entries }: Stand): readonly LedgerEntry[] =>
-  work.kind === 'review'
-    ? []
-    : sortEntries(entries)
-        .waiting.filter((entry) => entry.kind === 'finding' && entry.class !== 'important' && !isSavingsProposal(entry))
-        .filter(({ from, item }) => from !== undefined || item !== undefined)
-
-async function groupsOf($: EngineInterface, stand: Stand): Promise<readonly Group[]> {
-  const placed = await Promise.all(smallOf(stand).map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
-  return groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
+/** What is left open of what is not important, by what has to be done with it before the end. */
+interface Small {
+  /** What is mended together. */
+  readonly mend: readonly LedgerEntry[]
+  /** In which of the repairs before the end that is, from 1 to `lastRepair`. */
+  readonly repair: number
+  /** Those of them that the ledger does not hold as mended in this one yet. */
+  readonly unnoted: readonly string[]
+  /** What an agent met beside the last one, and nobody has weighed. */
+  readonly unweighed: readonly string[]
+  /** What is to be put to the person and was not. */
+  readonly unasked: readonly string[]
 }
 
-async function whysOfSmall($: EngineInterface, stand: Stand): Promise<readonly string[]> {
-  const groups = await groupsOf($, stand)
-  return groups.length === 0 ? [] : [texts.together(groups, stand.session.way !== 'quick')]
+/**
+ * The findings of agents that are not important and still open. A proposal to save is over with its plan. What the coordinator
+ * opened itself for later work, as a lesson, and a fault of orchestra's own are meant to outlive this one.
+ *
+ * All of them are mended together, and what the reading of that repair brings in the next one. The last is read by nobody, so
+ * only its writer can bring more. That stays, and the handback names it. So does what a review found and the person did not
+ * choose. What nobody has weighed may matter, so it does not stay unseen.
+ */
+function smallOf(stand: Stand): Small {
+  const { work, entries } = stand
+  const all = work.kind === 'review' ? [] : sortEntries(entries).waiting.filter((entry) => entry.class !== 'important' && !isSavingsProposal(entry))
+  const open = all.filter(({ kind, from, item }) => kind === 'finding' && (from !== undefined || item !== undefined)).filter((entry) => !isPassedOver(stand, entry))
+  const repairs = repairsFor(stand, open)
+  const isBeside = (entry: LedgerEntry): boolean => entry.stage === undefined && entry.from !== undefined
+  const numberOf = (entry: LedgerEntry): number => repairs.get(entry)?.repair ?? 1
+  const stays = open.filter((entry) => numberOf(entry) > lastRepair && isBeside(entry))
+  const mend = open.filter((entry) => !stays.includes(entry))
+  const repair = Math.min(lastRepair, Math.max(1, ...mend.map(numberOf)))
+  return {
+    mend,
+    repair,
+    unnoted: mend.filter((entry) => repairs.get(entry)?.isNoted !== true || numberOf(entry) !== repair).map(({ id }) => id),
+    unweighed: stays.filter((entry) => entry.class === undefined).map(({ id }) => id),
+    // It has a note once somebody tried to put it. The person's silence then holds no end.
+    unasked: all.filter((entry) => isForPerson(entry) && isFinding(entry) && entry.askedAt === undefined && entry.note === undefined).map(({ id }) => id),
+  }
+}
+
+/** In which repair a finding is mended, and whether the ledger says so. */
+interface Numbered {
+  readonly repair: number
+  readonly isNoted: boolean
+}
+
+/**
+ * The number of the repair each of these is mended in, where what came after the last one has a higher number than that. The
+ * ledger holds each repair that was named, so that the count outlasts a restart. It goes on whatever important is mended in
+ * between, and begins anew once all was read anew.
+ */
+function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<LedgerEntry, Numbered> {
+  const { ledger, readings } = stand
+  const since = readAt(stand)
+  const named = ledger.flatMap((line) => (line.event === 'change' && line.repair !== undefined && Date.parse(line.at) >= since ? [{ id: line.id, repair: line.repair, at: Date.parse(line.at) }] : []))
+  const nextAfter = (time: number): number => 1 + Math.max(0, ...named.flatMap(({ repair, at }) => (at < time ? [repair] : [])))
+  return new Map(
+    open.map((entry): [LedgerEntry, Numbered] => {
+      const { id, from } = entry
+      const own = named.findLast((one) => one.id === id)
+      // Whoever read the repair says that it does not mend it.
+      const calledOpen = Math.max(0, ...readings.flatMap((one) => (one.isReread && one.open.includes(id) ? [Date.parse(one.at)] : [])))
+      if (own !== undefined && own.at >= calledOpen) return [entry, { repair: own.repair, isNoted: true }]
+      if (calledOpen > 0) return [entry, { repair: nextAfter(calledOpen), isNoted: false }]
+      const isAgain = chainOf(ledger, id).length > 1
+      const beside = from === undefined && named.length > 0 ? repairOf(ledger, entry) : null
+      const repair = beside ?? nextAfter(from === undefined || isAgain ? Date.parse(entry.at) : beganFor(stand, from))
+      return [entry, { repair, isNoted: false }]
+    }),
+  )
+}
+
+/** Notes with each of them the repair it is named for, by which the next one is counted and the landing asks for no reader. */
+async function noteRepair($: EngineInterface, scope: Scope, { work }: Stand, { unnoted, repair }: Small): Promise<void> {
+  const change = unnoted.map((id) => ({ id, fields: { repair } }))
+  if (change.length > 0 && (await enter($, scope, { change }, work.name))?.kind !== 'entered') throw new Error('the repair could not be noted')
+}
+
+/**
+ * Whether a review found it that went on to repairs since, and nobody ever gave it to an item, as is done with what the person
+ * chooses. Whatever was found before anything was built is the review's.
+ */
+function isPassedOver({ plan, session, helpers, log, ledger }: Stand, { id, at }: LedgerEntry): boolean {
+  if (plan.items?.some(({ stage }) => stage === 'slice') !== true) return false
+  const built = [
+    ...helpers.flatMap((one) => (one.type === 'orchestra:writer' && one.session === session.name ? [Date.parse(one.dispatchedAt ?? '')] : [])),
+    ...log.flatMap((line) => (isOfKind(line, 'landed') && line.session === session.name ? [Date.parse(line.at)] : [])),
+  ]
+  return !built.some((time) => time <= Date.parse(at)) && !ledger.some((line) => line.id === id && line.event !== 'close' && typeof line.item === 'string')
+}
+
+/** When the round began in which an agent met a finding, 0 where nothing is known of it. */
+function beganFor({ helpers, log }: Stand, from: string): number {
+  const [name = '', round = ''] = from.split(' ')
+  const helper = helpers.find((one) => one.name === name)
+  return helper === undefined ? 0 : begunAt(log, helper, Number(round))
+}
+
+/**
+ * When all of the session was built and read last, but for repairs, or 0. The part of a work that has only one is read by
+ * itself, and once more only where a repair is.
+ */
+function readAt(stand: Stand): number {
+  const { plan, session, log, readings, helpers } = stand
+  const itemOf = (id: string | null): PlannedItem | undefined => plan.items?.find((one) => one.id === id && !isStage(one) && !isForFinding(one, plan))
+  const landings = landingsIn(log)
+  const undos = undosIn(log)
+  const isBuild = ({ agent }: { readonly agent: string | null }): boolean => helpers.some(({ name, job }) => name === agent && job === 'build')
+  const isFirst = (one: (typeof landings)[number]): boolean => landings.find((other) => other.item === one.item && isStanding(undos, other.commit)) === one
+  const built = landedHere(stand).filter((one) => itemOf(one.item) !== undefined && (landings.some((other) => other.commit === one.commit && isFirst(other)) || isBuild(one)))
+  const whole = readings.filter((one) => !one.isReread && session.stages?.includes(one.stage) === true)
+  const overAll = whole.filter(({ stage }) => isOverAll(stand, stage))
+  const firstOf = ({ stage, item }: SessionStage): SessionStage | undefined => whole.find((one) => one.stage.stage === stage && one.stage.item === item)?.stage
+  const all = overAll.length > 0 ? overAll : whole.filter(({ stage }) => itemOf(stage.item) !== undefined && firstOf(stage) === stage)
+  const times = [
+    ...all.map(({ name, round }) => log.find((line) => isOfKind(line, 'judged') && line.agent === name && line.round >= round)?.at),
+    ...built.map(({ commit }) => log.find((line) => isOfKind(line, 'landed') && line.commit === commit)?.at),
+  ]
+  return Math.max(0, ...times.flatMap((at) => (at === undefined ? [] : [Date.parse(at)])))
+}
+
+/** The repair that is due now of what is small, in the groups it goes out in. */
+async function nameRepair($: EngineInterface, scope: Scope, stand: Stand, small: Small): Promise<readonly Group[]> {
+  await noteRepair($, scope, stand, small)
+  const placed = await Promise.all(small.mend.map(async (entry) => ({ entry, path: await placeOf($, stand.folder, entry) })))
+  const groups = groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
+  return small.repair < lastRepair ? groups : groups.map((group) => ({ ...group, isLast: true as const }))
+}
+
+async function whysOfSmall($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
+  const small = smallOf(stand)
+  const { unweighed, unasked } = small
+  const groups = await nameRepair($, scope, stand, small)
+  return [
+    ...(groups.length === 0 ? [] : [texts.together(groups, stand.session.way !== 'quick')]),
+    ...(unweighed.length === 0 ? [] : [texts.weigh(unweighed)]),
+    ...(unasked.length === 0 ? [] : [texts.unasked(unasked)]),
+  ]
 }
 
 /**
@@ -115,9 +252,10 @@ export async function findTogether($: EngineInterface, scope: Scope, folder: str
     const { work, plan, session } = stand
     const isLeft = (one: PlannedItem): boolean =>
       one.landed === undefined && one.paths.length > 0 && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name])
-    if (work.kind !== 'build' || session.branch === null || partsOf(plan, work.kind).some(isLeft) || smallOf(stand).length === 0) return []
+    const small = smallOf(stand)
+    if (work.kind !== 'build' || session.branch === null || partsOf(plan, work.kind).some(isLeft) || small.mend.length === 0) return []
     const whys = [...(await whysOfReading($, scope, stand)), ...(await whysOfFindings($, scope, stand))]
-    return whys.length > 0 ? [] : await groupsOf($, stand)
+    return whys.length > 0 ? [] : await nameRepair($, scope, stand, small)
   } catch (error) {
     if (error instanceof FileShut) return []
     throw error
@@ -202,16 +340,18 @@ interface Together extends Pick<ReadersAsked, 'items' | 'item' | 'changed' | 'ou
   readonly isHeld: (stage: SessionStage) => Promise<boolean>
 }
 
+/** Whether a stage of the session is over all of it. One that is about a single item of the plan is no reading of the session. */
+const isOverAll = ({ session, plan }: Pick<Stand, 'session' | 'plan'>, stage: SessionStage): boolean =>
+  session.stages?.includes(stage) === true && !plan.items?.some((one) => one.id === stage.item && !isStage(one))
+
 /** The readings of all this together that are missing, and the newest one of the whole. */
 async function findUnreadStages(
-  { work, session, plan, ordered, readings }: Stand,
+  stand: Stand,
   { isHeld, ...together }: Together,
 ): Promise<{ readonly missing: readonly Missing[]; readonly read: SessionStage | null }> {
-  // One that is about a single item of the plan is no reading of the session.
-  const isOverAll = ({ stage }: Ordered): boolean =>
-    session.stages?.includes(stage) === true && !plan.items?.some((one) => one.id === stage.item && !isStage(one))
+  const { work, session, ordered, readings } = stand
   const overAll: Ordered[] = []
-  for (const one of ordered) if (isOverAll(one) && (await isHeld(one.stage))) overAll.push(one)
+  for (const one of ordered) if (isOverAll(stand, one.stage) && (await isHeld(one.stage))) overAll.push(one)
   const at = (kind: Stage) => ({ readings, ordered: overAll.filter((one) => one.stage.stage === kind) })
   const asked: ReadersAsked = {
     ...{ way: session.way, kind: work.kind, changedLines: 0, isHighByPath: false, hasRemote: work.remote !== null, left: [] },
@@ -278,7 +418,7 @@ async function findUnreadParts(
 
 /** What is missing of the reading of a result that is in no commit. */
 async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly Missing[]> {
-  const { plan, work, folder, readings, helpers } = stand
+  const { plan, work, folder, readings, helpers, ledger } = stand
   const results = await findResults($, scope, stand)
   // What a reader gets was copied as its order was written, whenever it began.
   const copiedAt = async ({ readers }: SessionStage): Promise<number> =>
@@ -299,7 +439,13 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
   const isAbout = (one: Reading, id: string): boolean => one.items.includes(id) || (later.length === 1 && one.items.includes(one.stage.item))
   const isReadSince = (id: string, last: number): boolean =>
     readings.some((one) => one.isReread && Date.parse(one.at) >= last && isAbout(one, id))
-  const changed = later.filter(({ item, last }) => !isReadSince(item.id, last))
+  // The last repair of what is small ends with its close, which no commit names here.
+  const isLastSince = (id: string, last: number): boolean =>
+    ledger.some((line, index) => {
+      const entry = line.event === 'close' && line.how === 'fixed' && Date.parse(line.at) >= last ? openEntries(ledger.slice(0, index)).find((one) => one.id === line.id) : undefined
+      return entry?.item === id && isReadByNone(ledger, entry)
+    })
+  const changed = later.filter(({ item, last }) => !isReadSince(item.id, last) && !isLastSince(item.id, last))
   const byOf = (id: string): string => helpers.findLast(({ item }) => item === id)?.name ?? ''
   return [...missing, ...changed.map(({ item: { id } }): Missing => ({ gap: { kind: 'changed', item: id, isInNoCommit: true }, by: byOf(id) }))]
 }
@@ -354,10 +500,14 @@ export async function describeUnread($: EngineInterface, facts: EndFacts): Promi
 
 async function linesOf($: EngineInterface, { call, folder, plan }: EndFacts): Promise<readonly string[]> {
   const stand = await readStand($, folder)
+  const { ledger, session } = stand
   const { gaps, outside, passed } = await findUnread($, call, stand)
   const files = [...outside, ...passed]
+  const ended = ledger.flatMap((line, at) => (line.event === 'close' && line.how === 'fixed' ? openEntries(ledger.slice(0, at)).filter(({ id }) => id === line.id) : []))
+  const isAnyLast = session.way !== 'quick' && ended.some((entry) => isReadByNone(ledger, entry))
   return [
     ...gaps.map(({ gap }) => sayGap(gap, plan?.items ?? [])),
+    ...(isAnyLast ? [texts.lastByTests] : []),
     ...(files.length === 0 ? [] : [texts.outsideNotRead(files)]),
     // A reader names an item it left by its id.
     ...stand.left.map(({ what, left }) => texts.notToItsEnd(plan?.items?.find(({ id }) => id === what)?.title ?? what, left)),

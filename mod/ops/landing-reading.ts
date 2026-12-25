@@ -1,6 +1,6 @@
 // What a landing asks of the reading of its work.
 import type { EngineInterface } from 'claude-code'
-import { begunAt, findGap, findingsOn, findLeftOpen, type Gap, isForFinding, tipsOf } from '../core/covered.ts'
+import { begunAt, findGap, findingsOn, findLeftOpen, type Gap, isForFinding, isLastRepair, isReadByNone, tipsOf } from '../core/covered.ts'
 import type { BuiltOn, DueFacts, LandingStand } from '../core/due.ts'
 import { lineOf, readFacts } from '../core/order.ts'
 import { isOneOfOnePart, isStage } from '../core/readers.ts'
@@ -77,6 +77,7 @@ function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log }: S
 
 /** What is missing before the landing of this work counts as read: by the item's readers, or by whoever found what it mends. */
 async function gapOf($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<Gap | null> {
+  if (await isLastOf($, scope, stand, { item, agent, branch })) return null
   const missed = await gapOfBranch($, scope, stand, { item, branch, landCommits: agent.landCommits ?? [] })
   if (missed !== null || stand.session.way === 'quick') return missed
   // The landing closes what the item was given before its agent began, so each finder of one says before that it is gone, also
@@ -84,9 +85,20 @@ async function gapOf($: EngineInterface, scope: Scope, stand: Stand, { item, age
   const given = givenItems(stand.ledger)
   const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
   const ids = (await leftOpenOn($, scope, stand, { item, agent, branch }))
-    .filter((entry) => entry.class !== 'important' && Date.parse(given.get(entry.id)?.at ?? '') < begun)
+    .filter((entry) => entry.class !== 'important' && !isReadByNone(stand.ledger, entry) && Date.parse(given.get(entry.id)?.at ?? '') < begun)
     .map(({ id }) => id)
   return ids.length === 0 ? null : { kind: 'changed', item: item.id, ids }
+}
+
+/** Whether all that this agent mends of the item is mended a last time. It goes in once its checks pass, and nobody reads it. */
+async function isLastOf($: EngineInterface, scope: Scope, stand: Stand, { item, agent, branch }: Work): Promise<boolean> {
+  if (!isRepair(item, stand)) return false
+  const own = await mendedBy($, scope, stand, { agent, branch })
+  const given = givenItems(stand.ledger)
+  const begun = begunAt(stand.log, agent, agent.rounds ?? 1)
+  const isHis = ({ id, item: on }: LedgerEntry): boolean => on === item.id && (own === null || own.includes(id)) && Date.parse(given.get(id)?.at ?? '') < begun
+  const mended = stand.entries.filter(isHis)
+  return mended.length > 0 && mended.every((entry) => isReadByNone(stand.ledger, entry))
 }
 
 /** The findings that the landing of what this agent made of the item would leave open. */
@@ -386,7 +398,7 @@ async function missedOfOwn(
   isRepair: boolean,
 ): Promise<{ readonly gap: Gap; readonly by: string } | null> {
   const { workspace } = scope.place
-  const commits = await newestFirst($, workspace, own.map(({ commit }) => commit))
+  const commits = await newestFirst($, workspace, own.flatMap(({ commit }) => (isLastRepair(stand.ledger, commit) ? [] : [commit])))
   const [tip] = commits
   if (tip === undefined) return null
   const needs = await neededFor($, scope, stand, item, async () => ({
@@ -410,6 +422,7 @@ async function missedOfWritten(
   item: PlannedItem,
   { commit, agent }: Landed,
 ): Promise<{ readonly gap: Gap; readonly by: string; readonly isLetThrough: boolean } | null> {
+  if (isLastRepair(stand.ledger, commit)) return null
   const { workspace } = scope.place
   const end = await commitAt($, workspace, `${commit}^2`)
   const { landCommits = [] } = stand.helpers.find(({ name }) => name === agent) ?? {}
