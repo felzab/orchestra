@@ -407,6 +407,38 @@ test('the order compares what is alike, and one agent that waited, one figure or
   expect(shut.text).not.toContain('"name"')
 })
 
+test('beside the end first told the order names the likely one now, and what that leaves out', async () => {
+  // The session before took twice the 100 minutes it had counted.
+  const old = [-900, -800].map((minutes, index) => agent(`OLD-${String(index)}`, 'build', { session: 'shop-1', item: 'S9', dispatchedAt: at(minutes) }))
+  const usage = (when: string, percent: number, agents: number) =>
+    line('usage', -950, { session: 'shop-1', when, percent, agents, resetsAt: '2026-01-01T00:00:00+00:00' })
+  const log = [
+    line('counted', -910, { session: 'shop-1', minutes: 100, agents: 2, parts: 9 }),
+    ...old.map(({ name }, index) => line('reported', -800 + 100 * index, { session: 'shop-1', agent: name, round: 1 })),
+    // S1 was first sent out an hour ago and again a minute ago, so 99 of its 100 minutes are left, and S2 waits for it.
+    line('messaged', 59, { agent: 'S1-BUILD', round: 2 }),
+    line('toldEnd', 1, { end: at(300) }),
+  ]
+  const plan = planOf(4)
+  const items = (plan.items ?? []).map((one) => (one.id === 'S2' ? { ...one, after: ['S1'] } : one))
+  const given = { plan: { ...plan, items }, helpers: [...old, agent('S1-BUILD', 'build', { state: 'running', report: null, rounds: 2 })] }
+  const said = (minutes: number): string => `about ${at(minutes).slice(11, 16)} on ${at(minutes).slice(0, 10)}`
+  const told = `The end first told for this session: ${said(300)}. `
+  const likely = `The likely end now, with the usual repairs: ${said(450)}, without the jobs that have no minutes`
+  const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
+    ['open', { log }, `${told}${likely}. At most`],
+    ['with a pause to come', { log: [usage('start', 10, 0), usage('end', 60, 100), ...log], share: 75 }, `${told}${likely} and without the pause at the weekly stop. 75 % of the week`],
+    ['held by the week', { log, share: 81 }, `${told}81 % of the week`],
+  ]
+  for (const [name, more, says] of cases) {
+    const { files, planShow } = shopOf({ ...given, ...more })
+    await planShow()
+    const order = files.get(`${shop}/briefs/${reader}.md`)
+    expect([name, order]).toEqual([name, expect.stringContaining(says)])
+    expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 199 minutes')])
+  }
+})
+
 test('the typed estimate makes a reading due in the conversation that holds the folder, and says so by itself', async () => {
   const read = agent(reader, 'read-plan', { state: 'running', report: null, item: 'shop-2-SAVINGS' })
   const order = `Agent: ${reader}\nJob: read-plan\nItem: shop-2-SAVINGS · The plan\n\n## Checklists\n\n- \`/plugin/checklists/estimate.md\`\n`

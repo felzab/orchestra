@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isDeclared } from '../core/declared.ts'
 import { StepFailed } from '../core/fault.ts'
-import { forecastOf, isUnderWay, minutesByJob } from '../core/forecast.ts'
+import { type Forecast, isUnderWay, minutesByJob } from '../core/forecast.ts'
 import { type Job, jobs } from '../core/jobs.ts'
 import { isPlanning } from '../core/names.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
@@ -32,6 +32,7 @@ import { isAlike, middle, minutesOf, sessionBefore, usesOf } from '../core/waste
 import { type Filed, readOrders } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { historyOf } from '../io/history.ts'
+import { type Outlook, readOutlook } from '../io/likely.ts'
 import { readEntries, readJson, readLines, removeFile } from '../io/store.ts'
 import { readStand } from '../io/week-held.ts'
 import { endUnwritten, step } from '../io/work.ts'
@@ -134,12 +135,14 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     return stands?.holder === 'coordinator' ? texts.unanswered : texts.asked
   }
   const before = proposalsIn(ledger.items, readers).map((one) => texts.fate(asOneLine(one.text), fateOf(one)))
-  const now = await $.clock.now()
-  const forecast = forecastLines({ work, plan, session, helpers, lines: log.items, now })
+  const entries = openEntries(ledger.items)
+  const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
+  const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, forecast: outlook.forecast })
   const told = log.items.filter((one) => isOfKind(one, 'toldEnd')).find((one) => one.session === session.name)
-  const questions = openEntries(ledger.items).filter(({ kind, holder }) => kind === 'question' && holder === 'person')
+  const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const bounds = [
     ...(told === undefined ? [] : [texts.toldEnd(told.end)]),
+    ...likelyEnd(outlook),
     ...(week === null ? [] : [texts.week(week)]),
     texts.atOnce(Number(limit) || mostAtOnce),
   ].join(' ')
@@ -150,7 +153,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     [
       texts.forecast,
       [
-        ...[texts.forecastAsOf(timeAt(now)), ...forecast, bounds],
+        ...[texts.forecastAsOf(timeAt(await $.clock.now())), ...forecast, bounds],
         ...(questions.length === 0 ? [] : [texts.questions(questions.map(({ text }) => asOneLine(text)))]),
         ...(driven.length === 0 ? [] : [texts.driven(driven)]),
       ],
@@ -161,6 +164,12 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
     .filter(([, blocks]) => blocks.length > 0)
     .map(([heading, blocks]) => [`## ${heading}`, ...blocks].join('\n\n'))
     .join('\n\n')
+}
+
+/** The end as `estimate` names it, which the count alone falls far short of. While a stop holds the work there is none. */
+function likelyEnd(outlook: Outlook | null): readonly string[] {
+  if (outlook === null || outlook.isHeld || outlook.end === null) return []
+  return [texts.likelyEnd(outlook.end, { isPartial: outlook.forecast.unmeasured.length > 0, isPaused: outlook.tooMuch !== null })]
 }
 
 /** Whether its run was made. What was seen of a landing that was undone since counts no more. */
@@ -206,14 +215,12 @@ interface Measured {
   readonly session: Session
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
-  readonly now: number
+  readonly forecast: Forecast
 }
 
 /** What is still to come, and for each job what one agent takes and what each merged part took, beside the session before. */
-function forecastLines({ work, plan, session, helpers, lines, now }: Measured): readonly string[] {
+function forecastLines({ work, plan, session, helpers, lines, forecast }: Measured): readonly string[] {
   const minutes = minutesByJob(helpers, lines, session.name)
-  const forecast = forecastOf({ kind: work.kind, plan, session, helpers }, minutes, now)
-  if (forecast === null) return []
   const { toCome } = forecast
   const forEach = (name: string | undefined, asked: Job) => {
     const landed = lines.filter((line) => isOfKind(line, 'landed')).filter((line) => line.session === name)

@@ -119,6 +119,11 @@ export const savingsOrder = {
     'and what waits for it?',
   /** `at` is the time as orchestra's files hold it. */
   toldEnd: (at: string): string => `The end first told for this session: about ${clock(at)}.`,
+  /** `at` is as `estimate` tells it. */
+  likelyEnd: (at: string, { isPartial, isPaused }: { readonly isPartial: boolean; readonly isPaused: boolean }): string => {
+    const without = [isPartial ? 'without the jobs that have no minutes' : [], isPaused ? 'without the pause at the weekly stop' : []].flat()
+    return `The likely end now, with the usual repairs: about ${clock(at)}${without.length === 0 ? '' : `, ${without.join(' and ')}`}.`
+  },
   /** `isHeld` is false above the stop where what is left fits. */
   week: ({ share, stop, isHeld }: { readonly share: number; readonly stop: number; readonly isHeld: boolean }): string =>
     share >= stop && !isHeld
