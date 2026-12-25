@@ -7,7 +7,7 @@ import type { Gap, Group } from './covered.ts'
 import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
-import { planReading } from './plan-reading.ts'
+import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
 import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, savingsReaders, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
@@ -15,13 +15,34 @@ import {
   type Helper,
   isOfKind,
   type LedgerEntry,
+  type LedgerLine,
   type LogLine,
+  openEntries,
   type Plan,
   type PlannedItem,
   type Session,
   type Work,
 } from './records.ts'
 import { findWaste, type WasteSign } from './waste.ts'
+
+/** An open question to the person on what the reader of the requirements found, with the requirements that one named. */
+export interface AskedPoint {
+  readonly id: string
+  readonly requirements: readonly string[]
+}
+
+/** The words the reader gave it count, which the ledger holds as it was opened, and not those the person is asked in. */
+export function askedPoints(lines: readonly LedgerLine[]): readonly AskedPoint[] {
+  const asked = openEntries(lines).filter((one) => isForPerson(one) && isAskedPoint(one)).map(({ id }) => id)
+  return lines
+    .filter((line) => line.event === 'open')
+    .filter(({ id }) => asked.includes(id))
+    .map(({ id, text }) => ({ id, requirements: text.match(/\bREQ-[1-9]\d*\b/g) ?? [] }))
+}
+
+/** Those of these questions whose answer the item waits for. */
+export const askedOf = ({ requirements }: Pick<PlannedItem, 'requirements'>, asked: readonly AskedPoint[]): readonly string[] =>
+  asked.filter((one) => one.requirements.some((id) => requirements.includes(id))).map(({ id }) => id)
 
 /** What was read of the work. What could not be read is missing here, and the rest is named all the same. */
 export interface DueFacts {
@@ -47,6 +68,8 @@ export interface DueFacts {
   readonly orders: readonly (Pick<OrderFacts, 'job' | 'item' | 'paths' | 'succeeds' | 'checklists'> & { readonly name: string })[]
   /** The names of the orders that were taken back before anybody started on them. */
   readonly takenBack: readonly string[]
+  /** As `askedPoints` gives them. */
+  readonly asked: readonly AskedPoint[]
   /**
    * What keeps the accepted work of an item from landing, by the item. Missing where nobody asks for the line, and `null`
    * where it could not be told, so that no landing is named then.
@@ -114,11 +137,13 @@ export function nameDue(
   const unread = findUnreadOwn(facts, reports)
   const questions = facts.entries.filter(({ kind }) => kind === 'question')
   const asking = questions
-    .filter(({ holder }) => holder === 'coordinator')
+    .filter(({ id, holder }) => holder === 'coordinator' && reading?.names.includes(id) !== true)
     .map(({ id, agent = '' }) => ({ key: `question ${id}`, id, agent, hasEnded: hasEnded(facts, agent) }))
   const isHeld = facts.isAway || facts.session.stoppedAt !== null
   const open = questions
     .filter(({ holder, askedAt }) => !isHeld && holder === 'person' && askedAt === undefined)
+    // Nobody needs an answer on what is gone since, and the next fix or landing closes that question.
+    .filter(({ about }) => about?.every((id) => !facts.entries.some((one) => one.id === id)) !== true)
     .map(({ id }) => id)
   // One thing, since the sentence counts them: one that did not fit into a dialog is named again with those that are left.
   const unasked = open.length === 0 ? [] : [{ key: `unasked ${open.join(' ')}` }]
@@ -136,11 +161,7 @@ export function nameDue(
     savings === null || savings.sentence === null || isSilent
       ? []
       : [{ key: `savings ${savings.key}`, sentence: savings.sentence }]
-  const isReadingSilent = reading?.isOrderDue === true ? isSilent : facts.session.stoppedAt !== null
-  const requirements =
-    reading === null || reading.sentence === null || isReadingSilent
-      ? []
-      : [{ key: `requirements ${reading.key}`, sentence: reading.sentence }]
+  const requirements = nameReading(facts, reading)
 
   const { together = [], session } = facts
   const groups = isSilent || together.length === 0 ? [] : [{ key: `together ${together.flatMap(({ ids }) => ids).join(' ')}` }]
@@ -178,14 +199,20 @@ export function nameDue(
 
 /**
  * What of the work has a next step: a report to judge, one that was judged, the reading of the requirements before anybody
- * builds, and an item that can begin, which none can before that reading.
+ * builds, and an item that can begin or an order that keeps one back, of which there are none before that reading.
  */
 export function findSteps(facts: DueFacts) {
   const reports = findUnjudged(facts)
   const { accepted, sentBack } = findJudged(facts, reports)
   const reading = planReading(facts, reports.map(({ name }) => name))
-  const { ready, unsent } = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
-  return { reports, accepted, sentBack, reading, ready: reading === null ? ready : [], unsent }
+  const { ready, unsent, waiting } = findReady(facts, new Set([...reports, ...sentBack].map(({ item }) => item)))
+  return { reports, accepted, sentBack, reading, ...(reading === null ? { ready, unsent, waiting } : { ready: [], unsent: [], waiting: [] }) }
+}
+
+/** The step of the reading of the requirements that can be taken now, or none: the week holds back an order alone. */
+export function nameReading({ session, isWeekHeld }: Pick<DueFacts, 'session' | 'isWeekHeld'>, reading: PlanReading | null) {
+  if (reading === null || reading.sentence === null || session.stoppedAt !== null || (reading.isOrderDue && isWeekHeld)) return []
+  return [{ key: `requirements ${reading.key}`, sentence: reading.sentence }]
 }
 
 /** What an agent goes out for as soon as the week lets one start. */
@@ -437,14 +464,15 @@ function isBeingRead(gap: Gap, { helpers, running, entries }: DueFacts, reports:
  * the log nobody knows whose report is accepted, and without the work's record what is left, so then none is named either.
  *
  * `brief` refuses an item that shares a file with an open order, so of two that share one the first alone is given. `unsent`
- * are the orders nobody started on, of an item that needs none any more, which alone keep others from beginning.
+ * are the orders nobody started on, of an item that needs none any more, which alone keep others from beginning, and
+ * `waiting` the items that wait for the person's answer alone.
  */
 function findReady(
-  { work, session, isWeekHeld, plan, helpers, unlanded, entries, log, orders }: DueFacts,
+  { work, session, isWeekHeld, plan, helpers, unlanded, entries, log, orders, asked }: DueFacts,
   others: ReadonlySet<string | null>,
 ) {
   const isFull = entries.filter(({ kind }) => kind === 'dispatch').some(({ trigger }) => trigger === 'slot')
-  const none = { ready: [], unsent: [] }
+  const none = { ready: [], unsent: [], waiting: [] }
   if (session.stoppedAt !== null || isWeekHeld || isFull) return none
   if (work === null || plan === null || unlanded === null || log === null) return none
   const claimed = entries.filter(({ kind }) => kind === 'claim').map(({ text }) => text)
@@ -480,8 +508,11 @@ function findReady(
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
   const isShared = (item: PlannedItem, { paths }: Pick<PlannedItem, 'paths'>): boolean =>
     paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))
-  const free = readyItems(plan, unlanded, claimed)
+  const left = readyItems(plan, unlanded, claimed)
     .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
+  const isAsked = (item: PlannedItem): boolean => askedOf(item, asked).length > 0
+  const free = left
+    .filter((item) => !isAsked(item))
     .map((item) => ({ item, takers: ordered.filter((one) => one.item !== item.id && isShared(item, one)) }))
   const ready: PlannedItem[] = []
   for (const { item, takers } of free) if (takers.length === 0 && !ready.some((one) => isShared(item, one))) ready.push(item)
@@ -491,10 +522,10 @@ function findReady(
     helpers.some(({ item, type }) => item === id && type === 'orchestra:writer')
   const isUnsent = ({ name, item }: (typeof ordered)[number]): boolean =>
     !helpers.some((one) => one.name === name) && !starts.some(({ agent }) => agent === name) && isOver(item)
-  const waiting = free.filter(({ takers }) => takers.length > 0 && takers.every(isUnsent))
-  const unsent = [...new Set(waiting.flatMap(({ takers }) => takers.map(({ name }) => name)))].map((name) => {
-    const items = waiting.filter(({ takers }) => takers.some((one) => one.name === name)).map(({ item }) => item.id)
+  const behind = free.filter(({ takers }) => takers.length > 0 && takers.every(isUnsent))
+  const unsent = [...new Set(behind.flatMap(({ takers }) => takers.map(({ name }) => name)))].map((name) => {
+    const items = behind.filter(({ takers }) => takers.some((one) => one.name === name)).map(({ item }) => item.id)
     return { key: `unsent ${name} ${items.join(' ')}`, name, items }
   })
-  return { ready: ready.map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id })), unsent }
+  return { ready: ready.map(({ id, after = [] }) => ({ key: `ready ${[id, ...after].join(' ')}`, item: id })), unsent, waiting: left.filter(isAsked).map(({ id }) => id) }
 }

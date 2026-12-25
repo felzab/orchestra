@@ -20,6 +20,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
+import { landTexts } from '../mod/text/land.ts'
 import { planReadingTexts } from '../mod/text/plan-reading.ts'
 import { savingsTexts } from '../mod/text/savings.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
@@ -347,6 +348,24 @@ test('a long report is answered whole, so that nobody has to open its page to de
   expect(order).toEqual([...order].sort((one, other) => one - other))
 })
 
+test("what a writer changed beside its item's files is named as its report is accepted, and by nobody else", async () => {
+  const planned = (...paths: readonly string[]): string =>
+    JSON.stringify({ format: 1, sessions: [], items: [{ id: 'S1', title: 'The cart', paths, requirements: [], premises: [] }] })
+  for (const [what, paths, change, verdict, isSaid] of [
+    ['a file beside', ['src/'], {}, 'accepted', true],
+    ['its own file', ['cart.ts'], {}, 'accepted', false],
+    ['sent back', ['src/'], {}, 'sent-back', false],
+    ['a runner', ['src/'], { type: 'orchestra:runner' }, 'accepted', false],
+  ] as const) {
+    const made = makeShop({ branch, ...change })
+    made.files.set(`${shop}/plan.json`, planned(...paths))
+    made.report({})
+    const { text } = await made.judge({ verdict, reason: 'Once more.' })
+    const head = judgeTexts.judged(name, 1, verdict === 'accepted')
+    expect([what, text]).toEqual([what, isSaid ? `${head}\n${landTexts.undeclared('S1', ['cart.ts'])}` : head])
+  }
+})
+
 test('the proposals of who read the plan for savings are applied or put to the person, and those of another reader of it stay findings', async () => {
   const [act, askFirst] = ['Act, then tell: one agent for two parts', 'Ask first: no second reader']
   const route = [savingsTexts.unanswered(['L-1', 'L-2']), ...saidOf('L-1', act, 'optional'), ...saidOf('L-2', askFirst, 'optional')]
@@ -366,12 +385,21 @@ test('what the reader of the requirements found is to be put right in the plan, 
   const found = [finding('No line names an empty cart', 'optional'), finding('Two lines cannot both hold', 'important')]
   const [important, optional] = [saidOf('L-2', 'Two lines cannot both hold', 'important'), saidOf('L-1', 'No line names an empty cart', 'optional')]
   for (const [item, says] of [
-    [requirementsItem('shop-1'), [planReadingTexts.points(['L-2', 'L-1']), ...important, ...optional]],
-    ['S1', [judgeTexts.fix, ...important, judgeTexts.fixOrTurnDown, ...optional]],
+    [requirementsItem('shop-1'), [planReadingTexts.points(['L-2', 'L-1', 'L-3']), ...important, ...optional, '- L-3: Whose money is it?']],
+    ['S1', [judgeTexts.fix, ...important, judgeTexts.fixOrTurnDown, ...optional, judgeTexts.asks, '- L-3: Whose money is it?']],
   ] as const) {
     const made = makeShop({ job: 'read-plan', item })
-    made.report({ findings: found })
+    made.report({ findings: found, questions: ['Whose money is it?'] })
     expect([item, (await made.judge()).text.split('\n').slice(1)]).toEqual([item, says])
+  }
+})
+
+test('the last text of a reader of the requirements who filed no report is to be read before anybody builds', async () => {
+  for (const [item, verdict, isSaid] of [[requirementsItem('shop-1'), 'accepted', true], [requirementsItem('shop-1'), 'sent-back', false], ['S1', 'accepted', false]] as const) {
+    const made = makeShop({ job: 'read-plan', item })
+    made.report({ unstructured: 'Two lines cannot both hold.' })
+    const { text } = await made.judge({ verdict, reason: 'It has no fields.' })
+    expect([item, verdict, text.split('\n').includes(planReadingTexts.asText)]).toEqual([item, verdict, isSaid])
   }
 })
 
@@ -703,7 +731,7 @@ test('a report filed as text names each id of its order as not answered, and no 
   const header = `${briefTexts.agent(name)}\n${briefTexts.job('build')}`
   made.files.set(briefFile(shop, name), `${header}\n\n## ${briefTexts.requirements}\n\n${lines.join('\n')}\n`)
   // The plan has moved one of them to another item since.
-  const item = { id: 'S1', title: 'The cart', paths: [], requirements: ['REQ-1'], premises: [] }
+  const item = { id: 'S1', title: 'The cart', paths: ['cart.ts'], requirements: ['REQ-1'], premises: [] }
   made.files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], items: [item] }))
   made.report({ unstructured: 'I am done.' })
   expect(await made.judge()).toEqual({

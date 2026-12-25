@@ -44,12 +44,14 @@ import { readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
+import { landTexts } from '../text/land.ts'
 import { planReadingTexts } from '../text/plan-reading.ts'
 import { reportTexts } from '../text/report.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
 import { noteByHand } from '../text/work.ts'
+import { findUndeclared } from './land.ts'
 import { foundAs, readFiled, weighing } from './settle.ts'
 import { findGone } from './undo-findings.ts'
 
@@ -179,6 +181,9 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const read = (said?.close ?? []).map(({ evidence }) => evidence).filter((one) => one !== page)
   const gone = await step(judgeSteps.readLedger, () => findGone($, call.place.workspace, branch, lines, read))
   const reread = said === null ? null : { ...said, close: said.close.filter(({ evidence }) => !gone.includes(evidence)) }
+  const item = plan.kind === 'found' ? plan.value.items?.find(({ id }) => id === helper.item) : undefined
+  const isBuilt = verdict === 'accepted' && helper.type === 'orchestra:writer'
+  const undeclared = item === undefined || !isBuilt ? [] : await step(judgeSteps.readReport, () => findUndeclared($, call.place.workspace, branch, helper, item))
   const unmended = (said?.close ?? []).filter(({ evidence }) => gone.includes(evidence)).map(({ id }) => id)
   // What the report names as a finding too is opened by that.
   const again = (reread?.again ?? []).filter(({ entry }) => !named.some(({ text }) => text === entry.text))
@@ -211,12 +216,18 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   })
   const untried = untriedIn([report, ...earlier]).map((one) => ({ ...one, page: reportPage(folder, name, one.round) }))
   const [last, older] = [untried.filter((one) => one.round === round), untried.filter((one) => one.round !== round)]
-  const head = texts.judged(name, round, verdict === 'accepted')
+  const beyond = item === undefined || undeclared.length === 0 ? [] : [landTexts.undeclared(item.id, undeclared)]
+  const head = [texts.judged(name, round, verdict === 'accepted'), ...beyond].join('\n')
   const verdicts = verdictsIn([report, ...earlier])
   const shown = new Map(told.map(({ id }, index) => [id, [...own, ...before][index]?.class]))
   const { rated, counts, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
   if (unrated !== null) return unrated
   call.notes.push(...unreadable.map(nameFile))
+  const isOnPlan = helper.item === requirementsItem(helper.session)
+  const asks = asked.map(({ text }, index) => {
+    const id = ids[again.length + index] ?? ''
+    return { id, line: texts.item(id, text) }
+  })
   const past = verdict === 'accepted' ? verdicts.map(({ entry }) => entry).filter((entry) => !counts(entry)) : []
   const tail = [
     ...(settled.length === 0 ? [] : [texts.settled(settled)]),
@@ -228,7 +239,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
       : texts.reread({ ...reread, again: again.map(({ of, evidence }, index) => ({ of, id: ids[index] ?? '', evidence })) })),
     ...(unmended.length === 0 ? [] : [texts.unmended(unmended)]),
     ...(late.length === 0 ? [] : [texts.earlier, ...late]),
-    ...(asked.length === 0 ? [] : [texts.asks, ...asked.map(({ text }, index) => texts.item(ids[again.length + index] ?? '', text))]),
+    ...(asks.length === 0 || isOnPlan ? [] : [texts.asks, ...asks.map(({ line }) => line)]),
     ...(last.length === 0 ? [] : [texts.untried(last, verdict === 'accepted')]),
     ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
@@ -238,10 +249,12 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const order = isAsked ? await step(judgeSteps.readReport, () => readText($, briefFile(folder, name))) : null
   if (order?.kind === 'unreadable') call.notes.push(nameFile(order.file))
   const { requirements = [], checklists = [] } = (order?.kind === 'found' ? readFacts(order.value, name) : null) ?? {}
-  if (given === null) return ran([[head, texts.unanswered(requirements, page), ...tail].join('\n')])
+  if (given === null) {
+    const unread = isOnPlan && verdict === 'accepted' ? [planReadingTexts.asText] : []
+    return ran([[head, texts.unanswered(requirements, page), ...unread, ...tail].join('\n')])
+  }
   const isSavings = isSavingsOrder(checklists)
-  const isOnPlan = helper.item === requirementsItem(helper.session)
-  return ran([tell(given, told, { head, tail, isReview, isSavings, isOnPlan })])
+  return ran([tell(given, told, { head, tail, isReview, isSavings, onPlan: isOnPlan ? asks : null })])
 }
 
 const stopped = { kind: 'stopped' } as const
@@ -558,8 +571,8 @@ interface Around {
   readonly isReview: boolean
   /** Whether the agent read the plan for savings, so that its optional findings are proposals. */
   readonly isSavings: boolean
-  /** Whether the agent read the requirements before anybody builds, so that the plan is what its findings change. */
-  readonly isOnPlan: boolean
+  /** What the agent asks where it read the requirements before anybody builds, so that the plan is what each point changes. */
+  readonly onPlan: readonly { readonly id: string; readonly line: string }[] | null
 }
 
 /**
@@ -569,7 +582,7 @@ interface Around {
 function tell(
   report: GivenReport,
   named: readonly { readonly id: string; readonly isSettled: boolean }[],
-  { head, tail, isReview, isSavings, isOnPlan }: Around,
+  { head, tail, isReview, isSavings, onPlan }: Around,
 ): string {
   const unmet = unmetIn(report).map((one, index) => texts.unmetItem(one, named[index]?.id ?? ''))
   const behind = named.slice(unmet.length)
@@ -583,15 +596,15 @@ function tell(
   const mended = [...ofClass('important'), ...ofClass('minor')]
   const list = (heading: string, items: readonly string[]): readonly string[] => (items.length === 0 ? [] : [heading, ...items])
   const linesOf = (some: typeof findings): readonly string[] => some.flatMap(({ lines }) => lines)
-  const points = isOnPlan ? [...mended, ...optional] : []
+  const points = [...mended, ...optional]
   return [
     head,
     ...list(texts.unmet, unmet),
     ...list(texts.wrong, report.wrongInBrief.map((claim) => `- ${asOneLine(claim)}`)),
     ...(isReview
-      ? list(texts.result, linesOf([...mended, ...optional]))
-      : isOnPlan
-        ? list(planReadingTexts.points(points.map(({ id }) => id)), linesOf(points))
+      ? list(texts.result, linesOf(points))
+      : onPlan !== null
+        ? list(planReadingTexts.points([...points, ...onPlan].map(({ id }) => id)), [...linesOf(points), ...onPlan.map(({ line }) => line)])
         : [...list(texts.fix, linesOf(mended)), ...list(texts.fixOrTurnDown, linesOf(optional))]),
     ...list(savingsTexts.unanswered(proposals.map(({ id }) => id)), linesOf(proposals)),
     ...list(texts.besides, besides),

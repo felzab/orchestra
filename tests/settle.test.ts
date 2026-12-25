@@ -141,6 +141,16 @@ test('a finding to be fixed ends with the next landing of its item, and one that
   expect((await holders())[1]).toEqual(['L-4', 'coordinator'])
 })
 
+test('a question of whoever read the requirements goes on to the person like what that one found, and that of another agent does not', async () => {
+  const [reader, other] = ['shop-1-REQUIREMENTS-READ-PLAN', 'S1-BUILD']
+  const one = shopWith([reader, other].map((agent) => ({ kind: 'question', text: 'Whose money is it?', holder: 'coordinator', agent })))
+  const question = { text: 'Whose money is it, theirs or ours?', options: ['Theirs', 'Ours'], recommended: 'Theirs' }
+  expect((await one.settle({ ask: [{ id: 'L-1', ...question }] })).exitCode).toBe(0)
+  expect((await one.open())[0]).toMatchObject({ id: 'L-1', kind: 'question', holder: 'person', from: reader, ...question })
+  // It is the person's now, and no more the coordinator's to put.
+  for (const id of ['L-1', 'L-2']) expect((await one.settle({ ask: [{ id, ...question }] })).text).toContain(settleTexts.notTaken('ask', id, 'question', ['finding']))
+})
+
 test('each kind is opened with its holder, listed by status and closed, and what waits for an agent closes as moot', async () => {
   const one = shopWith([
     { kind: 'dispatch', text: 'Start CART.', holder: 'coordinator', trigger: 'slot', agent: 'CART' },

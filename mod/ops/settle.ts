@@ -6,6 +6,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isAccepted } from '../core/covered.ts'
 import { isSessionName } from '../core/names.ts'
+import { isPlanPoint } from '../core/plan-reading.ts'
 import {
   amendmentsFile,
   briefFile,
@@ -83,6 +84,9 @@ const kinds: Readonly<Record<string, { readonly needs: readonly string[]; readon
   question: { needs: ['options', 'recommended'], may: [] },
 }
 const heldBack: readonly string[] = ['dispatch', 'message']
+/** Whether whoever read the requirements asks it, whose questions the coordinator settles like that one's findings. */
+const isOnPlan = ({ kind, holder, agent }: LedgerEntry): boolean =>
+  kind === 'question' && holder === 'coordinator' && isPlanPoint({ from: agent })
 /** The kinds each field takes. A claim stands in none, since without it two agents could write one file. */
 const takes: Readonly<Record<'fix' | 'ask' | 'leave' | 'close', readonly string[]>> = {
   fix: ['finding'],
@@ -483,9 +487,10 @@ function judge(given: Given, standing: Standing): readonly string[] {
   for (const [field, named] of Object.entries({ fix, ask, leave, close })) {
     const allowed = takes[field as keyof typeof takes]
     for (const { id } of named) {
-      const kind = entries.get(id)?.kind
-      if (kind === undefined) refusals.push(settleTexts.notOpen(id))
-      else if (!allowed.includes(kind)) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
+      const entry = entries.get(id)
+      const { kind } = entry ?? {}
+      if (entry === undefined || kind === undefined) refusals.push(settleTexts.notOpen(id))
+      else if (!allowed.includes(kind) && !(field === 'ask' && isOnPlan(entry))) refusals.push(settleTexts.notTaken(field, id, kind, allowed))
       else if (heldBack.includes(kind) && close.some((one) => one.id === id && one.how !== 'moot'))
         refusals.push(settleTexts.onlyMoot(id))
     }
@@ -570,6 +575,11 @@ async function write(
     if (opened === undefined) steps.push({ kind: 'step', text: told, holder, requirement })
     else moved.push({ id: opened.id, fields: { holder, text: told } })
   }
+  /** A question of an agent's says where it came from only once it is the person's. */
+  const fromOf = (id: string) => {
+    const entry = standing.entries.find((one) => one.id === id)
+    return entry !== undefined && isOnPlan(entry) ? { from: entry.agent } : {}
+  }
   const lines = {
     open: [...open, ...steps],
     change: [
@@ -578,7 +588,7 @@ async function write(
       // Else the next landing of an item it had would close it as fixed.
       ...ask.map(({ id, leaves = null, ...question }) => ({
         id,
-        fields: { ...question, leaves, kind: 'question', holder: 'person', item: null, ruling: null },
+        fields: { ...question, ...fromOf(id), leaves, kind: 'question', holder: 'person', item: null, ruling: null },
       })),
       ...leave.map(({ id, holder, ruling = null }) => ({ id, fields: { holder, ruling, item: null } })),
       ...moved,

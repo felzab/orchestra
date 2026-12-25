@@ -24,7 +24,7 @@ export const settleFields = {
   leaves:
     'The one of the options by which a fault stays as it is. Where the person takes it, the finding stays open with them by itself. Left out for a saving.',
   fix: 'Findings that are fixed in this session, each with the item that fixes it.',
-  ask: 'Findings that are put to the person. Each becomes a question to them under its own id.',
+  ask: 'Findings that are put to the person, or questions of whoever read the requirements. Each becomes a question to them under its own id.',
   leave: 'Findings, actions, steps and upstream faults that stay open, each with who holds it from now on.',
   stays: 'Where the person said that it may stay as it is, with person as its holder: the number of that ruling.',
   close: 'Entries that are done with. Where one is refused none is closed.',

@@ -1,6 +1,6 @@
 // The ask tool: a dialog that waits for the person, and what they answered in it.
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
-import { findSteps } from '../core/due.ts'
+import { findSteps, nameReading } from '../core/due.ts'
 import { rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import { isFinding, matchQuestion } from '../core/questions.ts'
 import { asRuling, asWork } from '../core/records.ts'
@@ -70,8 +70,8 @@ export async function answerAsk<E extends ToolCallInput>(
 const toldDue = { plugin: 'orchestra', key: 'toldDue' } as const
 
 /**
- * Names each finished report nobody judged and each item that can begin, or gives `null`: nothing goes out while a dialog
- * waits. Each is named once and stays in `toldDue` for as long as it is due, beside what the text at a turn's end keeps
+ * Names each finished report nobody judged, what is due before anybody builds and each item that can begin, or gives
+ * `null`: nothing goes out while a dialog waits. Each is named once and stays in `toldDue` for as long as it is due, beside what the text at a turn's end keeps
  * there under keys of its own. So the call made again opens the dialog, as where the judging needs the answer. The set-up's
  * own dialog is held by nothing.
  */
@@ -81,17 +81,19 @@ async function holdForDue($: EngineInterface, scope: Scope): Promise<string | nu
   if (live === null) return null
   const [facts, isHeld] = await Promise.all([readDue($, scope, live), isWeekHeld($, scope)])
   const { value: told = [] } = await $.state.get(toldDue)
-  const steps = findSteps({ ...facts, isWeekHeld: isHeld })
+  const now = { ...facts, isWeekHeld: isHeld }
+  const steps = findSteps(now)
+  const reading = nameReading(now, steps.reading)
   // An agent and an item of the next work may have the same names.
   const keyOf = ({ key }: { readonly key: string }): string => `ask ${live.work} ${key}`
-  const due = [...steps.reports, ...steps.ready].map(keyOf)
+  const due = [...steps.reports, ...reading, ...steps.ready].map(keyOf)
   // In the order it has, by which a text that did not go in at a turn's end finds its own note unchanged.
   const kept = told.filter((key) => !key.startsWith('ask ') || due.includes(key))
   await $.state.set(toldDue, [...kept, ...due.filter((key) => !told.includes(key))])
-  const reports = steps.reports.filter((one) => !told.includes(keyOf(one)))
-  const ready = steps.ready.filter((one) => !told.includes(keyOf(one)))
-  if (reports.length + ready.length === 0) return null
-  return dialogTexts.notYet(reports, ready.map(({ item }) => item))
+  const isNew = (one: { readonly key: string }): boolean => !told.includes(keyOf(one))
+  const [reports, unread, ready] = [steps.reports.filter(isNew), reading.filter(isNew), steps.ready.filter(isNew)]
+  if (reports.length + unread.length + ready.length === 0) return null
+  return dialogTexts.notYet(reports, ready.map(({ item }) => item), unread.map(({ sentence }) => sentence))
 }
 
 /**

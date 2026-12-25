@@ -4,6 +4,7 @@ import type { AgentSpawnInput, AgentSpawnResult, EngineInterface } from 'claude-
 import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, PlannedItem, Work } from '../mod/core/records.ts'
+import { timeAt } from '../mod/core/time.ts'
 import type { Answer, LandingCheck, LandingFacts, Phase, Refusal } from '../mod/core/types.ts'
 import { answerSpawn } from '../mod/events/dispatch.ts'
 import { makeScope } from '../mod/events/session.ts'
@@ -205,6 +206,18 @@ test('the answer names each path beyond what the item declares, a name that only
     '- src/a.tsx',
   ])
   expect(exitCode).toBe(0)
+})
+
+test('the answer names only what changed since the report was accepted, as the judgement named the rest', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': '', 'other.txt': '' })
+  const at = timeAt(made.git.clock.now + 60_000)
+  const judged = (agent: string, verdict: string, time: string) => JSON.stringify({ at: time, kind: 'judged', session: 'shop-1', conversation: me, agent, round: 1, verdict, reason: null })
+  made.git.clock.now += 120_000
+  made.commit(tree, { 'since.txt': '' })
+  const later = timeAt(made.git.clock.now + 60_000)
+  made.files.set(log, `${[judged('S1-BUILD', 'accepted', at), judged('S1-BUILD', 'sent-back', later), judged('S2-BUILD', 'accepted', later)].join('\n')}\n`)
+  expect((await landAs(made)).text).toContain(landTexts.undeclared('S1', ['since.txt']))
 })
 
 test('a file that the steps alone changed is named as theirs and not once more, and the log holds it', async () => {
