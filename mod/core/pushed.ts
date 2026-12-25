@@ -78,7 +78,8 @@ const postForms: ReadonlyMap<string, string> = new Map([
 /** The long options whose value may stand in the next word. The others count here only where a variable holds the value. */
 const longPost = [
   ...['--title', '--subject', '--body', '--notes', '--desc', '--body-file', '--notes-file', '--filename', '--target'],
-  ...['--base', '--head', '--milestone', '--template', '--recover', '--parent', '--type'],
+  ...['--base', '--head', '--milestone', '--template', '--recover', '--parent', '--type', '--tag'],
+  ...['--match-head-commit', '--author-email', '--reason', '--duplicate-of'],
   ...['label', 'assignee', 'reviewer', 'project', 'blocked-by', 'blocking', 'sub-issue'].flatMap((one) => [
     `--${one}`,
     `--add-${one}`,
@@ -154,9 +155,9 @@ export const mayPublish =
 /** What the command publishes, or `null`. `cwd` is the folder it starts in. */
 export function publishingIn({ command, tool }: Pick<ShellCall, 'command' | 'tool'>, cwd: string): Publishing | null {
   const read = readShell(command, tool, cwd)
-  const at = read.parts.findLastIndex((part) => publishedBy(part) !== null)
+  const at = read.parts.findLastIndex((part) => publishedBy(part, tool) !== null)
   const part = read.parts[at]
-  const published = part === undefined ? null : publishedBy(part)
+  const published = part === undefined ? null : publishedBy(part, tool)
   if (part === undefined || published === null) {
     const isUnclear = !read.isWhole || read.parts.some(isPartedEarly)
     return isUnclear && mayPublish.test(command) ? { refusal: 'notAlone', what: null } : null
@@ -174,8 +175,8 @@ export function publishingIn({ command, tool }: Pick<ShellCall, 'command' | 'too
 }
 
 /** What the part publishes, or `null`. `gh` knows `new` as another name for `create`. */
-function publishedBy({ words, isParted }: Part): 'push' | 'repo' | 'post' | null {
-  const { program, args } = startedBy(words)
+function publishedBy({ filled, isParted }: Part, tool: ShellCall['tool']): 'push' | 'repo' | 'post' | null {
+  const { program, args } = startedBy(filled)
   if (program === 'git') return gitCallOf(args).command === 'push' ? 'push' : null
   if (program !== 'gh') return null
   const { options, operands } = readOptions(args, ghForm)
@@ -186,8 +187,24 @@ function publishedBy({ words, isParted }: Part): 'push' | 'repo' | 'post' | null
   if (post === null) return null
   // These mostly send no text.
   if (isParted || !/ (?:review|close|merge)$/.test(post.verb)) return 'post'
-  return post.options.some(({ name, value }) => value !== '' && fields.has(name)) ? 'post' : null
+  const sendsText = post.options.some(({ name, value }) => value !== '' && fields.has(name))
+  return sendsText || hidesOptions(post, tool) ? 'post' : null
 }
+
+/** Whether a variable of the shell's can hold options for `gh`, and a text with them. */
+function hidesOptions({ verb, operands }: NonNullable<ReturnType<typeof postIn>>, tool: ShellCall['tool']): boolean {
+  // Behind the tag of a new release a list of files is ordinary, and a gist takes nothing but files.
+  if (/^(?:release|gist) /.test(verb) && !verb.endsWith(' edit')) return false
+  const isNew = / (?:create|new)$/.test(verb)
+  // The others take one operand, mostly a number, which a variable may hold.
+  return withoutRedirects(operands.slice(2), tool).some(
+    (word, at) => isList(word, tool) || (word.includes('\0') && (isNew || at > 0)),
+  )
+}
+
+/** Whether the word stands for several, as `"${ARGS[@]}"` and PowerShell's `@list` do. */
+const isList = (word: string, tool: ShellCall['tool']): boolean =>
+  tool === 'PowerShell' ? word.startsWith('@') : /\$\{\w+\[[@*]\]/.test(word)
 
 /** Whether a bracket of PowerShell stands before the word that says what the program is to do. */
 function isPartedEarly({ words, isParted }: Part): boolean {
@@ -236,17 +253,17 @@ function pushOf(part: Part, variables: ShellCommand['variables'], tool: ShellCal
   const operands = withoutRedirects(all, tool)
   const has = (...names: readonly string[]): boolean => options.some(({ name }) => names.includes(name))
   const [named = options.find(({ name }) => name === '--repo')?.value ?? '', ...specs] = operands
-  // A list in a variable can hold the branches too, as `"${ARGS[@]}"` and PowerShell's `@list` do.
-  const isList = operands.length === 1 && /^@|[$`]/.test(named)
-  const isUnnamed = isList || open.test(named) || (part.isParted && operands.length === 0)
+  // It can hold the branches too, whatever stands behind it.
+  const holdsRefs = isList(named, tool) || (operands.length === 1 && /[$`]/.test(named))
+  const isUnnamed = holdsRefs || open.test(named) || (part.isParted && operands.length === 0)
   const sendsNothing = has('--dry-run', '-n')
   const refs = (): Push['refs'] => {
     if (sendsNothing) return []
     if (has('--mirror')) return 'every'
     if (part.isParted || has('--all', '--branches')) return 'all'
     if (has('--delete', '-d')) return []
+    if (holdsRefs) return 'all'
     if (specs.length > 0) return refsOf(specs)
-    if (isList) return 'all'
     // Alone `--tags` sends no branch.
     return has('--tags') ? [] : 'usual'
   }
@@ -304,11 +321,8 @@ function postOf(
   const texts: { what: 'title' | 'text' | 'tag'; text: string }[] = []
   const files: string[] = []
   const [, , ...named] = withoutRedirects(operands, tool)
-  // A new one takes no operand, and these take the number of theirs, which a variable may hold.
-  const taken = /^(?:pr|issue) (?:create|new)$/.test(verb) ? 0 : / (?:edit|comment)$/.test(verb) ? 1 : named.length
-  const isFilled = (word: string): boolean => word.includes('\0') || (tool === 'PowerShell' && word.startsWith('@'))
   // What stands behind a bracket of PowerShell is out of reach, and so are options that a variable holds.
-  let isUnread = part.isParted || named.slice(taken).some(isFilled)
+  let isUnread = part.isParted || hidesOptions({ verb, options, operands }, tool)
   const add = <T>(list: T[], found: readonly T[] | null): void => {
     if (found === null) isUnread = true
     else list.push(...found)

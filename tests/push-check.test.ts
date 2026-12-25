@@ -146,6 +146,7 @@ const rows: readonly Row[] = [
   ['git push origin tag v1', everything, null],
   ['git push "$REMOTE" shop-1', 'shop-1', null],
   ['GIVEN=(origin main); git push "${GIVEN[@]}"', '--branches --tags shop-1', null],
+  ['git push "${GIVEN[@]}" shop-1', '--branches --tags shop-1', null],
   // From another folder
   ['cd /shop/src && git push', `shop-1 ${known}`, null],
   ['git -C src push', `shop-1 ${known}`, null],
@@ -178,6 +179,8 @@ const rows: readonly Row[] = [
   ['gh pr close 4 -c "$(cat <<EOF\nSee $TEXT\nEOF\n)"', null, unread],
   ['gh pr create "${GIVEN[@]}"', null, unread],
   ['gh pr comment 4 "${GIVEN[@]}"', null, unread],
+  ['gh pr close "${GIVEN[@]}"', null, unread],
+  ['gh pr merge 4 --squash $GIVEN', null, unread],
   ['gh release create v1 -F notes.md', null, unread],
   ['gh gist create notes.md', null, unread],
   ['gh pr create --title Shop --body-file -', null, unread],
@@ -225,7 +228,9 @@ test('each way to publish has looked through what would become public, and is re
   for (const [command, look, refusal] of [
     ['git push origin 2> $null shop-1', `shop-1 ${known}`, null],
     ['git push @given', '--branches --tags shop-1', null],
+    ['git push @given shop-1', '--branches --tags shop-1', null],
     ['gh issue edit 4 @given', null, unread],
+    ['gh pr review @given', null, unread],
     ['Set-Location src; git push', `shop-1 ${known}`, null],
     ['git add .; git push', null, pushTexts.notAlone],
     // A bracket of a call stands in its middle, and what is behind that is out of reach.
@@ -259,6 +264,11 @@ const everyday: readonly string[] = [
   'gh issue edit 4 7 --add-assignee "@me" --body-file a.txt',
   'gh pr comment 4 --body "> It sells bread."',
   'gh issue comment https://github.com/ada/shop/issues/4 --body-file a.txt',
+  'gh pr review $PR --approve',
+  'gh pr merge $PR --squash --match-head-commit $COMMIT --delete-branch',
+  'gh issue close $ISSUE --reason $WHY',
+  'gh release create v1 ./dist/*.tgz $MORE --title x --notes y',
+  'gh release edit v1 --tag $TAG',
   'git push',
   'git push -u origin shop-1',
   'git push origin HEAD',
