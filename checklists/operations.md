@@ -1,5 +1,5 @@
 ---
-applies: ["**", "!**/*.md", "!**/*.mdx", "!**/*.txt", "!**/*.rst", "!**/*.adoc", "!**/*.docx", "!**/*.odt"]
+applies: ["**", "!**/*.md", "!**/*.mdx", "!**/*.txt", "!**/*.rst", "!**/*.adoc", "!**/*.docx", "!**/*.odt", "!**/*.pdf", "!**/*.pptx", "!**/*.odp"]
 perspective: [proof]
 ---
 

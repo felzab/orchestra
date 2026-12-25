@@ -5,7 +5,7 @@ import { typeOf } from './jobs.ts'
 import type { Stage } from './records.ts'
 
 /** Whether a path is text for readers, which gets the writing page and not the coding one. */
-export const isReaderText = (path: string): boolean => /\.(md|mdx|txt|rst|adoc|docx|odt)$/i.test(path)
+export const isReaderText = (path: string): boolean => /\.(md|mdx|txt|rst|adoc|docx|odt|pdf|pptx|odp)$/i.test(path)
 
 /** What the pages are chosen by. */
 export interface PagesFor {
