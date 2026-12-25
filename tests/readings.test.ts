@@ -94,7 +94,8 @@ const unread = texts.stays('shop-1', [texts.gap({ kind: 'unread', item: null, st
 const changed = texts.stays('shop-1', [texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: '' })])
 
 test('of an item that names a folder each file of this session is read, once, and again when it changes', async () => {
-  for (const path of ['docs/research']) {
+  // A plan can name it from the folder it starts in too.
+  for (const path of ['docs/research', './docs/research', '.']) {
     const { ask, write, read } = await inNoCommit([path])
     expect([path, await ask()]).toEqual([path, null])
     await write('green/tea.md')
