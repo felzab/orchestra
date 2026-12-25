@@ -89,6 +89,12 @@ function project({ ways = ['thorough', 'normal'], level, isPlanned = false, hasG
   const began: string[] = []
   const sessions = ways.map((way, index) => {
     const name = `shop-${String(index + 1)}`
+    // Another work is merged between the two.
+    if (hasGit && index === 1) {
+      files.set('/shop/src/other.ts', 'other\n')
+      git('add', '--', 'src/other.ts')
+      git('commit', '-m', 'Another work')
+    }
     if (hasGit) git('switch', '-c', name)
     const beganAt = git('rev-parse', 'HEAD')
     began.push(beganAt)
@@ -157,6 +163,7 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
     },
   })
   const final = { stage: 'final' }
+  shop.report('S2-RESEARCH', {}, { job: 'research', item: 'S2', session: 'shop-1' })
   // The item for the last run holds no requirement and is no fault of the plan.
   expect((await shop.call('plan-show', {})).text).not.toContain('S9')
   expect(await shop.bar()).toContain(texts.unread)
@@ -183,8 +190,9 @@ test('the whole is read by two behind a last run of the earlier proofs, and by o
   const place = '/home/ada/.cache/orchestra/shop/shop-2/review/final-1'
   expect([shop.stage()?.base, shop.made.run(`${place}/tree`, ['rev-parse', 'HEAD']).stdout.trim()]).toEqual([shop.began[0], tip])
   expect(shop.files.get(`${place}/change.diff`)).toContain('src/S2.ts')
+  const beside = ['may come from other work: `src/other.ts`.', `What studies of this work found, on which it was built: ${folder}/reports/S2-RESEARCH.1.md.`]
   for (const name of readers) {
-    for (const said of ['Sell tea.', 'Answer 1', 'Answer 2', 'Answer 3', 'It was too much.']) expect([name, shop.textOf(name).includes(said)]).toEqual([name, true])
+    for (const said of ['Sell tea.', 'Answer 1', 'Answer 2', 'Answer 3', 'It was too much.', ...beside]) expect([name, shop.textOf(name).includes(said)]).toEqual([name, true])
   }
   expect((await shop.call('plan-show', {})).text).toContain(planShowTexts.noGaps)
 

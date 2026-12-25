@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { isAccepted } from '../core/covered.ts'
 import { isPlanning } from '../core/names.ts'
 import { earlierProofs, readFacts } from '../core/order.ts'
+import { reportPage } from '../core/paths.ts'
 import { isElsewhere } from '../core/ready.ts'
 import type { ReaderPlan } from '../core/readers.ts'
 import type { Session, SessionStage, Work } from '../core/records.ts'
@@ -97,19 +98,28 @@ async function countUnrun($: EngineInterface, scope: Scope, stand: Stand): Promi
 /** All that the sessions of the work made: from where the first one began, or where nothing landed the files of each result. */
 async function findWork($: EngineInterface, call: Call, stand: Stand, kept: SessionStage | null): Promise<Target | string> {
   const { workspace } = call.place
-  const { work, session, log, live } = stand
+  const { work, session, log, live, helpers } = stand
   const whole = { on: { paths: [] }, items: [], item: null, isOnePart: false }
   const sessions = builtIn(work)
   const undos = undosIn(log)
+  const landings = landingsIn(log).filter(({ commit }) => isStanding(undos, commit))
   const base = sessions.find(({ branch, beganAt }) => branch !== null && beganAt !== undefined)?.beganAt
-  if (base !== undefined && landingsIn(log).some(({ commit }) => isStanding(undos, commit))) {
+  if (base !== undefined && landings.length > 0) {
     const commit = kept?.commit ?? (await commitAt($, workspace, session.branch === null ? 'HEAD' : `refs/heads/${session.branch}`))
     if (commit === null) throw new Error('git knows no commit at which the work ends')
     const { paths: changed, changedLines } = await spanOf($, workspace, { base, commit })
     const later = kept === null ? [] : await laterThan($, call, stand, commit)
+    const own = new Set(landings.flatMap(({ paths }) => paths))
+    // A study is in no commit, and what was built rests on it.
+    const studies = helpers.filter(
+      ({ name, job, rounds = 1, session: of }) => job === 'research' && sessions.some((one) => one.name === of) && isAccepted(name, rounds, log),
+    )
     return {
       ...{ ...whole, commit, base, tree: 'worktree', isInCommit: true, changed, changedLines, later, pathsOf: new Map() },
-      ...{ outside: [], writersTree: null, only: [], results: [], lost: [], left: [], studies: [], ahead: [], replaces: [] },
+      // Another work may have been merged between two sessions of this one.
+      outside: changed.filter((path) => !own.has(path)),
+      studies: studies.map(({ name, rounds = 1 }) => reportPage(live.folder, name, rounds)),
+      ...{ writersTree: null, only: [], results: [], lost: [], left: [], ahead: [], replaces: [] },
     }
   }
 
@@ -156,10 +166,15 @@ async function chooseReaders(
 ): ReturnType<OwnReaders['chooseReaders']> {
   const { live, work } = stand
   const both = planBoth(findTouched(stand))
-  const drafts: { readonly plan: ReaderPlan; readonly notes?: string; readonly of?: string }[] = []
+  const { outside, studies } = target
+  const shared = [
+    ...(outside.length === 0 ? [] : [texts.elsewhere(outside)]),
+    ...(studies.length === 0 ? [] : [readerTexts.studies(studies)]),
+  ]
+  const drafts: { readonly plan: ReaderPlan; readonly notes: readonly string[]; readonly of?: string }[] = []
   if (rest === null) {
-    const notes = target.commit === null ? { notes: readerTexts.results(target) } : {}
-    drafts.push(...both.map((plan) => ({ plan, ...notes })))
+    const notes = target.commit === null ? [readerTexts.results(target)] : shared
+    drafts.push(...both.map((plan) => ({ plan, notes })))
   } else {
     const { chains } = await lookAtReaders($, live, rest)
     const { items, unreadable } = await findUnread($, live.folder, rest, chains)
@@ -172,7 +187,7 @@ async function chooseReaders(
       const isNamed = (id: string): boolean => own.some(({ what, left }) => new RegExp(`\\b${id}\\b`).test(`${what} ${left}`))
       const asks = plan.asks.filter(isNamed)
       const questions = asks.length === 0 ? plan.questions.filter((one) => one !== 'statements') : plan.questions
-      drafts.push({ plan: { ...plan, asks, questions }, notes: readerTexts.left(own), of: first.of })
+      drafts.push({ plan: { ...plan, asks, questions }, notes: [readerTexts.left(own), ...shared], of: first.of })
     }
     if (drafts.length === 0) return ran([reviewAnswers.nothingLeft(nameOf(rest))])
   }
@@ -184,7 +199,9 @@ async function chooseReaders(
     const found = await checklistsOf(lists.rules, { ...facts, checklists: checklists ?? undefined })
     const [shut] = found.unreadable
     if (shut !== undefined) return endUnreadable(shut)
-    readers.push({ ...draft, paths: target.changed, isFace: false, lists: found.items.map((path) => path.replace(/^.*\/|\.md$/g, '')) })
+    const { notes, ...chosen } = draft
+    const said = notes.length === 0 ? {} : { notes: notes.join('\n') }
+    readers.push({ ...chosen, ...said, paths: target.changed, isFace: false, lists: found.items.map((path) => path.replace(/^.*\/|\.md$/g, '')) })
   }
   return readers
 }

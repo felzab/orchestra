@@ -30,6 +30,8 @@ export const finalTexts = {
   // In the order of its readers, who hold all of the work and not one session
   amendments: 'The amendments of the work:',
   noAmendment: 'No amendment was made in this work.',
+  elsewhere: (paths: readonly string[]): string =>
+    `No recorded change of this work touched these files, so they may come from other work: ${paths.map((path) => `\`${path}\``).join(', ')}.`,
 
   // In the handback, for the person
   wishes: 'Everything you asked for',
