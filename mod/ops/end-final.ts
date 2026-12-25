@@ -45,7 +45,7 @@ async function askFinal($: EngineInterface, { call, folder, session, next }: End
 const part = (heading: string, lines: readonly string[]): string => [`## ${heading}`, '', ...lines].join('\n')
 
 /** The part of the handback on everything the person asked for, or `null` where the work goes on. */
-export async function describeWishes($: EngineInterface, { folder, work, plan, next }: EndFacts): Promise<string | null> {
+export async function describeWishes($: EngineInterface, { call, folder, work, plan, next }: EndFacts): Promise<string | null> {
   if (next !== null || builtIn(work).length < 2) return null
   const request = await readText($, requestFile(folder))
   if (request.kind === 'unreadable') return part(texts.wishes, [nameFile(request.file)])
@@ -86,7 +86,8 @@ export async function describeWishes($: EngineInterface, { folder, work, plan, n
     )
     return [texts.wish(number, sentence.trim(), said.length === 0 ? [texts.unbuilt] : said)]
   })
-  return lines.length === 0 ? null : part(texts.wishes, [...lines, '', texts.sayWhere])
+  // Whoever typed it reads this answer as it stands.
+  return lines.length === 0 ? null : part(texts.wishes, [...lines, ...(call.caller === 'coordinator' ? ['', texts.sayWhere] : [])])
 }
 
 /** The part of the handback with the figures of the work, or `null`. It is not asked for where one paragraph said it all. */

@@ -277,6 +277,9 @@ test('the end of a work of several sessions names each thing asked for with what
   const next = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] } as const
   const going = project({ plan, files })
   expect(await describeWishes(going.$, await going.facts({ next }))).toBe(null)
+  // Only Claude is told to say where each thing is.
+  const typed = await going.facts()
+  expect(await describeWishes(going.$, { ...typed, call: { ...typed.call, caller: 'person' } })).not.toContain(texts.sayWhere)
   const alone = project({ ways: ['normal'], isPlanned: true, plan, files })
   expect(await describeWishes(alone.$, await alone.facts())).toBe(null)
 })
