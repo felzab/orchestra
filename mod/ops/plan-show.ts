@@ -140,7 +140,8 @@ async function lookForReadings(
   if (due !== null && !due.isNoted) await logLine($, call, 'savings', { why: due.why, agents: due.agents }, work.name)
   // Nothing starts while the person's stop stands, and the reading is still due after it.
   if (due === null || due.sentence === null || session.stoppedAt !== null) return said
-  return [...said, await giveReading($, call, at, orders.items, helpers, savingsReader($, session))]
+  const given = await giveReading($, call, at, orders.items, helpers, savingsReader($, session))
+  return [...said, due.why === 'typed' ? `${given}\n\n${savingsTexts.typedForIt}` : given]
 }
 
 /** What `status` prints of the plan. A file that cannot be read is named by the health block. */

@@ -92,7 +92,7 @@ export function amend($: EngineInterface): Operation {
           type: 'integer',
           minimum: 1,
           description:
-            'The number of the ruling by which the person allowed it. It is needed where a requirement comes from their request or a ruling, but for a new proof alone whose kind is the same or stands further to the front in this order: test or command, driven or evaluation, reading or look.',
+            "The number of the ruling by which the person allowed it. It is needed where a requirement comes from their request or a ruling, but for a new proof alone whose kind is the same or stands further to the front in this order: test or command, driven or evaluation, reading or look. An old proof of the kind look is the person's own look, and any other kind in its place needs the ruling.",
         },
       },
       required: ['changes'],
@@ -102,7 +102,7 @@ export function amend($: EngineInterface): Operation {
     changes: 'the work',
     handler: (call) => runAmend($, call),
     byHand: [
-      'Ask the person first where the requirement comes from their request or an answer of theirs, or is to be given up. A new proof alone needs no answer where its kind is the same or a stronger one, in the order test or command, driven or evaluation, reading or look.',
+      'Ask the person first where the requirement comes from their request or an answer of theirs, or is to be given up. A new proof alone needs no answer where its kind is the same or a stronger one, in the order test or command, driven or evaluation, reading or look, but one that takes the place of their own look does.',
       `Write no key, password or other secret into a file, and put "${secretStrings.removed}" in its place.`,
       "Write one line for the change into byhand.md: the id of each requirement, its old words word for word, its new words or that it is not built or given up, the reason with what shows it, who decided with the ruling's number, and what going back would cost.",
       "Put the new words into the requirement's line wherever it stands below design/ and specs/ of the work's folder.",
@@ -294,9 +294,12 @@ function findEntry(
 /** How much each kind of proof shows: what a program decides, what somebody tried out, and what somebody judged. */
 const strengths: Readonly<Record<ProofKind, number>> = { test: 3, command: 3, driven: 2, evaluation: 2, reading: 1, look: 1 }
 
-/** Whether the new proof shows less than the old one by its kind. An old one without a kind may have been the strongest. */
+/**
+ * Whether the new proof shows less than the old one by its kind. An old one without a kind may have been the strongest, and
+ * a look is the person's own, for which nothing else stands.
+ */
 const isWeaker = (now: ProofKind | undefined, before: ProofKind | undefined): boolean =>
-  now !== undefined && strengths[now] < (before === undefined ? strengths.test : strengths[before])
+  now !== undefined && (before === 'look' ? now !== 'look' : strengths[now] < (before === undefined ? strengths.test : strengths[before]))
 
 function faultsIn(
   given: Given,
@@ -339,7 +342,7 @@ function faultsIn(
       // How it is shown is no word of theirs, but giving a proof takes back that it is not built, and a weaker one shows less.
       else if (bar === 'needed' && (!hasWords || changesStatement || one.notBuilt !== undefined || isWeaker(kind, one.kind))) {
         faults.push(amendTexts.needsRuling(id, one.source))
-      }
+      } else if (one.kind === 'look' && kind !== undefined && kind !== 'look') faults.push(amendTexts.ownLook(id))
     } else if (bar === 'notStanding') faults.push(amendTexts.notStanding(id, ruling))
     // One that was added departs from nothing, and may come from the very ruling that asked for it.
     else if (bar === 'notLater' && added !== true) faults.push(amendTexts.notLater(id, one.source, ruling))

@@ -164,6 +164,10 @@ export const workTexts = {
   sayPlayback:
     'Go on without waiting. Where the person has seen no playback, since their request said yes beforehand, the reply that ends ' +
     'this turn holds it whole; of a small, clear wish it says in one sentence what changed.',
+  /** The same where a script typed the start. */
+  playbackLast:
+    'Go on without waiting. A script typed the start, so the last reply is the only one that is read. Say no playback before ' +
+    'it: the answer of `end` names its place there.',
   madeAlready: (work: string): string =>
     `An unfinished work named "${work}" waits in this folder already, so nothing was opened and the request was not ` +
     `kept. To go on with that work: /orchestra:do begin work=${work}. A different piece of work needs another name.`,

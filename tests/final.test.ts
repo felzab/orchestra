@@ -470,6 +470,7 @@ test('the figures of a session are its share of the week and its first forecast,
   expect(texts.share(6)).toBe(
     "While this session ran, 6 % of the week's Claude allowance was used, by this session and by everything else you used Claude for meanwhile.",
   )
+  expect([texts.share(0), texts.share(1)].map((text) => /ran, (.*) of the week/.exec(text)?.[1])).toEqual(['less than 1 %', '1 %'])
   const clock = (at: string) => new Date(at).toString().slice(16, 21)
   for (const [name, lines, percent, share] of cases) {
     const shop = project()
@@ -489,7 +490,7 @@ test('the figures of a session are its share of the week and its first forecast,
     `The first forecast of its end was Tuesday, 10 March, at ${clock('2026-03-10T16:40:00+00:00')}; it ended on Wednesday, 18 March, at ${clock('2026-03-18T17:25:00+00:00')}.`,
   )
   const untold = project()
-  expect(await describeFigures(untold.$, await untold.facts())).toContain('No end was forecast for it, so there is nothing to compare.')
+  expect(await describeFigures(untold.$, await untold.facts())).toBe(`## Figures\n\n${unknown}`)
 })
 
 test('an end whose share of the week was not read stays without one, however often it is called again', async () => {

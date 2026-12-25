@@ -133,7 +133,11 @@ test('a reading is due before the first writer in a plan of four parts, at each 
   expect(savingsDue({ ...factsOf({ way: 'normal' }), checklist: undefined })?.sentence).toBeNull()
 
   const typed = [{ agents: 9 }, { agents: 9, way: 'normal' as const }, { agents: 9, helpers: running }]
-  expect(typed.map((given) => savingsTyped(factsOf(given)))).toEqual([{ who: 'reader', noted: { why: 'typed', agents: 9 } }, { who: 'coordinator' }, { who: 'running' }])
+  expect(typed.map((given) => savingsTyped(factsOf(given)))).toEqual([
+    { who: 'reader', noted: { why: 'typed', agents: 9 } },
+    { who: 'coordinator', noted: { why: 'typed', agents: 9 } },
+    { who: 'running' },
+  ])
 })
 
 /** A folder whose second session this conversation works in, with this plan, these agents and this log. */
@@ -195,6 +199,8 @@ function shopOf({ plan = planOf(4), helpers = [], log = [], way = 'thorough', fi
       const answer = await answerCommand($, { ...typed, presentation: { isFullscreen: false, columns: 80 } }, run)
       const early = submitted.length
       await $.clock.sleep(1)
+      // What is noted once the text went in is awaited by nobody, and takes a few steps.
+      for (let step = 0; step < 100; step++) await Promise.resolve()
       return { ...answer, early }
     },
     linesOf: (kind: string) => (engine.files.get(`${shop}/log/0001.jsonl`) ?? '').split('\n').filter((one) => one.includes(`"kind":"${kind}"`)),
@@ -515,22 +521,22 @@ test('the typed estimate makes a reading due in the conversation that holds the 
   const read = agent(reader, 'read-plan', { state: 'running', report: null, item: 'shop-2-SAVINGS' })
   const order = `Agent: ${reader}\nJob: read-plan\nItem: shop-2-SAVINGS · The plan\n\n## Checklists\n\n- \`/plugin/checklists/estimate.md\`\n`
   const { begins, running, later } = lookTexts
-  /** What Claude is told, with whether that is a reading that is due, and what the person reads. */
+  /** What Claude is told, with whether the log keeps that the person typed it, and what the person reads. */
   const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string | null, boolean, string | null])[] = [
     ['where nobody reads', { plan: planOf(3) }, savingsTexts.dueTyped, true, begins],
     ['where the week holds the reader', { plan: planOf(3), share: 95 }, null, true, later],
     ['in another conversation', { plan: planOf(3), holder: 'other' }, null, false, null],
-    ['at normal', { plan: planOf(3), way: 'normal' }, savingsTexts.lookTyped(checklistPath), false, begins],
+    ['at normal', { plan: planOf(3), way: 'normal' }, savingsTexts.lookTyped(checklistPath), true, begins],
     ['with nothing left to build', { plan: { format: 1, sessions: [] } }, null, false, null],
     ['while one reads', { plan: planOf(3), helpers: [read], files: { [`${shop}/briefs/${reader}.md`]: order } }, savingsTexts.running, false, running],
   ]
-  for (const [name, given, says, isDue, look] of cases) {
+  for (const [name, given, says, isNoted, look] of cases) {
     const { type, submitted, linesOf } = shopOf(given)
     const answer = await type('estimate')
     expect([name, answer]).toMatchObject([name, { exitCode: 0, early: 0 }])
     expect([name, Object.values(lookTexts).filter((one) => answer.text?.includes(one))]).toEqual([name, look === null ? [] : [look]])
     expect([name, submitted.length, submitted.every((one) => one.startsWith(`${opening} `) && one.endsWith(says ?? ''))]).toEqual([name, says === null ? 0 : 1, true])
-    expect([name, linesOf('savings').map((one) => one.includes('"why":"typed"'))]).toEqual([name, isDue ? [true] : []])
+    expect([name, linesOf('savings').map((one) => one.includes('"why":"typed"'))]).toEqual([name, isNoted ? [true] : []])
   }
   const asked = shopOf({ plan: planOf(3) })
   const { text } = await asked.type('status')
@@ -548,4 +554,21 @@ test('at normal the end of a turn names the checklist once, for Claude itself, a
   const quick = shopOf({ way: 'quick' })
   await quick.endTurn()
   expect(quick.submitted.join()).not.toContain(checklistPath)
+})
+
+test('whoever typed the estimate hears what came of it where plan-show sends the reader out, and at normal Claude looks once', async () => {
+  // While the week holds every agent, nothing at a turn's end says it. The call is what is left to say it with.
+  const typed = shopOf({ share: 95 })
+  expect((await typed.type('estimate')).text).toContain(lookTexts.later)
+  for (const heading of [savingsTexts.goesOut, savingsTexts.waits]) {
+    const { text } = await typed.planShow()
+    expect([text.includes(heading), text.endsWith(savingsTexts.typedForIt)]).toEqual([true, true])
+  }
+  const unasked = await shopOf().planShow()
+  expect([unasked.text.includes(savingsTexts.goesOut), unasked.text.includes(savingsTexts.typedForIt)]).toEqual([true, false])
+
+  const { type, endTurn, submitted } = shopOf({ way: 'normal' })
+  await type('estimate')
+  await endTurn()
+  expect([savingsTexts.lookTyped(checklistPath), savingsTexts.lookYourself(checklistPath)].map((one) => submitted.filter((text) => text.includes(one)).length)).toEqual([1, 0])
 })

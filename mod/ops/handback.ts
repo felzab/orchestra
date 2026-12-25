@@ -37,6 +37,7 @@ import { countLastReaders, describeFigures, describeWishes, findMade } from './e
 import { describeUnread } from './end-review.ts'
 import { findUnread, outlives, sortEntries } from './end-waiting.ts'
 import { untriedIn } from './judge.ts'
+import { isByScript } from './open.ts'
 import { readTable } from './plan-show.ts'
 import { printSections } from './sections.ts'
 import { isStanding, type Landed, landingsIn, leadOf, undosIn } from './undo-parts.ts'
@@ -292,13 +293,17 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   return part(headings.checked, said)
 }
 
-/** Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. */
+/**
+ * Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. Where
+ * the level became `quick` after a part was read, nobody has to read the others.
+ */
 async function sayReaders($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const atLast = await countLastReaders($, facts)
   if (atLast > 0) return [handbackTexts.readAtLast(atLast)]
   const readers = await countReaders($, facts)
-  if (readers > 0) return [handbackTexts.readBy(readers)]
-  return facts.session.way === 'quick' ? [handbackTexts.noReader] : []
+  const isQuick = facts.session.way === 'quick'
+  if (readers > 0) return [handbackTexts.readBy(readers, isQuick)]
+  return isQuick ? [handbackTexts.noReader] : []
 }
 
 /** How many read or tried out something of this session and had their report accepted, or 0 where a file of it cannot be read. */
@@ -532,13 +537,14 @@ const notesOf = ({ lines, session }: EndFacts, kind: 'unasked' | 'by-hand'): rea
 const listOf = (heading: string, texts: readonly string[]): string | null => (texts.length === 0 ? null : part(heading, texts.map(line)))
 
 /**
- * The heading under which Claude writes the playback, where the person has read no reply since the start, or where nothing
- * says whether they have. Whoever typed `end` reads this answer as it stands.
+ * The heading under which Claude writes the playback, where the person had read no reply before the work was opened, or where
+ * nothing says whether they had. A playback belongs to the first conversation of the work's first session, so none of a later
+ * one has it. Whoever typed `end` reads this answer as it stands.
  */
-async function askPlayback($: EngineInterface, { call, session }: EndFacts): Promise<string | null> {
-  if (call.caller !== 'coordinator') return null
-  const { value: hasReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hasReplied' })
-  return hasReplied ? null : part(headings.playback, [handbackTexts.playback(session.way === 'quick')])
+async function askPlayback($: EngineInterface, { call, work }: EndFacts): Promise<string | null> {
+  if (call.caller !== 'coordinator' || work.sessions.flatMap(({ conversations }) => conversations).length > 1) return null
+  const { value: hadReplied = false } = await $.state.get({ plugin: 'orchestra', key: 'hadReplied' })
+  return hadReplied ? null : part(headings.playback, [handbackTexts.playback(await isByScript($))])
 }
 
 function nextOf({ call, next }: EndFacts): string | null {

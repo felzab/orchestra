@@ -18,7 +18,7 @@ export const planReadingTexts = {
   points: (ids: readonly string[]): string =>
     `No further order to build or to mend goes out, since ${listed(ids)} ${ids.length === 1 ? 'is an open point' : 'are open points'} on the requirements. ` +
     'Put each right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
-    "Of a line from the person's own words amend changes the proof alone, and that to the same kind or a stronger one, so add with plan one that says what it leaves open. " +
+    "Of a line from the person's own words amend changes the proof alone, and that to the same kind or a stronger one and never from their own look to another kind, so add with plan one that says what it leaves open. " +
     'A point that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
     'What only the person can decide becomes a question to them, by the field "ask" of settle: a part that holds a requirement it names then waits for the answer, which goes into its lines first, and the others can begin.',

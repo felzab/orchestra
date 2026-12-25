@@ -3,9 +3,12 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Helper, Plan, Session, Work } from '../mod/core/records.ts'
 import type { Answer, Caller, JsonObject } from '../mod/core/types.ts'
+import { answerCommand } from '../mod/events/command.ts'
+import { noteTurnEnd } from '../mod/events/turn-end.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
 import { handbackParts } from '../mod/ops/handback.ts'
+import { makeRegistry } from '../mod/ops/registry.ts'
 import { endTexts } from '../mod/text/end.ts'
 import { handbackSteps, handbackTexts } from '../mod/text/handback.ts'
 import { judgeTexts } from '../mod/text/judge.ts'
@@ -27,14 +30,14 @@ interface State {
   readonly log?: readonly (JsonObject & { readonly kind: string })[]
   readonly files?: Readonly<Record<string, string>>
   readonly surfaces?: readonly string[]
-  /** Whether the person has read a reply since the start, `null` where nothing says so. */
-  readonly hasReplied?: boolean | null
+  /** Whether the person had read a reply before the work was opened, `null` where nothing says so. */
+  readonly hadReplied?: boolean | null
   /** What Git answers from now on to each look at its branches, a rejection where it ran out of its time. */
   readonly listed?: () => Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }>
 }
 
 /** A project in whose session `shop-1` this conversation works, on its own branch unless `session` says otherwise. */
-function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], hasReplied = true, listed }: State) {
+function project({ kind = 'build', session, plan, log = [], files = {}, surfaces = [], hadReplied = true, listed }: State) {
   const conversations = [{ id: me, title: null, since: at }]
   const filled = (one: JsonObject): JsonObject => ({ at, session: 'shop-1', conversation: me, ...one })
   const mine = worked(me, { ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations, ...session })
@@ -50,7 +53,7 @@ function project({ kind = 'build', session, plan, log = [], files = {}, surfaces
       },
     }),
   )
-  if (hasReplied !== null) engine.state.set('hasReplied', hasReplied)
+  if (hadReplied !== null) engine.state.set('hadReplied', hadReplied)
   engine.made.run('/shop', ['switch', '-c', 'shop-1'])
   const { process } = engine.$
   const $ = {
@@ -230,6 +233,7 @@ test('each thing of the session stands once under its heading, and last how the 
             { requirement: 'REQ-1', planned: words('It adds'), built: words('It adds up.') },
             { requirement: 'REQ-2', planned: words('It prints'), built: null, dropped: true },
             { requirement: 'REQ-3', planned: { ...words('It rounds'), proof: 'reading: no command can tell' }, built: { ...words('It rounds'), proof: 'test: pnpm test' } },
+            { requirement: 'REQ-5', planned: { statement: 'It counts', proof: 'test: pnpm test' }, built: { statement: 'It counts stock.', proof: 'reading: no command can tell' } },
           ],
           reason: 'Nobody prints',
           decidedBy: 'person',
@@ -314,7 +318,9 @@ test('each thing of the session stands once under its heading, and last how the 
   expect(others).toEqual(['- The session `shop-3`. What it builds: the shop window.'])
   expect(under(headings.amended)).toBe(
     '- Planned: It adds. Now: It adds up. Given up: It prints. ' +
-      'It rounds. It is now shown to hold in another way: test: pnpm test. Before: reading: no command can tell. You decided it: Nobody prints.',
+      'It rounds. It is now shown to hold in another way: test: pnpm test. Before: reading: no command can tell. ' +
+      'Planned: It counts. Now: It counts stock. It is now shown to hold in another way: reading: no command can tell. Before: test: pnpm test. ' +
+      'You decided it: Nobody prints.',
   )
   expect(under(headings.unasked)).toBe('- The readme was mended.')
   expect(under(headings.byHand)).toBe('- The branch was merged by hand.')
@@ -734,6 +740,8 @@ test('the closing message says how many read a work of one session, and that nob
     ['thorough', 3, names.slice(1), handbackTexts.readBy(3)],
     ['normal', 0, [], null],
     ['quick', 0, [], handbackTexts.noReader],
+    // The level was lowered once the first part was read, and nothing else says that nobody read the others.
+    ['quick', 1, names, handbackTexts.readBy(1, true)],
   ]
   for (const [way, count, accepted, says] of cases) {
     const log = accepted.map((agent) => ({ kind: 'judged', agent, round: 1, verdict: 'accepted', reason: null }))
@@ -741,7 +749,7 @@ test('the closing message says how many read a work of one session, and that nob
     const left = { [`${shop}/ledger/0001.jsonl`]: jsonLines([entry('L-1', 'finding', 'The total rounds down', 'coordinator')]) }
     const one = project({ session: { way, stages: stages.slice(0, count) }, log, files: { ...files, ...left } })
     const checked = partsOf((await one.end()).text).get(headings.checked) ?? ''
-    const said = [1, 3, 4].map((number) => handbackTexts.readBy(number)).concat(handbackTexts.noReader).filter((text) => checked.includes(text))
+    const said = [1, 3, 4].flatMap((number) => [handbackTexts.readBy(number), handbackTexts.readBy(number, true)]).concat(handbackTexts.noReader).filter((text) => checked.includes(text))
     expect([way, count, said]).toEqual([way, count, says === null ? [] : [says]])
   }
 })
@@ -764,23 +772,53 @@ test('a saving that Claude applied by itself stands with what was done unasked, 
 test('the playback has a heading in front of how the next one begins, for Claude and where the person has read no reply yet', async () => {
   const files = { [`${data}/barn/work.json`]: earlier }
   const plan = { sessions: [next] }
+  const [plain] = recorded.sessions
+  const own = { ...plain, ...cutAt('0a1b2c3', { isBranchOurs: false }), conversations: [{ id: me, title: null, since: at }] }
   const cases: readonly (readonly [string, State, Caller, boolean])[] = [
-    ['no turn has ended', { hasReplied: false }, 'coordinator', true],
-    ['nothing says whether one has', { hasReplied: null }, 'coordinator', true],
-    ['one has ended', { hasReplied: true }, 'coordinator', false],
-    ['the person typed it', { hasReplied: false }, 'person', false],
+    ['no turn had ended', { hadReplied: false }, 'coordinator', true],
+    ['nothing says whether one had', { hadReplied: null }, 'coordinator', true],
+    ['one had ended', { hadReplied: true }, 'coordinator', false],
+    ['the person typed it', { hadReplied: false }, 'person', false],
+    ['a session of the same conversation came before', { hadReplied: false, files: { [`${shop}/work.json`]: JSON.stringify({ ...recorded, sessions: [{ ...own, name: 'shop-0', end: at }, own] }) } }, 'coordinator', false],
+    ['another conversation took the session up', { hadReplied: false, session: { conversations: [{ id: 'the-first', title: null, since: at }, { id: me, title: null, since: at }] } }, 'coordinator', false],
   ]
   for (const [name, state, caller, isAsked] of cases) {
-    const one = project({ files, plan, ...state })
+    const one = project({ plan, ...state, files: { ...files, ...state.files } })
     const parts = partsOf((await one.end(caller)).text)
     expect([name, [...parts.keys()].slice(five.length)]).toEqual([name, [...(isAsked ? [headings.playback] : []), headings.next]])
     expect([name, parts.get(headings.playback)]).toEqual([name, isAsked ? handbackTexts.playback(false) : undefined])
     // The kept version is the person's to open.
     expect([name, partsOf(fullOf(one)).has(headings.playback)]).toEqual([name, false])
   }
-  // A small, clear wish is made at `quick`, and it has no playback.
-  const quick = partsOf((await project({ files, session: { way: 'quick' }, hasReplied: false }).end()).text)
-  expect(quick.get(headings.playback)).toBe(handbackTexts.playback(true))
+})
+
+test('the turns that end while a work is open take the playback from nobody, whoever typed the start', async () => {
+  // The coordinator ends such a turn as soon as an agent is out, with a reply that names the agent alone.
+  const waits = { answer: 'An agent is reading the change.', durationMs: 1, isAborted: false, turnId: 'one', reason: 'answer' } as const
+  const cases = [
+    ['typed', 'composer', 0, workTexts.sayPlayback, handbackTexts.playback(false)],
+    ['by a script, whose reader gets the last reply alone', 'sdk', 0, workTexts.playbackLast, handbackTexts.playback(true)],
+    ['typed, and the playback waited for a yes', 'composer', 1, workTexts.sayPlayback, undefined],
+    ['by a script, and a turn had ended before', 'sdk', 1, workTexts.sayPlayback, undefined],
+  ] as const
+  for (const [name, kind, before, says, asks] of cases) {
+    const engine = makeCaller({ files: { [`${data}/barn/work.json`]: earlier, '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' } })
+    const $ = {
+      ...engine.$,
+      plugin: { name: 'orchestra', root: '/plugin' },
+      agent: { list: () => Promise.resolve([]) },
+      session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
+      prompt: { submit: ({ text }: { readonly text: string }) => Promise.resolve({ text }) },
+    } as unknown as EngineInterface
+    const typed = { command: 'orchestra:start', args: '', origin: { kind }, presentation: { isFullscreen: false, columns: 80 } } as const
+    await answerCommand($, typed, run)
+    for (let turn = 0; turn < before; turn++) await noteTurnEnd($, waits, run)
+    const opened = await answerCall($, makeRegistry($), callOf('open', 'coordinator', { work: 'shop', kind: 'research', request: ['Which tea sells?'], way: 'normal' }), run)
+    expect([name, opened]).toEqual([name, { exitCode: 0, text: expect.stringContaining(says) }])
+    for (const turnId of ['two', 'three']) await noteTurnEnd($, { ...waits, turnId }, run)
+    const { text } = await answerCall($, { operations: [end($, handbackParts($))] }, callOf('end', 'coordinator'), run)
+    expect([name, partsOf(text).get(headings.playback)]).toEqual([name, asks])
+  }
 })
 
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {

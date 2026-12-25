@@ -262,10 +262,19 @@ async function findPlaceFault(
     // An agent's name holds no dot, and its report bears the round behind it.
     const rounds = names.filter((name) => name.endsWith('.json') && name.split('.')[0] === what).map((name) => Number(name.split('.')[1]))
     if (rounds.length === 0) return proveTexts.noReport(what)
-    const report = await readJson($, reportFile(folder, what, Math.max(...rounds)), asReport)
-    // One that says nothing of a requirement counts, as of a reader who held it as text.
-    const other = report.kind === 'found' && 'requirements' in report.value ? report.value.requirements.find(({ id, verdict }) => requirements.includes(id) && verdict !== 'met') : undefined
-    return other === undefined ? null : proveTexts.notShown(what, other.id, other.verdict)
+    const newest = Math.max(...rounds)
+    const answered = new Set<string>()
+    for (const round of rounds.toSorted((one, other) => other - one)) {
+      const report = await readJson($, reportFile(folder, what, round), asReport)
+      const answers = report.kind === 'found' && 'requirements' in report.value ? report.value.requirements : []
+      for (const { id, verdict } of answers.filter((one) => requirements.includes(one.id) && !answered.has(one.id))) {
+        answered.add(id)
+        // The reading of a fix names no requirement, so one behind it is mended, but what nobody could see stays unseen. One
+        // that no round answers counts, as of a reader who held it as text.
+        if (verdict === 'not-seen' || (verdict !== 'met' && round === newest)) return proveTexts.notShown(what, id, verdict)
+      }
+    }
+    return null
   }
   const [, number] = /^ruling ([1-9]\d*)$/.exec(what) ?? []
   const { items, unreadable } = await readLines($, rulingsFile(folder), asRuling)

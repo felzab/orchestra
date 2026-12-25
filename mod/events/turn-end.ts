@@ -68,7 +68,11 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
   if (asked.who !== 'reader') {
     const isRunning = asked.who === 'running'
     const text = isRunning ? savingsTexts.running : savingsTexts.lookTyped(lookPath($))
-    submitLater($, `${opening} ${text}`, before, before, () => Promise.resolve())
+    // Noted once it is in, so that no end of a turn at `normal` asks for the same look again.
+    const whenIn = async (): Promise<void> => {
+      if (asked.who === 'coordinator') await logLine($, outliving(scope), 'savings', { ...asked.noted }, live.work)
+    }
+    submitLater($, `${opening} ${text}`, before, before, whenIn)
     return isRunning ? lookTexts.running : lookTexts.begins
   }
   await logLine($, scope, 'savings', { ...asked.noted }, live.work)
@@ -79,9 +83,11 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
   return after.some((key) => key.startsWith('due savings ')) ? lookTexts.begins : lookTexts.later
 }
 
-/** Runs after the handler that read `scope` is over, whose signal says nothing of it then. */
+/** For what runs after the handler that read `scope` is over, whose signal says nothing of it then. */
+const outliving = (scope: Scope): Scope => ({ ...scope, signal: new AbortController().signal })
+
 async function noteNamed($: EngineInterface, scope: Scope, { work }: Live, due: DueLine | null): Promise<void> {
-  await noteSigns($, { ...scope, signal: new AbortController().signal }, work, due?.signs ?? [])
+  await noteSigns($, outliving(scope), work, due?.signs ?? [])
 }
 
 /** Claude Code refuses a prompt from within the handler of a command, "it would wait on the turn this hook is holding". */
