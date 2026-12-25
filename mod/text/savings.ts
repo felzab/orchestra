@@ -46,7 +46,8 @@ export const savingsTexts = {
   unanswered: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'proposes a saving' : 'propose savings'} that nobody has answered. Apply or refuse ` +
     'one whose title opens with "Act, then tell", and put every other one to the person. Close one you applied or refused with ' +
-    'settle as "not a defect", with "applied" or "refused: " and the reason as its evidence, which the next reader is told.',
+    'settle as "not a defect". Its evidence is "applied: " and what you changed, in one sentence that the person reads in the ' +
+    'closing message, with no figure of what it saves, or "refused: " and the reason. The next reader is told both.',
 }
 
 /** How long a run of the project's own check took, and how many agents were at work halfway through it. */

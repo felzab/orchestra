@@ -741,6 +741,21 @@ test('the closing message says how many read a work of one session, and that nob
   }
 })
 
+test('a saving that Claude applied by itself stands with what was done unasked, and one it refused does not', async () => {
+  const close = (id: string, evidence: string, given: object = {}) => ({ id, at, event: 'close', how: 'not a defect', evidence, ...given })
+  const ids = ['L-1', 'L-2', 'L-3', 'L-4', 'L-5']
+  const ledger = [
+    ...ids.map((id) => entry(id, 'finding', 'Act, then tell: S2 goes out with S1', 'coordinator', id === 'L-5' ? { class: 'minor', from: 'S1-REVIEW-CODE 1 F1' } : saving)),
+    close('L-1', 'applied: The page and its mail were built side by side'),
+    close('L-2', 'refused: it is a check'),
+    // Two with nothing to tell in this session, and one that is no proposal.
+    ...[close('L-3', 'applied'), close('L-4', 'applied: The shelf went first', { at: '2026-01-01T00:00:00+00:00' }), close('L-5', 'applied: The total is right')],
+  ]
+  const log = [{ kind: 'noted', number: 1, note: 'unasked', text: 'The readme was mended' }]
+  const text = (await project({ log, files: { [`${data}/barn/work.json`]: earlier, [`${shop}/ledger/0001.jsonl`]: jsonLines(ledger) } }).end()).text
+  expect(partsOf(text).get(headings.unasked)).toBe('- The readme was mended.\n- The page and its mail were built side by side.')
+})
+
 test('where Git does not answer, nothing is said of the branch, and what needs no Git stays named', async () => {
   for (const listed of [
     () => Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: planted' }),
