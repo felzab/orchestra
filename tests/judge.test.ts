@@ -151,7 +151,7 @@ test('what a report leaves open stands in the ledger, and the answer names it wi
     judgeTexts.fixOrTurnDown,
     '- L-4, optional: A longer name (src/cart.ts :: total)',
     judgeTexts.besides(['L-5']),
-    judgeTexts.untried(2, reportPage(shop, name, 1)),
+    judgeTexts.untried([{ count: 2, page: reportPage(shop, name, 1) }], true),
     judgeTexts.compacted(name),
   ])
   expect(judgedIn(made)).toMatchObject([{ agent: name, round: 1, verdict: 'accepted', reason: null }])
@@ -187,9 +187,11 @@ test('a judgement is noted with its reason and no secret, and names no landing, 
   ]
   for (const [state, input] of cases) {
     const made = makeShop({ isCompacted: true, model: 'claude-opus-5-5' })
-    made.report({ requirements: [met] })
+    made.report({ requirements: [met], notVerified: ['A phone'] })
     const { text, exitCode } = await made.judge(input)
     expect([state, exitCode, text]).toEqual([state, 0, expect.stringContaining(judgeTexts.judged(name, 1, state === 'accepted'))])
+    // The handback goes by the accepted reports alone.
+    expect([state, text.includes('handback')]).toEqual([state, state === 'accepted'])
     expect(text).not.toMatch(/\bland\b/)
     // Any other model reads its rules again.
     expect(text).not.toContain(judgeTexts.compacted(name))
@@ -237,7 +239,7 @@ test('a long report is answered in 1,500 bytes, with every id not met named and 
   const crowded = (await many.judge()).text
   expect(ids.filter((id) => !crowded.includes(`${id} (`))).toEqual([])
   expect(crowded).toContain(judgeTexts.moreWrong(2, page))
-  expect(crowded).toContain(judgeTexts.untried(1, page))
+  expect(crowded).toContain(judgeTexts.untried([{ count: 1, page }], true))
   // Those of the ids not met come first.
   const all = [['important', idsFrom(108, 3)], ['minor', idsFrom(76, 32)], ['optional', idsFrom(71, 5)]] as const
   expect(crowded).toContain(judgeTexts.leftOut(all, { page, ledger: `${shop}/ledger` }))
@@ -516,9 +518,13 @@ test('a round that was not judged before the agent went on is taken in with the 
   const made = makeShop()
   const { judge, lines, report } = made
   const openFrom = () => openEntries(lines()).map(({ id, from }) => [id, from])
-  report({ requirements: [inPart], findings: [finding('Slow'), finding('Rounds twice')], besides: [besides] })
-  report({ requirements: [{ ...inPart, verdict: 'met' }], findings: [finding('Rounds twice')] }, 2)
+  const findings = [finding('Slow'), finding('Rounds twice')]
+  report({ requirements: [inPart], findings, besides: [besides], notVerified: ['A phone', 'A Mac'] })
+  const answers = [{ ...inPart, verdict: 'met' as const }]
+  report({ requirements: answers, findings: [finding('Rounds twice')], notVerified: ['A tablet'] }, 2)
   const { text } = await judge()
+  const untried = [{ count: 1, page: reportPage(shop, name, 2) }, { count: 2, page: reportPage(shop, name, 1) }]
+  expect(text).toContain(judgeTexts.untried(untried, true))
   // The later round answers for the requirement, and what both rounds name stands once.
   expect(openFrom()).toEqual([
     ['L-1', `${name} 2 F1`],

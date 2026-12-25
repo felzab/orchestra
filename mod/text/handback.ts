@@ -190,7 +190,8 @@ export const handbackTexts = {
     'Claude to read it.',
   /** `page` is the path of its report. */
   untried: (agent: string, count: number, page: string): string =>
-    `- The agent ${agent} could not check ${count === 1 ? 'one thing' : `${String(count)} things`}. Its report says what: \`${page}\`.`,
+    `- The agent ${agent} could not check ${count === 1 ? 'one thing. To hear what it is' : `${String(count)} things. To hear what they are`}, ` +
+    `tell Claude to read its report: \`${page}\`.`,
   /**
    * What an agent left that is in no landing. `item` is `null` where the plan holds none. How old it is stands nowhere,
    * since the person may read this days later.

@@ -366,7 +366,10 @@ async function findLeft($: EngineInterface, facts: EndFacts): Promise<readonly s
   return [...[...ledger.unreadable, ...unread.unreadable].map(nameFile), ...left]
 }
 
-/** A line for each accepted report of the session that names things its agent could not check. */
+/**
+ * A line for each report of the session that was accepted and names things its agent could not check. A judgement takes in
+ * the rounds before it that nobody judged.
+ */
 async function findUntried($: EngineInterface, { folder, session, lines }: EndFacts): Promise<readonly string[]> {
   // Of a report that was judged twice the later word counts.
   const judged = new Map(
@@ -375,7 +378,13 @@ async function findUntried($: EngineInterface, { folder, session, lines }: EndFa
       .filter((one) => one.session === session.name)
       .map((one) => [`${one.agent} ${String(one.round)}`, one]),
   )
-  const accepted = [...judged.values()].filter(({ verdict }) => verdict === 'accepted')
+  const all = [...judged.values()]
+  const accepted = all
+    .filter(({ verdict }) => verdict === 'accepted')
+    .flatMap(({ agent, round }) => {
+      const before = Math.max(0, ...all.filter((one) => one.agent === agent && one.round < round).map((one) => one.round))
+      return Array.from({ length: round - before }, (_, index) => ({ agent, round: before + index + 1 }))
+    })
   const said = await Promise.all(
     accepted.map(async ({ agent, round }) => {
       const report = await readJson($, reportFile(folder, agent, round), asReport)

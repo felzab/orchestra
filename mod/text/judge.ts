@@ -102,8 +102,12 @@ export const judgeTexts = {
     `The fix these were read in was given up or taken back, so they stay open: ${idsOf(ids)}.`,
   asks: (ids: readonly string[]): string =>
     `Questions of the agent, entered in the ledger: ${idsOf(ids)}. Answer each with a message to it, or close it with \`settle\` where it is settled.`,
-  untried: (count: number, page: string): string =>
-    `Things the agent could not check: ${String(count)}. They stand at ${page}, which the handback names to the person.`,
+  /** A round for each report that names some. The handback goes by the accepted ones alone. */
+  untried: (rounds: readonly { readonly count: number; readonly page: string }[], isAccepted: boolean): string => {
+    const count = rounds.reduce((sum, one) => sum + one.count, 0)
+    const told = isAccepted ? ', which the handback names to the person' : ''
+    return `Things the agent could not check: ${String(count)}. They stand at ${idsOf(rounds.map(({ page }) => page))}${told}.`
+  },
   compacted: (name: string): string =>
     `${name} ran on Sonnet and its conversation was compacted, so it has mostly not read its rules again. Look at its work more closely.`,
 }
