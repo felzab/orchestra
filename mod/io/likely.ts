@@ -162,15 +162,13 @@ export async function readOutlook(
     (isLate && unmeasured.length > 0)
   const points = pointsForEach(lines)
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
-  const said = saidIn(kept, lines, session.name)
+  const said = saidIn(kept, lines.toReversed(), session.name)
   // A time that was told goes where none can be told any more, unless a stop or the end of all is why.
   const isGone = !isHeld && !isDone && said !== null && !said.isLeast
   const isKnown = reckoned !== null && !isUnknown
   const move = isKnown ? moveOf(reckoned, said, now, forecast.minutes ?? 0) : isGone ? 'gone' : 'same'
-  // What a stop holds is told from its end on, and as no moment. The log holds the end first told alone, and a later one may
-  // have been told since, so only what this conversation told is told again.
-  const isOwn = kept?.session === session.name
-  const { likely, end } = isKnown ? asTold(reckoned, isHeld || !isOwn ? null : said, move, now) : { likely: null, end: null }
+  // What a stop holds is told from its end on, and as no moment.
+  const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
     ...{ said, move },
@@ -237,23 +235,18 @@ export async function holdsFolder($: EngineInterface, scope: Scope): Promise<boo
 }
 
 /**
- * Notes what the coordinator was told: what was first counted and the end it was first told, each once a session, that the
- * work does not fit into the week. A line that cannot be written is written by the next answer, so nobody is told.
+ * Notes what the coordinator was told beside the end: once a session what was first counted, and that the work does not fit
+ * into the week. A line that cannot be written is written by the next answer, so nobody is told.
  */
 export async function noteTold(
   $: EngineInterface,
   scope: Scope,
   { work, lines }: Records,
-  { session, now, forecast, parts, likely, isHeld, tooMuch }: Outlook,
+  { session, forecast, parts, tooMuch }: Outlook,
 ): Promise<void> {
   if (firstOf(lines, session.name, 'counted') === null) {
     const counted = { minutes: Math.round(forecast.minutes ?? 0), agents: forecast.toCome.length, parts: parts.open }
     await logLine($, scope, 'counted', counted, work.name)
-  }
-  if (likely === null || isHeld) return
-  const end = timeAt(now + endIn(likely) * 60_000)
-  if (likely.minutes.likely !== null && firstOf(lines, session.name, 'toldEnd') === null) {
-    await logLine($, scope, 'toldEnd', { end, parts: parts.all }, work.name)
   }
   if (tooMuch !== null && !tooMuch.wasTold) {
     const { stop, hasExtra } = tooMuch.need
@@ -261,8 +254,16 @@ export async function noteTold(
   }
 }
 
-/** Keeps the end an answer in this conversation told, by which the next one says that it has moved. */
-export async function keepSaid($: EngineInterface, { session, now, parts, likely, end, said, move, isHeld }: Outlook): Promise<void> {
+/**
+ * Keeps the end an answer in this conversation told, by which the next one says that it has moved. Whoever asked, each new
+ * one stands in the log: the first is held against the real end, and the last is what the next conversation goes by.
+ */
+export async function keepSaid(
+  $: EngineInterface,
+  scope: Scope,
+  { work }: Records,
+  { session, now, parts, likely, end, said, move, isHeld }: Outlook,
+): Promise<void> {
   const key = { plugin: 'orchestra', key: 'saidEnd' } as const
   // A time is taken back once. As a least it stands in front of no later answer.
   if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true })
@@ -271,6 +272,7 @@ export async function keepSaid($: EngineInterface, { session, now, parts, likely
   // An end told again goes with the parts it was first told for.
   const told = move === 'same' && said?.end === end ? said.parts : parts.all
   await $.state.set(key, { session: session.name, end: end ?? least, parts: told, isLeast: end === null })
+  if (end !== null && move !== 'same') await logLine($, scope, 'toldEnd', { end: least, parts: parts.all }, work.name)
 }
 
 /** The outlook of the session this conversation works in, for the end of an agent, with its records, or `null`. */

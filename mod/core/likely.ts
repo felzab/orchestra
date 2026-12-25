@@ -204,8 +204,10 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
     return { from: factors === null ? count : likely / 2, likely, to: 1.5 * likely }
   }
   // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks. Where the
-  // plan was cut since, the repairs of what was given up do not come either.
-  const told = firstOf(lines, session, 'toldEnd')
+  // plan was cut since, the repairs of what was given up do not come either. What was told before an agent of this session
+  // had reported rests on another one alone, and is held to by nothing.
+  const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
+  const told = since < 0 ? null : firstOf(lines.slice(since), session, 'toldEnd')
   const counted = firstOf(lines, session, 'counted')
   const isFloored = told !== null && called.length > 0 && !isHeld && parts.all >= (told.parts ?? 0)
   const own = helpers.filter((one) => one.session === session)
@@ -233,7 +235,10 @@ export const toldAt = (moment: number, minutes: number): string => {
 const toldEndOf = (likely: Likely, now: number): string | null =>
   likely.minutes.likely === null ? null : toldAt(now + likely.minutes.likely * 60_000, likely.minutes.likely)
 
-/** The end last told in this session: as this conversation keeps it, or else the first one, which the log holds. */
+/**
+ * An end told in this session: the one this conversation keeps, or else the first of these lines. The log has the first one
+ * told in front, and the last where its lines come in reverse.
+ */
 export function saidIn(kept: SaidEnd | null, lines: readonly LogLine[], session: string): SaidEnd | null {
   if (kept?.session === session) return kept
   const told = firstOf(lines, session, 'toldEnd')
