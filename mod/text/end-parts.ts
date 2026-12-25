@@ -3,12 +3,18 @@
 import { listed } from './stop.ts'
 
 export const endPartTexts = {
-  /** `work` is its name where the person ends the whole of it, and otherwise `null`. */
-  question: (session: string, work: string | null, agents: readonly string[]): string =>
+  /**
+   * `work` is its name where the person ends the whole of it, and otherwise `null`. `isNeeded` says that the session cannot
+   * end without what one of them does, so that `stop` is no answer.
+   */
+  question: (session: string, work: string | null, agents: readonly string[], isNeeded = false): string =>
     `${work === null ? `The session ${session}` : `The work ${work}`} is to end, and ` +
     `${agents.length === 1 ? 'this agent still runs' : 'these agents still run'}: ${listed(agents)}. ` +
-    'What should Claude do? If you stop an agent that has not filed its report yet, what it wrote so far stays in its own ' +
-    'copy of the project and is not merged.',
+    'What should Claude do? ' +
+    (isNeeded
+      ? 'The session cannot end before that is done. If you want to stop all the same, tell Claude that the whole work ends here.'
+      : 'If you stop an agent that has not filed its report yet, what it wrote so far stays in its own copy of the project ' +
+        'and is not merged.'),
   // Each says what follows it, for one agent and for several.
   wait: 'Wait for what still runs; Claude then ends it by itself',
   stop: 'Stop what still runs and end it now',
