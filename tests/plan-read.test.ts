@@ -55,12 +55,13 @@ const two: DueFacts = {
 }
 const said = (...sentences: readonly string[]): string => [dueTexts.opening, ...sentences].join(' ')
 const ready = (...ids: readonly string[]): string => said(dueTexts.ready(ids))
+const writer = helper('S9-BUILD', { type: 'orchestra:writer', job: 'build', item: 'S9' })
+const landed = line('landed', { agent: null, item: 'S9', commit: 'abc', paths: [], steps: [] })
 const read: Partial<DueFacts> = { helpers: [helper(reader)], filed: [`${reader}.1.json`], log: [judged('accepted')] }
 
 test('at thorough the requirements of two parts are read before the first writer, and in no other work', () => {
   const own = { ...session, name: 'shop-2', number: 2 }
   const planning = { ...session, name: 'shop-plan' }
-  const writer = helper('S9-BUILD', { type: 'orchestra:writer', job: 'build', item: 'S9' })
   const cases: readonly (readonly [string, Partial<DueFacts>, string])[] = [
     ['thorough, with two parts', {}, said(texts.due)],
     ['normal', { session: { ...session, way: 'normal' } }, ready('S1', 'S2')],
@@ -77,7 +78,7 @@ test('at thorough the requirements of two parts are read before the first writer
       { orders: [{ ...order('S1-BUILD'), item: 'S1', job: 'build' }], entries: [entry('L-1', 'dispatch', { trigger: 'reset', agent: 'S1-BUILD' })] },
       said(dueTexts.entry('L-1', dueTexts.weekFree, 'Do L-1'), dueTexts.ready(['S2'])),
     ],
-    ["a change of the coordinator's own that landed", { log: [line('landed', { agent: null, item: 'S9', commit: 'abc', paths: [], steps: [] })] }, ready('S1', 'S2')],
+    ["a change of the coordinator's own that landed", { log: [landed] }, ready('S1', 'S2')],
   ]
   for (const [what, facts, expected] of cases) expect([what, nameDue({ ...two, ...facts }, []).line]).toEqual([what, expected])
 })
@@ -88,6 +89,7 @@ test('in each state of the reading the line names one next step, and nobody begi
   const again = `${reader}-2`
   const start = entry('L-1', 'dispatch', { trigger: 'reset', agent: reader })
   const question = entry('L-3', 'question', { agent: reader })
+  const open: Partial<DueFacts> = { ...read, entries: [point('L-1')] }
   const forgotten: Partial<DueFacts> = {
     plan: { format: 1, sessions: [], items: [item('S1', { dropped: 'No.' }), item('S2', { paths: ['src/S1.ts'] }), item('S3')] },
     orders: [{ ...order('S1-BUILD'), item: 'S1', job: 'build', paths: ['src/S1.ts'] }],
@@ -104,6 +106,12 @@ test('in each state of the reading the line names one next step, and nobody begi
     ['a question of its report is open', { ...read, entries: [question] }, said(texts.points(['L-3']))],
     ['the same while the person is away, beside what it found', { ...read, isAway: true, entries: [point('L-1'), question] }, said(texts.points(['L-1', 'L-3']))],
     ['its question is with the person', { ...read, entries: [{ ...question, holder: 'person', askedAt: at }] }, ready('S1', 'S2')],
+    // Whatever ends the wait for a reader, what one has found still holds.
+    ['two parts became one while a point is open', { ...open, plan: planOf('S1') }, said(texts.points(['L-1']))],
+    ['the same while its reader looks once more', { ...open, plan: planOf('S1'), running: [reader] }, null],
+    ['the order of a second reader was taken back', { ...open, takenBack: [again] }, said(texts.points(['L-1']))],
+    ["a change of the coordinator's own landed", { ...open, log: [judged('accepted'), landed] }, said(texts.points(['L-1']))],
+    ['a writer went out by an override', { ...open, helpers: [helper(reader), writer] }, said(texts.points(['L-1']))],
     ['the plan grew after it', { ...read, plan: planOf('S1', 'S2', 'S3') }, ready('S1', 'S2', 'S3')],
     ['it broke off', { helpers: [cut] }, said(texts.brokeOff(reader))],
     // As after a restart, when no agent of the last run is left.
