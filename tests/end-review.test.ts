@@ -112,6 +112,10 @@ test('a session ends once each of the four conditions holds, and names the one t
         await made.find('L-2', 'S1-SAVINGS-READ-PLAN', { stage: undefined, class: 'optional' })
         // A lesson the coordinator keeps for the next work.
         made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'open', kind: 'finding', text: 'Tests take long.', holder: 'coordinator' })
+        // A fault of orchestra's own, which an agent met and the coordinator noted as one to report.
+        await made.find('L-4', 'S1-BUILD', { stage: undefined, class: undefined })
+        const report = "One to report, since it is orchestra's own: the start says nothing (L-4)."
+        made.append('ledger/0001.jsonl', { id: 'L-5', at: made.now(), event: 'open', kind: 'finding', text: report, holder: 'coordinator' })
       },
       () => null,
     ],

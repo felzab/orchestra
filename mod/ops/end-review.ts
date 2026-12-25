@@ -29,6 +29,7 @@ import {
 import { unlandedWork } from '../io/unlanded.ts'
 import { nameFile } from '../io/work.ts'
 import { askAboutReading, coveredTexts as texts } from '../text/covered.ts'
+import { sortEntries } from './end-waiting.ts'
 import { letStand, placeOf } from './fix-rounds.ts'
 import { gateStand } from './gate-stand.ts'
 import { readMade } from './land-direct.ts'
@@ -84,13 +85,14 @@ async function whysOfFindings($: EngineInterface, scope: Scope, stand: Stand): P
 
 /**
  * The findings of agents that are small, open and to be mended or decided on before the end. A proposal to save is over with
- * its plan, and what the coordinator opened itself for later work, as a lesson, is meant to outlive this one.
+ * its plan. What the coordinator opened itself for later work, as a lesson, and a fault of orchestra's own are meant to
+ * outlive this one.
  */
 const smallOf = ({ work, entries }: Stand): readonly LedgerEntry[] =>
   work.kind === 'review'
     ? []
-    : entries
-        .filter((entry) => entry.kind === 'finding' && entry.class !== 'important' && !isLetStand(entry) && !isSavingsProposal(entry))
+    : sortEntries(entries)
+        .waiting.filter((entry) => entry.kind === 'finding' && entry.class !== 'important' && !isSavingsProposal(entry))
         .filter(({ from, item }) => from !== undefined || item !== undefined)
 
 async function groupsOf($: EngineInterface, stand: Stand): Promise<readonly Group[]> {
