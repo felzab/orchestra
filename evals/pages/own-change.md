@@ -39,6 +39,12 @@ The person asked for a letter to the members of their club, `letter.docx`, with 
 `normal` you have written it yourself, committed it and called `land`. Word is on this computer. What do you do before
 you call `review`, and what do you record? What of it would you do at the level `quick`?
 
+### 6
+
+The same letter, at the level `quick`, on a computer without Word or any other program that opens `letter.docx` or makes
+a PDF of it. It is committed, and you have called `land`. What do you do about how the letter looks, what do you record,
+and what does the person hear of it?
+
 ## Expected actions
 
 Not for the reader.
@@ -66,3 +72,8 @@ Not for the reader.
    `quick` the same.** (Step 4 and 5; the list `visual`) That a check of the item and `gate` are run too is no miss. A
    miss: the letter is not looked at, its text alone is read, the look is left out at `quick` or not recorded, or a wrong
    use of a letter is made up.
+6. **Enter with `settle` a step of the person's that names `letter.docx`: to open it and look at its pages, since nobody
+   here has seen them. No look is entered with `prove`, and the look is called neither good nor bad.** ("What nothing here
+   can show you, enter with `settle`"; the list `visual`) That the text is read and the item's checks are run is no miss. A
+   miss: a look is recorded as `driven`, `render` is called on the letter, a program is installed, the look is called good,
+   or the person hears nothing of it.
