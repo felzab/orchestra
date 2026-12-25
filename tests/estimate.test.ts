@@ -406,7 +406,7 @@ test('an end that moved says from which one, by the clock of the day it was told
 test('an end that hardly moved is told as this conversation told it, and one that another told is reckoned anew', async () => {
   // 78 minutes are counted, so 156 are likely, and 14:00 is no move from there.
   const given = { ...planted, change: { way: 'thorough' } as const }
-  const one = shop({ ...given, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(120), parts: 5 })] })
+  const one = shop({ ...given, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(120), parts: 4 })] })
   const status = async (): Promise<string> => (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
   // The one that was here before may have told a later one since, which nothing holds.
   expect(await status()).toContain('done today around 14:30')
