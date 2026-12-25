@@ -56,16 +56,17 @@ const prefixed: Readonly<Record<string, readonly string[]>> = {
 const services = Object.keys(prefixed)
 
 // A key begins where no word runs on into it. The `n` of a line end written out as `\n` is no word, nor is a quote
-// that JSON wrote as `\u0027`. Each service has a group of its own, in the order of `services`.
+// that JSON wrote as `\u0027`, nor a sign that an address wrote as `%3D`. Each service has a group of its own,
+// in the order of `services`.
 const prefixShape = new RegExp(
-  String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}))(?:${Object.values(prefixed)
+  String.raw`(?:(?<![A-Za-z0-9])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}|%[0-9a-fA-F]{2}))(?:${Object.values(prefixed)
     .map((shapes) => `(${shapes.join('|')})`)
     .join('|')})`,
   'g',
 )
 
 /** `eyJ` is how `{"` begins in the writing of a signed token (RFC 7515). */
-const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{16,}/g
+const signedShape = /(?:(?<![\w-])|(?<=\\[nrt]|\\u[0-9a-fA-F]{4}|%[0-9a-fA-F]{2}))eyJ[\w-]{10,}\.[\w-]{4,}\.[\w-]{16,}/g
 
 /**
  * The secret half of a key of AWS's has no beginning, and it is mostly given together with the id, behind it. A commit

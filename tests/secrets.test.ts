@@ -61,9 +61,12 @@ test('a key of each kind is found whole, alone and wherever it stands, with the 
     expect([name, kinds, kinds.every((kind) => name.includes(kind))]).toEqual([name, [kinds[0]], true])
     const texts = [
       ...[key, `Please use ${key} for the upload.`, `It is ${key}.`, `["${key}",\`${key}\`]\\n${key}\\n`],
+      // An address within an address, as a sign-in has it
+      `https://a.example/login?next=https%3A%2F%2Fb.example%2F%3Ftoken%3D${key}`,
     ]
     const left = [
       ...['#', 'Please use # for the upload.', 'It is #.', '["#",`#`]\\n#\\n'],
+      'https://a.example/login?next=https%3A%2F%2Fb.example%2F%3Ftoken%3D#',
     ]
     expect({ name, left: texts.map(clean) }).toEqual({ name, left })
   }
@@ -115,6 +118,7 @@ const nearMisses: Readonly<Record<string, string>> = {
   'a beginning of Google': `AIza, AQ.1, ya29.a0, 1//0 and GOCSPX-abc; AIza${body(34)}`,
   'a beginning of Slack': 'A token of a bot is xoxb-, one of an app xapp-1.',
   'a key of Stripe that may be public': ['pk', 'live', body(24)].join('_'),
+  'an address with a class behind an encoded sign': 'https://a.example/?q%3Dsk-cube-grid%20npm_config_registry%2Fhf_hub_download',
   'a beginning of Stripe':
     'A key begins with sk_live_, rk_test_ or sk_org_live_, a secret with whsec_, as whsec_example.',
   'a class and a file whose names begin as a key of OpenAI':
@@ -130,6 +134,7 @@ const nearMisses: Readonly<Record<string, string>> = {
   'words on a private key': 'It starts with BEGIN PRIVATE KEY between dashes -----, and the body follows.',
   'a commit and a UUID':
     'It broke at 4f1d2c3b4a5968778695a4b3c2d1e0f912345678, run 123e4567-e89b-12d3-a456-426614174000.',
+  'the address of a repository and a hash of a lockfile': `git@github.com:ada/shop.git, resolution: {integrity: sha512-${body(86)}==}`,
   // A password has no shape, so whatever is said of one stays, as does a token somebody made up for a test.
   'a password in a test': "await signIn({ email: 'ada@example.com', password: 'Sommer2026!' })",
   'a token in a test': "headers: { Authorization: 'Bearer test-token-12345-abcdef' }",
