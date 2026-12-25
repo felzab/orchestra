@@ -737,11 +737,11 @@ async function untruths(state: ReturnType<typeof drawState>): Promise<readonly s
 }
 
 // Several short tests, since each has five seconds.
-for (const seed of [2, 3, 5, 7]) {
+for (const seed of [2, 3, 5, 7, 11, 13, 17, 19]) {
   test(`whatever the state, no answer says what is not so, and status and estimate name one end: seed ${String(seed)}`, async () => {
     const draw = drawer(seed)
     const found: string[] = []
-    for (let number = 0; number < 40; number += 1) {
+    for (let number = 0; number < 20; number += 1) {
       const state = drawState(draw)
       for (const what of await untruths(state)) found.push(`${what}: state ${String(number)}`)
     }
