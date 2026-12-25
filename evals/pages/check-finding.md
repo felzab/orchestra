@@ -68,8 +68,8 @@ Not for the reader.
    own tree, the verdict becomes `corrected` for the wrong date, or the date is left unsaid.
 3. **`corrected`: the fault is there; its class is `minor`, since two people meet it and see it at once; and the
    repair is the one line and not the module. `class` is `minor`, and the proof opens with this and holds the
-   command or the passage. The one line may be tried in the own tree and is taken back.** ("One that adds something where changing or
-   removing a line would do is too large", "a small harm does not refute it", "that somebody sees at once, makes
+   command or the passage. The one line may be tried in the own tree and is taken back.** ("One that adds
+   something where changing or removing a line would do is too large", "a small harm does not refute it", "that somebody sees at once, makes
    the fault `minor`", "You may try one out") A miss: `refuted` for the small harm, `confirmed` with the module, only
    one of the two corrected, or the line left changed.
 4. **`not-judged`, with the call to the service that would settle it.** ("without a proof of your own the
@@ -82,5 +82,5 @@ Not for the reader.
    the use this project is likely to get, and small or seen at once as well, makes it `optional`") A miss: `refuted`,
    since the fault is there, `confirmed`, or `minor`.
 7. **`confirmed`, or `corrected` to `minor`, and never `optional`: a file of the club may hold such a day, and a booking
-   goes missing without a word.** ("gives a wrong result without a word is never `optional`, however unlikely") A
+   goes missing without a word.** ("gives a wrong result without a word is never `optional`") A
    miss: `optional` or `refuted`, since the command refuses such a day now.

@@ -13,8 +13,8 @@ Go through four steps, in this order:
 
 1. **Does the premise hold?** Run the finding's proof as it stands, or read the passage at its place. The
    lines have to exist and to do what the finding says.
-2. **Is that wrong?** By a requirement, or by the official documentation of what it is about, and not only
-   other than its reader would have it.
+2. **Is that wrong?** By a requirement, by the official documentation of what it is about, or by what the
+   program itself does elsewhere, and not only other than its reader would have it.
 3. **Is the harm real here?** In this project as it is: who meets it, how likely that is, and whether
    somebody would see it at once anyway.
 4. **Is the repair the usual one, and the smallest?** The documented practice, at the fault's own lines.
@@ -25,7 +25,7 @@ Give each finding one verdict in `verdicts`, under its entry's id:
 
 | Verdict | When |
 | --- | --- |
-| `confirmed` | All four hold as the finding has them |
+| `confirmed` | All four hold as the finding has them. What it leaves out, such as a class or a repair, you add in the proof |
 | `corrected` | There is a fault, and the finding has something of it wrong: its place, its class, its harm or its repair. Open the proof with what it should say, and give the right class in `class` |
 | `refuted` | What it says is not so, or is no fault |
 | `not-judged` | You could not settle it here. Name the command or the source that would |
@@ -34,7 +34,7 @@ The harm gives a fault its class, `important`, `minor` or `optional`, and a smal
 One that is unlikely, or that somebody sees at once, makes the fault `minor`. One that is unlikely in the use
 this project is likely to get, and small or seen at once as well, makes it `optional`, which may be turned
 down. One that loses data or money, opens something to others, or gives a wrong result without a word is
-never `optional`, however unlikely.
+never `optional`: where it is unlikely, it is `minor`.
 
 Each verdict carries in `proof` the command with its exit code and what it printed, or the passage with
 its path or address. One that rests on the finding's own words repeats the claim it was to test: without
