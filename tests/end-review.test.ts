@@ -16,7 +16,7 @@ import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 /** The part of the end on its own, so that no other one answers before it. */
 async function ask(made: Reviewed): Promise<string | null> {
   const parts: readonly EndPart[] = reviewParts(made.$)
-  const { exitCode, text } = await answerCall(made.$, { operations: [end(made.$, parts)], holds: [] }, callOf('end', 'coordinator'), run)
+  const { exitCode, text } = await answerCall(made.$, { operations: [end(made.$, parts)] }, callOf('end', 'coordinator'), run)
   return exitCode === 0 ? null : text
 }
 const tip = ({ git }: Reviewed): string => git('/shop', 'rev-parse', 'shop-1')
@@ -443,7 +443,7 @@ test("a turn's end names the one repair once all has landed and was read, and th
   await made.find('L-2', 'W2', { stage: 'whole' })
   expect(['something of weight is open', await isNamed()]).toEqual(['something of weight is open', false])
 
-  const own = { operations: [end(made.$, reviewParts(made.$))], holds: [] }
+  const own = { operations: [end(made.$, reviewParts(made.$))] }
   expect((await answerCall(made.$, own, callOf('end', 'coordinator'), run)).exitCode).toBe(1)
   expect((await answerCall(made.$, own, callOf('end', 'coordinator', { endsWork: 'Stop here.' }), run)).exitCode).toBe(0)
 })
