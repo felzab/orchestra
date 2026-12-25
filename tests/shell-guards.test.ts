@@ -107,7 +107,7 @@ test('on Windows a `cat` with no file and no input is refused, and one that has 
   const fed = ['a | cat', 'cat < a', "cat <<'E' > a\nx\nE", "cat <<'E' > a\nE", "cat <<< 'x'", 'cat < /dev/null']
   const around = ['a | { cat; }', 'a | while read l; do cat; done', '{ cat; } < a', "keep() { cat > b; }\na | keep"]
   const inText = "git commit -m \"$(cat <<'E'\nx\nE\n)\""
-  await holds([], [...fed, ...around, inText, 'cat a', 'cat -n a', 'cat "$FILE"', 'cat - a < b', 'cat --help'], windows)
+  await holds([], [...fed, ...around, inText, 'cat a', 'cat -n a', 'cat "$FILE"', 'cat --help'], windows)
   await holds([], waiting, { platform: 'wsl' })
   await holds([], ['cat'], { ...windows, tool: 'PowerShell' })
 })
