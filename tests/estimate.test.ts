@@ -605,6 +605,13 @@ test("Claude's own look at the status names an end that moved for the person, on
   expect(await answer(one, 'coordinator')).toContain('\n- This will probably be done today around 14:00.\n')
   const typed = await answer(moved(), 'person')
   expect([typed.includes(said), typed.includes(estimateTexts.nameEnd('').slice(0, -1))]).toEqual([true, false])
+  // That nobody is planned any more is said once as well. Who typed for it has read it, and what Claude looked up for itself
+  // nobody has.
+  for (const [caller, wanted] of [['person', false], ['coordinator', true]] as const) {
+    const over = shop({ change: { way: 'quick' }, plan: { items: [item('S1', { landed: '0a1b2c3' })] } })
+    expect(await answer(over, caller)).toContain(estimateTexts.nothingLeft)
+    expect([caller, (await over.notice())?.includes(estimateTexts.nothingLeft) === true]).toEqual([caller, wanted])
+  }
   // Beside the conversation at work nothing is kept, so its next notice still tells it.
   expect(await answer(shop({ ...planted, holder: 'other' }), 'coordinator')).not.toContain(estimateTexts.nameEnd('').slice(0, -1))
 })
@@ -1069,11 +1076,22 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
   /** The end the person heard last: its moment in minutes, `null` where it was so near that none was named. */
   let heard: { readonly clock: number | null; readonly text: string; readonly at: number } | null = null
   let first: number | null | undefined
+  /**
+   * Whether each conversation has said that nobody is planned any more. It is new again once the plan has grown or an end was
+   * told, and not known where a part was given up besides or the other conversation told that end.
+   */
+  const left: Record<Conversation, 'new' | 'said' | 'unknown'> = { [me]: 'new', other: 'new' }
   for (let step = 0; step < steps; step += 1) {
     // Often up to the end told last, less than an hour before it or just behind it.
     const toHeard = heard?.clock == null ? 0 : Math.min(600, heard.clock - minute)
     await passes(Math.max(0, oneOf(0, 1, 7, 13, 22, 41, 68, toHeard - 40, toHeard - 40, toHeard - 10, toHeard + 1)))
+    const before = { parts: parts.length, dropped: parts.length - standing().length, way }
     await happens()
+    for (const by of [me, 'other'] as const) {
+      const hasGrown = parts.length > before.parts || way !== before.way
+      if (states[by].size === 0 || (hasGrown && left[by] === 'said')) left[by] = 'new'
+      if (parts.length - standing().length > before.dropped && states[by].size > 0) left[by] = 'unknown'
+    }
     write()
     const { minutes, isLeft, isUnbuilt, isUnknown, factor } = count()
     const place = oneOf(...places)
@@ -1092,6 +1110,7 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
     for (const [other, by] of [[oneOf(...places), holder], [oneOf(...places.slice(0, 2)), holder === me ? 'other' : me]] as const) {
       if (by !== holder && goneBy !== null) continue
       const text = await tryAt(other, by)
+      if (other === 'notice' && !isLeft && left[holder] !== 'unknown' && text.includes(estimateTexts.nothingLeft) !== (left[holder] === 'new')) say(`that nobody is left, ${left[holder] === 'new' ? 'not said' : 'said twice'}`, text)
       if (other === 'notice' && isLate && endOf(text) !== end) say('no word that it takes longer', text)
       if (other === 'notice' && isDueNow) continue
       if (other === 'notice' && !isTelling) {
@@ -1123,6 +1142,12 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
       if (first === undefined) first = clock
     }
     if (isHeard && text.includes('no longer holds')) goneBy = holder
+    if (isHeard && text.includes(estimateTexts.nothingLeft)) left[holder] = 'said'
+    else if (isHeard && endOf(text) !== null) {
+      const away = holder === me ? 'other' : me
+      left[holder] = 'new'
+      if (left[away] === 'said') left[away] = 'unknown'
+    }
     if (isTelling || isDueNow) {
       for (const again of [oneOf(...places), 'notice'] as const) {
         const text = await tryAt(again, holder)
@@ -1139,8 +1164,8 @@ async function walk(seed: number, steps: number): Promise<readonly string[]> {
 // The first are any. Each of the others was found among thousands to pass a state in which an end was once told wrongly: one
 // that Claude alone had read (9), another conversation's (12), a raised level (20, 42), a last agent that takes long (43), a
 // part nobody can time (319), a half hour told more finely from close by (1263), nothing left that was counted (3728), and
-// a last agent that takes long behind an end asked for a minute before it (2764).
-for (const seeds of [[0, 1, 5], [9, 12, 20], [42, 43, 319], [1263, 3728, 2764]]) {
+// a last agent that takes long behind an end asked for a minute before it (2764), and nobody left at two ends in turn (19).
+for (const seeds of [[0, 1, 5], [9, 12, 19, 20], [42, 43, 319], [1263, 3728, 2764]]) {
   test(`however a work goes on, the person hears each new end once and from everywhere the same: works ${seeds.join(', ')}`, async () => {
     const found: string[] = []
     for (const seed of seeds) found.push(...(await walk(seed, 12)))

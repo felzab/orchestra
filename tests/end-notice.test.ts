@@ -135,6 +135,15 @@ test('the last end says that nobody is planned any more, and one that leaves age
   const last = { items: ['S2'], late: null, said: 300 }
   // Behind one that failed the repair is what is left.
   for (const status of ['completed', 'failed'] as const) expect(await shop(last).end(status)).toContain(`${opening}${estimateTexts.nothingLeft}`)
+
+  // A repair that ends behind it brings nothing new, and neither does the reader of the repair.
+  const over = shop(last)
+  const isSaid = async () => (await over.end()).includes(estimateTexts.nothingLeft)
+  expect([await isSaid(), await isSaid()]).toEqual([true, false])
+  // Once a part has come in and is done as well, it is news again.
+  const plan = JSON.parse(over.files.get(`${data}/shop/plan.json`) ?? '') as { readonly items: readonly object[] }
+  over.files.set(`${data}/shop/plan.json`, JSON.stringify({ ...plan, items: [...plan.items, { ...item('S5'), landed: '0a1b2c3' }] }))
+  expect([await isSaid(), await isSaid()]).toEqual([true, false])
 })
 
 test('an end says nothing of it while the stop stands, and goes on where the records cannot be read', async () => {

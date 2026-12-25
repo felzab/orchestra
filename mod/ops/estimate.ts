@@ -153,10 +153,13 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const outlook = await readOutlook($, call, read.records, session)
   if (outlook === null || outlook.isHeld) return null
   const { likely, end, forecast, now, tooMuch, move } = outlook
-  if (forecast.isDone) return estimateTexts.nothingLeft
+  const isHere = await holdsFolder($, call)
+  if (forecast.isDone) {
+    if (isHere && call.caller === 'person') await keepSaid($, call, read.records, outlook)
+    return estimateTexts.nothingLeft
+  }
   const isNamed = likely !== null && likely.minutes.likely !== null && end !== null
   // The least it can take is not named here, so it is not kept as told either.
-  const isHere = await holdsFolder($, call)
   const isNews = isHere && call.caller === 'coordinator' && (isNamed ? move !== 'same' : move === 'gone')
   if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null })
   const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
@@ -172,7 +175,7 @@ const toAsk = ({ tooMuch }: Outlook): readonly string[] =>
 
 /**
  * What the end of an agent adds for the coordinator, which so asks for no estimate of its own: the end where none was told
- * yet or where it has moved, once that the one told no longer holds or that the work does not fit into the week, and that nobody
+ * yet or where it has moved, and once that the one told no longer holds, that the work does not fit into the week, or that nobody
  * is planned any more. `null` where none of these is so. What a call of `estimate` notes in the log is noted here too.
  */
 export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<string | null> {
@@ -182,7 +185,12 @@ export async function estimateAtEnd($: EngineInterface, scope: Scope): Promise<s
   const { likely, isHeld, tooMuch, move, forecast } = outlook
   const isTold = likely !== null && !isHeld && (move !== 'same' || (tooMuch !== null && !tooMuch.wasTold))
   await noteTold($, scope, records, outlook)
-  if (forecast.isDone && !isHeld) return estimateTexts.nameEnd(estimateTexts.nothingLeft)
+  if (forecast.isDone && !isHeld) {
+    // Each repair that ends leaves nobody planned again, which is no news.
+    if (outlook.isLeftHeard) return null
+    await keepSaid($, scope, records, outlook)
+    return estimateTexts.nameEnd(estimateTexts.nothingLeft)
+  }
   if (likely === null && move === 'gone') {
     await keepSaid($, scope, records, outlook)
     return estimateTexts.nameEnd(noTime(outlook))

@@ -109,6 +109,8 @@ export interface Outlook {
   readonly isStopped: boolean
   /** Whether the person's stop or the week holds something back. */
   readonly isHeld: boolean
+  /** Whether the person has heard that no further agent is planned, and nothing was planned or told since. */
+  readonly isLeftHeard: boolean
   /** The end last told in this session, and how this one differs from it. */
   readonly said: SaidEnd | null
   readonly move: Move
@@ -173,6 +175,7 @@ export async function readOutlook(
   const isOfOtherWork =
     ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
   const { value: kept = null } = await $.state.get({ plugin: 'orchestra', key: 'saidEnd' })
+  const { value: left = null } = await $.state.get({ plugin: 'orchestra', key: 'saidNothingLeft' })
   const said = saidIn(kept, lines.toReversed(), session.name, scope.place.conversation)
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
@@ -206,7 +209,7 @@ export async function readOutlook(
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {
     ...{ session, now, forecast, minutes, parts, likely, end, hasFigures: factors !== null || parts.isBegun, isStopped, isHeld },
-    ...{ said, move },
+    ...{ said, move, isLeftHeard: left?.session === session.name && left.planned >= parts.planned },
   }
   if (likely === null || isHeld || rate === null || stand === null) return { ...outlook, tooMuch: null }
   const { points } = rate
@@ -291,19 +294,23 @@ export async function noteTold(
 }
 
 /**
- * Keeps the end an answer in this conversation told, by which the next one says that it has moved. Whoever asked, each new
- * one stands in the log: the first is held against the real end, and the last is what the next conversation goes by.
+ * Keeps the end an answer in this conversation told, by which the next one says that it has moved, or that nobody is planned
+ * any more. Whoever asked, each new end stands in the log: the first is held against the real end, and the last is what the
+ * next conversation goes by.
  */
 export async function keepSaid(
   $: EngineInterface,
   scope: Scope,
   { work }: Records,
-  { session, now, parts, likely, end, said, move, isHeld }: Outlook,
+  { session, now, forecast, parts, likely, end, said, move, isHeld }: Outlook,
 ): Promise<void> {
   const key = { plugin: 'orchestra', key: 'saidEnd' } as const
+  const nothingLeft = { plugin: 'orchestra', key: 'saidNothingLeft' } as const
+  if (forecast.isDone && !isHeld) await $.state.set(nothingLeft, { session: session.name, planned: parts.planned })
   // A time is taken back once. As a least it stands in front of no later answer.
   if (likely === null && said !== null && move === 'gone') await $.state.set(key, { ...said, isLeast: true, at: timeAt(now) })
   if (likely === null || isHeld) return
+  await $.state.set(nothingLeft, null)
   const least = timeAt(now + endIn(likely) * 60_000)
   // An end told again goes with the parts it was first told for.
   const told = move === 'same' && said?.end === end ? said.parts : parts.all

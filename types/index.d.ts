@@ -123,6 +123,11 @@ declare module 'claude-code' {
       waitsForPerson: number | null
       /** The end that was last told in this conversation, by which the next answer says whether it has moved. */
       saidEnd: SaidEnd
+      /**
+       * That the person heard in this conversation that no further agent is planned, with how many the plan called for in all
+       * then, so that it is said again only for a plan that has grown. `null` once an end was told since.
+       */
+      saidNothingLeft: { session: string; planned: number } | null
       /** What the open work is reckoned by where it has measured too little itself, looked up once. */
       reckonedBy: LastWork
       /**
