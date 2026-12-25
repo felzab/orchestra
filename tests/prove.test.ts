@@ -236,6 +236,25 @@ test('without a branch a command and its exit code are enough, and of an earlier
   expect((await prove(tested('REQ-1', landing))).text).toContain(proveTexts.notOnBranch(landing, 'shop-1', null))
 })
 
+test('once the session of a review builds, what stands on a part it read is proven without a landing, and what was repaired with one', async () => {
+  const { base, land, prove, states, files } = shop()
+  const { landing } = land()
+  const plan = JSON.parse(files.get(planPath) ?? '') as Plan
+  const { items = [] } = plan
+  const readAs = (id: string, ...paths: readonly string[]): PlannedItem => ({ id, title: id, stage: 'slice', paths, requirements: [], premises: [] })
+  const onPart = items.map((one): PlannedItem => (one.id === 'S2' ? { ...one, stage: 'slice' } : one))
+  const cases: readonly (readonly [string, readonly PlannedItem[]])[] = [
+    ['on the part itself', onPart],
+    ['on an item named beforehand, which was cut as a part', [...items, readAs('S4', 'src/till.ts', 'src/tax.ts')]],
+  ]
+  for (const [name, now] of cases) {
+    files.set(planPath, JSON.stringify({ ...plan, items: now }))
+    expect([name, (await prove(tested('REQ-3'))).exitCode, states()[2]]).toEqual([name, 0, 'proven'])
+  }
+  // The repair of S1 has landed, so what ran before it shows nothing of it.
+  expect((await prove(tested('REQ-1', base))).text).toContain(proveTexts.beforeLanding(base, 'S1', landing))
+})
+
 test('a proof without what its kind needs is refused by the field', async () => {
   const { prove } = shop()
   const cases = [

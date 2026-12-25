@@ -18,7 +18,7 @@ import {
   type Session,
   type Work,
 } from '../core/records.ts'
-import { hasToLand, type RequirementState } from '../core/requirement-table.ts'
+import { hasToLand, isBuilt, type RequirementState } from '../core/requirement-table.ts'
 import { standingRulings } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
@@ -234,9 +234,9 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
     else {
       const landing = item.landed ?? null
       const { branch } = facts.session
-      // Without a branch, and for an item that changes no file, nothing lands.
-      const isFree = branch === null || item.paths.length === 0
-      if (landing === null && (!isFree || hasToLand(requirement, item, facts.work))) {
+      // Without a branch, and for an item of which nothing is built, nothing lands.
+      const isFree = branch === null || !isBuilt(item, facts)
+      if (landing === null && (!isFree || hasToLand(requirement, item, facts))) {
         faults.push(proveTexts.notLanded(id, item.id))
       } else if (isFree || landing === null || !isRun(kind)) taken.push({ id, landing, commit: null })
       else {

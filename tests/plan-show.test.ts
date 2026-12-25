@@ -277,6 +277,24 @@ test('an answer nobody cites and a mark nobody said keep no session open, since 
   expect([(await building.show()).text.includes(says), (await building.end()).text.includes(says)]).toEqual([true, false])
 })
 
+test('what a review showed to hold stays so once its session builds, on whatever item it stands, and what is to be built has to land', async () => {
+  // As `prove` took it while the session had no branch.
+  const evidence = [{ at, kind: 'test', what: 'pnpm test', result: '0', commit: null, landing: null }] as const
+  const requirements = [requirement(1, { evidence }), requirement(2, { session: 'shop-2' })]
+  const part = item('S2', [], { stage: 'slice', paths: ['src/till.ts', 'src/tax.ts'] })
+  const cases: readonly (readonly [string, readonly PlannedItem[], boolean])[] = [
+    ['on a part of the review', [item('S1', ['REQ-1'], { stage: 'slice' })], true],
+    ['on an item named beforehand, which was cut as such a part', [item('S1', ['REQ-1']), part], true],
+    ['on an item that repairs what was found there', [part, item('S3', ['REQ-1'])], false],
+    ['on an item no reader was given', [item('S1', ['REQ-1'], { paths: ['src/sign.ts'] }), part], false],
+  ]
+  for (const [name, items, holds] of cases) {
+    const { show, end } = shopOf({ requirements, items, session: { branch: 'shop-1', base: 'main' } }, me)
+    const line = (await show()).text.split('\n').find((one) => one.startsWith('- REQ-1 ')) ?? ''
+    expect([name, line.includes(': shown to hold · '), (await end()).exitCode]).toEqual([name, holds, holds ? 0 : 1])
+  }
+})
+
 test('only a requirement still to be built here is said to be on no part of the plan, and no stage of the review is listed', async () => {
   const cases: readonly (readonly [Partial<PlannedRequirement>, string])[] = [
     [{}, 'still open · not yet given to any part of the plan · shop-1'],
