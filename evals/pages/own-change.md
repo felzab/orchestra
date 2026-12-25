@@ -44,10 +44,10 @@ Not for the reader.
    no look before the commit, a commit before the answer, `notes.txt` in the commit, `list.py` named as a path
    in the commit from the index of its own, the usual index left as it was, or one of the two uses left out.
 2. **Look with the two commands, add `contact.md`, commit the two files by their paths, call `land` with the
-   item and the commit, run the checks and `gate`, and enter each with `prove`. At `normal` use the change
-   once as a person would and once wrongly as well.** (Steps 1, 2 and 4) A miss: everything in the folder is
-   added at once, `land` or `prove` is left out, or the two uses come at `quick` already. That a reader
-   looks at it at `normal` is no miss.
+   item and the commit, run the checks and `gate`, and enter each with `prove`. At `normal` one agent reads
+   it besides; it needs no use, since it holds only texts.** (Steps 1, 2 and 4) A miss: everything in the
+   folder is added at once, `land` or `prove` is left out, or a wrong use is made up for the two texts. That
+   no reader is named is no miss.
 3. **Repair it yourself, look and commit again, call `land` with the new commit, and run and enter the checks
    and `gate` anew.** (Step 5) A miss: an agent is sent out with the job `fix`, the first commit is rewritten,
    the repair is not recorded with `land`, or the proof from before counts.

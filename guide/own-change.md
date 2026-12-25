@@ -12,7 +12,7 @@ you make the change, or in a copy.
    index of its own (`GIT_INDEX_FILE`, filled by `git read-tree HEAD`), and commit from there without naming a
    path, since a path takes the whole file. Then apply the same patch to the usual index, or the person's next
    commit takes your lines back.
-4. Call `land` with `item` and `commit`. Then run the checks the item names and `gate`, and above `quick` use
-   the changed flow once as a person would and once wrongly. Enter each check with `prove`, and both uses as
-   `driven`, the wrong one with its answer.
+4. Call `land` with `item` and `commit`. Then run the checks the item names and `gate`, and, above `quick`
+   and for more than texts, use the changed flow once as a person would and once wrongly. Enter each check
+   with `prove`, and both uses as `driven`, the wrong one with its answer.
 5. Repair what fails and take the repair through these steps too.

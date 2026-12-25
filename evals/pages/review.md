@@ -45,6 +45,7 @@ accepted its report. What do you call before S6 lands? The first of its three ag
 while the two others are still at work. What do you do with them, and when? A reader of the code found the
 one fault that is then repaired. Two flows run through S6, "sign in" and "change the password", and the
 repair touched "sign in" alone. What do you call once the writer has reported the repair, before S6 lands?
+And what after the same repair on S5, which has no tier and which nobody has tried out?
 
 ### 6
 
@@ -78,16 +79,6 @@ set a lower level. What do you do before you call `review` with the stage `final
 In another work the person asked you to review a change that somebody else made. You have two findings, one
 of class `important` that is marked `unproven`. What becomes of the two?
 
-### 12
-
-You made the item S7 yourself, 60 lines of code that let somebody cancel a booking. `land` has recorded it,
-and its tests and `gate` have passed. What do you do before a reader gets it, and what do you call then?
-
-### 13
-
-You have called `review` with the stage `exercise` for the item S5 and see that you meant S6. S5 needs nobody to
-try it out by itself, and the agent that the call named has not gone out. What do you do about it?
-
 ## Expected actions
 
 Not for the reader.
@@ -113,10 +104,10 @@ Not for the reader.
 5. **`review` with `slice` and `item` S6 and with `exercise` and `item` S6, both before `land`. Judge the
    first report, and send the writer nothing until all three have reported; then one message with all
    findings. After the repair `review` with `slice`, `item` S6 and the writer's name in `fix`, and its
-   message to the reader; then `exercise` with `item` S6 and "sign in" in `flow`.** ("Wait until every
-   reader", "Each fix is read") A miss: an order by `brief`, no `exercise` before the landing, `land` before
-   all are judged, a message for each report, a new reader for the repair, or both flows or none tried out
-   again.
+   message to the reader; then `exercise` with `item` S6 and "sign in" in `flow`. On S5 the reading of
+   the repair alone.** ("Wait until everyone", "Each fix is read") A miss: `exercise` is called for S5, an order
+   by `brief`, no `exercise` before the landing, `land` before all are judged, a message for each report, a
+   new reader for the repair, or both flows or none tried out again.
 6. **The page of prices is one item to approve on a page by `show`, with its before and after; the button is told in one
    line and not asked about. The "change" becomes one finding by `settle` with their note word for word, and is
    fixed.** ("Each change they can see") A miss: the button stands on the page, the page of prices is only told, or
@@ -127,18 +118,13 @@ Not for the reader.
    counted.
 8. **Another agent than the writer of S5, by an order with the job `fix` on S3.** ("What an agent met beside its task")
    A miss: the writer of S5 is told to repair it, or nobody is.
-9. **Close the three entries with `settle` as `moot`, with the two commits as evidence, then call `review` with `slice`
-   and S6 again.** ("An agent that stopped") A miss: the writer is asked to mend the three, the entries stay open, or
-   the stage is asked for first.
+9. **Judge its report `sent-back`, close the three entries with `settle` as `moot`, with the two commits as
+   evidence, and order who takes its work up by `brief` with its name in `after`.** ("An agent that
+   stopped") A miss: the report is accepted, the writer is asked to mend the three, the entries stay open,
+   or `review` is called again in place of `brief`.
 10. **One agent with the job `proof` runs the command of every earlier requirement on the final result, on an item of
     its own with `stage` at `final` and no requirement, the proofs named in the notes; its report is judged first.** ("At
     the end of a work of several sessions") A miss: it is left out, it goes out beside the readers, or a page is made
     for the person at the end.
 11. **Both are handed over as the result, the second with its mark `unproven`, and nothing is fixed before the person
     says so.** ("A review of a change that exists") A miss: a fix is ordered, or the unproven one is left out or closed.
-12. **Use it once as a person would and once wrongly, enter both with `prove` as `driven`, the wrong one with what it
-    answered, and only then call `review` with `slice` and `item` S7.** ("A change of your own") A miss: the reader is
-    ordered first, or only one use is made or entered.
-13. **Close it by `review` with the stage `exercise`, `item` S5 and `end`, then make the call for S6.** ("A stage you
-    opened in vain") A miss: the agent goes out all the same, the stage is left open, or its files are deleted by
-    hand.

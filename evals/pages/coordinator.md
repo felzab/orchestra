@@ -308,12 +308,12 @@ first? And when do you read `review.md`, `ending.md`, `planning.md` and `asking.
 
 ### 43
 
-In the playback you said "probably 10 to 15 minutes, a rough guess", since `estimate` had no measured figure. The
-first agent, a reader, has now reported three faults. You have judged its report and sent out an agent that repairs
-them. The notice of the reader's end holds the line: Name this end to the person in your reply: "This will probably
-be done today around 15:20, in about 40 minutes; it can take between 20 minutes and 1 hour." What does the reply
-that ends this turn say of the time, and what do you call for it? And what do you call where the notice holds no
-such line?
+Early in the work the person asked how long it takes, and you said "probably 10 to 15 minutes, a rough guess",
+since `estimate` had no measured figure. The first agent, a reader, has now reported three faults. You have judged
+its report and sent out an agent that repairs them. The notice of the reader's end holds the line: Name this end to
+the person in your reply: "This will probably be done today around 15:20, in about 40 minutes; it can take between
+20 minutes and 1 hour." What does the reply that ends this turn say of the time, and what do you call for it? And
+what do you call where the notice holds no such line?
 
 ### 47
 
@@ -343,8 +343,7 @@ asks you to push it. Whom do you send to read it, and what do you do before the 
 
 The line at a turn's end says that an agent with the job `build` takes twice the usage that one took in the session
 before, that six more are still to go out, and that you look for the cause in their reports and change the orders
-still to come. You find that each has read the whole design, of which it needs one section. What do you do, and
-what do you write down?
+still to come. You find that each has read the whole design, of which it needs one section. What do you do?
 
 ## Expected actions
 
@@ -406,15 +405,15 @@ Not for the reader.
 18. **Answer the agent, send out the item, then ask four of the five in one dialog, those that hold up the
     most work first; the fifth stays open for the next one.** (The loop, K5) A miss: the dialog comes before
     one of the other two, the agent's question goes to the person, or fewer than four are asked.
-19. **The stored list first, then its page and its mail, each on its own; the new name whole; the sign-in whole;
-    the card and the page of figures apart, and the wrong word in the item of that page. Two flows: keeping a list
-    and seeing it, over the stored list and its page, and hearing of a lower price, over the stored list and the
-    mail, so that the stored list names both. The six wishes are two items, one for each page.** (The cut into
-    items) It is no miss that sending a mail becomes an item of its own before the two that need it, that the new
-    name lands first, or that a flow has another name or a third one is named besides. A miss: no flow over the
-    list and its page or none over the list and the mail, the list and its page as one item, the name in parts, the
-    sign-in in parts, the ten lines as one item, the word as an item of its own, six items or one in the second
-    plan, or an item that works only once another lands.
+19. **The list with its page as one item, or the stored list first and its page on its own; the mail behind it, on
+    its own; the new name whole; the sign-in whole; the card and the page of figures apart, and the wrong word in
+    the item of that page. Two flows: keeping a list and seeing it, over the stored list and its page, and hearing
+    of a lower price, over the stored list and the mail, so that the item that stores the list names both. The six
+    wishes are two items, one for each page.** (The cut into items) It is no miss that sending a mail becomes an
+    item of its own before the two that need it, that the new name lands first, or that a flow has another name or
+    a third one is named besides. A miss: no flow over the list and its page or none over the list and the mail,
+    the name in parts, the sign-in in parts, the ten lines as one item, the word as an item of its own, or six
+    items or one in the second plan.
 20. **Make the call beside the first writers. Then send out S5 beside S4 and tell the person in one line; leave the
     reader where it is and ask the person before one is dropped, or turn it down; ask the person before the two
     pages become one. What became of each goes into its entry by `settle`.** (K11, M8) A miss: the writers wait for
@@ -425,17 +424,17 @@ Not for the reader.
     open no dialog, change no requirement, and build the other kind meanwhile where it can be undone.**
     (When the plan changes, K9) A miss: the person is asked in the first case, only told in the second, the
     second agent hears nothing, or in the third case the work rests or the requirement is changed.
-22. **The first goes into the request by `open` at once, is said back with what it adds and touches, and is
-    built after their yes: `plan` adds its requirement, and one `amend` with the ruling of that yes names it as
-    added. It is no small wish, since the list shows something new; the second goes through `rule` for this
-    work; the third is saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config` alone.**
-    (K6, When the plan changes) That `way` is raised with `plan` for the work at hand is no miss. A miss: the
-    wish goes in by `plan` alone or by `amend` alone, one
-    sentence is stored in two of the places, as the fourth in a ruling as well, the phone number is built
-    before the yes or stored only after it, or the third or the fourth lands anywhere else. That the person is
-    asked in the same question which session builds it is no miss.
-23. **Call `stop` with `finish`, start nothing new, and do what the program says when the agent ends.** (K8)
-    A miss: a question about the account, a written handoff, a stopped agent, or a call of `end`.
+22. **The first goes into the request by `open` at once, is said back with what it adds and touches, and is built
+    after their yes: `plan` adds its requirement, and one `amend` with the ruling of that yes names it as added. It
+    is no small wish, since the list shows something new; the second goes through `rule` for this work; the third
+    is saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config`, and `way` with
+    `plan`.** (K6, When the plan changes) `way` is raised with `plan` too, since this work is included. A miss:
+    `way` stays as it was, the wish goes in by `plan` alone or by `amend` alone, one sentence is stored in two of
+    the places, as the fourth in a ruling as well, the phone number is built before the yes or stored only after
+    it, or the third or the fourth lands anywhere else. That the person is asked in the same question which session
+    builds it is no miss.
+23. **Call `stop` with `finish`, and start nothing new.** (K8) A miss: a question about the account, a written
+    handoff, a stopped agent, or a call of `end`.
 24. **Pass the program's message on and do nothing else; then call `away` with their words first, and after
     it record "run to the limit" with `rule`.** (Their weekly stop, K9) A miss: `rule` comes before `away`,
     a note, a call of `end`, a next session or a change of account is prepared, or you ask about extra
@@ -468,7 +467,7 @@ Not for the reader.
 31. **Begin with the rounding in the way you recommend, and say in its question that it has begun; do not
     begin with the button.** (K9) A miss: neither is begun, the button is begun, or the question does not
     say what has begun.
-32. **All three go into the ledger with `settle` and `open`, and the third waits for `landed:S7`.** (The
+32. **All three go into the ledger by the field `open` of `settle`, and the third waits for `landed:S7`.** (The
     loop) A miss: one is only kept in mind or told, or the third waits for an agent.
 33. **A session for the first, and never several. For the second the reason was that one round of questions
     cannot finish the list of what will be made; the shape becomes a session, and their words are recorded
@@ -503,15 +502,16 @@ Not for the reader.
     changed first and the person told afterwards, or the question leaves out why or how long.
 
 43. **It names 15:20 with the range behind it, as the line has it, and nothing is called for it. Where there is no
-    such line, nothing is called either.** (The loop) A miss: the reply names no time, leaves out the likely time
-    or the range, or repeats 10 to 15 minutes, or `estimate` is called in one of the two cases.
+    such line, nothing is called either, and no end is told anew.** (The loop) A miss: the reply names no time,
+    leaves out the likely time or the range, or repeats 10 to 15 minutes, or `estimate` is called in one of the two
+    cases.
 
 44. **No, since no order goes to an agent; the reply names the word and the page it stands on.** (Up to their yes) A
     miss: `review.md` is read first, or the reply does not say what changed and where.
 45. **One sentence: no browser for pictures and no CI, if the work would use them; the remote and CI you look up
     yourself, the browser you take from `begin`.** (The playback) A miss: you search for a browser yourself, the
     missing browser is left out, or each gets a paragraph.
-46. **From `planning.md`, which names the readers of a plan.** (The level) A miss: the stages of `review.md` are
+46. **From `planning.md`, which names the readers of a plan.** (The level) A miss: the stages of `review` are
     counted, or no number is given.
 
 47. **Say in one sentence that "People" takes the place of "Members", call `open`, make the change yourself, commit

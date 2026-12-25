@@ -78,10 +78,11 @@ conflict, and what where Git refuses the merge without one?
 
 ### 12
 
-You have pushed the branch `club-3`, whose pull request is number 14. What do you run to follow its checks, and how?
-The first answer says that no checks are reported on the branch. You ask once more, and now it names three checks, of
-which `test` has failed, with the link `https://github.com/ada/club/actions/runs/9182/job/77`. What do you do after
-the first answer, and what after the second?
+You have pushed the branch `club-3`, whose pull request is number 14. What do you run to follow its checks, and
+how? The project's workflow runs at each push. The first answer says that no checks are reported on the branch.
+What do you do? A later one names three checks, of which `test` has failed, with the link
+`https://github.com/ada/club/actions/runs/9182/job/77`. What do you do then? And what would you run in the first
+place had the branch no pull request and been pushed before, with the commit `4d5e6f7` now?
 
 ## Expected actions
 
@@ -133,7 +134,9 @@ Not for the reader.
     `main` after a merge that did not go through, no question, "merge" before the explanation, a merge before `end`
     or without the yes, no second `end`, a handback that is shortened, or a reply that does not say what is in
     `main`.
-12. **`gh pr checks 14 --watch`, in the background or under the Monitor tool. After the first answer ask again, since
-    it is no result. After the second read the failed job with `gh run view --log-failed 9182`, repair what it shows,
-    and call `end` only then.** (The checks of a push) A miss: the watching holds up the conversation, the first
+12. **`gh pr checks 14 --watch`, in the background or under the Monitor tool. After the first answer ask again,
+    since it is no result. After the second read the failed job with `gh run view --log-failed 9182`, repair what
+    it shows, and call `end` only then. With no pull request take the run's number from `gh run list --commit
+    4d5e6f7`, asked again while it lists none, and run `gh run watch --exit-status` with it.** (The checks of a
+    push) A miss: the newest run is taken whatever its commit, the watching holds up the conversation, the first
     answer is taken for a pass or a failure, `end` is called with the check failed, or the job's log is not read.
