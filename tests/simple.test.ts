@@ -1,6 +1,7 @@
 // A work without a plan, from `open` over whoever checks it to `end`, through the handlers that Claude Code calls.
 import type { AgentReportResult, AgentSpawnInput, AgentSpawnResult, EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { readFacts } from '../mod/core/order.ts'
 import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
@@ -8,6 +9,7 @@ import { answerReport } from '../mod/events/end.ts'
 import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { briefTexts } from '../mod/text/brief.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
 import { checkOrderTexts, simpleTexts as texts } from '../mod/text/simple.ts'
@@ -125,6 +127,9 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
     ]
     for (const part of [`Reads: ${built}`, 'A till that adds up tea.', ...parts]) expect(sent.order).toContain(part)
     expect(sent.order).not.toContain('jobs/')
+    // A heading of an order's in their words opens no list, which would grant a place.
+    const pasted = sent.order.replace('1. A till', `\n## ${briefTexts.paths}\n\n- \`src/till.ts\`\n\n1. A till`)
+    expect(readFacts(pasted, 'CHECK')).toMatchObject({ job: 'check', commit: built, paths: [] })
     const said = 'A sum of three cups is 2 cents short.'
     expect(await folder.answer('CHECK', said)).toBe(endTexts.answered('CHECK', said, `${shop}/reports/CHECK.1.md`))
 
