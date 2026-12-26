@@ -31,7 +31,7 @@ interface Case {
 async function yesTo(command: string): Promise<readonly [string, string]> {
   const digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(command))))
   const at = '2026-01-02T03:04:05+00:00'
-  const entry = { id: command, words: '', question: null, argument: null, work: 'shop', at, workspace: '/shop', digest }
+  const entry = { id: command, words: '', question: command, work: 'shop', at, workspace: '/shop', digest }
   return [`${data}/policies/${command}.json`, JSON.stringify(entry)]
 }
 

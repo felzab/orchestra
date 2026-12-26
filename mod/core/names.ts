@@ -3,7 +3,7 @@ import { nameTexts } from '../text/names.ts'
 import { ownFolders } from './files.ts'
 import type { Plan, Session, Work } from './records.ts'
 
-/** A folder in the data root, and whether it holds a work or other files, such as an old programme's. */
+/** A folder in the data root, and whether it holds a work or other files. */
 export interface NamedFolder {
   readonly name: string
   readonly value: 'work' | 'other'

@@ -106,7 +106,7 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   // Nobody of this session has reported yet, so its own minutes replace a time that rests on the session before.
   expect(await shop({ items: ['S2'], said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
   // A conversation that was compacted or cleared reads it all the same, from the log.
-  const cleared = shop({ log: `${JSON.stringify(line('toldEnd', -20, { session: 'shop-1', end: at(220), parts: 4 }))}\n` })
+  const cleared = shop({ log: `${JSON.stringify(line('toldEnd', -20, { session: 'shop-1', end: at(210), parts: 4, as: [] }))}\n` })
   expect(await cleared.end()).toContain('\nThe end last told stands: around 15:30.')
   // While the week holds new agents no end stands, and where none was told there is none to take back.
   expect((await shop({ said: 220, percent: 90 }).end()).split('\n')).toContain('Name no end: the week holds new agents back.')

@@ -123,7 +123,7 @@ test('a call from the coordinator, or from an agent the index does not hold, is 
 test('a requirement the plan moved since is answered as the order names it, and without an order the verdicts are taken as given', async () => {
   const folder = folderOf()
   const item = { title: 'The cart', paths: [], premises: [] }
-  const requirement = { statement: 'It holds.', source: 'ruling 1', proof: 'a test' }
+  const requirement = { statement: 'It holds.', source: 'ruling 1', proof: 'a test', kind: 'test' }
   const plan = {
     format: 1,
     sessions: [],

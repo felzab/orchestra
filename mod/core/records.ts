@@ -13,19 +13,19 @@ import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 // Beside the works
 
-/** A stored yes, which the program itself reads later. */
+/** A stored yes to a command of the project's file, which the program itself reads later. */
 export interface Policy {
   readonly id: string
   /** The person's own words. */
   readonly words: string
-  readonly question: string | null
-  readonly argument: string | null
+  /** The command as it was shown. */
+  readonly question: string
   readonly work: string
   readonly at: string
-  /** With a yes to a command of the project's file: the folder it runs for, as `workspace` of `work.json` spells it. */
-  readonly workspace?: string
-  /** With such a yes: the SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
-  readonly digest?: string
+  /** The folder the command runs for, as `workspace` of `work.json` spells it. */
+  readonly workspace: string
+  /** The SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
+  readonly digest: string
 }
 
 export const writtenKinds = ['excludeLine', 'git', 'gitConfig'] as const
@@ -199,7 +199,7 @@ export interface PlannedRequirement {
   /** `sentence <n>` or `ruling <n>`, several set apart by commas, and `derived: <part>` last or alone. */
   readonly source: string
   readonly proof: string
-  readonly kind?: ProofKind
+  readonly kind: ProofKind
   /** The ids of the requirements it needs. */
   readonly needs?: readonly string[]
   /** The name of the session that owns it. */
@@ -405,8 +405,7 @@ export interface LedgerEntry {
   readonly class?: Finding['class']
   /**
    * Who changed the class: a check with its round, as `S1-CHECK 1`, whoever found it with the place in its later report, as
-   * `S1-BUILD 2 F3`, or `coordinator`, which only makes it higher. A line that changes the class without it, as older ledgers
-   * hold, is the word of whoever found it.
+   * `S1-BUILD 2 F3`, or `coordinator`, which only makes it higher.
    */
   readonly classBy?: string
   readonly harm?: string
@@ -751,17 +750,17 @@ interface Counted {
  * the weekly stop before it, what the work takes of the week was named by then. `noneLeft` is no end: no further agent is planned.
  */
 const waysTold = ['gone', 'least', 'anyMoment', 'paused', 'week', 'noneLeft'] as const
-export type WayTold = (typeof waysTold)[number]
+type WayTold = (typeof waysTold)[number]
 
 /** What somebody was told of the end, one line for all that was new. The first time told in a session is held against its real end. */
 interface ToldEnd {
-  /** The moment as it was named. An earlier line, which holds no list in `as`, has it to the second. */
+  /** The moment as it was named. */
   readonly end: string
-  /** The parts the plan had then. A line from before this was noted holds none. */
-  readonly parts?: number | null
+  /** The parts the plan had then. */
+  readonly parts: number
   /** How many agents the plan called for in all, with `noneLeft`. */
   readonly agents?: number
-  readonly as?: WayTold | readonly WayTold[]
+  readonly as: readonly WayTold[]
 }
 
 /**
@@ -884,19 +883,15 @@ const timeOrNull = orNull(time)
 const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
 
-const policy = object<Policy>(
-  {
-    id: text,
-    words: text,
-    question: textOrNull,
-    argument: textOrNull,
-    work: text,
-    at: time,
-    workspace: text,
-    digest: text,
-  },
-  ['workspace', 'digest'],
-)
+const policy = object<Policy>({
+  id: text,
+  words: text,
+  question: text,
+  work: text,
+  at: time,
+  workspace: text,
+  digest: text,
+})
 
 const writtenThing = object<WrittenThing>({
   kind: { enum: writtenKinds },
@@ -1081,7 +1076,7 @@ const plan = object<Plan>(
             }),
           ),
         },
-        ['kind', 'needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'],
+        ['needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'],
       ),
     ),
     items: listOf(
@@ -1212,9 +1207,9 @@ const kindSchemas: { readonly [K in keyof KindFields]: SchemaOf<KindFields[K]> }
   toldEnd: object<ToldEnd>(
     {
       ...{ end: time, parts: { type: 'integer', minimum: 0 }, agents: { type: 'integer', minimum: 0 } },
-      as: { anyOf: [{ enum: waysTold }, listOf({ enum: waysTold })] },
+      as: listOf({ enum: waysTold }),
     },
-    ['parts', 'agents', 'as'],
+    ['agents'],
   ),
   weekFull: object<WeekFull>({
     stop: { type: 'integer', minimum: 0 },

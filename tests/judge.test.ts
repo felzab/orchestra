@@ -220,7 +220,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
     JSON.stringify({ format: 1, sessions: [], items: [part('S1', own), ...['S2', 'S3', 'S4'].map((id) => part(id, { landed: '4d5e6f7' })), part('S5')] })
   // The builder took half an hour, so the one part still to build is told twice that ahead.
   const built = { kind: 'reported', at: atMinute(-30), session: 'shop-1', conversation: me, agent: name, round: 1 }
-  const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5 })
+  const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5, as: [] })
   const open = (kind: string, fields: JsonObject = {}): string =>
     `${JSON.stringify({ event: 'open', id: 'L-1', at: atMinute(-60), kind, text: 'Which colour?', holder: 'person', ...fields })}\n`
   const [planPath, ledgerPath, askedPath] = [`${shop}/plan.json`, `${ledger}/0001.jsonl`, `${shop}/asked/ab12.json`]
@@ -601,7 +601,7 @@ test('an id not met stands in the words of the plan, in one entry also once they
   const made = makeShop()
   const { files, judge, lines, report } = made
   const plan = (statement: string): void => {
-    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test' }
+    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test', kind: 'test' }
     files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [requirement] }))
   }
   plan('A guest keeps the cart.')
@@ -747,7 +747,7 @@ test('what a later round names again has to be given to its item anew, but not w
 test('an id that was left out opens nothing, and one that is wanted after all opens again', async () => {
   const { files, judge, lines, report } = makeShop()
   const plan = (change: object): void => {
-    const requirement = { id: 'REQ-2', statement: 'A guest keeps the cart.', source: 'sentence 1', proof: 'A test' }
+    const requirement = { id: 'REQ-2', statement: 'A guest keeps the cart.', source: 'sentence 1', proof: 'A test', kind: 'test' }
     files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [{ ...requirement, ...change }] }))
   }
   const leftOut: readonly object[] = [

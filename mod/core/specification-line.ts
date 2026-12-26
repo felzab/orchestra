@@ -50,21 +50,21 @@ function joinRuling(source: string, ruling: number | null): string {
 
 /** Whether a line of a specification says what the plan says of this requirement. */
 export function holdsWords({ statement, kind, proof }: RequirementLine, one: PlannedRequirement): boolean {
-  return statement === statementOf(one).trim() && kind === (one.kind ?? null) && proof === one.proof.trim()
+  return statement === statementOf(one).trim() && kind === one.kind && proof === one.proof.trim()
 }
 
 /** The line of this requirement as the plan has it now. What the line alone says, such as what it needs, stays. */
 export function amendLine(line: string, one: PlannedRequirement, ruling: number | null): string {
   const read = readRequirementLine(line)
   if (read === null) return line
-  const { kind = null, proof } = one
+  const { kind, proof } = one
   const source = read.source === null ? null : joinRuling(read.source, ruling)
   return writeRequirementLine({ ...read, statement: statementOf(one), kind, proof, source })
 }
 
 /** The line of this requirement where none stands that could be changed. */
 export function writeLine(one: PlannedRequirement): string {
-  const { id, source, kind = null, proof, needs = [] } = one
+  const { id, source, kind, proof, needs = [] } = one
   return writeRequirementLine({ id, statement: statementOf(one), source, kind, proof, needs })
 }
 

@@ -89,7 +89,7 @@ function proofOf(requirement: Requirement, facts: TableFacts): Evidence | undefi
 /** The requirements of an item that something showed to hold before its last landing and nothing has since. */
 export const toProveAgain = (rows: readonly TableRow[], item: string): readonly string[] =>
   rows.flatMap(({ item: own, isDue, requirement: { id, kind, evidence = [] } }) =>
-    own === item && isDue && evidence.some((one) => kind === undefined || one.kind === kind) ? [id] : [],
+    own === item && isDue && evidence.some((one) => one.kind === kind) ? [id] : [],
   )
 
 /** What the last amendment that changed its statement or its proof made of the statement, where one did. */

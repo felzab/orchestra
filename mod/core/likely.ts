@@ -6,7 +6,7 @@ import { typeOf, type Job } from './jobs.ts'
 import { isPlanShows } from './plan-reading.ts'
 import { isStage } from './readers.ts'
 import { hasShownDrafts } from './ready.ts'
-import { type Helper, isOfKind, type LogFields, type LogLine, type Plan, type PlannedItem, type Ruling, type Session, type WayTold } from './records.ts'
+import { type Helper, isOfKind, type LogFields, type LogLine, type Plan, type PlannedItem, type Ruling, type Session } from './records.ts'
 import { timeAt } from './time.ts'
 
 /**
@@ -41,9 +41,9 @@ export const linesIn = <K extends 'counted' | 'toldEnd' | 'weekFull'>(lines: rea
   lines.flatMap((line) => (line.session === session && isOfKind(line, kind) ? [line] : []))
 
 /**
- * The factors of the newest of these earlier sessions that left one, or `null`. A session leaves none that was written
- * before the count was, that ended after one agent, or that was cut short, so that fewer than half of the agents it had
- * counted went out. Where none had measured anything as it counted, both are `null`.
+ * The factors of the newest of these earlier sessions that left one, or `null`. A session leaves none that was never
+ * counted, that ended after one agent, or that was cut short, so that fewer than half of the agents it had counted went
+ * out. Where none had measured anything as it counted, both are `null`.
  */
 export function factorsOf(
   earlier: readonly Pick<Session, 'name'>[],
@@ -280,15 +280,12 @@ const toldEndOf = (likely: Likely, now: number): string | null =>
 
 /**
  * The ends told in this session, in their order and whichever conversation told them: the moment as it was named, and how
- * many parts the plan held then, `null` where nobody kept it. `isLeast` is whether that was the least the work can take, or
- * was taken back since.
+ * many parts the plan held then. `isLeast` is whether that was the least the work can take, or was taken back since.
  */
 export const saidIn = (lines: readonly LogLine[], session: string) =>
-  linesIn(lines, session, 'toldEnd').flatMap(({ at, end, parts = null, as: how }) => {
-    const as: readonly WayTold[] = typeof how === 'string' ? [how] : (how ?? [])
-    const told = as === how ? end : toldAt(Date.parse(end), (Date.parse(end) - Date.parse(at)) / 60_000)
-    return as.includes('noneLeft') ? [] : [{ at, end: told, parts, as, isLeast: as.includes('least') || as.includes('gone') }]
-  })
+  linesIn(lines, session, 'toldEnd').flatMap(({ at, end, parts, as }) =>
+    as.includes('noneLeft') ? [] : [{ at, end, parts, as, isLeast: as.includes('least') || as.includes('gone') }],
+  )
 /** An end of a session as somebody was told it. */
 export type SaidEnd = ReturnType<typeof saidIn>[number]
 
@@ -300,7 +297,7 @@ export const hasClock = ({ end, at, isLeast }: SaidEnd): boolean => !isLeast && 
 
 /** With how many agents planned in all the person last heard that no further one is, `null` where an end was told since. */
 export const leftIn = (lines: readonly LogLine[], session: string): number | null =>
-  linesIn(lines, session, 'toldEnd').findLast(({ as }) => as?.includes('gone') !== true)?.agents ?? null
+  linesIn(lines, session, 'toldEnd').findLast(({ as }) => !as.includes('gone'))?.agents ?? null
 
 /** How an end differs from the one last told: `gone` where a time was told and none can be told any more. */
 export type Move = 'first' | 'same' | 'later' | 'earlier' | 'gone'

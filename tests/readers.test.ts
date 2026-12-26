@@ -390,7 +390,8 @@ test('from 6,500 lines on a work of several parts at thorough is read in pieces,
   expect(rest(2, changed, byProof('S4', 'S4'))).toEqual([{ ...joints, ...ofFour }])
   const ofReview = { kind: 'review', leftBy: { index: 0, count: 5, reads: ['setup.sh'] } } as const
   expect(rest(0, [], byProof(null, 'setup.sh'), ofReview)).toEqual([{ ...fifth, items: [], holds: [] }])
-  // Its order says that it read a piece, though by now one item alone is left. One that went out before had none of a large work.
+  // Its order says that it read a piece, though by now one item alone is left. One that went out while the work was small
+  // had none of a large one.
   const single = { ...undone, linesOf: new Map([['src/4.ts', 9000]]) }
   expect(rest(1, ['src/4.ts'], byProof('S4', 'S4'), single)).toEqual([{ ...second, ...ofFour, flows: ['B'], reads: ['src/4.ts'], carries: [] }])
   const older = ask({ ...large, left: byProof('S4', 'S4') })
@@ -414,7 +415,7 @@ test('an item is used by itself at the high tier, and not as the only part or fo
 
 test('a work is one of one part whatever stages, repairs and things handed over its plan holds besides', () => {
   const row = (number: number, given: Partial<PlannedRequirement> = {}): PlannedRequirement => ({
-    ...{ id: `REQ-${String(number)}`, statement: 'It holds.', source: 'sentence 1', proof: 'a test' },
+    ...{ id: `REQ-${String(number)}`, statement: 'It holds.', source: 'sentence 1', proof: 'a test', kind: 'test' },
     ...given,
   })
   const later = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] } as const

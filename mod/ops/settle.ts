@@ -381,7 +381,7 @@ export function foundAs(lines: readonly LedgerLine[], ids: readonly string[]): {
     if (line.event === 'close' || !ids.includes(line.id) || line.class === undefined) continue
     // What is opened again at the class it had says nothing new.
     if (line.classBy === byCoordinator || /^\S+ \d+$/.test(line.classBy ?? '') || (line.event === 'open' && line.class === last.class)) continue
-    last = { class: line.class ?? undefined, at: line.at, from: line.classBy ?? (line.event === 'open' ? (line.from ?? '') : '') }
+    last = { class: line.class ?? undefined, at: line.at, from: line.classBy ?? line.from ?? '' }
   }
   return last
 }

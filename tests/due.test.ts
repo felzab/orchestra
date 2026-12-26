@@ -153,7 +153,7 @@ test('a dispatch that waits for a free place keeps every item back, and is named
 /** A plan whose item S1 is to meet a requirement for each of these. */
 const holding = (...given: readonly Partial<PlannedRequirement>[]): DueFacts['plan'] => {
   const requirements = given.map((one, index) => ({
-    ...{ id: `REQ-${String(index + 1)}`, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', ...one },
+    ...{ id: `REQ-${String(index + 1)}`, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'command' as const, ...one },
   }))
   return { format: 1, sessions: [], requirements, items: [item('S1', { requirements: requirements.map(({ id }) => id) })] }
 }
@@ -743,7 +743,7 @@ test("a turn's end reads the work's files, and closes a dispatch no start closes
   )
 
   // The ends before looked at five parts, and the log says so.
-  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test' }
+  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test', kind: 'test' }
   const grown = ['S6', 'S7', 'S8'].map((id) => item(id, { requirements: ['REQ-1'], after: ['S3'] }))
   const plan = JSON.parse(folder.files.get(`${shop}/plan.json`) ?? '') as { readonly items: readonly PlannedItem[] }
   folder.files.set(`${shop}/plan.json`, JSON.stringify({ ...plan, requirements: [requirement], items: [...plan.items, ...grown] }))

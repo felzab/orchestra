@@ -33,7 +33,7 @@ const finding = { id: 'L-1', at: recorded.createdAt, kind: 'finding', text: 'The
  * Amendments changed REQ-1, a line of this session, REQ-3 in an earlier one, REQ-4 and REQ-5.
  */
 function readable(more: Readonly<Record<string, string>> = {}) {
-  const one = (id: string, session: string) => ({ id, session, statement: 'It adds up.', source: 'sentence 1', proof: 'A test' })
+  const one = (id: string, session: string) => ({ id, session, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'test' })
   const plan = {
     format: 1,
     sessions: [{ number: 2, name: 'shop-2', state: 'planned', specification: 'specs/shop-2.md', preconditions: [] }],

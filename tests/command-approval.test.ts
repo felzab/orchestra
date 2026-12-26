@@ -77,8 +77,7 @@ const yesTo = (change: JsonObject): string =>
   JSON.stringify({
     id: 'y',
     words: 'Run it',
-    question: null,
-    argument: null,
+    question: install,
     work: 'shop',
     at: '2026-01-02T03:04:05+00:00',
     workspace: '/shop',
@@ -116,7 +115,7 @@ test('a yes is stored for each command as it stands, and a later conversation is
   expect(commandsIn(folder.shown[0] as Shown)).toEqual(
     `- ${install}\n- echo "Grüße"\nls\t\\u{1b}[8m\\u{202e}\n- push ${token}`,
   )
-  const entry = { words: 'Run them', argument: null, work: 'shop', workspace: '/shop' }
+  const entry = { words: 'Run them', work: 'shop', workspace: '/shop' }
   expect(folder.stored()).toMatchObject([
     { ...entry, digest, question: install },
     { ...entry, digest: 'd1fd7c3cc5f4b3da891e15b6ce53a3e87cecbe3ace0933d3a2718fc8534042e8' },
