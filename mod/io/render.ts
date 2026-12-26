@@ -147,25 +147,26 @@ const shown = new Map<string, string>()
 
 /**
  * Whether the browser gives a page the look it is asked for. One that does not know the flag draws the page in this
- * computer's own look without a word, and the picture would bear a wrong name. Asking takes a run of the browser's own.
+ * computer's own look without a word, and the picture would bear a wrong name. Asking takes a run of the browser's own. One
+ * that had not ended in time says nothing of the look, so `isLate` tells it from a no.
  */
 export async function showsScheme(
   $: EngineInterface,
   browser: Browser,
   folder: string,
   scheme: Scheme,
-): Promise<Profile & { readonly isShown: boolean }> {
+): Promise<Profile & { readonly isShown: boolean; readonly isLate: boolean }> {
   const look = `${scheme} ${browser.path}`
   const seenWith = shown.get(look)
   // What stayed of that profile was told then.
-  if (seenWith !== undefined) return { profile: seenWith, stayed: null, isShown: true }
+  if (seenWith !== undefined) return { profile: seenWith, stayed: null, isShown: true, isLate: false }
   const { result, ...own } = await inProfile($, folder, (profile) => {
     const flags = browserFlags(browser.system, profile, { width: 320, height: 320, scale: 1, scheme })
-    return runToEnd($, [browser.path, ...flags, '--dump-dom', probePage]).catch(() => null)
+    return runToEnd($, [browser.path, ...flags, '--dump-dom', probePage]).catch(() => '')
   })
   const isShown = schemeIn(result ?? '') === scheme
   if (isShown) shown.set(look, own.profile)
-  return { ...own, isShown }
+  return { ...own, isShown, isLate: result === null }
 }
 
 /** Runs something with a fresh profile, and deletes that behind it. */

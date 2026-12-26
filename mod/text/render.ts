@@ -6,6 +6,8 @@ interface Size {
   readonly height: number
 }
 
+const notInTime = 'had not finished after 20 seconds and was ended'
+
 const pixels = ({ width, height }: Size): string => `${String(width)} by ${String(height)} pixels`
 
 export const renderTexts = {
@@ -48,8 +50,12 @@ export const renderTexts = {
     `${browser}, at ${path}, did not show a test page in its ${scheme} look when asked for that, so no picture was taken. It may ` +
     'be too old. Make the same call without "scheme": it shows the page in the look this computer is set to, or says why no ' +
     'picture can be taken.',
+  /** Of the test page before the picture, which has no script that never ends and asks no server for anything. */
+  lateScheme: (browser: string, path: string, scheme: Scheme): string =>
+    `No picture was taken: ${browser}, at ${path}, opened a test page first, to see whether it gives the ${scheme} look. It ` +
+    `${notInTime}. That happens while this computer is busy, and says nothing of your page. Make the same call again.`,
   late: (width: number, browser: string): string =>
-    `- No picture at width ${String(width)}: ${browser} had not finished after 20 seconds and was ended. That happens ` +
+    `- No picture at width ${String(width)}: ${browser} ${notInTime}. That happens ` +
     'with a page whose script never ends, or that keeps a request to its server open, and also while this computer is ' +
     'busy. Where nothing in the page explains it, make the same call again.',
   none: (width: number, browser: string, mayBeSnap: boolean): string =>

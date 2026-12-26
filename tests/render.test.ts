@@ -125,6 +125,11 @@ test('a picture bears the name of its view, and an earlier one stays as it is', 
 })
 
 test('a picture is called light or dark only where the browser gives that look, which is asked until it says yes', async () => {
+  // A test page that does not end in time says nothing of the look.
+  const busy = computer({}, { 320: 'hangs' })
+  const late = await busy.ask({ view: '/shop/home.html', widths: [390], scheme: 'dark' })
+  const why = renderTexts.lateScheme('Chrome', '/usr/bin/google-chrome', 'dark')
+  expect([late, busy.started.length, busy.closed, busy.pictures()]).toEqual([{ exitCode: 1, text: why }, 1, [0], []])
   // In this order, since a yes counts for each call after it: a no is asked again, and so is the other look.
   for (const [scheme, only, setting, name, starts] of [
     [undefined, null, null, 'home-390.png', 1],

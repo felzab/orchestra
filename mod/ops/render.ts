@@ -130,7 +130,8 @@ async function runRender($: EngineInterface, call: Call): Promise<Outcome> {
     all.flatMap(({ profile, stayed }) => (stayed === null ? [] : [renderTexts.stayed(profile, stayed)]))
   const seen = scheme === undefined ? null : await step(renderSteps.tryScheme, () => showsScheme($, browser, folder, scheme))
   if (scheme !== undefined && seen?.isShown === false) {
-    return { kind: 'failed', text: [renderTexts.noScheme(browser.name, browser.path, scheme), ...stayedOf([seen])].join('\n') }
+    const why = (seen.isLate ? renderTexts.lateScheme : renderTexts.noScheme)(browser.name, browser.path, scheme)
+    return { kind: 'failed', text: [why, ...stayedOf([seen])].join('\n') }
   }
   const shot = { address, name: nameOf(view), folder, height, scale, scheme }
   // At once, so that a call whose pages never end takes no longer than one of them.
