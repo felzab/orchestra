@@ -21,6 +21,7 @@ import {
   openEntries,
   type Plan,
   type PlannedItem,
+  type Ruling,
   type Session,
   type Work,
 } from './records.ts'
@@ -76,6 +77,8 @@ export interface DueFacts {
   /** `null` where a part of it could not be read, since what was judged is then unknown. */
   readonly log: readonly LogLine[] | null
   readonly orders: readonly (Pick<OrderFacts, 'job' | 'item' | 'paths' | 'succeeds' | 'checklists'> & { readonly name: string })[]
+  /** Every ruling of the work. Left out where they could not be read, and each look at drafts counts then. */
+  readonly rulings?: readonly Ruling[]
   /** The names of the orders that were taken back before anybody started on them. */
   readonly takenBack: readonly string[]
   /** As `askedPoints` gives them. */
@@ -298,7 +301,7 @@ function findCome(facts: DueFacts) {
 }
 
 function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
-  const { isWeekHeld, running, plan, helpers, log, session } = facts
+  const { isWeekHeld, running, plan, helpers, log, session, rulings } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
   if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
@@ -314,7 +317,7 @@ function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): stri
     if (item !== undefined && log !== null && isLearned(item, { helpers, log })) return dueTexts.studied(name)
     if (item === undefined || plan === null) return null
     if (item.landed !== undefined) return dueTexts.landed(name)
-    return isDoneUnlanded(item, plan, { begun: begunIn(facts), isToLand: isToLand(item, plan, session) }) ? dueTexts.done(name) : null
+    return isDoneUnlanded(item, plan, { begun: begunIn(facts), isToLand: isToLand(item, plan, session), rulings }) ? dueTexts.done(name) : null
   }
   const agent = event === 'reported' ? helpers.find((one) => one.name === name) : undefined
   if (agent === undefined || agent.state === 'dispatched' || agent.state === 'running') return null
@@ -494,7 +497,7 @@ function isToLand(item: PlannedItem, { items = [] }: Plan, { branch }: Session):
  * `waiting` the items that wait for the person's answer alone.
  */
 function findReady(
-  { work, session, isWeekHeld, plan, helpers, unlanded, entries, log, orders, asked }: DueFacts,
+  { work, session, isWeekHeld, plan, helpers, unlanded, entries, log, orders, asked, rulings }: DueFacts,
   others: ReadonlySet<string | null>,
 ) {
   const isFull = entries.filter(({ kind }) => kind === 'dispatch').some(({ trigger }) => trigger === 'slot')
@@ -511,12 +514,12 @@ function findReady(
   /**
    * Evidence without a landing shows that it holds where nothing has to land, as `proofOf` in
    * `mod/core/requirement-table.ts` has it. What a review showed stands so still on an item that repairs what was found, and
-   * says nothing of the repair. That the person took back what they said of a look is not known here.
+   * says nothing of the repair.
    */
   const isOwed = (id: string, isLanding: boolean): boolean => {
     const one = known.get(id)
     if (one === undefined) return true
-    return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && (isLanding || !isShownUnlanded(one))
+    return begun.includes(one.session ?? session.name) && !isElsewhere(one, begun) && (isLanding || !isShownUnlanded(one, rulings))
   }
   // What a review read, of which nothing lands, is no ready item.
   const isOwn = (item: PlannedItem): boolean =>
@@ -526,7 +529,7 @@ function findReady(
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
   const isShared = (item: PlannedItem, { paths }: Pick<PlannedItem, 'paths'>): boolean =>
     paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))
-  const isDone = (item: PlannedItem): boolean => isDoneUnlanded(item, plan, { begun, isToLand: isToLand(item, plan, session) })
+  const isDone = (item: PlannedItem): boolean => isDoneUnlanded(item, plan, { begun, isToLand: isToLand(item, plan, session), rulings })
   const left = readyItems(plan, unlanded, claimed, { helpers, log }, isDone)
     .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
   const isAsked = (item: PlannedItem): boolean => askedOf(item, asked).length > 0

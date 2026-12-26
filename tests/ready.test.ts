@@ -51,7 +51,7 @@ test('an item can begin once the drafts it stands behind were approved, which la
   const readyWith = (paths: readonly string[], ...evidence: readonly (typeof look)[]) => {
     const items = [item('S1', { paths, requirements: ['REQ-1'] }), item('S2', { after: ['S1'] })]
     const plan: Plan = { format: 1, sessions: [], requirements: [{ ...requirement, evidence }], items }
-    const isDone = (one: PlannedItem): boolean => isDoneUnlanded(one, plan, { begun: [], isToLand: true })
+    const isDone = (one: PlannedItem): boolean => isDoneUnlanded(one, plan, { begun: [], isToLand: true, rulings: undefined })
     return readyItems(plan, [helper('S1-BUILD', { item: 'S1' })], [], none, isDone).map(({ id }) => id)
   }
   const drafts = ['/data/shop/design/look']

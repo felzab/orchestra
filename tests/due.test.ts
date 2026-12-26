@@ -290,6 +290,33 @@ test('what stands behind an item that is over though nothing of it lands can beg
   }
 })
 
+test('drafts whose approval the person took back hold up what stands behind them again', async () => {
+  const shop = `${data}/shop`
+  const ruling = (number: number, given: object = {}) => ({
+    ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Fits.', reach: 'question', source: 'chat' },
+    ...{ withdraws: null, sets: null, note: null, replaces: null, ...given },
+  })
+  const evidence = [{ at, kind: 'look', what: 'ruling 1', result: 'Fits.', commit: null, landing: null }]
+  const requirement = { id: 'REQ-1', statement: 'Two looks.', source: 'sentence 1', proof: 'A look.', kind: 'look', evidence }
+  const drafts = item('S1', { paths: [`${shop}/design/look`], requirements: ['REQ-1'] })
+  const { files = {} } = worked(me, { way: 'simple', branch: 'shop-1' })
+  const endWith = async (rulings: string): Promise<string | null> => {
+    const folder = inProject(makeCaller({ files: { ...files, ...agentFiles('a1', 'S1-BUILD', { state: 'reported', report: 'a.md', tree: null, branch: null }), [`${shop}/log/0001.jsonl`]: `${JSON.stringify(judged('S1-BUILD', 'accepted'))}\n`, [`${shop}/rulings.jsonl`]: rulings, [`${shop}/plan.json`]: JSON.stringify({ format: 1, sessions: [], items: [drafts, item('S2', { after: ['S1'] })], requirements: [requirement] }) } }))
+    folder.made.run('/shop', ['switch', '-c', 'shop-1'])
+    const $ = { ...folder.$, plugin: { root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
+    const scope = await makeScope($, run)
+    const live = await findLiveSession($, scope)
+    if (live === null) throw new Error('no live session')
+    return (await dueLine($, scope, live)).line
+  }
+  const lines = (...all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
+  const ready = dueTexts.ready(['S2'])
+  expect(await endWith(lines(ruling(1)))).toContain(ready)
+  expect((await endWith(lines(ruling(1), ruling(2, { answer: 'No, not that one.', withdraws: 1 }))))?.includes(ready) ?? false).toBe(false)
+  // The same decision for longer is still that one.
+  expect(await endWith(lines(ruling(1), ruling(2, { reach: 'work', replaces: 1 })))).toContain(ready)
+})
+
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
   const shared = { paths: ['src/S2.ts', 'src/shared.ts'] }
   const two = planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', shared), item('S3'))
