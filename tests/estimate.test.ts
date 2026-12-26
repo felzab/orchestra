@@ -9,6 +9,7 @@ import type { Call, Caller, EndFacts, JsonObject, OrderFacts } from '../mod/core
 import { answerCommand } from '../mod/events/command.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { savingsPart } from '../mod/ops/brief-savings.ts'
+import { readTier } from '../mod/io/plan-tier.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { describeFigures } from '../mod/ops/end-final.ts'
 import { endInOneLine, estimateAtEnd } from '../mod/ops/estimate.ts'
@@ -182,7 +183,7 @@ const byWeek = { kind: 'week', resetsAt: monday, goesOn: false } as const
 const byPerson = { kind: 'stopped' } as const
 const noPause = { isAhead: false, move: null, resetsAt: null }
 /** Behind who is still to come, where nobody has measured what they take of the week. */
-const { weekUnknown } = estimateTexts
+const weekUnknown = estimateTexts.weekUnmeasured(0, unknownShare)
 /** Twice the counted figure, with the half and the double of it. */
 const twice = (count: number): Reach => ({ from: count, likely: 2 * count, to: 4 * count })
 const ends = (minutes: number, all = 5, open = 4, isGuessed = false): string =>
@@ -643,6 +644,30 @@ test("a work's first session says by the project's last work whether the week ho
   expect(await begin({ percent: 81 }, { took: 0.02 }).estimate()).toStartWith('There is no end to tell now: the weekly stop holds new agents back.')
 })
 
+test("on Ultra a project that has measured nothing hears what two works of orchestra's own say of the week, and on another plan that nobody can say", async () => {
+  // At this level each part is one agent.
+  const sessions = [{ number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }] as const
+  const large = { percent: 20, plan: { items: Array.from({ length: 63 }, (_, index) => item(`S${String(index + 1)}`)), sessions }, change: { way: 'quick' } } as const
+  const ofTrials = "In two large works of orchestra's own it was 0.16 to 0.18 % on Ultra, repairs included. By that, the 63 agents still to come would take about 10 to 11 % of your week; it can be more."
+  const cases = [
+    ['max_20x', {}, true, false],
+    ['max_5x', {}, false, false],
+    // Two points were measured for the two agents of an earlier work.
+    ['max_20x', { took: 2 }, false, true],
+  ] as const
+  for (const [planTier, work, isByTrials, isMeasured] of cases) {
+    const one = shop(large)
+    for (const [path, text] of endedWork('old-0', work)) one.files.set(path, text)
+    const asked = () => Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ planTier }), stderr: '' })
+    expect(await readTier({ ...one.$, process: { run: asked } } as unknown as EngineInterface, true)).toBe(planTier)
+    const said = await one.estimate()
+    expect([planTier, said.includes(ofTrials), said.includes(weekUnknown), said.includes('Each agent took about 1 % of the week')]).toEqual([planTier, isByTrials, !isByTrials && !isMeasured, isMeasured])
+    // For the approval of a plan it goes by the number that the call gives.
+    if (isByTrials) expect((await answerCall(one.$, makeRegistry(one.$), callOf('estimate', 'coordinator', { agents: [{ session: 'shop-3', count: 100 }] }), run)).text).toContain('the 100 agents still to come would take about 16 to 18 % of your week')
+  }
+  expect(await readTier({ ...shop({}).$, process: { run: () => Promise.resolve({ exitCode: 0, stdout: '{}', stderr: '' }) } } as unknown as EngineInterface, true)).toBeNull()
+})
+
 test('the first order of a session names its end and what the week does not hold, once and before anybody goes out', async () => {
   const items = ['S1', 'S2', 'S3'].map((id) => item(id))
   const begin = (given: Given, ...works: readonly Ended[]) => {
@@ -726,7 +751,7 @@ test('the first order of a session names its end and what the week does not hold
   }
 
   // `status` names the end alone, so the first order adds what it takes of the week, and the second is silent.
-  for (const [works, wanted] of [[{ took: 2 }, 'of your week'], [{}, estimateTexts.weekUnknown]] as const) {
+  for (const [works, wanted] of [[{ took: 2 }, 'of your week'], [{}, weekUnknown]] as const) {
     const looked = begin({ percent: 20 }, works)
     expect((await answerCall(looked.$, makeRegistry(looked.$), callOf('status', 'coordinator'), run)).text).toContain('this is done today around 16:00')
     expect([wanted, (await looked.order('S1')).includes(wanted), (await looked.order('S2')).includes(opening)]).toEqual([wanted, true, false])
