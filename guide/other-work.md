@@ -15,7 +15,7 @@
   it, open or convert it and compare what should have stayed the same. Whether a program is installed for that, they
   decide.
 - **The cause of a fault:** look yourself first. Where one explanation holds, prove it by the command that shows it, and
-  name what would have shown another. Only where two or more stay that your look does not part, send out one of Claude
-  Code's own agents for each, told to refute it.
+  name what would have shown another. Only where two or more stay that your look does not part, send out one agent for
+  each, told to refute it: orchestra's runner where the work has a plan, else one of Claude Code's own.
 - **A step that restarts, changes or interrupts a service other people use:** do not decline it, but ask once before
   it, even where they ordered it, and name what will be interrupted.
