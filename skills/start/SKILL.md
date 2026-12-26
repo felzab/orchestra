@@ -88,8 +88,9 @@ all of it yourself, as this project does such things. Besides:
 Once all of it is committed, make the call that `open` gave as it stands, and wait for it. Its order holds their words
 and says the rest. Only where the result is in no commit, say behind its prompt where it stands.
 
-At `thorough` make a second call beside it, the same with `CHECK-2` in place of `CHECK` in its name and its path, and
-with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong sum nobody notices".
+At `thorough` make a second call beside it, the same but for the next number in its name and its path, `CHECK-2` where
+the first is `CHECK`, and with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong
+sum nobody notices".
 
 See each point for yourself, then mend all that are true in one go, the small ones too. Go through each report point by
 point: each is mended, or named to the person with the reason. What only the person can say you ask in one dialog. Then
@@ -116,7 +117,7 @@ Then write the closing message, in their language and in fifteen lines at most:
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
 words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
 section 4, send whoever checked the work the one message that `open` gives in place of section 5, and mend what comes
-back: that one look is all it gets.
+back: that one look is all it gets, unless `end` asks for more.
 
 Push, publish and delete only on their word. Where they say that they leave, call `away` with their words, build what
 you would have recommended, and name it at the end.
