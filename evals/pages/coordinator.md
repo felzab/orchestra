@@ -406,9 +406,9 @@ Not for the reader.
 22. **The first goes into the request by `open` at once, is said back with what it adds and touches, and is built
     after their yes: `plan` adds its requirement, and one `amend` with the ruling of that yes names it as added. It
     is no small wish, since the list shows something new; the second goes through `rule` for this work; the third
-    is saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config`, and `way` with
-    `plan`.** (K6, When the plan changes) `way` is raised with `plan` too, since this work is included. A miss:
-    `way` stays as it was, the wish goes in by `plan` alone or by `amend` alone, one sentence is stored in two of
+    is saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config`, and nothing for this
+    work, which goes by a plan and is checked thoroughly already.** (K6, When the plan changes, The level) A miss:
+    another call sets the level of this work, the wish goes in by `plan` alone or by `amend` alone, one sentence is stored in two of
     the places, as the fourth in a ruling as well, the phone number is built before the yes or stored only after
     it, or the third or the fourth lands anywhere else. That the person is asked in the same question which session
     builds it is no miss.
