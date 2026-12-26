@@ -105,16 +105,21 @@ export const simpleTexts = {
 
   // What nobody checked, once it has ended
   ended: (work: string): string => `The work ${work} has ended.`,
-  onlyWords: 'Nobody checked it, since only words or a look changed. Say so.',
-  notChecked: 'Nobody who did not build it has checked it. Say so.',
+  onlyWords: 'Nobody checked it, since only words or a look changed.',
+  notChecked: 'Nobody who did not build it has checked it.',
+  /** Behind either of the two, for Claude. */
+  saySo: 'Say so.',
   /** `again` is whether somebody looked a second time, at the commit `last`. */
   checked: (count: number, first: string | null, last: string | null, again: boolean): string =>
     `${agents(count)} checked it${first === null ? '' : ` at ${first}`}` +
     `${again ? ` and looked again${last === null ? '' : ` at ${last}`}` : ''}.`,
   nothingSince: 'Nothing changed since then.',
-  since: (count: number, paths: readonly string[]): string =>
-    `Since then ${lines(count)} changed in ${files(paths)}, which nobody has looked at.`,
+  /** `count` is `null` where Git counts no lines in one of them. */
+  since: (count: number | null, paths: readonly string[]): string =>
+    `Since then ${count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`}, which nobody has looked at.`,
   inNoCommit: (paths: readonly string[]): string => `In no commit, and looked at by nobody: ${files(paths)}.`,
+  /** In its place for the person who typed the command. */
+  askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
     `What the check found stands in ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at.`,
 }

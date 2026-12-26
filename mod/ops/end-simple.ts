@@ -164,16 +164,19 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const changes = listed?.kind === 'done' ? listed.changes : []
   const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
   const count = new Set(looks.map(({ name }) => name)).size
+  // The person who typed the command reads it as it stands, without what is asked of Claude and without its commits.
+  const isPerson = call.caller === 'person'
+  const [from, to] = isPerson ? [null, null] : [looks[0]?.commit ?? null, last?.commit ?? null]
   const said =
     last === undefined
-      ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked]
+      ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
       : [
-          texts.checked(count, looks[0]?.commit ?? null, last.commit, looks.length > count),
-          since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.changedLines, since.paths),
+          texts.checked(count, from, to, looks.length > count),
+          since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.hasUncounted ? null : since.changedLines, since.paths),
         ]
   const facts = [
     ...[texts.ended(work.name), ...said, loose.length === 0 ? null : texts.inNoCommit(loose)],
-    last === undefined ? null : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
+    last === undefined ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]
   return [facts.filter((one) => one !== null).join(' '), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
 }

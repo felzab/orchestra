@@ -40,6 +40,7 @@ function folderOf(mode = 'default') {
   } as unknown as EngineInterface
   const git = (...args: readonly string[]): string => engine.made.run('/shop', args).stdout.trim()
   const call = async (operation: string, input: JsonObject = {}) => answerCall($, makeRegistry($), callOf(operation, 'coordinator', input), run)
+  const typed = (operation: string) => answerCall($, makeRegistry($), callOf(operation, 'person'), run)
   const going = <T>(goOn: T) => ({ signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn })
   const change = (path: string, text: string): string => {
     engine.files.set(`/shop/${path}`, text)
@@ -55,12 +56,11 @@ function folderOf(mode = 'default') {
   }
   /** What a typed `status` opens with, what Claude reads of it, and what a start that goes on with the work says. */
   const stand = async (): Promise<readonly string[]> => {
-    const typed = await answerCall($, makeRegistry($), callOf('status', 'person'), run)
-    const [ofClaude, begun] = [await call('status'), await call('begin', { work: 'shop' })]
-    return [typed, ofClaude, begun].map(({ text }) => text)
+    const said = [await typed('status'), await call('status'), await call('begin', { work: 'shop' })]
+    return said.map(({ text }) => text)
   }
   return {
-    ...{ files: engine.files, call, change, git, listed, stand },
+    ...{ files: engine.files, call, typed, change, git, listed, stand },
     /** Lets a minute go by, for orchestra and for Git. */
     async wait(): Promise<void> {
       await engine.$.clock.sleep(60_000)
@@ -485,12 +485,29 @@ test('an answer stands though a command of its own wakes whoever checked, until 
   expect((await folder.call('end')).exitCode).toBe(0)
 })
 
+test('the person who typed the end reads no commit, no path of a report and nothing that is asked of Claude', async () => {
+  const folder = folderOf()
+  await checked(folder, 'A sum is 2 cents short.')
+  folder.change('sums.xlsx', 'PK\0\0')
+  await folder.wake('CHECK', `Mended at ${folder.git('rev-parse', 'HEAD')}.`)
+  await folder.answer('CHECK', 'It adds up.')
+  folder.change('sums.xlsx', 'PK\0\0\0')
+  await folder.call('end')
+  const { text } = await folder.typed('end')
+  expect(text).toEndWith([texts.ended('shop'), texts.checked(1, null, null, true), 'Since then `sums.xlsx` changed, which nobody has looked at.', texts.askWhatFound].join(' '))
+
+  const unchecked = folderOf()
+  await unchecked.call('open', { ...wish, unchecked: true })
+  await unchecked.call('end')
+  expect((await unchecked.typed('end')).text).toEndWith([texts.ended('shop'), texts.onlyWords].join(' '))
+})
+
 test('what the person ends without a check is named so, and so are files in no commit', async () => {
   const folder = folderOf()
   await folder.call('open', { ...wish, way: 'simple' })
   folder.files.set('/shop/loose.ts', 'new\n')
   const { exitCode, text } = await folder.call('end', { endsWork: 'Good enough.' })
-  expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop'), texts.notChecked, texts.inNoCommit(['loose.ts'])].join(' '))])
+  expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop'), texts.notChecked, texts.saySo, texts.inNoCommit(['loose.ts'])].join(' '))])
 })
 
 test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {
