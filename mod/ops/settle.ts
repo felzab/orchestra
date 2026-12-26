@@ -743,10 +743,12 @@ async function write(
     ...lines.change.flatMap(({ id, fields }) => ('holder' in fields && fields.holder === 'person' && !('ruling' in fields && fields.ruling !== null) ? [id] : [])),
     ...lines.open.flatMap(({ holder }, index) => (holder === 'person' ? [entered.ids[index] ?? ''] : [])),
   ]
-  const questions = [...ask.map(({ id }) => id), ...lines.open.flatMap(({ kind }, index) => (kind === 'question' ? [entered.ids[index] ?? ''] : []))]
-  // Nothing here says which of them a question covers.
-  const held =
-    questions.length === 0 ? [] : (await readOpen($, call)).items.filter((entry) => entry.kind === 'finding' && entry.holder === 'person' && !isLetStand(entry)).map(({ id }) => id)
+  const isAsked = ask.length > 0 || lines.open.some(({ kind }) => kind === 'question')
+  // Either may come first, and nothing here says which finding a question covers.
+  const beside = theirs.length === 0 ? [] : (await readOpen($, call)).items.filter(({ holder }) => holder === 'person')
+  const isNew = ({ id }: LedgerEntry): boolean => theirs.includes(id)
+  const questions = beside.filter((entry) => entry.kind === 'question' && (!isAsked || isNew(entry))).map(({ id }) => id)
+  const held = beside.filter((entry) => entry.kind === 'finding' && !isLetStand(entry) && (isAsked || isNew(entry))).map(({ id }) => id)
   const said = [
     lines.open.length > 0
       ? settleTexts.opened(lines.open.map(({ kind }, index) => ({ id: entered.ids[index] ?? '', kind })))
@@ -757,7 +759,7 @@ async function write(
     toSomebody.length > 0 ? settleTexts.left(toSomebody) : null,
     toNobody.length > 0 ? settleTexts.leftToNobody(toNobody) : null,
     theirs.length > 0 ? settleTexts.waitsOnThem(theirs) : null,
-    held.length > 0 ? settleTexts.askedTwice(questions, held) : null,
+    questions.length > 0 && held.length > 0 ? settleTexts.askedTwice(questions, held) : null,
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
     ...askedLater(close, standing).map(([id, ruling]) => settleTexts.askedLater(id, ruling)),

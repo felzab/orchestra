@@ -607,6 +607,9 @@ test('a question beside findings the person holds names them, so that one it cov
   for (const [entries, input, says] of [
     [held(2), asks, 'Where L-3 covers a finding that the person holds (L-1, L-2), close that finding with `settle` as `moot`, with the number of the question as its evidence, so that they are not asked twice.'],
     [held(7), { ask: [{ id: 'L-7', ...question }] }, 'Where L-7 covers a finding that the person holds (L-1, L-2, L-3, L-4, L-5 and 1 more), '],
+    // The question may have come first, and then only what is new with them is named.
+    [[...held(1), { ...question, kind: 'question', holder: 'person' }, { ...finding, text: 'It is slow.' }], { leave: [{ id: 'L-3', holder: 'person' }] }, 'Where L-2 covers a finding that the person holds (L-3), '],
+    [[...held(1), { ...question, kind: 'question', holder: 'person' }], { open: [{ kind: 'step', text: 'Order paper.', holder: 'person' }] }, null],
     [others, asks, null],
     [held(2), { open: [{ kind: 'step', text: 'Order paper.', holder: 'person' }] }, null],
   ] as const) {

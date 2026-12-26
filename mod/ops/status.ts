@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { sortEntries } from '../core/covered.ts'
+import { goesIntoGit } from '../core/declared.ts'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { listParts, partsIn } from '../core/likely.ts'
@@ -15,6 +16,7 @@ import {
   workFile,
   workFolder,
 } from '../core/paths.ts'
+import { acceptedOf } from '../core/ready.ts'
 import {
   asHelper,
   asLedgerLine,
@@ -28,6 +30,7 @@ import {
   openEntries,
   type LedgerEntry,
   type Plan,
+  type PlannedItem,
   type WaitingEntry,
   type Work,
 } from '../core/records.ts'
@@ -58,7 +61,7 @@ import { endBeside } from './estimate.ts'
 import { tableSection } from './plan-show.ts'
 import { isShort, printSections, tellFault } from './sections.ts'
 import { isUnchecked } from './unchecked.ts'
-import { findUndecided, isToDecide, type Unfinished, unlandedSection } from './unlanded-section.ts'
+import { findToDecide, findUndecided, type Unfinished, unlandedSection } from './unlanded-section.ts'
 
 export function status($: EngineInterface): Operation {
   return {
@@ -340,6 +343,8 @@ interface Short {
   readonly plan: Plan | null
   /** Those of the open session or, between two, of the last one. */
   readonly parts: ReturnType<typeof listParts>
+  /** Whether a study reported and its report was not accepted, of which the likely end knows nothing. */
+  readonly isReportOpen: boolean
   /** How many sessions are planned and have not begun, of which `parts` and the likely end say nothing. */
   readonly later: number
   readonly others: readonly Work[]
@@ -371,22 +376,27 @@ async function readShort($: EngineInterface, call: Call, works: Promise<Gathered
   const [here, { items }] = await Promise.all([findHere($, call, works), works])
   const standing = here.kind === 'open' ? here.work : here.ended
   const others = items.filter(({ name }) => name !== standing?.name)
-  if (here.kind === 'closed') return { here, plan: null, parts: null, later: 0, others, agents: null, week: null, isStopped: false }
+  if (here.kind === 'closed') return { here, plan: null, parts: null, isReportOpen: false, later: 0, others, agents: null, week: null, isStopped: false }
   const folder = workFolder(call.place.roots, here.work.name)
   const open = findOpenSession(here.work)
   const isStopped = (open?.stoppedAt ?? null) !== null
   const session = open ?? here.work.sessions.at(-1)
-  const [plan, helpers, agents, stand] = await Promise.all([
+  const [plan, helpers, log, agents, stand] = await Promise.all([
     readJson($, planFile(folder), asPlan).then((read) => (read.kind === 'found' ? read.value : null)),
     readEntries($, agentsFolder(folder), asHelper).then(({ items: records }) => records.map(({ value }) => value)),
+    readLines($, logFolder(folder), asLogLine).then(({ items: lines }) => lines),
     here.isThisOne ? findAgents($, folder) : null,
     here.isThisOne && open !== null && !isStopped ? readStand($, call) : null,
   ])
   const week = stand?.isHeld === true ? { stand, isByItself: stand.share >= stand.stop && (await goesOnByItself($, stand)) } : null
-  const parts = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null })
+  // A study is done once its report was accepted, and not once it was filed.
+  const isUnread = ({ id, paths }: PlannedItem): boolean =>
+    !goesIntoGit({ paths }) && helpers.some(({ item, report }) => item === id && report !== null) && acceptedOf(id, { helpers, log }, () => true) === null
+  const listed = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null })
+  const parts = listed?.map((one) => ({ ...one, isOpen: one.isOpen || isUnread(one.item) })) ?? null
   const begun = here.work.sessions.map(({ name }) => name)
   const later = (plan?.sessions ?? []).filter(({ name, state }) => state === 'planned' && !begun.includes(name)).length
-  return { here, plan, parts, later, others, agents, week, isStopped }
+  return { here, plan, parts, isReportOpen: listed?.some(({ item }) => isUnread(item)) === true, later, others, agents, week, isStopped }
 }
 
 /** What is true now: which parts of the plan are finished and which are not, by their titles. */
@@ -411,6 +421,8 @@ interface Needs {
   readonly lines: readonly string[]
   readonly isOwn: boolean
   readonly isWhole: boolean
+  /** Whether ended works left something with Claude, which the full version names. */
+  readonly isLeft: boolean
 }
 
 async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gathered<Work>): Promise<Needs> {
@@ -432,7 +444,7 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
     Promise.all(all.items.filter((one) => one.workspace === workspace && one.name !== work?.name).map((one) => findUndecided($, call, one).catch(() => null))),
     work === null || isStopped ? [] : findUndecided($, call, work).catch(() => null),
   ])
-  const isDone = ({ item }: Unfinished): boolean => facts.parts?.some((part) => part.item.id === item?.id && !part.isOpen) === true
+  const isDone = ({ item, isRepair }: Unfinished): boolean => !isRepair && facts.parts?.some((part) => part.item.id === item?.id && !part.isOpen) === true
   const undone = [...[...broken, ...(ofThis ?? [])].filter((one) => !isDone(one)), ...others.flatMap((one) => one ?? [])]
   const titles = [...new Set(undone.flatMap(({ item }) => item?.title ?? []))]
   // One that waits for another agent is as sound as that one.
@@ -456,11 +468,13 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
         ...ofKind((kind) => kind !== 'question' && kind !== 'finding').map(say),
         ...toDecide,
         ...ofWork,
-        ...(onceSaid.length === 0 ? [] : [short.onceSaid(onceSaid.map(plainText))]),
+        // Beside a work it would ask for a yes that this very work may come from.
+        ...(onceSaid.length === 0 || work !== null ? [] : [short.onceSaid(onceSaid.map(plainText))]),
       ]),
     ],
     isOwn: page !== null || ofWork.length > 0 || own.some((entry) => entry.work === undefined),
     isWhole: isWhole && ofThis !== null && !others.includes(null),
+    isLeft: onceSaid.length > 0,
   }
 }
 
@@ -468,25 +482,24 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
 async function findBrokenOff($: EngineInterface, { place }: Scope, work: Work, { agents, plan }: Short): Promise<readonly Unfinished[]> {
   const left = (agents?.ended ?? []).filter(({ successor }) => successor === null)
   if (left.length === 0) return []
-  const { items: lines } = await readLines($, logFolder(workFolder(place.roots, work.name)), asLogLine)
+  const folder = workFolder(place.roots, work.name)
+  const { items: lines } = await readLines($, logFolder(folder), asLogLine)
   const givenUp = lines.flatMap((line) => (isOfKind(line, 'discarded') ? [line.agent] : []))
-  return left
-    .map(({ record }) => ({ record, item: plan?.items?.find(({ id }) => id === record.item) ?? null }))
-    .filter((one) => isToDecide(one) && !givenUp.includes(one.record.name))
+  return findToDecide($, folder, plan, left.map(({ record }) => record).filter(({ name }) => !givenUp.includes(name)))
 }
 
 /** The title of the part of the plan an agent was on, or `null` where the plan names none. */
 const titleOf = (plan: Plan | null, { item }: Pick<Helper, 'item'>): string | null => plan?.items?.find(({ id }) => id === item)?.title ?? null
 
-function sayNeeds({ here, others }: Short, { lines, isWhole }: Needs): readonly string[] {
+function sayNeeds({ here, others }: Short, { lines, isWhole, isLeft }: Needs): readonly string[] {
   const { short } = statusTexts
   if (lines.length === 0 && isWhole && here.kind === 'closed') return []
-  if (lines.length === 0) return [short.needs, isWhole ? short.nothing(here.kind === 'open' && here.isThisOne, others.length === 0) : short.notAnyKnown]
+  if (lines.length === 0) return [short.needs, isWhole ? short.nothing(here.kind === 'open' && here.isThisOne, others.length === 0 && !isLeft) : short.notAnyKnown]
   return [short.needs, ...lines.map(short.need), ...(isWhole ? [] : [short.notAll])]
 }
 
 /** Who works on what, and when it is done, where a time was told. */
-function sayNext({ here, plan, later, agents, week, isStopped }: Short, needs: Needs | null, end: string | null): readonly string[] {
+function sayNext({ here, plan, isReportOpen, later, agents, week, isStopped }: Short, needs: Needs | null, end: string | null): readonly string[] {
   if (here.kind === 'closed') return []
   const { short } = statusTexts
   const said: string[] = []
@@ -506,7 +519,7 @@ function sayNext({ here, plan, later, agents, week, isStopped }: Short, needs: N
     }
   }
   if (week?.isByItself === true && week.stand.resetsAt !== null) said.push(short.weekByItself(week.stand.share, week.stand.stop, week.stand.resetsAt))
-  if (end !== null && !short.isUnknown(end)) said.push(later === 0 ? end : short.ofSession(end))
+  if (end !== null && !isReportOpen && !short.isUnknown(end)) said.push(later === 0 ? end : short.ofSession(end))
   return [short.next, said.join(' ')]
 }
 

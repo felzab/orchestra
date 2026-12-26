@@ -769,6 +769,16 @@ test('the short answer says what is true, what the person has to do, each thing 
   })
   const beside = { [`${data}/menu/work.json`]: work('menu', session('menu-1')) }
   const menu = 'The work "menu" in this folder is not finished. To go on with it, type `/orchestra:start` and its name.'
+  const judged = (verdict: string, agentName = 'S1-RESEARCH') => ({ [`${data}/cart/log/0001.jsonl`]: `${logLine('cart-1', today)}${JSON.stringify({ at: today, kind: 'judged', session: 'cart-1', conversation: me, agent: agentName, round: 1, verdict })}\n` })
+  const ending = ' No further agent is planned; repairs, if any, and the ending are left.'
+  const study = { ...planned(1, part('S1', 'The comparison', { paths: [] })), ...agent('S1-RESEARCH', { job: 'research', item: 'S1', state: 'reported', report: 'a.md' }) }
+  const repair = (...open: readonly Partial<LedgerOpen>[]) => typeShort({ ...planned(1, part('S1', 'The till', { landed: 'b2b2b2b' })), ...agent('S1-FIX', { item: 'S1', state: 'stopped', job: 'fix' }), ...(open.length === 0 ? {} : inLedger(...open)) })
+  const leftOver = (requirement: object) => ({
+    [`${data}/cart/plan.json`]: JSON.stringify({
+      ...{ format: 1, sessions: [], items: [part('S1', 'The till', { landed: 'b2b2b2b' }), part('S2', 'The drawer', { requirements: ['REQ-2'] })] },
+      requirements: [{ id: 'REQ-2', statement: 'It has a drawer.', source: 'sentence 2', proof: 'A test', ...requirement }],
+    }),
+  })
   const cases: readonly (readonly [string, Promise<string>, string, readonly string[] | string, string])[] = [
     ['nothing waits', typeShort(), parts, [], `${nobody} The work goes on with your next message.`],
     [
@@ -820,12 +830,28 @@ test('the short answer says what is true, what the person has to do, each thing 
         ...agent('S3-BUILD', { item: 'S3', state: 'stopped' }),
         ...agent('S4-RESEARCH', { item: 'S4', state: 'reported', report: 'a.md', job: 'research' }),
         ...agent('S4-FIX', { item: 'S4', state: 'stopped' }),
-        [`${data}/cart/log/0001.jsonl`]: `${logLine('cart-1', today)}${JSON.stringify({ at: today, kind: 'discarded', session: 'cart-1', conversation: me, agent: 'S2-BUILD', branches: [], reason: 'Built anew' })}\n`,
+        [`${data}/cart/log/0001.jsonl`]: `${Object.values(judged('accepted', 'S4-RESEARCH')).join('')}${JSON.stringify({ at: today, kind: 'discarded', session: 'cart-1', conversation: me, agent: 'S2-BUILD', branches: [], reason: 'Built anew' })}\n`,
       }),
       '"The till" and "The comparison" are finished. "The receipt" is not finished yet.',
       [],
       `${nobody} The work goes on with your next message.`,
     ],
+    // A part that has landed is done, but for what a check found on it since.
+    ['a repair broke off, and its fault is open', repair(found(1, { item: 'S1', holder: 'coordinator' })), '"The till" is finished.', ['Tell Claude whether to go on with work that agents left unfinished on "The till", or to throw it away.'], `${nobody} Once you have seen to that, the work goes on.${ending}`],
+    ['a repair broke off, and its fault is closed', repair(), '"The till" is finished.', [], `${nobody} The work goes on with your next message.${ending}`],
+    [
+      'an agent broke off on what they left out since',
+      typeShort({ ...leftOver({ dropped: { reason: 'Not wanted', ruling: 1 } }), ...agent('S2-BUILD', { item: 'S2', state: 'stopped' }) }),
+      '"The till" is finished.',
+      [],
+      `${nobody} The work goes on with your next message.${ending}`,
+    ],
+    // What ended works left with Claude asks for no yes beside a work, which may be that very yes.
+    ['an ended work left something with Claude', typeShort({ [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify({ ...left, holder: 'coordinator' }) }), parts, 'Nothing for this work.', `${nobody} The work goes on with your next message.`],
+    // What is known of the end counts a report as the last of its part, so beside one that is not accepted it says nothing.
+    ...(['accepted', 'sent-back', null] as const).map(
+      (verdict) => [`a study, judged as ${String(verdict)}`, typeShort({ ...study, ...(verdict === null ? {} : judged(verdict)) }), `"The comparison" is ${verdict === 'accepted' ? '' : 'not '}finished${verdict === 'accepted' ? '' : ' yet'}.`, [], `${nobody} The work goes on with your next message.${verdict === 'accepted' ? ending : ''}`] as const,
+    ),
     // Going on takes up what broke off, so that has no line of its own.
     ['stopped', typeShort({ ...oneOf('stopped'), ...ofWork({ stoppedAt: today }) }), parts, ['Type `/orchestra:start` to go on: you stopped the work, and nothing new starts before.'], nobody],
     [
@@ -840,7 +866,7 @@ test('the short answer says what is true, what the person has to do, each thing 
     ['no part in the plan', typeShort({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), 'The work "cart" is not finished yet.', [], `${nobody} The work goes on with your next message.`],
     [
       'a study that has reported, in the first of three sessions',
-      typeShort({ ...planned(3, part('S1', 'The comparison', { paths: [] })), ...agent('S1-RESEARCH', { job: 'research', item: 'S1', state: 'reported', report: 'a.md' }) }),
+      typeShort({ ...study, ...planned(3, part('S1', 'The comparison', { paths: [] })), ...judged('accepted') }),
       '"The comparison" is finished. 2 more sessions are planned after this one.',
       [],
       `${nobody} The work goes on with your next message. For this session: no further agent is planned; repairs, if any, and the ending are left.`,
