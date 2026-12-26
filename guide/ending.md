@@ -2,7 +2,7 @@
 
 Read this with one round of changes left.
 
-Where the person says that the work itself ends here, go straight to the last section.
+Where the person says that the work ends here, go to the last section.
 
 ## Before you call `end`, in this order
 
@@ -24,8 +24,9 @@ Where the person says that the work itself ends here, go straight to the last se
    `end`: say in your reply that the work is done but for their answer, and end it once they have given it.
 
    One more question is open where the work ends with this session and its change lies on a branch of its
-   own with no pull request open or due: whether to take it into the main version on this computer now. Say
-   first that it is not in there yet and the next work begins without it, only then "merge".
+   own with no pull request open or due: whether to take it into the main version on this computer. Ask it
+   once nothing is left to read. Say first that it is not in there yet and the next work begins without it,
+   only then "merge".
 
 ## The checks of a push
 
@@ -38,8 +39,8 @@ the job shows before you call `end`.
 
 ## Calling `end`
 
-Call it when the work is done, and check nothing twice: it looks itself for gaps in the plan and
-open requirements, and asks the person about agents that still run.
+Call it when the work is done, and check nothing twice: it looks for gaps in the plan and open
+requirements, and asks the person about agents that still run.
 
 - **It ends with 1:** the session is still open. Do what the answer names and call `end` again.
 - **It gives you the call of a reader:** a next session is planned, and one reviewer reads the note and
@@ -71,9 +72,9 @@ If the handback did not reach them, they get it again by typing `/orchestra:do e
 
 ## The person ends the work
 
-"The work ends here", in whatever words, is the person's decision, whatever is still open. Once all that
-was planned is built, "good enough" and "please finish" say it too. Words that can also mean this session
-or today do not: ask once which they mean.
+"The work ends here", in whatever words, is the person's decision, whatever is open. Once all that was
+planned is built, "good enough" and "please finish" say it too. Words that can also mean this session or
+today do not: ask once which they mean.
 
 First open the entries of step 2 with `settle`. Then call `end` with their words in `endsWork`, also
 between two sessions. Ask nothing, no open question either, and propose no sentence. Prove nothing and
