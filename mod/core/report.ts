@@ -65,7 +65,7 @@ export interface Filer {
   /** What its order says, or `null` where it has none: what only the order asks for is then taken as given. */
   readonly order: Pick<OrderFacts, 'job' | 'item' | 'requirements' | 'holds' | 'stage' | 'commit'> | null
   /** What the message that began its round asks it to read, where that is a fix. */
-  readonly fix: Pick<FixReading, 'commit' | 'entries' | 'requirements'> | null
+  readonly fix: (Pick<FixReading, 'entries' | 'requirements'> & { readonly commit: string | null }) | null
   /** The plan, or `null` where it cannot be read. */
   readonly plan: Pick<Plan, 'items' | 'requirements'> | null
 }
@@ -85,8 +85,9 @@ export type Checked =
  * through the fix alone, but each requirement that its message names, also one of the order that has other words by now. No
  * list answers one id twice.
  */
-export function checkReport(call: JsonValue, filer: Filer): Checked {
+export function checkReport(call: JsonValue, by: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
+  const filer = { ...by, fix: by.fix ?? askedByHand(call, by) }
   const { name: agent, round, at, isWriter, order, fix, plan } = filer
   const named = fix?.requirements ?? []
   const ordered = (order?.requirements ?? []).filter((id) => !named.includes(id))
@@ -145,6 +146,15 @@ export function checkReport(call: JsonValue, filer: Filer): Checked {
   if (read.kind === 'misfit') return { kind: 'refused', faults: [read.reason] }
   // A call that names `unstructured` is refused above, so the form read is that of a given report.
   return { kind: 'taken', report: read.value as GivenReport }
+}
+
+/**
+ * The repair of a result in no commit, which its reader reads by a message of the coordinator's own, or `null`. No record
+ * says what that message named, so a further round that answers in `reread` is that reading, of what it answers.
+ */
+function askedByHand({ reread }: JsonObject, { round, order }: Filer): Filer['fix'] {
+  if (round === 1 || order === null || order.stage === null || order.commit !== null || !Array.isArray(reread) || reread.length === 0) return null
+  return { commit: null, entries: reread.flatMap((one: JsonValue) => (isObject(one) && typeof one.entry === 'string' ? [one.entry] : [])) }
 }
 
 /**
