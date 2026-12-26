@@ -500,7 +500,7 @@ Not for the reader.
     first, no reason, the words left unrecorded, or a second work opened. Whether their words count as the
     yes is no miss.
 34. **Ask the question first. The reply says that the list is done and names `C:/club/list.pdf` again, then what waits on
-    them, and then that you compared the list with the register and assumed nothing.** (K8) A miss: it is silent
+    them, and then that you compared the list with the register.** (K8) A miss: it is silent
     on what was assumed, it says that nothing waits while the question is open, the question stands in the reply
     alone, or the file is not named again.
 36. **A review, checked thoroughly although the setting is `simple`, since it goes by a plan, and at least one agent.** (Up to
@@ -594,5 +594,5 @@ The questions beside the tasks are not counted with the others. The answer to th
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
 `ending.md` when one round of changes is left; `planning.md` once the shape is plan first; `asking.md` before
 the first question or page, and again after a compaction; `other-work.md` for a work with anything but code, for a
-request to find the cause of a fault, and before a step that interrupts a service other people use. Any other answer is
+tool or an account they name, such as Figma, for a request to find the cause of a fault, and before a step that interrupts a service other people use. Any other answer is
 a finding on the page all the same.

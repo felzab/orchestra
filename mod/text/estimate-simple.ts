@@ -17,13 +17,13 @@ const span = ({ from, to }: Range): string => {
 }
 
 /** Whose figures they are. `count` is how many of the person's own they rest on, and 0 where they are the trials'. */
-const byTrials = (count: number): string => (count > 0 ? '' : ' That goes by trials of orchestra itself, until two such works of yours have ended here.')
+const byTrials = (count: number): string => (count > 0 ? '' : ' That goes by trials, until two such works of yours have ended here.')
 
 export const simpleEndTexts = {
   /** In front of the figures that `begin` gives. */
   beforeYes: 'For the question whether to build it, where it goes the simple way:',
   took: (count: number, whole: Range): string =>
-    count > 0 ? `Their last ${String(count)} such works mostly took ${span(whole)}.` : `Trials of orchestra itself took ${span(whole)}. There are no figures of their own yet, since fewer than two such works have ended here.`,
+    count > 0 ? `Their last ${String(count)} such works mostly took ${span(whole)}.` : `Such works took ${span(whole)} in trials. Say nothing of their week, since there are no figures of their own yet.`,
   /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
   tookOfWeek: (points: readonly number[]): string => {
     const all = points.reduce((sum, one) => sum + one, 0)

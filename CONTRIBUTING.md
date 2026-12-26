@@ -183,7 +183,7 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 A change to what a start says, on `skills/start/SKILL.md`, `guide/coordinator.md` or `guide/planning.md`, is
 evaluated by the four cases in `evals/start-shapes/`. Each run plays a start with a real model, takes some
-minutes and counts against your own Claude allowance. Run it on Linux or in WSL, from the root of your tree, with
+minutes and counts against your own weekly limit. Run it on Linux or in WSL, from the root of your tree, with
 the effort named, since the tool may choose a lower one by itself:
 
 ```sh
@@ -191,7 +191,7 @@ CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval . --eval-dir evals --case 'star
   --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
 ```
 
-Two more cases measure the review, on Linux or in WSL too. The first takes far more of your allowance than a start:
+Two more cases measure the review, on Linux or in WSL too. The first takes far more of your weekly limit than a start:
 
 - **`review-planted-faults`** has a change of about 900 lines reviewed into which thirteen faults are planted, one for
   each class of fault, and says which of them the review found and which reader found each. Run it after a change to
@@ -201,7 +201,7 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   by.
 
   An evaluation gives no agent a copy of the project of its own, which some readers need. So the run is an ordinary
-  session, and one agent that holds the key grades what it left. Runs took 10 to 19 minutes and 0.8 to 1 percent of a
+  session, and one agent that holds the key grades what it left. Runs took 10 to 19 minutes and 0.4 to 1 percent of a
   normal week of the largest plan; the grading takes less than a minute and adds next to nothing. Read first what is used,
   with `claude -p "/usage"`, and begin only while the week stands below 97.5 percent, since this run sends out no further
   agent from 99 percent on.
@@ -238,12 +238,12 @@ Two more cases measure the review, on Linux or in WSL too. The first takes far m
   model. After a change to `key/answer-key.md` or `key/grade.py` give `grade.py` the folder `key/sample` too: every fault
   has to be found by FOUND and by nobody else.
 - **`small-change`** has a small, harmless request built at the level `simple`, and asks whether Claude makes the change
-  itself without a plan, one fresh agent checks it, and the closing message says who did and what nobody looked at. Run it
+  itself without a plan, one fresh agent checks it, and the closing message says who did and why that is enough. Run it
   after a change to how such a work goes. Every run has to meet every criterion. It does not measure how well the agent
   checks.
 
-  The run is an ordinary session here too, since the agent gets a copy of the project of its own. A run took 4 to 8
-  minutes and, with its grading, 0.1 percent of a week of the largest plan. From the root of your tree, with another
+  The run is an ordinary session here too, since the agent gets a copy of the project of its own. A run took 1 to 2
+  minutes and, with its grading, about 0.05 percent of a normal week of the largest plan. From the root of your tree, with another
   number for each of three runs, one after the other:
 
   ```sh

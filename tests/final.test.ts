@@ -529,10 +529,10 @@ test('the figures of a session are its share of the week and the first time name
     ['no end was read', [usage('start', 40)], null, unknown],
   ]
   expect(texts.share(6)).toBe(
-    "While this session ran, about 6 % of the week's Claude allowance was used, by this session and by everything else you used Claude for meanwhile.",
+    'While this session ran, about 6 % of your weekly limit was used, by this session and by everything else you used Claude for meanwhile.',
   )
   // Claude Code gives whole percentages, so 40 and 41 can lie almost two apart.
-  expect([0, 1, 2].map((points) => /ran, (.*) of the week/.exec(texts.share(points))?.[1])).toEqual(['less than 1 %', 'less than 2 %', 'about 2 %'])
+  expect([0, 1, 2].map((points) => /ran, (.*) of your week/.exec(texts.share(points))?.[1])).toEqual(['less than 1 %', 'less than 2 %', 'about 2 %'])
   const clock = (at: string) => new Date(at).toString().slice(16, 21)
   for (const [name, lines, percent, share] of cases) {
     const shop = project()

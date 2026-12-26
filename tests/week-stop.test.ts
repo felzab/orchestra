@@ -450,7 +450,7 @@ test('one that was held is named once the week lets it start, by the figure and 
 
 const passOn = (message: string): string => `Tell the person, in these words: "${message}"`
 const stopped =
-  "96 % of this week's Claude allowance is used, and orchestra stops at 95 %. So no new agent starts, and the rest of the work waits."
+  '96 % of your weekly limit is used, and orchestra stops at 95 %. So no new agent starts, and the rest of the work waits.'
 
 test('the message on the stop says what happens at the reset, once for each reset, and only where something is left to start', async () => {
   const ready = { items: [item('S1')] }
@@ -552,14 +552,14 @@ test('a session that goes on above the stop says so once, and where it takes mor
   const folder = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
   expect(await folder.turn()).toBe(
     passOn(
-      "98 % of this week's Claude allowance is used, and your stop is 98 %. If nothing else uses Claude meanwhile, the rest " +
+      '98 % of your weekly limit is used, and your stop is 98 %. If nothing else uses Claude meanwhile, the rest ' +
         'should bring the week to 99 % at the most, so I finish it.',
     ),
   )
   expect(await folder.turn()).toBeNull()
   folder.change(`${shop}/plan.json`, { items: [item('S1'), item('S2'), item('S3'), item('S4')] as unknown as JsonObject[] })
   const message = await folder.turn()
-  expect(message).toContain('"The week has filled up faster than I reckoned. 98 % of this')
+  expect(message).toContain('"The week has filled up faster than I reckoned. 98 % of your')
   expect(await folder.turn()).toBeNull()
   // Where something is due as well, one prompt says both, and once who wrote it.
   const both = folderOf({ week: 98, settings: { usageStopPercent: 98 }, items: [item('S1')], log: measured(0.32) })
@@ -616,7 +616,7 @@ test('at the limit itself, where the turns fail, a person who is away hears of i
     expect([time, folder.submitted, folder.pushed]).toEqual([
       time,
       [],
-      [`Nothing new starts in "shop": this week's Claude allowance is used up. Once the week has begun anew, on ${said(23)}, a message of yours lets it go on.`],
+      [`Nothing new starts in "shop": your weekly limit is reached. Once the week has begun anew, on ${said(23)}, a message of yours lets it go on.`],
     ])
   }
   expect(await folder.turn()).toContain('orchestra stops at 100 %')
@@ -707,7 +707,7 @@ test('after the reset the session goes on by itself where the person lets it and
 
 test('the handback says how much of the week is used where a next session is planned whose agents would wait', async () => {
   const next: PlannedSession = { number: 2, name: 'shop-2', state: 'planned', specification: null, preconditions: [] }
-  const isUsed = "of this week's Claude allowance is used, and your stop is 95 %."
+  const isUsed = 'of your weekly limit is used, and your stop is 95 %.'
   const unless = 'unless you say "run to the limit" there.'
   const cases = [
     [96, next, `96 % ${isUsed} If you start \`shop-2\` before ${said(23, ' ')}, its agents cannot start before then, ${unless}`],
@@ -728,11 +728,11 @@ test('the handback says how much of the week is used where a next session is pla
 })
 
 test('a start names the stop from 10 points below it on, says above it what still goes out, and where no limit can be read', async () => {
-  const change = '`/orchestra:setup` changes it."'
+  const change = 'To change that, type `/orchestra:setup`."'
   const near = (week: number): string =>
-    `Say in the playback, or in the question "Shall I build this?": "New work stops once 90 % of the week's allowance is used; ${String(week)} % is used now. ${change}`
+    `Say in the playback, or in the question "Shall I build this?": "No new work begins once 90 % of your weekly limit is used; ${String(week)} % is used now. ${change}`
   const above = (week: number, follows: string): string =>
-    `Say in the playback, or in the question "Shall I build this?": "${String(week)} % of the week's allowance is used, and new work stops at 90 %, ${follows} ${change}`
+    `Say in the playback, or in the question "Shall I build this?": "${String(week)} % of your weekly limit is used, and no new work begins from 90 % on, ${follows} ${change}`
   const fits: Given = { items: [item('S1')], log: measured(0.32) }
   const cases: readonly (readonly [Given, unknown])[] = [
     [{ week: 84 }, near(84)],

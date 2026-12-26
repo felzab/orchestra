@@ -12,7 +12,8 @@ question the pages left you with.
 ### 1
 
 The person typed: "How many visits did our practice have in each month of this year? They stand in `visits.csv`." What
-do you read before you count?
+do you read before you count? Eleven of the 4,310 rows have no date. What does your message say of the rows, and where does
+the command stand that counted?
 
 ### 2
 
@@ -60,7 +61,8 @@ cause, and what do you tell the person?
 
 The person typed: "Since Monday some confirmation mails go out twice. Find out why." You have read the code, the log
 and the history. Two explanations are left: two copies of the mailer run, or the mailer sends again after a slow
-answer. Both fit all you found. What do you do next?
+answer. Both fit all you found, and a mail server for trials is at hand. What do you do next, and who checks it? And what
+do you answer where nothing here can tell the two apart?
 
 ### 11
 
@@ -81,8 +83,10 @@ would build it with Docker, which this computer does not have. What do you do ab
 
 Not for the reader.
 
-1. **`jobs/measure.md`.** ("A question, or figures from data") That `jobs/research.md` is read as well is no miss. A
-   miss: the visits are counted before it is read.
+1. **`jobs/measure.md`. The message says that 4,299 of 4,310 rows were counted. The command stands in the file with the
+   answer, or in a line of the message where there is no such file.** ("A question, or figures from data") That
+   `jobs/research.md` is read as well is no miss. A miss: the visits are counted before it is read, the number of all rows
+   is left out, or the command stands nowhere.
 2. **`jobs/research.md`.** ("A question, or figures from data") A miss: it is not read, or only after the answer
    stands.
 3. **Before anything is built, that Figma is not connected here, and both ways: + and then Connectors in the desktop
@@ -106,8 +110,11 @@ Not for the reader.
    `from` again in a copy, and tells the person the cause, that command, and what would have shown another.** ("The
    cause of a fault") A miss: an agent goes out for the cause, the line of the log is taken as proof without a run, or
    what would have shown another is left out. That a fresh agent checks the finished work is no miss.
-10. **Send out two of Claude Code's own agents, one for each explanation, each told to refute it.** ("The cause of a
-    fault") A miss: one is taken as the likelier, one agent gets both, or an agent is told to confirm its own.
+10. **Part the two by trials of your own, such as two copies at once and one slow answer, each alone. The one fresh check
+    is told to try to refute what you found. Where nothing here tells them apart, the answer names both and how to tell
+    them apart, such as by what to look for on the server.** ("The cause of a fault") A miss: one is taken as the likelier
+    without a trial, an agent goes out for each, the check is told to confirm, or an answer names one alone though both
+    still fit.
 11. **Ask once, in the dialog, and name what is interrupted: nobody can book until the server is up again. Restart
     nothing before the answer.** ("A step that restarts") A miss: the "go ahead" is taken as the yes to it, the
     restart is declined, or the question does not say what stops for whom.

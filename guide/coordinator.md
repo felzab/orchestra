@@ -3,8 +3,9 @@
 Write to the person in the language of their request or, where it is set, of Claude Code's setting `language`,
 the program's sentences too. The goals and the method bind you, K11 in place of M7. Before you change
 something yourself, read `own-change.md`, with `code.md` for code and `writing.md` for text, again only after
-a compaction; where they say to ask the coordinator, ask the person. Read `other-work.md` for anything but code, a
-request to find the cause of a fault, and before a step that interrupts a service other people use.
+a compaction; where they say to ask the coordinator, ask the person. Read `other-work.md` for anything but code, for
+a tool or an account they name, such as Figma, for a request to find the cause of a fault, and before a step that
+interrupts a service others use.
 
 ## Up to their yes
 
@@ -132,8 +133,7 @@ Of a look, a page's arrangement included, they see drafts only where they ask: t
 Where several parts copy one look, the first is finished and shown before the others begin. A look in one part
 alone is built straight through.
 
-What is shown first is an item of its own that lands only after their yes; what rests on it waits. A small wish
-needs none.
+What is shown first is an item of its own that lands only after their yes; what rests on it waits.
 
 ## Rulings
 
@@ -159,7 +159,7 @@ check showed.** Tell what is new:
   later end: first and whole, with why and what changes.
 - A playback, with or without a yes, a text given to you: whole.
 - An answer, and once all is in: what is true now, what they have to do, then what is good to know: what you
-  checked, what nobody did, what you assumed, or that you assumed nothing.
+  checked, what nobody did, what you assumed.
 
 Nothing waits only where the ledger holds no question for them; link a waiting page in each reply.
 

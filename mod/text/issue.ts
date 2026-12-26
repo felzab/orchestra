@@ -50,7 +50,7 @@ export const issueTexts = {
     `Before you send it: orchestra ${newest} is out, and you have ${installed}. The new one may hold the repair, so ${howToUpdate(isApp)}` +
     (isApp
       ? ''
-      : " If you want new versions to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update."),
+      : " Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update."),
 
   // The fields of `issue`
   kind:
