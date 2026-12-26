@@ -35,7 +35,7 @@ import { sessionCutTexts } from '../text/session-cut.ts'
 import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
-import { callOfCheck } from './check-order.ts'
+import { callOfCheck, withoutHarm } from './check-order.ts'
 import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
@@ -254,7 +254,7 @@ async function sayNext(
   if (!isSimple(work, null) || session === undefined) return playback
   if (session.way === 'quick') return null
   const helpers = (await readEntries($, agentsFolder(folder), asHelper)).items.map(({ value }) => value)
-  const known = wish === null ? null : knownChecker(helpers, session)
+  const known = wish === null ? null : knownChecker(await withoutHarm($, folder, helpers), session)
   if (wish !== null && known !== null) {
     // The commit it begins at was written as the workspace was set up.
     const standing = await readJson($, workFile(folder), asWork)

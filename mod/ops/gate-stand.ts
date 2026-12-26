@@ -106,11 +106,12 @@ export async function findDue($: EngineInterface, at: At, checks: readonly Check
   return due
 }
 
-/** The commit the open session of a work without a plan began at, or `null` where the log holds each change by itself. */
+/** The commit the open or last session of a work without a plan began at, or `null` where the log holds each change by itself. */
 async function beginningOf($: EngineInterface, { folder, workspace }: At): Promise<string | null> {
   const [work, plan] = await Promise.all([readJson($, workFile(folder), asWork), readJson($, planFile(folder), asPlan)])
   if (work.kind !== 'found' || plan.kind !== 'missing' || !isSimple(work.value, null)) return null
-  const began = findOpenSession(work.value)?.beganAt ?? null
+  // The closing message asks once the end of the session stands in the record.
+  const began = (findOpenSession(work.value) ?? work.value.sessions.at(-1))?.beganAt ?? null
   return began === null ? null : commitAt($, workspace, began)
 }
 

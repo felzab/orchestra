@@ -45,6 +45,12 @@ export async function harmOf($: EngineInterface, folder: string, name: string): 
   return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
 }
 
+/** Those of these agents that did not go out for one harm alone, so that they know all of the work. */
+export async function withoutHarm<T extends { readonly name: string }>($: EngineInterface, folder: string, helpers: readonly T[]): Promise<readonly T[]> {
+  const harms = await Promise.all(helpers.map(({ name }) => harmOf($, folder, name)))
+  return helpers.filter((_one, index) => harms[index] === null)
+}
+
 /**
  * Writes the order anew at each call, since what was built goes on while a call waits, and gives what the answer to the call
  * says besides. Only for an agent that has not started.

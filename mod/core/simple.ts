@@ -24,9 +24,12 @@ export function freeCheckName(taken: readonly string[]): string {
 
 export const isChecker = ({ job }: Pick<Helper, 'job'>): boolean => job === 'check'
 
+/** The number in the name of whoever checks. The first bears none. */
+const numberOf = (name: string): number => Number(/\d+$/.exec(name)?.[0] ?? 1)
+
 /** The first who checked the work before this session, whom a later wish goes to, or `null` where nobody did. One that was cut off has no report. */
 export const knownChecker = (helpers: readonly Helper[], session: Session): string | null =>
-  helpers.filter((one) => isChecker(one) && one.session !== session.name && one.report !== null).map(({ name }) => name).sort()[0] ?? null
+  helpers.filter((one) => isChecker(one) && one.session !== session.name && one.report !== null).map(({ name }) => name).sort((one, other) => numberOf(one) - numberOf(other))[0] ?? null
 
 /** A later wish of more changed lines than these is a work of its own size, and somebody fresh checks it. */
 export const linesOfOwnSize = 300

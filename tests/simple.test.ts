@@ -169,13 +169,15 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
 })
 
 test('a check the person said no to keeps no work open, and the closing message names it', async () => {
-  const folder = folderOf('default', ['Do not run it'])
-  folder.change('.claude/orchestra/config.json', JSON.stringify({ gate: 'make till' }))
-  await checked(folder, 'It adds up.')
-  expect((await folder.call('end')).text).toContain(coveredTexts.gateDue(['make till']))
-  expect((await folder.call('gate')).exitCode).toBe(1)
-  const { exitCode, text } = await folder.call('end')
-  expect([exitCode, text.includes(gateTexts.saidNo(['make till']))]).toEqual([0, true])
+  for (const gate of ['make till', [{ command: 'make till', paths: ['**'] }]]) {
+    const folder = folderOf('default', ['Do not run it'])
+    folder.change('.claude/orchestra/config.json', JSON.stringify({ gate }))
+    await checked(folder, 'It adds up.')
+    expect((await folder.call('end')).text).toContain(coveredTexts.gateDue(['make till']))
+    expect((await folder.call('gate')).exitCode).toBe(1)
+    const { exitCode, text } = await folder.call('end')
+    expect([gate, exitCode, text.includes(gateTexts.saidNo(['make till']))]).toEqual([gate, 0, true])
+  }
 })
 
 test('the same agent looks again after a longer repair or one that Git counts no lines of, and after nothing else', async () => {
@@ -308,7 +310,37 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   const cut = await begin(true)
   await cut.folder.answer('CHECK-2', 'It adds up.')
   for (const said of await cut.folder.stand()) expect(said).toContain(texts.uncheckedYet)
-  expect((await cut.folder.call('end')).text).toContain('Nobody who did not build it has checked it yet.')
+  const early = await cut.folder.call('end')
+  expect(early.text).toContain('Nobody who did not build it has checked it yet.')
+
+  // Somebody fresh checks all of it later, and that commit is named and not the one of the harm.
+  await cut.folder.wait()
+  const built = cut.folder.change('till.ts', lines(900))
+  await cut.folder.send(early.text, '')
+  await cut.folder.answer('CHECK-3', 'It adds up.')
+  expect(await cut.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(`${texts.checked(2, built, built, false)} ${texts.nothingSince}`) })
+  // A later wish goes to them too, since they know all of it.
+  expect((await cut.folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })).text).toContain('send `CHECK-3`, who knows the work')
+
+  const left = await begin(true)
+  await left.folder.answer('CHECK-2', 'It adds up.')
+  const { text } = await left.folder.call('end', { endsWork: 'Good enough.' })
+  expect([text.includes(texts.notChecked), text.includes('reports/CHECK-2.1')]).toEqual([true, true])
+})
+
+test('a wish goes to the first who checked the work, by the number and not by the letters', async () => {
+  const folder = folderOf()
+  let given = ''
+  for (const work of ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'shop']) {
+    given = (await folder.call('open', { ...wish, work, way: 'thorough' })).text
+    folder.change(`${work}.ts`, lines(3))
+    await folder.send(given, '')
+    if (work !== 'shop') await folder.call('end', { endsWork: 'Enough.' })
+  }
+  await folder.send(given.replaceAll('CHECK-9', 'CHECK-10'), '')
+  for (const name of ['CHECK-9', 'CHECK-10']) await folder.answer(name, 'It adds up.')
+  await folder.call('end', { endsWork: 'Enough.' })
+  expect((await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })).text).toContain('send `CHECK-9`, who knows')
 })
 
 test('two who checked all of it are no look for the harm', async () => {

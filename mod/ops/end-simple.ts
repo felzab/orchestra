@@ -15,7 +15,7 @@ import { nameFile } from '../io/work.ts'
 import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
-import { callOfCheck, harmOf } from './check-order.ts'
+import { callOfCheck, harmOf, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
 
@@ -111,7 +111,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, true)
     return texts.wishUnchecked(known, wishTexts.message(null, base, built.tip), next)
   }
-  if (last === undefined) return askLook(knownChecker(all, session), session.beganAt ?? null)
+  if (last === undefined) return askLook(knownChecker(await withoutHarm($, folder, all), session), session.beganAt ?? null)
   const { name: first } = whole[0] ?? last
   const isBeforeWish = ({ askedAt }: Asked): boolean => wishAt !== null && Date.parse(askedAt) < Date.parse(wishAt)
   const before = whole.findLast(isBeforeWish)
@@ -158,7 +158,8 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
 async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<string> {
   const { call, folder, work, session, stays } = ending
   const { looks } = await readLooks($, ending)
-  const last = looks.findLast(({ isOneHarm }) => !isOneHarm) ?? looks.at(-1)
+  const whole = looks.filter(({ isOneHarm }) => !isOneHarm)
+  const last = whole.at(-1)
   const tip = session.branch === null ? null : await commitAt($, call.place.workspace, 'HEAD')
   const [since, listed, gate] = await Promise.all([
     changesSince($, ending, last?.commit ?? null),
@@ -171,7 +172,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const count = new Set(looks.map(({ name }) => name)).size
   // The person who typed the command reads it as it stands, without what is asked of Claude and without its commits.
   const isPerson = call.caller === 'person'
-  const [from, to] = isPerson ? [null, null] : [looks[0]?.commit ?? null, last?.commit ?? null]
+  const [from, to] = isPerson ? [null, null] : [whole[0]?.commit ?? null, last?.commit ?? null]
   const said =
     last === undefined
       ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
@@ -182,7 +183,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const facts = [
     ...[texts.ended(work.name), ...said, loose.length === 0 ? null : texts.inNoCommit(loose)],
     refused.length === 0 ? null : gateTexts.saidNo(refused),
-    last === undefined ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
+    looks.length === 0 ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]
   return [facts.filter((one) => one !== null).join(' '), ...(stays ?? []).map(({ text }) => text)].join('\n\n')
 }
