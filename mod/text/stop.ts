@@ -116,4 +116,5 @@ export const stopSteps = {
   agents: "find orchestra's agents that run",
   ledger: 'read the ledger',
   week: 'read whether the week holds new agents',
+  left: 'look for what the stopped agents left',
 }
