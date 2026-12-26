@@ -81,6 +81,7 @@ test('git is asked once what a commit holds, however many landings and looks com
   await made.read(['R1'], await made.build('S1-BUILD'))
   await land('S1-BUILD')
   await made.read(['W1'], tip(), { stage: 'whole', item: 'S9', job: 'review-intent' })
+  await made.read(['U1'], tip(), { stage: 'exercise', item: 'S9', job: 'exercise' })
   for (const id of ['L-1', 'L-2', 'L-3']) {
     await made.find(id, 'W1', { stage: 'whole' })
     await made.readAgain('W1', await made.build(`S1-FIX-${id}`, { job: 'fix', findings: [id] }), [id])

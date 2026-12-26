@@ -1,6 +1,6 @@
 # Tasks for `guide/review.md`
 
-The reader gets `guide/coordinator.md` beside this page, since the points of the level stand there, and the
+The reader gets `guide/coordinator.md` beside this page, since what decides the level stands there, and the
 texts `stage` to `end` of `mod/text/review.ts`, which are what the coordinator reads of the operation `review`.
 
 ## Situations

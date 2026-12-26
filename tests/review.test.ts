@@ -960,7 +960,8 @@ test('at each level a stage has the readers it calls for, and says why where it 
       (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { stage: 'exercise', item: 'S1' }),
       ['exercise'],
     ],
-    ['their use', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), texts.noExercise],
+    ['their use, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), ['exercise']],
+    ['the use of one of them, normal', { way: 'normal', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise', item: 'S1' }), texts.noExercise],
     [
       'the high tier by its path',
       { items: two, files: stored },

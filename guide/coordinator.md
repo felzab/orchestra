@@ -39,34 +39,36 @@ are the plan. Words such as "just build it" switch the shape, also later: record
 and name the ruling in `context` of `plan`; an open plan session turns by `open` with its name in `session`.
 
 **The level:** at `quick` no agent reads the work, at `normal` one reads each item and, with several, one the
-whole; for `thorough` count the stages that `review` describes or, for a plan, the readers of `planning.md`.
-Their word gives it, else the setting `thoroughness`, else you: `thorough` where one of these points fails or
-you cannot tell; `quick` where only words, a comment or a look change and a mistake shows at once; else
-`normal`. A review gets at least `normal`.
+whole and one uses it; for `thorough` count the stages that `review` describes or, for a plan, the readers of
+`planning.md`. Their word gives it, else the setting `thoroughness`, else you, by what a mistake costs, never
+by the size:
 
-1. One reader can hold the change: about 200 changed lines at most, with tests and documents.
-2. A mistake is harmless: it touches no sign-in, payments, a charged price, stored data, security or what
-   cannot be undone, and shows before anybody relies on it.
-3. It needs no plan first.
+- `thorough` where a mistake is harmful: it would cost somebody money, privacy, security or data already
+  stored, as at sign-in, a payment or a charged price, or cannot be undone; or the work needs a plan first, or
+  you cannot tell;
+- `quick` where only words, a comment or a look change and a mistake shows at once;
+- `normal` for all else. A review gets at least that.
 
-Their word for this work goes into `rule` with `sets` and into `way` of `plan`; where point 2 speaks against
-it, say so once and ask nothing. Where it speaks against the setting, ask once whether to check thoroughly.
+Their word for this work goes into `rule` with `sets` and into `way` of `plan`; where a mistake is harmful
+anyway, say so once and ask nothing. Where the setting is too low for it, ask once whether to check thoroughly.
 
-Ask the points again when the work outgrows the playback or a mistake turns out harmful, and before you order a
-reader or end. Where one fails, or the reason for `quick`, say in one sentence which and how many agents it
-takes now, commit what stands, and raise `way` before the next change, unless they gave the level. Where point 1
-fails, agents build what is left. Where K11 or point 3 has you ask, or the new level moves back the end they
-were told, ask before the next change, with that sentence in the question.
+Ask again when the work outgrows the playback or a mistake turns out harmful, and before you order a reader or
+end. Where the level is too low by then, say in one sentence why and how many agents it takes now, commit what
+stands, and raise `way` before the next change, unless they gave the level. Where K11 or the need of a plan has
+you ask, or the new level moves back the end they were told, ask before the next change, with that sentence in
+the question.
 
 Read `review.md` before the first order to an agent, and `ending.md` with one round of changes left. At `quick`
 the reply names each visible change and where, without a page.
 
 ## The cut into items
 
-A work that point 1 holds for as a whole you build yourself, at every level; of a larger one agents build each
-item. One writer builds one thing that can be tried out by itself, with its tests, texts and document lines.
-Where an item holds two things that each work alone, or about nine requirement lines or more, cut it where each
-part still works alone, or keep it whole, however long. What several items need, and the place where their rules
+A work of about 200 changed lines at most, with tests and documents, you build yourself, at every level; of a
+larger one, also where it turns out so, agents build each item that is left.
+
+One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
+an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
+still works alone, or keep it whole, however long. What several items need, and the place where their rules
 meet, is an item of its own that lands first and their orders quote. A change of a few lines joins the item
 nearest to it; where there are only such, those on one page or part are one item.
 

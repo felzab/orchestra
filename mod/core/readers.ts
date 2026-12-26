@@ -134,7 +134,7 @@ export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
   if (stage === 'whole') return left.length > 0 ? readersOfRest(asked) : readersOfWhole(asked)
   // The one part of a work is used by itself, so nothing is left for its end.
   const isUsed = item === null && asked.isInCommit && asked.isOnePart
-  if (stage === 'exercise') return way === 'thorough' && !isUsed ? usersOf(asked) : []
+  if (stage === 'exercise') return isUsed ? [] : way === 'thorough' ? usersOf(asked) : isTriedOnce(asked) ? oneUserOf(asked) : []
   // The stage `final` has its orders from `mod/ops/review-final.ts`.
   return []
 }
@@ -145,6 +145,10 @@ export function planReaders(asked: ReadersAsked): readonly ReaderPlan[] {
  */
 export const isUsedAlone = (asked: ReadersAsked): boolean =>
   asked.way === 'thorough' && asked.isInCommit && (asked.isOnePart || isHighTier(asked))
+
+/** Whether one agent uses all that a work of several parts built, once and before its end. At `thorough` more do. */
+export const isTriedOnce = ({ way, kind, item, isOnePart }: Pick<ReadersAsked, 'way' | 'kind' | 'item' | 'isOnePart'>): boolean =>
+  way === 'normal' && kind === 'build' && item === null && !isOnePart
 
 const isHighTier = ({ way, kind, item, isHighByPath }: ReadersAsked): boolean =>
   way === 'thorough' && kind !== 'review' && (item?.tier === 'high' || isHighByPath)
@@ -327,13 +331,16 @@ function readersOfRest(asked: ReadersAsked): readonly ReaderPlan[] {
   return [{ ...first, perspectives, items: idsOf(own), flows: [], files, ...answers, carries }]
 }
 
+const orderOfUse = ({ items, flows }: Group): readonly ReaderPlan[] =>
+  items.length === 0 ? [] : [orderOver(items, 'exercise', ['exercise'], { flows, carries: ['exercise'] })]
+
 function usersOf(asked: ReadersAsked): readonly ReaderPlan[] {
   const { item } = asked
   const { followed, rest } = divide(item === null ? asked : { ...asked, items: [item] })
-  return [...followed, rest]
-    .filter(({ items }) => items.length > 0)
-    .map(({ items, flows }) => orderOver(items, 'exercise', ['exercise'], { flows, carries: ['exercise'] }))
+  return [...followed, rest].flatMap(orderOfUse)
 }
+
+const oneUserOf = ({ items }: ReadersAsked): readonly ReaderPlan[] => orderOfUse({ items, flows: flowsOf(items) })
 
 /** Items that one agent follows. */
 interface Group {

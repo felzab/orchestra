@@ -206,7 +206,7 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const tried = stages.slice(stages.findIndex((one) => one.stage === 'whole') + 1)
   const isTried = tried.length < stages.length && tried.some((one) => one.stage === 'exercise' && singles.has(one.item))
   const fixes = helpers.filter((one) => one.session === session.name && one.job === 'fix' && (isUnderWay(one) || one.report !== null))
-  const follow = isBuilt ? followOf([...whole, ...last.flat()], fixes, { hasFindings, isTried }) : []
+  const follow = isBuilt ? followOf([...whole, ...last.flat()], fixes, { hasFindings, isTried: isTried || session.way !== 'thorough' }) : []
   return { rows, whole, final: last, follow }
 }
 

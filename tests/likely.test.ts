@@ -188,7 +188,7 @@ test('the parts are counted over the whole plan of the session, and one is done 
     })
   // S2 was read and waits for its landing, and a study never lands.
   const built = [helper('A', 'now', -90, { item: 'S2' }), helper('B', 'now', -90, { item: 'S4', job: 'research' })]
-  expect(of(built)).toEqual({ all: 3, open: 1, toBegin: 0, waiting: 0, planned: 6, isBegun: false })
+  expect(of(built)).toEqual({ all: 3, open: 1, toBegin: 0, waiting: 0, planned: 7, isBegun: false })
   // An agent that ended with no report leaves its part to begin.
   expect(of([helper('A', 'now', -90, { item: 'S2', state: 'failed', report: null })])).toMatchObject({ open: 2, toBegin: 2 })
   expect(of([...built, helper('C', 'now', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(true)

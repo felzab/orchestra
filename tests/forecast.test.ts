@@ -147,8 +147,8 @@ test('the agents to come are those of the level that have not gone out yet', () 
   }
   // The item of the stage holds the readers of the whole, and that of another session counts nothing.
   const inStage = { stages: [stageOf('whole', 'S3')] }
-  expect(jobsOf(two, [], 'normal', inStage)).toEqual(['S1 build', 'S1 review-words', 'S2 build', 'S2 review-code', 'S3 review-code'])
-  expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(4)
+  expect(jobsOf(two, [], 'normal', inStage)).toEqual(['S1 build', 'S1 review-words', 'S2 build', 'S2 review-code', 'S3 review-code', 'null exercise'])
+  expect(jobsOf(two, [agent('S3', 'review-code')])).toHaveLength(5)
   expect(jobsOf(two, [agent('S3', 'review-words')], 'thorough', inStage)).toContain('S3 review-code')
   expect(jobsOf({ items: [item('S1', { paths: [] })] })).toEqual(['S1 research', 'null review-proof'])
   // Once its orders stand they are counted, each with whoever took it up. Four were foretold, and one item got two readers.
@@ -186,9 +186,9 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(cut, [agent('S3', 'review-code')], 'normal', review)).toEqual(['S4 review-code', 'null review-code'])
   const begun = { items: cut.items.slice(0, -1) }
   expect(jobsOf(begun, [], 'normal', review)).toEqual(['S3 review-code', 'S2 review-code', 'null review-code'])
-  // With no branch nothing is committed, so one reads the whole.
+  // With no branch nothing is committed, so one reads the whole, and one uses it.
   const pair = { items: [item('S1'), item('S2')] }
-  expect(jobsOf(pair, [], 'normal', { branch: null })).toEqual(['S1 build', 'S2 build', 'null review-proof'])
+  expect(jobsOf(pair, [], 'normal', { branch: null })).toEqual(['S1 build', 'S2 build', 'null review-proof', 'null exercise'])
   // The plan foretold code, and only texts changed.
   expect(jobsOf(pair, [agent('S9', 'review-words')])).not.toContain('null review-code')
   const none = [item('S1', { dropped: 'No.' }), item('S4', { requirements: ['REQ-2'] })]
@@ -237,9 +237,10 @@ test('parts that wait for nothing are no sooner done than the agents that run at
   const items = Array.from({ length: 40 }, (_none, index) => item(`S${String(index + 1)}`))
   const session = { name: 'shop-2', way: 'normal', branch: 'shop-2', stages: [] } as const
   const minutes = new Map([['build', 40], ['review-code', 15]])
-  // Each part takes 55 and what follows its reading 27.5, and so does the reading of the whole behind them for 15.
+  // Each part takes 55 and what follows its reading 27.5, and so does what comes behind them for 15, whose user nobody has
+  // measured: it counts as the mean of the others.
   const left = (atOnce?: number) => forecastOf({ kind: 'build', plan: { format: 1, sessions: [], items }, session, helpers: [] }, minutes, now, atOnce)?.minutes
-  expect([left(20), left()]).toEqual([165 + 42.5, 82.5 + 42.5])
+  expect([left(20), left()]).toEqual([165 + 61.25, 82.5 + 61.25])
 })
 
 test('a repair, the second look at it and at thorough the second try are counted until each has been', () => {

@@ -9,7 +9,7 @@ import { isUnderWay, jobOf } from '../core/forecast.ts'
 import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { asOneLine, lineOf, readFacts } from '../core/order.ts'
 import { planFile, rulingsFile, workFile } from '../core/paths.ts'
-import { isStage, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
+import { isStage, isTriedOnce, planReaders, type ReaderPlan, type ReadersAsked } from '../core/readers.ts'
 import {
   asPlan,
   asRuling,
@@ -373,8 +373,9 @@ function pathsFor(
 }
 
 /** Why a stage has no reader, by what `planReaders` leaves out. */
-function whyNobody({ stage, way, kind, items }: ReadersAsked, stand: Stand): string {
-  if (stage === 'exercise' && way !== 'thorough') return texts.noExercise
+function whyNobody(asked: ReadersAsked, stand: Stand): string {
+  const { stage, way, kind, items } = asked
+  if (stage === 'exercise' && way !== 'thorough' && !isTriedOnce(asked)) return texts.noExercise
   const [first] = items
   if (first === undefined) return texts.nothingLanded
   if (stage === 'exercise') return texts.oneUsed(first.id)

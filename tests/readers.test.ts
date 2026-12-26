@@ -147,7 +147,15 @@ test('each stage at each level gives the orders written down beforehand', () => 
       [{ ...slice, perspectives: ['code', 'words'] }],
     ],
     ['normal, what that one left', { ...normal, ...whole, items: three, left: [{ job: 'review-code', item: 'S1', what: 'S1' }] }, []],
-    ['normal, the exercise', { ...normal, ...used, item: item(1, { tier: 'high' }) }, []],
+    ['normal, the exercise of one item', { ...normal, ...used, item: item(1, { tier: 'high' }) }, []],
+    ['normal, the exercise of the only part', { ...normal, ...used, items: [both], isOnePart: true }, []],
+    ['normal, the exercise of the only part, in no commit', { ...normal, ...used, ...noCommit, items: [both] }, []],
+    ['normal, the exercise of a review', { ...normal, ...used, kind: 'review', items: three }, []],
+    [
+      'normal, the exercise of seven on five flows, by one alone',
+      { ...normal, ...used, items: seven },
+      [{ ...exercise, items: ids(1, 2, 3, 4, 5, 6, 7), flows: ['A', 'C', 'B', 'E', 'D'], holds: requirements(1, 2, 3, 4, 5, 6, 7) }],
+    ],
     [
       'normal, a result in no commit',
       { ...normal, ...whole, ...noCommit, items: [words] },

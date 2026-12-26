@@ -21,9 +21,9 @@ export const reviewTexts = {
       'Proof reader. Called again before anybody has gone out, it writes the orders anew, such as once `plan` has put the ' +
       'name of a flow right. Called again at `thorough` once a report names something as unread, it gives one more ' +
       'reader for just that.',
-    'exercise: an agent uses what was built as a newcomer would, at `thorough` alone. Without `item` call it beside ' +
-      '`whole`: it gives one agent for each flow that has an Intent reader and one for the rest. With `item` it gives ' +
-      'one agent for that item: before `land` where its tier is `high` or it writes where the data lies, and after a fix ' +
+    'exercise: an agent uses what was built as a newcomer would. Without `item` call it beside `whole`: at `normal` it ' +
+      'gives one agent for all of a work of several items, and at `thorough` one for each flow that has an Intent reader ' +
+      'and one for the rest. With `item`, at `thorough` alone, it gives one agent for that item: before `land` where its tier is `high` or it writes where the data lies, and after a fix ' +
       'for the item that was repaired.',
     'final: the end of a work of several sessions of which one went at `thorough`, unless the person set the last one ' +
       'lower. With no other field. Call it when the last session has nothing left to build and the earlier proofs have ' +
@@ -84,7 +84,7 @@ export const reviewTexts = {
     'Where the project has a gate, run it on the commit to be read, and order nobody while it does not end with 0. For an item that has not landed, read `checks` in its writer\'s report in place of it.',
     'Make what is read in review/<stage>-<number>/ of the session\'s folder in the cache: with git worktree add --detach tree <commit>, git diff <where the change begins> <commit> written into change.diff, and git log of the same range into messages.txt. An item that has not landed is read in its writer\'s tree, with git diff <the session\'s branch>...<the writer\'s branch> as change.diff. Where the result is in no commit, copy the files the judged reports name into tree/.',
     'Add to the session in work.json, under stages, the stage with its number, item, commit, base, tree and the names of its readers.',
-    'Write the order of each reader as the prompt of an Agent call, in the form the orders in briefs/ have: Stage and Reads in its header, the requirement lines of its items from plan.json, those paths, the files of checklists/ that fit what it reads, and what it is asked. Send out one reader for an item; for the whole at normal one, and at thorough one for each flow through several items, one for the rest, and one each for code, words and proof.',
+    'Write the order of each reader as the prompt of an Agent call, in the form the orders in briefs/ have: Stage and Reads in its header, the requirement lines of its items from plan.json, those paths, the files of checklists/ that fit what it reads, and what it is asked. Send out one reader for an item; for the whole at normal one and beside it one who uses the result, and at thorough one for each flow through several items, one for the rest, and one each for code, words and proof.',
     'Judge each report. Then remove the copy with git worktree remove, and give the stage its endedAt in work.json.',
   ],
 }

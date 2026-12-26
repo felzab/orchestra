@@ -158,7 +158,9 @@ export const reviewAnswers = {
     'has a remote, look through it and its commit messages before a push, for passwords, private names and somebody\'s ' +
     'private words.',
   ofPlan: 'A plan has readers of its own, which `guide/planning.md` names, so no order was written.',
-  noExercise: 'Somebody tries the work out at the level "thorough" alone, so no order was written.',
+  noExercise:
+    'At the level "normal" somebody tries out what was built only where it has several parts, all of them together and ' +
+    'without "item". So no order was written.',
   oneRead:
     'The work has one item, whose readers saw all of it, and no commit outside it changed a file. So no order was written, ' +
     'and nobody has to read it once more.',
