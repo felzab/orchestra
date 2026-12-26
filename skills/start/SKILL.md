@@ -65,6 +65,10 @@ this computer and nothing goes online, and how long it takes and how much of the
 lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end;
 but where `begin` says that nobody typed the start, its words count.
 
+An extra is what they did not ask for, would notice or have to live with, and their wish can do without. Offer each in
+that dialog, with what it gives, and build only what they pick; one that comes to you later, or where you ask nothing,
+you offer at the end. What the wish cannot work without is no extra: build it, and tell them.
+
 A wish that changes only words or the look of what is there needs no question: do it, with `unchecked` at true in
 `open`.
 
@@ -118,7 +122,8 @@ commits, of orchestra's own calls and of files they never open:
 - "What you need to do": what is theirs, or "Nothing.";
 - "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check,
   or of what you saw yourself, you left as it is, with the reason;
-- that they can simply write here what should be different.
+- that they can simply write here what should be different, and with it each extra you thought of and did not build,
+  with what it gives.
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
 words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
