@@ -32,13 +32,14 @@ export const questionTexts = {
 } as const
 
 const cutInto = 'The work was cut into'
+const yours = 'Yours is piece '
 
 const report = 'Report each fault with the exact steps that show it, what happens and what should happen.'
 
 /** What each reader of a large work is asked, alone and in place of a checklist. The first two are the words that were measured. */
 export const pieceTexts = {
   piece: ({ number, count }: { readonly number: number; readonly count: number }): string =>
-    `${cutInto} ${String(count)} pieces for checking, by what belongs together. Yours is piece ${String(number)}: the files ` +
+    `${cutInto} ${String(count)} pieces for checking, by what belongs together. ${yours}${String(number)}: the files ` +
     `listed under "${briefTexts.readPaths}". Read whatever else you need to judge them. Others check the other pieces, and one the ` +
     `places where they meet. Please check all of yours, whatever the kind of fault. ${report}`,
   joints: (count: number, areRead: boolean): string =>
@@ -62,6 +63,9 @@ export const pieceTexts = {
 /** Whether this order asks what a reader of a large work is asked, whatever the size of the work is by now. */
 export const isOfLarge = (order: string): boolean =>
   [cutInto, pieceTexts.record, pieceTexts.path, pieceTexts.request].some((one) => order.includes(`## ${readerTexts.questions}\n\n${one}`))
+
+/** Whether it is that of whoever reads one piece of it, and none that follows something through all of them. */
+export const isOfPiece = (order: string): boolean => isOfLarge(order) && order.includes(yours)
 
 /** Where the pieces of a large work meet, for the one who reads just that. */
 export const meetingTexts = {

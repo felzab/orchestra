@@ -48,7 +48,7 @@ import { readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts, type SmallLeft } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
-import { isOfLarge, readerTexts } from '../text/review-orders.ts'
+import { isOfLarge, isOfPiece, readerTexts } from '../text/review-orders.ts'
 import { findHolding, type Holding, letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
@@ -745,10 +745,14 @@ function givenBeside({ orders }: Stand, reader: string): readonly string[] {
   return [...(line?.matchAll(/`([^`]*)`/g) ?? [])].map(([, path = '']) => path)
 }
 
+/** The files that the readers of the pieces of a stage went through line by line, taken together. */
+const givenInPieces = ({ orders }: Stand, { readers }: SessionStage): readonly string[] =>
+  orders.flatMap(({ name, text }) => (readers.includes(name) && isOfPiece(text) ? (readFacts(text, name)?.reads ?? []) : []))
+
 /**
  * Whether a repair landed in this session that nobody had to read and nobody has read since either, by itself or with all of the work, and
  * whether the project's checks have run on each. Whoever reads the whole passes over each part that was read by itself, as the
- * order says, but for the files that it gives them because a commit outside every item changed those too.
+ * order says, but for the files that it gives them because a commit outside every item changed those too, and for those of a piece.
  */
 export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<'tested' | 'untested' | null> {
   let found: 'tested' | null = null
@@ -763,7 +767,7 @@ export async function lastUnread($: EngineInterface, scope: Scope, stand: Stand)
     const isRead =
       stand.readings.some(({ commit }) => commit !== null && ends.includes(commit)) ||
       (item !== undefined && (await readersOf($, scope, stand, item, one.commit, one.agent === null)).size > 0) ||
-      (await isReadInAll($, scope, stand, one.commit, ({ stage, reader }) => stage.stage === 'final' || !isReadAlone || one.paths.every((path) => givenBeside(stand, reader).includes(path))))
+      (await isReadInAll($, scope, stand, one.commit, ({ stage, reader }) => stage.stage === 'final' || !isReadAlone || one.paths.every((path) => [...givenBeside(stand, reader), ...givenInPieces(stand, stage)].includes(path))))
     if (!isRead && !isTested(stand, one)) return 'untested'
     if (!isRead) found = 'tested'
   }

@@ -14,7 +14,7 @@ import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { planTexts } from '../mod/text/plan.ts'
 import { end } from '../mod/ops/end.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
-import { readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
+import { pieceTexts, readerTexts, reviewAnswers } from '../mod/text/review-orders.ts'
 import { checkOrderTexts } from '../mod/text/simple.ts'
 import { callOf, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
@@ -903,6 +903,25 @@ test('the closing message says that nobody has read the last small repairs only 
       made.files.set(`${shop}/briefs/W2.md`, `${order}- ${readerTexts.files([path])}\n`)
       expect([path, await isSaid(made)]).toEqual([path, isUnread])
     }
+  }
+
+  // In a large work whoever reads a piece goes through all of it once more, and who follows something through all pieces does not.
+  for (const [files, isUnread] of [[['src/S1.ts'], false], [['src/S1.ts', 'src/S3.ts'], false], [['src/S1.ts', 'src/S4.ts'], true]] as const) {
+    const made = await begin()
+    await small(made, 'L-2', lastRepair)
+    await made.pass()
+    made.made.clock.now = Date.parse(made.now())
+    for (const path of files.slice(1)) made.files.set(`/shop/${path}`, 'mended\n')
+    if (files.length > 1) made.git('/shop', 'add', '--', ...files.slice(1))
+    ranOn(made, await made.change('src/S1.ts', 'S1', 'mended\n'), 0)
+    const given = { P1: ['src/S1.ts', 'src/S2.ts'], P2: ['src/S3.ts'], P3: ['src/S1.ts', 'src/S2.ts', 'src/S3.ts', 'src/S4.ts'] }
+    await made.read(Object.keys(given), tip(made), { ...whole, job: 'review-proof' })
+    for (const [index, [name, paths]] of Object.entries(given).entries()) {
+      const path = `${shop}/briefs/${name}.md`
+      const asks = name === 'P3' ? pieceTexts.record : pieceTexts.piece({ number: index + 1, count: 2 })
+      made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.readPaths}\n\n${paths.map((one) => `- \`${one}\``).join('\n')}\n\n## ${readerTexts.questions}\n\n${asks}\n\n`)
+    }
+    expect([files, await isSaid(made)]).toEqual([files, isUnread])
   }
 
   const later = await begin()
