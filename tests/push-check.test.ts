@@ -173,6 +173,8 @@ const rows: readonly Row[] = [
   // Not in a call of its own, or past the hooks
   ['git commit -am x && git push', null, pushTexts.notAlone],
   ['git push origin main; git push fork main', null, pushTexts.notAlone],
+  ['git push origin main; function again { git push fork shop-1; }; again', null, pushTexts.notAlone],
+  ['git push origin main; coproc git push fork shop-1', null, pushTexts.notAlone],
   ['cd /shop && cd src && git push', null, pushTexts.notAlone],
   ['git commit -m x; git push "', null, pushTexts.notAlone],
   ['git push --no-verify', null, pushTexts.skipsHooks],
