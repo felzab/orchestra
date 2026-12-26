@@ -298,7 +298,7 @@ function findCome(facts: DueFacts) {
 }
 
 function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
-  const { isWeekHeld, running, plan, helpers, log } = facts
+  const { isWeekHeld, running, plan, helpers, log, session } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
   if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
@@ -312,7 +312,9 @@ function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): stri
     const item = plan?.items?.find(({ id }) => id === name)
     if (item?.dropped !== undefined) return dueTexts.dropped(name, asOneLine(item.dropped))
     if (item !== undefined && log !== null && isLearned(item, { helpers, log })) return dueTexts.studied(name)
-    return item?.landed === undefined ? null : dueTexts.landed(name)
+    if (item === undefined || plan === null) return null
+    if (item.landed !== undefined) return dueTexts.landed(name)
+    return isDoneUnlanded(item, plan, { begun: begunIn(facts), isToLand: isToLand(item, plan, session) }) ? dueTexts.done(name) : null
   }
   const agent = event === 'reported' ? helpers.find((one) => one.name === name) : undefined
   if (agent === undefined || agent.state === 'dispatched' || agent.state === 'running') return null

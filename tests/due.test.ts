@@ -279,9 +279,15 @@ test('what stands behind an item that is over though nothing of it lands can beg
     ['all of it given up', { ...withOne({ dropped: { ruling: 1 } }), session: normal }, 'S2'],
     ['all of it passed on to the person', { ...withOne({ carried: { holder: 'person', ruling: 1 } }), session: normal }, 'S2'],
     ['all of it passed on to a later session, which builds it first', { ...withOne({ carried: { holder: 'shop-2', ruling: 1 } }, {}, [next]), session: normal }, null],
+    ['drafts the person approved', { ...withOne({ kind: 'look', evidence: [{ ...shown, kind: 'look', what: 'ruling 1' }] }, { paths: ['/data/shop/design/look'] }), session: normal }, 'S2'],
     ['shown to hold before it lands', { ...withOne({ evidence }), session: normal, helpers: [helper('S1-BUILD')], unlanded: [helper('S1-BUILD')] }, null],
   ]
-  for (const [name, facts, ready] of cases) expect([name, nameIn(facts).line]).toEqual([name, ready === null ? null : said([dueTexts.ready([ready])])])
+  // An action that waits for the item comes due with it.
+  const entries = [entry('L-1', 'action', { trigger: 'landed:S1' })]
+  const come = dueTexts.entry('L-1', dueTexts.done('S1'), 'Do L-1')
+  for (const [name, facts, ready] of cases) {
+    expect([name, nameIn({ ...facts, entries }).line]).toEqual([name, ready === null ? null : said([come, dueTexts.ready([ready])])])
+  }
 })
 
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
