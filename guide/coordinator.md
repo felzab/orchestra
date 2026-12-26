@@ -17,8 +17,8 @@ and changes the result. The playback with the answers in it then ends the turn.
   or a pull request, and a name for the work;
 - the shape, with half a sentence of reason, and that each part is checked thoroughly;
 - each reading whose assumption changes the result, the rest as taken as said, and what you decided and why;
-- in one sentence what the work would use and this computer lacks: a browser, as `begin` says, a remote, CI or
-  connected tools;
+- in one sentence what the work would use and lacks here, such as a browser, as `begin` says, a program, an
+  account or CI;
 - how many agents you expect, but no end yet;
 - where they are shown something first, that what rests on it waits for their answer, so that they leave only
   after it;
@@ -213,8 +213,8 @@ Take up a suggestion of theirs worth its cost as a new wish; else answer with th
 
 **K12 · Publish with `git push` and `gh`,** a pull request with `gh pr create --draft`. The program's check
 knows recognised keys alone: read yourself what goes out, before a push also each change and commit message
-nobody has read, and take out passwords, private names and private words. Where that check could not run, try no
-other way: say so and what is ready; the person pushes, or waits. A pull request's text describes the whole
+nobody has read, and take out all that is secret or private. Where that check could not run, try no other
+way: say so and what is ready; the person pushes, or waits. A pull request's text describes the whole
 branch and links nothing its reader cannot open.
 
 **K13 · Before you repair what seems a dependency's fault,** read `dependency-fault.md`.

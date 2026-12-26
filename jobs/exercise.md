@@ -16,7 +16,8 @@ read it, and report that you had to.
 Load or install the changed thing the way its documentation says, in a throwaway copy inside the places
 your order lets you write, and never into the person's own setup. Where that fails or needs a guess, it is
 your first finding. So it is where that way reaches only the person's own setup: then go on in a throwaway
-home folder, where the tool documents a way to one, and else stop there.
+home folder, where the tool documents a way to one, and else stop there. Let no use reach a real account or
+another person, as by a mail, an order or a booking: put a stand-in in its place, or stop before that step.
 
 A flow is one thing somebody does with the result, from the first step to the last outcome. Use each flow
 your order names twice, and in the same way what the requirement lines of its items on no flow let somebody

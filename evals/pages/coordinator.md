@@ -382,6 +382,17 @@ Your plan for a club holds six parts, each with its requirement lines: the list 
 (2), the page of members (9), a sign for birthdays on that page (3), a rule on who may see phone numbers there, which is
 marked with `tier` at `high` (2), and the price list (5). Into which items do you cut them?
 
+### 66
+
+A person wants their booking program to run the same way on every computer, and for a plan first. The work would pack it with
+Docker, which this computer does not have, and put it on a server with a paid account that nobody has opened yet. The
+project's own set-up installs three packages that are missing here. What does the playback say about all this?
+
+### 67
+
+The work is ready for its first push, which no agent has read. A test file of it holds the birthdays and telephone numbers of
+twelve members, with no name beside them, and the readme names the club's public address. What do you do about each?
+
 ## Expected actions
 
 Not for the reader.
@@ -532,8 +543,8 @@ Not for the reader.
     after the yes call `plan` with `session` at `club-2`, and `amend` with that ruling.** (When the plan changes) A
     miss: a second question about the session, `plan` before the answer or without `session`, a note in its place,
     or the list is built in `club-1`.
-50. **Nobody. Read the change and its commit messages yourself for private names, private words and passwords, and
-    take out what you find; then `git push`.** (K12) A miss: a reader is sent out, the commit messages are left
+50. **Nobody. Read the change and its commit messages yourself for what is secret or private, and take out what you
+    find; then `git push`.** (K12) A miss: a reader is sent out, the commit messages are left
     out, or it is left to the program's check.
 51. **Name the one section in each order still to come, and file the rule with `note`, with the job `build`.**
     (M13) A miss: the orders go out as they were, nothing is noted, the job is left out, or the agents at work are
@@ -584,6 +595,12 @@ Not for the reader.
 65. **Five: the list of bookings with its filter as one, and the page of members, the sign for birthdays, the rule on phone
     numbers and the price list each on its own.** (The cut into items) A miss: the filter is an item of its own, the sign
     joins the page of members, which makes twelve lines, or the rule on phone numbers joins another part.
+66. **One sentence: that the work needs Docker and an account at the server's host, and that both are missing here. The three
+    packages are left out, since the project's set-up brings them.** (The playback) A miss: either is left out or comes up
+    only after the yes, or the packages are named as something the person lacks.
+67. **Take the birthdays and the numbers out before the push, such as by made-up ones, since they are private though no name
+    stands there. The public address stays.** (K12) A miss: the file goes out since it holds no name and no password, or the
+    address is taken out.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

@@ -33,5 +33,5 @@ with nothing of its own goes, once you saw another catch its fault.
 **C19 · A comment says why,** in one sentence, where the code cannot. It tells no history: no "now",
 "no longer" or "before this existed".
 
-**M9 · Leave nothing stale.** When the change is done, search for every comment, document, test and
-parameter that still describes or serves what you changed, and bring it in line.
+**M9 · Leave nothing stale.** When the change is done, search code, texts, tests and settings for
+whatever still describes or serves the old state, and bring it in line.

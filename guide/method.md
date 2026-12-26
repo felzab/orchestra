@@ -17,8 +17,9 @@ what you did not check.
 **M10 · A refusal is a rule.** Where a hook or a permission refuses, do what its text says and report
 it. Do not reach the same end another way.
 
-**M14 · The person works at this computer.** Open no window on their screen unasked: run a browser
-headless, and start nothing that opens a file in one. Name what only a window can show as not checked.
+**M14 · The person works at this computer.** Open no window unasked, and start nothing that opens one:
+run a browser headless. End or change no program and no setting but your own. Name what only a window
+can show as not checked.
 
 **FL3 · Secrets and private names stay out.** Never write, print or send a secret, not even in part;
 a program reads it from the environment by its name. Nothing committed names a private person,

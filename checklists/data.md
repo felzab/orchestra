@@ -7,8 +7,8 @@ perspective: [code]
 
 Can two writes, a retry or a crash leave stored or shared data wrong?
 
-1. Does the change write or cache data, in a store or in memory that two running calls share, or change
-   its form or how it is read? Where it does none of these, the list ends here. (FL2)
+1. Does the change leave anything behind, in a store, in memory that two running calls share or in another
+   system, or change its form or how it is read? Where it does none of these, the list ends here. (FL2)
 2. What happens when a second writer lands between a read and the write that rests on it? (FL2)
 3. Is each invariant held by a constraint or by one atomic write, where application code alone would
    race? (FL2)

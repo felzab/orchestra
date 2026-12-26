@@ -2,13 +2,14 @@
 
 - **A question, or figures from data:** first read `../jobs/research.md` for the one, `../jobs/measure.md` for the
   other.
-- **A tool they name and you do not have,** such as a design tool: say so before you build, and how to connect
-  it, with **+** and then **Connectors** in the desktop app or with `/mcp` in a terminal.
-- **A connected design tool,** such as Figma or Canva: change nothing in their design that they did not ask you to
-  change. Name each picture that the tool did not give, or whose link could not be fetched, as missing.
+- **A tool or an account the work needs and you lack:** say so before you build, and how to add it; one such as Figma
+  with **+** and then **Connectors** in the desktop app or with `/mcp` in a terminal.
+- **A connected tool or account,** such as Figma or a calendar: change nothing there that they did not ask you to
+  change. Name what it did not give, such as a picture whose link could not be fetched, as missing.
 - **Drafts of a look they ask for** go on a page of `show`, and an arrangement into the dialog's preview, as
   `asking.md` says.
-- **Instructions** are followed once, from the first step to the last, by a fresh agent that has the document alone.
+- **Instructions** are followed once, from the first step to the last, by one more fresh agent that has the document
+  alone.
 - **The contrast** of a page's text and controls you measure by the formula of WCAG 2.2 and tell as a figure, never
   judged by eye.
 - **A file Git cannot merge,** such as an office file, a design file or a notebook's stored output: once you have changed

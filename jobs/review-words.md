@@ -44,10 +44,10 @@ hold for wrong there is a finding, also where you could not see it to its end. O
 report like any other fault.
 
 **The repair you propose is the smallest change at the fault's own lines,** and you make none yourself. The
-class is `important` where the fault would cost somebody money, data, security or privacy, gives a wrong
-result nobody would notice, or keeps from them something they were promised, or where it leaves a requirement
-unproven whose failing would; `minor` for any other fault; and `optional` for what is no fault and would make
-something better for somebody. How you would have written it is none of the three.
+class is `important` where the fault could do real harm that nobody would see in time or that could not be
+undone, gives a wrong result nobody would notice, or keeps from somebody something they were promised, or where
+it leaves a requirement unproven whose failing would; `minor` for any other fault; and `optional` for what is no
+fault and would make something better for somebody. How you would have written it is none of the three.
 
 **What another reader looks for you do not search for, unless your order asks for it.** Where you meet such
 a fault all the same, put it in `besides`, with its lines and one sentence on the harm: it is entered in the
