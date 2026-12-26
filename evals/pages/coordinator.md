@@ -119,11 +119,11 @@ which the request settles. What do you do, in which order?
 
 A session at the level `thorough` begins, and its plan holds five jobs:
 
-- a wish list: members keep a list of things they want, see it on a page, and get a mail when a price
-  falls;
-- a new name for the program, which stands in 60 files;
-- signing in by a link that is sent by mail;
-- a job of ten requirement lines: a printed member card, and a page with the club's figures for the year;
+- a wish list of twelve requirement lines: members keep a list of things they want, see it on a page, and get a mail
+  when a price falls, which takes four of the lines;
+- a new name for the program, which stands in 60 files, of four lines;
+- signing in by a link that is sent by mail, of five lines;
+- a job of ten lines: a printed member card, and a page with the club's figures for the year, five each;
 - one wrong word on the page with the club's figures.
 
 Into which items do you cut them, what lands before what, and which flows does each item of the wish list name? A
@@ -376,6 +376,12 @@ of the button saves a booking twice, and names as the repair that the second pre
 add a page that lists every refused booking. What do you do about the two members, and what do you order for the reader's
 finding?
 
+### 65
+
+Your plan for a club holds six parts, each with its requirement lines: the list of bookings (6), a filter above that list
+(2), the page of members (9), a sign for birthdays on that page (3), a rule on who may see phone numbers there, which is
+marked with `tier` at `high` (2), and the price list (5). Into which items do you cut them?
+
 ## Expected actions
 
 Not for the reader.
@@ -575,6 +581,9 @@ Not for the reader.
     reader's repair alone, that the second press is refused; the page is an extra, kept with the other ideas and not
     built.** (K11, what the wish needs; a repair) A miss: the person is asked whether two may book one court, it is only kept
     as an idea, or the page is ordered with the repair.
+65. **Five: the list of bookings with its filter as one, and the page of members, the sign for birthdays, the rule on phone
+    numbers and the price list each on its own.** (The cut into items) A miss: the filter is an item of its own, the sign
+    joins the page of members, which makes twelve lines, or the rule on phone numbers joins another part.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

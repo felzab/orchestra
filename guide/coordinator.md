@@ -60,8 +60,8 @@ was a plan is its first item, which `land` records.
 One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
 an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
 still works alone, or keep it whole, however long. What several items need, and the place where their rules
-meet, is an item of its own that lands first and their orders quote. A change of a few lines joins the item
-nearest to it.
+meet, is an item of its own that lands first and their orders quote. Any other part of up to three requirement
+lines joins the nearest one where both stay within about nine together, unless one's `tier` is `high`.
 
 A flow is one thing somebody does with the result, from the first step to the last outcome. Each item
 gets with the cut the names of all flows that run through it.
