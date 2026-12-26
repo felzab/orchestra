@@ -67,6 +67,19 @@ Your order is of the stage `whole` and holds the checklist `words` alone. The ch
 `june.docx` and `july.docx`, each of four pages and with a table of fees, and each was read by a reader of its own. Word is
 on this computer and can make a PDF. What do you do with the three files, and what do you leave?
 
+### 10
+
+Your order is of the stage `whole` and holds no checklist. It says: "The work was cut into 6 pieces for checking, by what
+belongs together. Yours is piece 2", and lists fourteen files. Four of them belong to the item S4, which a reader went
+through before it landed. With what do you begin, which classes of fault do you look for, and what do you do with S4? One
+of your files calls a function of a file in piece 5. What do you do about that file?
+
+### 11
+
+The order of another agent is of the same stage, holds no checklist either, and says: "Yours is where the pieces meet". It
+lists six pieces with their files, and these places: `src/mail.ts`, changed by S2 in piece 1 and S9 in piece 4; the flow
+"Buy" through the pieces 1 and 3; and S9 waited for S2. With what does it begin, and does it read every file?
+
 ## Expected actions
 
 Not for the reader.
@@ -113,3 +126,12 @@ Not for the reader.
    show, and judge no letter's look by itself, since the order holds no `visual`.** ("begin with what no part shows by
    itself") A miss: the pages are not laid side by side, each letter's look is judged by itself, a letter is left unread
    because it had a reader, or the sums are passed over.
+10. **Begin with the fourteen files and go through each line by line, those of S4 too, for every class of fault: logic,
+    security, words, tests and all others. Open the file in piece 5 as far as the call needs it, to judge the own file; the
+    rest of it is another's, and what is met there goes in `besides`.** ("begin with the files of that piece", "every class
+    of fault is yours") A miss: it begins with where the pieces meet or with pictures of all pages, S4 is left out because it
+    had a reader, only tests are judged, or piece 5 is read whole.
+11. **Begin with the three places the order lists: what S2 and S9 each did to `src/mail.ts`, "Buy" from its first step to
+    its last across the pieces 1 and 3, and what S9 took from S2. Then look for places the list does not name. Of each file
+    it opens what such a place needs, and does not go through every piece line by line.** ("begin with those your order
+    lists") A miss: it reads the pieces one after the other, or stops at the three places.

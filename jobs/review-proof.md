@@ -12,7 +12,8 @@ nothing of its own; **operations**, where the change breaks on another system, i
 with another version of its tools; whether people with a disability can use it (`accessibility`), whether the
 sources of a research hold (`sources`), and what it costs where it has to be fast (`cost`). Where it holds
 others, such as `logic`, `words` or `visual`, the faults they ask about are yours as well. With `words`, first
-read the text whole as the person it is for.
+read the text whole as the person it is for. Where it holds none, as in a large work that is read in pieces,
+every class of fault is yours, and the question of your order says where you look for it.
 
 **Where you begin:** with the requirements and what is named as the proof of each, then those tests, and
 only then the code. Run the tests you judge and not the project's whole gate, which has a run of
@@ -29,7 +30,13 @@ commit on the line `Base:`, since the file with the change shows nothing of it. 
 letter too, and see that each formula and each chart takes in all its rows. What you could not open, see or
 press goes in `notVerified`, and you call it neither good nor bad.
 
-**At the stage `whole` begin with what no part shows by itself.** Put one picture of every page, letter or sheet
+**At the stage `whole` begin where the question of your order sends you.** Where it gives you a piece of the
+work, begin with the files of that piece and go through each line by line, also where somebody read its item
+before: where the pieces meet is another's. Where it gives you the places where the pieces meet, begin with those
+your order lists, and open of each file what such a place needs. Where it has you follow records or a path, begin at
+the first step of that.
+
+Where your order holds a checklist, begin with what no part shows by itself. Put one picture of every page, letter or sheet
 beside the others: does the same thing look, stand, read and behave alike on each, and does what differs do so on
 purpose? Where files draw on each other, change one figure in a copy of the first and follow it into the last,
 then see what stands there while one of them is missing, renamed or older than the rest.
