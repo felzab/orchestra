@@ -3,7 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { gateFolder, sessionCacheFolder, workFile } from '../core/paths.ts'
 import { asWork } from '../core/records.ts'
 import { entryId } from '../core/time.ts'
-import type { Call, Operation, Outcome } from '../core/types.ts'
+import type { Call, Operation, Outcome, Passable } from '../core/types.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { readSettings } from '../io/config.ts'
 import { ask } from '../io/git.ts'
@@ -30,7 +30,7 @@ export function gate($: EngineInterface): Operation {
     handler: (call) => runGate($, call),
     byHand: [
       "Read the entry gate in .claude/orchestra/config.json. Without one there is nothing to run. Run its command in the session's checkout, with the person's yes, which policies/ holds where they gave it for this folder, and read its exit code. Of a list, run each command one of whose patterns matches a file that landed, or in a work without a plan changed in this session, since that command last ended with 0; in doubt run them all.",
-      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below. A pass counts for that commit only where git status lists no file of this work.',
+      'Name each command, its exit code and the commit that git rev-parse HEAD prints in the line below. Run them only where git status lists no file of this work, or none but a change that the person wants left as it is.',
       noteByHand,
     ],
   }
@@ -38,7 +38,7 @@ export function gate($: EngineInterface): Operation {
 
 const failed = (text: string): Outcome => ({ kind: 'failed', text })
 
-async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
+async function runGate($: EngineInterface, call: Call): Promise<Outcome | Passable> {
   const bar = await step(gateSteps.askBars, () => barOf($, call))
   if (bar.kind === 'stops') return failed(bar.text)
   const settings = await step(gateSteps.readSettings, () => readSettings($, call))
@@ -48,7 +48,7 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
   }
   const { value } = settings.inForce.gate
   if (value === null) return ran([gateTexts.notSet])
-  const { roots, workspace } = call.place
+  const { workspace } = call.place
   const commit = (await step(gateSteps.run, () => ask($, workspace, ['rev-parse', 'HEAD']))).trim()
   const loose = await step(gateSteps.run, () => findLoose($, workspace, bar))
   if (typeof loose === 'string') return failed(loose)
@@ -58,6 +58,21 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
       ? [value]
       : await step(gateSteps.findDue, () => findDue($, at, value as unknown as readonly Check[]))
   if (commands.length === 0) return ran([gateTexts.nothingDue])
+  const goOn = (): Promise<Outcome> => runAll($, call, bar, { commit, commands })
+  if (loose.length === 0) return goOn()
+  // The commit lacks what the folder holds besides, so a pass would say nothing of it.
+  const refusal = { reason: gateTexts.uncommitted(loose), instead: null, isPassable: true } as const
+  return { kind: 'refused', refusal, others: [], work: bar.work, goOn }
+}
+
+/** Runs these commands on what stands in the folder, and records what each ended with for this commit. */
+async function runAll(
+  $: EngineInterface,
+  call: Call,
+  bar: Unbarred,
+  { commit, commands }: { readonly commit: string; readonly commands: readonly string[] },
+): Promise<Outcome> {
+  const { roots, workspace } = call.place
 
   const folder = gateFolder(sessionCacheFolder(roots, bar.work, bar.session))
   const results: { command: string; exitCode: number | null; seconds: number; output: string }[] = []
@@ -82,20 +97,17 @@ async function runGate($: EngineInterface, call: Call): Promise<Outcome> {
     if (exitCode !== 0 && tail !== '') lines.push(gateTexts.lastLines(tail))
   }
 
-  // The commit lacks what the folder held besides, so it is not said to have passed. A failure stands all the same.
-  const counting = loose.length === 0 ? results : results.filter(({ exitCode }) => exitCode !== 0)
   // It answers `null` where this conversation holds no work any more.
-  const fields = { commit, commands: counting, ...(notRun.length === 0 ? {} : { notRun }) }
+  const fields = { commit, commands: results, ...(notRun.length === 0 ? {} : { notRun }) }
   const note = async () =>
     (await logLine($, call, 'gateRan', fields, bar.work)) ?? { kind: 'stopped' as const }
-  const unlogged = counting.length === 0 ? null : endUnwritten(await step(gateSteps.record, note))
+  const unlogged = results.length === 0 ? null : endUnwritten(await step(gateSteps.record, note))
   const told = ran([
     results.length === 0 ? null : gateTexts.ranOn(commit),
     lines.join('\n'),
-    counting.length === results.length ? null : gateTexts.uncommitted(loose),
     unlogged === null ? null : gateTexts.unlogged(unlogged.text),
   ])
-  const hasPassed = counting.length === commands.length && results.every(({ exitCode }) => exitCode === 0)
+  const hasPassed = results.length === commands.length && results.every(({ exitCode }) => exitCode === 0)
   return hasPassed && unlogged === null ? told : failed(told.text)
 }
 

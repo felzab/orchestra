@@ -94,6 +94,7 @@ function shop({ gate, file, lines = [], prints, codes = {}, answers = ['Run them
     stand: async (commit = 'c0', kind: 'build' | 'plan' = 'build') =>
       gateStand(engine, await makeScope(engine, run), { folder: `${data}/shop`, kind, commit }),
     call: (): Promise<Answer> => answerCall(engine, makeRegistry(engine), callOf('gate', 'coordinator'), run),
+    override: (reason: string): Promise<Answer> => answerCall(engine, makeRegistry(engine), callOf('override', 'coordinator', { reason }), run),
     /** The last line of the log, where a gate wrote it. */
     line: (): JsonObject | null => {
       const last = JSON.parse((made.files.get(log) ?? 'null').trim().split('\n').at(-1) ?? 'null') as JsonObject | null
@@ -208,27 +209,28 @@ test('in a work without a plan, where nothing lands, each command of a list runs
   expect(await made.stand(commit)).toEqual({ kind: 'passed' })
 })
 
-test('a pass counts for no commit while files of the work are in none, and a failure does', async () => {
+test('nothing runs while files of the work are in no commit, unless the person leaves a change of theirs as it is', async () => {
   const made = shop({ gate: till, answers: ['Run it'] })
   const record = `${data}/shop/work.json`
   made.files.set(record, (made.files.get(record) ?? '').replace('"carried":[]', '"carried":["note.txt"]'))
   const commit = made.git.commitOf('shop-1') ?? ''
   for (const path of ['note.txt', 'till.ts']) made.files.set(`/shop/${path}`, 'one\n')
   const { text, exitCode } = await made.call()
-  expect([exitCode, made.commands(), made.line()]).toEqual([1, [till], null])
-  expect(text).toContain('passed with exit code 0')
-  expect(text).toEndWith(gateTexts.uncommitted(['till.ts']))
+  expect([exitCode, made.commands(), made.line()]).toEqual([1, [], null])
+  expect(text).toContain(gateTexts.uncommitted(['till.ts']))
   expect(await made.stand(commit)).toEqual({ kind: 'due', commands: [till] })
 
   // What the person had left in no commit before the session keeps nothing.
   made.files.delete('/shop/till.ts')
   expect([(await made.call()).exitCode, await made.stand(commit)]).toEqual([0, { kind: 'passed' }])
 
-  const red = shop({ gate: till, answers: ['Run it'], codes: { [till]: 1 } })
-  red.files.set('/shop/till.ts', 'one\n')
-  const failed = await red.call()
-  expect([failed.exitCode, red.line()]).toMatchObject([1, { commands: [{ command: till, exitCode: 1 }] }])
-  expect(failed.text).not.toContain('till.ts')
+  // A tracked file cannot be ignored, so the way past it is theirs to give.
+  const kept = shop({ gate: till, answers: ['Run it'] })
+  kept.files.set('/shop/till.ts', 'one\n')
+  expect((await kept.call()).exitCode).toBe(1)
+  await kept.override('The person said that their change stays as it is.')
+  const passed = await kept.call()
+  expect([passed.exitCode, await kept.stand(kept.git.commitOf('shop-1') ?? '')]).toEqual([0, { kind: 'passed' }])
 })
 
 test('a project without a check is told so, and one whose check cannot be read never passes for one without', async () => {

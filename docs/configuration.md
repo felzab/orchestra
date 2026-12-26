@@ -217,6 +217,7 @@ These refusals can be passed:
 - sending an agent to read work while the project's own check, or a check that the work's agent ran, has not passed, or to
   read a change that Claude made itself and has not tried out yet;
 - the reading of a repair of Claude's own while somebody still has to read the repair before it;
+- the project's own check while files are in no Git commit, as where a change of yours is to stay as it is;
 - a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
 

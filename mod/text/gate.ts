@@ -30,11 +30,11 @@ export const gateTexts = {
     (why === 'refused'
       ? 'the person said no to it, so nothing here waits for it, and the closing message has to say that it did not run. The next conversation asks again, and so does this one once the command is changed.'
       : 'the person has not said yes to it yet. The next call of "gate" asks again.'),
-  /** Of a pass alone. A long list names its first files. */
+  /** Why nothing runs. A long list names its first files. */
   uncommitted: (paths: readonly string[]): string =>
-    'What passed does not count, since these files are in no Git commit and the commit may not pass without them: ' +
+    'These files are in no Git commit, and the commit may not pass without them: ' +
     `${paths.slice(0, 20).map((path) => `\`${path}\``).join(', ')}${paths.length > 20 ? ` and ${String(paths.length - 20)} more` : ''}. ` +
-    'Commit what belongs to this work, have Git ignore what no commit needs, ask the person about a change of theirs, and call "gate" again.',
+    'Commit what belongs to this work, have Git ignore what no commit needs, and ask the person about a change of theirs',
   /** In the closing message of a work without a plan, for the person. */
   saidNo: (commands: readonly string[]): string =>
     `Not run, since you said no to it: the project's own check ${commands.map((command) => `\`${command}\``).join(', ')}.`,
