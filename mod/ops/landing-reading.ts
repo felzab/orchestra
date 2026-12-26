@@ -345,14 +345,19 @@ async function lookAtLanding($: EngineInterface, scope: Scope, stand: Stand, wor
   return { gap, holding, builtOn: builtOn(held), lesser, isMended: isWaiting, isSeen: item.face === true, reason }
 }
 
-/** What is small and waits for the repair before the end on the work of this item that is accepted, or `null`. */
-export async function smallOnWork($: EngineInterface, scope: Scope, stand: Stand, id: string): Promise<SmallLeft | null> {
+/**
+ * What is small and waits for the repair before the end on the work of this item that is accepted, or `null`. `gap` is what is
+ * missing of its reading, where nothing else keeps it from landing.
+ */
+export async function smallOnWork($: EngineInterface, scope: Scope, stand: Stand, id: string): Promise<(SmallLeft & { readonly gap: Gap | null }) | null> {
   const item = stand.plan.items?.find((one) => one.id === id)
   const agent = acceptedOf(id, stand)?.agent
   if (item === undefined || typeof agent?.branch !== 'string') return null
-  const { gap, holding, lesser, isMended: isOver, reason } = await lookAtLanding($, scope, stand, { item, agent, branch: agent.branch })
+  const work = { item, agent, branch: agent.branch }
+  const { gap, holding, lesser, isMended: isOver, reason } = await lookAtLanding($, scope, stand, work)
   if (!isOver || holding.length > 0 || lesser.length === 0) return null
-  return { item: id, ids: lesser.map((entry) => entry.id), agent: gap === null && reason === null ? agent.name : null }
+  const isAlone = gap !== null && (await otherReason($, scope, stand, work)) === null
+  return { item: id, ids: lesser.map((entry) => entry.id), agent: gap === null && reason === null ? agent.name : null, gap: isAlone ? gap : null }
 }
 
 /** The same on each part that this accepted report has read, also where the part has landed and no work on it waits. */

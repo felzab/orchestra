@@ -757,6 +757,11 @@ test('behind the first repair a message for what is small alone is refused, and 
     return made
   }
   const stops = (made: Reviewed): void => { made.log('notLanded', { agent: 'S1-BUILD' }) }
+  const ruled = (made: Reviewed): void => {
+    const line = { id: 'L-9', at: made.now() }
+    made.append('ledger/0001.jsonl', { ...line, event: 'open', kind: 'question', text: 'Which sum?', holder: 'coordinator', agent: 'S1-BUILD' })
+    made.append('ledger/0001.jsonl', { ...line, event: 'close', how: 'ruled', evidence: 'ruling 1' })
+  }
   const passing: readonly (readonly [string, (made: Reviewed) => unknown])[] = [
     ['something that matters is open', (made) => made.find('L-3', 'R1', { item: undefined, from: 'R1 2 F2' })],
     ['a requirement is not met', (made) => made.find('L-3', 'R1', { item: undefined, from: 'R1 2 REQ-1', requirement: 'REQ-1' })],
@@ -766,8 +771,9 @@ test('behind the first repair a message for what is small alone is refused, and 
     ['another check keeps it from landing', (made) => made.files.set('/shop/src/S1.ts', 'mine\n')],
     ['its report was sent back', (made) => { made.log('judged', { agent: 'S1-BUILD', round: 2, verdict: 'sent-back', reason: 'A check fails.' }) }],
     ['it asks something', (made) => { made.append('ledger/0001.jsonl', { id: 'L-9', at: made.now(), event: 'open', kind: 'question', text: 'Which sum?', holder: 'coordinator', agent: 'S1-BUILD' }) }],
+    ['the person has answered what it asks', ruled],
     ["it waited for the person's word on another round", (made) => { made.append('ledger/0001.jsonl', { id: 'L-9', at: made.now(), event: 'open', kind: 'message', text: 'Mend it.', holder: 'coordinator', agent: 'S1-BUILD', trigger: 'rounds' }) }],
-    ['nobody has read its last commit', (made) => made.further('S1-BUILD', 'more')],
+    ['another check would keep back what nobody has read', (made) => { made.further('S1-BUILD', 'more'); made.files.set('/shop/src/S1.ts', 'mine\n') }],
     ['nothing small is left', (made) => { made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'close', how: 'moot', evidence: 'It was none.' }) }],
     ['a report cannot be read', (made) => made.files.set(`${shop}/reports/R1.1.json`, '{')],
   ]
@@ -789,11 +795,36 @@ test('behind the first repair a message for what is small alone is refused, and 
   await expectLanding(made, 'as it says', 'S1-BUILD', null)
   expect((await made.entries()).map(({ id }) => id)).toEqual(['L-2'])
 
-  // A landing that stopped before the last round was mended by that one.
+  // A landing that stopped before the last round was mended by that one, which had the person's answer too.
   const settled = await begin()
   stops(settled)
+  ruled(settled)
   await goOn(settled, 'S1-BUILD', 3)
   expect((await holds(settled))?.trigger).toBe('landed:S1-BUILD')
+
+  // Behind a repair that somebody has still to read the next step is that reading, which the refusal names.
+  const unseen = await begin()
+  unseen.further('S1-BUILD', 'more')
+  expect(await holds(unseen)).toMatchObject({ trigger: 'landed:S1-BUILD', sentence: expect.stringContaining(changedBy('S1-BUILD')) as unknown })
+  // So it is where S1 mends what two found on another part, in all of the session, and where nobody has read S1 by itself.
+  for (const isRead of [true, false]) {
+    const joint = await reviewed()
+    const built = await joint.build('S1-BUILD')
+    if (isRead) await joint.read(['R1'], built)
+    await joint.read(['W1', 'W2'], tipOf(joint), { stage: 'whole', item: 'S9', job: 'review-intent' })
+    for (const [id, reader] of [['L-1', 'W1'], ['L-2', 'W2']] as const) {
+      await joint.find(id, reader, { stage: 'whole', class: 'minor', item: 'S2' })
+      joint.give(id, { item: 'S1' })
+    }
+    await goOn(joint, 'S1-BUILD')
+    const fix = joint.further('S1-BUILD', 'mended')
+    const refused = async () => (await holds(joint))?.sentence
+    await joint.readAgain('W1', fix, ['L-1'])
+    expect([isRead, await refused()]).toEqual([isRead, expect.stringContaining(isRead ? texts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: 'S1-BUILD' }) : unread)])
+    await joint.readAgain('W2', fix, ['L-2'])
+    await joint.find('L-3', 'W2', { stage: 'whole', class: 'minor', item: undefined, from: 'W2 2 F1' })
+    expect([isRead, await refused()]).toEqual([isRead, expect.stringContaining(isRead ? texts.smallWait({ item: 'S1', ids: ['L-3'], agent: 'S1-BUILD' }, true) : unread)])
+  }
 
   // The first repair takes in the small ones, and so does one before a part that builds on them.
   const first = await reviewed()

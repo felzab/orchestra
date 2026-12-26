@@ -57,16 +57,17 @@ export function roundsHold($: EngineInterface): DispatchHold {
       const reason = await whySmallWaits($, scope, live.folder, order.item, agent)
       const refusal = reason === null ? null : { reason, instead: null, isPassable: true }
       const { deny } = await settleRefusal($, scope, 'SendMessage', null, refusal)
-      // The next step is the landing, so the message waits in no ledger, as one that meets a landing.
+      // The next step is the landing or the reading before it, so the message waits in no ledger, as one that meets a landing.
       return deny === null ? null : { trigger: `landed:${agent}`, sentence: deny }
     },
   }
 }
 
 /**
- * Why a message to this writer would only begin another round of small findings, or `null`: its accepted work was mended and
- * read, and nothing that matters is open on it. One about anything else goes: about a landing that stopped at its work, what
- * the person asked for since, its own question, or what waited for the person's word on another round.
+ * Why a message to this writer would only begin another round of small findings, or `null`: its accepted work was mended, and
+ * nothing that matters is open on it. Where somebody has still to read the repair, that comes first. One about anything else
+ * goes: about a landing that stopped at its work, what the person asked for since, its own question, also once the person's
+ * answer has closed that, or what waited for their word on another round.
  */
 async function whySmallWaits($: EngineInterface, scope: Scope, folder: string, id: string, agent: string): Promise<string | null> {
   const stand = await readStand($, folder).catch((error: unknown) => {
@@ -77,11 +78,16 @@ async function whySmallWaits($: EngineInterface, scope: Scope, folder: string, i
   if (stand === null || acceptedOf(id, stand)?.agent.name !== agent) return null
   const judged = stand.log.findLastIndex((line) => isOfKind(line, 'judged') && line.agent === agent)
   const isStopped = stand.log.slice(judged).some((line) => isOfKind(line, 'notLanded') && line.agent === agent)
-  const isAwaited = stand.entries.some((one) => one.agent === agent && (one.kind === 'question' || one.trigger === 'rounds'))
+  const since = Date.parse(stand.log[judged]?.at ?? '')
+  const questions = stand.ledger.flatMap((line) => (line.event === 'open' && line.kind === 'question' && line.agent === agent ? [line.id] : []))
+  const isRuled = stand.ledger.some((line) => line.event === 'close' && line.how === 'ruled' && questions.includes(line.id) && Date.parse(line.at) >= since)
+  const isAwaited = isRuled || stand.entries.some((one) => one.agent === agent && (one.kind === 'question' || one.trigger === 'rounds'))
   const requirements = stand.plan.items?.find((one) => one.id === id)?.requirements ?? []
   if (isStopped || isAwaited || isAskedSince(stand, requirements)) return null
   const left = await smallOnWork($, scope, await letStand($, scope, stand), id)
-  return left === null || left.agent === null ? null : texts.smallWait(left, true)
+  if (left === null) return null
+  if (left.gap !== null) return texts.gap(left.gap, { by: agent })
+  return left.agent === null ? null : texts.smallWait(left, true)
 }
 
 /** The call that is held back, as `callOf` or a message has it. `agent` is whom it starts, or `null` for an order. */
