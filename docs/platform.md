@@ -32,7 +32,7 @@ orchestra does.
   row refuted.
 - "Moved to S5's sitting:" opens a part that a person tries later, when the real program stands in the
   probe's place. S5 is the fifth of the eight sessions that build 1.0. Until then the fallback named beside
-  it holds. Only D13, D36, D39, D44, D71, D72 and D75 may say so.
+  it holds. Only D36, D39, D44, D71, D72 and D75 may say so.
 - "Not made, the fallback is in force:" opens a part that nobody tries before the release, with the reason
   and the fallback. Only D13, D74 and D85 may say so.
 - [One check](../checks/platform.check.ts) fails while a drive has no row, an empty cell or another
@@ -1316,7 +1316,12 @@ the branch and the folder alone bear the name.
 - **In sessions that a person began in the app by typing `/orchestra:start`** (2.1.358), the app's own title, "Orchestra start",
   stood before the second prompt. Orchestra took it for the person's and never set its own. The file
   `custom-title.json` beside the conversation says `"by": "host"` for that title and for one the person typed alike, and
-  `"hook"` for a mod's. In a session begun from the phone orchestra's title came.
+  `"hook"` for a mod's. In a session begun from the phone orchestra's title came. In force: of 35 recorded conversations
+  whose title that file marks `"host"`, the 17 titles the app had made were each the first `custom-title` row of the
+  transcript, behind the first prompt, and set at most 0.7 seconds after it. The 18 others, which the person had typed or
+  which a clear had taken over, were not: the app's own title stood before the typed one, and after a clear the row stands
+  ahead of the first prompt. The earliest typed one came 1.4 seconds after the prompt. A mod reads both files with
+  `$.fs.read`, of a transcript of 171 MB the first 4 MiB alone (2.1.358, Windows, headless).
 
 ### D77
 
@@ -1854,6 +1859,7 @@ this page tries it.
 | `state.set`, and `$.state.get` for the permission mode | [`'state.set'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 for the permission mode | D61, The permission mode, the sandbox and the compaction variable |
 | `classic.PermissionRequest`, which comes right before a person is asked | [PermissionRequest decision control](https://code.claude.com/docs/en/hooks) | 2.0.45 | Who decides an `ask` in each mode, The event right before a person is asked |
 | `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [UserPromptSubmit decision control](https://code.claude.com/docs/en/hooks) | 2.1.94 for `sessionTitle` | D75 |
+| `custom-title.json` beside a conversation's transcript, and the transcript's rows `user` and `custom-title` | no page describes either; where one cannot be read so, a title counts as the person's | | D75 |
 | The built-in guard, which passes over some of these | [Know which hooks of a user's mod don't run](https://code.claude.com/docs/en/plugins/mods/admin) | | D2 |
 
 ### Calls a mod makes

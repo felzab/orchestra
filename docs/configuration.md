@@ -20,7 +20,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you are shown a finished report, at most one in a conversation, and it becomes public on GitHub, under your name, only if you send it. Of any other fault you are told in one sentence. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
+| `faultReports` | What happens to a report of a fault in orchestra's own code. `show-first`: you are told in one line what broke, with the command that shows you the finished report, at most one in a conversation. The report becomes public on GitHub, under your name, only if you send it. Of any other fault you are told in one sentence. `never`: you are told of the fault alone, and the report stays on this computer | `show-first`, `never` | `show-first` | `person` |
 | `publishPages` | Whether a page that puts a decision to you may be published to your own Claude account, where a phone can open it. `always`: it is published. `ask`: you are asked about each page first. `never`: the page stays a file on this computer, and you are not asked | `always`, `ask`, `never` | `never` | `person` |
 
 ### How the work is done

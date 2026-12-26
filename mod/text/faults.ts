@@ -11,7 +11,7 @@ const broke = (operation: string | null, isAnswered = false): string => {
 }
 
 export const faultTexts = {
-  /** Alone it stands above the whole report. */
+  /** Alone it opens the line that offers the report. */
   broke,
   /** `isAnswered` says that the sentence is the answer to a typed command. */
   recorded: (operation: string | null, signature: string, isAnswered = false) =>
