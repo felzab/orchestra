@@ -1,6 +1,6 @@
 # Ending a session
 
-Read this when a session has one round of changes left.
+Read this with one round of changes left.
 
 Where the person says that the work itself ends here, go straight to the last section.
 
@@ -18,8 +18,8 @@ Where the person says that the work itself ends here, go straight to the last se
    - **Such an entry whose text says that it is one to report,** for a fault of orchestra's own, met even
      once, with its twelve digits. Send nothing: the entry and your reply say that `/orchestra:issue` with
      them reports it.
-3. **Ask everything in one round.** Put what is still open to the person through the ask tool, the
-   proposed sentence with it, also at the work's last session. Save it on their yes, and finish what the
+3. **Ask everything in one round.** Put what is still open and theirs to the person through the ask tool,
+   the proposed sentence with it, also at the work's last session. Save it on their yes, and finish what the
    other answers change, before you go on. Where they are away and a question to them is open, do not call
    `end`: say in your reply that the work is done but for their answer, and end it once they have given it.
 

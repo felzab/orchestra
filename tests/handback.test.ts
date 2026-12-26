@@ -642,6 +642,20 @@ test('of a long list the person gets what is theirs to do, the first important f
   expect(partsOf(await ended(stand(6), { log: [] })).get(headings.left)).toBe(
     '- You decided to leave 6 things as they are.',
   )
+  // What Claude left without a question stands by itself however much it is, so that the person can still say otherwise.
+  const aside = Array.from({ length: 7 }, (_, at) => found(at + 20, 'nobody', { from: `S1-REVIEW-CODE 1 B${String(at + 1)}` }))
+  const both = await ended([...stand(6), ...aside], { log: [] })
+  expect(both).toStartWith(`## ${headings.outcome}`)
+  expect(partsOf(both).get(headings.yours)).toBe(handbackTexts.nothingYours)
+  expect(partsOf(both).get(headings.left)?.split('\n')).toEqual([
+    '- You decided to leave 6 things as they are.',
+    '- Claude left these as they are, since they lie outside what you asked for. If you want one mended, type `/orchestra:start` and say so:',
+    ...aside.map((_, at) => expect.stringMatching(new RegExp(`^ {2}- A member .* fault ${String(at + 20)} .*shop-L-${String(at + 20)}`)) as unknown),
+  ])
+  const goesOn = await ended(aside.slice(0, 1), { plan: { ...state.plan, sessions: [next] }, log: [] })
+  expect(partsOf(goesOn).get(headings.left)?.split('\n')[0]).toBe(
+    '- Claude left this as it is, since it lies outside what you asked for. If you want it mended, tell Claude:',
+  )
 })
 
 test('a work of several sessions says behind its outcome what became of each wish, and nothing of it twice', async () => {

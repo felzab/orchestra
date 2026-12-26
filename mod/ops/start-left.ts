@@ -7,6 +7,7 @@ import type { Scope, Section } from '../core/types.ts'
 import { ownTypeOf, recordFile } from '../io/agents.ts'
 import { readJson } from '../io/store.ts'
 import { type Unlanded, unlandedWork } from '../io/unlanded.ts'
+import { namedAtMost } from '../text/end-waiting.ts'
 import { startLeftTexts } from '../text/start-left.ts'
 import type { View } from './start-parts.ts'
 import { listLeft } from './status.ts'
@@ -16,8 +17,10 @@ export function leftParts($: EngineInterface, view: View): readonly Section[] {
     {
       name: 'waiting list',
       lines: async (scope) => {
-        const left = await listLeft($, scope)
-        return left.length === 0 ? [] : [startLeftTexts.waits, ...left]
+        const { waits, letStand } = await listLeft($, scope)
+        const named = letStand.length > namedAtMost ? [startLeftTexts.manyLetStand(letStand.length)] : [startLeftTexts.letStand, ...letStand]
+        const parts = [waits.length === 0 ? [] : [startLeftTexts.waits, ...waits], letStand.length === 0 ? [] : named]
+        return parts.filter((part) => part.length > 0).flatMap((part, index) => (index === 0 ? part : ['', ...part]))
       },
     },
     { name: 'unlanded', lines: (scope) => askAboutTrees($, scope, view) },

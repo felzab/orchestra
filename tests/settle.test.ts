@@ -1,6 +1,7 @@
 // The operation `settle`: what it opens, what becomes of an entry, and who gets a requirement this session ends without.
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
+import { isLetStand } from '../mod/core/covered.ts'
 import { keyOf, logFolder, reportFile, waitingFolder } from '../mod/core/paths.ts'
 import { asLedgerLine, type GivenReport, type LedgerEntry, type Plan, type Report } from '../mod/core/records.ts'
 import { timeAt } from '../mod/core/time.ts'
@@ -167,9 +168,10 @@ test('each kind is opened with its holder, listed by status and closed, and what
     ...triggers.map((trigger) => ({ kind: 'action', text: `At ${trigger}.`, holder: 'coordinator', trigger })),
   ]
   const { text } = await one.settle({ open: opened })
-  expect(text).toBe(
+  expect(text.split('\n\n')).toEqual([
     settleTexts.opened(opened.map(({ kind }, index) => ({ id: `L-${String(index + 4)}`, kind }))),
-  )
+    settleTexts.waitsOnThem(['L-5', 'L-7']),
+  ])
   expect((await one.open()).slice(3)).toMatchObject(opened)
   const listed = await one.status()
   for (const [index, { text: said, kind, holder }] of opened.entries()) {
@@ -526,7 +528,8 @@ test('what the person lets stay is left open with them by the number of a ruling
   expect(await leave(2)).toEqual({ text: settleTexts.left([{ id: 'L-1', holder: 'person', ruling: 2 }]), exitCode: 0 })
   expect(await one.open()).toMatchObject([{ id: 'L-1', kind: 'finding', holder: 'person', ruling: 2 }])
 
-  // Without a ruling the answer says at once what `end` would, and says nothing of what `end` does not wait for.
+  // Without a ruling the answer says at once that it waits on them, and what `end` would, and nothing of what `end` does
+  // not wait for.
   const asReader = { ...finding, text: 'The till is slow.' }
   const cases: readonly (readonly [string, object, string, boolean])[] = [
     ['important', { ...asReader, class: 'important' }, 'person', true],
@@ -538,7 +541,8 @@ test('what the person lets stay is left open with them by the number of a ruling
   ]
   for (const [name, entry, holder, isSaid] of cases) {
     const { text, exitCode } = await shopWith([entry]).settle({ leave: [{ id: 'L-1', holder }] })
-    const says = [settleTexts.left([{ id: 'L-1', holder }]), ...(isSaid ? [settleTexts.leftUnasked(['L-1'])] : [])]
+    const waits = holder === 'person' ? [settleTexts.waitsOnThem(['L-1'])] : []
+    const says = [settleTexts.left([{ id: 'L-1', holder }]), ...waits, ...(isSaid ? [settleTexts.leftUnasked(['L-1'])] : [])]
     expect([name, exitCode, text]).toEqual([name, 0, says.join('\n\n')])
   }
 
@@ -555,6 +559,53 @@ test('what the person lets stay is left open with them by the number of a ruling
     expect((await one.settle(input)).exitCode).toBe(0)
     expect([input, 'ruling' in ((await one.open())[0] ?? {})]).toEqual([input, false])
   }
+})
+
+test('what an agent met beside its task is left to nobody without a ruling, and nothing else is', async () => {
+  const beside = { kind: 'finding', holder: 'coordinator', text: 'The list of rides spells one name in two ways.', from: 'S1-REVIEW-CODE 1 B1' }
+  const leave = { leave: [{ id: 'L-1', holder: 'nobody' }] }
+  const one = shopWith([{ ...beside, item: 'S1' }])
+  expect(await one.settle(leave)).toEqual({ text: settleTexts.leftToNobody(['L-1']), exitCode: 0 })
+  const [left] = await one.open()
+  expect([left?.holder, left?.item, left !== undefined && isLetStand(left)]).toEqual(['nobody', undefined, true])
+  expect(await one.status()).toContain('(finding, left as it is by Claude, since it lies outside what you asked for)')
+
+  // What it turns out to matter after all counts again.
+  expect((await one.settle({ weigh: [{ id: 'L-1', class: 'important' }] })).exitCode).toBe(0)
+  expect((await one.open()).filter(isLetStand)).toEqual([])
+
+  const others: readonly (readonly [string, object, JsonObject])[] = [
+    ['with a class', { ...beside, class: 'optional' }, {}],
+    ['weighed in the same call', beside, { weigh: [{ id: 'L-1', class: 'minor' }] }],
+    ['on a requirement', { ...beside, requirement: 'REQ-1' }, {}],
+    ['a finding of its task', { ...beside, from: 'S1-REVIEW-CODE 1 F1' }, {}],
+    ["the coordinator's own", { ...beside, from: undefined }, {}],
+    ['a step', { ...beside, kind: 'step' }, {}],
+  ]
+  for (const [name, entry, more] of others) {
+    const other = shopWith([entry])
+    expect([name, await other.settle({ ...leave, ...more })]).toEqual([name, refusedFor(settleTexts.notToNobody('L-1'))])
+    expect([name, (await other.open())[0]?.holder]).toEqual([name, 'coordinator'])
+  }
+})
+
+test('whatever a call gives to the person is to be named in the reply that ends the turn', async () => {
+  const one = shopWith([{ ...finding, text: 'The till is slow.' }, { ...finding, text: 'A word is wrong.' }, { ...finding, text: 'It could print.' }])
+  const question = { options: ['Yes', 'No'], recommended: 'No' }
+  const { text, exitCode } = await one.settle({
+    open: [
+      { kind: 'step', text: 'Renew the certificate.', holder: 'person' },
+      { kind: 'step', text: 'Order the paper.', holder: 'coordinator' },
+      { kind: 'question', text: 'Shall it ring?', holder: 'person', ...question },
+    ],
+    ask: [{ id: 'L-1', text: 'Shall it be faster?', ...question }],
+    leave: [{ id: 'L-2', holder: 'person' }, { id: 'L-3', holder: 'shop-2' }],
+    carry: [{ requirement: 'REQ-1', holder: 'person' }],
+  })
+  expect([exitCode, text.split('\n\n').filter((said) => said.includes('from now on'))]).toEqual([
+    0,
+    ['L-1, L-2, L-4, L-6, L-7 wait on the person from now on: the reply that ends this turn names each in plain words, unless they have answered by then.'],
+  ])
 })
 
 test('a requirement that is carried ends the finding that it is not met, to whomever it goes', async () => {

@@ -341,7 +341,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `at` | a time | When it was opened |
 | `kind` | text | What sort of entry it is |
 | `text` | text | What is to be done |
-| `holder` | text | Who has to do it |
+| `holder` | text | Who has to do it. `nobody` stands with a finding that an agent met beside its task and Claude left as it is, since it lies outside what you asked for |
 | `trigger` | text or `null` | What it waits for |
 | `agent` | text or `null` | The agent whose start or message is held back, or that asked the question |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
@@ -719,7 +719,7 @@ the highest number.
 | `event` | one of `open`, `change`, `close` | What the line does |
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, `dispatch` and `message` for an agent's start or a message held back, or `claim` for a file an agent writes |
 | `text` | text or `null` | On `open` it is needed: what is to be done. With `claim`: the path of the file, from the top of the repository |
-| `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. With `claim`: the agent that holds the file |
+| `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. `nobody` stands with a finding that an agent met beside its task and Claude left as it is, since it lies outside what you asked for. With `claim`: the agent that holds the file |
 | `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `rounds`, for your answer on another round of fixes; `landed:S7`, for the landing of an item of the plan; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |

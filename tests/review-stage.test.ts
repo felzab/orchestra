@@ -379,6 +379,7 @@ test('what was found so far stands in short on a page, which leaves out what the
     finding('L-9', 'S1-BUILD', { item: 'S1' }),
     finding('L-10', 'S1-BUILD'),
     { id: 'L-10', event: 'close', how: 'fixed', evidence: 'pnpm test: 0' } as Partial<LedgerLine>,
+    finding('L-11', 'S1-BUILD', { holder: 'nobody', from: 'S1-BUILD 1 B1' }),
   ]
   const wrong = 'It adds up wrong.'
   const lines = {
@@ -392,13 +393,14 @@ test('what was found so far stands in short on a page, which leaves out what the
     'L-9': soFarTexts.finding('L-9', null, wrong, soFarTexts.asked),
     // What was mended is told of one part alone, since all of a long work would fill the page.
     'L-10': soFarTexts.finding('L-10', null, wrong, soFarTexts.closed('fixed', 'pnpm test: 0')),
+    'L-11': soFarTexts.finding('L-11', null, wrong, soFarTexts.outside),
   }
   for (const [stage, isAlone, shown, kind] of [
-    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10'], 'build'],
-    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10'], 'build'],
-    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9'], 'build'],
+    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'build'],
+    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'build'],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-11'], 'build'],
     // The commit of somebody else's change still holds what was mended here.
-    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-10'], 'review'],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'review'],
   ] as const) {
     const shop = project({ ledger, stages: [{ stage, item: isAlone ? 'S1' : 'S9' }] })
     const items = ['S1', 'S9'].map((id) => ({ id, title: 'A part', paths: [], requirements: [], premises: [], ...(id === 'S9' ? { stage: 'whole' } : {}) }))
