@@ -3,7 +3,9 @@
 import type { AgentSpawnInput, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
-import { lookAhead } from '../mod/ops/landing-reading.ts'
+import { findUnreadItems, lookAhead } from '../mod/ops/landing-reading.ts'
+import { readStand } from '../mod/io/readings.ts'
+import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { startSteps } from '../mod/ops/registry.ts'
 import { lastRepair } from '../mod/core/covered.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
@@ -427,7 +429,77 @@ test("a commit of the coordinator's own is read for each thing it closed, also f
   expect(await made.entries()).toEqual([])
   const { text } = await made.call('review', { stage: 'slice', item: 'S1', fix })
   const messages = text.split('Reading of a fix').slice(1).map((part) => fixReadingOf(`Reading of a fix${part}`)?.entries)
-  expect(messages).toEqual([['L-1', 'L-2'], ['L-3']])
+  // Both are small, so one of the two finders answers for all of it.
+  expect(messages).toEqual([['L-1', 'L-3', 'L-2']])
+})
+
+/** The names an answer of `review` has messages for, each with the findings and the page. */
+const askedIn = (made: Reviewed, text: string) =>
+  text.split(/(?=^Send \S+ this message)/m).flatMap((part) => {
+    const [, to] = /^Send (\S+) this message/.exec(part) ?? []
+    return to === undefined ? [] : [{ to, ids: fixReadingOf(part)?.entries ?? [], page: made.files.get(/`([^`]+\.md)`/.exec(part)?.[1] ?? '') ?? '' }]
+  })
+
+test('of all who found something small in a repair one who ran the program and one who only read answer for it', async () => {
+  const shown = { harm: 'A sale is lost.', proof: 'node till.js prints 0.' }
+  for (const weight of ['minor', 'important'] as const) {
+    const made = await reviewed()
+    await made.read(['R1'], await made.build('S1-BUILD'))
+    await expectLanding(made, 'first', 'S1-BUILD', null)
+    const at = tipOf(made)
+    await made.read(['W1', 'W2'], at, { stage: 'whole', item: 'S9' })
+    await made.read(['U1', 'U2'], at, { stage: 'exercise', item: 'S8', job: 'exercise' })
+    const small = { class: 'minor' } as const
+    for (const id of ['L-1', 'L-2']) await made.find(id, 'W1', { ...small, stage: 'whole' })
+    await made.find('L-3', 'W2', { ...shown, class: weight, stage: 'whole' })
+    await made.find('L-4', 'R1', small)
+    await made.find('L-5', 'U1', { ...small, stage: 'exercise' })
+    for (const id of ['L-6', 'L-7']) await made.find(id, 'U2', { ...small, stage: 'exercise' })
+    await made.pass()
+    made.made.clock.now = Date.parse(made.now())
+    const fix = await made.change('src/S1.ts', 'S1', 'mended\n')
+
+    // Whoever found the most answers for the others, and who found something that matters reads whatever the count.
+    const [reader, own, handed, other] = weight === 'minor' ? (['W1', ['L-1', 'L-2'], ['L-3', 'L-4'], 'W2'] as const) : (['W2', ['L-3'], ['L-1', 'L-2', 'L-4'], 'W1'] as const)
+    const first = await made.call('review', { stage: 'slice', fix })
+    expect([weight, first.exitCode, askedIn(made, first.text)]).toEqual([weight, 1, []])
+    const said = [fixMessageTexts.spared(['R1', other, 'U1']), fixMessageTexts.elsewhere(fix, [{ name: 'U2', stage: 'exercise' }, { name: reader, stage: 'whole' }])]
+    expect([weight, first.text]).toEqual([weight, said.join(' ')])
+    const { text } = await made.call('review', { stage: 'whole', fix })
+    const [message, ...more] = askedIn(made, text)
+    expect([weight, message?.to, [...(message?.ids ?? [])].toSorted(), more]).toEqual([weight, reader, [...own, ...handed].toSorted(), []])
+    // The finder knows its own, and what somebody else found stands there with what shows it.
+    expect([weight, message?.page.includes(fixMessageTexts.shownBy(shown.harm, shown.proof))]).toEqual([weight, weight === 'minor'])
+
+    // Their answer ends it for all of them, and nobody is asked a second time.
+    await made.readAgain(reader, fix, [...own, ...handed])
+    expect([weight, other, (await made.call('review', { stage: 'whole', fix })).text.includes('this message')]).toEqual([weight, other, false])
+    const users = await made.call('review', { stage: 'exercise', fix })
+    expect([weight, askedIn(made, users.text).map(({ to, ids }) => [to, [...ids].toSorted()])]).toEqual([weight, [['U2', ['L-5', 'L-6', 'L-7']]]])
+    const lacks = async () => (await findUnreadItems(made.$, made.scope, await readStand(made.$, shop))).flatMap(({ gap }) => (gap?.kind === 'changed' ? (gap.ids ?? []) : []))
+    expect([weight, [...(await lacks())].toSorted()]).toEqual([weight, ['L-5', 'L-6', 'L-7']])
+    await made.readAgain('U2', fix, ['L-5', 'L-6', 'L-7'])
+    expect([weight, await lacks()]).toEqual([weight, []])
+  }
+})
+
+test('before a part lands one of them answers for all: who tried it out, or whoever found the most', async () => {
+  for (const [name, isTried, reader] of [['tried out', true, 'U1'], ['only read', false, 'R2']] as const) {
+    const made = await reviewed({ session: { way: 'thorough' } })
+    const built = await made.build('S1-BUILD')
+    await made.read(['R1', 'R2'], built)
+    if (isTried) await made.read(['U1'], built, { stage: 'exercise', job: 'exercise' })
+    const small = { class: 'minor' } as const
+    await made.find('L-1', 'R1', small)
+    for (const id of ['L-2', 'L-3']) await made.find(id, 'R2', small)
+    if (isTried) await made.find('L-4', 'U1', { ...small, stage: 'exercise' })
+    const ids = ['L-1', 'L-2', 'L-3', ...(isTried ? ['L-4'] : [])]
+    const fix = made.further('S1-BUILD', 'mended')
+    const { text } = await made.call('review', { stage: isTried ? 'exercise' : 'slice', fix: 'S1-BUILD' })
+    expect([name, askedIn(made, text).map((one) => [one.to, [...one.ids].toSorted()])]).toEqual([name, [[reader, ids]]])
+    await made.readAgain(reader, fix, ids)
+    await expectLanding(made, name, 'S1-BUILD', null)
+  }
 })
 
 /** S1 has landed, a person sees it, and these small findings of W1's are mended a last time, but what the report names. */

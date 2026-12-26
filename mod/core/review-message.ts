@@ -28,14 +28,16 @@ export const fixMessage = ({ commit, tree, diff, entries, requirements = [] }: F
 
 /**
  * What the reader is asked, as a page that the message names, with the words of the `findings` asked about and none of how
- * they stand, and the lines of the requirements that are `given`. `held` has the paths of the checklists that hold for what the
+ * they stand. Of one that nobody of `chain` found, the reader and those whose work it took up, it has the harm and the proof
+ * too. Then the lines of the requirements that are `given`. `held` has the paths of the checklists that hold for what the
  * fix changed, where any does, and whether that is more than texts for readers, `unseen` are the files whose change no diff
  * shows, `soFar` is the page with what was found and decided, where there is one, and `isUse` is whether the reader is one who
  * tried the work out.
  */
 export const fixPage = (
   findings: readonly LedgerEntry[],
-  { given, held, unseen, soFar, isUse }: {
+  { chain, given, held, unseen, soFar, isUse }: {
+    readonly chain: readonly string[]
     readonly given: readonly PlannedRequirement[]
     readonly held: { readonly checklists: readonly string[]; readonly isCode: boolean } | null
     readonly unseen: Parameters<typeof texts.unseen>[0]
@@ -43,12 +45,18 @@ export const fixPage = (
     readonly isUse: boolean
   },
 ): string => {
-  const named = findings.map(({ id, class: weight = null, text }) => texts.finding(id, weight, asOneLine(text)))
+  const isOwn = ({ from = '' }: LedgerEntry): boolean => chain.includes(from.split(' ')[0] ?? '')
+  const wordsOf = ({ id, class: weight, text }: LedgerEntry): string => texts.finding(id, weight ?? null, asOneLine(text))
+  const named = findings.filter(isOwn).map(wordsOf)
+  const handed = findings.filter((one) => !isOwn(one)).map((one) => {
+    const { harm = '', proof = '' } = one
+    return `${wordsOf(one)}${texts.shownBy(asOneLine(harm), asOneLine(proof))}`
+  })
   const lines = given.map(({ id, statement, source, kind, proof }) =>
     briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)),
   )
   const parts = [
-    ...[texts.asks, isUse ? texts.useAgain : null, unseen.length === 0 ? null : texts.unseen(unseen), texts.named(named), lines.length === 0 ? null : texts.given(lines)],
+    ...[texts.asks, isUse ? texts.useAgain : null, unseen.length === 0 ? null : texts.unseen(unseen), named.length === 0 ? null : texts.named(named), handed.length === 0 ? null : texts.handed(handed), lines.length === 0 ? null : texts.given(lines)],
     ...[held && texts.heldTo(held.checklists, held.isCode), soFar && soFarTexts.named(soFar)],
   ]
   return `${parts.filter((one) => one !== null).join('\n\n')}\n`

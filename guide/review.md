@@ -60,9 +60,9 @@ it does not hold, they change nothing and hand it back.
 - Where several filed the same fault, keep the entry that says most, and close the others with `settle` as
   `moot`, naming it.
 - Your own change you repair yourself, commit and record with `land`.
-- Each fix is read by whoever found the fault, by `review` with `fix`, or by its stage `slice` where no
-  reader found it. At `thorough`, where another agent had tried it out, the flow it touched is then
-  tried again, by `exercise` with `item` and `flow`.
+- Each fix is read by whom `review` with `fix` names, or by its stage `slice` where no reader found the
+  fault. At `thorough`, where another agent had tried it out, the flow it touched is then tried again, by
+  `exercise` with `item` and `flow`.
 
 **A second agent goes to one case alone:** a finding not of class `optional`, one without a class among them,
 that you are about to close as no defect. Order one with the job `check-finding` for all that stand so,

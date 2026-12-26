@@ -634,8 +634,8 @@ async function isReadInAll(
 }
 
 /**
- * What these commits closed and whoever found it has not read yet, where that is a reader of this session. Whoever read the
- * item from the start since then stands for that one. Each other finding was put to whoever read the commit that closed it,
+ * What these commits closed and whoever found it has not read yet, where that is a reader of this session. Whoever was asked
+ * about it in that one's place, or read the item from the start since then, stands for that one. Each other finding was put to whoever read the commit that closed it,
  * by `review` with `fix`.
  */
 async function unseenByFinder(
@@ -655,9 +655,10 @@ async function unseenByFinder(
     const [name = ''] = (entry.from ?? '').split(' ')
     const closedAt = Date.parse(ledger.findLast((line) => line.event === 'close' && line.id === entry.id)?.at ?? '')
     let isSeen = false
-    for (const { isReread, reader, commit, stage, items, at } of readings) {
+    for (const { isReread, reader, commit, stage, items, at, open, closed: called = [] } of readings) {
       if (commit === null) continue
-      const isHis = isReread && landed.includes(commit) && firstOf(reader) === firstOf(name)
+      const isAnswered = [...open, ...called].includes(entry.id)
+      const isHis = isReread && landed.includes(commit) && (isAnswered || firstOf(reader) === firstOf(name))
       const isAnew = !isReread && stage.stage === 'slice' && items.includes(id) && Date.parse(at) > closedAt
       isSeen ||= (isHis || isAnew) && (await isIn($, workspace, by, commit, 'no'))
     }

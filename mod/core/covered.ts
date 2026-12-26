@@ -38,6 +38,8 @@ export interface Reading {
   readonly at: string
   /** The ids of the findings it calls open, of which `judge` takes the item off. */
   readonly open: readonly string[]
+  /** Those of a fix that it calls closed, its own and what others found. Left out, there are none. */
+  readonly closed?: readonly string[]
 }
 
 /** A stage with who reads at it. */
