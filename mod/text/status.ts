@@ -153,6 +153,13 @@ const shortTexts = {
   manyToDecide: (count: number, important: number): string =>
     `Say which of ${String(count)} things that checks found are to be repaired` +
     `${important === 0 ? '' : `; ${important === count ? 'all' : String(important)} of them ${important === 1 ? 'is' : 'are'} important`}. Claude names them if you ask.`,
+  /** What ended works left with Claude. */
+  onceSaid: (texts: readonly string[]): string => {
+    const [text = ''] = texts
+    return texts.length === 1
+      ? `Say whether Claude is to see to this, which is left from work that has ended: ${inBrief(text)}`
+      : `Say whether Claude is to see to the ${String(texts.length)} things left from work that has ended. The details name them.`
+  },
   anotherRound: 'Say whether another round of repairs begins.',
   /** Of agents that broke off, and of what others left. `titles` are those of its parts, and none where the plan does not name them. */
   brokenOff: (titles: readonly string[]): string =>
@@ -190,6 +197,7 @@ const shortTexts = {
   /** Whether the sentence on the end says no more than that nobody knows it. One behind a time told before does, since that time holds no more. */
   isUnknown: (said: string): boolean => said.startsWith('When this is done is not known yet'),
 
+  unchecked: "Orchestra's rules are switched off in this session and refuse nothing. To switch them on again, type `/orchestra:do unchecked state=off`.",
   ownFault: 'Orchestra itself had a fault: `/orchestra:issue` writes a report of it, which you send.',
   unsound: "Something is wrong with orchestra's files or settings, or with the version of Claude Code: the details say what.",
 }

@@ -863,8 +863,23 @@ test('the short answer says what is true, what the person has to do, each thing 
 
   // In a folder without a work the heading on what is next has nothing to stand over, and with nothing that waits one line says it all.
   expect(await printStatus(makeStatus(), 'person')).toBe(statusTexts.noWork)
-  const waiting = { [`${data}/waiting/${key}/old-L-1.json`]: JSON.stringify(left) }
-  expect(await printStatus(makeStatus(waiting), 'person')).toBe([statusTexts.noWork, '**What I need from you**\n1. Ask for the logo. (from the work "old")', details].join('\n\n'))
+  const leftWith = async (...holders: readonly string[]): Promise<string> => {
+    const files = holders.map((holder, at) => [`${data}/waiting/${key}/old-L-${String(at + 1)}.json`, JSON.stringify({ ...left, id: `L-${String(at + 1)}`, from: 'S1-BUILD 1 B1', kind: 'finding', holder })])
+    return printStatus(makeStatus(Object.fromEntries(files) as Files), 'person')
+  }
+  const needs = (need: string): string => [statusTexts.noWork, `**What I need from you**\n1. ${need}`, details].join('\n\n')
+  for (const [holders, says] of [
+    [['person'], needs('Say whether this is to be repaired: Ask for the logo. (from the work "old")')],
+    // Claude sees to it only once they say so.
+    [['coordinator'], needs('Say whether Claude is to see to this, which is left from work that has ended: Ask for the logo.')],
+    [['coordinator', 'coordinator'], needs('Say whether Claude is to see to the 2 things left from work that has ended. The details name them.')],
+    // It waits for nobody, and the full version names it.
+    [['nobody'], `${statusTexts.noWork}\n\n${details}`],
+  ] as const) expect([holders, await leftWith(...holders)]).toEqual([holders, says])
+
+  const off = makeAgents({}, [])
+  off.state.set('uncheckedSession', 'cart-1')
+  expect(await printStatus(off, 'person')).toContain("\n\nOrchestra's rules are switched off in this session and refuse nothing. To switch them on again, type `/orchestra:do unchecked state=off`.\n\n")
 })
 
 test('the short answer says in a sentence each that orchestra had a fault, and that a file cannot be read, and names no setting', async () => {

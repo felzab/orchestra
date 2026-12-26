@@ -105,8 +105,14 @@ function sections($: EngineInterface, call: Call): readonly Section[] {
 async function runStatus($: EngineInterface, call: Call): Promise<Outcome> {
   if (!isShort(call)) return { kind: 'ran', text: await printSections($, call, 'status', sections($, call)) }
   const text = await printSections($, call, 'status', shortSections($, call))
-  // A folder without a work and with nothing that waits has no more to say.
-  return { kind: 'ran', text: text === statusTexts.noWork ? text : `${text}\n\n${statusTexts.isShort}` }
+  const hasMore = text !== statusTexts.noWork || (await holdsMore($, call))
+  return { kind: 'ran', text: hasMore ? `${text}\n\n${statusTexts.isShort}` : text }
+}
+
+/** Whether the full version has more to say of a folder without a work: what ended works left, a stored yes or a pass. */
+async function holdsMore($: EngineInterface, call: Call): Promise<boolean> {
+  const [left, ...others] = await Promise.all([findLeft($, call), describePolicies($, call), describePass($)])
+  return [left.items, left.faults, ...others].some(({ length }) => length > 0)
 }
 
 // A file that cannot be read costs the other sections nothing. The health block names it.
@@ -279,9 +285,10 @@ async function readForPerson($: EngineInterface, place: Scope['place'], work: Wo
   const file =
     page === undefined || work === null || (page.link !== null && page.round === 1) ? null : await findPageFile($, place, work.name, page)
   const isTheirs = ({ holder }: LedgerEntry): boolean => holder === 'person'
+  const { waiting: ofEnded } = sortLeft(left?.items ?? [])
   const own: readonly (LedgerEntry & { readonly work?: string })[] = [
     ...sortEntries(open).waiting.filter(({ id }) => !onPage.some(({ entry }) => entry === id)).filter(isTheirs),
-    ...sortLeft(left?.items ?? []).waiting.filter(isTheirs),
+    ...ofEnded.filter(isTheirs),
   ]
   const unread = [ledger, left, asked].flatMap((one) => one?.unreadable ?? [])
   return {
@@ -296,6 +303,8 @@ async function readForPerson($: EngineInterface, place: Scope['place'], work: Wo
             mayBeAnswered: onPage.some(({ entry }) => typeof entry !== 'string'),
           }),
     own,
+    /** What ended works left with Claude, who does nothing about it before the person says so. */
+    onceSaid: ofEnded.filter(({ holder }) => holder === 'coordinator'),
     /** Whether a repair waits for them to allow another round. */
     isRoundAsked: open.some(({ kind, trigger }) => kind === 'dispatch' && trigger === 'rounds'),
     isWhole: left !== null && unread.length === 0,
@@ -353,6 +362,7 @@ function shortSections($: EngineInterface, call: Call): readonly Section[] {
     { name: 'work', lines: async () => [await openShort($, call, await facts)] },
     { name: 'waiting', lines: async () => sayNeeds(await facts, await needs) },
     { name: 'agents', lines: async () => sayNext(await facts, await needs.catch(() => null), await naming) },
+    { name: 'unchecked', lines: async () => sayUnchecked($, await facts) },
     { name: 'health', lines: () => sayFaults(call, health($, works, settings)) },
   ]
 }
@@ -408,7 +418,7 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
   const { here, agents, isStopped, week } = facts
   const { workspace } = call.place
   const work = here.kind === 'open' ? here.work : null
-  const { page, own, isRoundAsked, isWhole } = await readForPerson($, call.place, work, here.kind === 'open' && here.isThisOne)
+  const { page, own, onceSaid, isRoundAsked, isWhole } = await readForPerson($, call.place, work, here.kind === 'open' && here.isThisOne)
   const ofKind = (isWanted: (kind: string) => boolean) => own.filter(({ kind }) => isWanted(kind))
   const say = (entry: (typeof own)[number]): string => short.of(plainText(entry), entry.work ?? null)
   const found = ofKind((kind) => kind === 'finding')
@@ -446,6 +456,7 @@ async function findNeeds($: EngineInterface, call: Call, facts: Short, all: Gath
         ...ofKind((kind) => kind !== 'question' && kind !== 'finding').map(say),
         ...toDecide,
         ...ofWork,
+        ...(onceSaid.length === 0 ? [] : [short.onceSaid(onceSaid.map(plainText))]),
       ]),
     ],
     isOwn: page !== null || ofWork.length > 0 || own.some((entry) => entry.work === undefined),
@@ -498,6 +509,10 @@ function sayNext({ here, plan, later, agents, week, isStopped }: Short, needs: N
   if (end !== null && !short.isUnknown(end)) said.push(later === 0 ? end : short.ofSession(end))
   return [short.next, said.join(' ')]
 }
+
+/** That the rules refuse nothing. In a conversation that lost the folder they refuse again. */
+const sayUnchecked = async ($: EngineInterface, { here }: Short): Promise<readonly string[]> =>
+  here.kind === 'open' && here.isThisOne && (await isUnchecked($, here.work)) ? [statusTexts.short.unchecked] : []
 
 /** That orchestra had a fault, and that something of its own cannot be used, a sentence each. What is only set stands in the full version. */
 async function sayFaults(call: Call, block: Section): Promise<readonly string[]> {
