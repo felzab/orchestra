@@ -63,7 +63,7 @@ export const reviewTexts = {
     'Has a repair read by those who found the faults: the name of the agent that made it, before it lands, or the Git commit ' +
     'of a repair of your own, once `land` has recorded it. It goes beside a `stage` whose readers found one. It gives the ' +
     'message to send with `SendMessage`, and starts nobody. Of those who found only small things one who ran the program reads ' +
-    'and one who only read, or before an item lands one alone, and answers for the others too. Whoever found something ' +
+    'and one who only read, and each answers for the others of its kind too. Whoever found something ' +
     'important always reads. Where one of them read at another stage, the answer names that call. The reader then says of ' +
     'each finding whether it is closed.',
   end:

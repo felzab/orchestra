@@ -488,8 +488,8 @@ test('of all who found something small in a repair one who ran the program and o
   }
 })
 
-test('before a part lands one of them answers for all: who tried it out, or whoever found the most', async () => {
-  for (const [name, isTried, reader] of [['tried out', true, 'U1'], ['only read', false, 'R2']] as const) {
+test('before a part lands one who ran it and one who read it answer for all too, and it waits for both', async () => {
+  for (const [name, isTried] of [['tried out', true], ['only read', false]] as const) {
     const made = await reviewed({ session: { way: 'thorough' } })
     const built = await made.build('S1-BUILD')
     await made.read(['R1', 'R2'], built)
@@ -498,12 +498,22 @@ test('before a part lands one of them answers for all: who tried it out, or whoe
     await made.find('L-1', 'R1', small)
     for (const id of ['L-2', 'L-3']) await made.find(id, 'R2', small)
     if (isTried) await made.find('L-4', 'U1', { ...small, stage: 'exercise' })
-    const ids = ['L-1', 'L-2', 'L-3', ...(isTried ? ['L-4'] : [])]
+    // A message has the writer mend them, so its landing would close all four.
+    await made.pass()
+    made.log('messaged', { agent: 'S1-BUILD', round: 2 })
+    made.write('agents/S1-BUILD.json', { ...(JSON.parse(made.files.get(`${shop}/agents/S1-BUILD.json`) ?? '') as object), rounds: 2 })
+    await made.pass()
     const fix = made.further('S1-BUILD', 'mended')
-    const { text } = await made.call('review', { stage: isTried ? 'exercise' : 'slice', fix: 'S1-BUILD' })
-    expect([name, askedIn(made, text).map((one) => [one.to, [...one.ids].toSorted()])]).toEqual([name, [[reader, ids]]])
-    await made.readAgain(reader, fix, ids)
-    await expectLanding(made, name, 'S1-BUILD', null)
+    made.write('reports/S1-BUILD.2.json', { ...(JSON.parse(made.files.get(`${shop}/reports/S1-BUILD.1.json`) ?? '') as object), round: 2, at: made.now() })
+    made.log('judged', { agent: 'S1-BUILD', round: 2, verdict: 'accepted', reason: null })
+    const readers = [['slice', 'R2', ['L-1', 'L-2', 'L-3']], ...(isTried ? [['exercise', 'U1', ['L-4']] as const] : [])] as const
+    const left = isTried ? texts.gap({ kind: 'changed', item: 'S1', ids: ['L-4'] }, { by: 'S1-BUILD' }) : null
+    for (const [stage, reader, ids] of readers) {
+      const { text } = await made.call('review', { stage, fix: 'S1-BUILD' })
+      expect([name, askedIn(made, text).map((one) => [one.to, [...one.ids].toSorted()])]).toEqual([name, [[reader, ids]]])
+      await made.readAgain(reader, fix, ids)
+      await expectLanding(made, `${name}, ${reader}`, 'S1-BUILD', reader === 'R2' ? left : null)
+    }
   }
 })
 

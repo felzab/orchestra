@@ -25,7 +25,7 @@ import { appliesRule, checklistsOf } from '../io/checklists.ts'
 import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
-import { FileShut, givenSince, isRepair, readStand, type Stand } from '../io/readings.ts'
+import { FileShut, givenSince, readStand, type Stand } from '../io/readings.ts'
 import { inTurn, readJson, readLines, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
@@ -229,16 +229,14 @@ const mostOf = (some: readonly Asked[]): Asked | undefined =>
 
 /**
  * Those of the finders who read the fix, each with what it answers for. Whoever found something that is not small always reads.
- * Else one of those who run the program reads and one of those who only read, each time whoever has the most to answer; and
- * where `isOne`, one alone: who tried it out, or else whoever has the most. What the others found goes to whom they gave way to.
+ * Else one of those who run the program reads and one of those who only read, each time whoever has the most to answer. What
+ * the others found goes to whom they gave way to.
  */
-function choose(finders: readonly Asked[], isOne: boolean, isWeighty: (id: string) => boolean): readonly Asked[] {
+function choose(finders: readonly Asked[], isWeighty: (id: string) => boolean): readonly Asked[] {
   const isRunner = ({ job }: Asked): boolean => job !== null && typeOf(job) === 'runner'
-  const groups = isOne ? [finders] : [finders.filter(isRunner), finders.filter((one) => !isRunner(one))]
-  return groups.flatMap((group) => {
+  return [finders.filter(isRunner), finders.filter((one) => !isRunner(one))].flatMap((group) => {
     const own = group.filter(({ entries }) => entries.some(isWeighty))
-    const users = group.filter(({ job }) => job === 'exercise')
-    const taker = mostOf(own.length > 0 ? own : isOne && users.length > 0 ? users : group)
+    const taker = mostOf(own.length > 0 ? own : group)
     const reads = own.length > 0 ? own : group.filter((one) => one === taker)
     const handed = group.filter((one) => !reads.includes(one)).flatMap(({ entries }) => entries)
     return reads.map((one) => (one === taker ? { ...one, entries: [...new Set([...one.entries, ...handed])] } : one))
@@ -301,10 +299,7 @@ async function whoReads(
   // Whoever has nothing new to read is told so, and answers for nobody.
   const fresh = due.filter(({ span }) => span !== null)
   const weighty = new Set(mended.flatMap(({ entry }) => (isSmall(entry) ? [] : [entry.id])))
-  const on = itemOf(fix, stand)
-  // Before a part lands one is enough, but where somebody is still to hold it against what it was given since.
-  const isOne = fix.by !== null && on !== undefined && !isRepair(on, stand) && givenWith(fix, stand).length === 0
-  const reads = choose(fresh, isOne, (id) => weighty.has(id))
+  const reads = choose(fresh, (id) => weighty.has(id))
   const nameOfLast = ({ chain }: Finder): string => chain.at(-1) ?? ''
   const isHere = ({ stage }: Finder): boolean => stages.includes(stage)
   const chosen = [...due.filter(({ span }) => span === null), ...reads]
