@@ -474,7 +474,7 @@ test('beside the end first told the order names the likely one now, and what tha
     expect((await mending.type('estimate')).text).toContain(`around ${end}`)
     ends.push(end)
   }
-  expect(ends).toEqual(['01:00', '04:30'])
+  expect(ends).toEqual([at(1260), at(1470)].map((when) => when.slice(11, 16)))
 
   // In a first session the time is a rough one, by an earlier work of the project or by the agents of this one.
   const [one] = work.sessions
