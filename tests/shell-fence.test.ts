@@ -392,6 +392,8 @@ test('a variable that holds several paths is judged by each, in the made folder 
       ...passing([`F="${own}/a ${own}/b"; rm -rf $F`, `F="${own}/a\n${own}/b\n"; rm -rf $F`, `D=${own}; rm -rf "$D/my list"`], made),
     ])
   }
+  // The line breaks around a list name nothing, and so not the folder the shell stands in.
+  await compare(passing([`F="\n${tree}/a\n${tree}/b\n"; rm -rf $F`], { cwd: '/shop' }))
   // A blank within a path, as in the name of a person's own folder, parts nothing.
   const named = '/home/Ada Lane/tmp.h6J6f90Xow'
   await compare([
