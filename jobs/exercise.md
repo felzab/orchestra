@@ -39,8 +39,8 @@ past it, and go on to the last.
 Where your order holds the checklist `visual`, look as it says and judge the look by it. For that alone read
 the project's design system, or where there is none the pages beside the one you use, and only once every use
 is made. Judge no contrast by eye: work out that of text and of controls with a short script in your scratch
-folder, by the formula of WCAG 2.2 and from the colours the styles set, and report each figure with its
-command. Where it holds `accessibility`, answer the items it gives the exercise, and for them go through the
+folder, by the formula of WCAG 2.2 and from the colours the styles set, and report each figure with its whole
+command, the colours in it. Where it holds `accessibility`, answer the items it gives the exercise, and for them go through the
 plain request once more without a mouse. What you have no means to see or to press here goes in `notVerified`,
 with what would show it.
 
