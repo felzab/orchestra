@@ -5,6 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
 import { findUnreadItems, lookAhead } from '../mod/ops/landing-reading.ts'
 import { readStand } from '../mod/io/readings.ts'
+import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { startSteps } from '../mod/ops/registry.ts'
 import { lastRepair } from '../mod/core/covered.ts'
@@ -14,7 +15,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
 import { partTexts } from '../mod/text/long-question.ts'
-import { readerTexts } from '../mod/text/review-orders.ts'
+import { pieceTexts, readerTexts } from '../mod/text/review-orders.ts'
 import { agentFiles, faultsIn, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
@@ -108,6 +109,12 @@ test('work lands only once it was read as it is now', async () => {
       (made) => made.read(['R1'], made.further('S1-BUILD', 'read')),
       unread,
     ],
+    ...[1, 2].map((count) => [
+      `the one part of a work at \`thorough\` was read by ${String(count)}`,
+      { session: { way: 'thorough' }, plan: { items: [planned('S1', 'The till', { tier: 'high' })] } },
+      (made: Reviewed) => made.read(['R1', 'R2'].slice(0, count), made.further('S1-BUILD', 'read')),
+      count === 1 ? unread : null,
+    ] as const),
     [
       'the report of its reader cannot be read',
       {},
@@ -417,6 +424,26 @@ test('where a finder cannot go on, whoever then reads the item from the start st
   expect(await missing()).toEqual([{ kind: 'changed', item: 'S1', ids: ['L-2'] }])
 })
 
+test('of a whole read in pieces a repair counts as read once each piece has its report, and else once one reader has reported', async () => {
+  for (const isInPieces of [true, false]) {
+    const made = await landedOnce()
+    const repair = await made.change('src/S1.ts')
+    await made.read(['P1', 'P2'], repair, { stage: 'whole', item: 'S9', job: 'review-proof', silent: ['P2'] })
+    for (const number of isInPieces ? [1, 2] : []) {
+      const path = `${shop}/briefs/P${String(number)}.md`
+      made.files.set(path, `${made.files.get(path) ?? ''}## ${readerTexts.questions}\n\n${pieceTexts.piece({ number, count: 2 })}\n\n`)
+    }
+    // The first reads a later repair, so that the one before is all that is asked about.
+    await made.find('L-8', 'P1', { stage: 'whole' })
+    await made.readAgain('P1', await made.change('src/S1.ts', 'S1', 'mended\n'), ['L-8'])
+    const gaps = async () => (await lookAhead(made.$, made.scope, shop, [], true)).own?.map(({ gap, by }) => [gap.kind, by])
+    expect([isInPieces, await gaps()]).toEqual([isInPieces, isInPieces ? [['changed', repair]] : []])
+    made.files.set(`${shop}/reports/P2.1.json`, (made.files.get(`${shop}/reports/P1.1.json`) ?? '').replace('"P1"', '"P2"'))
+    made.log('judged', { agent: 'P2', round: 1, verdict: 'accepted', reason: null })
+    expect([isInPieces, await gaps()]).toEqual([isInPieces, []])
+  }
+})
+
 test('a turn that ends asks git as often about a repair, however much was read before', async () => {
   const count = async (readers: number): Promise<number> => {
     const made = await landedOnce()
@@ -517,8 +544,9 @@ test('of all who found something small in a repair one who ran the program and o
 })
 
 test('a new agent reads a repair of code in place of a reader whose conversation is long and rested for over five minutes, and the landing takes its report', async () => {
-  const cases: readonly { name: string; isFresh?: true; minutesAgo?: number; tokenCount?: number; job?: string; stage?: 'exercise'; isUser?: true; path?: string }[] = [
+  const cases: readonly { name: string; isFresh?: true; isLate?: true; minutesAgo?: number; tokenCount?: number; job?: string; stage?: 'exercise'; isUser?: true; path?: string }[] = [
     { name: 'long and rested', isFresh: true },
+    { name: 'one more commit before anybody went out', isFresh: true, isLate: true },
     { name: 'rested for four minutes', minutesAgo: 4 },
     { name: 'short', tokenCount: 100_000 },
     { name: 'a reader of texts', job: 'review-words' },
@@ -526,7 +554,7 @@ test('a new agent reads a repair of code in place of a reader whose conversation
     { name: 'a reader of code who used the work too', isUser: true },
     { name: 'a repair of a text', path: 'docs/till.md' },
   ]
-  for (const { name, isFresh, minutesAgo = 6, tokenCount = 100_001, job = 'review-code', stage = 'slice', isUser, path = 'src/S1.ts' } of cases) {
+  for (const { name, isFresh, isLate, minutesAgo = 6, tokenCount = 100_001, job = 'review-code', stage = 'slice', isUser, path = 'src/S1.ts' } of cases) {
     const made = await reviewed()
     const built = await made.build('S1-BUILD')
     if (stage === 'exercise') await made.read(['R0'], built)
@@ -556,6 +584,17 @@ test('a new agent reads a repair of code in place of a reader whose conversation
     const count = orders()
     const again = await made.call('review', { stage, fix: 'S1-BUILD' })
     expect([again.exitCode, again.text.includes(`"name": "${heir}"`), orders()]).toEqual([0, true, count])
+
+    // One more commit before it has gone out leaves its order behind, and the answer names what takes that back.
+    if (isLate === true) {
+      made.further('S1-BUILD', 'mended better')
+      const next = () => made.call('review', { stage, fix: 'S1-BUILD' })
+      expect(await next()).toEqual({ exitCode: 1, text: frozenTexts.finderReads([heir], [heir]) })
+      expect(frozenTexts.finderReads([heir], [heir])).toContain('`discard`')
+      expect(await made.call('discard', { agent: heir, reason: 'One more commit came.' })).toMatchObject({ exitCode: 0 })
+      expect(await next()).toMatchObject({ exitCode: 0 })
+      continue
+    }
 
     // Its report counts as that of R1 would, and nothing lands without one.
     await expectLanding(made, 'nobody has read the repair', 'S1-BUILD', changedBy('S1-BUILD'))

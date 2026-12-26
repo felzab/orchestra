@@ -582,22 +582,38 @@ export const isRepair = ({ id, landed }: Pick<PlannedItem, 'id' | 'landed'>, { h
 /** What each commit holds that git was asked about, for the length of a call. It never changes, so git is asked once. */
 const heldBy = new WeakMap<Scope['place'], Map<string, string>>()
 
-/** Git's id of all that the commit of this id holds. */
-export async function treeOf($: EngineInterface, { place }: Pick<Scope, 'place'>, commit: string): Promise<string> {
+function knownOf(place: Scope['place']): Map<string, string> {
   const known = heldBy.get(place) ?? new Map<string, string>()
   heldBy.set(place, known)
+  return known
+}
+
+/** Git's id of all that the commit of this id holds. */
+export async function treeOf($: EngineInterface, { place }: Pick<Scope, 'place'>, commit: string): Promise<string> {
+  const known = knownOf(place)
   const tree = known.get(commit) ?? (await treeAt($, place.workspace, commit))
   known.set(commit, tree)
   return tree
 }
 
-/** Git's id of all that each commit held that was read. One that git has cleared away since is left out. */
+/**
+ * Git's id of all that each commit held that was read. One that git has cleared away since is left out. Git is asked for all of
+ * them at once, and by each alone where it does not know one of them.
+ */
 export async function treesOf(
   $: EngineInterface,
   { place, signal }: Scope,
   readings: readonly Reading[],
 ): Promise<ReadonlyMap<string, string>> {
   const commits = new Set(readings.flatMap(({ commit }) => commit ?? []))
+  const known = knownOf(place)
+  const unknown = [...commits].filter((commit) => !known.has(commit))
+  if (unknown.length > 1) {
+    const answer = await git($, place.workspace, ['rev-parse', ...unknown.map((commit) => `${commit}^{tree}`)]).catch(() => 'missing' as const)
+    const held = answer === 'missing' || answer.exitCode !== 0 ? [] : answer.stdout.trim().split('\n')
+    signal.throwIfAborted()
+    for (const [index, tree] of held.entries()) known.set(unknown[index] ?? '', tree)
+  }
   const trees = new Map<string, string>()
   for (const commit of commits) {
     const tree = await treeOf($, { place }, commit).catch(() => null)

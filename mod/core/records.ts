@@ -242,7 +242,7 @@ export interface PlannedItem {
   readonly dropped?: string
   /** A stage of the review reads through this item, so it is no work of its own. */
   readonly stage?: Stage
-  /** It touches sign-in, payments, stored data, security or what cannot be undone. `false` says it does not, and missing that nobody said. */
+  /** A mistake in it could do real harm that nobody would see in time or that could not be undone. `false` says that none could, and missing that nobody said. */
   readonly tier?: 'high' | false
   /** Whether a person sees what it changes. Missing where nobody said. */
   readonly face?: boolean

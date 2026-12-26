@@ -14,6 +14,7 @@ import { estimateTexts } from '../mod/text/estimate.ts'
 import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { meetingTexts, partTexts, pieceTexts, questionTexts, readerTexts, reviewAnswers as texts } from '../mod/text/review-orders.ts'
+import { checkOrderTexts } from '../mod/text/simple.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const folder = `${data}/shop`
@@ -181,7 +182,7 @@ const built = { checks: green, riskiestLine: 'src/1.ts:1', notTested: ['## Paths
 
 test('each field goes with the stages it means something for, and beside no other that contradicts it', () => {
   const review = makeRegistry(makeCaller().$).operations.find(({ name }) => name === 'review')
-  const fields = { item: 'S1', span: { range: 'a..b' }, part: { range: 'a..b', paths: ['a'] }, flow: 'Buy', fix: 'S1-FIX', end: true }
+  const fields = { item: 'S1', span: { range: 'a..b' }, part: { range: 'a..b', paths: ['a'] }, harm: 'a wrong sum', flow: 'Buy', fix: 'S1-FIX', end: true }
   type Field = keyof typeof fields
   const inputOf = (...given: readonly Field[]) =>
     Object.fromEntries(given.map((one) => [one === 'part' ? 'span' : one, fields[one]]))
@@ -189,11 +190,12 @@ test('each field goes with the stages it means something for, and beside no othe
     ...[[], ['item'], ['span'], ['part'], ['flow'], ['fix'], ['end']] as const,
     ...[['item', 'span'], ['item', 'fix'], ['item', 'end'], ['span', 'fix'], ['span', 'end'], ['fix', 'end']] as const,
     ...[['item', 'flow'], ['item', 'flow', 'fix'], ['item', 'flow', 'end']] as const,
+    ...[['item', 'harm'], ['span', 'harm'], ['item', 'harm', 'fix'], ['item', 'harm', 'end']] as const,
   ]
   const allowed = (stage: string): string[] =>
     pairs.filter((given) => review?.findMisfit?.({ stage, ...inputOf(...given) }) === null).map((given) => given.join(' '))
   expect(Object.fromEntries(['slice', 'whole', 'exercise', 'final'].map((stage) => [stage, allowed(stage)]))).toEqual({
-    slice: ['item', 'span', 'part', 'fix', 'end', 'item fix', 'item end'],
+    slice: ['item', 'span', 'part', 'fix', 'end', 'item fix', 'item end', 'item harm', 'span harm'],
     whole: ['', 'span', 'fix', 'end'],
     exercise: ['', 'item', 'span', 'fix', 'end', 'item fix', 'item end', 'item flow'],
     final: ['', 'fix', 'end'],
@@ -236,6 +238,27 @@ test('the reader of an item gets its lines, its questions and the words of its w
     // The call names what it wrote, and no agent has begun.
     for (const part of [reader, job, `/briefs/${reader}.md`, ...lists]) expect(answer.text).toContain(part)
     expect([...shop.files.keys()].filter((one) => one.includes('/agents/'))).toEqual([`${folder}/agents/S1-BUILD.json`])
+  }
+})
+
+test('a work of one part at `thorough` goes to two: one checks all of it, and one makes the harm happen that the call names', async () => {
+  for (const tests of [false, true]) {
+    const own = { '/shop/.claude/orchestra/checklists/shelves.md': headerOf('always', 'code') }
+    const shop = project({ remote: 'https://git.example/shop', items: [{ paths: ['src/', 'tests/'] }], files: { '/shop/REVIEW.md': '- No price is a float.\n', ...own } })
+    shop.builds('S1', { 'src/1.ts': 'one\n', ...(tests ? { 'tests/1.ts': 'one\n' } : {}) }, built)
+    expect(await shop.review({ stage: 'slice', item: 'S1' })).toMatchObject({ exitCode: 1, text: expect.stringContaining(texts.harmMissing) as unknown as string })
+    expect(shop.stages()).toEqual([])
+    const { exitCode, text } = await shop.review({ stage: 'slice', item: 'S1', harm: 'a wrong sum that nobody notices.' })
+    // One answers for the requirement and works by what the project adds, and the other has it as text alone.
+    expect([exitCode, shop.orders().map(([, one]) => [one.job, one.requirements, one.holds, one.checklists])]).toEqual([
+      0,
+      [['review-proof', ['REQ-1'], [], ['shelves']], ['review-proof', [], ['REQ-1'], []]],
+    ])
+    const [all = '', harm = ''] = (shop.stages()[0]?.readers ?? []).map(shop.textOf)
+    expect(all).toContain(`## ${readerTexts.questions}\n\n${checkOrderTexts.all}\n\n## `)
+    expect(harm).toContain(`## ${readerTexts.questions}\n\n${checkOrderTexts.oneHarm('a wrong sum that nobody notices', tests)}\n\n## `)
+    expect([all.includes('/shop/REVIEW.md'), all.includes(readerTexts.disclosure), all.includes('/plugin/guide/code.md')]).toEqual([true, true, false])
+    expect([text.includes(partTexts.all), text.includes(partTexts.harm('a wrong sum that nobody notices'))]).toEqual([true, true])
   }
 })
 
@@ -1076,12 +1099,13 @@ test('orders nobody went out with are taken back with their held starts, and the
 const long = (lines: number): string => 'x\n'.repeat(lines)
 const stored = { '/shop/.claude/orchestra/checklists/data.md': '---\napplies: ["src/2.ts"]\n---\n' }
 type Shop = ReturnType<typeof project>
-const reviews = (shop: Shop, lines: number, paths: readonly string[] | null) => {
+const reviews = (shop: Shop, lines: number, paths: readonly string[] | null, harm: object = {}) => {
   shop.git('/shop', 'switch', '-c', 'feature')
   shop.commit('/shop', { 'src/1.ts': long(lines), 'src/2.ts': '' })
-  return { stage: 'slice', span: { range: 'shop-1..feature', ...(paths === null ? {} : { paths }) } }
+  return { stage: 'slice', span: { range: 'shop-1..feature', ...(paths === null ? {} : { paths }) }, ...harm }
 }
 const slice = { stage: 'slice', item: 'S1' }
+const harm = { harm: 'a wrong sum' }
 const two = [{}, {}]
 for (const [name, given, arrange, says, exitCode = 0] of [
   ['quick', { way: 'quick' }, () => slice, texts.atQuick],
@@ -1092,7 +1116,7 @@ for (const [name, given, arrange, says, exitCode = 0] of [
     (shop) => (landAll(shop, 1), shop.isRead('S1'), shop.commit('/shop', { [config.slice('/shop/'.length)]: '{}' }), { stage: 'whole' }),
     texts.oneRead,
   ],
-  ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), slice), ['review-code', 'review-proof']],
+  ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { ...slice, ...harm }), ['review-proof', 'review-proof']],
   ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
   [
     'new work on an item that landed once, with the words of who wrote the new',
@@ -1163,8 +1187,8 @@ for (const [name, given, arrange, says, exitCode = 0] of [
     'a range read as one, which the plan had cut in two',
     { kind: 'review', items: [{}, { paths: ['src/untouched.ts'] }] },
     async (shop) => {
-      await shop.review(reviews(shop, 150, null))
-      for (const agent of ['S3-REVIEW-CODE', 'S3-REVIEW-PROOF']) {
+      await shop.review(reviews(shop, 150, null, harm))
+      for (const agent of ['S3-REVIEW-PROOF', 'S3-REVIEW-PROOF-2']) {
         shop.send(agent)
         shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
       }
@@ -1187,7 +1211,7 @@ for (const [name, given, arrange, says, exitCode = 0] of [
     },
     ['review-code'],
   ],
-  ['every file of the range by its name', { kind: 'review', items: [] }, (shop) => reviews(shop, 150, ['src/1.ts', 'src/2.ts']), ['review-code', 'review-proof']],
+  ['every file of the range by its name', { kind: 'review', items: [] }, (shop) => reviews(shop, 150, ['src/1.ts', 'src/2.ts'], harm), ['review-proof', 'review-proof']],
   [
     'a second range behind the first',
     { kind: 'review', items: [] },

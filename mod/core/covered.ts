@@ -474,8 +474,11 @@ export const roundsOf = (item: string, { stage, from }: LedgerEntry, helpers: re
     ? 'part'
     : 'whole'
 
+/** Whether a reading answers for what a reader found. One that answers for later requirements alone looks at no repair. */
+export const isOfFindings = ({ isReread, open, closed = [] }: Reading): boolean => isReread && open.length + closed.length > 0
+
 /** How many of these rounds an item has had: each is one fix and its reading, whoever and however many read it. */
 export const countRounds = (item: string, { readings }: Pick<Readings, 'readings'>, of: Rounds): number => {
   const isOf = ({ stage }: Reading): boolean => (stage.stage === 'slice' || stage.item === item) === (of === 'part')
-  return new Set(readings.filter((one) => one.isReread && isOf(one) && one.items.includes(item)).map(({ commit }) => commit)).size
+  return new Set(readings.filter((one) => isOfFindings(one) && isOf(one) && one.items.includes(item)).map(({ commit }) => commit)).size
 }

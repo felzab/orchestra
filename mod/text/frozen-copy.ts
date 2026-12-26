@@ -5,6 +5,10 @@ const said = (words: string): string => `Git said:\n${workTexts.quote(words.trim
 const listed = (names: readonly string[]): string => names.join(', ')
 const again = 'Then make the same call again.'
 
+/** Behind whom a call waits for: those of them who read in place of another one and whom nobody has sent out. */
+const ofUnsent = (names: readonly string[]): string =>
+  names.length === 0 ? '' : ` Nobody has gone out as ${listed(names)} yet: take that order back with \`discard\`, and make the same call at once.`
+
 export const frozenTexts = {
   // Why there is nothing to read
   inTheWay: (tree: string): string =>
@@ -68,12 +72,12 @@ export const frozenTexts = {
     'this fix already, nothing is left to do. Where it is a commit of your own that is not recorded yet, record it with ' +
     '"land" first, for the item the finding was given to.',
   /** Before the copy of the project moves on under readers. */
-  stillRead: (name: string, readers: readonly string[]): string =>
+  stillRead: (name: string, readers: readonly string[], unsent: readonly string[]): string =>
     `The copy of the project of the stage ${name} cannot move on to the fix, since these have not reported yet: ${listed(readers)}. ` +
-    'Nothing was changed. Make the same call once each has.',
-  finderReads: (readers: readonly string[]): string =>
+    `Nothing was changed. Make the same call once each has.${ofUnsent(unsent)}`,
+  finderReads: (readers: readonly string[], unsent: readonly string[]): string =>
     `Not reported yet: ${listed(readers)}. A reader takes one fix at a time, so nothing was prepared. Make the same call once ` +
-    'the report is there.',
+    `the report is there.${ofUnsent(unsent)}`,
   /** What `override` passes. `commit` is where the copy stands, for a fix that was prepared before. */
   otherFix: (name: string, commit: string, readers: readonly string[]): string =>
     `The copy of the project of the stage ${name} stands at the Git commit ${commit}, for an earlier fix that these have not ` +

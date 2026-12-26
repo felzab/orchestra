@@ -4,6 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import { agentCallOf } from '../core/model.ts'
 import { readFacts } from '../core/order.ts'
 import { briefFile, messagesFile, planFile, requestFile, rulingsFile } from '../core/paths.ts'
+import { isTest } from '../core/readers.ts'
 import { asPlan, asRuling } from '../core/records.ts'
 import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
@@ -131,7 +132,7 @@ export function writeCheckOrder(
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
       ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
-      harm === null ? texts.all : texts.oneHarm(harm),
+      harm === null ? texts.all : texts.oneHarm(harm, span?.paths.some(isTest) === true),
       texts.answer,
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))

@@ -1,7 +1,9 @@
 // What counts as read of an item, for the states in which the plan or the result goes on behind a reading.
 import { expect, test } from 'claude-code/testing'
+import type { Reading } from '../mod/core/covered.ts'
 import { readFacts } from '../mod/core/order.ts'
 import type { EndFacts } from '../mod/core/types.ts'
+import { treesOf } from '../mod/io/readings.ts'
 import { reviewParts } from '../mod/ops/end-review.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
@@ -91,8 +93,7 @@ test('git is asked once what a commit holds, however many landings and looks com
   // A conversation of its own, which has asked nothing yet.
   const asked: string[] = []
   const $ = { ...made.$, process: { ...made.$.process, run: (...given: Parameters<typeof made.$.process.run>) => {
-    const [commit = '', isTree] = (given[0].at(-1) ?? '').split('^{tree}')
-    if (isTree !== undefined && read.has(commit)) asked.push(commit)
+    asked.push(...given[0].flatMap((one) => (one.endsWith('^{tree}') && read.has(one.slice(0, -'^{tree}'.length)) ? [one] : [])))
     return made.$.process.run(...given)
   } } }
   const [part] = reviewParts($)
@@ -102,6 +103,23 @@ test('git is asked once what a commit holds, however many landings and looks com
   }
   const landed = [...new Set(asked)].map((commit) => asked.filter((one) => one === commit).length)
   expect([asked.length > 0, landed]).toEqual([true, landed.map(() => 1)])
+})
+
+test('what several commits hold costs one call of Git, and one more for each where Git has cleared one of them away', async () => {
+  const made = await reviewed()
+  const commits = [made.began, await made.build('S1-BUILD')]
+  const gone = 'f'.repeat(40)
+  for (const [read, count] of [[commits, 1], [[...commits, gone], 4]] as const) {
+    let calls = 0
+    const $ = { ...made.$, process: { ...made.$.process, run: (...given: Parameters<typeof made.$.process.run>) => {
+      calls += 1
+      return made.$.process.run(...given)
+    } } }
+    // Of its own, so that nothing is known yet.
+    const scope = { ...made.scope, place: { ...made.scope.place } }
+    const trees = await treesOf($, scope, read.map((commit) => ({ commit }) as Reading))
+    expect([calls, [...trees]]).toEqual([count, commits.map((commit) => [commit, made.git('/shop', 'rev-parse', `${commit}^{tree}`)])])
+  }
 })
 
 /** A work whose result, the item S1, is in no commit. Its files lie in `docs/research`, where `old.md` was before. */
