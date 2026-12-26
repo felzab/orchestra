@@ -50,7 +50,7 @@ it does not hold, they change nothing and hand it back.
   see it in what you show next: have that one mended first.
 - Once it has landed, one order with the job `fix` for each cause of what matters, on the item it corrects,
   whose requirements are then proven again. What is small goes out together once the whole is read, in the
-  groups that `end` names, and so does what the reading of that brings. Nobody reads the third such repair.
+  groups that `end` names, and so does what the reading of that brings. Nobody reads the second such repair.
   Only what belongs to no item gets one of its own, with a requirement such as `derived: L-7` and its proof.
 - What touches data, money, security or privacy, or gives a wrong result nobody would notice, is not small.
   Where it has a lower class or none, give it the class `important` with `settle`, unless an accepted check

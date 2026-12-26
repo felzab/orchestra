@@ -202,7 +202,7 @@ export const isMetBeside = ({ kind, class: weight, from = '', requirement }: Led
  * How often what is small is mended together before the end. Whoever found it reads the repair, and what that brings goes into
  * the next one. Nobody reads the last, so that a session ends on a repair and not on a reading.
  */
-export const lastRepair = 3
+export const lastRepair = 2
 
 /** Where the numbers of the repairs stand, and the session they count for. */
 interface Numbered {

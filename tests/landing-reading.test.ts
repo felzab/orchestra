@@ -5,6 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import { fixRefusal, roundsHold } from '../mod/ops/fix-rounds.ts'
 import { lookAhead } from '../mod/ops/landing-reading.ts'
 import { startSteps } from '../mod/ops/registry.ts'
+import { lastRepair } from '../mod/core/covered.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -437,7 +438,7 @@ async function mendLast(ids: readonly string[], report: object = {}, more: Parti
   await made.read(['W1'], tipOf(made), { stage: 'whole', item: 'S9', job: 'review-intent' })
   for (const id of ids) {
     await made.find(id, 'W1', { stage: 'whole', class: 'minor', ...(id === 'L-2' ? more : {}) })
-    made.give(id, { repair: 3 })
+    made.give(id, { repair: lastRepair })
   }
   await made.build('S1-FIX', { job, findings: job === 'fix' ? ids : [] })
   made.write('reports/S1-FIX.1.json', { ...(JSON.parse(made.files.get(`${shop}/reports/S1-FIX.1.json`) ?? '') as object), ...report })
@@ -538,7 +539,7 @@ test('a repair is no last one where something that matters was closed by hand wi
   for (const weight of ['minor', 'important'] as const) {
     const made = await mendLast(['L-1'])
     await made.find('L-2', 'W1', { stage: 'whole', class: weight, item: undefined })
-    if (weight === 'minor') made.give('L-2', { repair: 3 })
+    if (weight === 'minor') made.give('L-2', { repair: lastRepair })
     const evidence = made.git(made.treeOf('S1-FIX'), 'rev-parse', 'HEAD').slice(0, 7)
     made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'close', how: 'fixed', evidence })
     await expectLanding(made, weight, 'S1-FIX', weight === 'minor' ? null : changedBy('S1-FIX'))
