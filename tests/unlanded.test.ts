@@ -314,6 +314,8 @@ test('status says that Claude merges what an agent of the open session has repor
   reported('S5-PROOF', { type: 'orchestra:runner', job: 'proof' })
   shop.add('S6-FIX', { state: 'stopped' })
   shop.commit(treeOf('S6-FIX'), 'g.ts')
+  // The end of the work clears what this one left, so nobody has to decide on it before.
+  reported('CHECK', { type: 'orchestra:runner', job: 'check' })
   const listed = async (): Promise<readonly (readonly [string, readonly string[]])[]> => {
     const blocks = (await answerCall(shop.$, makeRegistry(shop.$), callOf('status', 'coordinator'), run)).text.split('\n\n')
     const lines = blocks.find((block) => block.includes('S1-FIX: its last Git commit'))?.split('\n') ?? []
@@ -329,5 +331,6 @@ test('status says that Claude merges what an agent of the open session has repor
   const path = `${data}/shop/work.json`
   const work = JSON.parse(shop.files.get(path) ?? '') as Work
   shop.files.set(path, JSON.stringify({ ...work, sessions: work.sessions.map((one) => ({ ...one, end: heardAt })) }))
-  expect((await listed()).map(([heading]) => heading)).toEqual([unlandedTexts.heading('shop')])
+  const over = await listed()
+  expect([over.map(([heading]) => heading), over[0]?.[1].includes('CHECK')]).toEqual([[unlandedTexts.heading('shop')], true])
 })
