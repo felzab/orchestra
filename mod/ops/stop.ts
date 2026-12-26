@@ -32,6 +32,15 @@ import { weekHold } from './week-hold.ts'
 export interface StopWords {
   /** The reply's last sentence. */
   readonly atOnce: string
+  /** What becomes of the work of the agents that were stopped, by their number. */
+  readonly kept: (count: number) => string
+  /** In place of `kept` where no agent was stopped. */
+  readonly noneStarts: string
+  readonly howToGoOn: string
+  /** What the stop button does and what the command does. The page alone says it, as it does `afterTurn`. */
+  readonly button: string
+  /** When a command counts that is typed while a turn runs. */
+  readonly afterTurn: string
   /** The two steps of a change of account, for `/orchestra:switch` and the end of the last agent after it. */
   readonly steps: string
 }
@@ -198,7 +207,7 @@ async function hold(
   $: EngineInterface,
   call: Call,
   { work, folder }: Live,
-  { finish, words: { atOnce, steps } }: { readonly finish: boolean; readonly words: StopWords },
+  { finish, words }: { readonly finish: boolean; readonly words: StopWords },
 ): Promise<Outcome> {
   const at = timeAt(await $.clock.now())
   const written = await step(stopSteps.write, () =>
@@ -231,7 +240,7 @@ async function hold(
             names.length > 0 ? stopTexts.untilLast(names.length) : null,
           ]
     // Staying with this account comes after the steps, so that "Then" follows the change it leads to.
-    const answer = ran([...said, ...faults, `${stopTexts.then}\n${steps}`, stopTexts.goOnAfterAll])
+    const answer = ran([...said, ...faults, `${stopTexts.then}\n${words.steps}`, stopTexts.goOnAfterAll])
     return !isAllRead || faults.some((one) => one !== null) ? { ...answer, kind: 'failed' } : answer
   }
   const stopped = await step(stopSteps.agents, () => stopRunning($, work, folder))
@@ -243,9 +252,9 @@ async function hold(
   const said = [
     ended.length > 0 ? stopTexts.stopped(ended) : isNoneSeen ? stopTexts.noneRan : null,
     ...unstopped.map(({ name, reason }) => stopTexts.unstopped(name, reason)),
-    ended.length === 0 ? stopTexts.noneStarts : stopTexts.kept(ended.length),
+    ended.length === 0 ? words.noneStarts : words.kept(ended.length),
   ]
-  const answer = ran([...said, stopTexts.howToGoOn, ...unread(unreadable), ...faults, atOnce])
+  const answer = ran([...said, words.howToGoOn, ...unread(unreadable), ...faults, words.atOnce])
   return isWhole && faults.every((one) => one === null) ? answer : { ...answer, kind: 'failed' }
 }
 

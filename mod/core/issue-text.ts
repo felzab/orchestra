@@ -2,6 +2,7 @@
 // with both filled in. Orchestra sends none of them; the person does, on GitHub.
 import { issueTexts as texts, repository } from '../text/issue.ts'
 import type { FaultReport } from './fault.ts'
+import { fenceOf } from './report.ts'
 
 export type IssueKind = 'fault' | 'report' | 'question' | 'wish'
 
@@ -24,9 +25,7 @@ export interface IssueText {
   readonly isFilled: boolean
 }
 
-/**
- * A terminal draws the first 2,000 characters of a line of `$.ui.log`, and Claude Code writes the plugin's name in front.
- */
+/** Claude hands the link on in its reply, and a longer one only makes a slip in it more likely. */
 const longestLink = 1900
 
 /**
@@ -84,11 +83,14 @@ export function withoutHome(text: string, home: string): string {
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * The text as the person is shown it, each entry a line, and an empty one a space, since `showLines` draws no line without a
- * sign. `last` is the one on an update.
+ * The text as the person reads it: the link by itself, and what it is to publish in one block, which keeps each line where it
+ * stands and can be copied whole. `last` is the sentence on an update.
  */
-export const linesOf = ({ title, body, link }: IssueText, opening: readonly string[], last: string): readonly string[] =>
-  [...opening, link, texts.title(title), ...body.split(/\r?\n/).map((line) => (line === '' ? ' ' : line)), last]
+export function shownText({ title, body, link }: IssueText, opening: string, last: string): string {
+  const text = `${texts.title(title)}\n${body}`
+  const fence = fenceOf(text)
+  return [opening, link, `${fence}text\n${text}\n${fence}`, last].join('\n\n')
+}
 
 /** What a recorded fault says, out of its own fields and nothing else. */
 export function sectionsOf({ signature, versions, where, what }: FaultReport): IssueSections {

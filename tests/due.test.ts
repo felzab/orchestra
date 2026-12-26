@@ -312,9 +312,16 @@ test('drafts whose approval the person took back hold up what stands behind them
   const lines = (...all: readonly object[]): string => all.map((one) => `${JSON.stringify(one)}\n`).join('')
   const ready = dueTexts.ready(['S2'])
   expect(await endWith(lines(ruling(1)))).toContain(ready)
-  expect((await endWith(lines(ruling(1), ruling(2, { answer: 'No, not that one.', withdraws: 1 }))))?.includes(ready) ?? false).toBe(false)
+  // The drafts themselves are named as open work then, or the work would stand still without a word.
+  expect(await endWith(lines(ruling(1), ruling(2, { answer: 'No, not that one.', withdraws: 1 })))).toBe(said([dueTexts.reopened('S1')]))
   // The same decision for longer is still that one.
-  expect(await endWith(lines(ruling(1), ruling(2, { reach: 'work', replaces: 1 })))).toContain(ready)
+  const longer = await endWith(lines(ruling(1), ruling(2, { reach: 'work', replaces: 1 })))
+  expect([longer?.includes(ready), longer?.includes(dueTexts.reopened('S1'))]).toEqual([true, false])
+  // Nor are they named while somebody is at them or is about to be, or while the person's stop stands.
+  const open = { plan: { ...planOf(drafts), sessions: [], requirements: [requirement] } as unknown as DueFacts['plan'], helpers: [helper('S1-BUILD', { report: 'a.md' })], log: [judged('S1-BUILD', 'accepted')], rulings: [] }
+  const waits = [entry('L-1', 'message', { agent: 'S1-BUILD' })]
+  const isNamed = (facts: Partial<DueFacts>): boolean => nameIn({ ...open, ...facts }).line?.includes(dueTexts.reopened('S1')) === true
+  expect([isNamed({}), isNamed({ running: ['S1-BUILD'] }), isNamed({ entries: waits }), isNamed({ session: { ...session, stoppedAt: at } })]).toEqual([true, false, false, false])
 })
 
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {

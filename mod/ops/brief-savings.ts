@@ -35,7 +35,7 @@ import { checkRuns, isAlike, middle, minutesOf, sessionBefore, usesOf } from '..
 import type { Filed } from '../io/agents.ts'
 import { appliesRule } from '../io/checklists.ts'
 import { historyOf } from '../io/history.ts'
-import { type Outlook, readAtOnce, readOutlook } from '../io/likely.ts'
+import { type Outlook, readAtOnce, readOutlook, wholeRulings } from '../io/likely.ts'
 import { readEntries, readJson, readLines, removeFile } from '../io/store.ts'
 import { readStand } from '../io/week-held.ts'
 import { endUnwritten, step } from '../io/work.ts'
@@ -157,7 +157,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const entries = openEntries(ledger.items)
   // As `estimate` has it, so that both name the same end.
   const hasFindings = toMend({ ...sent, plan, ledger: ledger.items, entries }).length > 0
-  const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries, hasFindings }, session)
+  const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries, hasFindings, rulings: wholeRulings(rulings) }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
   // The least that was told is no forecast.
   const told = saidIn(log.items, session.name).find(({ isLeast }) => !isLeast)

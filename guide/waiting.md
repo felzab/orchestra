@@ -80,7 +80,7 @@ In the simple way what needs their word stands in its dialog.
 
 - **First, what earlier works left open in this project,** in the lines `begin` gives.
 - **How they can leave,** where agents go out: one line, that with `/orchestra:away` the work goes on without
-  waiting for them, except for what rests on a draft.
+  waiting for them, except for what rests on their answer to something shown first.
 - **The base branch.** Before new work: how far it is behind the remote's, and the question whether to
   bring it up, in the words of `begin`. Where it cannot be, or the remote did not answer, say so and ask nothing.
   Name each merged branch that `begin` deleted. Where `begin` says that the branch of the last work is not merged, say

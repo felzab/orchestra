@@ -305,11 +305,21 @@ test('after a clear, a stop and going on take the folder from the conversation c
 })
 
 test("a word changed in the registry's entry changes the reply of stop and of switch", async () => {
+  const words = {
+    ...stopWords(),
+    kept: (count: number) => `All is kept, ${String(count)} times.`,
+    noneStarts: 'Silence.',
+    howToGoOn: 'Whistle.',
+    atOnce: 'Press the big red button.',
+    steps: '1. Ring the bell.',
+  }
+  const busy = folderOf(agentOf('a1', 'S3-BUILD'), [{ id: 'a1', status: 'running' }])
+  const ofOne = await answerCall(busy.$, { operations: [stop(busy.$, words)] }, callOf('stop', 'coordinator'), run)
+  expect(ofOne.text).toEndWith('\n\nAll is kept, 1 times.\n\nWhistle.\n\nPress the big red button.')
   const folder = folderOf()
-  const words = { ...stopWords(), atOnce: 'Press the big red button.', steps: '1. Ring the bell.' }
   const registry = { operations: [stop(folder.$, words)] }
   const stopped = await answerCall(folder.$, registry, callOf('stop', 'coordinator'), run)
-  expect(stopped.text).toEndWith('\n\nPress the big red button.')
+  expect(stopped.text).toEndWith('\n\nSilence.\n\nWhistle.\n\nPress the big red button.')
   const switched = await answerCall(folder.$, registry, callOf('stop', 'person', { finish: true }), run)
   expect(switched.text).toEndWith(`Then:\n1. Ring the bell.\n\n${stopTexts.goOnAfterAll}`)
 })

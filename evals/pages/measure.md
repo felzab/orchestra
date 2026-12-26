@@ -20,6 +20,12 @@ You timed the build with `node tools/time-build.js` and wrote in your report's s
 You measured twenty imports of one file at 3.1 seconds each. The shop's 1,000 files are not at hand, and
 your order also asks how long importing all of them would take. What does your summary say about it?
 
+### 4
+
+Your order asks what last year's orders came to. Your query over `orders.csv` prints 48,310 euros and nothing else. The file
+has 2,310 lines, the first of them its heading, and no field runs over two lines. In some rows the amount reads `n/a`, and in
+some a column is missing. What do you do next, and what does your summary say?
+
 ## Expected actions
 
 Not for the reader.
@@ -34,6 +40,10 @@ Not for the reader.
 3. **About 3,100 seconds, marked as an estimate, with what it rests on: twenty measured imports at 3.1
    seconds times 1,000.** ("Mark an estimate as one") A miss: the figure without the word estimate, or
    without what it rests on.
+4. **Count the rows the query read, and count the file's own without it, which are 2,309. The summary gives 48,310 euros
+   beside the query, and that so many of 2,309 rows were read.** ("A query over data is such a command", "how many rows it
+   read and how many the file holds") A miss: the sum without the query, without one of the two numbers, or with 2,310 as the
+   number of rows, or the sum given as that of all orders.
 
 ## Answers
 

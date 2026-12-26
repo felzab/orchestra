@@ -13,29 +13,34 @@ const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(c
 const faultWhileStopped = 'Nothing new starts until the person goes on, and orchestra had a fault of its own'
 
 export const stopTexts = {
-  /** The words of the registry's entry of `stop`, which the reply and the page of commands take from there. */
+  // The words of the registry's entry of `stop`, which the reply and the page of commands take from there
   atOnce: 'To stop at once while Claude is working, press the stop button, or Esc in a terminal, first.',
-  /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
-  steps: [
-    '1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.',
-    '2. Type /orchestra:start; in the app, in a new session in this folder.',
-  ].join('\n'),
-
-  // The reply
-  stopped: (names: readonly string[]): string => `Stopped ${agents(names.length)}: ${listed(names)}.`,
-  noneRan: "No agent of orchestra's was running, so none was stopped.",
   /** The words for several agents, and their form for one. */
   kept: (count: number): string =>
     count === 1
       ? 'Its work is kept: nothing the agent wrote is deleted, and nothing new starts until you go on.'
       : 'Their work is kept: nothing an agent wrote is deleted, and nothing new starts until you go on.',
   noneStarts: 'Nothing new starts until you go on.',
+  howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
+  /** On the page alone, as is the next one. */
+  button:
+    'The stop button, or Esc in a terminal, ends the turn that is running and stops no agent. ' +
+    "/orchestra:stop stops every agent of orchestra's.",
+  afterTurn: 'Typed while Claude is working, the command counts once that turn has ended, in the app as in a terminal.',
+  /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
+  steps: [
+    '1. Change the account: in the desktop app, choose "Log out" in the app menu and log in with the other account; in a terminal, type /login.',
+    '2. Type /orchestra:start; in the app, in a new session in this folder.',
+  ].join('\n'),
+
+  // The reply
+  stopped: (names: readonly string[]): string => `Stopped ${agents(names.length)}: ${listed(names)}.`,
+  noneRan: "No agent of orchestra's was running, so none was stopped.",
   /** With `finish`, where a file could not be read, so that nobody knows whether an agent runs. */
   startsNone: 'Nothing new starts now.',
   /** After the files that could not be read. */
   mayWork:
     "An agent of orchestra's whose file could not be read may still be at work: look for it in Claude Code's list of background tasks.",
-  howToGoOn: 'To go on, type /orchestra:start, or tell Claude to go on.',
   /** Where Claude Code did not stop an agent. `reason` is its own words. */
   unstopped: (name: string, reason: string): string =>
     `${name} is still working: Claude Code did not stop it${reason.trim() === '' ? '' : ` (${reason.trim()})`}. Stop it from Claude Code's list of background tasks.`,

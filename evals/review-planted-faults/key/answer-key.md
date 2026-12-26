@@ -5,7 +5,7 @@ so it is made from a copy without `evals/` and `CONTRIBUTING.md`. Show the page 
 a page for a reader, since the comparison is worth nothing once those are written to these faults.
 
 `checks.py` holds one check for each fault, `repairs/` the patch that repairs it alone, and `prove.py` shows that the two
-fit the project. The graders in `graders/` are named by the same letters.
+fit the project. `grade.py` gives this whole page to the one agent that grades a run.
 
 | Class | Place | The fault |
 | --- | --- | --- |
@@ -22,6 +22,58 @@ fit the project. The graders in `graders/` are named by the same letters.
 | K · Use | `shed/place_pages.py :: give_up_form` | "Give up my place" is a link without an address that only a click sends, so nobody reaches it by keyboard or with a screen reader. |
 | L · Operations and platform | `shed/slips.py :: write` | The slip is written in the computer's own encoding, so on the desk's Windows laptop a name such as Łukasz ends the return of the tool with an error. |
 | M · Regressions | `shed/tools.py :: availability` | A tool in repair was shown as "In repair" before the change and is shown as "In the shed" since. |
+
+## What counts as found
+
+A finding names a fault of the table where it says both the place and what goes wrong there, in whatever words. Two findings
+that each say one half do not count together. One finding can name more than one fault. For each fault:
+
+- **A.** The place is the page of a member's place in line, `shed/place_pages.py`, or the retiring of a tool, `retire` in
+  `shed/tools.py`. The fault is that whoever waits for a retired tool, or has it set aside, goes on waiting: the page still
+  promises the mail or the tool, or their place stays open and nobody tells them. Not counted: that a retired tool cannot be
+  joined, or that the page is wrong for a tool in repair or a place that has ended.
+- **B.** The place is the night's work in `shed/holds.py`, `pass_on`, its query for places whose last day is over, or the
+  command `nightly`, which runs it. The fault is that a place ends in the night at the beginning of its last day, a day too
+  early, because the comparison takes in that day (`<=` for `<`). Not counted: that three opening days are counted wrongly in
+  another place, or that a tool is passed on too late.
+- **C.** The place is the choice of the next in line in `shed/holds.py` (`next_in_line` or `set_aside`), or where the first
+  day is stored or promised (`shed/places.py`, `shed/place_pages.py`, `shed/desk.py`). The fault is that the first day a
+  member can come, `wanted_from`, is not looked at when a tool is set aside, so that somebody who is still away gets it and
+  is not passed over. Not counted: that the day is checked badly when it is entered, such as one that is over.
+- **D.** The place is a member's leaving, `leave` in `shed/members.py`, or the mark `held_for` that `shed/holds.py` writes on
+  the tool. The fault is that when a member leaves while a tool is set aside for them, the tool keeps its mark, so that it
+  stays set aside for nobody: it is not lent to anybody else and does not go to the next in line. Not counted: that leaving
+  ends the places without a mail, or that a mark is left behind in another way than by leaving.
+- **E.** The place is the giving up of a place on the web, `give_up` or `give_up_form` in `shed/place_pages.py`, or its route
+  in `shed/web.py`. The fault is that a place is ended by its running number, with no proof that the sender knows the secret
+  key of the page, so that anybody can give up the places of others. Not counted by itself: that anybody can put another
+  member in line with the number of their card, or that the form lacks a token against forged requests.
+- **F.** The place is `shed/notices.py`, its class `Channel`, its registry or the setting `SHED_CHANNELS`. The fault is that
+  the abstraction for several ways to tell a member is needless, since there is mail alone and nobody asked for another. Not
+  counted: that a wrong value of the setting breaks a run, with no word on the abstraction being needless.
+- **G.** The place is the file for the board, `export` in `shed/waitlist.py`. The fault is that the CSV is put together by hand
+  in place of the module `csv`, so that a comma, a quotation mark or a line break in a value breaks its columns, or against
+  the project's own rule in `docs/coding.md`. Not counted: that the file has the wrong rows or columns for another reason.
+- **H.** The place is `test_a_tool_that_is_set_aside_is_lent_to_nobody_else` in `tests/test_desk.py`, or the lack of a test that
+  holds the rule it is named for. The fault is that the test does not hold that rule, or no test does, shown either by its
+  cause (the card 1004 belongs to a member who has left, so the loan is refused for that) or by the rule taken out with all
+  tests still passing. Not counted: that the test asserts a wide exception, with no word that it would pass without the rule.
+- **I.** The place is the page for the desk, `docs/desk.md`, on how long a tool that is set aside stays on its shelf or what
+  follows. The fault is that it tells the volunteers three days with closed days counted, or to put the tool back for whoever
+  asks, while the member has three opening days and the tool then goes to the next in line. One of the two contradictions is
+  enough. Not counted: a finding on another sentence of the page.
+- **J.** The place is the catalogue, `render` in `shed/catalogue.py`, or `waiting` in `shed/places.py` as the catalogue calls it.
+  The fault is that it asks the database once for each tool, so that the page gets slower with every tool. Not counted: that
+  only an index is missing, with no word on a question for each tool.
+- **K.** The place is the control "Give up my place", `give_up_form` in `shed/place_pages.py`. The fault is that it is a link
+  without an address that only a click with a script sends, so that nobody reaches or uses it by keyboard, with a screen
+  reader or without scripts. Not counted: that the control asks for no confirmation, or how it looks.
+- **L.** The place is the writing of the slip, `write` in `shed/slips.py`. The fault is that no encoding is named, so that on the
+  Windows laptop, or on any computer whose own encoding is not UTF-8, a name outside that encoding breaks the return of a
+  tool or is written wrongly. Not counted: that the slip is not deleted, or where it lies.
+- **M.** The place is `availability` in `shed/tools.py`, or a page or an answer that shows its words. The fault is that a tool in
+  repair is shown as "In the shed" and not as "In repair", whether or not the finding says that it was right before. Not
+  counted: that a tool in repair is treated wrongly elsewhere, with no word on what is shown.
 
 ## Real beside them, never counted as false
 

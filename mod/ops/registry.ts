@@ -108,11 +108,12 @@ function operations($: EngineInterface): readonly Operation[] {
 }
 
 /**
- * What `stop` says beside its own reply, standing here once: its reply ends with `atOnce`, which the page of commands
- * takes from here too, and every reply and text of a change of account takes `steps`.
+ * What `stop` does and how it differs from the stop button, standing here once: its reply and docs/commands.md both take it
+ * from here, so that they cannot differ, and every reply and text of a change of account takes `steps`.
  */
 export function stopWords(): StopWords {
-  return { atOnce: stopTexts.atOnce, steps: stopTexts.steps }
+  const { atOnce, kept, noneStarts, howToGoOn, button, afterTurn, steps } = stopTexts
+  return { atOnce, kept, noneStarts, howToGoOn, button, afterTurn, steps }
 }
 
 /** What every order meeting a part's condition holds besides. */

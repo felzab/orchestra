@@ -3,8 +3,8 @@
 Orchestra 1.0, which is being built, rests on claims about Claude Code: that an event carries a
 field, that a call works on Windows, that a setting is read from one file and not from another. This
 page records what happened when each claim was tried, so that whoever builds on one knows whether it
-was seen or only read. It describes no feature of the release you can install today; that is
-[the usage guide](usage.md).
+was seen or only read. It is no guide to orchestra: [the page of commands](commands.md) says what
+orchestra does.
 
 **How to read it.**
 
@@ -32,7 +32,7 @@ was seen or only read. It describes no feature of the release you can install to
   row refuted.
 - "Moved to S5's sitting:" opens a part that a person tries later, when the real program stands in the
   probe's place. S5 is the fifth of the eight sessions that build 1.0. Until then the fallback named beside
-  it holds. Only D13, D36, D39, D44, D71, D72 and D75 may say so.
+  it holds. Only D36, D39, D44, D71, D72 and D75 may say so.
 - "Not made, the fallback is in force:" opens a part that nobody tries before the release, with the reason
   and the fallback. Only D13, D74 and D85 may say so.
 - [One check](../checks/platform.check.ts) fails while a drive has no row, an empty cell or another
@@ -85,7 +85,7 @@ release.
 | D10 | An `agent.spawn` handler can refuse to continue an agent that is past its limit of rounds | Windows | `claude -p` with a mod that counts the `agent.spawn` events holding `e.resume` and returns `{ deny: <reason> }` past a limit of 3 | Exit 0. Rounds 2 and 3 resumed. Round 4 was refused: the agent started no turn, and `SendMessage` returned `success: false` with the mod's reason. Without the limit round 4 ran. A message to an agent that is still running is delivered and raises no `agent.spawn`; it is seen only at `tool.call` on `SendMessage` | 2.1.352 | holds |
 | D11 | A handler reads the person's answer to the ask tool from `await next(e)` | Windows | A headless run on a real model that calls the ask tool, answered by the permission-prompt tool of D78 with `None of these: "7f3" — grün & 日, please`; a second run answered with an offered label | Exit 0 both. `result.answers` of what `await next(e)` returns holds the answer word for word, under each question's full text, for one question and for two. `result.text` is a sentence written for the model, whose wording changes with the kind of answer | 2.1.352 | holds; the answer is read from `answers`, not from `text` |
 | D12 | `turn.complete` carries an API error, and `session.end` arrives with the reason `clear` | Windows | Headless runs of several prompts: one answered with HTTP 400 by the stand-in and then `/clear`, one with HTTP 529, and one against the real service with an unknown model name and then `/clear` | `turn.complete` came with `"answer":""`, `"isAborted":false` and `"reason":"error"` in all three; `session.end` with `"reason":"clear"` and the ended conversation's id in both runs that cleared. Which error it was stands only in `classic.StopFailure`, in `error`: `unknown`, `server_error` and `model_not_found` | 2.1.352 | holds |
-| D13 | `$.session.compact()` and `$.session.usage()` work in a live session, `session.measure` is raised when a usage window moves by a point, and a change of account can be told, in the desktop app and in a terminal. Recorded: which windows an account reports; what `$.session.identity()` answers; what `$.session.usage()` gives under an API key; whether one account's reset time is the same at two readings; the steps of the app's account menu in its own words; what the change does to an open session, to the configuration folder and to what a new session finds; which call from Windows reaches `claude auth status` in WSL, which of its fields names the account, and how many seconds a stopped WSL takes to answer | Windows, headless, and in a terminal for the compaction; WSL for `claude auth status` | The probe calls each from its command, from a timer and at `turn.complete`; a session held idle for 600 seconds between two prompts; `wsl.exe -- claude auth status`, and the same through `bash -lc` | `usage()` gives no window before the session's first reply, then `seven_day` alone, with its share and reset time. `session.measure` came with the reply that showed the week two points higher, and not while the session was idle. `compact()` works in a terminal and is rejected headless. `identity()` answers `deny`. In WSL `claude auth status` is reached through a login shell, and once WSL is signed in its field `email` names the account. [The detail](#d13) | 2.1.352 on Windows, 2.1.346 in WSL | refuted in one part: `$.session.compact()` is rejected in a headless session. In force: `$.command.run` of `compact` from a timer, and `identity()` is refused, so 1.0 recognises no account, though its address reaches a mod at `prompt.context` ([The signed-in account](#what-was-tried-beside-the-drives)). `usage()` holds, and `session.measure` holds at the next reply. `usage()` under a real API key: not drivable, since none was at hand. Moved to S5's sitting: the change of account in the desktop app, where nothing of a work may be lost; 1.0 notices no change by itself. Not made, the fallback is in force: the change in a terminal, for which the [documentation of `/login`](https://code.claude.com/docs/en/authentication) stands |
+| D13 | `$.session.compact()` and `$.session.usage()` work in a live session, `session.measure` is raised when a usage window moves by a point, and a change of account can be told, in the desktop app and in a terminal. Recorded: which windows an account reports; what `$.session.identity()` answers; what `$.session.usage()` gives under an API key; whether one account's reset time is the same at two readings; the steps of the app's account menu in its own words; what the change does to an open session, to the configuration folder and to what a new session finds; which call from Windows reaches `claude auth status` in WSL, which of its fields names the account, and how many seconds a stopped WSL takes to answer | Windows, headless, and in a terminal for the compaction; WSL for `claude auth status` | The probe calls each from its command, from a timer and at `turn.complete`; a session held idle for 600 seconds between two prompts; `wsl.exe -- claude auth status`, and the same through `bash -lc`; for the change of account a person at the desktop app, with one agent at work: `/orchestra:switch`, the change, then `/orchestra:start` in a new session | `usage()` gives no window before the session's first reply, then `seven_day` alone, with its share and reset time. `session.measure` came with the reply that showed the week two points higher, and not while the session was idle. `compact()` works in a terminal and is rejected headless. `identity()` answers `deny`. In WSL `claude auth status` is reached through a login shell, and once WSL is signed in its field `email` names the account. After the change of account in the app a new session went on with the work, and nothing of it was lost. [The detail](#d13) | 2.1.352 on Windows, 2.1.346 in WSL; the change of account 2.1.358 | refuted in one part: `$.session.compact()` is rejected in a headless session. In force: `$.command.run` of `compact` from a timer, and `identity()` is refused, so 1.0 recognises no account, though its address reaches a mod at `prompt.context` ([The signed-in account](#what-was-tried-beside-the-drives)). `usage()` holds, and `session.measure` holds at the next reply. `usage()` under a real API key: not drivable, since none was at hand. The change of account in the desktop app holds: nothing of a work is lost, though 1.0 notices no change by itself. Not made, the fallback is in force: the change in a terminal, for which the [documentation of `/login`](https://code.claude.com/docs/en/authentication) stands |
 | D14 | A tool a mod registers draws no permission prompt in any mode, the tool list in an agent's definition gives exactly those tools, and the model cannot issue a mod's command itself | Windows, headless; for a scheduled command also the desktop app | `claude -p --permission-mode <each of six>` with one tool the mod answers at `tool.call` and one it answers at `tool.run`, beside a permission-prompt tool that logs each question; an agent whose definition lists its tools; the model told to issue `/probe exit 5`; in a test session that Claude Code opened in the app, `/probe exit 7` scheduled with `CronCreate` | Prompts: none in any mode for the tool answered at `tool.call`; for the one answered at `tool.run` see [the detail](#d14). Tool list: exact in default mode; in auto mode the agent also has `SubagentHandback`. Command: the `Skill` tool refuses it, and the scheduled one arrived in the app as a prompt; no `command.run` was recorded for either | 2.1.352 | refuted in one part, the tool list in auto mode: Claude Code adds its own `SubagentHandback`, which only reports the agent's result. In force: the definitions stand as designed, since that tool writes nothing, and an agent that uses it without filing its report is sent back once, like any other. The other two parts hold, the first for a tool answered at `tool.call`, which is how orchestra answers its own |
 | D15 | `tool.offer` withholds the tools from a conversation, and offers them once a command page is typed. Recorded: the tokens the plugin adds to a plain chat | Windows, headless and in a terminal | One plain prompt, a command page and another prompt, with the tools withheld by a `tool.offer` handler that the page turns round at `command.run`, and in a second trial at `skill.prompt`; the first request's input counted in five arms, five rounds, on two models | Exit 0. The plain chat's request held 0 of the probe's tools; from the request that carries the page on, all 48, by either event. Recorded, added to a plain chat by 48 tools and three agent types: 156 tokens with the tools withheld, all from the agents' descriptions; 0 with the agent types withheld too; 700 with the tools offered by name; 4,274 with their schemas. [The detail](#d15) | 2.1.352 | holds. In the desktop app and in the editor extension the tool and the agent type came with the typed page too ([D3](#d3)); the tokens were not counted there |
 | D16 | An agent reads the guide files again after its own compaction, as its definition says | WSL | An agent whose definition names two files to read again before its next action when its context opens with a summary; the window lowered, so that each run compacted four times; its transcript read for the `Read` calls | Exit 0 in all five runs. Opus at `high` read both files after 8 of 8 compactions, and after 0 of 4 without that line in the definition. Sonnet at `medium` read them after 2 of 8. [The detail](#d16) | 2.1.346 | refuted in one part, for Sonnet at `medium`. In force: Sonnet gets only work small enough to end before a compaction, and any other goes to Opus at `high`; where a Sonnet agent compacted all the same, the program names it when its report is judged. It holds for Opus at `high` |
@@ -432,9 +432,21 @@ Windows: `email`, `orgId`, `orgName`, `subscriptionType`, `storedClaudeAiLogin`,
 `storedLoginOrganizationUuid`. `email` is the bare address, and it equals the one on Windows and the one that reaches a
 mod at `prompt.context`. `orgName` can hold the address inside a text, so it is never shown either.
 
-**The change of account in the desktop app** will be recorded with the steps of the app's account menu in its own
-words, what becomes of an open session and of the configuration folder, and whether a new session finds the state
-written before.
+**The change of account in the desktop app** was made once by a person, on Windows with 2.1.358, while one agent was at
+work:
+
+| Seconds | What was seen |
+| --- | --- |
+| 0 | `/orchestra:switch` was typed. The log of the work has the line `stopped` with `finish` at `true`, and the agent worked on |
+| 82 | The agent ended and filed its report |
+| 91 | Claude said that the last agent had ended and that the account could be changed now. The person knew from that when to do it |
+| 315 | `/orchestra:start`, typed in a new session in the same folder with the other account, had gone on with the work. The log has the lines `wentOn` and `stopLifted`, both from the new conversation |
+
+- **The app's menu** has the entry "Log out", and logging in again is the second step.
+- **The new session** knew the work, its session and what had been done, and asked nothing.
+- **The configuration folder** stayed the same one: the transcripts from before and from after the change lie in it side by
+  side.
+- **The session that had been open** was not typed in again, so what a prompt there does is not known.
 
 ### D14
 
@@ -1304,7 +1316,12 @@ the branch and the folder alone bear the name.
 - **In sessions that a person began in the app by typing `/orchestra:start`** (2.1.358), the app's own title, "Orchestra start",
   stood before the second prompt. Orchestra took it for the person's and never set its own. The file
   `custom-title.json` beside the conversation says `"by": "host"` for that title and for one the person typed alike, and
-  `"hook"` for a mod's. In a session begun from the phone orchestra's title came.
+  `"hook"` for a mod's. In a session begun from the phone orchestra's title came. In force: of 35 recorded conversations
+  whose title that file marks `"host"`, the 17 titles the app had made were each the first `custom-title` row of the
+  transcript, behind the first prompt, and set at most 0.7 seconds after it. The 18 others, which the person had typed or
+  which a clear had taken over, were not: the app's own title stood before the typed one, and after a clear the row stands
+  ahead of the first prompt. The earliest typed one came 1.4 seconds after the prompt. A mod reads both files with
+  `$.fs.read`, of a transcript of 171 MB the first 4 MiB alone (2.1.358, Windows, headless).
 
 ### D77
 
@@ -1842,6 +1859,7 @@ this page tries it.
 | `state.set`, and `$.state.get` for the permission mode | [`'state.set'`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 for the permission mode | D61, The permission mode, the sandbox and the compaction variable |
 | `classic.PermissionRequest`, which comes right before a person is asked | [PermissionRequest decision control](https://code.claude.com/docs/en/hooks) | 2.0.45 | Who decides an `ask` in each mode, The event right before a person is asked |
 | `classic.UserPromptSubmit`, with `session_title` and `sessionTitle` | [UserPromptSubmit decision control](https://code.claude.com/docs/en/hooks) | 2.1.94 for `sessionTitle` | D75 |
+| `custom-title.json` beside a conversation's transcript, and the transcript's rows `user` and `custom-title` | no page describes either; where one cannot be read so, a title counts as the person's | | D75 |
 | The built-in guard, which passes over some of these | [Know which hooks of a user's mod don't run](https://code.claude.com/docs/en/plugins/mods/admin) | | D2 |
 
 ### Calls a mod makes

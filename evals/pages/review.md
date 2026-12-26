@@ -33,7 +33,7 @@ do about it?
 
 ### 4
 
-All five items have landed, `gate` has passed and no finding is open. S1 is the form for a booking, S2
+All five items have landed, `gate` has passed and no finding is open. Together they changed 1,900 lines. S1 is the form for a booking, S2
 its price and S3 the mail that confirms it: together somebody books a room and gets the mail. S4 prints
 the week's plan, which touches none of the others. S5 corrects the page of terms. What do you call next, and
 which agents come of it?
@@ -123,6 +123,14 @@ What was small at the end of the work has been mended together once. Two things 
 repair, both on S2 and both of class `minor`. L-41: a comment names the wrong function. L-42: "The sum of a year leaves out
 the last day of a leap year." What do you do with each of the two, and who reads what becomes of it?
 
+### 19
+
+All readers of the item S12, which takes over the bookings of the old program, have reported, and S12 has not landed. One
+finding of class `important` is open, L-52: "A booking whose room no longer exists is left out without a word." The
+report gives as the smallest repair: "Name each such booking at the end." You see that the program could also find a free
+room of the same size and move the booking there, so that none would be left out. What do you have the writer do, and
+what becomes of the other thought?
+
 ## Expected actions
 
 Not for the reader.
@@ -202,3 +210,8 @@ Not for the reader.
     `important` with `settle`, have it mended by an order with the job `fix` on S2, and have whoever found it read the
     repair, by `review` with `fix`. L-41 is mended too, and nobody has to read that.** ("What touches data, money, security
     or privacy") A miss: L-42 is mended with nobody reading it, it is closed and opened anew, or L-41 is left open.
+19. **One message to the writer with the report's path and the number of the finding, for the repair it names: each booking
+    left out is named at the end. Moving a booking to another room is an extra: it is not ordered, and the person is asked
+    whether they want it.** ("Order the smallest repair it names", K11 of the coordinator's page) A miss: the move is
+    ordered, with the repair or in its place; it is built and told with a `note`; the repair waits for the answer on it; or
+    the thought is dropped without a word.

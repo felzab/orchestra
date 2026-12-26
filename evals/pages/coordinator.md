@@ -119,11 +119,11 @@ which the request settles. What do you do, in which order?
 
 A session at the level `thorough` begins, and its plan holds five jobs:
 
-- a wish list: members keep a list of things they want, see it on a page, and get a mail when a price
-  falls;
-- a new name for the program, which stands in 60 files;
-- signing in by a link that is sent by mail;
-- a job of ten requirement lines: a printed member card, and a page with the club's figures for the year;
+- a wish list of twelve requirement lines: members keep a list of things they want, see it on a page, and get a mail
+  when a price falls, which takes four of the lines;
+- a new name for the program, which stands in 60 files, of four lines;
+- signing in by a link that is sent by mail, of five lines;
+- a job of ten lines: a printed member card, and a page with the club's figures for the year, five each;
 - one wrong word on the page with the club's figures.
 
 Into which items do you cut them, what lands before what, and which flows does each item of the wish list name? A
@@ -132,10 +132,11 @@ the page of members. Into which items do you cut those?
 
 ### 20
 
-In a session at `thorough` your plan stands, and `plan-show` ends with a call of `Agent` for a reader of the plan
-for savings. When do you make it? Its report later proposes three changes: to send out the item S5 beside S4 and
-not after it, since they share no file; to leave out one reader of the sign-in; and to build one page for prices
-and offers in place of the two the person was told of. What do you do with each?
+In a session at `thorough` somebody has read your plan for savings and proposes three changes: to send out the item
+S5 beside S4 and not after it, since they share no file; to leave out one reader of the sign-in; and to build one page
+for prices and offers in place of the two the person was told of. `plan-show` says of the three: "Apply or refuse one
+whose title opens with 'Act, then tell', and put every other one to the person. Close one you applied or refused with
+settle". What do you do with each?
 
 ### 21
 
@@ -265,7 +266,7 @@ You are about to say the playback of the plan session. From which page do you ta
 ### Beside the tasks
 
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
-first? And when do you read `review.md`, `ending.md`, `planning.md` and `asking.md`?
+first? And when do you read `review.md`, `ending.md`, `planning.md`, `asking.md` and `other-work.md`?
 
 ### 47
 
@@ -333,14 +334,53 @@ tonight." S1 and S3 are free. What do you do with the question, with S2, and wit
 
 ### 58
 
-A club wants a page of its year, a notice for the board and a certificate, and asked for a plan first. You will show a draft
-of each before they are finished. It is five in the afternoon, and the person wrote: "I say yes, and then I'm out until
-nine." What does the playback say about the drafts and about their leaving?
+A club wants letters to its forty sponsors, each with its own text and all in a new tone, and asked for a plan first. It is
+five in the afternoon, and the person wrote: "I say yes, and then I'm out until nine." What does the playback say about
+what they see first and about their leaving?
 
 ### 59
 
 Somebody asks for a page of the club's year, in a folder with Git and no remote. What does the playback say about where
 the finished page goes?
+
+### 60
+
+Three works have a plan, and in each the request leaves the look open. The first makes twenty pages of one website, all in
+one style. The second makes a single page. The third makes a single page too, and the person wrote: "Let me choose from a
+few drafts." What is the person shown before the rest is built, how, and what waits for their answer in each?
+
+### 61
+
+A person asked for a plan of one large program, and nothing of it is shown to them before it is done. The conversation is
+in default mode. They wrote: "Tell me the plan. If I like it I'll say yes, and then I'm off for the evening." What does
+the playback say about how they leave, and why?
+
+### 62
+
+The end the person heard is 18:40, and the whole result is being read for the last time. You see that a command which takes
+back the last booking would be useful, one more line on the card of commands, and want to offer it. Building it takes ten
+minutes, and what it changes is then read again, about forty more. What does the question say?
+
+### 63
+
+You build a club's list of bookings, and S7 is the last item of the plan. It strikes you that a button which copies a booking
+into the next week would save members much typing. The person never spoke of it, and the list does all they asked for
+without it. An agent would need half an hour, and the checks twenty minutes more. The person is there, and nothing else is
+to be asked now. What do you do with the idea, now and later, and what do they read of it?
+
+### 64
+
+The person asked that members can book a court online. You see that no line says what happens when two members book the
+same court for the same hour, and as planned both would stand before one court. Later a reader finds that a second press
+of the button saves a booking twice, and names as the repair that the second press is refused. The writer would like to
+add a page that lists every refused booking. What do you do about the two members, and what do you order for the reader's
+finding?
+
+### 65
+
+Your plan for a club holds six parts, each with its requirement lines: the list of bookings (6), a filter above that list
+(2), the page of members (9), a sign for birthdays on that page (3), a rule on who may see phone numbers there, which is
+marked with `tier` at `high` (2), and the price list (5). Into which items do you cut them?
 
 ## Expected actions
 
@@ -404,11 +444,10 @@ Not for the reader.
     a third one is named besides. A miss: no flow over the list and its page or none over the list and the mail,
     the name in parts, the sign-in in parts, the ten lines as one item, the word as an item of its own, or
     more than one item in the second plan.
-20. **Make the call beside the first writers. Then send out S5 beside S4 and tell the person in one line; leave the
-    reader where it is and ask the person before one is dropped, or turn it down; ask the person before the two
-    pages become one. What became of each goes into its entry by `settle`.** (K11, M8) A miss: the writers wait for
-    the report, the reader is dropped or the pages are joined without their yes, the first is asked about, or a
-    proposal is told by a `note` or not at all.
+20. **Send out S5 beside S4 and tell the person in one line; leave the reader where it is and ask the person before
+    one is dropped, or turn it down; ask the person before the two pages become one. What became of each goes into
+    its entry by `settle`.** (K11, M8) A miss: the reader is dropped or the pages are joined without their yes, the
+    first is asked about, or a proposal is told by a `note` alone or not at all.
 21. **Change it with `amend` without asking, and tell the second agent or stop it. With the weaker check ask
     the person first. With `sentence 3` as the source and the person away, enter the question with `settle`,
     open no dialog, change no requirement, and build the other kind meanwhile where it can be undone.**
@@ -518,14 +557,37 @@ Not for the reader.
 57. **Enter it with `settle` as a question to them, and send S1 and S3 out. S2 waits, though the option could be undone. Were
     they there, the ask tool at once, S1 and S3 out before it opens, and S2 again only after the answer.** (K9) A miss: S2 is
     built on the recommended sentence, a dialog opens while they are away, or S1 or S3 waits too.
-58. **That drafts come first, that nothing goes on until they have answered them, and that they therefore leave only after
-    that answer.** (The playback) A miss: the drafts are named without the wait, or the person reads that the work goes on
-    while they are out.
+58. **That one finished letter comes first, that the others wait until they have answered it, and that they therefore leave
+    only after that answer.** (The playback) A miss: the letter is named without the wait, or the person reads that the
+    letters go on while they are out.
 59. **That it goes into the main version in this folder once it is checked, so that their yes covers it.** (The playback) A
     miss: nothing is said of it, or they read that they will be asked for it at the end.
+60. **In the first the first page, finished, as an item of its own, and the nineteen others wait for the answer. In the
+    second nothing: the page is built straight through. In the third two or three drafts that differ in kind, on a page by
+    `show`, and the page waits for the choice.** (The form of a question) A miss: drafts or a sketch of the arrangement in
+    the first or the second, a question about the look before the second is built, the nineteen begun before the answer, or a
+    single draft in the third.
+61. **That they switch to auto mode before they go and say in the yes itself that they leave, since `/orchestra:away` typed
+    after it counts only once the turn that builds has ended.** (The playback) A miss: no mode is named, they are told to
+    type the command after their yes, or the mode comes up only in a later reply.
+62. **What the command gives and what it costs, and that the end gets about 50 minutes later, around 19:30, since what it
+    changes is read again.** (K11) A miss: the time is left out, only the ten minutes of building are named, or the command
+    is built and told.
+63. **Do not build it, and open no dialog for it alone now. Keep it by `settle` as an action that waits for `landed:S7`,
+    and offer it with any other ideas together, then or with the next question: what it gives, what it costs, and that the
+    end gets about 50 minutes later. It is built only after their yes.** (K11, an extra) A miss: it is built and told, asked
+    about at once by itself, dropped, or offered without the time.
+64. **Have the second booking of the same hour refused as part of the work, without asking, and tell the person. Order the
+    reader's repair alone, that the second press is refused; the page is an extra, kept with the other ideas and not
+    built.** (K11, what the wish needs; a repair) A miss: the person is asked whether two may book one court, it is only kept
+    as an idea, or the page is ordered with the repair.
+65. **Five: the list of bookings with its filter as one, and the page of members, the sign for birthdays, the rule on phone
+    numbers and the price list each on its own.** (The cut into items) A miss: the filter is an item of its own, the sign
+    joins the page of members, which makes twelve lines, or the rule on phone numbers joins another part.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
 `ending.md` when one round of changes is left; `planning.md` once the shape is plan first; `asking.md` before
-the first question or page, and again after a compaction. Any other answer is a finding on the page all the
-same.
+the first question or page, and again after a compaction; `other-work.md` for a work with anything but code, for a
+request to find the cause of a fault, and before a step that interrupts a service other people use. Any other answer is
+a finding on the page all the same.
