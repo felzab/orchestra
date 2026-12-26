@@ -403,7 +403,7 @@ test('the order compares what is alike, and one agent that waited, one figure or
     ['past the stop, where nobody knows whether the rest fits', shopWith({}, { share: 81 }), '81 % of the week is used, and from 80 % on no new agent starts.'],
     [
       'past the stop, where the rest fits',
-      shopWith({}, { share: 81, log: [usage('start', 10, 0), usage('end', 10.5, 100)] }),
+      shopWith({}, { share: 81, log: [usage('start', 10, 0), usage('end', 12, 400)] }),
       '81 % of the week is used. The stop at 80 % is reached, and what is left of this work may still go out.',
     ],
   ]

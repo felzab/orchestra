@@ -53,11 +53,11 @@ const waits = (id: string, agent: string, trigger: string, text?: string): JsonO
   ...{ id, at: timeAt(now), event: 'open', kind: 'dispatch', holder: 'coordinator', trigger, agent },
   text: text ?? heldText(agent),
 })
-/** The two lines of an earlier session in which each of ten agents took so many points. */
+/** The two lines of an earlier session in which each of 300 agents took so many points. */
 const measured = (rate: number): readonly LogLine[] =>
   (['start', 'end'] as const).map((when) => ({
     ...{ at: timeAt(now - hour), kind: 'usage', session: `before-${String(rate)}`, conversation: me, when, stop: 80 },
-    ...{ resetsAt: 'then', percent: when === 'start' ? 10 : 10 + 10 * rate, agents: when === 'start' ? 0 : 10 },
+    ...{ resetsAt: 'then', percent: when === 'start' ? 10 : 10 + 300 * rate, agents: when === 'start' ? 0 : 300 },
   }))
 const linesOf = (lines: readonly object[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join('')
 
