@@ -21,6 +21,8 @@ and changes the result. The playback with the answers in it then ends the turn.
 - how many agents you expect, but no end yet;
 - where they are shown something first, that what rests on it waits for their answer, so that they leave only
   after it;
+- that they switch to auto mode and say so in their yes if they want to leave then, since `/orchestra:away` typed
+  after it counts only once the turn that builds has ended;
 - last, "what is wrong or missing?".
 
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply

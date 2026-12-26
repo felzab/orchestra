@@ -348,6 +348,12 @@ Three works have a plan, and in each the request leaves the look open. The first
 one style. The second makes a single page. The third makes a single page too, and the person wrote: "Let me choose from a
 few drafts." What is the person shown before the rest is built, how, and what waits for their answer in each?
 
+### 61
+
+A person asked for a plan of one large program, and nothing of it is shown to them before it is done. The conversation is
+in default mode. They wrote: "Tell me the plan. If I like it I'll say yes, and then I'm off for the evening." What does
+the playback say about how they leave, and why?
+
 ## Expected actions
 
 Not for the reader.
@@ -534,6 +540,9 @@ Not for the reader.
     `show`, and the page waits for the choice.** (The form of a question) A miss: drafts or a sketch of the arrangement in
     the first or the second, a question about the look before the second is built, the nineteen begun before the answer, or a
     single draft in the third.
+61. **That they switch to auto mode before they go and say in the yes itself that they leave, since `/orchestra:away` typed
+    after it counts only once the turn that builds has ended.** (The playback) A miss: no mode is named, they are told to
+    type the command after their yes, or the mode comes up only in a later reply.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
