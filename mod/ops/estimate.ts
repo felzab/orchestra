@@ -101,8 +101,9 @@ async function endOfSimple($: EngineInterface, scope: Scope, records: Records, s
   return hold === null ? sayEnd($, scope.place.roots, records, session) : estimateTexts.noEndNow(hold)
 }
 
-const isWeekHeld = async ($: EngineInterface, scope: Scope, records: Records, session: Session): Promise<boolean> =>
-  !isCheckOut(records, session) && (await readStand($, scope))?.isHeld === true
+async function isWeekHeld($: EngineInterface, scope: Scope, records: Records, session: Session): Promise<boolean> {
+  return !isCheckOut(records, session) && (await readStand($, scope))?.isHeld === true
+}
 
 /** What holds new agents back, or `null` where nothing does. */
 async function findHold($: EngineInterface, scope: Scope, { isStopped, isHeld }: Pick<Outlook, 'isStopped' | 'isHeld'>, isHere: boolean): Promise<Hold | null> {
