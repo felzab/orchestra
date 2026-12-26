@@ -8,7 +8,7 @@ write down every question the page left you with.
 
 ### 1
 
-The command was typed alone. `config` answers that the share of the week's allowance is not known yet.
+The command was typed alone. `config` answers that how much of the weekly limit is used is not known yet.
 What do you do from here up to the end of your reply?
 
 ### 2

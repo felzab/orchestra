@@ -89,7 +89,7 @@ ask. Your phone shows no list of commands, so type each one out whole.
 
 ## When your week runs low
 
-Once you have used the share of your week's allowance that you set, what is running is finished and no new
+Once you have used the share of your weekly limit that you set, what is running is finished and no new
 agent starts. Write a message when the new week has begun, and the work goes on. To go on at once, say "run
 to the limit".
 

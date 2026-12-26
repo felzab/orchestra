@@ -52,7 +52,7 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, rest)
   const inStart = await isInStart($)
   return ran([
-    ...(await putDialog($, settings, asked.slice(0, inOneDialog), week)),
+    ...(await putDialog($, settings, asked.slice(0, inOneDialog), week, inStart ? texts.opening : '')),
     rest.length > 0 ? texts.isFirst : null,
     texts.ifClosed(inStart),
     [...noLimit, texts.closed(holdsOf(settings, asked), isChosen)].join(' '),
@@ -60,20 +60,24 @@ async function giveQuestions($: EngineInterface, call: Call): Promise<Outcome> {
   ])
 }
 
-/** What has the model put these questions into one dialog and hand the answers back. */
+/**
+ * What has the model put these questions into one dialog and hand the answers back. The `opening` stands in the first
+ * question itself, since what is written before a dialog may not reach the person.
+ */
 async function putDialog(
   $: EngineInterface,
   { byFile }: Settings,
   names: readonly AskedName[],
   week: Week,
+  opening: string,
 ): Promise<readonly string[]> {
   // The question on the stop, which alone names the share, is asked only where the week was read.
   const used = week.kind === 'read' ? week.percent : 0
   // The set-up changes what the person set, and a word for this session or work alone is none of that.
   const questions = names.map((name) => ({ name, ...texts.questions[name](byFile.person[name].value, used) }))
-  const forTool = questions.map(({ header, question, options }) => ({
+  const forTool = questions.map(({ header, question, options }, index) => ({
     header,
-    question,
+    question: index === 0 ? `${opening}${question}` : question,
     multiSelect: false,
     options: options.map(({ label, description }) => ({ label, description })),
   }))
@@ -99,8 +103,9 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
 
   const chosen = entryNames.filter((name): name is AskedName => name in answers)
   const chosenIs = (name: AskedName): string => texts.holds[name](answers[name] ?? null)
-  // Right behind the write, before anything else can break or be stopped.
-  if (chosen.length > 0 && call.caller === 'coordinator') $.ui.log(texts.saved(chosen.map(chosenIs)))
+  const inStart = await isInStart($)
+  // Right behind the write, before anything else can break or be stopped. In a start the next question opens with it.
+  if (chosen.length > 0 && call.caller === 'coordinator' && !inStart) $.ui.log(texts.saved(chosen.map(chosenIs)))
 
   const after = await readSettings($, call)
   // It writes nothing where another conversation holds the folder.
@@ -120,20 +125,18 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
   const { value: kept = [] } = await $.state.get({ plugin: 'orchestra', key: 'setUpRest' })
   await $.state.set({ plugin: 'orchestra', key: 'setUpRest' }, [])
   const rest = askable.filter((name) => kept.includes(name))
-  const inStart = await isInStart($)
   const opening =
     rest.length === 0
       ? [texts.say(inStart)]
       : [
           texts.isSecond,
-          ...(await putDialog($, after, rest, week)),
+          ...(await putDialog($, after, rest, week, texts.lastOnes(rest.length))),
           credits === null ? null : texts.sayLater(credits),
           texts.ifClosed(inStart),
         ]
   const { text } = ran([
     ...opening,
     [
-      texts.isSetUp,
       ...(week.kind === 'noWeeklyWindow' ? [texts.noLimit] : []),
       texts.answered(holdsOf(after, asked)),
       ...(inStart ? [texts.changesThat] : []),

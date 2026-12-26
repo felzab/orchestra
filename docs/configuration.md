@@ -13,7 +13,7 @@ that is committed with it. `both`: it is yours, and a project may set it too.
 
 | Entry | What it decides | Values | Default | Whose |
 | --- | --- | --- | --- | --- |
-| `usageStopPercent` | The share of the week's allowance, in percent, at which no new agent starts. What is left of a session still goes out where it should end at most 2 points above. To go on past the stop in one session, say "run to the limit". 100 runs to the limit, and where extra usage is switched on for your account, orchestra then asks whether to go on with it, and asks again as each later session begins. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
+| `usageStopPercent` | The share of the weekly limit, in percent, at which no new agent starts. What is left of a session still goes out where it should end at most 2 points above. To go on past the stop in one session, say "run to the limit". 100 runs to the limit, and where extra usage is switched on for your account, orchestra then asks whether to go on with it, and asks again as each later session begins. Where you chose no figure, orchestra asks Claude Code which plan you have: 95 holds on Ultra (earlier called Max 20x), and 80 on every other plan and where no answer comes | a whole number from 1 to 100 | `80`, and 95 on Ultra | `person` |
 | `continueAfterReset` | Whether work that was held at the weekly stop goes on by itself after the weekly reset. It does where the reset is at most 24 hours away, this computer is on and the conversation still open then. `false`: it waits for you | `true`, `false` | `false` | `person` |
 
 ### What leaves this computer
@@ -59,7 +59,7 @@ close the first, nothing is changed and the second does not come. Your answers t
 opens.
 
 Your first `/orchestra:start` asks them once by itself. Type the command whenever you want to see them again, also while
-orchestra works: the answers in force are marked "(now)", and the reply lists every other value. A question is left out
+orchestra works: the answers in force are marked "(current setting)", and the reply lists every other value. A question is left out
 where it cannot apply: the first two where your account shows no weekly limit, and the one on pages where this
 conversation can publish no page. Behind the command you can also say what you want, as in
 `/orchestra:setup keep working files for 30 days`, and no dialog opens.

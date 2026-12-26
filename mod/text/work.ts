@@ -112,7 +112,7 @@ export const workTexts = {
   /** In a conversation that has the whole of an ended session in it. */
   beginsElsewhere: (session: string): string =>
     `I have not begun "${session}" yet. This conversation still holds everything from the session before, and Claude ` +
-    'would read all of it again at every step, which uses up your allowance faster. Open a new conversation in this ' +
+    'would read all of it again at every step, which uses up your weekly limit faster. Open a new conversation in this ' +
     'folder, or type /clear here, which empties this conversation and leaves your files as they are. Then type ' +
     '/orchestra:start.',
   next: (session: string): string => `  Next planned session: ${JSON.stringify(session)}.`,

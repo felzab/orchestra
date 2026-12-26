@@ -64,8 +64,8 @@ export const finalTexts = {
    */
   share: (points: number | null): string =>
     points === null
-      ? "Share of the week's Claude allowance used while this session ran: not measured."
-      : `While this session ran, ${points < 2 ? `less than ${String(points + 1)}` : `about ${String(points)}`} % of the week's Claude allowance was used, by this session and by everything ` +
+      ? 'Share of your weekly limit used while this session ran: not measured.'
+      : `While this session ran, ${points < 2 ? `less than ${String(points + 1)}` : `about ${String(points)}`} % of your weekly limit was used, by this session and by everything ` +
         'else you used Claude for meanwhile.',
   /** `isPaused` is whether a pause at the weekly stop lay ahead, which the end told did not count. */
   end: (told: string, ended: string, isPaused: boolean): string => {
