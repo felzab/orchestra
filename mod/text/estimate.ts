@@ -1,6 +1,6 @@
 // What the coordinator or the person reads of a forecast.
 import type { Job } from '../core/jobs.ts'
-import type { Likely, Move, Parts, PauseStand, Reach, SaidEnd, WeekNeed } from '../core/likely.ts'
+import { isNear, type Likely, type Move, type Parts, type PauseStand, type Reach, type SaidEnd, type WeekNeed } from '../core/likely.ts'
 import { timeAt } from '../core/time.ts'
 import { listed } from './stop.ts'
 import { momentOf, onceAnew } from './week-stop.ts'
@@ -75,9 +75,6 @@ const dayOf = (at: string, now: number): string => {
 
 /** The same, where the day is named only if it is another one, as `around 18:00`. */
 const sameDay = (at: string, now: number): string => dayOf(at, now).replace(/^today /, '')
-
-/** Whether the end is so close that a time of the clock would be past before it is read. */
-const isNear = (end: string, now: number): boolean => Date.parse(end) - now <= 5 * 60_000
 
 /** An end likely in so many minutes as every place names it. It goes by the moment that is told, so one end has one form. */
 const whenOf = (minutes: number, end: string, now: number): string => {

@@ -686,7 +686,8 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
   that this time no longer holds, `least` that the work takes at least until then, `anyMoment` that it is due any moment,
   `paused` that it pauses at your weekly stop before that time, and `week` what it takes of your week. With `noneLeft`
   you were told that no further agent is planned: `end` is when, and `agents` how many the plan called for in all. The
-  ending compares the first time told with the real end, and every conversation goes by the last line.
+  ending compares the first line that named a time of the clock with the real end, unless a script started the work, and
+  every conversation goes by the last line.
 - `weekFull`: Claude was told that the work will probably not fit into your week. `stop` is your weekly stop
   then, and `hasExtra` whether extra usage was on. The first such line of a session in each week is written once
   at least two parts are still to begin, so that you can be asked which comes first.
