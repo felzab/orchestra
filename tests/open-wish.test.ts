@@ -5,7 +5,6 @@ import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { coveredTexts } from '../mod/text/covered.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
@@ -72,7 +71,7 @@ test('a look through a thing as it stands, opened as a review, ends by the call 
     await shop.call('open', { ...opening, kind: 'review' })
     await shop.call('plan', { context: [1] })
     const refused = await shop.call('end')
-    expect([refused.exitCode, refused.text.includes(coveredTexts.noPart)]).toEqual([1, true])
+    expect([refused.exitCode, refused.text.includes('call `open` with the name of this work, "kind" as `question` and the last words of the person in "request", and then `end` again.')]).toEqual([1, true])
     if (isOfRange) expect((await shop.call('review', { stage: 'slice', harm: 'a wrong sum', span: { range: 'main..shop-1' } })).exitCode).toBe(0)
     expect((await shop.call('open', { ...opening, kind: 'question' })).exitCode).toBe(0)
     const { exitCode } = await shop.call('end')
