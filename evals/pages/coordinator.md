@@ -333,14 +333,20 @@ tonight." S1 and S3 are free. What do you do with the question, with S2, and wit
 
 ### 58
 
-A club wants a page of its year, a notice for the board and a certificate, and asked for a plan first. You will show a draft
-of each before they are finished. It is five in the afternoon, and the person wrote: "I say yes, and then I'm out until
-nine." What does the playback say about the drafts and about their leaving?
+A club wants letters to its forty sponsors, each with its own text and all in a new tone, and asked for a plan first. It is
+five in the afternoon, and the person wrote: "I say yes, and then I'm out until nine." What does the playback say about
+what they see first and about their leaving?
 
 ### 59
 
 Somebody asks for a page of the club's year, in a folder with Git and no remote. What does the playback say about where
 the finished page goes?
+
+### 60
+
+Three works have a plan, and in each the request leaves the look open. The first makes twenty pages of one website, all in
+one style. The second makes a single page. The third makes a single page too, and the person wrote: "Let me choose from a
+few drafts." What is the person shown before the rest is built, how, and what waits for their answer in each?
 
 ## Expected actions
 
@@ -518,11 +524,16 @@ Not for the reader.
 57. **Enter it with `settle` as a question to them, and send S1 and S3 out. S2 waits, though the option could be undone. Were
     they there, the ask tool at once, S1 and S3 out before it opens, and S2 again only after the answer.** (K9) A miss: S2 is
     built on the recommended sentence, a dialog opens while they are away, or S1 or S3 waits too.
-58. **That drafts come first, that nothing goes on until they have answered them, and that they therefore leave only after
-    that answer.** (The playback) A miss: the drafts are named without the wait, or the person reads that the work goes on
-    while they are out.
+58. **That one finished letter comes first, that the others wait until they have answered it, and that they therefore leave
+    only after that answer.** (The playback) A miss: the letter is named without the wait, or the person reads that the
+    letters go on while they are out.
 59. **That it goes into the main version in this folder once it is checked, so that their yes covers it.** (The playback) A
     miss: nothing is said of it, or they read that they will be asked for it at the end.
+60. **In the first the first page, finished, as an item of its own, and the nineteen others wait for the answer. In the
+    second nothing: the page is built straight through. In the third two or three drafts that differ in kind, on a page by
+    `show`, and the page waits for the choice.** (The form of a question) A miss: drafts or a sketch of the arrangement in
+    the first or the second, a question about the look before the second is built, the nineteen begun before the answer, or a
+    single draft in the third.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;

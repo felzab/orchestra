@@ -59,7 +59,8 @@ export const requirementsOrder = {
       '- The lines of each part beside those of the others, and all of them beside what the person said and noted.',
       '- Each premise, at the source it names.',
       '- Each state that no line names, such as nothing there yet, a wrong entry, a step that fails halfway, or the same thing done twice.',
-      '- What the person will judge by seeing or reading it, such as a look or the form of a report, that no line settles and no part shows them as a draft before the rest is built on it.',
+      '- What the person will judge by seeing or reading it, that no line settles and that other parts copy or rest on, such as one look of many pages, the form of many letters or the chapters of a long report, ' +
+        'where no part shows them the first finished piece or the outline before the rest is built. A look that stands in one part alone is no such point, and drafts of a look are made only where they ask for them.',
     ].join('\n'),
     'A point that only the person can settle is one finding, with the answers you see in its repair, and does not stand in `questions` again. Name in the place of each finding, by its id, ' +
       'every requirement whose words its answer could change, and where it would add a line, those of each part that would have to meet it, and no other: the parts that hold one of these wait for the answer.',

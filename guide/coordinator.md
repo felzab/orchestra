@@ -19,7 +19,8 @@ and changes the result. The playback with the answers in it then ends the turn.
 - in one sentence what the work would use and this computer lacks: a browser, as `begin` says, a remote, CI or
   connected tools;
 - how many agents you expect, but no end yet;
-- where you will show a draft, that what rests on it waits for their answer, so that they leave only after it;
+- where they are shown something first, that what rests on it waits for their answer, so that they leave only
+  after it;
 - last, "what is wrong or missing?".
 
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply
@@ -50,7 +51,7 @@ Read `review.md` before the first order to an agent, and `ending.md` with one ro
 ## The cut into items
 
 Agents build what one conversation cannot hold, about 7,000 changed lines with tests and documents. A smaller work
-that has a plan for another reason you build yourself, as one item, later wishes too; only a draft for a yes is
+that has a plan for another reason you build yourself, as one item, later wishes too; only what is shown first is
 its own. What you built before there was a plan is its first item, which `land` records.
 
 One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
@@ -125,8 +126,14 @@ Only the person shares a page.
 What they judge by seeing or reading it, and what a no would have made in vain, is first shown as the smallest
 draft that can be judged: a rough sketch for an arrangement, the outline for a long text, one finished piece
 where others follow it, the one that holds most of what they share, or of figures one whose total they know, and
-one of each where they differ. It is an item of its own that lands only after their yes; what rests on it waits. A
-small wish needs none.
+one of each where they differ.
+
+Of a look, a page's arrangement included, they see drafts only where they ask for them: then two or three, by
+`show`. Where several parts copy one look, the first is finished and shown before the others are built. A look in
+one part alone is built straight through.
+
+What is shown first is an item of its own that lands only after their yes; what rests on it waits. A small wish
+needs none.
 
 ## Rulings
 

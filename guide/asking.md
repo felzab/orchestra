@@ -44,7 +44,7 @@ An answer that decides a second thing names it, or that is its own question.
 - `question` only asks. `line` says what is so today, `problem` why to decide it, `example` who does what
   in one case, two to four sentences each. An easy item has `line` alone, with all it takes to decide. An
   option's `line` says what it gives and costs.
-- Today's look is an option too, with its picture. Show a look left open in two or three ways that differ in
+- Today's look is an option too, with its picture. Drafts of a look they ask for: two or three that differ in
   kind, not shade.
 - A text in a language the person partly reads, an option's `name` too, gets its `meaning` in theirs, line
   for line. List no translation in `line`.
