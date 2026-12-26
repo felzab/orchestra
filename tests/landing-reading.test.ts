@@ -709,6 +709,8 @@ test('a repair whose own reader calls the finding open does not land, and one of
   expect(await askedFor()).toEqual(['L-1'])
   await made.readAgain('W1', fix, ['L-1'], 'open')
   await expectLanding(made, 'read as open', 'S1-FIX', texts.open('S1', ['L-1']))
+  // Nor does what was known before, though nobody has given it to the item yet.
+  await made.find('L-4', 'R1', { item: undefined })
   const other = await made.build('S1-FIX-B', { job: 'fix', findings: ['L-2'] })
   await made.readAgain('W1', other, ['L-2'])
   await expectLanding(made, 'another cause', 'S1-FIX-B', null)
@@ -728,6 +730,13 @@ test('a repair whose own reader calls the finding open does not land, and one of
   await broken.find('L-7', 'W1', { from: 'W1 2 F1', stage: 'whole' })
   await broken.build('S1-FIX-B', { job: 'fix', findings: ['L-7'] })
   await expectLanding(broken, 'a fault the repair brought', 'S1-FIX', texts.open('S1', ['L-7']))
+
+  // What was closed and is open again has another id and is on no item, and its finder is asked about it all the same.
+  const again = await landedOnce()
+  await again.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
+  again.append('ledger/0001.jsonl', { id: 'L-1', at: again.now(), event: 'close', how: 'fixed', evidence: 'It reads right.' })
+  await again.find('L-5', 'W1', { from: 'W1 1 F1', stage: 'whole', item: undefined })
+  expect(fixReadingOf((await again.call('review', { stage: 'whole', fix: 'S1-FIX' })).text)?.entries).toEqual(['L-5'])
 })
 
 /** S1 was mended and read again so often, and L-1 is open on it each time. The dialog is given these answers. */
