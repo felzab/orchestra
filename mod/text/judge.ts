@@ -65,7 +65,7 @@ export const judgeTexts = {
     `The report of ${name}, round ${String(round)}, is ${isAccepted ? 'accepted' : 'sent back'}.`,
   /** A line for each stands behind it, as behind each of the lists below. */
   unmet: 'Requirements not met:',
-  /** Those that nothing on this computer could show, of which the ledger holds none. */
+  /** Those of which nobody saw whether they hold, of which the ledger holds none. */
   unseen:
     'Requirements that nobody could see here. That is no fault: it holds back no landing and needs no repair. Look yourself or have somebody ' +
     'look who can, and enter what shows it with `prove` once its item has landed. What only the person can see you ask them about before the end, which names each ' +

@@ -808,7 +808,7 @@ is written `[]`.
 | `done[].evidence` | text | What shows it |
 | `requirements` | a list or `null` | Needed unless `unstructured` stands: one verdict for each requirement of its order |
 | `requirements[].id` | text of the form REQ-7 | The requirement |
-| `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently`, `not-seen` | How far it is met. `not-seen` says that nothing on this computer could show it |
+| `requirements[].verdict` | one of `met`, `met-in-part`, `not-met`, `built-differently`, `not-seen` | How far it is met. `met-in-part` says that something is missing in the work itself. `not-seen` says that nobody saw whether it holds, as where a step was not run |
 | `requirements[].evidence` | text | What shows it |
 | `findings` | a list or `null` | Needed unless `unstructured` stands: what it found wrong |
 | `findings[].title` | text | The finding in a line |
