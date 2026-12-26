@@ -95,17 +95,19 @@ interface Walk {
   readonly hasMany: boolean
   /** Whether it builds one part at `simple` and most readers find something small, so that short repairs go unread. */
   readonly isAlone: boolean
+  /** Whether every agent's conversation is long and old, so that a new one reads each repair of code. */
+  readonly isLong: boolean
   readonly steps: readonly Step[]
 }
 
-function drawWalk(seed: number, hasSmall: boolean, hasReading: boolean, hasMany: boolean, isAlone: boolean): Walk {
+function drawWalk(seed: number, hasSmall: boolean, hasReading: boolean, hasMany: boolean, isAlone: boolean, isLong: boolean): Walk {
   const next = drawer(seed)
   const one = <T>(all: readonly T[]): T => all[Math.floor(next() * all.length)] as T
   const drawn = one(['build', 'build', 'build', 'review', 'question'] as const)
   const isBuild = hasReading || hasMany
   const work = isBuild || isAlone ? 'build' : drawn
   const steps = Array.from({ length: 2 + Math.floor(next() * 12) }, () => ({ kind: one<Kind>(kinds[work]), draw: Math.floor(next() * 2 ** 31) }))
-  const walk = { seed, work, way: one(['quick', 'simple', 'simple', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, hasSmall, hasReading, hasMany, isAlone, steps }
+  const walk = { seed, work, way: one(['quick', 'simple', 'simple', 'thorough'] as const), items: one([1, 2, 2, 3]), isRough: next() < 0.5, isShared: work === 'build' && next() < 0.5, hasSmall, hasReading, hasMany, isAlone, isLong, steps }
   if (isAlone) return { ...walk, way: 'simple', items: 1 }
   return isBuild ? { ...walk, way: 'thorough', items: Math.max(2, walk.items) } : walk
 }
@@ -166,7 +168,14 @@ async function play(walk: Walk, told: string[]) {
   const { ask: goOn } = made.$.ui
   const askPerson: typeof goOn = (question, options) =>
     question.includes(coveredTexts.still) ? Promise.resolve(chance(0.5) ? coveredTexts.accept : coveredTexts.another) : goOn(question, options)
-  const $: EngineInterface = Object.assign(made.$, { agent: { list: () => Promise.resolve(running) }, fs: { ...made.$.fs, copy }, ui: { ...made.$.ui, ask: askPerson } })
+  const $: EngineInterface = Object.assign(made.$, { agent: { list: () => Promise.resolve([...running, ...ended()]) }, fs: { ...made.$.fs, copy }, ui: { ...made.$.ui, ask: askPerson } })
+  const ended = (): readonly object[] =>
+    walk.isLong
+      ? names('agents').flatMap((name) => {
+          const id = recordOf(name)?.agentId ?? ''
+          return running.some((one) => one.id === id) ? [] : [{ id, status: 'completed', type: 'orchestra:reviewer', tokenCount: 150_000, lastRequest: { at: 0 } }]
+        })
+      : []
   // A result in no commit has no branch, and a review stands on the branch it reviews.
   if (walk.work === 'question') made.raise(() => ({ branch: null, base: null }))
   const chance = (part: number): boolean => next() < part
@@ -376,6 +385,9 @@ async function play(walk: Walk, told: string[]) {
   const reads = async (name: string, isCalm: boolean): Promise<void> => {
     if (orderOf(name) === '') throw new Fault('refused', `${name} is to go out, and it has no order`)
     const facts = readFacts(orderOf(name), name)
+    // One that reads a repair in place of another was given the message before it went out.
+    const asked = files.get(`${shop}/messages/${name}.md`)
+    if (asked !== undefined) return rereads(name, asked, isCalm)
     const first = readFacts(orderOf(originOf(name)), originOf(name))
     if (recordOf(name) === null) record(name, { type: 'orchestra:reviewer', job: facts?.job ?? null, item: facts?.item ?? null, tree: null, branch: null, succeeds: facts?.succeeds ?? null })
     else if (recordOf(name)?.state !== 'running') message(name)
@@ -434,7 +446,9 @@ async function play(walk: Walk, told: string[]) {
     await answers(name, fix, edits.filter(({ line }) => lines.includes(`+${line}`)), isCalm)
   }
   const answers = async (name: string, { commit, entries, requirements = [] }: Partial<FixReading> & Pick<FixReading, 'entries'>, seen: readonly Edit[], isCalm: boolean): Promise<void> => {
-    message(name)
+    const { job = null, item = null, succeeds = null } = readFacts(orderOf(name), name) ?? {}
+    if (recordOf(name) === null) record(name, { type: 'orchestra:reviewer', job, item, tree: null, branch: null, succeeds })
+    else message(name)
     await pass()
     sees(name, [...seen, ...(reread.get(name) ?? [])])
     reread.set(name, [])
@@ -1447,13 +1461,14 @@ const describe = ({ walk, fault, told }: Failed): string =>
  * Plays the walks of these seeds until one fails, and gives that one as the fewest of its steps that fail, or `null`. With
  * `hasSmall` their readers find small things too, which are mended together before the end, and with `hasReading` each builds
  * at `thorough`, where somebody reads the requirements first. With `hasMany` it does so too, and most readers find something small.
- * With `isAlone` each builds one part at `simple`, whose short repairs of what is small nobody reads.
+ * With `isAlone` each builds one part at `simple`, whose short repairs of what is small nobody reads. With `isLong` a new
+ * agent reads each repair of code in place of whoever found something in it.
  * It runs outside the tests too, where a thousand take twenty seconds:
  * `node -e "import('./tests/walk.ts').then((walk) => walk.firstFailure(Array.from({ length: 1000 }, (_, at) => at + 1))).then(console.log)"`
  */
-export async function firstFailure(seeds: readonly number[], hasSmall = false, hasReading = false, hasMany = false, isAlone = false): Promise<string | null> {
+export async function firstFailure(seeds: readonly number[], hasSmall = false, hasReading = false, hasMany = false, isAlone = false, isLong = false): Promise<string | null> {
   for (const seed of seeds) {
-    const failed = await playWalk(drawWalk(seed, hasSmall, hasReading, hasMany, isAlone))
+    const failed = await playWalk(drawWalk(seed, hasSmall, hasReading, hasMany, isAlone, isLong))
     if (failed !== null) return describe(await shorten(failed))
   }
   return null
