@@ -116,15 +116,6 @@ export const handbackTexts = {
   part: (heading: string, lines: readonly string[]): string => `## ${heading}\n\n${lines.join('\n')}`,
   line: (text: string): string => `- ${sentence(text)}`,
 
-  /** The first five parts in one paragraph, each of `behind` in one of its own. All three may hold lines of a list. */
-  short: (work: string, changes: readonly string[], rest: readonly string[], behind: readonly string[]): string => {
-    const plain = (lines: readonly string[]): readonly string[] => lines.map((one) => one.replace(/^- /, ''))
-    const done = plain(changes)
-    const what = done.length === 0 ? handbackTexts.nothingDone : `What was done: ${done.join('; ')}.`
-    const paragraph = [`The work \`${work}\` has ended.`, what, ...plain(rest), toChange].join(' ')
-    return [paragraph, ...plain(behind)].join('\n\n')
-  },
-
   headings: {
     outcome: 'What came of it',
     done: 'What was done, and where',
@@ -174,7 +165,6 @@ export const handbackTexts = {
   shown: (kinds: readonly (readonly [Kind, number])[]): string =>
     `Shown to hold: ${counted(kinds.map(([kind, count]) => [shownBy[kind], count]))}.`,
   /** The same in the paragraph of a small work. */
-  shownBriefly: (kinds: readonly Kind[]): string => `It was shown to hold ${listed(kinds.map((kind) => shownBy[kind]))}.`,
   noneShown: 'There is no recorded proof that the result does what you asked for.',
   /** Behind it nothing, or a line for each. The step itself stands with what is the person's to do. */
   forLook: (count: number): string => `${String(count)} ${count === 1 ? 'point' : 'points'} ${waitsForLook(count)}`,
@@ -197,17 +187,15 @@ export const handbackTexts = {
       : `${String(changes)} changes came after that and were not checked by them.`,
   noGate: "The project's own checks did not run in this session.",
   /**
-   * Of a session whose work somebody read, where nobody read the whole once more at its end. `isPart` is for the level
-   * `quick`, at which nobody has to read the rest and no other sentence says that nobody did.
+   * Of a session whose work somebody read, where nobody read the whole once more at its end.
    */
-  readBy: (readers: number, isPart = false): string =>
-    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out ${isPart ? 'at least a part of ' : ''}the work, and what ` +
+  readBy: (readers: number): string =>
+    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out the work, and what ` +
     `${readers === 1 ? 'it' : 'they'} found is settled or stands below.`,
   /** Of a work of several sessions, at the end of its last. */
   readAtLast: (readers: number): string =>
     `At the end ${readers === 1 ? '1 agent that had built none of it' : `${String(readers)} agents that had built none of it`} read the ` +
     'whole work once more against everything you asked for.',
-  /** At the level `quick`, where nobody did. */
   noReader: 'No second reader looked at this work.',
 
   // What is the person's, and what is left

@@ -8,7 +8,7 @@ import type { Run } from '../ops/do.ts'
 import { opening } from '../text/due.ts'
 import { lookTexts, savingsTexts } from '../text/savings.ts'
 import { tellNothingRuns } from './away.ts'
-import { type DueLine, dueLine, lookPath, noteSigns, readDue } from './due.ts'
+import { type DueLine, dueLine, noteSigns, readDue } from './due.ts'
 import { workToLose } from './holder.ts'
 import { compactAtSeam } from './seam.ts'
 import { makeScope } from './session.ts'
@@ -52,9 +52,8 @@ export async function noteTurnEnd($: EngineInterface, e: TurnCompleteInput, run:
 
 /**
  * After the person typed `/orchestra:estimate`: makes a reading of the plan for savings due where one may go out, and names
- * it with what else is due. Below `thorough` the coordinator looks itself. It gives the sentence that tells the person so,
- * or `null` where nobody looks. No turn ends behind a command the program answers, and Claude Code runs one that is typed
- * during a turn only after it.
+ * it with what else is due. It gives the sentence that tells the person so, or `null` where nobody looks. No turn ends
+ * behind a command the program answers, and Claude Code runs one that is typed during a turn only after it.
  */
 export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<string | null> {
   if ((await workToLose($)) === null) return null
@@ -65,15 +64,9 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
   const asked = savingsTyped(await readDue($, scope, live))
   if (asked === null) return null
   const before = await readTold($)
-  if (asked.who !== 'reader') {
-    const isRunning = asked.who === 'running'
-    const text = isRunning ? savingsTexts.running : savingsTexts.lookTyped(lookPath($))
-    // Noted once it is in, so that no end of a turn at `simple` asks for the same look again.
-    const whenIn = async (): Promise<void> => {
-      if (asked.who === 'coordinator') await logLine($, outliving(scope), 'savings', { ...asked.noted }, live.work)
-    }
-    submitLater($, `${opening} ${text}`, before, before, whenIn)
-    return isRunning ? lookTexts.running : lookTexts.begins
+  if (asked.who === 'running') {
+    submitLater($, `${opening} ${savingsTexts.running}`, before, before, () => Promise.resolve())
+    return lookTexts.running
   }
   await logLine($, scope, 'savings', { ...asked.noted }, live.work)
   const due = await dueLine($, scope, live)

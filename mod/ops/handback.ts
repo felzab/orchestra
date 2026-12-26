@@ -25,7 +25,7 @@ import { isStage } from '../core/readers.ts'
 import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { readSource } from '../core/sources.ts'
-import type { Call, EndFacts, EndPart, Gathered } from '../core/types.ts'
+import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
 import { readOpen } from '../io/ledger.ts'
 import { FileShut, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
@@ -76,29 +76,18 @@ async function keepFull($: EngineInterface, facts: EndFacts): Promise<string> {
 }
 
 function partsOf($: EngineInterface, isFull: boolean): readonly Part[] {
-  /** The calls whose first part said all that the four behind it would. */
-  const told = new WeakSet<Call>()
-  const outcome = async (facts: EndFacts): Promise<string> => {
-    const paragraph = isFull ? null : await inShort($, facts)
-    if (paragraph !== null) told.add(facts.call)
-    return paragraph ?? outcomeOf($, facts, isFull)
-  }
-  const unlessTold =
-    (describe: (facts: EndFacts) => Promise<string | null>) =>
-    (facts: EndFacts): Promise<string | null> =>
-      told.has(facts.call) ? Promise.resolve(null) : describe(facts)
   return [
-    { kind: 'section', name: handbackSteps.outcome, text: outcome },
+    { kind: 'section', name: handbackSteps.outcome, text: (facts) => outcomeOf($, facts, isFull) },
     { kind: 'section', name: handbackSteps.wishes, text: (facts) => describeWishes($, facts) },
-    { kind: 'section', name: handbackSteps.done, text: unlessTold((facts) => describeDone($, facts)) },
-    { kind: 'section', name: handbackSteps.checked, text: unlessTold((facts) => checksOf($, facts, isFull)) },
-    { kind: 'section', name: handbackSteps.yours, text: unlessTold((facts) => describeYours($, facts, isFull)) },
-    { kind: 'section', name: handbackSteps.left, text: unlessTold((facts) => describeLeft($, facts, isFull)) },
+    { kind: 'section', name: handbackSteps.done, text: (facts) => describeDone($, facts) },
+    { kind: 'section', name: handbackSteps.checked, text: (facts) => checksOf($, facts, isFull) },
+    { kind: 'section', name: handbackSteps.yours, text: (facts) => describeYours($, facts, isFull) },
+    { kind: 'section', name: handbackSteps.left, text: (facts) => describeLeft($, facts, isFull) },
     { kind: 'section', name: handbackSteps.unread, text: (facts) => describeUnread($, facts) },
     { kind: 'section', name: handbackSteps.amended, text: (facts) => describeAmended($, facts, isFull) },
     { kind: 'section', name: handbackSteps.unasked, text: (facts) => describeUnasked($, facts) },
     { kind: 'section', name: handbackSteps.byHand, text: (facts) => Promise.resolve(listOf(headings.byHand, notesOf(facts, 'by-hand'))) },
-    { kind: 'section', name: handbackSteps.figures, text: unlessTold((facts) => describeFigures($, facts)) },
+    { kind: 'section', name: handbackSteps.figures, text: (facts) => describeFigures($, facts) },
     { kind: 'section', name: handbackSteps.playback, text: (facts) => askPlayback($, facts) },
     { kind: 'section', name: handbackSteps.next, text: (facts) => Promise.resolve(nextOf(facts)) },
   ]
@@ -161,32 +150,6 @@ async function outcomeOf($: EngineInterface, facts: EndFacts, isFull: boolean): 
   const unmet = isStopped(facts) ? all.filter(({ state }) => state === 'open') : []
   if (unmet.length > 0) lines.push('', handbackTexts.unmet, ...unmet.map(({ requirement }) => line(requirement.statement)))
   return part(headings.outcome, lines)
-}
-
-/**
- * What the five parts say, in one paragraph, where the work was small: one session at the level `quick`, none behind it,
- * nothing left and nothing that the person holds. Else `null`, as where the person ended the work, since what was not built
- * is to be named then.
- */
-async function inShort($: EngineInterface, facts: EndFacts): Promise<string | null> {
-  const { work, session, next } = facts
-  const isAlone = work.sessions.length === 1 && next === null
-  const isSmall = session.way === 'quick' && isAlone && !isStopped(facts) && !isPlanning(work, session.name)
-  if (!isSmall || (await findLeft($, facts)).length > 0) return null
-  const { items } = await readStanding($, facts)
-  if (items.some(({ holder }) => holder === 'person')) return null
-  const { changes, stands } = await findDone($, facts)
-  const kinds = [...new Set(kindsIn(ofSession(await judge($, facts), session.name)))]
-  const yours = await findYours($, facts)
-  const rest = [
-    // Where it stands, it is named with what is the person's to do.
-    ...(stands === false && session.branch !== null ? [handbackTexts.gone(session.branch)] : []),
-    kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shownBriefly(kinds),
-    ...sayGate(facts),
-    ...(await sayReaders($, facts)),
-    ...(yours.length === 0 ? [handbackTexts.nothingYours] : yours),
-  ]
-  return handbackTexts.short(work.name, changes, rest, await findUpdates($, facts))
 }
 
 /** What landed in this session and stands, and what of an earlier session it took back. */
@@ -311,17 +274,12 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   return part(headings.checked, said)
 }
 
-/**
- * Who read the work besides whoever built it, in one sentence, or none where a level that asks for readers had none. Where
- * the level became `quick` after a part was read, nobody has to read the others.
- */
+/** Who read the work besides whoever built it, in one sentence, or none where nobody did, which `unread` names. */
 async function sayReaders($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const atLast = await countLastReaders($, facts)
   if (atLast > 0) return [handbackTexts.readAtLast(atLast)]
   const readers = await countReaders($, facts)
-  const isQuick = facts.session.way === 'quick'
-  if (readers > 0) return [handbackTexts.readBy(readers, isQuick)]
-  return isQuick ? [handbackTexts.noReader] : []
+  return readers > 0 ? [handbackTexts.readBy(readers)] : []
 }
 
 /** How many read or tried out something of this session and had their report accepted, or 0 where a file of it cannot be read. */

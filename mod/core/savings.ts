@@ -30,7 +30,7 @@ export interface SavingsLook {
   readonly sentence: string | null
 }
 
-export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'orders' | 'log' | 'checklist'>
+export type SavingsFacts = Pick<DueFacts, 'work' | 'session' | 'plan' | 'helpers' | 'orders' | 'log'>
 
 /** The one checklist a reader of a plan for savings holds, and no other reader of a plan. */
 export const savingsChecklist = 'estimate'
@@ -43,23 +43,16 @@ const growth = 1.5
 /**
  * `null` where nothing is due and nothing is to be noted. One that became due stands until a reader has reported, so one
  * that died has read nothing, and but for a typed one while enough parts are open. A growth is counted from the last one,
- * or from the agents that were planned as the first writer went out. At `simple` the coordinator looks itself, once before
- * the first writer goes out, and not where the person had it look before by typing the command.
+ * or from the agents that were planned as the first writer went out.
  */
 export function savingsDue(facts: SavingsFacts): SavingsLook | null {
-  const { session, checklist } = facts
-  const stand = session.way === 'quick' ? null : standOf(facts)
+  const stand = standOf(facts)
   if (stand === null) return null
   const { agents, open, last } = stand
   const look = (why: SavingsLook['why'], count = agents, isNoted = false): SavingsLook => ({
     ...{ key: `${why} ${String(count)}`, why, agents: count, isNoted },
     sentence: why === 'firstWriter' ? null : why === 'typed' ? savingsTexts.dueTyped : savingsTexts.due,
   })
-  if (session.way === 'simple') {
-    if (open < fewestParts || hasWriter(facts) || last?.why === 'typed') return null
-    const sentence = checklist === undefined ? null : savingsTexts.lookYourself(checklist)
-    return { ...look('plan', last?.agents, last !== null), sentence }
-  }
   if (last === null) {
     if (open >= fewestParts) return look('plan')
     return hasWriter(facts) ? look('firstWriter') : null
@@ -73,17 +66,16 @@ export function savingsDue(facts: SavingsFacts): SavingsLook | null {
 }
 
 /**
- * What the person sets going by typing the command: nothing more while a reader is at it, a reading that is due then, or
- * below `thorough` a look of the coordinator's own. `noted` is what the log keeps of it. `null` where nothing is left to
- * look at.
+ * What the person sets going by typing the command: nothing more while a reader is at it, or a reading that is due then.
+ * `noted` is what the log keeps of it. `null` where nothing is left to look at.
  */
 export function savingsTyped(
   facts: SavingsFacts,
-): { readonly who: 'running' } | { readonly who: 'reader' | 'coordinator'; readonly noted: Pick<SavingsLook, 'why' | 'agents'> } | null {
+): { readonly who: 'running' } | { readonly who: 'reader'; readonly noted: Pick<SavingsLook, 'why' | 'agents'> } | null {
   if (savingsReaders(facts).some(isUnderWay)) return { who: 'running' }
   const stand = standOf(facts)
   if (stand === null) return null
-  return { who: facts.session.way === 'thorough' ? 'reader' : 'coordinator', noted: { why: 'typed', agents: stand.agents } }
+  return { who: 'reader', noted: { why: 'typed', agents: stand.agents } }
 }
 
 /** What decides whether the plan is to be looked at, or `null` where it is not: with no part open, and while a reader is at it. */
