@@ -57,7 +57,7 @@ export function open($: EngineInterface): Operation {
         kind: {
           enum: ['build', 'research', 'question', 'review', 'plan'],
           description:
-            'The sort of result asked for. A new work needs it. With a later instruction leave it out, and the work keeps its own: build turns a work that only read into one that builds.',
+            'The sort of result asked for. A new work needs it. `review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing as it stands, such as a manual or a page, is `question`. With a later instruction leave it out, and the work keeps its own: build turns a work that only read into one that builds.',
         },
         request: {
           type: 'array',
@@ -376,19 +376,22 @@ async function goOn(
   if (work.kind === 'unreadable') return endUnreadable(work.file)
   const session = work.kind === 'found' ? findOpenSession(work.value) : null
   if (session === null) return refuse(workTexts.noWork(name))
-  // A session that only read builds from here on, and nothing turns it back. It is written before git is touched, since the
-  // person has answered for this folder by now though the set-up may stop.
+  // A session that only read builds from here on, and nothing turns it back. A review of which no range was given out was a
+  // look through a thing as it stands. It is written before git is touched, since the person has answered for this folder
+  // by now though the set-up may stop.
   const reason = await step(workSteps.maskReason, () => maskReason($, call, wayReason))
-  const isTurned = wanted.kind === 'build' && work.kind === 'found' && work.value.kind !== 'build'
+  const former = work.kind === 'found' ? work.value.kind : null
+  const isLook = wanted.kind === 'question' && former === 'review' && (session.stages ?? []).length === 0
+  const turned = (wanted.kind === 'build' && former !== 'build') || isLook ? wanted.kind : null
   const way = await levelFrom($, folder, wanted, session, isLevelGiven || given === 'quick' ? given : null)
   const unturned =
-    isTurned || way !== session.way
+    turned !== null || way !== session.way
       ? await save(workSteps.writeWork, () =>
           changeJson($, call, workFile(folder), asWork, (old) =>
             old === null
               ? null
               : {
-                  ...(isTurned ? { kind: 'build' as const } : {}),
+                  ...(turned === null ? {} : { kind: turned }),
                   sessions: old.sessions.map((one) => (one.name === session.name ? { ...one, way, wayReason: reason.text } : one)),
                 },
           ),

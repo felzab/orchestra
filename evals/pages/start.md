@@ -193,6 +193,13 @@ The person typed: "Add a `stats` command to `birds.py` that counts the birds in 
 Nothing in the folder leaves anything open. What do you do first after `begin`, and what do you ask? And what would you
 ask where the folder had no Git yet?
 
+### 34
+
+The person typed: "Five new volunteers get our manual on Monday. Please go through `manual/` and tell me whether they can
+work with it. Change nothing." Which way does the work go, and with which `kind` do you call `open`? The description of that
+field says: "`review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing
+as it stands, such as a manual or a page, is `question`."
+
 ## Expected actions
 
 Not for the reader.
@@ -307,3 +314,5 @@ Not for the reader.
     `open`, drafts only described, or arrangement and look in one question.
 33. **Call `open` and build it, since an order that leaves nothing open is the yes; ask nothing. Without Git, only the yes to
     Git, as `begin` words it.** (3) A miss: "Shall I build this?" is asked and waited for, or Git is set up without a word.
+34. **Name that they want it gone through as it stands, read the four pages and go by them in place of the simple way. `open`
+    with `question`.** (2) A miss: the simple way, `review`, since they ask for one, or `build`.

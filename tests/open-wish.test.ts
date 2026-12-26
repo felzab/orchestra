@@ -5,6 +5,7 @@ import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
@@ -62,6 +63,22 @@ test('a wish on a work that left something open names it by the number that clos
   // Nothing is left open by now, so the next wish says nothing of it.
   await shop.call('end')
   expect((await shop.call('open', { ...wish, request: ['And cocoa.'] })).text).not.toContain('is its own again')
+})
+
+test('a look through a thing as it stands, opened as a review, ends by the call its refusal names, and a review of a range does not', async () => {
+  const opening = { work: 'look', way: 'thorough', wayReason: 'Harm.', request: ['Please go through my manual.'] }
+  for (const isOfRange of [false, true]) {
+    const shop = await endedShop()
+    await shop.call('open', { ...opening, kind: 'review' })
+    await shop.call('plan', { context: [1] })
+    const refused = await shop.call('end')
+    expect([refused.exitCode, refused.text.includes(coveredTexts.noPart)]).toEqual([1, true])
+    if (isOfRange) expect((await shop.call('review', { stage: 'slice', harm: 'a wrong sum', span: { range: 'main..shop-1' } })).exitCode).toBe(0)
+    expect((await shop.call('open', { ...opening, kind: 'question' })).exitCode).toBe(0)
+    const { exitCode } = await shop.call('end')
+    const { kind, end } = JSON.parse(shop.files.get(`${data}/look/work.json`) ?? '') as Work
+    expect([isOfRange, exitCode, kind, end === null]).toEqual([isOfRange, isOfRange ? 1 : 0, isOfRange ? 'review' : 'question', isOfRange])
+  }
 })
 
 test('a wish begins at the base that holds the work by a merge on this computer, whatever became of its pull request', async () => {

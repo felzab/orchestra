@@ -35,7 +35,7 @@ Go the simple way, sections 3 to 6, unless:
 
 - one conversation cannot hold it: about 7,000 changed lines or more, tests and documents among them;
 - a part waits for something outside, or is to be used before the rest is built on it;
-- they ask for a plan, or for a review of what exists.
+- they ask for a plan, or for a review: of a change, or of a thing as it stands, which `kind` of `open` keeps apart.
 
 Then name which one it is, read `coordinator.md`, `goals.md`, `method.md` and `traps.md` in
 `${CLAUDE_PLUGIN_ROOT}/guide/` whole, and go by them in place of sections 3 to 6. Do the same as soon as one of them

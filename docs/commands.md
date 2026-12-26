@@ -71,7 +71,7 @@ Makes a new work, or begins a planned session of one. Who may call it: Claude an
 | Field | Takes | Needed | What it is for |
 | --- | --- | --- | --- |
 | `work` | a text that is not empty | yes | One to three words in lower-case letters and digits, joined by hyphens. |
-| `kind` | build, research, question, review or plan | no | The sort of result asked for. A new work needs it. With a later instruction leave it out, and the work keeps its own: build turns a work that only read into one that builds. |
+| `kind` | build, research, question, review or plan | no | The sort of result asked for. A new work needs it. `review` is for a change that stands in Git as a range of commits, such as main..feature; going through a thing as it stands, such as a manual or a page, is `question`. With a later instruction leave it out, and the work keeps its own: build turns a work that only read into one that builds. |
 | `request` | a list of at least 1 entry, each a text that is not empty | no | The request in the words of the person, one text for each sentence; a block they pasted stays one text. A new work needs it. For a work that is open here, for one without a plan that ended here, or beside "session", a later instruction of theirs that changes what is made, which gets the next numbers. |
 | `way` | simple or thorough | no | The level the work is checked at. Without it, the one the person set, or else thorough. With a later instruction, the level from then on. A work that goes by a plan is checked thoroughly. |
 | `unchecked` | true or false | no | True where only words or a look change and a mistake shows at once, so that nobody checks it, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing. |
