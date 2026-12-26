@@ -264,7 +264,7 @@ test("a change of the coordinator's own is read up to its last commit, and what 
         await made.read(['R1'], isOwn ? await made.change('src/S1.ts') : await made.build('S1-BUILD'))
         if (!isOwn) expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
         const { items } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as { readonly items: readonly object[] }
-        const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0' }
+        const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused.', source: 'sentence 1', proof: 'node --test ends with 0', kind: 'test' }
         made.write('plan.json', { format: 1, sessions: [], items: items.map((one) => ({ ...one, requirements: ['REQ-2'] })), requirements: [wish] })
       },
       (made) => stays(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-2'] }, { by: tip(made) })),
@@ -683,7 +683,7 @@ test('what was read by nobody before is mended in no last repair, and nor is wha
 function wish(made: Reviewed, source = 'sentence 1'): void {
   const { requirements = [], items = [], ...plan } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as Plan
   const asked = items.map((one) => (one.id === 'S1' ? { ...one, requirements: [...one.requirements, 'REQ-9'] } : one))
-  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test' }] })
+  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test', kind: 'test' }] })
 }
 
 test("nobody reads what the coordinator repaired in a few lines of small faults, at `simple` in a work of one part", async () => {
@@ -745,7 +745,7 @@ test("a commit of the coordinator's own is no last repair where the person asked
 /** The words of `wish` stand in the order of this reader. */
 function hold(made: Reviewed, reader: string): void {
   const path = `${shop}/briefs/${reader}.md`
-  made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- ${briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'node --test')}\n\n`)
+  made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- ${briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'test: node --test')}\n\n`)
 }
 /** The messages that an answer of `review` gives, each with the page it names. */
 const messagesIn = (made: Reviewed, text: string) =>
@@ -767,7 +767,7 @@ test('what the person asks for once the whole was read goes to whoever reads the
     await made.read(['W2', 'W3'], tip(made), whole)
     await made.read(['U1'], tip(made), { stage: 'exercise', item: 'S9', job: 'exercise' })
     const path = `${shop}/briefs/W3.md`
-    made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement('REQ-7', 'It is a till.', 'sentence 1', 'x')}\n\n`)
+    made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement('REQ-7', 'It is a till.', 'sentence 1', 'test: x')}\n\n`)
     return made
   }
   const asks = async (made: Reviewed, fix: string, stage: string) => messagesIn(made, (await made.call('review', { stage, fix })).text)
@@ -782,7 +782,7 @@ test('what the person asks for once the whole was read goes to whoever reads the
     const messages = await asks(made, fix, 'whole')
     // One of the two is enough.
     expect([name, messages.map(({ to, fix: read }) => [to, read?.requirements])]).toEqual([name, [['W2', undefined], ['W3', isWished ? ['REQ-9'] : undefined]]])
-    expect([name, messages.map(({ page }) => page?.includes(briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'node --test')))]).toEqual([name, [false, isWished]])
+    expect([name, messages.map(({ page }) => page?.includes(briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'test: node --test')))]).toEqual([name, [false, isWished]])
     await made.readAgain('W2', fix, ['L-1'])
     await made.readAgain('W3', fix, ['L-2'])
     if (isAnswered) answers(made, 'W3')
@@ -794,7 +794,7 @@ test('what the person asks for once the whole was read goes to whoever reads the
     made.state.set('passOnce', 'It was used.')
     expect(await made.call('review', { stage: 'slice', item: 'S1' })).toMatchObject({ exitCode: 0, text: expect.stringContaining('one order') as unknown })
     const [order = ''] = [...made.files].flatMap(([path, text]) => (/\/briefs\/S1-REVIEW-.*\.md$/.test(path) ? [text] : []))
-    for (const part of ['- `src/S1.ts`', briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'node --test')]) expect(order).toContain(part)
+    for (const part of ['- `src/S1.ts`', briefTexts.requirement('REQ-9', 'It prints a bill.', 'sentence 1', 'test: node --test')]) expect(order).toContain(part)
   }
 
   // Whoever is still to read the whole gets it, and whoever read it with the requirement had it.
@@ -1068,7 +1068,7 @@ test('the handback names what nobody read, in words without an id', async () => 
   const more = await reviewed({ plan: { items: [planned('S1', 'The till')] } })
   await more.read(['R1'], await more.build('S1-BUILD'))
   expect(await more.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
-  const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused', source: 'sentence 1', proof: 'node --test ends with 0' }
+  const wish = { id: 'REQ-2', statement: 'A sum below nothing is refused', source: 'sentence 1', proof: 'node --test ends with 0', kind: 'test' }
   more.write('plan.json', { format: 1, sessions: [], items: [planned('S1', 'The till', { requirements: ['REQ-2'] })], requirements: [wish] })
   expect(await describeUnread(more.$, factsOf(more))).toBe(
     [`## ${texts.heading}`, '', '- The till. This was added or changed later, and nobody but whoever made it has looked at it yet: A sum below nothing is refused.'].join('\n'),

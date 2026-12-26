@@ -157,7 +157,7 @@ test('work whose newest report was sent back is not landed, until it is accepted
 })
 
 test('a requirement that an item was given behind its reading keeps it from landing until a reader has it in the order', async () => {
-  const first = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'node --test ends with 0' }
+  const first = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'node --test ends with 0', kind: 'test' }
   const wish = { ...first, id: 'REQ-2', statement: 'A sum below nothing is refused.' }
   const cases: readonly (readonly [string, object, boolean, string | null])[] = [
     ['in no order', {}, false, texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: [wish.id] }, { by: 'S1-BUILD' })],
@@ -170,7 +170,7 @@ test('a requirement that an item was given behind its reading keeps it from land
     const items = [planned('S1', 'The till', { requirements: [first.id, wish.id] }), planned('S2', 'The drawer')]
     made.write('plan.json', { format: 1, sessions: [], items, requirements: [first, { ...wish, ...fields }] })
     const path = `${shop}/briefs/R1.md`
-    const ordered = [first, ...(isNamed ? [wish] : [])].map(({ id, statement, source, proof }) => `- ${briefTexts.requirement(id, statement, source, proof)}`)
+    const ordered = [first, ...(isNamed ? [wish] : [])].map(({ id, statement, source, proof }) => `- ${briefTexts.requirement(id, statement, source, `test: ${proof}`)}`)
     made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n${ordered.join('\n')}\n\n`)
     await expectLanding(made, name, 'S1-BUILD', refusal)
   }
@@ -710,12 +710,12 @@ const bill = 'It prints a bill.'
 function wish(made: Reviewed, source = 'sentence 1', statement = bill): void {
   const { requirements = [], items = [], ...plan } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as Plan
   const asked = items.map((one) => (one.id === 'S1' ? { ...one, requirements: [...new Set([...one.requirements, 'REQ-9'])] } : one))
-  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements.filter(({ id }) => id !== 'REQ-9'), { id: 'REQ-9', statement, source, proof: 'node --test' }] })
+  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements.filter(({ id }) => id !== 'REQ-9'), { id: 'REQ-9', statement, source, proof: 'node --test', kind: 'test' }] })
 }
 /** The order of this reader has it in its first words. */
 function hold(made: Reviewed, reader: string): void {
   const path = `${shop}/briefs/${reader}.md`
-  made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- ${briefTexts.requirement('REQ-9', bill, 'sentence 1', 'node --test')}\n\n`)
+  made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- ${briefTexts.requirement('REQ-9', bill, 'sentence 1', 'test: node --test')}\n\n`)
 }
 /** The last report of this reader has a verdict on it. */
 function answers(made: Reviewed, reader: string, round: number): void {
