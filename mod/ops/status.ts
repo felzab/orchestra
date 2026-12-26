@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { sortEntries } from '../core/covered.ts'
 import { StepFailed } from '../core/fault.ts'
 import { findOpenSession } from '../core/holder.ts'
-import { partsIn } from '../core/likely.ts'
+import { listParts, partsIn } from '../core/likely.ts'
 import {
   agentsFolder,
   handbackFile,
@@ -25,13 +25,10 @@ import {
   openEntries,
   type LedgerEntry,
   type Plan,
-  type PlannedItem,
   type WaitingEntry,
   type Work,
 } from '../core/records.ts'
 import type { Answer, Call, Gathered, Operation, Outcome, Scope, Section } from '../core/types.ts'
-import { hasNothingLeft, isDoneUnlanded, isOfSession } from '../core/ready.ts'
-import { partsOf } from '../core/readers.ts'
 import { longest } from '../events/watch.ts'
 import { goesOnByItself } from '../events/week-stop.ts'
 import { runs } from '../io/agents.ts'
@@ -329,6 +326,10 @@ async function describeHealth(call: Call, block: Section): Promise<readonly stri
 interface Short {
   readonly here: Here
   readonly plan: Plan | null
+  /** Those of the open session or, between two, of the last one. */
+  readonly parts: ReturnType<typeof listParts>
+  /** How many sessions are planned and have not begun, of which `parts` and the likely end say nothing. */
+  readonly later: number
   readonly others: readonly Work[]
   /** Only the conversation that works here knows its agents, and how the week stands. */
   readonly agents: Awaited<ReturnType<typeof findAgents>> | null
@@ -357,45 +358,39 @@ async function readShort($: EngineInterface, call: Call, works: Promise<Gathered
   const [here, { items }] = await Promise.all([findHere($, call, works), works])
   const standing = here.kind === 'open' ? here.work : here.ended
   const others = items.filter(({ name }) => name !== standing?.name)
-  if (here.kind === 'closed') return { here, plan: null, others, agents: null, week: null, isStopped: false }
+  if (here.kind === 'closed') return { here, plan: null, parts: null, later: 0, others, agents: null, week: null, isStopped: false }
   const folder = workFolder(call.place.roots, here.work.name)
   const open = findOpenSession(here.work)
   const isStopped = (open?.stoppedAt ?? null) !== null
-  const [plan, agents, stand] = await Promise.all([
-    readJson($, planFile(folder), asPlan),
+  const session = open ?? here.work.sessions.at(-1)
+  const [plan, helpers, agents, stand] = await Promise.all([
+    readJson($, planFile(folder), asPlan).then((read) => (read.kind === 'found' ? read.value : null)),
+    readEntries($, agentsFolder(folder), asHelper).then(({ items: records }) => records.map(({ value }) => value)),
     here.isThisOne ? findAgents($, folder) : null,
     here.isThisOne && open !== null && !isStopped ? readStand($, call) : null,
   ])
   const week = stand?.isHeld === true ? { stand, isByItself: stand.share >= stand.stop && (await goesOnByItself($, stand)) } : null
-  return { here, plan: plan.kind === 'found' ? plan.value : null, others, agents, week, isStopped }
+  const parts = plan === null || session === undefined ? null : listParts({ kind: here.work.kind, plan, session, helpers, final: null })
+  const begun = here.work.sessions.map(({ name }) => name)
+  const later = (plan?.sessions ?? []).filter(({ name, state }) => state === 'planned' && !begun.includes(name)).length
+  return { here, plan, parts, later, others, agents, week, isStopped }
 }
 
 /** What is true now: which parts of the plan are finished and which are not, by their titles. */
-async function openShort($: EngineInterface, call: Call, { here, plan, others }: Short): Promise<string> {
+async function openShort($: EngineInterface, call: Call, { here, parts, later, others }: Short): Promise<string> {
   const { short } = statusTexts
   const beside = others.length === 0 ? [] : [short.others(others.map(({ name }) => name))]
   if (here.kind === 'closed') return [here.said, ...beside].join(' ')
   const { work } = here
-  const session = findOpenSession(work) ?? work.sessions.at(-1)
-  const begun = work.sessions.map(({ name }) => name)
-  const isOver = (item: PlannedItem, of: Plan): boolean => {
-    const isToLand = work.kind === 'build' && session?.branch != null && item.paths.length > 0
-    return item.landed !== undefined || isDoneUnlanded(item, of, { begun, isToLand, rulings: undefined })
-  }
-  const parts =
-    plan === null || session === undefined
-      ? []
-      : partsOf(plan, work.kind)
-          .filter((item) => item.dropped === undefined && isOfSession(plan, item, session.name))
-          .filter((item) => item.landed !== undefined || !hasNothingLeft(item, plan, begun))
-          .map((item) => ({ title: item.title, isDone: isOver(item, plan) }))
-  const [done, open] = [true, false].map((isDone) => parts.filter((one) => one.isDone === isDone).map(({ title }) => title))
-  const said = [
-    ...(done === undefined || done.length === 0 ? [] : [short.finished(done)]),
-    ...(open === undefined || open.length === 0 ? [] : [short.unfinished(open)]),
-  ]
+  const [done = [], open = []] = [false, true].map((isOpen) => (parts ?? []).filter((one) => one.isOpen === isOpen).map(({ item }) => item.title))
+  const said = [...(done.length === 0 ? [] : [short.finished(done)]), ...(open.length === 0 ? [] : [short.unfinished(open)])]
   const stand = said.length > 0 ? null : await sayStand($, call.place, work).catch(() => null)
-  return [...(said.length > 0 ? said : [short.isOpen(work.name)]), ...(stand === null ? [] : [stand]), ...beside].join(' ')
+  return [
+    ...(said.length > 0 ? said : [short.isOpen(work.name)]),
+    ...(stand === null ? [] : [stand]),
+    ...(later === 0 ? [] : [short.later(later, findOpenSession(work) !== null)]),
+    ...beside,
+  ].join(' ')
 }
 
 /** What waits for the person, a line each. `isOwn` is whether any of it is of the work at hand, and `isWhole` whether all could be read. */
@@ -461,7 +456,7 @@ function sayNeeds({ here }: Short, { lines, isWhole }: Needs): readonly string[]
 }
 
 /** Who works on what, and when it is done, where a time was told. */
-function sayNext({ here, plan, agents, week, isStopped }: Short, needs: Needs | null, end: string | null): readonly string[] {
+function sayNext({ here, plan, later, agents, week, isStopped }: Short, needs: Needs | null, end: string | null): readonly string[] {
   if (here.kind === 'closed') return []
   const { short } = statusTexts
   const said: string[] = []
@@ -486,7 +481,7 @@ function sayNext({ here, plan, agents, week, isStopped }: Short, needs: Needs | 
     }
   }
   if (week?.isByItself === true && week.stand.resetsAt !== null) said.push(short.weekByItself(week.stand.share, week.stand.stop, week.stand.resetsAt))
-  if (end !== null && !short.isUnknown(end)) said.push(end)
+  if (end !== null && !short.isUnknown(end)) said.push(later === 0 ? end : short.ofSession(end))
   return [short.next, said.join(' ')]
 }
 

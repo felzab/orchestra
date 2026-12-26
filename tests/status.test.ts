@@ -760,6 +760,13 @@ test('the short answer says what is true, what the person has to do, each thing 
   const question = { kind: 'question', text: 'Do the three pages look right?' }
   const oneOf = (state: Helper['state']) => agent('S2-BUILD', { ...builds, state })
   const ofWork = (change: Partial<Work['sessions'][0]>) => ({ [`${data}/cart/work.json`]: work('cart', session('cart-1', change)) })
+  const part = (id: string, title: string, more: object = {}) => ({ id, title, paths: [`${id}.ts`], requirements: [], premises: [], ...more })
+  const planned = (sessions: number, ...items: readonly object[]) => ({
+    [`${data}/cart/plan.json`]: JSON.stringify({
+      ...{ format: 1, items },
+      sessions: Array.from({ length: sessions }, (_, at) => ({ number: at + 1, name: `cart-${String(at + 1)}`, state: 'planned', specification: null, preconditions: [] })),
+    }),
+  })
   const cases: readonly (readonly [string, Promise<string>, string, readonly string[], string])[] = [
     ['nothing waits', typeShort(), parts, [], `${nobody} The work goes on with your next message.`],
     [
@@ -811,6 +818,13 @@ test('the short answer says what is true, what the person has to do, each thing 
     ],
     ['between two sessions, beside another work', typeShort({ ...ofWork({ end: today }), [`${data}/menu/work.json`]: work('menu', session('menu-1')) }), `${parts} The work "menu" in this folder is not finished.`, ['Type `/orchestra:start` to go on.'], nobody],
     ['no part in the plan', typeShort({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), 'The work "cart" is not finished yet.', [], `${nobody} The work goes on with your next message.`],
+    [
+      'a study that has reported, in the first of three sessions',
+      typeShort({ ...planned(3, part('S1', 'The comparison', { paths: [] })), ...agent('S1-RESEARCH', { job: 'research', item: 'S1', state: 'reported', report: 'a.md' }) }),
+      '"The comparison" is finished. 2 more sessions are planned after this one.',
+      [],
+      `${nobody} The work goes on with your next message. For this session: no further agent is planned; repairs, if any, and the ending are left.`,
+    ],
     [
       'the work of another conversation',
       typeShort({ [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }),

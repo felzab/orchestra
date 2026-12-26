@@ -130,6 +130,11 @@ const shortTexts = {
   unfinished: (titles: readonly string[]): string => `${titlesOf(titles)} ${verb(titles)} not finished yet.`,
   /** Of a work whose plan names no part. */
   isOpen: (work: string): string => `The work "${work}" is not finished yet.`,
+  /** The sessions still to come. `isOpen` is whether one is open now. */
+  later: (sessions: number, isOpen: boolean): string =>
+    `${sessions === 1 ? '1 more session is' : `${String(sessions)} more sessions are`} planned${isOpen ? ' after this one' : ''}.`,
+  /** The sentence on the end where more sessions follow, of which it says nothing. */
+  ofSession: (said: string): string => `For this session: ${said.slice(0, 1).toLowerCase()}${said.slice(1)}`,
   /** The other works of the folder. */
   others: (works: readonly string[]): string =>
     `${works.length === 1 ? 'The work' : 'The works'} ${titlesOf(works)} in this folder ${verb(works)} not finished.`,
