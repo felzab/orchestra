@@ -37,6 +37,7 @@ const requirement = {
   statement: 'It counts stock.',
   source: 'sentence 1',
   proof: 'A test',
+  kind: 'test' as const,
   session: 'shop-1',
 }
 

@@ -199,7 +199,7 @@ export interface PlannedRequirement {
   /** `sentence <n>` or `ruling <n>`, several set apart by commas, and `derived: <part>` last or alone. */
   readonly source: string
   readonly proof: string
-  readonly kind?: ProofKind
+  readonly kind: ProofKind
   /** The ids of the requirements it needs. */
   readonly needs?: readonly string[]
   /** The name of the session that owns it. */
@@ -1081,7 +1081,7 @@ const plan = object<Plan>(
             }),
           ),
         },
-        ['kind', 'needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'],
+        ['needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'],
       ),
     ),
     items: listOf(

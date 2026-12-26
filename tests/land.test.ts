@@ -598,7 +598,7 @@ test('one "override" passes what may be passed for the whole landing, and no oth
 test('work of which all was left out while it was built is not merged, unless the person agrees', async () => {
   const made = shop()
   made.commit(tree, { 'src/till.ts': 'till\n' })
-  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'A test', dropped: { ruling: 1 } }
+  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'test', dropped: { ruling: 1 } }
   const items = [{ ...item, requirements: ['REQ-1'] }]
   made.files.set(plan, JSON.stringify({ format: 1, sessions: [], requirements: [requirement], items }))
   await expectNoLanding(made, [coveredTexts.unwanted('S1', 'S1-BUILD'), 'override'])

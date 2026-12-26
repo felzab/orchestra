@@ -136,7 +136,7 @@ test('the agents to come are those of the level that have not gone out yet', () 
   expect(jobsOf(landed, [built])).toEqual(['S1 review-proof'])
   expect(jobsOf(landed, [built, agent('S1', 'review-code')], 'thorough')).toEqual([])
 
-  const requirement = { statement: 'It holds.', proof: 'a test' }
+  const requirement = { statement: 'It holds.', proof: 'a test', kind: 'test' as const }
   const two = {
     items: [
       item('S1', { paths: ['docs/a.md'] }),

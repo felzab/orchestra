@@ -601,7 +601,7 @@ test('an id not met stands in the words of the plan, in one entry also once they
   const made = makeShop()
   const { files, judge, lines, report } = made
   const plan = (statement: string): void => {
-    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test' }
+    const requirement = { id: 'REQ-2', statement, source: 'sentence 1', proof: 'A test', kind: 'test' }
     files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [requirement] }))
   }
   plan('A guest keeps the cart.')
@@ -747,7 +747,7 @@ test('what a later round names again has to be given to its item anew, but not w
 test('an id that was left out opens nothing, and one that is wanted after all opens again', async () => {
   const { files, judge, lines, report } = makeShop()
   const plan = (change: object): void => {
-    const requirement = { id: 'REQ-2', statement: 'A guest keeps the cart.', source: 'sentence 1', proof: 'A test' }
+    const requirement = { id: 'REQ-2', statement: 'A guest keeps the cart.', source: 'sentence 1', proof: 'A test', kind: 'test' }
     files.set(`${shop}/plan.json`, JSON.stringify({ format: 1, sessions: [], requirements: [{ ...requirement, ...change }] }))
   }
   const leftOut: readonly object[] = [

@@ -234,7 +234,7 @@ export function describePart(
 }
 
 export function describeRequirement({ id, statement, source, kind, proof }: PlannedRequirement): string {
-  const how = asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)
+  const how = asOneLine(`${kind}: ${proof}`)
   return texts.requirement(briefTexts.requirement(id, asOneLine(statement), asOneLine(source), how))
 }
 

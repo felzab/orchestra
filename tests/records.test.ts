@@ -493,7 +493,7 @@ const cases: readonly Case[] = [
     optional: [
       ...['requirements', 'items', 'context'],
       ...['builds', 'buys', 'costs'].map((name) => `sessions.0.${name}`),
-      ...['kind', 'needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'].map(
+      ...['needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'].map(
         (name) => `requirements.0.${name}`,
       ),
       ...['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'].map((name) => `items.0.${name}`),

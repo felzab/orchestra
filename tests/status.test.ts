@@ -349,7 +349,7 @@ test('the model is the one the agent runs on, and the effort is named only where
 })
 
 test('each item of the plan has its state, and of a hundred requirements the coordinator reads those that need something', async () => {
-  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test' }
+  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'test' }
   const ids = Array.from({ length: 100 }, (_, index) => `REQ-${String(index + 1)}`)
   const proven = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2', landing: 'b2' }]
   const item = (id: string, requirements: readonly string[], more: object = {}) => ({
@@ -428,7 +428,7 @@ async function typeStatus(
     ...{ id, title, paths: [`${id}.ts`], requirements: [`REQ-${id.slice(1)}`], premises: [], ...more },
   })
   const requirement = (id: string, more: object = {}) => ({
-    ...{ id, statement: `The till can do ${id.slice(4)}.`, source: 'sentence 1', proof: 'A test', ...more },
+    ...{ id, statement: `The till can do ${id.slice(4)}.`, source: 'sentence 1', proof: 'A test', kind: 'test', ...more },
   })
   const evidence = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2b2b2b', landing: 'b2b2b2b' }]
   const plan = {
@@ -796,7 +796,7 @@ test('the short answer says what is true, what the person has to do, each thing 
   const leftOver = (requirement: object) => ({
     [`${data}/cart/plan.json`]: JSON.stringify({
       ...{ format: 1, sessions: [], items: [part('S1', 'The till', { landed: 'b2b2b2b' }), part('S2', 'The drawer', { requirements: ['REQ-2'] })] },
-      requirements: [{ id: 'REQ-2', statement: 'It has a drawer.', source: 'sentence 2', proof: 'A test', ...requirement }],
+      requirements: [{ id: 'REQ-2', statement: 'It has a drawer.', source: 'sentence 2', proof: 'A test', kind: 'test', ...requirement }],
     }),
   })
   const cases: readonly (readonly [string, Promise<string>, string, readonly string[] | string, string])[] = [
@@ -1013,7 +1013,7 @@ test('a long statement is cut, and what a later session builds is told as that, 
     ...{ number, name: `cart-${String(number)}`, state: 'planned', specification: null, preconditions: [], ...more },
   })
   const requirement = (id: number, session: string, statement = `The till can do ${String(id)}.`) => ({
-    ...{ id: `REQ-${String(id)}`, statement, source: 'sentence 1', proof: 'A test', session },
+    ...{ id: `REQ-${String(id)}`, statement, source: 'sentence 1', proof: 'A test', kind: 'test', session },
   })
   const read = async (...later: readonly object[]): Promise<string | undefined> => {
     const plan = {

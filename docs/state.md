@@ -558,7 +558,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].statement` | text | What has to hold |
 | `requirements[].source` | text | Where it comes from: `sentence 3` of `request.md` or `ruling 2`, several with a comma between them, and last or alone `derived: ` with what it follows from |
 | `requirements[].proof` | text | What shows that it holds |
-| `requirements[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look`, or `null` | What sort of proof that is: a test, a command, a run of the finished thing, an evaluation, somebody's reading, or your own look |
+| `requirements[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look` | What sort of proof that is: a test, a command, a run of the finished thing, an evaluation, somebody's reading, or your own look |
 | `requirements[].needs` | a list of texts or `null` | The ids of the requirements it needs |
 | `requirements[].session` | text or `null` | The name of the session that has to meet it |
 | `requirements[].carried` | an object or `null` | That it was handed on and is not met here |

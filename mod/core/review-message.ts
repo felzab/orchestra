@@ -56,7 +56,7 @@ export const fixPage = (
     return `${wordsOf(one)}${texts.shownBy(asOneLine(harm), asOneLine(proof))}${decided(one)}`
   })
   const lines = given.map(({ id, statement, source, kind, proof }) =>
-    briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(kind === undefined ? proof : `${kind}: ${proof}`)),
+    briefTexts.requirement(id, asOneLine(statement), asOneLine(source), asOneLine(`${kind}: ${proof}`)),
   )
   const parts = [
     ...[findings.length === 0 ? texts.asksGiven(isSeen) : texts.asks, isUse ? texts.useAgain : null, unseen.length === 0 ? null : texts.unseen(unseen), named.length === 0 ? null : texts.named(named), handed.length === 0 ? null : texts.handed(handed), lines.length === 0 ? null : texts.given(lines)],

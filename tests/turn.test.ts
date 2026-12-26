@@ -137,7 +137,7 @@ test('what is due is submitted after an answer alone, waits for no answer of its
   const asked = { id: 'L-1', at: '2026-01-02T03:04:05+00:00', event: 'open', kind: 'question', text: 'Which?' }
   files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify({ ...asked, holder: 'coordinator', agent: 'S1-BUILD' })}\n`)
   // The plan has grown from one part to two, of which each waits for the other.
-  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test' }
+  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'derived: the till', proof: 'pnpm test', kind: 'test' }
   const part = (id: string, after: string) => ({ id, title: id, paths: ['a.ts'], requirements: ['REQ-1'], premises: [], after: [after] })
   const plan = { format: 1, sessions: [], requirements: [requirement], items: [part('S1', 'S2'), part('S2', 'S1')] }
   files.set(`${data}/shop/plan.json`, JSON.stringify(plan))

@@ -263,7 +263,7 @@ function addOne(
   // A call that was cut short behind the plan left its requirements here, and the same call finds them by their words.
   // One that was given up stays so, and the same wish given again is a new one.
   const same = draft.requirements.find(
-    (each) => each.dropped === undefined && words.every((word) => (each[word] ?? null) === (one[word] ?? null)),
+    (each) => each.dropped === undefined && words.every((word) => each[word] === one[word]),
   )
   const session = 'session' in one ? one.session : undefined
   if (session !== undefined) {
@@ -279,8 +279,8 @@ function addOne(
   draft.given.push(id)
   if (same !== undefined) return { id, isNew: false }
   const { statement = '', source, proof, kind, needs = [] } = one
-  // A requirement with a fault is never written, so what it lacks may stand as empty.
-  const whole = { id, statement, source: source ?? '', proof: proof ?? '', ...(kind ? { kind } : {}) }
+  // A requirement with a fault is never written, so anything may stand for what it lacks.
+  const whole = { id, statement, source: source ?? '', proof: proof ?? '', kind: kind ?? 'test' }
   const own = owned(whole, facts.work, needs)
   draft.requirements = [...draft.requirements, session === undefined ? own : { ...own, session }]
   return { id, isNew: true }
@@ -308,7 +308,7 @@ function addWhole(draft: Draft, items: readonly CalledItem[], facts: PlanFacts):
       continue
     }
     for (const word of words) {
-      const [was = '', is = ''] = [before[word], one[word]]
+      const [was, is = ''] = [before[word], one[word]]
       if (was === is) continue
       draft.faults.push(planTexts.otherwiseGiven(`${field}.${word}`, id, word, givenIn.get(id) ?? null, was, is))
     }

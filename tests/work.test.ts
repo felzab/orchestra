@@ -856,7 +856,7 @@ test('between two sessions begin asks about work the person had taken back, unti
   const line = (kind: string, at: string, more: object) => JSON.stringify({ at, session: 'shop-1', conversation: 'old', kind, ...more })
   const landed = line('landed', before, { agent: 'S2-BUILD', commit: 'b1', item: 'S2', paths: ['a.ts'], steps: [] })
   const undone = (landing: string, revert: string, at: string) => line('undone', at, { landing, revert })
-  const requirement = { id: 'REQ-2', statement: 'It opens.', source: 'sentence 1', proof: 'A test' }
+  const requirement = { id: 'REQ-2', statement: 'It opens.', source: 'sentence 1', proof: 'A test', kind: 'test' }
   const item = { id: 'S2', title: 'The drawer', paths: ['a.ts'], requirements: ['REQ-2'], premises: [] }
   const asked = workTexts.takenBack([item])
   const old = '2025-01-02T03:04:05+00:00'
