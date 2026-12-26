@@ -26,7 +26,7 @@ import { givenItems } from '../io/ledger.ts'
 import {
   FileShut,
   gapOfBranch,
-  isGivenMore,
+  givenSince,
   isRepair,
   neededFor,
   partsAround,
@@ -580,14 +580,16 @@ async function missedOfOwn(
     if (gap !== null) return missed(gap, commit)
   }
   if (needs.needed === 0) return null
-  if (!isRepair && isOwed(stand, item)) return missed({ kind: 'unread', item: item.id, stage: 'slice' }, tip)
   const ids = await unseenByFinder($, scope, stand, item, commits)
-  return ids.length === 0 ? null : missed({ kind: 'changed', item: item.id, ids }, tip)
+  if (ids.length > 0) return missed({ kind: 'changed', item: item.id, ids }, tip)
+  // Asked behind that, since whoever found something answers for it with the repair.
+  const given = isRepair ? [] : owedOf(stand, item)
+  return given.length === 0 ? null : missed({ kind: 'unread', item: item.id, stage: 'slice', given }, tip)
 }
 
-/** Whether the one part of a work was given a requirement since it was read. In a work of several the reader of the whole gets that. */
-const isOwed = (stand: Stand, item: PlannedItem): boolean =>
-  stand.work.kind !== 'review' && isOneOfOnePart(stand.plan, item, stand.work.kind) && isGivenMore(stand, item)
+/** The requirements the one part of a work was given since it was read. In a work of several the reader of the whole gets them. */
+const owedOf = (stand: Stand, item: PlannedItem): readonly string[] =>
+  stand.work.kind !== 'review' && isOneOfOnePart(stand.plan, item, stand.work.kind) ? givenSince(stand, item) : []
 
 /** Whether an accepted report on all of the session, or on a range of a review, takes in this commit, but for readings of which `isOf` says no. */
 async function isReadInAll(
@@ -720,7 +722,8 @@ async function missedOfWritten(
   const isOnePart = isOneOfOnePart(stand.plan, item, stand.work.kind)
   const asked = { item: item.id, parts: partsAround(stand, item), tips, trees, isRepair: isLater || isRepair({ id: item.id }, stand), needed: Math.min(needed, 1), isUsed: isUsed && isOnePart }
   const missed = findGap(asked, stand)
-  const gap: Gap | null = missed === null && !asked.isRepair && needed > 0 && isOwed(stand, item) ? { kind: 'unread', item: item.id, stage: 'slice' } : missed
+  const given = missed === null && !asked.isRepair && needed > 0 ? owedOf(stand, item) : []
+  const gap: Gap | null = given.length > 0 ? { kind: 'unread', item: item.id, stage: 'slice', given } : missed
   if (gap === null) return null
   return { gap: await withSpan($, scope, stand, { gap, item, commit }), by: commit, isLetThrough: isLetThrough(stand, item, commit) }
 }

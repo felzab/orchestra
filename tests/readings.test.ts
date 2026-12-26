@@ -22,13 +22,15 @@ test('a requirement that is moved to an item counts as read there once a reader 
   for (const item of ['S1', 'S2']) await made.build(`${item}-BUILD`, { item })
   await read('R1', 'S1', false)
   await read('R2', 'S2', true)
-  // Neither who read a fix nor who tried the item out has read it.
+  // Neither who read a fix of the other item, with an answer for it there, nor who tried this one out has read it.
   await made.find('L-1', 'R2', { item: 'S2' })
   await made.readAgain('R2', tipOf('S2'), ['L-1'])
+  const again = JSON.parse(made.files.get(`${shop}/reports/R2.2.json`) ?? '') as object
+  made.write('reports/R2.2.json', { ...again, requirements: [{ id: 'REQ-1', verdict: 'met', evidence: 'Seen.' }] })
   await read('X1', 'S1', true, 'exercise')
   made.write('plan.json', { format: 1, sessions: [], requirements, items: items('S1') })
   const { exitCode, text } = await made.call('land', { agent: 'S1-BUILD' })
-  expect([exitCode, text]).toEqual([1, expect.stringContaining(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice' }, { by: 'S1-BUILD' }))])
+  expect([exitCode, text]).toEqual([1, expect.stringContaining(texts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }, { by: 'S1-BUILD' }))])
   await read('R3', 'S1', true)
   expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
 })

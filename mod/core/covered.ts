@@ -84,6 +84,8 @@ interface Span {
 export type Gap = { readonly span?: Span } & (
   /** Fewer were ordered than the level asks for, or nobody. */
   | { readonly kind: 'unread'; readonly item: string | null; readonly stage: Stage }
+  /** It was read, and since then given these requirements, for which no reader has answered. */
+  | { readonly kind: 'unread'; readonly item: string; readonly stage: 'slice'; readonly given: readonly string[] }
   /** They were ordered, and of these no report was accepted. */
   | { readonly kind: 'waits'; readonly item: string | null; readonly stage: Stage; readonly names: readonly string[] }
   /** It was changed since it was read, or, where `ids` names findings, whoever found those has not read what mends them. */
@@ -182,8 +184,16 @@ export function isAccepted(name: string, round: number, log: readonly LogLine[])
 export const begunAt = (log: readonly LogLine[], { name, dispatchedAt = '' }: Helper, round: number): number =>
   Date.parse(log.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === round)?.at ?? dispatchedAt)
 
-/** Whether the person let the finding stand. One that only waits for their answer is as open as before. */
-export const isLetStand = ({ holder, ruling }: LedgerEntry): boolean => holder === 'person' && ruling !== undefined
+/** Whether the person let the finding stand, or Claude what lies outside the request. One that only waits for their answer is as open as before. */
+export const isLetStand = (entry: LedgerEntry): boolean =>
+  (entry.holder === 'person' && entry.ruling !== undefined) || (entry.holder === nobody && isMetBeside(entry))
+
+/** The holder of what Claude leaves as it is by itself, without a question to the person. */
+export const nobody = 'nobody'
+
+/** Whether an agent met it beside its task, by its place in the report, and nobody has given it a class since. */
+export const isMetBeside = ({ kind, class: weight, from = '', requirement }: LedgerEntry): boolean =>
+  kind === 'finding' && weight === undefined && requirement === undefined && / B[1-9]\d*$/.test(from)
 
 /**
  * How often what is small is mended together before the end. Whoever found it reads the repair, and what that brings goes into

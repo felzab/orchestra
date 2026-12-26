@@ -29,6 +29,10 @@ export const settleFields = {
     'None gets a lower class than whoever found it or an accepted check gave it, and one without a class is never made optional.',
   ask: 'Findings that are put to the person, or questions of whoever read the requirements. Each becomes a question to them under its own id.',
   leave: 'Findings, actions, steps and upstream faults that stay open, each with who holds it from now on.',
+  leftTo:
+    'Who holds it: coordinator, person, a session of the plan, or a report or party outside. Or nobody, for what an agent met beside its task, where it ' +
+    'lies outside the request and harms nothing the request touches: nobody is asked, and the closing message names it. What touches the wish, ' +
+    "somebody's data, money, access or a secret is the person's.",
   stays: 'Where the person said that it may stay as it is, with person as its holder: the number of that ruling.',
   close: 'Entries that are done with. Where one is refused none is closed.',
   how: 'One of: fixed, not a defect, moot, ruled.',
@@ -90,6 +94,9 @@ export const settleTexts = {
       ? 'nobody has given it a class yet, so it counts as a fault'
       : `whoever found it, or an accepted check of it, calls it ${given}`) +
     '. Only an agent on the job check-finding, or a later report of whoever found it, can say that it matters less.',
+  /** Of anything but what an agent met beside its task, or that is weighed in the same call. */
+  notToNobody: (id: string): string =>
+    `${id} cannot be left to nobody: only what an agent met beside its task can, without a class and with no requirement. Have it mended, or ask the person whether it may stay.`,
   noAgent: (trigger: string): string => `${quoted(trigger)} names no agent that has an order in this work.`,
   noRequirement: (id: string): string => `The plan holds no requirement ${id}.`,
   needsRuling: (id: string, source: string): string =>
@@ -119,7 +126,14 @@ export const settleTexts = {
   asked: (ids: readonly string[]): string => `Now a question to the person: ${listed(ids)}.`,
   left: (entries: readonly { readonly id: string; readonly holder: string; readonly ruling?: number }[]): string =>
     `Left open: ${listed(entries.map(({ id, holder, ruling }) => `${id} with ${quoted(holder)}${ruling === undefined ? '' : ` by ruling ${String(ruling)}`}`))}.`,
-  /** Behind it, of findings that went to the person without a ruling, which `end` would name otherwise. */
+  /** What Claude left by itself, so that the person can still say otherwise. */
+  leftToNobody: (ids: readonly string[]): string =>
+    `Left as ${ids.length === 1 ? 'it is' : 'they are'}, since ${ids.length === 1 ? 'it lies' : 'they lie'} outside the request: ${listed(ids)}. Nobody is asked, and the closing message names ${ids.length === 1 ? 'it' : 'each'}.`,
+  /** Whatever the call gave to the person, but for what they said may stay. */
+  waitsOnThem: (ids: readonly string[]): string =>
+    `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} on the person from now on: the reply that ends this turn names ${ids.length === 1 ? 'it' : 'each'} ` +
+    'in plain words, unless they have answered by then.',
+  /** Of findings that went to the person without a ruling, which `end` would name otherwise. */
   leftUnasked: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'holds' : 'hold'} the end of the session open until the person has said that ${ids.length === 1 ? 'it' : 'they'} ` +
     'may stay: record their yes with `rule`, and make the same call with its number as "ruling".',
@@ -150,7 +164,7 @@ export const settleByHand: readonly string[] = [
   `Write no key, password or other secret into byhand.md, and put "${secretStrings.removed}" in its place.`,
   'For each entry of the ledger, write its id with what becomes of it: the item of the plan that fixes it; or the class it has ' +
     'from now on, where it matters more than was said or had none; or that the person is asked, with the question, its options, the recommended one and the one that leaves it as it is; or who holds it from now on, with the ' +
-    'number of the ruling where the person said that it may stay; or that it is closed, as fixed, not a defect, moot or ' +
+    'number of the ruling where the person said that it may stay, or nobody for what an agent met beside its task and lies outside the request; or that it is closed, as fixed, not a defect, moot or ' +
     'ruled, with the evidence. Close no claim of an agent on a file, and close a finding that is not optional as not a ' +
     'defect only where an accepted report of an agent on the job check-finding calls it refuted or corrects its class to optional.',
   'For each new entry, write its kind, its text and who holds it. Add for an action what it waits for, and for a ' +

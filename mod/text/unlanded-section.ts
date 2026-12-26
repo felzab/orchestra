@@ -21,6 +21,9 @@ export interface Left {
 export const unlandedTexts = {
   heading: (work: string): string =>
     `Work of agents of "${work}" that is neither merged nor discarded. It stays until you tell Claude which of the two to do:`,
+  /** What an agent of the open session reported, whether its readers are at it or go out next. */
+  goneOnWith: (work: string): string =>
+    `Work of agents of "${work}" that is finished and still being checked. After that Claude merges it by itself, without a word from you:`,
   line: ({ agent, tree, branch, commit, age, isUncommitted }: Left): string => {
     const when = age === null ? '' : ago(age)
     const changes = 'holds changes that are in no Git commit yet'

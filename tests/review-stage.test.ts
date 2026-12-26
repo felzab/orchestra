@@ -4,16 +4,20 @@ import { expect, test } from 'claude-code/testing'
 import { keyOf } from '../mod/core/paths.ts'
 import type { Helper, LedgerLine, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
-import type { EndPart, JsonObject } from '../mod/core/types.ts'
+import type { EndFacts, EndPart, JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { end } from '../mod/ops/end.ts'
+import { reviewParts } from '../mod/ops/end-review.ts'
 import { stageParts } from '../mod/ops/end-stages.ts'
 import { review } from '../mod/ops/review.ts'
 import { readerParts } from '../mod/ops/review-parts.ts'
+import { briefTexts } from '../mod/text/brief.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { frozenTexts as texts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { readerTexts, soFarTexts } from '../mod/text/review-orders.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { planned, reviewed, type Reviewed } from './reviewed.ts'
 
 const shopFolder = `${data}/shop`
 const folderOf = (name: string): string => `/home/ada/.cache/orchestra/shop/shop-1/review/${name}`
@@ -376,6 +380,7 @@ test('what was found so far stands in short on a page, which leaves out what the
     finding('L-9', 'S1-BUILD', { item: 'S1' }),
     finding('L-10', 'S1-BUILD'),
     { id: 'L-10', event: 'close', how: 'fixed', evidence: 'pnpm test: 0' } as Partial<LedgerLine>,
+    finding('L-11', 'S1-BUILD', { holder: 'nobody', from: 'S1-BUILD 1 B1' }),
   ]
   const wrong = 'It adds up wrong.'
   const lines = {
@@ -389,13 +394,14 @@ test('what was found so far stands in short on a page, which leaves out what the
     'L-9': soFarTexts.finding('L-9', null, wrong, soFarTexts.asked),
     // What was mended is told of one part alone, since all of a long work would fill the page.
     'L-10': soFarTexts.finding('L-10', null, wrong, soFarTexts.closed('fixed', 'pnpm test: 0')),
+    'L-11': soFarTexts.finding('L-11', null, wrong, soFarTexts.outside),
   }
   for (const [stage, isAlone, shown, kind] of [
-    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10'], 'build'],
-    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10'], 'build'],
-    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9'], 'build'],
+    ['slice', true, ['L-1', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'build'],
+    ['exercise', true, ['L-1', 'L-2', 'L-4', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'build'],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-11'], 'build'],
     // The commit of somebody else's change still holds what was mended here.
-    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-10'], 'review'],
+    ['whole', false, ['L-1', 'L-2', 'L-4', 'L-5', 'L-7', 'L-8', 'L-9', 'L-10', 'L-11'], 'review'],
   ] as const) {
     const shop = project({ ledger, stages: [{ stage, item: isAlone ? 'S1' : 'S9' }] })
     const items = ['S1', 'S9'].map((id) => ({ id, title: 'A part', paths: [], requirements: [], premises: [], ...(id === 'S9' ? { stage: 'whole' } : {}) }))
@@ -614,4 +620,75 @@ test('a fix that nobody can read now is named with the reason, and nothing is pr
     expect([name, await shop.review(input)]).toEqual([name, { text: says, exitCode: 1 }])
     expect([name, [...shop.files.keys()]]).toEqual([name, before])
   }
+})
+
+// A requirement that comes with a repair
+
+/** What `end` still asks for of the readings, or `null`. */
+async function owedAtEnd(made: Reviewed): Promise<string | null> {
+  const [part] = reviewParts(made.$)
+  const facts = { call: made.scope, folder: shopFolder, session: { name: 'shop-1', end: null } } as unknown as EndFacts
+  return part?.kind === 'bar' ? part.ask(facts) : 'no bar'
+}
+const wish = { statement: 'A sum below nothing is refused.', source: 'derived: nobody owes less than nothing', proof: 'node --test ends with 0', kind: 'test' }
+const oneItem = { plan: { items: [planned('S1', 'The till')] } }
+const giveMore = async (made: Reviewed): Promise<void> => {
+  expect(await made.call('plan', { items: [{ id: 'S1', requirements: [wish] }] })).toMatchObject({ exitCode: 0 })
+}
+/** The reader's last report with a verdict on the requirement, as `report` takes it where the message names it. */
+const answer = (made: Reviewed, name: string): void => {
+  const path = `reports/${name}.2.json`
+  const report = JSON.parse(made.files.get(`${shopFolder}/${path}`) ?? '') as object
+  made.write(path, { ...report, requirements: [{ id: 'REQ-1', verdict: 'met', evidence: 'Line 4.' }] })
+}
+
+test('a requirement that comes with a repair is read with that repair, and by a further reader only where nobody answered for it', async () => {
+  const repaired = async () => {
+    const made = await reviewed(oneItem)
+    await made.read(['R1', 'R2'], await made.change('src/S1.ts'))
+    await made.find('L-1', 'R1')
+    await made.find('L-2', 'R2')
+    await giveMore(made)
+    // By the time of its commit a landing closes what was given before.
+    await made.pass()
+    made.made.clock.now = Date.parse(made.now())
+    const older = await made.change('src/S1.ts', 'S1', 'mended\n')
+    const repair = await made.change('src/S1.ts', 'S1', 'mended and refused\n')
+    return { made, older, repair }
+  }
+  // The commit that meets it may be the later one.
+  const { made: early, older } = await repaired()
+  const before = fixReadingOf((await early.call('review', { stage: 'slice', item: 'S1', fix: older })).text)
+  expect([before?.commit, before?.requirements]).toEqual([older, undefined])
+
+  for (const [name, answers, isOwed] of [['nobody', [], true], ['the first', ['R1'], false], ['the second', ['R2'], false]] as const) {
+    const { made, repair } = await repaired()
+    const { text } = await made.call('review', { stage: 'slice', item: 'S1', fix: repair })
+    const asked = text.split(/(?=^Send )/m).filter((part) => part.startsWith('Send ')).map((part) => fixReadingOf(part)?.requirements)
+    expect([name, asked]).toEqual([name, [['REQ-1'], ['REQ-1']]])
+    const pages = [...text.matchAll(/`([^`]+\.md)`/g)].map(([, path = '']) => made.files.get(path))
+    for (const page of pages) expect(page).toContain(`\n- ${briefTexts.requirement('REQ-1', wish.statement, wish.source, `test: ${wish.proof}`)}\n`)
+    await made.readAgain('R1', repair, ['L-1'])
+    // Nobody further is asked for while a finder is still to read the repair, since that one can answer for both.
+    const waits = coveredTexts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: repair })
+    expect([name, await owedAtEnd(made)]).toEqual([name, coveredTexts.stays('shop-1', [waits])])
+    await made.readAgain('R2', repair, ['L-2'])
+    for (const one of answers) answer(made, one)
+    const given = coveredTexts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }, { by: repair })
+    expect([name, await owedAtEnd(made)]).toEqual([name, isOwed ? coveredTexts.stays('shop-1', [given]) : null])
+  }
+})
+
+test("a writer's repair that a requirement came with lands once its finder answered for both", async () => {
+  const made = await reviewed(oneItem)
+  await made.read(['R1'], await made.build('S1-BUILD'))
+  await made.find('L-1', 'R1')
+  await giveMore(made)
+  const repair = made.further('S1-BUILD', 'mended')
+  const { text } = await made.call('review', { stage: 'slice', item: 'S1', fix: 'S1-BUILD' })
+  expect(fixReadingOf(text)).toMatchObject({ entries: ['L-1'], requirements: ['REQ-1'] })
+  await made.readAgain('R1', repair, ['L-1'])
+  expect((await made.call('land', { agent: 'S1-BUILD' })).exitCode).toBe(1)
+  answer(made, 'R1')
+  expect(await made.call('land', { agent: 'S1-BUILD' })).toMatchObject({ exitCode: 0 })
 })

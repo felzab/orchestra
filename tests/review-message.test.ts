@@ -13,6 +13,8 @@ test('what a reader is asked to read of a fix is read back from the message, and
   const message = fixMessage(reading)
   expect(fixReadingOf(message)).toEqual(reading)
   expect(fixReadingOf(`One word first.\n${message}`)).toEqual(reading)
+  const more = { ...reading, requirements: ['REQ-5', 'REQ-6'] }
+  expect(fixReadingOf(`${fixMessage(more)}\nOne word more.`)).toEqual(more)
   const [heading = '', commit = '', ...rest] = message.split('\n')
   const others = [
     '',

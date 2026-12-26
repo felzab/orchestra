@@ -184,6 +184,15 @@ export const planTexts = {
   oldOrders: (agents: readonly string[]): string =>
     `The orders of these agents are older than the plan now: ${listed(agents)}. Tell each by SendMessage what changed for ` +
     'it, or stop it. Its report answers the ids of its order.',
+  /** `ids` came to the item after it was read. */
+  toBeRead: (item: string, ids: readonly string[]): string => {
+    const them = ids.length === 1 ? 'that' : 'those'
+    return (
+      `${item} was read before it had ${listed(ids)}, so it still has to be read against ${them}. Where its last change repairs what a ` +
+      `reader found at the stage \`slice\`, that reader answers for ${them} together with the repair: call \`review\` with "fix". ` +
+      `Otherwise a further reader does: call \`review\` with the stage \`slice\` and the item ${item}.`
+    )
+  },
   nothing: 'Nothing in the plan changed.',
   /** Behind the sentence that something looked like a secret: the fields it was taken out of. */
   maskedIn: (fields: readonly string[]): string =>

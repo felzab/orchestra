@@ -21,6 +21,9 @@ export const questionTexts = {
   ways:
     '"Which things does somebody do with the result that run through two or more parts? Follow each from its first step to ' +
     'its last, also stopped half-way and taken up again, and begun in another state than the usual one."',
+  followed:
+    '"Follow each instruction it gives from the first step to the last, as somebody who does not know the project and holds ' +
+    'only this page: where do they have to know, find or decide something it does not say?"',
   intent:
     '"What is missing of what was asked? What is there that nobody asked for? What differs from the plan with no amendment ' +
     'that records it?"',
@@ -134,7 +137,8 @@ export const soFarTexts = {
     `${id}${weight === null ? '' : `, ${weight}`}: ${text} · ${state}`,
   open: (item: string | null): string => (item === null ? 'open' : `open, to be mended with ${item}`),
   withPerson: 'open, and the person decides on it',
-  letStand: (ruling: number): string => `left as it is, as the person decided in ruling ${String(ruling)}`,
+  letStand: (ruling: number | undefined): string => `left as it is, as the person decided in ruling ${String(ruling)}`,
+  outside: 'left as it is, since it lies outside the request',
   /** For whoever is asked just that, who must not read an answer here. */
   asked: 'your message asks you whether it is mended',
   /** For another one that a commit of that fix closed, which may be the same matter in other words. */

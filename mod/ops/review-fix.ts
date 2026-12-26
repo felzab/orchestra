@@ -27,7 +27,7 @@ import { appliesRule, checklistsOf } from '../io/checklists.ts'
 import { changeStage, folderOf, moveTree, nameOf, writeDiff } from '../io/frozen-copy.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { findLiveSession, type Live } from '../io/holder.ts'
-import { FileShut, readStand } from '../io/readings.ts'
+import { FileShut, givenSince, readStand } from '../io/readings.ts'
 import { inTurn, readEntries, readJson, readLines, writeText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
@@ -132,6 +132,9 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
   if ('file' in stand) return endUnreadable(stand.file)
   // A landing may have closed one that is asked about.
   const known = openEntries(stand.ledger.filter(({ event }) => event !== 'close'))
+  const mended = stand.plan.items?.find(({ id }) => id === fix.item)
+  // At an older commit of the item a later one is missing that may be what meets the requirement.
+  const isNewest = fix.by !== null || mended?.landed === fix.commit
   const said: string[] = []
   const moved = new Set<string>()
   for (const { stage, chain, entries, span } of finders) {
@@ -154,8 +157,8 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     if (why !== null) return failed(ran([...said, why]).text)
     const tree = fix.by?.tree ?? `${folder}/tree`
     // Whoever judged the look of the first version judges it in the new one too.
-    const given = chain.flatMap((one) => readFacts(stand.orders.find((order) => order.name === one)?.text ?? '', one) ?? [])
-    const seesLook = given.some(({ checklists }) => checklists.some((path) => path.endsWith('/visual.md')))
+    const orders = chain.flatMap((one) => readFacts(stand.orders.find((order) => order.name === one)?.text ?? '', one) ?? [])
+    const seesLook = orders.some(({ checklists }) => checklists.some((path) => path.endsWith('/visual.md')))
     const before = await step(stageSteps.findFix, () => beforeFix($, call, span.change))
     const paths = [...before.keys()]
     const held = await step(stageSteps.findFix, () => heldIn($, live, paths, seesLook))
@@ -166,13 +169,15 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     // The coordinator types the message, so all that the program does not read back from it stands in a file.
     const page = `${folder}/fix-${String(written)}.md`
     const askedAbout = known.filter(({ id }) => entries.includes(id))
+    const requirements = mended !== undefined && isNewest && kind === 'slice' && stage.item === mended.id ? givenSince(stand, mended) : []
+    const given = (stand.plan.requirements ?? []).filter(({ id }) => requirements.includes(id))
     const unseen = [...before].filter(([path]) => needsShell(path)).map(([path, commit]) => ({ path, commit }))
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, held, unseen, soFar))))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, given, held, unseen, soFar))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
     // `Read` shows it a PDF.
-    const shut = given.some(({ job }) => typeOf(job) === 'reviewer') ? paths.filter(isOffice) : []
+    const shut = orders.some(({ job }) => typeOf(job) === 'reviewer') ? paths.filter(isOffice) : []
     if (shut.length > 0) said.push(fixMessageTexts.noShell(name, shut))
-    said.push(texts.send(name, `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries })}`))
+    said.push(texts.send(name, `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries, requirements })}`))
   }
   return { ...ran(said), kind: finders.every(({ span }) => span === null) ? 'failed' : 'ran' }
 }
