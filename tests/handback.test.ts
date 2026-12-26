@@ -310,10 +310,9 @@ test('each thing of the session stands once under its heading, and last how the 
     [
       short.needs,
       [
-        '- Begin the next session, `shop-2`. What it builds: the back office. Open a new conversation in this folder and type `/orchestra:start`. 1 more session is planned after it.',
-        `- ${handbackTexts.fromPhone('shop')}`,
         '- Blue or red?',
         '- If the work on the Git branch `shop-1` is not in `main` yet, tell Claude to merge it before the next session begins.',
+        '- Begin the next session, `shop-2`. What it builds: the back office. Open a new conversation in this folder and type `/orchestra:start`. 1 more session is planned after it.',
       ].join('\n'),
     ],
     [
@@ -330,6 +329,7 @@ test('each thing of the session stands once under its heading, and last how the 
         '- Claude goes on with 2 things that are still open.',
         '- Work that agents left on "The till", "The drawer" and "The rack" is not merged. The next `/orchestra:start` asks what is to become of it.',
         '- 2 copies of the project that agents worked in are still on this computer. If you need nothing from them, tell Claude to remove them.',
+        `- ${handbackTexts.fromPhone('shop')}`,
       ].join('\n'),
     ],
   ])
@@ -481,7 +481,7 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   // Once they have ended the work there, no session of the plan comes any more.
   expect(shortOf(await project(plans).stop()).get('')).toBe(handbackTexts.workStopped('shop'))
   // Nothing is built yet, so no line says that a proof or a reader of the result is missing.
-  expect(brief.get(short.know)).toBe(short.noReader)
+  expect(brief.get(short.know)).toBe(`${short.noReader}\n- ${handbackTexts.fromPhone('shop')}`)
   const planned = partsOf(fullOf(planning, 'shop-plan'))
   expect(planned.get(headings.done)).toStartWith(
     `- The session \`shop-2\`. What it builds: The page. Its specification: \`${shop}/specs/shop-2.md\`.\n` +
@@ -550,7 +550,7 @@ test('what waits for a last look of the person is counted apart from what was sh
     const full = fullOf(one)
     expect(partsOf(full).get(headings.outcome)).toContain(`What it had to meet: ${met}.`)
     expect(partsOf(full).get(headings.yours)).toBe(steps.slice(0, waiting).map((step) => `- ${step}`).join('\n'))
-    expect(shortOf(text).get(short.needs)).toEndWith(`\n${steps.slice(0, waiting).map((step) => `- ${step}`).join('\n')}`)
+    expect(shortOf(text).get(short.needs)).toStartWith(`${steps.slice(0, waiting).map((step) => `- ${step}`).join('\n')}\n`)
     for (const said of [text, full]) for (const step of steps.slice(0, waiting)) expect(said.split(step)).toHaveLength(2)
     const [held, waits] = listed
     const inFull = checked.replace('.\n\n', `.\n${held}\n\n`)
@@ -705,7 +705,7 @@ test('of a long list the person gets what is theirs to do, the first important f
     '  - Found again after it had been settled: The desk is shut.',
     '  The remaining 5 are not rated important.',
   ])
-  expect(shortOf(await ended(many, { plan: { ...state.plan, sessions: [next] }, log: [] })).get(short.know)).toBe(short.withClaude(7))
+  expect(shortOf(await ended(many, { plan: { ...state.plan, sessions: [next] }, log: [] })).get(short.know)).toStartWith(`${short.withClaude(7)}\n`)
   // Nor does it make five others many.
   expect(await ended([...claudes.slice(0, 5), unweighed], { log: [] })).not.toContain('findings of agents')
   // Once the work has ended nobody has them, also not the session that was to come.

@@ -156,21 +156,19 @@ async function findMergedInto($: EngineInterface, facts: EndFacts): Promise<stri
 const isGranted = ({ endings }: Exclude<NonNullable<Awaited<ReturnType<typeof findWishes>>>, string>[number]): boolean =>
   endings.every(({ ending }) => ending === finalTexts.settled || ending === finalTexts.forLook)
 
-/** What is theirs to do: first how the next session begins, where one is planned. */
+/** What is theirs to do, in the order they do it: where another session is planned, its beginning comes last. */
 async function sayYours($: EngineInterface, facts: EndFacts): Promise<string> {
-  const { call, session, next } = facts
+  const { session, next } = facts
   const { items, unreadable } = await readStanding($, facts)
   const isOver = next === null
   const theirs = sortEntries(items).waiting.filter(({ holder }) => holder === 'person')
   const say = ({ kind, text }: LedgerEntry): string =>
     kind === 'question' ? short.question(text, isOver) : kind === 'finding' ? short.toDecide(text) : short.line(text)
   const lines = [
-    ...(next === null
-      ? []
-      : [short.next(next.name, next.builds ?? null, plannedIn(facts).filter(({ name }) => name !== next.name).length), `- ${handbackTexts.fromPhone(folderOf(call))}`]),
     ...unreadable.map((file) => short.line(nameFile(file))),
     ...new Set(listEntries(theirs, say, { isOver })),
     ...(await isToMerge($, facts) ? [short.toMerge(session.branch ?? '', session.base ?? '', !isOver)] : []),
+    ...(next === null ? [] : [short.next(next.name, next.builds ?? null, plannedIn(facts).filter(({ name }) => name !== next.name).length)]),
   ]
   // What stays in the project's list is shown by each start until somebody says that it is done.
   const left = isOver ? theirs.filter((entry) => entry.kind !== 'question' && outlives(entry)).length : 0
@@ -189,6 +187,7 @@ async function sayKnow($: EngineInterface, facts: EndFacts): Promise<string | nu
     [handbackSteps.amended, () => sayAmended($, facts)],
     [handbackSteps.unasked, async () => firstFew((await findUnasked($, facts)).map(short.unasked))],
     [handbackSteps.left, () => sayLeft($, facts)],
+    [handbackSteps.next, () => Promise.resolve(facts.next === null ? [] : [`- ${handbackTexts.fromPhone(folderOf(facts.call))}`])],
     [handbackSteps.updates, () => findUpdates($, facts)],
   ]
   const orNamed = async (look: () => Promise<readonly string[]>): Promise<readonly string[]> => {
