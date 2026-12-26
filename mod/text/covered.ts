@@ -253,7 +253,7 @@ export const coveredTexts = {
   notTried: (title: string): string => `${closed(title)} Nobody has tried it out.`,
   wholeNotRead: 'Nobody has looked at everything together.',
   wholeNotTried: 'Nobody has tried out the result as a whole.',
-  lastByTests: 'The last small repairs were checked by the tests alone: nobody has read them.',
+  lastByTests: "The last small repairs were checked by the project's own checks alone: nobody but whoever made them has read them.",
   /** The same where no check of the project has run and passed since, as for a result in no Git commit. */
   lastByNobody: 'Nobody but whoever made them has looked at the last small repairs.',
   notReadAtLast: 'Nobody has read the whole work once more against everything you asked for.',

@@ -27,8 +27,8 @@ const tip = ({ git }: Reviewed): string => git('/shop', 'rev-parse', 'shop-1')
 const stays = (...whys: readonly string[]): string => texts.stays('shop-1', whys)
 const whole = { stage: 'whole', item: 'S9', job: 'review-words' } as const
 const settings = (gate: unknown) => ({ '/shop/.claude/orchestra/config.json': JSON.stringify({ gate }) })
-const ranOn = (made: Reviewed, commit: string, exitCode: number): void => {
-  made.log('gateRan', { commit, commands: [{ command: 'pnpm test', exitCode, seconds: 1, output: 'o' }], notRun: [] })
+const ranOn = (made: Reviewed, commit: string, exitCode: number, notRun: readonly string[] = []): void => {
+  made.log('gateRan', { commit, commands: [{ command: 'pnpm test', exitCode, seconds: 1, output: 'o' }], notRun })
 }
 const gapOf = (kind: 'unread' | 'changed', by = ''): string =>
   texts.gap(kind === 'unread' ? { kind, item: 'S1', stage: 'slice' } : { kind, item: 'S1' }, { by })
@@ -786,6 +786,7 @@ test('the closing message says that nobody has read the last small repairs only 
     ranOn(made, tip(made), 0)
     const fix = await mendOwn(made)
     // That the tests checked them is said only once they ran on them and passed.
+    ranOn(made, fix, 0, ['pnpm lint'])
     for (const exitCode of [null, 1, 0]) {
       if (exitCode !== null) ranOn(made, fix, exitCode)
       expect([exitCode, await describeUnread(made.$, factsOf(made))]).toEqual([exitCode, [`## ${texts.heading}`, '', `- ${exitCode === 0 ? texts.lastByTests : texts.lastByNobody}`].join('\n')])

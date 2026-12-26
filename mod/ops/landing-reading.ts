@@ -684,10 +684,10 @@ function isLastLanding(stand: Stand, { agent, item }: Own, commits: readonly str
   return isMendOnly(stand, agent, (order === undefined ? null : readFacts(order.text, agent))?.requirements ?? [])
 }
 
-/** Whether a check of the project ran behind this landing and passed. */
+/** Whether each check of the project ran behind this landing and passed. The log names one that the person has not allowed. */
 function isTested({ log }: Stand, { commit }: Landed): boolean {
   const at = log.findIndex((line) => isOfKind(line, 'landed') && line.commit === commit)
-  return log.slice(at + 1).some((line) => isOfKind(line, 'gateRan') && line.commands.every(({ exitCode }) => exitCode === 0))
+  return log.slice(at + 1).some((line) => isOfKind(line, 'gateRan') && (line.notRun ?? []).length === 0 && line.commands.every(({ exitCode }) => exitCode === 0))
 }
 
 /** The files that the order of whoever read the whole gives them beside the items. */
