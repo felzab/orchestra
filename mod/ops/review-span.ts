@@ -5,10 +5,12 @@ import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import { isWriter } from '../core/jobs.ts'
 import { isReaderText } from '../core/pages.ts'
 import { liesIn } from '../core/places.ts'
-import { reportFile, reportPage } from '../core/paths.ts'
+import { planFile, reportFile, reportPage } from '../core/paths.ts'
 import { isOneOfOnePart, isStage, needsShell, partsOf, type ReadersAsked } from '../core/readers.ts'
 import { isOfSession } from '../core/ready.ts'
+import { isSimple } from '../core/simple.ts'
 import {
+  asPlan,
   asReport,
   type Helper,
   isOfKind,
@@ -356,7 +358,11 @@ async function ofResults(
     }
   }
   const isSent = ({ id }: PlannedItem): boolean => helpers.some((one) => one.item === id && one.session === live.session.name)
-  if (items.length === 0) return parts.some(isSent) ? texts.nothingJudged : texts.nothingNamed
+  if (items.length === 0) {
+    if (parts.some(isSent)) return texts.nothingJudged
+    const plan = await readJson($, planFile(live.folder), asPlan)
+    return plan.kind === 'missing' && isSimple(live, null) ? texts.noPlan : texts.nothingNamed
+  }
   const found: string[] = []
   const lost: string[] = []
   const left: string[] = []

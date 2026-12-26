@@ -210,6 +210,9 @@ export const reviewAnswers = {
     `Nothing of ${id} waits for a reader: no agent has work on it that nobody read, and \`land\` has recorded no change of ` +
     `your own for it. Where you changed it yourself, record that with \`land\`. ${again}`,
   nothingJudged: 'No accepted report says what the result of this work is. Judge the reports first. Then make the same call again.',
+  noPlan:
+    'This work has no plan, so it has no stage of the review: one agent checks all of it, or two at `thorough`. Call `end`, ' +
+    'which gives the call that sends it out.',
   nothingNamed:
     'No agent reported on this work, and the plan names no file that holds its result. Where you made the result yourself, ' +
     'write it into a file and name that with `plan` under "paths" of its item. Then make the same call again.',

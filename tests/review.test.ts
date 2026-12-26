@@ -1059,6 +1059,16 @@ test('at each level a stage has the readers it calls for, and says why where it 
   }
 })
 
+test('a work without a plan has no stage to call, and is told what sends out who checks it', async () => {
+  for (const kind of ['build', 'research'] as const) {
+    const shop = project({ kind, way: 'simple' })
+    shop.commit('/shop', { 'src/tea.ts': 'one\n' })
+    shop.files.delete(`${folder}/plan.json`)
+    const { exitCode, text } = await shop.review({ stage: 'whole' })
+    expect([kind, exitCode, text.includes(texts.noPlan)]).toEqual([kind, 1, true])
+  }
+})
+
 test('a result in no commit is read from copies, by who fits its files, and the order names what nobody finds', async () => {
   const tree = '/home/ada/.cache/orchestra/shop/shop-1/review/whole-1/tree'
   for (const [name, way, file, jobs] of [
