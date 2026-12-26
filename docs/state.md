@@ -544,7 +544,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `sessions[].number` | a whole number, 1 or more | Its number |
 | `sessions[].name` | text | Its name: `<work>-plan` for the session that plans, and `<work>-1`, `<work>-2` and so on for the others. Orchestra opens none with another name |
 | `sessions[].state` | one of `planned`, `running`, `ended`, `dropped` | How far it is |
-| `sessions[].specification` | text or `null` | The path, inside the work's folder, of what it has to build |
+| `sessions[].specification` | text or `null` | The path, inside the work's folder, of what it has to build. `null` for a session behind the first until it is about to begin |
 | `sessions[].preconditions` | a list | What has to hold before it begins |
 | `sessions[].preconditions[].text` | text | The condition in words |
 | `sessions[].preconditions[].command` | a list of texts, at least one, or `null` | The command that checks it, as a program and its arguments: `["node", "check.js"]`. `/orchestra:do begin` shows the command and does not run it. Claude runs it in the shell, where your permission rules count, and the condition holds where it ends with exit code 0 |

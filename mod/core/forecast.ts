@@ -57,6 +57,8 @@ interface Row {
 type Follow = 'repair' | 'look' | 'retry'
 
 interface Places {
+  /** Whoever goes out before any item begins. */
+  readonly first: readonly Place[]
   readonly rows: readonly Row[]
   /** Those who take the result as a whole, once every item is done. */
   readonly whole: readonly Place[]
@@ -99,10 +101,31 @@ function placesOf(stand: Stand): Places | null {
   const { name } = session
   const parts = partsOf(plan, stand.kind).filter((item) => isOfSession(plan, item, name))
   const own = parts.filter((item) => !hasNothingLeft(item, plan, [name]))
-  if (own.length === 0) return parts.length > 0 ? { rows: [], whole: [], final: [], follow: [] } : null
+  if (own.length === 0) return parts.length > 0 ? { first: [], rows: [], whole: [], final: [], follow: [] } : null
   // The kind of a work is `plan` for as long as its one session only plans, as `isPlanning` has it.
-  if (stand.kind === 'plan') return { rows: rowsOfPlanning(stand, own), whole: [], final: [], follow: [] }
+  if (stand.kind === 'plan') return { first: [], rows: rowsOfPlanning(stand, own), whole: [], final: [], follow: [] }
   return placesOfBuilding(stand, plan, own)
+}
+
+/** The item in the order of whoever reads the requirements of a session, which stands in no plan. */
+export const requirementsItem = (session: string): string => `${session}-REQUIREMENTS`
+
+/** The items of the plan whose document this session's specification is, given up or not. One written as the session began has none. */
+export function itemsOfSpecification({ sessions, items = [] }: Plan, session: string): readonly PlannedItem[] {
+  const path = sessions.find(({ name }) => name === session)?.specification ?? null
+  return path === null ? [] : items.filter(({ paths }) => paths.some((one) => one === path || one.endsWith(`/${path}`)))
+}
+
+/**
+ * Who reads the specification that the coordinator wrote as the session began, by the order of `plan-show`, until the first
+ * part is under way. One that a plan session made was read there.
+ */
+function readersOfSpecification({ session: { name, way }, helpers }: Stand, plan: Plan, own: readonly PlannedItem[]): readonly Place[] {
+  const isWritten = plan.sessions.some((one) => one.name === name && one.specification !== null)
+  if (way !== 'thorough' || !isWritten || itemsOfSpecification(plan, name).length > 0) return []
+  const mine = helpers.filter(({ session }) => session === name)
+  if (own.some(({ landed }) => landed !== undefined) || mine.some(({ job }) => job === 'build')) return []
+  return [{ item: null, job: 'read-plan', agent: doerOf(mine.filter(({ item }) => item === requirementsItem(name))) }]
 }
 
 /**
@@ -110,7 +133,8 @@ function placesOf(stand: Stand): Places | null {
  * landed without one. In a review of something that exists nothing is built. How many lines change, and whether a path is
  * one the project declares for its data, is not known here, so only the plan's own mark gives an item a second reader.
  */
-function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }: Stand, plan: Plan, own: readonly PlannedItem[]): Places {
+function placesOfBuilding(stand: Stand, plan: Plan, own: readonly PlannedItem[]): Places {
+  const { kind, session, helpers, final, hasFindings = false } = stand
   const isBuilt = kind !== 'review'
   const isCommitted = (item: PlannedItem): boolean => !isBuilt || (kind === 'build' && session.branch !== null && goesIntoGit(item))
   const committed = own.filter(isCommitted)
@@ -216,7 +240,7 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const isTried = tried.length < stages.length && tried.some((one) => one.stage === 'exercise' && singles.has(one.item))
   const fixes = helpers.filter((one) => one.session === session.name && one.job === 'fix' && (isUnderWay(one) || one.report !== null))
   const follow = isBuilt ? followOf([...whole, ...last.flat()], fixes, { hasFindings, isTried: isTried || session.way !== 'thorough' }) : []
-  return { rows, whole, final: last, follow }
+  return { first: kind === 'build' ? readersOfSpecification(stand, plan, own) : [], rows, whole, final: last, follow }
 }
 
 /** What follows the readers of the whole. `fixes` are the agents of the session that repair what has landed. */
@@ -284,7 +308,8 @@ function rowsOfPlanning({ session, helpers }: Stand, own: readonly PlannedItem[]
   })
 }
 
-const allOf = ({ rows, whole, final }: Places): readonly Place[] => [
+const allOf = ({ first, rows, whole, final }: Places): readonly Place[] => [
+  ...first,
   ...rows.flatMap(({ build, readers }) => [...build, ...readers.flat()]),
   ...whole,
   ...final.flat(),
@@ -438,7 +463,7 @@ export function forecastOf(stand: Stand, minutes: ReadonlyMap<string, number>, n
   }
   const final = places.final.reduce((sum, stage) => sum + longest(stage.map(left)), 0)
   const chain = longest(places.rows.map(endOf))
-  const called = Math.max(chain, inTurn / atOnce) + longest([...places.whole.map(left), final])
+  const called = longest(places.first.map(left)) + Math.max(chain, inTurn / atOnce) + longest([...places.whole.map(left), final])
   // Whoever repairs is read again too, but at the level that sends no reader, where that is not counted behind the whole.
   const isRead = stand.session.way !== 'quick' && !places.follow.includes('look')
   const lookAt = ({ job }: Helper): number => (job === 'fix' && isRead ? lookOf([{ job: 'review-code' }]) : 0)

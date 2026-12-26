@@ -15,7 +15,7 @@ A plan session has no branch and changes nothing in the project. Its documents l
 - **A study** is a runner's, with the job `research`. **A reader** is a reviewer with the job
   `read-plan`, sent once the draft stands in place.
 - `brief` needs an item of the plan: enter one for each document and study, without a requirement, as its
-  step begins. A reader goes out from its document's item, or from one of its own.
+  step begins. A reader goes out from its document's item.
 
 ## The twelve steps
 
@@ -60,12 +60,12 @@ repair stands in place, since nothing lands here.
    the session.
 9. **The cut.** *From* the requirements and what each needs. *Makes* the sessions, as below. *Check:*
    `plan-show` names no requirement and no session. *The person* sees them at step 12.
-10. **The specifications.** *From* steps 5, 7 and 9. *Makes* `specs/<session>.md` for each session, in
-    the form below; give the session its path with `plan`. *Check:* its reader.
+10. **The specification.** *From* steps 5, 7 and 9. *Makes* `specs/<session>.md`, as below, for the first
+    build session alone; give it its path with `plan`. *Check:* its reader. A later one is written and read
+    as its session begins, since it builds on what then stands.
 11. **The plan in plain words.** *From* steps 9 and 10. *Makes* the text of the approval: the cut, the
     forecast, whose times are those of `estimate` and never your own, the cases added since step 8, and the
-    person's own steps with their time. *Check:*
-    the first specification's reader reads it too.
+    person's own steps with their time. *Check:* step 10's reader.
 12. **Approval.** First give up this session's items with `plan`, saying where each result stands;
     `plan-show` then ends with 0. *The person* decides once, through the ask tool, on the text of step 11
     and what the first build session would else ask:
@@ -99,9 +99,9 @@ is the person's words, ask them first. A sentence or ruling that asks for nothin
 Work is one session unless a cut buys something:
 
 - **The later part waits on something outside:** the person's decision, a merge, a release, a deploy, or
-  a measurement that decides how it is built. Its specification holds what does not depend on the answer,
-  and names the answer as a precondition, which `plan` takes with a command that ends with 0 once the
-  answer is there: for a decision, a search for its question in the work's `rulings.jsonl`.
+  a measurement that decides how it is built. The answer is its precondition, which `plan` takes with a
+  command that ends with 0 once it is there: for a decision, a search for its question in the work's
+  `rulings.jsonl`.
 - **Later parts build on this one,** and the cut has it read and used as a whole before they do.
 - **A part can be reviewed, merged and taken back by itself,** and the person wants it so.
 - **The person said how much fits into one sitting,** such as one evening: cut there, where the first part
@@ -113,7 +113,7 @@ no reason.
 
 Enter each session in the field `sessions` of `plan`: its requirements, what it builds, and what its
 boundary buys and costs. Show "one session" beside every cut; the person can say either. For the forecast
-give `estimate` the agents you expect in each session.
+give `estimate` the agents you expect in each session, a later specification's reader too.
 
 ## A specification
 

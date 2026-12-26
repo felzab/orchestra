@@ -74,8 +74,11 @@ async function describe($: EngineInterface, { session, folder }: OrderFacts): Pr
   // `plan-show` names the request and a ruling that cannot be read among what is missing, above this order's call.
   const words = request.kind === 'found' ? request.value.trimEnd() : ''
   const fence = fenceOf(words)
+  // Where somebody has read it already, nobody goes out with this order.
+  const specification = plan.sessions.find(({ name }) => name === session.name)?.specification ?? null
   const sections: readonly (readonly [string, readonly string[]])[] = [
     [texts.aim, [texts.questions]],
+    [texts.specification, specification === null ? [] : [texts.unread(`${folder}/${specification}`, `${folder}/design`)]],
     [texts.words, words === '' ? [] : [texts.asSaid(requestFile(folder)), `${fence}\n${words}\n${fence}`]],
     [texts.answers, answers.length === 0 ? [] : [answers.join('\n')]],
     [
