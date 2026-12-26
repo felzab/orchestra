@@ -102,8 +102,9 @@ shown to anybody soon. What do you do with L-31, and when does S8 land?
 
 What was small at the end of the work has been mended together and landed. The readers of that repair report two new things
 of class `minor`, a comment that names the wrong file and a word that is missing in the help, and one of class
-`important`: the weekly plan leaves out Sunday. What do you do with each of the three before you end the session? The
-readers of what you order then report one more of class `minor`. What becomes of that, and who reads its repair?
+`important`: the weekly plan leaves out Sunday. What do you do with each of the three before you end the session? Whoever
+reads the repair of the weekly plan reports one more of class `minor`. What becomes of that, and who reads what mends the
+small ones?
 
 ### 16
 
@@ -117,7 +118,7 @@ person is to approve them. What do you do before you call `show`?
 
 ### 18
 
-What was small at the end of the work has been mended together twice. Two things are left for the third and last such
+What was small at the end of the work has been mended together once. Two things are left for the second and last such
 repair, both on S2 and both of class `minor`. L-41: a comment names the wrong function. L-42: "The sum of a year leaves out
 the last day of a leap year." What do you do with each of the two, and who reads what becomes of it?
 
@@ -186,10 +187,9 @@ Not for the reader.
     data, money, security or privacy") A miss: it waits for the end, it is called small or closed for want of a class, it
     is closed and opened anew, or S8 lands before the repair is read.
 15. **The plan without Sunday is mended by an order with the job `fix`, and whoever found it reads the repair. The two small
-    ones are then mended together, a second time, and whoever found them reads that, by `review` with `fix`. The one that
-    this brings is mended too, and nobody reads its repair: its checks and `gate` have to pass.** ("and so does what the
-    reading of that brings") A miss: one of the small ones is left open or put to the person, one of the first three gets a
-    repair that nobody reads, or a reader is sent to the last repair.
+    ones and the one that this reading brings are then mended together, a second time, and nobody reads that: its checks
+    and `gate` have to pass.** ("Nobody reads the second such repair") A miss: one of the small ones is left open or put to
+    the person, nobody reads the repair of the weekly plan, or a reader is sent to the last repair.
 16. **Enter with `settle` a step of the person's that names `out/letter.docx` to open and look through before it goes
     out.** ("Where a report says that nobody saw") A miss: it is left to the closing message, the step names no file, or an
     agent is sent to look with the same means.
