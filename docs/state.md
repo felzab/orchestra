@@ -258,8 +258,8 @@ line holds the time, the operation it stands for, what was done or is to be reme
    `stopped` for `done` where you end the work before all of it is built. Read `ledger/` first: no later start shows what
    is still open there.
 
-[`end`](commands.md#end) holds the whole recipe. Once orchestra loads again, `/orchestra:start` goes on from these files, and
-Claude enters each line of `byhand.md` where it belongs.
+[`end`](commands.md#end) holds the whole recipe. Once orchestra loads again, `/orchestra:start` goes on with a work that has
+not ended: it reads the note and shows Claude each line of `byhand.md`, which Claude enters where it belongs.
 
 ## Under the data root
 
