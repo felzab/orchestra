@@ -610,12 +610,28 @@ test('a change to what somebody was sent to try out before asks for its flow onc
       },
       true,
     ],
+    [
+      'its writer made one commit more behind that, which changes no file',
+      async () => {
+        const made = await reviewed({ session: { way: 'thorough' }, plan: { items } })
+        await made.read(['U1'], await made.build('S1-BUILD'), { ...exercise, item: 'S1' })
+        const tree = made.treeOf('S1-BUILD')
+        made.git(tree, 'commit', '--allow-empty', '-m', 'The till adds up')
+        await made.read(['R1'], made.git(tree, 'rev-parse', 'HEAD'))
+        return (await made.call('land', { agent: 'S1-BUILD' })).text
+      },
+      false,
+    ],
   ]
   for (const [name, land, isAsked] of cases) {
     const text = await land()
     expect([name, text]).toEqual([name, expect.stringMatching(/ is in your project now: | is recorded as your own /)])
     expect([name, text.includes(landTexts.tryAgain('S1')) || text.includes(landTexts.tryAgain('S2'))]).toEqual([name, isAsked])
   }
+  // Whoever tried it out found a fault and is sent its repair, so a second one would only try the same again.
+  const found = await begin()
+  await found.find('L-3', 'U1', { stage: 'exercise' })
+  expect(await change(found, 'S1')).toContain('reads this repair by `review` with "fix" has tried it again')
 })
 
 test('in a review what an agent repairs lands once whoever found it has read it, also outside the part', async () => {

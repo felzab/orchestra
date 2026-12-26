@@ -90,7 +90,8 @@ export const landTexts = {
   /** For an item with flows that somebody was sent to try out before the change was made. */
   tryAgain: (item: string): string =>
     `Whoever was sent to try ${item} out had a state without this change before them. Where it touches a flow of ${item}, ` +
-    `call \`review\` with the stage \`exercise\`, the item ${item} and that flow as "flow", once their report is accepted.`,
+    `call \`review\` with the stage \`exercise\`, the item ${item} and that flow as "flow", once their report is accepted. ` +
+    `Whoever tried ${item} out and reads this repair by \`review\` with "fix" has tried it again, so then send nobody else.`,
   steps: (steps: readonly { readonly command: string; readonly exitCode: number }[]): string =>
     `The project's steps that ran:\n${listed(steps.map(({ command, exitCode }) => `${command}: exit code ${String(exitCode)}`))}`,
 }

@@ -469,11 +469,14 @@ export async function askToTryAgain($: EngineInterface, scope: Scope, folder: st
   const { workspace } = scope.place
   const holds = async (stage: SessionStage, commit: string): Promise<boolean> =>
     stage.commit !== null && (await isIn($, workspace, commit, stage.commit, 'no'))
+  // A commit whose message alone was changed is another one with the same files.
+  const isAlike = async ({ commit }: SessionStage): Promise<boolean> =>
+    commit !== null && (await treeOf($, scope, commit).catch(() => null)) === (await treeOf($, scope, change))
   let isTried = false
   for (const { stage, readers } of stand.ordered) {
     const isHere = stage.stage === 'exercise' && stand.session.stages?.includes(stage) === true
     if (!isHere || !readers.some(({ reader }) => stand.helpers.some(({ name }) => name === reader))) continue
-    if (await holds(stage, change)) return null
+    if ((await holds(stage, change)) || (await isAlike(stage))) return null
     if (stage.item === id) isTried = true
     if (items.some((one) => one.id === stage.item && !isStage(one))) continue
     for (const one of landedHere(stand)) if (one.item === id && (await holds(stage, one.commit))) isTried = true
