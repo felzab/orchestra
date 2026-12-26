@@ -17,7 +17,7 @@ export const planReadingTexts = {
   /** `ids` are the entries of what the reader found and asked. */
   points: (ids: readonly string[]): string =>
     `No further order to build or to mend goes out, since ${listed(ids)} ${ids.length === 1 ? 'is an open point' : 'are open points'} on the requirements. ` +
-    'Put each right with plan or amend and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
+    'Put each right with plan or amend, or in the specification where that alone says it, and close it with settle as "moot", with the requirement that now says it as its evidence. ' +
     "Of a line from the person's own words amend changes the proof alone, and that to the same kind or a stronger one and never from their own look to another kind, so add with plan one that says what it leaves open. " +
     'A point that asks for no change closes so too, with the reason. ' +
     'Give none to a part with "fix", which would keep that part from landing. ' +
@@ -65,6 +65,12 @@ export const requirementsOrder = {
     'A point that only the person can settle is one finding, with the answers you see in its repair, and does not stand in `questions` again. Name in the place of each finding, by its id, ' +
       'every requirement whose words its answer could change, and where it would add a line, those of each part that would have to meet it, and no other: the parts that hold one of these wait for the answer.',
   ].join('\n\n'),
+  specification: 'The specification',
+  /** `path` is of the session's specification, and `design` the folder of the plan's design. */
+  unread: (path: string, design: string): string =>
+    `\`${path}\` was written as this session began, and nobody has read it yet. The session is built from it, so read it whole and ask your three things of it too. ` +
+    `Then hold it against the design in \`${design}\`, of which you read the parts it realises, against what they decided since and against the lines of the parts below, which the person has approved: ` +
+    'a finding is each place where it says something else than one of these, leaves out what one of them asks of this session, or takes something in the project for standing that is not there as it says.',
   words: "The person's words",
   /** `path` is the file of the request, whose text follows in a block. */
   asSaid: (path: string): string => `As \`${path}\` holds them.`,

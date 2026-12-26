@@ -2,7 +2,8 @@
 import type { EngineInterface, ToolCallInput, ToolCallResult } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { type DueFacts, findWaiting, nameDue } from '../mod/core/due.ts'
-import type { Helper, LedgerEntry, LogLine, PlannedItem, Session } from '../mod/core/records.ts'
+import { forecastOf, type Stand } from '../mod/core/forecast.ts'
+import type { Helper, LedgerEntry, LogLine, Plan, PlannedItem, Session } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { dueLine, readWaiting } from '../mod/events/due.ts'
 import { answerAsk } from '../mod/events/questions.ts'
@@ -64,9 +65,12 @@ test('at thorough the requirements of two parts are read before the first writer
   const own = { ...session, name: 'shop-2', number: 2 }
   const planning = { ...session, name: 'shop-plan', branch: null }
   const prepared: DueFacts['work'] = { name: 'shop', kind: 'build', sessions: [{ ...planning, end: at }, session] }
-  // As `plan` enters a session: each says what it builds, and one that a plan session prepared has its specification too.
+  // As `plan` enters a session: each says what it builds. The document of a plan session is an item, which it gives up.
   const ahead = { number: 1, name: 'shop-1', state: 'running' as const, specification: null, preconditions: [], builds: 'The till.' }
-  const specified: DueFacts['plan'] = { ...planOf('S1', 'S2'), sessions: [{ ...ahead, specification: 'specs/shop-1.md' }] } as DueFacts['plan']
+  const document = item('S0', { paths: [`${data}/shop/specs/shop-1.md`], dropped: 'It stands.' })
+  const withSpecification = (...items: readonly PlannedItem[]): DueFacts['plan'] => ({ format: 1, sessions: [{ ...ahead, specification: 'specs/shop-1.md' }], items })
+  const specified = withSpecification(document, item('S1'), item('S2'))
+  const readBefore = helper('S0-READ-PLAN', { session: 'shop-plan', item: 'S0' })
   const quickly: DueFacts['work'] = { name: 'shop', kind: 'build', sessions: [{ ...planning, way: 'quick', end: at }, session] }
   const cases: readonly (readonly [string, Partial<DueFacts>, string])[] = [
     ['thorough, with two parts', {}, said(texts.due)],
@@ -75,9 +79,14 @@ test('at thorough the requirements of two parts are read before the first writer
     ['one part', { plan: planOf('S1') }, ready('S1')],
     ['a second one that was given up', { plan: { format: 1, sessions: [], items: [item('S1'), item('S2', { dropped: 'No.' })] } }, ready('S1')],
     ['a later session with a wish of its own', { session: own, work: { name: 'shop', kind: 'build', sessions: [{ ...session, end: at }, own] }, helpers: [writer], log: [landed] }, said(texts.due)],
-    ['a session a plan session prepared', { work: prepared, plan: specified }, ready('S1', 'S2')],
+    ['a session whose specification was read in the plan session', { work: prepared, plan: specified, helpers: [readBefore] }, ready('S1', 'S2')],
+    ['one whose reader there broke off', { work: prepared, plan: specified, helpers: [{ ...readBefore, report: null }] }, said(texts.due)],
     ['one that a plan session prepared at quick, where nobody read it', { work: quickly, plan: specified }, said(texts.due)],
-    ['a wish that came after what a plan session prepared', { work: prepared, plan: { ...planOf('S1', 'S2'), sessions: [ahead] } as DueFacts['plan'] }, said(texts.due)],
+    // As the coordinator writes it, with no item. One reader holds it and the requirements.
+    ['a specification written as the session began', { work: prepared, plan: withSpecification(item('S1'), item('S2')) }, said(texts.due)],
+    ['the same with one part', { work: prepared, plan: withSpecification(item('S1')) }, said(texts.due)],
+    ['the same once both were read', { ...read, work: prepared, plan: withSpecification(item('S1')) }, ready('S1')],
+    ['a planned session without a specification', { work: prepared, plan: { ...planOf('S1', 'S2'), sessions: [ahead] } as DueFacts['plan'] }, said(texts.due)],
     ['a plan session', { session: planning, work: { name: 'shop', kind: 'plan', sessions: [planning] } }, ready('S1', 'S2')],
     ['a review', { work: { name: 'shop', kind: 'review', sessions: [session] } }, ready('S1', 'S2')],
     ['a writer who went out before', { helpers: [writer] }, ready('S1', 'S2')],
@@ -90,6 +99,29 @@ test('at thorough the requirements of two parts are read before the first writer
     ["a change of the coordinator's own that landed", { log: [landed] }, ready('S1', 'S2')],
   ]
   for (const [what, facts, expected] of cases) expect([what, nameDue({ ...two, ...facts }, []).line]).toEqual([what, expected])
+})
+
+test('the forecast counts the reader of a specification once, in the session that wrote it, until the first part is under way', () => {
+  const next = { number: 1, name: 'shop-1', state: 'running' as const, specification: 'specs/shop-1.md', preconditions: [] }
+  const document = item('S0', { paths: [`${data}/shop/specs/shop-1.md`], dropped: 'It stands.' })
+  const forecast = (given: Partial<Stand>, plan: Partial<Plan> = {}) =>
+    forecastOf({ kind: 'build', session, helpers: [], ...given, plan: { format: 1, sessions: [next], items: [item('S1'), item('S2')], ...plan } }, new Map([['read-plan', 15], ['build', 20]]), Date.parse(at))
+  const readersIn = (given: Partial<Stand>, plan?: Partial<Plan>) => forecast(given, plan)?.toCome.filter((job) => job === 'read-plan').length
+  const unwritten = { sessions: [{ ...next, specification: null }] }
+  const cases: readonly (readonly [string, number, Partial<Stand>, Partial<Plan>?])[] = [
+    ['nobody has read it', 1, {}],
+    ['its reader is at work', 0, { helpers: [helper(reader, { state: 'running', report: null })] }],
+    ['its reader has reported', 0, { helpers: [helper(reader)] }],
+    ['its reader broke off', 1, { helpers: [helper(reader, { state: 'stopped', report: null })] }],
+    ['a writer went out', 0, { helpers: [writer] }],
+    ['a part landed', 0, {}, { items: [item('S1', { landed: 'abc' }), item('S2')] }],
+    ['a plan session wrote it, and had it read there', 0, {}, { items: [document, item('S1'), item('S2')] }],
+    ['it is not written', 0, {}, unwritten],
+    ['nobody reads at simple before a part is built', 0, { session: { ...session, way: 'simple' } }],
+  ]
+  for (const [what, count, given, plan] of cases) expect([what, readersIn(given, plan)]).toEqual([what, count])
+  // Every part waits for it.
+  expect((forecast({})?.minutes ?? 0) - (forecast({}, unwritten)?.minutes ?? 0)).toBe(15)
 })
 
 test('in each state of the reading the line names one next step, and nobody begins before its points are settled', () => {
