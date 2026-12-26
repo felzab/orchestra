@@ -632,7 +632,9 @@ test('where no end is known, status says after what a time comes', async () => {
   for (const [files, says] of [
     [plan({}, {}), `${notYet} A time can come once the first part is done.`],
     [plan(landed, {}), `${notYet} A time can come once the first part has been read.`],
-    [plan({}), 'When this is done is not known yet: with one part, no time comes before it is done.'],
+    [plan({}), estimateTexts.standIn({ from: 23, to: 33 }, Date.parse(session('cart-1').start), now)],
+    // Nobody reads it at `quick`, which no trial was.
+    [{ ...plan({}), [`${data}/cart/work.json`]: work('cart', session('cart-1')) }, 'When this is done is not known yet: with one part, no time comes before it is done.'],
     // At `quick`, so that a builder's report is enough.
     [{ ...plan(landed, {}, {}, {}, {}), ...reported, [`${data}/cart/work.json`]: work('cart', session('cart-1')) }, `${notYet} A likely time comes once 2 parts are done.`],
   ] as const) expect([says, (await typeStatus({ [`${data}/cart/work.json`]: work('cart', session('cart-1', { way: 'simple' })), ...files })).split('\n\n')[0]?.endsWith(` ${says}`)]).toEqual([says, true])

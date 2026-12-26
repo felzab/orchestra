@@ -152,11 +152,24 @@ function describe(
   return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count, ...unknownWeek(outlook, paid)]
 }
 
+/**
+ * What stands in for the time of a plan of one part until it was built and read: the shortest and the longest of three
+ * trials of 26 December 2026 with such a plan, from the start to the end of the work. Two of them were on one wish.
+ */
+const trials = { from: 23, to: 33 } as const
+
+/** What these trials say of this work, or `null` where something was measured or the work is not like theirs. */
+function standInOf({ hasFigures, parts, forecast, session, isHeld, now }: Outlook): string | null {
+  // In a review nothing is built, and at the level `quick` nobody reads, so neither brings repairs.
+  if (hasFigures || parts.all !== 1 || !forecast.canBringRepairs) return null
+  return estimateTexts.standIn(trials, isHeld || session.conversations.length > 1 ? null : Date.parse(session.start), now)
+}
+
 /** Why no time can be told, behind the one told before where there was one. */
 function noTime(outlook: Outlook): string {
   const before = movedBy(outlook)
   const { hasFigures, forecast, parts } = outlook
-  return `${before}${hasFigures ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts, forecast.canBringRepairs, before !== '')}`
+  return `${before}${hasFigures ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts, forecast.canBringRepairs, before !== '', standInOf(outlook))}`
 }
 
 /** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */
@@ -208,7 +221,7 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   if (isNews || (isHere && call.caller === 'person')) await keepSaid($, call, read.records, isNamed ? outlook : { ...outlook, likely: null }, false)
   const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
   const waitsFor = likely !== null ? 'likely' : hasFigures ? null : 'first'
-  if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet(parts, waitsFor)}`)
+  if (!isNamed) return pass(`${movedBy(outlook)}${standInOf(outlook) ?? estimateTexts.noEndYet(parts, waitsFor)}`)
   const told = { minutes: likely.minutes.likely, end, now, pause, isGuessed: forecast.guessed.length > 0, waiting: parts.waiting }
   return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
 }
