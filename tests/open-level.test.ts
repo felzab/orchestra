@@ -3,7 +3,8 @@ import type { Plan, Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
-import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run } from './caller.ts'
+import { workTexts } from '../mod/text/work.ts'
+import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const fresh = { work: 'shop', kind: 'research', request: ['Which till fits us?'] }
@@ -32,6 +33,20 @@ function planned(thoroughness: string): Readonly<Record<string, string>> {
     [`${shop}/rulings.jsonl`]: `${JSON.stringify(ruling)}\n`,
   }
 }
+
+test('a new level for the open session is written with its reason and said, and the same one is not', async () => {
+  const conversations = [{ id: me, title: null, since: recorded.createdAt }]
+  for (const [way, isNew] of [['thorough', true], ['simple', false]] as const) {
+    const plugin = { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }
+    const engine = inProject(makeCaller({ files: { ...plugin, ...worked(me, { way: 'simple', wayReason: null, conversations }).files } }))
+    const $ = Object.assign(engine.$, { plugin: { name: 'orchestra', root: '/plugin' } })
+    const input = { work: 'shop', request: ['Check it well.'], way, wayReason: 'You asked for it.' }
+    const { exitCode, text } = await answerCall($, makeRegistry($), callOf('open', 'coordinator', input), run)
+    const session = (JSON.parse(engine.files.get(`${shop}/work.json`) ?? 'null') as Work).sessions.at(-1)
+    expect([way, exitCode, session?.way, session?.wayReason]).toEqual([way, 0, way, isNew ? 'You asked for it.' : null])
+    expect([way, text.includes(workTexts.levelNow(way))]).toEqual([way, isNew])
+  }
+})
 
 test('a session opened without a level gets the one the person set, and one that goes by a plan is checked thoroughly', async () => {
   const cases: readonly (readonly [string, JsonObject, Readonly<Record<string, string>>, string])[] = [
