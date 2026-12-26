@@ -28,6 +28,9 @@ writer says of it. A difference that an amendment or a ruling records is no faul
 "Does the change do each statement?", which this answers, and "Would the named evidence fail without the
 change?", which you answer in `evidenceHolds`. A test that would pass without the change is a finding too.
 
+Where a requirement asks a question of a change that stands already, as in a review, it is `met` once your
+evidence answers it, and what does not hold there is a finding.
+
 **At the stages `whole` and `final`** read of each thing your order names what your own question needs, also
 where an earlier reading covered it; only its check line by line is done. What your order asks for and you
 know only from a name, a title or another's report is unread: name it in `unread`, with what is left of it.
@@ -44,10 +47,10 @@ hold for wrong there is a finding, also where you could not see it to its end. O
 report like any other fault.
 
 **The repair you propose is the smallest change at the fault's own lines,** and you make none yourself. The
-class is `important` where the fault would cost somebody money, data, security or privacy, or something they
-were promised never comes, or where it leaves a requirement unproven whose failing would; `minor` for any
-other fault; and `optional` for what is no fault and would make something better for somebody. How you would
-have written it is none of the three.
+class is `important` where the fault would cost somebody money, data, security or privacy, gives a wrong
+result nobody would notice, or keeps from them something they were promised, or where it leaves a requirement
+unproven whose failing would; `minor` for any other fault; and `optional` for what is no fault and would make
+something better for somebody. How you would have written it is none of the three.
 
 **What another reader looks for you do not search for, unless your order asks for it.** Where you meet such
 a fault all the same, put it in `besides`, with its lines and one sentence on the harm: it is entered in the

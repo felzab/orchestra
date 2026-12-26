@@ -186,10 +186,11 @@ A merge commit's subject is `Merge <name> into <branch>`. Give your own merge th
 
 A change to what a start says, on `skills/start/SKILL.md`, `guide/coordinator.md` or `guide/planning.md`, is
 evaluated by the four cases in `evals/start-shapes/`. Each run plays a start with a real model, takes some
-minutes and counts against your own Claude allowance. Run it on Linux or in WSL, from the root of your tree:
+minutes and counts against your own Claude allowance. Run it on Linux or in WSL, from the root of your tree, with
+the effort named, since the tool may choose a lower one by itself:
 
 ```sh
-claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffold --ablation none \
+CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval . --eval-dir evals --case 'start-shapes-*' --runs 3 --scaffold --ablation none \
   --allow-tools Bash --model claude-opus-5-6 --judge-model claude-opus-5-6 --trust-plugin --no-publish
 ```
 
