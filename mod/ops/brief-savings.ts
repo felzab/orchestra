@@ -160,7 +160,7 @@ async function describe($: EngineInterface, { session, folder, scope }: OrderFac
   const entries = openEntries(ledger.items)
   const outlook = await readOutlook($, scope, { work, plan, helpers, lines: log.items, ledger: entries }, session)
   const forecast = outlook === null ? [] : forecastLines({ work, plan, session, helpers, lines: log.items, outlook })
-  // As the person was told it, which the line in the log is not rounded to.
+  // The least that was told is no forecast.
   const told = saidIn(log.items, session.name).find(({ isLeast }) => !isLeast)
   const questions = entries.filter(({ kind, holder }) => kind === 'question' && holder === 'person')
   const check = checkRuns(session.name, helpers, log.items)
