@@ -19,6 +19,6 @@ When this fails where it runs, who learns of it, from what text, and how is it t
 9. How does the change behave on another operating system? (G1)
 10. How does it behave under another version of what it runs in, such as the browser, the runtime or Claude
     Code? (C2)
-11. Where it runs inside Claude Code, how does it behave in another permission mode? (G1)
+11. How does it behave with fewer rights, as under another account or in another permission mode? (G1)
 
 Not its business: who may call what (`security`), stored data (`data`).

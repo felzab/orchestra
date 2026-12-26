@@ -167,6 +167,35 @@ A project tells orchestra's agents what holds in it, such as its goals and its c
 `.claude/orchestra/goals.md`. It is optional. Each agent orchestra sends out in the project starts with the
 whole of it, whatever its size, so keep it to 5,400 bytes at most, about 2,000 tokens.
 
+## Checklists of your own
+
+In a work that goes by a plan, each agent that checks a part works through lists of questions. Orchestra brings its own, in
+[`checklists/`](../checklists). A project adds what only it can know, such as the words its texts use or a rule of its
+trade: one file for each list in `.claude/orchestra/checklists/`, committed with the project, such as `club-words.md`:
+
+```markdown
+---
+applies: ["pages/**", "mails/**/*.md"]
+perspective: [words]
+---
+
+# Words of the club
+
+1. Is a member called "member" everywhere, and never "user"?
+2. Does every date have the day first, as in "3 May"?
+```
+
+- `applies` says for which files the list holds, by [path patterns](#changing-a-value-of-the-project). In place of them it
+  takes `always`, or `face` for whatever a person sees.
+- `perspective` says who reads by it, one or more of these: `code` for faults in code and data, `words` for texts, `intent`
+  for what was asked, `proof` for tests and evidence, and `exercise` for whoever uses the result.
+- An agent that builds or repairs gets a list too, where a pattern in it matches one of its files.
+
+Two lists of orchestra's, `accessibility` and `cost`, wait until a file of that name in this folder says by `applies` for which
+files they hold. A file `data.md` there says the same of `data`, which otherwise holds everywhere, and a part that writes to
+those files is checked by two agents and tried out before it lands. `/orchestra:do doctor` names each list whose header
+cannot be used, with the reason.
+
 ## What Claude reads without asking you
 
 Claude Code asks you before Claude reads a file outside your project. For a `Read`, `Grep` or `Glob` of the conversation

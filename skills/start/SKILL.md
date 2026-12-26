@@ -71,8 +71,8 @@ An extra is what they did not ask for, would notice or have to live with, and th
 that dialog, with what it gives, and build only what they pick; one that comes to you later, or where you ask nothing,
 you offer at the end. What the wish cannot work without is no extra: build it, and tell them.
 
-A wish that changes only words or the look of what is there needs no question: do it, with `unchecked` at true in
-`open`.
+A wish that changes only words or the look of what is there, where a mistake shows at once, needs no question: do it,
+with `unchecked` at true in `open`.
 
 ## 4. Build
 
@@ -81,14 +81,16 @@ reason in `wayReason`, and their words in `request`, one text for each sentence,
 all of it yourself, as this project does such things. Besides:
 
 - Show drafts of a look only where they ask for them: then two or three, before you build.
-- What people type by hand is wrong one day. What cannot be read or does not fit is named in plain words, and never
-  counted or taken in silence.
+- What comes from outside, by hand or from another program, is wrong one day. What cannot be read or does not fit is
+  named in plain words, and never counted or taken in silence.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
-- Try things out in a copy outside their project, never in their own files, and delete it afterwards.
+- Try things out in a copy outside their project that touches no file or account of theirs and reaches no person, and
+  delete it afterwards.
 - See each test of what matters fail once, also one for what must not be lost or changed unasked.
-- Open each file you made in the form they get, such as one of Word or Excel, and work out anew each figure in it.
-- Commit your own files by their paths, and no password, private name or file of theirs.
+- Open each file you made in the form they get, such as one of Word or Excel, and work out anew each value in it that
+  follows from others.
+- Commit your own files by their paths, and nothing secret, private to somebody or of theirs.
 - A later wish goes into `open` with the work's name, beside your next step.
 - Where they ask how long it still takes, call `estimate`, and tell them what it says and what is still to do.
 
@@ -98,13 +100,13 @@ Once all of it is committed, make the call that `open` gave as it stands, and wa
 and says the rest. Only where the result is in no commit, say behind its prompt where it stands.
 
 At `thorough` make a second call beside it, the same but for the next number in its name and its path, `CHECK-2` where
-the first is `CHECK`, and with this line alone behind its prompt: "Make this happen: " and the one harm, such as
+the first is `CHECK`, and with this one line more behind its prompt: "Make this happen: " and the one harm, such as
 "a date is a day off, and nobody notices".
 
 See each point for yourself, then mend all that are true in one go, the small ones too. Go through each report point by
 point: each is mended, or named to the person with the reason. What only the person can say you ask in one dialog. Then
 commit, and send whoever checked all of it one message: the commit, which its copy goes to by `git checkout --detach`,
-the points it is to try again, and that it looks for what your repair broke. Mend what that brings. Nobody looks at that
+the points it is to try again, the other's too, and that it looks for what your repair broke. Mend what that brings. Nobody looks at that
 again, and `end` names it. A wish that came after a check gets one look of its own, which `end` words, and what it
 brings gets none.
 
@@ -133,5 +135,5 @@ words and the level that this wish needs by itself, whatever the work had, or wi
 section 4, send whoever checked the work the one message that `open` gives in place of section 5, and mend what comes
 back: that one look is all it gets, unless `end` asks for more.
 
-Push, publish and delete only on their word. Where they say that they leave, call `away` with their words, build what
-you would have recommended, and name it at the end.
+Push, publish, send anything else out, such as a mail, and delete what is theirs only on their word. Where they say that
+they leave, call `away` with their words, build what you would have recommended, and name it at the end.

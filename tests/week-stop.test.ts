@@ -730,9 +730,9 @@ test('the handback says how much of the week is used where a next session is pla
 test('a start names the stop from 10 points below it on, says above it what still goes out, and where no limit can be read', async () => {
   const change = '`/orchestra:setup` changes it."'
   const near = (week: number): string =>
-    `Say in the playback: "New work stops once 90 % of the week's allowance is used; ${String(week)} % is used now. ${change}`
+    `Say in the playback, or in the question "Shall I build this?": "New work stops once 90 % of the week's allowance is used; ${String(week)} % is used now. ${change}`
   const above = (week: number, follows: string): string =>
-    `Say in the playback: "${String(week)} % of the week's allowance is used, and new work stops at 90 %, ${follows} ${change}`
+    `Say in the playback, or in the question "Shall I build this?": "${String(week)} % of the week's allowance is used, and new work stops at 90 %, ${follows} ${change}`
   const fits: Given = { items: [item('S1')], log: measured(0.32) }
   const cases: readonly (readonly [Given, unknown])[] = [
     [{ week: 84 }, near(84)],
@@ -741,7 +741,7 @@ test('a start names the stop from 10 points below it on, says above it what stil
     [{ week: 91 }, above(91, `so no new agent starts before ${said(23)}.`)],
     [{ week: 91, resetsAt: null }, above(91, 'so no new agent starts before the week begins anew.')],
     [{ week: 91, ...fits }, above(91, 'but what is left of this session still goes out.')],
-    [{ week: 'none' }, expect.stringContaining('"No usage limit is read on this account, so nothing stops by itself; a spending limit is set with your provider." Give there how many agents')],
+    [{ week: 'none' }, expect.stringContaining('"Shall I build this?": "No usage limit is read on this account, so nothing stops by itself; a spending limit is set with your provider." Give there how many agents')],
     [{ week: 'unread' }, null],
   ]
   for (const [given, line] of cases) {

@@ -17,8 +17,8 @@ is judged and the item has landed.
 Judge its report `sent-back`, close with `settle` the entries it left as `moot`, with the two commits as
 evidence, and order who takes its work up by `brief` with `after`.
 
-**Where a report says that nobody saw how something looks,** enter that with `settle` as a step of the
-person's that names the file to open.
+**What a report says nobody here can see or try,** enter with `settle` as a step of the person's that names
+what to open or do.
 
 **Of the changes they can see** tell in one line what looks like the draft or first piece they approved, or only
 restores what was clearly intended. The rest you show once, at the end, by `show`: each one item to approve,
@@ -42,8 +42,8 @@ away. The result is the files that judged reports name.
 item whose next landing closes it.
 
 **It is fixed in this session,** a minor one too, unless K11 has you ask first. Order the smallest repair it
-names. What does more is an extra, by K11. Whoever repairs it, you included, first confirms its proof in one
-command, or makes one where it is `unproven`. Where it does not hold, they change nothing and hand it back.
+names. More is an extra, by K11. Whoever repairs it, you included, first confirms its proof in one command, or
+makes one where it is `unproven`. Where it does not hold, they change nothing and hand it back.
 
 - Before its item lands, the writer repairs it. Wait until all who read it or try it out have reported, then
   send the writer all findings in one message, each with its report's path and number. After that repair a
@@ -54,10 +54,11 @@ command, or makes one where it is `unproven`. Where it does not hold, they chang
   that `end` names, and then what its reading brings. Nobody reads the second such repair: see
   each new test of it fail once. Only what belongs to no item gets one of its own, with a requirement such as
   `derived: L-7` and its proof.
-- What touches data, money, security or privacy, or gives a wrong result nobody would notice, is not small.
-  Give it the class `important` with `settle`, unless an accepted check gave it a lower one.
-- What an agent met beside its task another one repairs. Only where it lies outside the request and harms
-  nothing there, leave it unasked, with `settle` to nobody.
+- What could do real harm that nobody would see in time or that could not be undone, or gives a wrong result
+  nobody would notice, is not small. Make it `important` with `settle`, unless an accepted check rated it
+  lower.
+- What an agent met beside its task goes to the item it lies in. Only where it lies outside the request and
+  harms nothing there, leave it unasked, with `settle` to nobody.
 - Of several entries on one fault keep the one that says most, and close the others with `settle` as `moot`,
   naming it.
 - Your own change you repair yourself, commit and record with `land`.
@@ -65,11 +66,11 @@ command, or makes one where it is `unproven`. Where it does not hold, they chang
   fault. Where another agent tried it out, the flow it touched is tried again by `exercise` with
   `item` and `flow`.
 
-**A second agent goes to one case alone:** a finding of class `important` that you are about to close as no
-defect. Order one with the job `check-finding` for all such, on the item of one of them. The notes name each
-by its id, its report's path and number, and leave out what you think. The report answers for each in
-`verdicts`: close as no defect only what it calls `refuted` or corrects to `optional`, the latter with your
-reason too, and have the rest fixed. One of a lower class you close with evidence.
+**A second agent goes to one case alone:** a finding of class `important` that you would close as no defect.
+Order one with the job `check-finding` for all such, on the item of one of them. The notes name each by its
+id, its report's path and number, and leave out what you think. The report answers for each in `verdicts`:
+close as no defect only what it calls `refuted` or corrects to `optional`, the latter with your reason too, and
+have the rest fixed. One of a lower class you close with evidence.
 
 **A suggestion, of class `optional`,** claims no fault. Have it done where it corrects or
 trims the work, ask the person where it would add something, or turn it down by `settle` with your reason.

@@ -16,7 +16,8 @@ added behaviour?
 4. Does a stand-in answer as the real thing does, failures included? (C13)
 5. Does it check the behaviour its name states, or only that something ran? (C13)
 6. Does it depend on order, time, a shared resource or what another case left behind? (G8)
-7. Was a timeout, a retry count or a tolerance raised, or a case skipped, to make it pass? (C3)
+7. Was it made to ask less so that it passes, as by a raised timeout or tolerance, a skipped case or a new
+   expected value? (C3)
 8. Does a guard or a lint rule match the violation in every spelling the tree uses? (G8)
 9. Does an old case still assert what the change replaced? (M9)
 10. Which added behaviour would break unnoticed, with no case that reaches it? (G8)

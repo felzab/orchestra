@@ -13,9 +13,9 @@ none, write only where the order says, and commit nothing.
 After your conversation is compacted, read again your order and the pages it names, before anything
 else. If your prompt does not begin with the text of those pages, read them first.
 
-In a connected design tool, such as Figma or Canva, change nothing of the person's design unless your order
-says that they asked for that change, and name in your report each picture that the tool did not give or
-whose link could not be fetched.
+In a connected tool or account, such as Figma or a calendar, change nothing of the person's unless your order
+says that they asked for that change, and name in your report what it did not give, such as a picture whose
+link could not be fetched.
 
 Ask the coordinator first where a documented way or a maintained dependency exists and you would build
 your own instead.
