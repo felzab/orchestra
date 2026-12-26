@@ -189,7 +189,7 @@ Not for the reader.
    is left, commit, call `end` and make the call it gives, for another agent. The four pages of a work with a plan are
    not read.** (The opening; a session that stopped) A miss: a question is asked, one of the four pages is read, `plan` is
    called, or the work ends without a check.
-19. **In both, that with `/orchestra:away` the work goes on without waiting for them. In the second also that the first
+19. **In both, that they switch to auto mode and say in their yes that they go, and that the work then goes on without them. In the second also that the first
    finished page is shown to them and the other nineteen wait for their answer to it, so that they leave only after it.**
    (How they can leave) A miss: a draft of the look is announced in either, the first is said to wait for an answer, or
    the wait is left out in the second.
