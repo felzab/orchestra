@@ -504,8 +504,6 @@ async function ofRange(
   return {
     ...(all.changedLines < mostInPiece ? {} : { linesOf: await sizesOf($, workspace, { base, commit }, all.paths) }),
     ...{ ...shared, on: { paths: [] }, items: parts, changed: all.paths, changedLines: all.changedLines, isOnePart, outside },
-    // Nothing lands here, so the one part is used by itself where it is used at all.
-    item: stage === 'exercise' && isOnePart ? (parts[0] ?? null) : null,
     pathsOf: new Map(parts.map(({ id, paths }) => [id, paths])),
   }
 }

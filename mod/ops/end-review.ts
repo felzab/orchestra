@@ -340,7 +340,7 @@ async function findUnread($: EngineInterface, scope: Scope, stand: Stand): Promi
   const landed = landedHere(stand).map(({ item }) => item)
   const own = parts.filter(({ id }) => landed.includes(id))
   const { missing, read } = await findUnreadStages(stand, {
-    ...{ items: own, outside: [], changed: [], isInCommit: true, item: null },
+    ...{ items: own, outside: [], changed: [], isInCommit: true },
     isOnePart: parts.some((one) => isOneOfOnePart(plan, one, work.kind)),
     isHeld: async (stage) => {
       for (const item of own) if (!(await isHeldBy($, scope, stand, item, stage.commit))) return false
@@ -371,7 +371,7 @@ export async function isHeldBy(
 }
 
 /** What is read and used together: all that a session built, a range of a review, or a result in no commit. */
-interface Together extends Pick<ReadersAsked, 'items' | 'item' | 'changed' | 'outside' | 'isInCommit' | 'isOnePart'> {
+interface Together extends Pick<ReadersAsked, 'items' | 'changed' | 'outside' | 'isInCommit' | 'isOnePart'> {
   /** Whether a stage over the session had all of it before it. */
   readonly isHeld: (stage: SessionStage) => Promise<boolean>
 }
@@ -395,7 +395,7 @@ async function findUnreadStages(
   }
   const needs = planReaders(asked)
   const whole = findStage('whole', needs.map(({ job }) => job), at('whole'))
-  const users = planReaders({ ...asked, stage: 'exercise', item: together.item })
+  const users = planReaders({ ...asked, stage: 'exercise' })
   const used = users.length === 0 ? null : findStage('exercise', [], at('exercise'))
   const gaps = [...(needs.length > 0 && 'gap' in whole ? [whole.gap] : []), ...(used !== null && 'gap' in used ? [used.gap] : [])]
   return { missing: gaps.map((gap) => ({ gap, by: '' })), read: 'read' in whole ? whole.read : null }
@@ -417,8 +417,7 @@ async function findUnreadParts(
     for (const part of range.parts) {
       const paths = changed.filter((path) => part.paths.includes(path))
       const needs = await neededFor($, scope, stand, part, () => spanOf($, scope.place.workspace, { ...range, paths }), isOnePart)
-      // Whether one tried it out is asked over all of it.
-      const missed = findGap({ item: part.id, tips: null, trees: new Map(), isRepair: false, ...needs, isUsed: false }, stand)
+      const missed = findGap({ item: part.id, tips: null, trees: new Map(), isRepair: false, ...needs }, stand)
       const own = { ...span, ...(isOnePart || paths.length === 0 ? {} : { paths }) }
       const isReadOf = (one: Ordered): boolean => one.stage.stage === 'slice' && one.stage.item === part.id && isReadBy(needs.needed, one, readings)
       const read = ordered.findLast(isReadOf)?.stage
@@ -434,10 +433,7 @@ async function findUnreadParts(
       if (!range.parts.every(isCutBefore) || !(await isOfRange($, scope.place.workspace, stage, range))) return false
       return outside.length === 0 || (await changedPaths($, scope.place.workspace, stage.commit ?? '', range.commit, outside)).length === 0
     }
-    const [part = null] = range.parts
-    // The one part is tried out over all of it, since it never lands.
-    const together = { items: range.parts, item: isOnePart ? part : null, changed, outside, isInCommit: true, isOnePart, isHeld }
-    const found = await findUnreadStages(stand, together)
+    const found = await findUnreadStages(stand, { items: range.parts, changed, outside, isInCommit: true, isOnePart, isHeld })
     stages.push(...found.missing.map(({ gap, by }) => ({ gap: gap === null ? null : { ...gap, span }, by })))
   }
   // What the plan named beforehand and nobody has cut yet, where a range changes it. What repairs the change is no part of it.
@@ -460,7 +456,7 @@ async function findUnreadResults($: EngineInterface, scope: Scope, stand: Stand)
   const copiedAt = async ({ readers }: SessionStage): Promise<number> =>
     Math.min(...(await Promise.all(readers.map(async (name) => (await $.fs.stat(briefFile(folder, name)).catch(() => null))?.mtimeMs ?? 0))))
   const { missing, read } = await findUnreadStages(stand, {
-    ...{ items: results.map(({ item }) => item), item: null, changed: [], outside: [], isInCommit: false },
+    ...{ items: results.map(({ item }) => item), changed: [], outside: [], isInCommit: false },
     isOnePart: partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind)),
     isHeld: async (stage) => {
       const at = await copiedAt(stage)
