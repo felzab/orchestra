@@ -176,6 +176,22 @@ test('a finding that was made a question closes by the rules of a finding, and a
   }
 })
 
+test('a question that is closed by a ruling older than itself is said to be so, and by a later one not', async () => {
+  const later = timeAt(Date.parse(at) + minute)
+  const one = shopWith(
+    [
+      { kind: 'question', text: 'May his name be told?', holder: 'coordinator', agent: 'S1-BUILD', at: later },
+      { kind: 'question', text: 'With tax?', holder: 'person', options: ['Yes', 'No'], recommended: 'Yes' },
+      { ...finding, text: 'The door is shut.', at: later },
+    ],
+    // The second says what the first said before the question, for longer.
+    { [`${shop}/rulings.jsonl`]: linesOf([ruling(1), ruling(2, { at: timeAt(Date.parse(later) + minute), replaces: 1 })]) },
+  )
+  const { exitCode, text } = await one.settle({ close: ['L-1', 'L-2', 'L-3'].map((id) => ({ id, how: 'ruled', evidence: 'ruling 2' })) })
+  expect([exitCode, text]).toEqual([0, expect.stringContaining(settleTexts.askedLater('L-1', 2))])
+  for (const id of ['L-2', 'L-3']) expect(text).not.toContain(settleTexts.askedLater(id, 2))
+})
+
 test('a question of whoever read the requirements goes on to the person like what that one found, and that of another agent does not', async () => {
   const [reader, other] = ['shop-1-REQUIREMENTS-READ-PLAN', 'S1-BUILD']
   const one = shopWith([reader, other].map((agent) => ({ kind: 'question', text: 'Whose money is it?', holder: 'coordinator', agent })))

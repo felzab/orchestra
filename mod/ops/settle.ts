@@ -38,6 +38,7 @@ import {
   openEntries,
   type Plan,
   type Report,
+  type Ruling,
   stages,
   type Work,
 } from '../core/records.ts'
@@ -314,10 +315,28 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, st
       if (!named.some((one) => commits.includes(one))) return [settleTexts.unknownCommit(id, named, stands !== null)]
     }
     if (how !== 'ruled') return []
-    // As every reader of a close finds the ruling that ended it.
-    const [, number] = /\bruling ([1-9]\d*)\b/i.exec(evidence) ?? []
-    if (number === undefined) return [settleTexts.namesNoRuling(id)]
-    return stands === null || stands(Number(number)) ? [] : [settleTexts.noRuling(id, Number(number))]
+    const number = rulingIn(evidence)
+    if (number === null) return [settleTexts.namesNoRuling(id)]
+    return stands === null || stands(number) ? [] : [settleTexts.noRuling(id, number)]
+  })
+}
+
+/** The ruling that a close names, as every reader of one finds it. */
+function rulingIn(evidence: string): number | null {
+  const [, number] = /\bruling ([1-9]\d*)\b/i.exec(evidence) ?? []
+  return number === undefined ? null : Number(number)
+}
+
+/** The questions among these closes that came up behind the ruling they are closed by, each with its number. */
+function askedLater(closes: readonly Close[], { entries, rulings, said }: Standing): readonly (readonly [id: string, ruling: number])[] {
+  return closes.flatMap(({ id, how, evidence = '' }) => {
+    const entry = entries.find((one) => one.id === id)
+    const ruling = how === 'ruled' && entry?.kind === 'question' ? rulingIn(evidence) : null
+    if (entry === undefined || ruling === null) return []
+    // One that was widened since is as old as its words.
+    const [first = ruling] = rulings.find(({ numbers }) => numbers.includes(ruling))?.numbers ?? []
+    const given = said.find(({ number }) => number === first)?.at ?? ''
+    return Date.parse(given) < Date.parse(entry.askedAt ?? entry.at) ? [[id, ruling] as const] : []
   })
 }
 
@@ -494,6 +513,8 @@ interface Standing {
   readonly plan: Plan | null
   /** The rulings that count. */
   readonly rulings: ReturnType<typeof standingRulings>
+  /** Every ruling of the work. */
+  readonly said: readonly Ruling[]
   readonly amendments: readonly Amendment[]
   /** The triggers of the call that name an agent without an order. */
   readonly strangers: readonly string[]
@@ -538,6 +559,7 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     entries: ledger.items,
     plan: plan.kind === 'found' ? plan.value : null,
     rulings: standingRulings(rulings.items),
+    said: rulings.items,
     amendments: amendments.items,
     strangers,
     turnedDown: turnedDown.items,
@@ -733,6 +755,7 @@ async function write(
     theirs.length > 0 ? settleTexts.waitsOnThem(theirs) : null,
     unasked.length > 0 ? settleTexts.leftUnasked(unasked) : null,
     lines.close.length > 0 ? settleTexts.closed(lines.close) : null,
+    ...askedLater(close, standing).map(([id, ruling]) => settleTexts.askedLater(id, ruling)),
   ]
   // What becomes the person's, or is important, is more to say to them than the ready line has.
   const isNews = theirs.length > 0 || [...open, ...weigh].some((one) => one.class === 'important')

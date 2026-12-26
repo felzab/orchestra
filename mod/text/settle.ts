@@ -153,6 +153,9 @@ export const settleTexts = {
     'may stay: record their yes with `rule`, and make the same call with its number as "ruling".',
   closed: (entries: readonly { readonly id: string; readonly how: string }[]): string =>
     `Closed: ${listed(entries.map(({ id, how }) => `${id} as ${how}`))}.`,
+  /** Of a question that an older ruling answers, or was taken to answer. */
+  askedLater: (id: string, ruling: number): string =>
+    `Ruling ${String(ruling)} is older than the question ${id}: where its words do not answer that question, put it to the person now with the ask tool.`,
   carried: (
     entries: readonly { readonly requirement: string; readonly statement: string; readonly holder: string }[],
   ): string =>
