@@ -85,7 +85,7 @@ async function judgeBase(
  * The session before where its work is not merged. A squashed merge leaves none of its commits in the base, so GitHub is
  * asked first. A branch that is gone from here counts as merged unless GitHub says otherwise, since it is deleted only then.
  */
-async function findUnmerged(
+export async function findUnmerged(
   $: EngineInterface,
   call: Call,
   sessions: readonly Session[],

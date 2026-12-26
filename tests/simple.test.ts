@@ -13,6 +13,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
 import { mostLines } from '../mod/text/land-direct.ts'
+import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
@@ -258,6 +259,32 @@ test('a later wish goes on with a work that ended here at a level of its own, an
   expect(sent.order).toContain(checkOrderTexts.commit(large, built))
   await folder.answer('CHECK-3', 'It adds up.')
   expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('a later wish builds on the work that is not merged, wherever the folder stands, and on the project once it is', async () => {
+  for (const [name, from, isMerged] of [['on its branch', 'shop-1', false], ['on the base', 'main', false], ['merged', 'main', true]] as const) {
+    const folder = folderOf()
+    const built = await checked(folder, 'It adds up.')
+    await folder.call('end')
+    folder.git('switch', from)
+    if (isMerged) folder.git('merge', '--ff-only', 'shop-1')
+    const { exitCode, text } = await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })
+    const [, session] = folder.work().sessions
+    expect([name, exitCode, folder.git('rev-parse', 'HEAD'), session?.beganAt]).toEqual([name, 0, built, built])
+    expect([name, session?.base, text.includes(sessionCutTexts.onUnmerged('shop-1', 'main'))]).toEqual([name, isMerged ? 'main' : 'shop-1', !isMerged])
+  }
+  // The same call after one that was cut off before it made the branch.
+  const folder = folderOf()
+  const built = await checked(folder, 'It adds up.')
+  await folder.call('end')
+  const again = { work: 'shop', request: ['And coffee.'], way: 'simple' }
+  await folder.call('open', again)
+  folder.git('switch', 'main')
+  folder.git('branch', '-D', 'shop-2')
+  const [first, { beganAt, ...second } = { beganAt: '' }] = folder.work().sessions
+  folder.files.set(`${shop}/work.json`, JSON.stringify({ ...folder.work(), sessions: [first, { ...second, branch: null, base: null, isBranchOurs: undefined }] }))
+  await folder.call('open', again)
+  expect([beganAt, folder.git('rev-parse', 'shop-2')]).toEqual([built, built])
 })
 
 test('no other conversation goes on with a work that ended here', async () => {

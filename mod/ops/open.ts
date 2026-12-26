@@ -26,12 +26,14 @@ import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, ste
 import { findAstray, findNames, hasEndedHere } from '../io/works.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { sessionCutTexts } from '../text/session-cut.ts'
 import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
 import { callOfCheck } from './check-order.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
+import { findUnmerged } from './start-base.ts'
 import { tookWork } from './taken.ts'
 
 export function open($: EngineInterface): Operation {
@@ -216,7 +218,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
-  const workspace = await setUp($, call, name, judged, unsaved)
+  const workspace = await setUp($, call, name, judged, unsaved, earlier?.work.sessions)
   const followed = unsaved === null ? await followOpened($, call, true) : []
   // `end` asks for none where a turn had ended before, so then it is said here.
   const playback = !hasReplied && (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
@@ -293,16 +295,27 @@ function judge($: EngineInterface, call: Call, wanted: Wanted): Promise<Outcome 
   return step(workSteps.judgeWorkspace, () => judgeWorkspace($, call, wanted))
 }
 
-/** The workspace of a session whose record is written, or `null` where a write before it did not go through. */
+/**
+ * The workspace of a session whose record is written, or `null` where a write before it did not go through. `before` are the
+ * sessions a later wish goes on behind, whose work it builds on where that is not merged and the call names no other base.
+ */
 async function setUp(
   $: EngineInterface,
   call: Call,
   work: string,
   judged: Judged,
   unsaved: Outcome | null,
+  before: readonly Session[] = [],
 ): Promise<Phase | null> {
   if (unsaved !== null) return null
-  return step(workSteps.makeWorkspace, () => makeWorkspace($, call, work, judged))
+  return step(workSteps.makeWorkspace, async () => {
+    const isOpen = before.length > 0 && judged.found?.hasGit === true && call.input.base === undefined
+    const unmerged = isOpen ? await findUnmerged($, call, before, null) : null
+    if (unmerged === null) return makeWorkspace($, call, work, judged)
+    const { branch, base } = unmerged
+    const made = await makeWorkspace($, { ...call, input: { ...call.input, base: branch } }, work, judged)
+    return made.kind === 'goes' ? { ...made, said: [sessionCutTexts.onUnmerged(branch, base), ...made.said] } : made
+  })
 }
 
 const sayings = (workspace: Phase | null): readonly string[] =>
@@ -370,7 +383,10 @@ async function goOn(
       }),
     ))
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
-  const workspace = await setUp($, call, name, judged, unsaved)
+  // A call that was cut short before the branch was made begins it where the first would have.
+  const isWish = session.branch === null && (await readJson($, planFile(folder), asPlan)).kind === 'missing'
+  const before = isWish && work.kind === 'found' ? work.value.sessions.slice(0, -1) : []
+  const workspace = await setUp($, call, name, judged, unsaved, before)
   const followed = unsaved === null ? await followOpened($, call, false) : []
   const { text } = ran([
     workTexts.openAlready(session.name, name),
