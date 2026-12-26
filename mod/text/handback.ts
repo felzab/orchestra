@@ -16,10 +16,14 @@ const withoutStop = (text: string): string => sentence(text).replace(/\.$/, '')
 const whatItBuilds = (builds: string): string => `What it builds: ${sentence(builds)}`
 
 /** What was changed, by the title of its item, and its first three paths. */
-const changed = (title: string | null, paths: readonly string[]): string => {
+const firstOf = (paths: readonly string[]): string => {
   const shown = paths.slice(0, 3).map((path) => `\`${asOneLine(path)}\``)
   const more = paths.length - shown.length
-  const where = [...shown, ...(more > 0 ? [`${String(more)} more`] : [])].join(', ')
+  return [...shown, ...(more > 0 ? [`${String(more)} more`] : [])].join(', ')
+}
+
+const changed = (title: string | null, paths: readonly string[]): string => {
+  const where = firstOf(paths)
   const what = title === null ? 'A change outside the planned work' : withoutStop(title)
   return where === '' ? what : `${what}: ${where}`
 }
@@ -148,6 +152,8 @@ export const handbackTexts = {
   change: (title: string | null, paths: readonly string[]): string => `- ${changed(title, paths)}`,
   /** A change of an earlier session that this one took back. */
   takenBack: (title: string | null, paths: readonly string[]): string => `- Taken back: ${changed(title, paths)}`,
+  /** What was committed in Git without `land`, so that nothing says which part of the plan it was for. */
+  unrecorded: (paths: readonly string[]): string => `- A change that is in Git but was never entered in the plan: ${firstOf(paths)}`,
   /** A planned session. `specification` is the path of its specification, where that is to be named. */
   session: (name: string, builds: string | undefined, specification: string | null): string =>
     `- The session \`${name}\`.` +

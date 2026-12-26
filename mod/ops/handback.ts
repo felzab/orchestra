@@ -26,6 +26,8 @@ import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { readSource } from '../core/sources.ts'
 import type { EndFacts, EndPart, Gathered } from '../core/types.ts'
+import { changedPaths } from '../io/changed-count.ts'
+import { commitAt } from '../io/git.ts'
 import { readOpen } from '../io/ledger.ts'
 import { FileShut, readStand } from '../io/readings.ts'
 import { readEntries, readJson, readLines, writeText } from '../io/store.ts'
@@ -175,6 +177,19 @@ async function askOrNull<T>({ signal }: EndFacts['call'], asking: Promise<T>): P
   }
 }
 
+/**
+ * The files that the session's branch changed though the log holds no landing, as where a commit was made without `land`. None
+ * where the log holds one, or where Git cannot say.
+ */
+async function findUnrecorded($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+  const { branch, beganAt } = facts.session
+  const { own, takenBack } = changesOf(facts)
+  if (branch === null || beganAt === undefined || own.length + takenBack.length > 0) return []
+  const { workspace } = facts.call.place
+  const listed = commitAt($, workspace, `refs/heads/${branch}`).then((tip) => (tip === null ? [] : changedPaths($, workspace, beganAt, tip)))
+  return (await askOrNull(facts.call, listed)) ?? []
+}
+
 /** Whether the session's own branch stands, or `null` where it has none and where Git gave no list. The sweep has run by now. */
 async function hasBranch($: EngineInterface, { call, session }: EndFacts): Promise<boolean | null> {
   if (session.branch === null) return null
@@ -200,7 +215,12 @@ async function findDone(
         ...new Set(landings.filter(({ item }) => item === id).flatMap(({ paths }) => paths)),
       ]),
     )
-  const changes = [...byItem(own, handbackTexts.change), ...byItem(takenBack, handbackTexts.takenBack)]
+  const unrecorded = await findUnrecorded($, facts)
+  const changes = [
+    ...byItem(own, handbackTexts.change),
+    ...byItem(takenBack, handbackTexts.takenBack),
+    ...(unrecorded.length === 0 ? [] : [handbackTexts.unrecorded(unrecorded)]),
+  ]
   if (isPlanning(work, session.name)) {
     for (const { name, builds, specification } of plannedIn(facts)) {
       changes.push(handbackTexts.session(name, builds, specification === null ? null : `${folder}/${specification}`))
@@ -313,7 +333,8 @@ async function findYours($: EngineInterface, facts: EndFacts, isFull = false): P
   const lines = [...unreadable.map(nameFile), ...theirs]
   const { own, takenBack } = changesOf(facts)
   const { branch, base } = session
-  if (branch !== null && base !== null && own.length + takenBack.length > 0 && (await hasBranch($, facts)) === true) {
+  const isChanged = own.length + takenBack.length > 0 || (await findUnrecorded($, facts)).length > 0
+  if (branch !== null && base !== null && isChanged && (await hasBranch($, facts)) === true) {
     lines.push(handbackTexts.toMerge(branch, base, next?.name ?? null))
   }
   return lines
