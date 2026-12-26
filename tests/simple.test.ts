@@ -666,13 +666,17 @@ test('a file in no commit counts as looked at by nobody only where no order and 
     ['It stands in /shop.', null, ['Letters.docx', 'lists/Dues.xlsx'], []],
     ['', 'Dues.xlsx is mended.', ['lists/Dues.xlsx'], ['Letters.docx']],
     ['Look at the lists and at /shop/till.ts too.', null, [], ['Letters.docx', 'lists/Dues.xlsx']],
+    // The same name in another folder is another file's, and the order's own words name none.
+    ['Read old/Dues.xlsx and docs/Letters.docx first.', 'I mended src/Dues.xlsx.', [], ['Letters.docx', 'lists/Dues.xlsx']],
+    ['', null, [], ['copy', 'mail']],
+    ['See ./lists/Dues.xlsx, ~/shop/Letters.docx.', null, ['Letters.docx', 'lists/Dues.xlsx'], []],
   ]
   for (const [behind, message, told, unseen] of cases) {
     const folder = folderOf()
     // The person named both, which tells nobody that a result stands there.
     const { text: opened } = await folder.call('open', { ...wish, request: ['Fill in Letters.docx from lists/Dues.xlsx.'], way: 'simple' })
     folder.change('till.ts', lines(3))
-    for (const path of ['Letters.docx', 'lists/Dues.xlsx']) folder.files.set(`/shop/${path}`, 'new\n')
+    for (const path of [...told, ...unseen]) folder.files.set(`/shop/${path}`, 'new\n')
     await folder.send(opened, behind)
     await folder.answer('CHECK', 'It adds up.')
     if (message !== null) {

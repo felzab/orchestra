@@ -22,8 +22,12 @@ export const checkOrderTexts = {
   noCommit: (folder: string, hasPlace: boolean): string =>
     `The work to check is in no commit: it stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
   request: (words: string): string => `${asked}\n\n${block(words)}`,
-  /** Where the result is, as an order holds it: behind the lines the program reads, up to the person's words. */
-  whereIn: (order: string): string => order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)),
+  /**
+   * Where the result is, as an order holds it: behind the lines the program reads, up to the person's words. An opening that
+   * speaks of a commit names no file, and its words, such as "copy" and "mail", are left out.
+   */
+  whereIn: (order: string): string =>
+    order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands at the commit [^\n]*/, ''),
   answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
   /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */

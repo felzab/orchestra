@@ -58,17 +58,21 @@ export async function findTold($: EngineInterface, { place: { workspace } }: Pic
     }),
   )
   const said = told.flat().join('\n').replaceAll('\\', '/')
+  const top = workspace.split('/').at(-1) ?? ''
   return paths.filter((path) => {
     const parts = path.split('/')
     const above = parts.slice(1).map((_part, index) => parts.slice(0, index + 1).join('/'))
-    // A folder's name alone may be a word like any other, so one counts with its `/` or with the whole path.
-    return [parts.at(-1) ?? path, workspace, ...above.flatMap((one) => [`${one}/`, `${workspace}/${one}`])].some((one) => isNamed(said, one))
+    // Behind another folder the same name is another file's, and a folder's name without a `/` may be a word like any other.
+    const seenFromHere = [parts.at(-1) ?? path, path, ...above.map((one) => `${one}/`)]
+    // In full a folder can be written in several ways, as by `~` or by either form of a drive, so its last name decides.
+    const inFull = [path, ...above].map((one) => `${top}/${one}`)
+    return seenFromHere.some((one) => isNamed(said, one)) || inFull.some((one) => isNamed(said, one, '/')) || isNamed(said, `/${top}`, '\\S')
   })
 }
 
-/** Whether the text names it as a whole, and not a longer path or name that holds it. */
-const isNamed = (text: string, name: string): boolean =>
-  new RegExp(`(?:^|[\\s/"'\`(*])${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}/?(?=[.,;:]?(?:[\\s"'\`)*]|$))`, 'i').test(text)
+/** Whether the text names it as a whole, and not a longer path or name that holds it. `before` are further signs that may stand in front. */
+const isNamed = (text: string, name: string, before = ''): boolean =>
+  new RegExp(`(?:^|[\\s"'\`(*${before}])(?:\\./)?${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}/?(?=[.,;:]?(?:[\\s"'\`)*]|$))`, 'i').test(text)
 
 /** Those of these agents that did not go out for one harm alone, so that they know all of the work. */
 export async function withoutHarm<T extends { readonly name: string }>($: EngineInterface, folder: string, helpers: readonly T[]): Promise<readonly T[]> {
