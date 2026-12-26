@@ -1,4 +1,4 @@
-// The set-up: the questions of its dialogs, what the reply after them says, and the list of the values in force. The person
+// The set-up: the questions of its dialogs, what is said after them, and the list of the values in force. The person
 // reads all of it but the sentences under "For the coordinator".
 import type { EntryName } from '../core/config.ts'
 import { asOneLine } from '../core/order.ts'
@@ -274,6 +274,13 @@ const questions: Readonly<Record<AskedName, (own: JsonValue, used: number) => Se
 const marked = (options: SetUpQuestion['options'], own: JsonValue): SetUpQuestion['options'] =>
   options.map((option) => (option.value === own ? { ...option, label: `${option.label}${now}` } : option))
 
+const changesThat = '`/orchestra:setup` changes that.'
+
+/** Behind a set-up in a start, whose next words to the person mostly stand in a dialog. */
+const inNext =
+  'What you write before a dialog may not reach the person. So open the first question of your next dialog with this, ' +
+  'or your next message to them where that comes first:'
+
 /** What holds, as one sentence, or nothing where nothing was asked. */
 const sentence = (opening: string, parts: readonly string[]): string => {
   return parts.length === 0 ? '' : raised(`${opening}${listed(parts)}.`)
@@ -282,7 +289,7 @@ const sentence = (opening: string, parts: readonly string[]): string => {
 export const setUpTexts = {
   questions,
 
-  // The reply after the dialogs
+  // What is said after the dialogs
   holds,
   noLimit: 'I cannot read a limit on this account, so nothing stops by itself.',
   isSetUp: 'Orchestra is set up.',
@@ -293,8 +300,8 @@ export const setUpTexts = {
   /** The person sees it beside the reply, since the model need not tell what it saved. */
   saved: (parts: readonly string[]): string => `Saved from the set-up: ${listed(parts)}.`,
   closed: (parts: readonly string[], isChosen: boolean): string =>
-    `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ` +
-    '`/orchestra:setup` changes that.',
+    `${sentence(isChosen ? 'Nothing was changed: ' : 'I work with the careful defaults: ', parts)} ${changesThat}`,
+  changesThat,
 
   // The list, under the headings of mod/text/config-setup.ts
   lines,
@@ -324,10 +331,13 @@ export const setUpTexts = {
     'it saves these answers and gives you a second dialog with the other questions.',
   isSecond: 'The answers of the first dialog are saved. The other questions follow at once, before anything else.',
   /** For what the person has to hear of the first dialog's answers, whatever comes of the second. */
-  sayLater: (words: string): string => `Say this too in your reply after the second dialog, answered or closed: ${words}`,
-  ifClosed:
-    'Where they close the window, call nothing and do not put it again. Say this in your next reply, the list with it:',
-  say: 'Say this in your reply, the list with it:',
+  sayLater: (words: string): string =>
+    `After the second dialog, answered or closed, say this too beside what you have to say then: ${words}`,
+  /** `isInStart` is of a set-up that a start put first, and not of one the person typed. */
+  ifClosed: (isInStart: boolean): string =>
+    'Where they close the window, call nothing and do not put it again. ' +
+    (isInStart ? inNext : 'Say this in your next reply, the list with it:'),
+  say: (isInStart: boolean): string => (isInStart ? inNext : 'Say this in your reply, the list with it:'),
   ifFound:
     'Leave this part out, unless you found a command in this conversation that checks this project or prepares a fresh ' +
     'copy of it. Where you did, put the part into the list, before its last line, with the command you found in place of ' +
