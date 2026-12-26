@@ -15,6 +15,7 @@ import { addToRequest } from '../core/request.ts'
 import { freeCheckName, isSimple, knownChecker, type Level, levelOf, levels } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
+import { fetchBase } from '../io/base-level.ts'
 import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
@@ -328,7 +329,8 @@ async function setUp(
   if (unsaved !== null) return null
   return step(workSteps.makeWorkspace, async () => {
     const isOpen = before.length > 0 && judged.found?.hasGit === true && call.input.base === undefined
-    const unmerged = isOpen ? await findUnmerged($, call, before, null) : null
+    // Only `begin` fetches otherwise, and no wish calls it, so a merge on GitHub since would not be known here.
+    const unmerged = isOpen ? await findUnmerged($, call, before, await fetchBase($, call, before)) : null
     // The pull request of work that was merged on this computer can still stand on GitHub as open or closed.
     const isMerged = unmerged !== null && (await isInBase($, call.place.workspace, `refs/heads/${unmerged.branch}`, unmerged.base, unmerged.remote))
     if (unmerged === null || isMerged) return makeWorkspace($, call, work, judged)

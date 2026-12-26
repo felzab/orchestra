@@ -15,11 +15,15 @@ async function endedShop() {
   const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' } }))
   const { files, made } = engine
   /** What GitHub says of the pull request of `shop-1`, whose last commit is that of the branch here. */
-  const hub: { pull: 'MERGED' | 'OPEN' | 'CLOSED' | null } = { pull: null }
+  const hub: { pull: 'MERGED' | 'OPEN' | 'CLOSED' | null; isSilent: boolean; fetches: (number | undefined)[] } = { pull: null, isSilent: false, fetches: [] }
   const $ = {
     ...engine.$,
     process: {
       run: (argv: string[], init?: ProcessRunInit) => {
+        if (argv.includes('fetch') && !argv.includes('.')) {
+          hub.fetches.push(init?.timeoutMs)
+          if (hub.isSilent) return Promise.reject(new Error('$.process.run(git) aborted: still running after 60000'))
+        }
         if (argv[0] !== 'gh' || hub.pull === null) return engine.$.process.run(argv, init)
         const oid = made.commitOf('refs/heads/shop-1')
         return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: hub.pull, headRefOid: oid, commits: [{ oid }] }), stderr: '' })
@@ -74,4 +78,29 @@ test('a wish begins at the base that holds the work by a merge on this computer,
     const stands = [shop.sessions()[1]?.base, shop.files.has('/shop/till.ts'), shop.files.has('/shop/other.ts')]
     expect([pull, isMerged, ...stands]).toEqual([pull, isMerged, isMerged ? 'main' : 'shop-1', true, isMerged])
   }
+})
+
+test('a wish begins at what was merged on GitHub since, which it fetches where there is a remote, and goes on where that one is silent', async () => {
+  for (const [isSilent, from] of [[false, 'main'], [false, 'shop-1'], [true, 'main']] as const) {
+    const shop = await endedShop()
+    const { git, hub, files } = shop
+    git('remote', 'add', 'origin', '../origin.git')
+    // As GitHub squashes it: one commit of its own on the base there, and nothing here knows of it.
+    const old = git('rev-parse', 'main')
+    git('switch', 'main')
+    shop.build('till.ts')
+    git('push', 'origin', 'main')
+    git('update-ref', '-d', 'refs/remotes/origin/main', 'main')
+    git('switch', '--detach', old)
+    git('branch', '-D', 'main')
+    git('switch', '-c', 'main')
+    git('switch', from)
+    Object.assign(hub, { pull: 'MERGED', isSilent })
+    const { exitCode } = await shop.call('open', wish)
+    // It waits for the remote as long as `begin` does.
+    expect([isSilent, from, exitCode, hub.fetches]).toEqual([isSilent, from, 0, [60_000]])
+    expect([isSilent, from, shop.sessions()[1]?.base, files.has('/shop/till.ts')]).toEqual([isSilent, from, 'main', !isSilent])
+  }
+  const alone = await endedShop()
+  expect([(await alone.call('open', wish)).exitCode, alone.hub.fetches]).toEqual([0, []])
 })
