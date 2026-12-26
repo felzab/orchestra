@@ -560,8 +560,8 @@ test('of a long list the person gets what is theirs to do, the first important f
     entry(`L-${String(id)}`, 'finding', `A member of the club who comes too late finds fault ${String(id)} at the desk ${place}`, holder, more)
   const theirs = [
     entry('L-1', 'step', 'Call the bank', 'person'),
-    // Rated or not, 60 of 142 are important, and none of the first two is.
-    ...Array.from({ length: 142 }, (_, at) => found(at + 2, 'person', at < 2 ? { class: 'minor' } : at < 62 ? { class: 'important' } : {})),
+    // 60 of 142 are important, and none of the first two is.
+    ...Array.from({ length: 142 }, (_, at) => found(at + 2, 'person', { class: at < 2 || at >= 62 ? 'minor' : 'important' })),
     entry('L-144', 'question', 'Blue or red?', 'person'),
   ]
   const reader = (agent: string) => ({
@@ -604,13 +604,20 @@ test('of a long list the person gets what is theirs to do, the first important f
   expect(partsOf(await ended(theirs.slice(1, 4))).get(headings.yours)?.split('\n')).toEqual(
     [2, 3, 4].map((id) => `- A member of the club who comes too late finds fault ${String(id)} at the desk ${place}. It is in this project's list as \`shop-L-${String(id)}\`.`),
   )
-  const claudes = Array.from({ length: 6 }, (_, at) => found(at + 1, 'coordinator', at === 5 ? { class: 'important' } : {}))
+  const claudes = Array.from({ length: 6 }, (_, at) => found(at + 1, 'coordinator', { class: at === 5 ? 'important' : 'minor' }))
   const back = { ...claudes[5], text: `${judgeTexts.openAgain('L-4')}The desk is shut` }
   const going = await ended([...claudes.slice(0, 5), back], { plan: { ...state.plan, sessions: [next] }, log: [] })
   expect(partsOf(going).get(headings.left)?.split('\n')).toEqual([
     '- 6 findings of agents are still open, and some may be about the same fault. Claude has them. 1 of them is rated important:',
     '  - Found again after it had been settled: The desk is shut.',
     '  The remaining 5 are not rated important.',
+  ])
+  // What nobody has weighed may matter, so it stands by itself and is not called unimportant with the others.
+  const unweighed = found(7, 'coordinator', { from: 'S1-BUILD 1 B1' })
+  const beside = await ended([...claudes.slice(0, 5), back, unweighed], { plan: { ...state.plan, sessions: [next] }, log: [] })
+  expect(partsOf(beside).get(headings.left)?.split('\n')).toEqual([
+    `- A member of the club who comes too late finds fault 7 at the desk ${place}. Claude has this.`,
+    ...(partsOf(going).get(headings.left)?.split('\n') ?? []),
   ])
   // Once the work has ended nobody has them, also not the session that was to come.
   const important = claudes.map((one, at) => ({ ...one, class: 'important', holder: at === 0 ? next.name : 'coordinator' }))

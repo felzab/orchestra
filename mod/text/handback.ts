@@ -71,8 +71,9 @@ type Listed = Pick<LedgerEntry, 'kind' | 'holder' | 'text' | 'class'>
 
 /**
  * The lines on these entries. Each stands by itself, but that of one holder's findings, where they are many, only the first
- * few of those rated important do, behind the number of all. What is no finding, as a question or a step, is always named,
- * and with `isFull` so is each. `isOver` is whether their work has ended, so that nobody goes on with it.
+ * few of those rated important do, behind the number of all. What is no finding, as a question or a step, is always named, and
+ * so is a finding that nobody has weighed, which may matter. With `isFull` each is. `isOver` is whether their work has ended, so
+ * that nobody goes on with it.
  */
 export function listEntries<T extends Listed>(
   entries: readonly T[],
@@ -81,9 +82,10 @@ export function listEntries<T extends Listed>(
 ): readonly string[] {
   if (isFull) return entries.map(name)
   const counts = new Map<string, number>()
-  for (const { kind, holder } of entries) if (kind === 'finding') counts.set(holder, (counts.get(holder) ?? 0) + 1)
+  const isWeighed = ({ kind, class: weight }: Listed): boolean => kind === 'finding' && weight !== undefined
+  for (const entry of entries) if (isWeighed(entry)) counts.set(entry.holder, (counts.get(entry.holder) ?? 0) + 1)
   const many = [...counts].filter(([, count]) => count > namedAtMost).map(([holder]) => holder)
-  const isOfMany = ({ kind, holder }: Listed): boolean => kind === 'finding' && many.includes(holder)
+  const isOfMany = (entry: Listed): boolean => isWeighed(entry) && many.includes(entry.holder)
   return [
     ...entries.filter((entry) => !isOfMany(entry)).map(name),
     ...many.map((holder) => handbackTexts.found(holder, entries.filter((entry) => isOfMany(entry) && entry.holder === holder), isOver)),
