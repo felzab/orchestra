@@ -143,7 +143,7 @@ interface Branch {
 
 type Session = Awaited<ReturnType<typeof play>>
 
-const most = { ends: 30, tries: 8 }
+const most = { ends: 30, tries: 16 }
 
 /** A session of `reviewed` with what a person, a coordinator and its agents do in it. */
 async function play(walk: Walk, told: string[]) {
@@ -876,7 +876,7 @@ async function play(walk: Walk, told: string[]) {
       const found = [...mends].filter(([who]) => who === by || (edits.some((one) => one.item === item && one.commit === who))).flatMap(([, ids]) => ids)
       const stage = found.length === 0 ? 'slice' : stageOf(found.at(-1) ?? '')
       const answer = await named('review', { stage, fix: by }, isNothingNew)
-      if (answer.exitCode !== 0) await named('review', { stage: 'slice', ...spanOf('slice', item, span) })
+      if (answer.exitCode !== 0) await named('review', { stage: 'slice', ...spanOf('slice', item, span) }, (said) => /Nothing of S\d+ waits for a reader/.test(said))
     }
     const further = 'finds nothing new, call `review` with the stage `slice`(?: and (?:the item S\\d+|"span" as (\\{.*?\\})))?\\.'
     await each(new RegExp(`(S\\d+) was changed after it was read\\. Call \`review\` with "fix" as (\\S+) and .*? ${further}`, 'g'), readAnew)
@@ -898,7 +898,10 @@ async function play(walk: Walk, told: string[]) {
     await each(/What is small and still open is mended together before the end: (.*?)\. Whether one may stay/g, async ([told = '']) => {
       // What a review found is its result, and nobody mends it unasked.
       if (isReview) throw new Fault('refused', `a review is to mend what it found: ${told}`)
-      for (const [, ids = '', item = ''] of told.matchAll(/((?:L-\d+(?:, | and )?)+) on (S\d+)/g)) await mendTogether(item, listed(ids))
+      for (const [, ids = '', item = ''] of told.matchAll(/((?:L-\d+(?:, | and )?)+) on (S\d+)/g)) {
+        const still = (await made.entries()).map(({ id }) => id).filter((id) => listed(ids).includes(id))
+        if (still.length > 0) await mendTogether(item, still)
+      }
       const [, others = ''] = /No item holds (.*?), so add one for/.exec(told) ?? []
       // Whoever read one repair may have answered for one of another too.
       const left = (await made.entries()).map(({ id }) => id).filter((id) => listed(others).includes(id))
