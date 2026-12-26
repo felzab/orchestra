@@ -29,8 +29,8 @@ export const doing = (job: string, count: number): string => {
 
 const agents = (count: number): string => (count === 1 ? '1 agent' : `${String(count)} agents`)
 
-/** The agents nobody has a time for, as `1 agent that reads the texts and 2 agents that build`. */
-const unmeasuredOnes = (jobs: readonly string[]): string =>
+/** The agents on these jobs, as `1 agent that reads the texts and 2 agents that build`. */
+const agentsOn = (jobs: readonly string[]): string =>
   listed(
     [...new Set(jobs)].map((job) => {
       const count = jobs.filter((one) => one === job).length
@@ -86,9 +86,9 @@ const whenOf = (minutes: number, end: string, now: number): string => {
 }
 
 /** That it is done so many minutes from now, without a full stop. `end` is that moment as it is told. */
-const doneIn = (basis: Likely['basis'], minutes: number, end: string, now: number, { isAhead: isPaused, move }: PauseStand): string => {
+const doneIn = (isRough: boolean, minutes: number, end: string, now: number, { isAhead: isPaused, move }: PauseStand): string => {
   const opening =
-    basis !== 'last'
+    isRough
       ? `As a rough guess${isPaused ? ' and without the pause at your weekly stop' : ''}, this is done`
       : `${isPaused ? 'Without the pause at your weekly stop this would' : 'This will'} probably be done`
   if (minutes < 1) return `${opening} ${whenOf(minutes, end, now)}; it has already taken longer than usual`
@@ -193,7 +193,7 @@ export const estimateTexts = {
   noSession: `${noEnd}, since no session of the work is open.`,
   /** `jobs` are those of the agents nobody has a time for. `isGone` says that a time told before stands in front. */
   notMeasured: (jobs: readonly string[], isGone = false): string => {
-    const why = `${unmeasuredOnes(jobs)} still ${jobs.length === 1 ? 'has' : 'have'} to finish, and nobody has measured how long that takes.`
+    const why = `${agentsOn(jobs)} still ${jobs.length === 1 ? 'has' : 'have'} to finish, and nobody has measured how long that takes.`
     return isGone ? `${why} So I cannot give a new one yet. That alone holds nothing up.` : `${noEnd}: ${why}`
   },
   /**
@@ -206,46 +206,46 @@ export const estimateTexts = {
     (parts.all === 1 ? '' : ` ${firstTime(parts)}`),
   /**
    * When it is done, the likely time first and its range behind it. `points` are those of the week measured for each
-   * agent, and `null` leaves the share out. `end` is the moment it is told as. `isPauseNamed` says whether the end with
-   * the pause is to be named, which what is said of the week does itself.
+   * agent, and `null` leaves the share out. `end` is the moment it is told as. `isGuessed` is whether it counts an agent by
+   * the time of similar ones. `isPauseNamed` says whether the end with the pause is to be named, which what is said of the
+   * week does itself.
    */
   ends: (
     { basis, minutes, agents: count }: Likely,
-    { parts, points, now, end, pause, isPauseNamed = true }: {
+    { parts, points, now, end, pause, isGuessed, isPauseNamed = true }: {
       readonly parts: Parts
       readonly points: number | null
       readonly now: number
       readonly end: string | null
       readonly pause: Pause
+      readonly isGuessed: boolean
       readonly isPauseNamed?: boolean
     },
   ): string => {
     const share = shareOf(count, points)
     const { from, likely, to } = minutes
     if (likely === null || to === null || end === null) {
-      return `${partsDone(parts)}. The rest takes at least ${span(from)}, with repairs often several times that.${share} ${likelyTime(parts)}`
+      return `${partsDone(parts)}. The rest takes at least ${span(from)}, and often two to four times that.${share} ${likelyTime(parts)}`
     }
     const range = likely < 1 ? '' : `${isNear(end, now) ? '' : `, in about ${span(likely)}`}${orBetween(from, to)}`
     const soFar = 'the measured times of the agents so far'
     const source = { count: soFar, parts: soFar, last: 'how an earlier session went', work: 'how an earlier work of this project went' }[basis]
-    return `${doneIn(basis, likely, end, now, pause)}${range}.${isPauseNamed ? withPause(pause, end, ' With it, ') : ''}${share} Based on ${source}. ${notIn}${parts.waiting === 0 ? '' : ` ${waitsForYou(parts.waiting)} now.`}`
+    return `${doneIn(basis !== 'last' || isGuessed, likely, end, now, pause)}${range}.${isPauseNamed ? withPause(pause, end, ' With it, ') : ''}${share} Based on ${source}. ${notIn}${parts.waiting === 0 ? '' : ` ${waitsForYou(parts.waiting)} now.`}`
   },
-  /** The first sentence of `ends` alone, for `status`, with what that end leaves out. */
+  /** The first sentence of `ends` alone, for `status`, with what can hold that end up. */
   end: (
     basis: Likely['basis'],
-    { minutes, end, now, pause, unmeasured, waiting }: {
+    { minutes, end, now, pause, isGuessed, waiting }: {
       readonly minutes: number
       readonly end: string
       readonly now: number
       readonly pause: Pause
-      readonly unmeasured: readonly string[]
+      readonly isGuessed: boolean
       readonly waiting: number
     },
   ): string => {
-    const count = unmeasured.length
-    const why = [...(count === 0 ? [] : [`${agents(count)} ${count === 1 ? 'is' : 'are'} not counted yet`]), ...(waiting === 0 ? [] : [waitsForYou(waiting)])]
-    const later = why.length === 0 ? '' : `, or later, since ${listed(why)}`
-    return `${doneIn(basis, minutes, end, now, pause)}${later}${withPause(pause, end, '; with it, ') || '.'}`
+    const later = waiting === 0 ? '' : `, or later, since ${waitsForYou(waiting)}`
+    return `${doneIn(basis !== 'last' || isGuessed, minutes, end, now, pause)}${later}${withPause(pause, end, '; with it, ') || '.'}`
   },
   /** `waitsFor` is what a time waits for: the first figures, or as many parts as a likely one takes, or `null` for a job nobody measured. */
   noEndYet: (parts: Parts, waitsFor: 'first' | 'likely' | null): string => {
@@ -304,9 +304,9 @@ export const estimateTexts = {
   nameNone: 'Name no end: the week holds new agents back.',
   /** For a person who typed the command where another conversation works. */
   notFromHere: 'This work belongs to another conversation; nothing was changed there.',
-  /** Behind the end, which of the agents it leaves out. */
-  leftOut: (unmeasured: readonly string[]): readonly string[] =>
-    unmeasured.length === 0 ? [] : [`Not counted yet: ${unmeasuredOnes(unmeasured)}, so it can take longer.`],
+  /** Behind the end, which of the agents it counts by the time of similar ones, since nobody has measured their job. */
+  guessed: (jobs: readonly string[]): readonly string[] =>
+    jobs.length === 0 ? [] : [`Not measured yet and counted like similar agents, so only roughly: ${agentsOn(jobs)}.`],
   /** That the person's own stop or the week holds new agents, and what lets them start. Nothing can go on past 100. */
   noEndNow: (hold: Hold): string => `There is no end to tell now: ${byHold(hold)}`,
   /**
@@ -318,21 +318,22 @@ export const estimateTexts = {
     if (minutes === null) return `${opening}A repair or another start waits, and no figure holds its time.`
     const { from, likely, to } = minutes
     return likely === null || to === null
-      ? `${opening}Once it goes on, what is left takes at least ${span(from)}, and repairs usually add more.`
+      ? `${opening}Once it goes on, what is left takes at least ${span(from)}, and usually more.`
       : `${opening}Once it goes on, what is left probably takes about ${span(likely)}${orBetween(from, to)}.`
   },
   nothingLeft: 'No further agent is planned; repairs, if any, and the ending are left.',
   lastOnes: 'No further agent is planned after those at work now; repairs can still follow.',
-  /** `unmeasured` are the jobs of the agents, one at work among them, that no time covers. */
-  toCome: (jobs: readonly Job[], paid: Paid, unmeasured: readonly string[] = []): string => {
+  /** In its place where nobody is at work either. */
+  repairLeft: 'No further agent is planned, but what was found is still to be mended and looked at again.',
+  /** `guessed` are the jobs of the agents, one at work among them, that go by the time of similar ones. */
+  toCome: (jobs: readonly Job[], paid: Paid, guessed: readonly string[] = []): string => {
     const model = paid.kind === 'use' ? `, on ${paid.model}` : ''
     const each = [...new Set(jobs)].map((job) => {
       const count = jobs.filter((one) => one === job).length
       return `${String(count)} that ${doing(job, count)}${model}`
     })
     const said =
-      `Still to come: ${agents(jobs.length)} (${each.join(model === '' ? ', ' : '; ')}).` +
-      (unmeasured.length === 0 ? '' : ` ${estimateTexts.leftOut(unmeasured).join('')}`)
+      [`Still to come: ${agents(jobs.length)} (${each.join(model === '' ? ', ' : '; ')}).`, ...estimateTexts.guessed(guessed)].join(' ')
     if (paid.kind === 'use' || paid.points === null) return said
     const points = `about ${figure(paid.points, 2)} % of the week`
     const taken = paid.isOfOtherWork === true ? `took ${points} in an earlier work of this project` : `has taken ${points} so far`

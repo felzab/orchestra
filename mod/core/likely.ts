@@ -1,5 +1,4 @@
 // What a session will really take: what `forecastOf` counts, corrected by what the last session took beyond its own count.
-// Over 36 moments of nine recorded sessions the count alone was off by about 6 times and this by about 1.7.
 import { askedOf, type AskedPoint } from './due.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
 import { isUnderWay, longestRound, toCome } from './forecast.ts'
@@ -19,8 +18,16 @@ export interface Factors {
 
 /** A work of at most so many parts is a small one, whose bounds are closer. */
 const few = 3
-/** The bounds of a factor. A first session counts a few jobs alone, so without them its factor would be 17 to 52. */
+/** The bounds of the factor for the agents. A first session counts a few jobs alone, so without them it would be 17 to 52. */
 const heldFor = (parts: number, factor: number): number => Math.max(1, Math.min(factor, parts <= few ? 3 : 5))
+
+/**
+ * How often the counted minutes really pass, for the time between two agents and for further repairs, and the most that an
+ * earlier session makes of it: what one took beyond that came from parts its plan did not hold as it counted, and the next
+ * plan holds its own. It is the middle of what 23 recorded sessions of 1 to 87 parts took, 1.7 times, taken to the next
+ * whole. 21 of them took 1 to 4 times, which is half to twice the time told.
+ */
+const most = 2
 
 /** Two stretches of work with at most so many minutes between them count as one. */
 const longestGap = 20
@@ -55,7 +62,7 @@ export function factorsOf(
       continue
     }
     return {
-      minutes: heldFor(counted.parts, minutes / counted.minutes),
+      minutes: Math.max(1, Math.min(minutes / counted.minutes, most)),
       agents: heldFor(counted.parts, sent / Math.max(1, counted.agents)),
     }
   }
@@ -180,7 +187,7 @@ export interface Likely {
   readonly agents: Reach
 }
 
-/** What is known as somebody asks. `now` is in milliseconds. */
+/** What is known as somebody asks. */
 export interface Asked {
   readonly forecast: Pick<Forecast, 'minutes' | 'toCome'>
   readonly parts: Parts
@@ -190,15 +197,12 @@ export interface Asked {
   readonly session: string
   readonly helpers: readonly Helper[]
   readonly lines: readonly LogLine[]
-  readonly now: number
-  /** Whether a stop holds the work, so that nothing goes on before the end first told. */
-  readonly isHeld: boolean
   /** Whether a time that was told still lies ahead. It moves then where the plan grows, and waits for no part to land. */
   readonly stands?: boolean
 }
 
 /** The likely end, or `null` where nothing measured says one. */
-export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, now, isHeld, stands = false }: Asked): Likely | null {
+export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, helpers, lines, stands = false }: Asked): Likely | null {
   const { minutes, toCome: called } = forecast
   if (minutes === null || (factors === null && !parts.isBegun)) return null
   const isSmall = parts.all <= few
@@ -206,37 +210,24 @@ export function likelyOf({ forecast, parts, factors, isOfOtherWork, session, hel
     const least = (from: number): Reach => ({ from, likely: null, to: null })
     return { basis: 'count', minutes: least(minutes), agents: least(called.length) }
   }
-  const guess = isSmall ? 1.5 : 5
-  const factor = { minutes: factors?.minutes ?? guess, agents: factors?.agents ?? guess }
-  const reach = (count: number, times: number, least: number): Reach => {
-    const likely = Math.max(count * heldFor(parts.all, times), least)
+  const times = heldFor(parts.all, factors?.agents ?? (isSmall ? 1.5 : 5))
+  const reach = (count: number, least: number): Reach => {
+    const likely = Math.max(count * times, least)
     if (isSmall) return { from: count, likely, to: Math.max(3 * count, likely) }
     // A guess by the first parts alone names what was counted as the least.
     return { from: factors === null ? count : likely / 2, likely, to: 1.5 * likely }
   }
-  // Neither falls below what was first told while agents are to come, or the end would jump as the count shrinks. Where the
-  // plan was cut since, the repairs of what was given up do not come either. What was told before an agent of this session
-  // had reported rests on another one alone, and is held to by nothing. It counts as it was told, or the same end would be
-  // told anew an hour before it, where it is rounded more finely. Once an earlier end was told behind it, nobody waits for it.
-  // A line that tells the end before it again, as where a pause came in, makes no new one.
-  const since = lines.findIndex((line) => line.session === session && line.kind === 'reported')
-  const all = saidIn(lines, session)
-  const from = since < 0 ? all.length : saidIn(lines.slice(0, since), session).length
-  const isRepeat = (one: SaidEnd, before: SaidEnd | undefined): boolean => before?.isLeast === false && before.end === one.end
-  const ends = all.filter((one, index) => index >= from && !one.isLeast && !isRepeat(one, all[index - 1]))
-  const told = ends[0] ?? null
-  const isGivenUp = ends.some(({ end }) => Date.parse(end) < Date.parse(told?.end ?? ''))
+  const likely = minutes * (factors?.minutes ?? most)
   const counted = linesIn(lines, session, 'counted')[0]
-  const isFloored = told !== null && called.length > 0 && !isHeld && !isGivenUp && parts.all >= (told.parts ?? 0)
   const own = helpers.filter((one) => one.session === session)
   const agentsLeft =
     counted === undefined || called.length === 0 || parts.all < counted.parts
       ? 0
-      : counted.agents * heldFor(parts.all, factor.agents) - sentSince(own, Date.parse(counted.at))
+      : counted.agents * times - sentSince(own, Date.parse(counted.at))
   return {
     basis: isOfOtherWork ? 'work' : (factors?.minutes ?? null) === null ? 'parts' : 'last',
-    minutes: reach(minutes, factor.minutes, isFloored ? (Date.parse(told.end) - now) / 60_000 : 0),
-    agents: reach(called.length, factor.agents, agentsLeft),
+    minutes: { from: likely / 2, likely, to: 2 * likely },
+    agents: reach(called.length, agentsLeft),
   }
 }
 
@@ -283,7 +274,8 @@ export const isDue = ({ end }: SaidEnd, now: number, least: number): boolean => 
 /**
  * Whether the end has moved so far that the person has to hear it, both ends taken as they are told. A later one counts from
  * a quarter of an hour on, or where the one told lies before what is counted now, in `least` minutes. An earlier one is
- * seldom right, so it counts from half an hour on and only where even the far end of its range lies before the one told.
+ * seldom right, so it counts from half an hour on, only where even the far end of its range lies before the one told, and not
+ * within a quarter of an hour of that one: a time told anew that soon goes up and down with each agent that ends.
  * As long as the time rests on another session alone, which is until this one has begun, a quarter of an hour is enough.
  * Either way it has to be a quarter of the minutes left. That it is due any moment is told once, however long that lasts.
  */
@@ -298,7 +290,8 @@ export function moveOf(likely: Likely, said: SaidEnd | null, now: number, least 
   const isFar = (from: number): boolean => Math.abs(moved) >= Math.max(from, minutes / 4)
   if (moved > 0) return isFar(15) || Date.parse(said.end) < leastAt(least, now) ? 'later' : 'same'
   const isBeyond = Date.parse(said.end) > now + (likely.minutes.to ?? minutes) * 60_000
-  return (isBegun ? isFar(30) && isBeyond : isFar(15)) ? 'earlier' : 'same'
+  const hasHeld = now - Date.parse(said.at) >= 15 * 60_000
+  return (isBegun ? isFar(30) && isBeyond && hasHeld : isFar(15)) ? 'earlier' : 'same'
 }
 
 /**

@@ -110,7 +110,7 @@ function describe(
   { isAsked, hold }: { readonly isAsked: boolean; readonly hold: Hold | null },
 ): readonly (string | null)[] {
   const { forecast, likely } = outlook
-  const { toCome, isDone, unmeasured } = forecast
+  const { toCome, isDone, isRepairLeft, guessed } = forecast
   if (hold !== null && toCome.length === 0) return [estimateTexts.held(null, hold)]
   if (isDone) return [estimateTexts.nothingLeft]
   if (likely === null) {
@@ -125,8 +125,8 @@ function describe(
   }
   const count =
     toCome.length === 0
-      ? [estimateTexts.lastOnes, ...estimateTexts.leftOut(unmeasured)].join(' ')
-      : estimateTexts.toCome(toCome, paid, unmeasured)
+      ? [isRepairLeft ? estimateTexts.repairLeft : estimateTexts.lastOnes, ...estimateTexts.guessed(guessed)].join(' ')
+      : estimateTexts.toCome(toCome, paid, guessed)
   if (hold !== null) return [estimateTexts.held(likely.minutes, hold), count]
   return [...tell(outlook, likely, isAsked, paid.kind === 'share' ? paid.points : null), ...(isAsked ? toAsk(outlook) : []), count, ...unknownWeek(outlook, paid)]
 }
@@ -140,10 +140,13 @@ function noTime(outlook: Outlook): string {
 
 /** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */
 function tell(outlook: Outlook, likely: Likely, isAsked: boolean, points: number | null): readonly string[] {
-  const { parts, now, end: moment, tooMuch, pause } = outlook
+  const { parts, now, end: moment, tooMuch, pause, forecast } = outlook
   const isFull = tooMuch !== null && !(isAsked && tooMuch.wasTold)
   // What is said of the week names the moment already.
-  const end = estimateTexts.ends(likely, { parts, points: isFull ? null : points, now, end: moment, pause, isPauseNamed: !isFull })
+  const end = estimateTexts.ends(likely, {
+    ...{ parts, points: isFull ? null : points, now, end: moment, pause },
+    ...{ isGuessed: forecast.guessed.length > 0, isPauseNamed: !isFull },
+  })
   return [...(isFull ? [estimateTexts.weekFull({ ...tooMuch, ...pause }, likely.agents)] : []), `${movedBy(outlook)}${end}`]
 }
 
@@ -157,10 +160,9 @@ function movedBy({ said, move, parts, likely, now }: Outlook): string {
 
 /**
  * The end in one sentence, as `status` names it, or `null` where there is none to name: with no part planned, while a stop
- * holds the work, which `status` says itself, and where a record cannot be read. It says how many agents that end
- * leaves out. Where this conversation works in the folder and the person hears it, it is kept as one that was told. No
- * notice tells it again then, so where Claude looked and it is news, the answer says to pass it on. What Claude alone read
- * was told to nobody.
+ * holds the work, which `status` says itself, and where a record cannot be read. Where this conversation works in the
+ * folder and the person hears it, it is kept as one that was told. No notice tells it again then, so where Claude looked
+ * and it is news, the answer says to pass it on. What Claude alone read was told to nobody.
  */
 export async function endInOneLine($: EngineInterface, call: Call): Promise<string | null> {
   const read = await readRecords($, call)
@@ -181,7 +183,7 @@ export async function endInOneLine($: EngineInterface, call: Call): Promise<stri
   const pass = (said: string): string => (isNews ? estimateTexts.nameEnd(said) : said)
   const waitsFor = likely !== null ? 'likely' : hasFigures ? null : 'first'
   if (!isNamed) return pass(`${movedBy(outlook)}${estimateTexts.noEndYet(parts, waitsFor)}`)
-  const told = { minutes: likely.minutes.likely, end, now, pause, unmeasured: forecast.unmeasured, waiting: parts.waiting }
+  const told = { minutes: likely.minutes.likely, end, now, pause, isGuessed: forecast.guessed.length > 0, waiting: parts.waiting }
   return pass(`${movedBy(outlook)}${estimateTexts.end(likely.basis, told)}`)
 }
 
@@ -256,6 +258,6 @@ async function nameNew($: EngineInterface, scope: Scope, records: Records, outlo
   const paid = await readPaid($, scope, records)
   const points = paid.kind === 'share' ? paid.points : null
   const source = points !== null && forecast.toCome.length > 0 ? [shareOfAccount] : move === 'first' || !isWeekHeard ? unknownWeek(outlook, paid) : []
-  const told = [...tell(outlook, likely, true, points), ...estimateTexts.leftOut(forecast.unmeasured), ...source].join(' ')
+  const told = [...tell(outlook, likely, true, points), ...estimateTexts.guessed(forecast.guessed), ...source].join(' ')
   return [estimateTexts.nameEnd(told), ...toAsk(outlook, isAtOrder)].join(' ')
 }

@@ -211,7 +211,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
   const part = (id: string, fields: JsonObject = {}): JsonObject => ({ id, title: id, paths: [`src/${id}.ts`], requirements: [], premises: [], ...fields })
   const planOf = (own: JsonObject = {}): string =>
     JSON.stringify({ format: 1, sessions: [], items: [part('S1', own), ...['S2', 'S3', 'S4'].map((id) => part(id, { landed: '4d5e6f7' })), part('S5')] })
-  // The builder took half an hour, so the one part still to build is told five times that ahead.
+  // The builder took half an hour, so the one part still to build is told twice that ahead.
   const built = { kind: 'reported', at: atMinute(-30), session: 'shop-1', conversation: me, agent: name, round: 1 }
   const told = (end: number, at = -40) => ({ kind: 'toldEnd', at: atMinute(at), session: 'shop-1', conversation: me, end: atMinute(end), parts: 5 })
   const open = (kind: string, fields: JsonObject = {}): string =>
@@ -225,7 +225,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
   const noneLeft = (at: number) => ({ ...told(at, at), agents: 5, as: ['noneLeft'] })
   const allBuilt = planOf().replace('"id":"S5"', '"landed":"4d5e6f7","id":"S5"')
   const inLog = (...lines: readonly object[]) => ({ [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join('') })
-  const standing = { ...inLog(told(150), built), [planPath]: planOf() }
+  const standing = { ...inLog(told(60), built), [planPath]: planOf() }
   const answerOf = async (fields: Parameters<ReturnType<typeof makeShop>['report']>[0], files: Readonly<Record<string, string>> = {}, input: JsonObject = {}, caller: Caller = 'coordinator') => {
     const made = makeShop({ report: 'a.md', dispatchedAt: atMinute(-60) }, { now: noon, way: 'quick' })
     for (const [path, text] of Object.entries({ ...standing, ...files })) made.files.set(path, text)
@@ -236,20 +236,20 @@ test('where a report brings nothing the person has to hear, the answer holds the
   }
 
   const quiet = { requirements: [met] }
-  const whole = '3 of 5 parts are done, nothing waits on you, the end is around 14:30.'
+  const whole = '3 of 5 parts are done, nothing waits on you, the end is around 13:00.'
   const lines: readonly (readonly [string, Partial<GivenReport>, Readonly<Record<string, string>>, string])[] = [
     ['nothing', quiet, {}, whole],
     ['an important one that is mended', { commit: '4d5e6f7', reread: [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] }, { [ledgerPath]: open('finding', { holder: 'coordinator', class: 'important' }) }, whole],
     ['a small finding', { findings: [finding('Slow')] }, {}, whole],
-    ['nobody planned any more, as was heard before', quiet, { ...inLog(told(150), noneLeft(-39), built), [planPath]: allBuilt }, '4 of 5 parts are done, nothing waits on you.'],
+    ['nobody planned any more, as was heard before', quiet, { ...inLog(told(60), noneLeft(-39), built), [planPath]: allBuilt }, '4 of 5 parts are done, nothing waits on you.'],
     ['no end told', quiet, inLog(built), '3 of 5 parts are done, nothing waits on you.'],
     ['a stop of theirs', quiet, worked(me, cutAt('0a1b2c3', { way: 'quick', stoppedAt: atMinute(-1) })).files ?? {}, '3 of 5 parts are done, nothing waits on you.'],
-    ['a question to them', quiet, { [ledgerPath]: open('question') }, '3 of 5 parts are done, the end is around 14:30.\n1 question waits for you.'],
+    ['a question to them', quiet, { [ledgerPath]: open('question') }, '3 of 5 parts are done, the end is around 13:00.\n1 question waits for you.'],
     [
       'a page of theirs',
       quiet,
       { [ledgerPath]: open('question'), [askedPath]: page },
-      `3 of 5 parts are done, the end is around 14:30.\n1 question waits for you on this page: ${link}`,
+      `3 of 5 parts are done, the end is around 13:00.\n1 question waits for you on this page: ${link}`,
     ],
   ]
   const said: Record<string, string | null> = {}
@@ -274,7 +274,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
     ['an end that its own notice named', quiet, inLog(built, told(150, -30))],
     ['an end that the notice of another in this turn named', quiet, inLog(judgedBefore, told(150, -32), built)],
     ['an end that was taken back in its notice', quiet, inLog(built, { ...told(150, -30), as: ['gone'] })],
-    ['that nobody is planned any more, by its notice', quiet, { ...inLog(told(150), built, noneLeft(-30)), [planPath]: allBuilt }],
+    ['that nobody is planned any more, by its notice', quiet, { ...inLog(told(60), built, noneLeft(-30)), [planPath]: allBuilt }],
     ['a page that cannot be read', quiet, { [askedPath]: '{"cut' }],
     ['no plan', quiet, { [planPath]: JSON.stringify({ format: 1, sessions: [] }) }],
     ['a call that was typed or a script made', quiet, {}, {}, 'person'],
