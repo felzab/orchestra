@@ -399,7 +399,7 @@ test('a second agent that had to wait keeps its harm, and its entry names a call
 test('a result in no commit is looked for where Claude says it stands, before the harm too', async () => {
   const cases = [
     ['', '`/shop`.', checkOrderTexts.all],
-    ['It stands in /else.', '`/shop`, or where the next lines say. Do not', checkOrderTexts.all],
+    ['It stands in /else.', '`/shop`, or where the next lines say. Try things out in your copy, and let no trial change a file or an account of the person\'s or reach a real person', checkOrderTexts.all],
     ['Make this happen: a wrong sum.', '`/shop`.', checkOrderTexts.oneHarm('a wrong sum')],
     ['It stands in /else.\nMake this happen: a wrong sum.', '\n\nIt stands in /else.\n\n', checkOrderTexts.oneHarm('a wrong sum')],
   ] as const

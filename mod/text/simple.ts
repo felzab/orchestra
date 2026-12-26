@@ -16,7 +16,7 @@ const asked = 'What the person asked for, in their words:'
 export const checkOrderTexts = {
   title: 'all that was made',
   opening: (where: string): string =>
-    `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Do not change anything in the person's folder: try things out in your copy.`,
+    `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Try things out in your copy, and let no trial change a file or an account of the person's or reach a real person, as a mail would.`,
   commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
   /** Of a result that no commit holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
   noCommit: (folder: string, hasPlace: boolean): string =>
