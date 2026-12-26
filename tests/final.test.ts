@@ -335,6 +335,8 @@ interface Ended {
   readonly isFolder?: boolean
   /** Whether it is drafts in the work's own folder. */
   readonly isDrafts?: boolean
+  /** Whether its last step is the person's to do. */
+  readonly isForLook?: boolean
   /** What becomes of the finding that it is not met, which the last run of its proof opened. */
   readonly unmet?: 'open' | 'left as it is' | 'mended'
   readonly more?: Partial<PlannedRequirement>
@@ -352,6 +354,7 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['taken out by the person, though it landed', { landed: before, more: { dropped: { ruling: 1 } } }, decided],
     ['taken out without a word of theirs', { more: { notBuilt: 'AM-1' } }, 'left out: Too much'],
     ['shown', { isPathless: true, more: { evidence } }, 'settled'],
+    ['shown but for a look of the person', { isPathless: true, more: { evidence }, isForLook: true }, texts.forLook],
     ['shown, and not met at its last run', { isPathless: true, more: { evidence }, unmet: 'open' }, 'not met as planned, see below'],
     ['the same, and the person leaves it so', { isPathless: true, more: { evidence }, unmet: 'left as it is' }, 'not met as planned, see below'],
     ['the same, and it was mended', { isPathless: true, more: { evidence }, unmet: 'mended' }, 'settled'],
@@ -405,8 +408,9 @@ test('each state a wish can end in has the one ending that the records bear out'
       files: {
         ...Object.fromEntries(all.filter(({ file }) => file === 'old').map(({ path }) => [`/shop/${path}`, 'old\n'])),
         [`${folder}/ledger/0001.jsonl`]: linesOf(
-          all.flatMap(({ number, unmet }) => {
+          all.flatMap<object>(({ number, unmet, isForLook }) => {
             const [id, requirement] = [`L-${number}`, `REQ-${number}`]
+            if (isForLook === true) return [{ id, at: before, event: 'open', kind: 'step', text: 'Open it.', holder: 'person', requirement }]
             const opened = { id, at: before, event: 'open', kind: 'finding', class: 'important', text: 'It is rounded.', holder: 'coordinator', from: `R1 1 ${requirement}`, requirement }
             const then = { 'left as it is': [{ event: 'change', holder: 'person', ruling: 1 }], mended: [{ event: 'close', how: 'fixed', evidence: 'npm test: 0' }], open: [] }
             return unmet === undefined ? [] : [opened, ...then[unmet].map((one) => ({ id, at: before, ...one }))]

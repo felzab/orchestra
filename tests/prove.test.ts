@@ -230,6 +230,32 @@ test('a proof of another kind than the plan names stands beside it and proves no
   expect(evidence('REQ-1')[1]?.result).toBe(`It said ${secretStrings.removed}`)
 })
 
+test('a last step that a ruling leaves with the person is entered as theirs, once, and only beside a proof that counts', async () => {
+  const { land, prove, evidence, files } = shop()
+  const { landing } = land()
+  const ledger = `${folder}/ledger/0001.jsonl`
+  const entries = (): readonly object[] => (files.get(ledger) ?? '').split('\n').filter(Boolean).map((one) => JSON.parse(one) as object)
+  const left = { step: 'Open it with a double-click: no question comes.', ruling: 1 }
+  const proof = { ...tested('REQ-1', landing), left }
+
+  for (const [what, entry, fault, code] of [
+    ['of two requirements', { ...proof, requirements: ['REQ-1', 'REQ-2'] }, proveTexts.leftOfOne('entries[0].left'), 2],
+    ['by a ruling that was taken back', { ...proof, left: { ...left, ruling: 2 } }, proveTexts.noRuling('ruling 2'), 1],
+  ] as const) {
+    const { exitCode, text } = await prove(entry)
+    expect([what, exitCode, text.includes(fault), entries(), evidence('REQ-1')]).toEqual([what, code, true, [], []])
+  }
+  // The plan asks for a test, so this proves nothing and leaves nothing to do but the proof.
+  const beside = await prove({ requirements: ['REQ-1'], kind: 'look', what: 'ruling 1', result: 'Fits', left })
+  expect([beside.exitCode, beside.text.includes(proveTexts.notLeft('REQ-1')), entries()]).toEqual([0, true, []])
+
+  const said = { exitCode: 0, text: `${proveTexts.proven(['REQ-1'])}\n\n${proveTexts.leftWith('REQ-1', 'L-1')}` }
+  expect(await prove(proof)).toEqual(said)
+  // The same call once more, as after one that was cut off, enters it no second time.
+  expect(await prove(proof)).toEqual(said)
+  expect(entries()).toMatchObject([{ id: 'L-1', event: 'open', kind: 'step', holder: 'person', requirement: 'REQ-1', text: left.step, note: proveTexts.leftBy(1) }])
+})
+
 test('drafts are proven and done by the word of the person who approved them, and a part whose writer had a tree still has to land', async () => {
   const { prove, files } = shop()
   const drafts = `${folder}/design/look`

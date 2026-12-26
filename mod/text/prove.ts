@@ -30,11 +30,18 @@ export const proveFields = {
   commit:
     'The commit it ran on, by its digits, such as 4d5e6f7. It is needed where the session has a Git branch, and is not ' +
     'kept for a reading, for a look and where nothing of the item goes into Git.',
+  left:
+    'The last step of the one requirement of this entry, where the person said that they make it themselves. It is entered as ' +
+    'theirs to do, and the closing message counts the requirement apart until it is closed.',
+  leftStep: 'What the person is to do and what they should see, as they are to read it, such as "Open the page with a double-click: it opens without a question."',
+  leftRuling: 'The number of the ruling that leaves it with them.',
 }
 
 export const proveTexts = {
   // What the schema cannot say. Each is a clause without a full stop.
   lacks: (field: string, kind: Kind): string => `"${field}" is missing: a proof of the kind ${kind} needs it`,
+
+  leftOfOne: (field: string): string => `"${field}" is the last step of one requirement, so the entry names that one alone`,
 
   // Why a call is refused
   refused: (faults: readonly string[]): string => `No proof was taken, since one in this call is refused:\n${faults.map((fault) => `- ${fault}`).join('\n')}`,
@@ -75,6 +82,12 @@ export const proveTexts = {
   /** `asked` is the kind the plan names. */
   beside: (id: string, given: Kind, asked: Kind): string =>
     `The proof of the kind ${given} stands beside ${id} and does not prove it alone: the plan asks for one of the kind ${asked}.`,
+  leftWith: (id: string, entry: string): string =>
+    `The last step of ${id} is the person's to do, as ${entry}. Open no other entry for it, and close it with settle once they made it.`,
+  notLeft: (id: string): string =>
+    `The last step of ${id} was not entered, since ${id} is not proven yet. Give "left" with the proof that proves it.`,
+  /** The note of the entry. */
+  leftBy: (ruling: number): string => `Left with the person by ruling ${String(ruling)}`,
   maskedIn: planTexts.maskedIn,
 }
 
@@ -83,6 +96,7 @@ export const proveSteps = {
   maskTexts: 'take secrets out of the proofs',
   judge: 'compare the proofs with what was merged, reported and decided',
   writePlan: 'write the proofs into the plan',
+  leaveSteps: 'enter what is left for the person, once the proofs were written',
 }
 
 export const proveByHand: readonly string[] = [
@@ -91,5 +105,6 @@ export const proveByHand: readonly string[] = [
   'Count a reading only where the report stands in reports/, and a look only where the decision stands in rulings.jsonl.',
   'For each requirement write its id, the kind of the proof, the command or the place, the exit code or what was read, and ' +
     'the commit.',
+  'Where the person makes the last step of a requirement themselves, write it as theirs to do.',
   noteByHand,
 ]

@@ -424,6 +424,43 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(turned.get(headings.checked)).toBe(handbackTexts.noneShown)
 })
 
+test('what waits for a last look of the person is counted apart from what was shown to hold, and the look is named once', async () => {
+  const statements = ['It opens.', 'It prints.', 'It adds up.']
+  const requirements = statements.map((statement, index) => requirement(`REQ-${String(index + 1)}`, statement, shown(null)))
+  const steps = ['Open it with a double-click.', 'Print one sheet.', 'Add two prices.']
+  for (const [waiting, met, checked, listed] of [
+    [1, '2 shown to hold, 1 waits for your own look', 'Shown to hold: 2 by a test.\n\n1 point waits for your own look', ['- It prints.\n- It adds up.', '- It opens.']],
+    [2, '1 shown to hold, 2 wait for your own look', 'Shown to hold: 1 by a test.\n\n2 points wait for your own look', ['- It adds up.', '- It opens.\n- It prints.']],
+    [3, '3 wait for your own look', '3 points wait for your own look', ['', '- It opens.\n- It prints.\n- It adds up.']],
+  ] as const) {
+    const open = steps.slice(0, waiting).map((step, index) => entry(`L-${String(index + 1)}`, 'step', step, 'person', { requirement: `REQ-${String(index + 1)}` }))
+    const one = project({
+      // Neither a look that was made counts, nor a step that somebody else has.
+      files: {
+        [`${data}/barn/work.json`]: earlier,
+        [`${shop}/ledger/0001.jsonl`]: jsonLines([
+          ...open,
+          entry('L-8', 'step', 'Order paper.', 'the printer', { requirement: 'REQ-3' }),
+          ...[entry('L-9', 'step', 'Look at it.', 'person', { requirement: 'REQ-3' }), { id: 'L-9', at, event: 'close', how: 'fixed', evidence: 'They saw it.' }],
+        ]),
+      },
+      plan: { requirements, sessions: [next] },
+      session: { branch: null, base: null },
+    })
+    const short = (await one.end()).text
+    const full = fullOf(one)
+    for (const text of [short, full]) {
+      expect(partsOf(text).get(headings.outcome)).toContain(`What it had to meet: ${met}.`)
+      expect(partsOf(text).get(headings.yours)).toBe(steps.slice(0, waiting).map((step) => `- ${step}`).join('\n'))
+      for (const step of steps.slice(0, waiting)) expect(text.split(step)).toHaveLength(2)
+    }
+    expect(partsOf(short).get(headings.checked)).toBe(`${checked}.`)
+    const [held, waits] = listed
+    const inFull = checked.replace('.\n\n', `.\n${held}\n\n`)
+    expect(partsOf(full).get(headings.checked)).toBe(`${inFull}:\n${waits}`)
+  }
+})
+
 test('the end of a small work with nothing left is one paragraph, and any other at its level has the five parts', async () => {
   const quick: State = {
     session: { way: 'quick' },

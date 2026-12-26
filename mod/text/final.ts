@@ -46,6 +46,8 @@ export const finalTexts = {
     statements.length === 0 ? ending : `${ending} (${statements.map((one) => one.replace(/\.$/, '')).join('; ')})`,
   /** Of a wish and of a complaint alike: behind a fault they told of, another word can read as if it still stood. */
   settled: 'settled',
+  /** All but a last step was shown, which stands with what is the person's to do. */
+  forLook: 'built, and waits for your own look, see below',
   unshown: 'built, but nobody could show yet that it works',
   changedSince: 'built, but changed in the plan since, and nobody could show yet that it does what was last agreed',
   unmet: 'not met as planned, see below',

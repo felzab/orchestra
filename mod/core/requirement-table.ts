@@ -4,7 +4,7 @@ import { findOpenSession } from './holder.ts'
 import { isPlanning } from './names.ts'
 import { partsOf } from './readers.ts'
 import { showsIt } from './ready.ts'
-import type { Amendment, Plan, PlannedItem, Ruling, Work } from './records.ts'
+import type { Amendment, LedgerEntry, Plan, PlannedItem, Ruling, Work } from './records.ts'
 import { standingRulings } from './sources.ts'
 
 /** The first four close a requirement. `built` is one whose item has landed and that nothing has shown to hold since. */
@@ -12,6 +12,12 @@ export type RequirementState = 'dropped' | 'amended' | 'carried' | 'proven' | 'b
 
 type Requirement = NonNullable<Plan['requirements']>[number]
 type Evidence = NonNullable<Requirement['evidence']>[number]
+
+/**
+ * The open step of the person's that is the last one of this requirement. Where it is proven, all but that step was shown.
+ */
+export const stepOfPerson = (id: string, open: readonly LedgerEntry[]): LedgerEntry | undefined =>
+  open.find(({ kind, holder, requirement }) => kind === 'step' && holder === 'person' && requirement === id)
 
 /** Everything a state is judged by. */
 export interface TableFacts {
