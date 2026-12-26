@@ -104,3 +104,10 @@ test('a wish begins at what was merged on GitHub since, which it fetches where t
   const alone = await endedShop()
   expect([(await alone.call('open', wish)).exitCode, alone.hub.fetches]).toEqual([0, []])
 })
+
+test('a wish that needs no check is promised one only where that of the work before it is still to go out', async () => {
+  const shop = await endedShop()
+  await shop.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })
+  const { text } = await shop.call('open', { ...wish, request: ['Make the button blue.'] })
+  expect(text).toContain('The level stays "simple" for what was built before this wish. Where its check has not gone out yet, that check takes the wish in; otherwise the wish gets none.')
+})
