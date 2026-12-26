@@ -49,7 +49,7 @@ const entries = {
     maximum: 100,
     default: 80,
     description:
-      "The share of the week's allowance, in percent, at which no new agent starts; 100 runs to the limit, and where nothing is chosen it is 95 on the plan Ultra.",
+      'The share of the weekly limit, in percent, at which no new agent starts; 100 runs to the limit, and where nothing is chosen it is 95 on the plan Ultra.',
     'x-owner': 'person',
     'x-group': 'week',
   },

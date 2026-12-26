@@ -138,8 +138,8 @@ const requirementLines = ({ requirements }: Order, ids: readonly string[]): stri
           id,
           oneLine(statement),
           oneLine(source),
-          // As a line of a specification has it. A plan of an earlier orchestra names no kind.
-          oneLine(kind === undefined ? proof : `${kind}: ${proof}`),
+          // As a line of a specification has it.
+          oneLine(`${kind}: ${proof}`),
         ),
       ),
   )

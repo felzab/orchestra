@@ -314,7 +314,7 @@ export const statusTexts = {
           ? ` ${onceAnew(resetsAt)}, the work goes on by itself, if this computer is on and this conversation open.`
           : ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
     const way = share < 100 ? ' To go on now all the same, tell Claude "run to the limit".' : ''
-    return `New agents wait: ${String(share)} % of this week's Claude allowance is used, and your stop is ${String(stop)} %.${anew}${way}`
+    return `New agents wait: ${String(share)} % of your weekly limit is used, and your stop is ${String(stop)} %.${anew}${way}`
   },
   holdsPass: '- The next refusal by rule is passed, once, since the operation "override" was called.',
   holdsUnchecked:
@@ -335,16 +335,10 @@ export const statusTexts = {
   letStand:
     'Left as they are, by the decision of the person or, with the holder nobody, by Claude since they lie outside the request, so nobody has to do anything about them:',
   policiesHeading: 'What you have said yes to, for later sessions too:',
-  /**
-   * A yes to a command of the project's file has its folder besides, and its question is that command alone. `here` is the
-   * folder the person typed the command in, `null` where Claude called.
-   */
+  /** `here` is the folder the person typed the command in, `null` where Claude called. */
   policy: ({ words, question, workspace, work, at }: Policy, here: string | null = null): string => {
-    const named = here === null ? `the folder ${workspace ?? ''}` : workspace === here ? 'this folder' : 'another folder'
-    const folder = workspace === undefined ? '' : `, for ${named}`
-    const to = workspace === undefined ? 'to the question' : 'for the command'
-    const asked = question === null ? '' : `, ${to} ${quoted(question)}`
-    return `- ${quoted(words)} (${day(at)}, in the work ${work}${folder})${asked}`
+    const folder = here === null ? `the folder ${workspace}` : workspace === here ? 'this folder' : 'another folder'
+    return `- ${quoted(words)} (${day(at)}, in the work ${work}, for ${folder}), for the command ${quoted(question)}`
   },
 
   // The plan of the work at hand

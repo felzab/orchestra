@@ -29,7 +29,7 @@ const item = (id: string, given: object = {}) => ({
   ...{ id, title: id, paths: [], requirements: [], premises: [], ...given },
 })
 const requirement = (id: string, source: string) => ({
-  ...{ id, statement: `${id} holds.`, source, proof: 'by test', session: 'shop-1' },
+  ...{ id, statement: `${id} holds.`, source, proof: 'by test', kind: 'test', session: 'shop-1' },
 })
 const ruling = (number: number, given: object = {}) => ({
   ...{ number, at, session: 'shop-1', question: null, options: [], recommended: null, answer: 'Yes.' },
@@ -360,7 +360,7 @@ test('what is carried says that it is built, and still to be tried, once every i
   const left = item('S2', { requirements: ['REQ-2'], dropped: 'Nobody needs it.' })
   const [toDo, built, unsure] = ['Still to do, since this work did not build it: ', 'Built, and still to be tried', 'Not yet shown to be as planned: ']
   const unmet = { ...finding, text: 'Not yet met.', requirement: 'REQ-2' }
-  const words = (statement: string) => ({ statement, source: 'sentence 1', proof: 'by test' })
+  const words = (statement: string) => ({ statement, source: 'sentence 1', proof: 'by test', kind: 'test' })
   const amended = {
     ...{ id: 'AM-1', at, reason: 'They said so.', evidence: 'ruling 1', decidedBy: 'the person', ruling: 1, specificationLines: [], costOfReversal: 'None.' },
     changes: [{ requirement: 'REQ-2', planned: words('Old.'), built: words('REQ-2 holds.') }],

@@ -58,9 +58,8 @@ const at = '2026-01-02T03:04:05+01:00'
 
 const policy: Required<Policy> = {
   id: '20260102T030405Z-0a1b2c3d',
-  words: 'Never send a mail.',
-  question: 'May I send the mail?',
-  argument: 'It cannot be taken back.',
+  words: 'Run it',
+  question: 'pnpm test',
   work: 'shop',
   at,
   workspace: '/shop',
@@ -335,7 +334,7 @@ const kindFields = {
   noted: { number: 2, note: 'mishap', text: 'A test was red for an hour.', job: 'build', replaces: 1 },
   ending: { step: 'note', words: 'Go on.' },
   counted: { minutes: 90, agents: 31, parts: 7 },
-  toldEnd: { end: at },
+  toldEnd: { end: at, parts: 7, as: ['week'] },
   weekFull: { stop: 98, hasExtra: false },
   savings: { why: 'grown', agents: 31 },
   waste: { sign: 'dear', job: 'build', parts: 31 },
@@ -437,8 +436,6 @@ const cases: readonly Case[] = [
     file: 'policies/<id>.json',
     form: asPolicy,
     value: policy,
-    nullable: ['question', 'argument'],
-    optional: ['workspace', 'digest'],
   },
   {
     file: 'written/<id>.json',
@@ -493,7 +490,7 @@ const cases: readonly Case[] = [
     optional: [
       ...['requirements', 'items', 'context'],
       ...['builds', 'buys', 'costs'].map((name) => `sessions.0.${name}`),
-      ...['kind', 'needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'].map(
+      ...['needs', 'session', 'carried', 'dropped', 'notBuilt', 'evidence'].map(
         (name) => `requirements.0.${name}`,
       ),
       ...['landed', 'after', 'dropped', 'stage', 'tier', 'face', 'flows'].map((name) => `items.0.${name}`),

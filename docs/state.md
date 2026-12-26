@@ -274,7 +274,7 @@ The note in `written/` on a repository that orchestra set up stays while that re
 | File | What it is for | Who writes it | When it goes |
 | --- | --- | --- | --- |
 | `my-settings.json` | The settings you chose for all your projects. [The configuration](configuration.md) lists them, with what each takes. Where the file is missing or damaged every setting has its default, and where one value is not allowed that one has | `/orchestra:do config`, and you | When you delete it |
-| `policies/<id>.json` | [One yes of yours](#policiesidjson) that orchestra looks up later, such as the one to a project's command | Orchestra, when you say yes to a project's command | When you delete it, or tell Claude to take the yes back |
+| `policies/<id>.json` | [One yes of yours](#policiesidjson) to a project's command, which orchestra looks up later | Orchestra, when you say yes to a project's command | When you delete it, or tell Claude to take the yes back |
 | `written/<id>.json` | [One thing orchestra made or changed](#writtenidjson) outside its two roots. Keep these files: no other place names those things | Orchestra, before it sets up Git in a folder, writes one of Git's settings there or adds a line to Git's exclude file | When you delete it |
 | `waiting/<workspace>/<work>-<id>.json` | [One open entry](#waitingworkspacework-idjson) of a work that has ended | Orchestra, as the last session of a work ends, for each finding, step, fault of a dependency and question to you that is still open, and when a note of yours on a page asks back about such a question | When you answer it on a page, when Claude closes it with `settle`, when you remove the work, or when you delete it, because it is done |
 | `held/<workspace>.json` | [The conversation that works in a folder](#heldworkspacejson). It locks nothing and never runs out | Orchestra, when a conversation takes the folder | When you delete it. The end of a session leaves it |
@@ -352,12 +352,11 @@ A field inside another is written with a dot, as `end.how`, and one of each entr
 | --- | --- | --- |
 | `id` | text | The file's name without its ending |
 | `words` | text | Your yes in your own words, or the answer you chose |
-| `question` | text or `null` | What you were asked. With a yes to one of the project's own commands: that command |
-| `argument` | text or `null` | Why you said so |
+| `question` | text | The command, as it was shown to you |
 | `work` | text | The work in which you said it |
 | `at` | a time | When |
-| `workspace` | text or `null` | With a yes to one of the project's own commands: the path of the project's folder, as `work.json` spells it |
-| `digest` | text or `null` | With such a yes: the SHA-256 of the command's text, so that a changed command is shown to you once more |
+| `workspace` | text | The path of the project's folder, as `work.json` spells it |
+| `digest` | text | The SHA-256 of the command's text, so that a changed command is shown to you once more |
 
 ### `written/<id>.json`
 
@@ -558,7 +557,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `requirements[].statement` | text | What has to hold |
 | `requirements[].source` | text | Where it comes from: `sentence 3` of `request.md` or `ruling 2`, several with a comma between them, and last or alone `derived: ` with what it follows from |
 | `requirements[].proof` | text | What shows that it holds |
-| `requirements[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look`, or `null` | What sort of proof that is: a test, a command, a run of the finished thing, an evaluation, somebody's reading, or your own look |
+| `requirements[].kind` | one of `test`, `command`, `driven`, `evaluation`, `reading`, `look` | What sort of proof that is: a test, a command, a run of the finished thing, an evaluation, somebody's reading, or your own look |
 | `requirements[].needs` | a list of texts or `null` | The ids of the requirements it needs |
 | `requirements[].session` | text or `null` | The name of the session that has to meet it |
 | `requirements[].carried` | an object or `null` | That it was handed on and is not met here |
@@ -672,7 +671,7 @@ orchestra reads them again, and a line of that kind that lacks one counts as dam
 - `unchecked`: you switched the refusals off or on again, or a call went on past one while they were off.
 - `refused`: a call was refused.
 - `fault`: something in orchestra itself broke.
-- `usage`: how much of the week's allowance is used. The line at a session's start and the one at its end hold three
+- `usage`: how much of the weekly limit is used. The line at a session's start and the one at its end hold three
   fields more: `when`, which is `start` or `end`, `agents`, the number of agents sent out, and `stop`, the share at
   which no new agent starts.
 - `reported`: an agent filed its report.
@@ -823,7 +822,7 @@ field can be missing, and a missing field means `null`.
 | `stepsBegan` | a time or `null` | When the project's own steps began in its copy for a landing. `null` once what they changed is in a commit or put back |
 | `landCommits` | a list of texts or `null` | The commits orchestra itself made on its branch while landing it |
 | `keptAt` | a time or `null` | When you said to keep its copy of the project |
-| `use` | a number or `null` | How much of your allowance it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
+| `use` | a number or `null` | How much of your weekly limit it took so far, in the unit Claude Code reckons in. Orchestra compares two of them and shows none |
 
 ### `<work>/reports/<NAME>.<round>.json`
 

@@ -164,9 +164,9 @@ test('begin says how a folder without a commit gets Git, and offers none where n
   const entry = { '/data/orchestra/written/one.json': JSON.stringify(setUp) }
   const text = 'x'.repeat(2_300_000)
   const inSynced = { [`${synced}/a.txt`]: text }
-  const offer = 'With your yes I set one up, with Git'
+  const offer = 'I set up a version history here with your yes. It is made with Git'
   for (const [name, folder, given, says, isOffered] of [
-    ['no repository', '/shop', {}, 'inside this one (about 3 MB). None of', true],
+    ['no repository', '/shop', {}, 'in a hidden folder named `.git` here', true],
     ["the person's own", '/shop', { begun: true }, folderTexts.firstCommit, false],
     ['one orchestra began', '/shop', { begun: true, files: entry }, folderTexts.begun, false],
     ['one that may be synced', '/shop', { files: { '/shop/.stfolder/a': '' } }, '> Your folder may be in Syncthing.', true],
@@ -203,9 +203,8 @@ test('begin says where a work without a plan, which has no playback, puts what t
     'A work without a plan has no playback: what the playback is to hold then stands whole in the question "Shall I build ' +
       'this?", above its five lines, and where nothing is asked, in the closing message.',
     'The playback holds this word for word',
-    '> This folder has no version history yet. With your yes I set one up',
-    // `undo` takes back a part of a work with a plan alone.
-    'at once, and I can bring back an earlier state of each file that Git holds.\n',
+    '> So that I can bring back an earlier state of your files, I set up a version history here with your yes.',
+    'The option for a no says this:\n> I set nothing up and stop.',
     'A wish that needs no other question still needs this yes.',
     'After a no the reply is this:\n> Then I stop here',
   ].map((words) => said.indexOf(words))
@@ -240,7 +239,7 @@ test('the walk stops at 7.5 GB and after 15 seconds, and begin says that not all
 test('begin says how long and how much space Git takes from 1.1 GB on, and from 7.5 GB on offers a subfolder alone', async () => {
   // Nine files in all, and one folder in the other, so the walk goes to the end below 7.5 GB.
   for (const [size, wait, figure, isLarge, isOffered] of [
-    [120_000_000, 1, '(about 1.1 GB)', false, true],
+    [120_000_000, 1, 'I set up a version history here', false, true],
     [125_000_000, 1, 'takes about 1 minute and about 1.2 GB of space', true, true],
     [800_000_000, 1, 'takes about 7 minutes and about 7.2 GB of space', true, true],
     [600_000_000, 6000, 'takes at least 2 minutes and at least 2.4 GB of space', true, true],
@@ -249,7 +248,7 @@ test('begin says how long and how much space Git takes from 1.1 GB on, and from 
     const said = (await linesIn(deep(size, wait).$)).join('\n')
     expect([size, said]).toEqual([size, expect.stringContaining(figure)])
     expect([size, said.includes('Setting Git up here takes')]).toEqual([size, isLarge])
-    expect([size, said.includes('With your yes I set one up')]).toEqual([size, isOffered])
+    expect([size, said.includes('I set up a version history here with your yes')]).toEqual([size, isOffered])
   }
 })
 

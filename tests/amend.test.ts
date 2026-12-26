@@ -137,7 +137,8 @@ test('new words stand in the plan and in the one line of the specification, and 
 
 test("a line from the person's words takes a new proof without their ruling, and the order of who builds it holds that one alone", async () => {
   const items = [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-2'], premises: [] }]
-  const folder = inProject(folderOf({ [planPath]: JSON.stringify({ ...plan, items }) }))
+  const sessions = plan.sessions.map((one) => ({ ...one, specification: null }))
+  const folder = inProject(folderOf({ [planPath]: JSON.stringify({ ...plan, items, sessions }) }))
   const $ = { ...folder.$, plugin: { name: 'orchestra', root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   folder.files.set('/plugin/checklists/logic.md', '---\napplies: always\nperspective: [code]\n---\n\n1. Is it so?\n')
   const proof = 'pnpm test names each sale'
@@ -173,11 +174,8 @@ test("a new proof of a line from the person's words goes without their ruling on
   expect([looked.exitCode, looked.text.includes(amendTexts.ownLook('REQ-2'))]).toEqual([1, true])
   expect((await callAmend(derived('look'), [{ requirement: 'REQ-2', proof: 'they say so', kind: 'look' }])).text).not.toContain(amendTexts.ownLook('REQ-2'))
   expect((await callAmend(derived('test'), [{ requirement: 'REQ-2', proof, kind: 'reading' }])).exitCode).toBe(0)
-  // With their ruling a weaker one goes, and a proof whose kind nobody wrote down may have been a test.
+  // With their ruling a weaker one goes.
   expect((await callAmend(folderOf(), [{ requirement: 'REQ-2', proof, kind: 'look' }], { ruling: 4 })).exitCode).toBe(0)
-  const bare = folderOf({ [planPath]: JSON.stringify({ ...plan, requirements: [row(2, { source: 'sentence 1', kind: undefined })] }) })
-  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'driven' }])).exitCode).toBe(1)
-  expect((await callAmend(bare, [{ requirement: 'REQ-2', proof, kind: 'test' }])).exitCode).toBe(0)
 })
 
 test('one entry holds each requirement a decision of the person adds, alters and drops', async () => {

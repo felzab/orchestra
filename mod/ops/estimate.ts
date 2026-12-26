@@ -193,7 +193,7 @@ function movedBy({ said, move, parts, likely, now }: Outlook): string {
   if (said === null || said.isLeast) return ''
   // Where it is due any moment, the sentence itself says that it takes longer.
   if (move === 'later' && likely !== null && endIn(likely) < 1) return ''
-  return estimateTexts.moved(move, said, now, said.parts !== null && parts.all > said.parts)
+  return estimateTexts.moved(move, said, now, parts.all > said.parts)
 }
 
 /**

@@ -444,10 +444,7 @@ async function describeDone($: EngineInterface, facts: EndFacts): Promise<string
 
 /** How each requirement was shown to hold that was, whole. */
 const kindsIn = (judged: readonly Judged[]) =>
-  judged.flatMap(({ requirement: { kind, evidence = [] }, state, isForLook }) => {
-    const shown = kind ?? evidence.at(-1)?.kind
-    return state === 'proven' && !isForLook && shown !== undefined ? [shown] : []
-  })
+  judged.flatMap(({ requirement: { kind }, state, isForLook }) => (state === 'proven' && !isForLook ? [kind] : []))
 
 /** What the project's own checks said last in this session, and how many changes came since, or `null` where they did not run. */
 function findGate({ lines, session }: EndFacts) {

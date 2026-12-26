@@ -21,6 +21,7 @@ const requirement = (n: number) => ({
   statement: `The shop keeps cart ${String(n)} · with its \`items\` whole`,
   source: `derived, \`design.md\` R${String(n)}`,
   proof: `by test, ${'a cart with every kind of item comes back as it went in; '.repeat(5)}(seen red once)`,
+  kind: 'test' as const,
 })
 const ownLines = Array.from({ length: 40 }, (_, index) => requirement(100 + index))
 
@@ -109,7 +110,7 @@ test('an order holds its parts in their sequence', async () => {
 
 test('the order holds each of its requirement lines whole, past 12,000 bytes, and no id of another item', async () => {
   const lines = ownLines.map(
-    ({ id, statement, source, proof }) => `${id} · ${statement} · source: ${source} · proof: ${proof}`,
+    ({ id, statement, source, proof, kind }) => `${id} · ${statement} · source: ${source} · proof: ${kind}: ${proof}`,
   )
   expect(new TextEncoder().encode(lines.join('\n')).length).toBeGreaterThan(12_000)
   const text = await render('build')
@@ -199,7 +200,7 @@ test('a line break in a typed field opens no line of the order: the field stands
         premises: [{ claim: `The cart is kept${end}`, source: `src/cart.ts${end}` }],
       },
       requirements: [
-        { id, statement: `${statement}${end}`, source: `${source}${end}`, proof: `${proof}${end}` },
+        { id, statement: `${statement}${end}`, source: `${source}${end}`, proof: `${proof}${end}`, kind: 'test' },
         ...others,
       ],
       checklists: [`${root}/checklists/a.md${end}`],

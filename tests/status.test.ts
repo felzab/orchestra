@@ -145,11 +145,12 @@ const oneOfEach: Files = {
   }),
   [`${data}/policies/a.json`]: JSON.stringify({
     id: 'a',
-    words: 'Always use euros',
-    question: null,
-    argument: null,
+    words: 'Run it',
+    question: 'make test',
     work: 'old',
     at: longAgo,
+    workspace: '/shop',
+    digest: 'd1',
   }),
   [`${data}/policies/b.json`]: '{"id": "b", "wor',
   [`${data}/my-settings.json`]: '{"keepWorkingFilesDays": 30, "reviewFixRounds": 2}',
@@ -181,7 +182,7 @@ test('status names one of each in its order, and leaves every file as it was', a
       '- old-L-1: "Ask for the logo" (action, waits for you, left by the work old), with the note "why?"',
       '',
       statusTexts.policiesHeading,
-      '- "Always use euros" (2026-01-02, in the work old)',
+      '- "Run it" (2026-01-02, in the work old, for the folder /shop), for the command "make test"',
     ].join('\n'),
   )
   for (const path of ['policies/b.json', 'cart/plan.json']) {
@@ -349,7 +350,7 @@ test('the model is the one the agent runs on, and the effort is named only where
 })
 
 test('each item of the plan has its state, and of a hundred requirements the coordinator reads those that need something', async () => {
-  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test' }
+  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'test' }
   const ids = Array.from({ length: 100 }, (_, index) => `REQ-${String(index + 1)}`)
   const proven = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2', landing: 'b2' }]
   const item = (id: string, requirements: readonly string[], more: object = {}) => ({
@@ -428,7 +429,7 @@ async function typeStatus(
     ...{ id, title, paths: [`${id}.ts`], requirements: [`REQ-${id.slice(1)}`], premises: [], ...more },
   })
   const requirement = (id: string, more: object = {}) => ({
-    ...{ id, statement: `The till can do ${id.slice(4)}.`, source: 'sentence 1', proof: 'A test', ...more },
+    ...{ id, statement: `The till can do ${id.slice(4)}.`, source: 'sentence 1', proof: 'A test', kind: 'test', ...more },
   })
   const evidence = [{ at: longAgo, kind: 'test', what: 'pnpm test', result: '0', commit: 'b2b2b2b', landing: 'b2b2b2b' }]
   const plan = {
@@ -550,7 +551,7 @@ test('the person who typed it reads first what waits for them and what goes on, 
         96,
       ),
       [
-        `${partsIn}1 question waits for you. No agent is at work now. New agents wait: 96 % of this week's Claude allowance is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
+        `${partsIn}1 question waits for you. No agent is at work now. New agents wait: 96 % of your weekly limit is used, and your stop is 80 %. The week begins anew on ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}, and a message of yours then lets the work go on. To go on now all the same, tell Claude "run to the limit".`,
         theWork,
         'Waiting in this folder:\n- "Which currency?" (question, waits for you)',
         'Agents of this work:\n- An agent that builds, for "The receipt", waits to start, held at your weekly stop',
@@ -796,7 +797,7 @@ test('the short answer says what is true, what the person has to do, each thing 
   const leftOver = (requirement: object) => ({
     [`${data}/cart/plan.json`]: JSON.stringify({
       ...{ format: 1, sessions: [], items: [part('S1', 'The till', { landed: 'b2b2b2b' }), part('S2', 'The drawer', { requirements: ['REQ-2'] })] },
-      requirements: [{ id: 'REQ-2', statement: 'It has a drawer.', source: 'sentence 2', proof: 'A test', ...requirement }],
+      requirements: [{ id: 'REQ-2', statement: 'It has a drawer.', source: 'sentence 2', proof: 'A test', kind: 'test', ...requirement }],
     }),
   })
   const cases: readonly (readonly [string, Promise<string>, string, readonly string[] | string, string])[] = [
@@ -1013,7 +1014,7 @@ test('a long statement is cut, and what a later session builds is told as that, 
     ...{ number, name: `cart-${String(number)}`, state: 'planned', specification: null, preconditions: [], ...more },
   })
   const requirement = (id: number, session: string, statement = `The till can do ${String(id)}.`) => ({
-    ...{ id: `REQ-${String(id)}`, statement, source: 'sentence 1', proof: 'A test', session },
+    ...{ id: `REQ-${String(id)}`, statement, source: 'sentence 1', proof: 'A test', kind: 'test', session },
   })
   const read = async (...later: readonly object[]): Promise<string | undefined> => {
     const plan = {
@@ -1208,7 +1209,7 @@ test('a stop that stands is said with how to go on, also where no agent is left'
 test('where the week holds new agents back the work says so with the way on, and in no other state', async () => {
   const stopped = { [`${data}/cart/work.json`]: work('cart', session('cart-1', { stoppedAt: today })) }
   const settings = { [`${data}/my-settings.json`]: '{"usageStopPercent": 95}' }
-  const at = "\n- New agents wait: 96 % of this week's Claude allowance is used, and your stop is 95 %."
+  const at = "\n- New agents wait: 96 % of your weekly limit is used, and your stop is 95 %."
   const over = '\n- The week has begun anew, and what is left waits for you: write Claude a message and it goes on.\n'
   const resetsAt = '2026-01-06T14:00:00.000Z'
   const anew = ` The week begins anew on ${momentOf(resetsAt, ' at ')}, and a message of yours then lets the work go on.`
@@ -1269,7 +1270,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     '- An agent that reads the code, for "The price list", was stopped before it reported; another agent takes its work up',
   ])
   const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
-  const allowed = { id: 'a', words: 'Yes', question: 'make test', argument: null, work: 'old', at: longAgo }
+  const allowed = { id: 'a', words: 'Yes', question: 'make test', work: 'old', at: longAgo, digest: 'd1' }
   const items = [{ question: 'Which colour?' }]
   const beside = await typeStatus({
     [`${data}/cart/asked/ab12.json`]: JSON.stringify({

@@ -11,7 +11,7 @@ test('a requirement that has to hold first is named with its state, and as a fai
     ...{ number: 2, name: 'shop-2', state: 'planned', specification: null },
     preconditions: [need('REQ-1'), need('REQ-2'), need('REQ-9'), { text: 'The tests pass.', command: ['pnpm', 'test'] }],
   }
-  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test' }
+  const words = { statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'test' as const }
   const evidence = [{ at: recorded.createdAt, kind: 'test', what: 'pnpm test', result: '0', commit: null, landing: null }] as const
   const plan: Plan = {
     format: 1,

@@ -475,8 +475,7 @@ test('where no pause can come any more, no answer names the one that was told', 
   // What is left fits above the stop, or extra usage carries it past the limit.
   for (const more of [{ percent: 81, change: { way: 'quick' } }, { percent: 95, stop: 100, change: { way: 'quick', mayUseCredits: true } }] as const) {
     const one = shop({ ...given, ...more })
-    // A line from before one could say several things holds a word alone.
-    tells(one, { at: at(-60), end: at(120), parts: 1, as: 'paused' })
+    tells(one, { at: at(-60), end: at(120), parts: 1, as: ['paused'] })
     expect(await one.notice()).toBe('The end last told stands: around 14:00.')
     const status = (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
     expect(status).toContain('\n- This will probably be done today around 14:00.\n')
@@ -818,7 +817,7 @@ test('who takes a stopped session up again hears at once that the end told befor
   const cut = planted.helpers.map((one) => (one.state === 'running' ? { ...one, state: 'stopped' } as const : one))
   const one = shop({
     ...{ plan: planted.plan, helpers: cut, change: { way: 'quick', stoppedAt: at(-700) } },
-    lines: [...planted.lines, line('toldEnd', { at: at(-880), end: at(-780), parts: 5 })],
+    lines: [...planted.lines, line('toldEnd', { at: at(-880), end: at(-780), parts: 5, as: [] })],
   })
   const project = inProject(one)
   project.made.run('/shop', ['switch', '-c', 'shop-2'])
@@ -833,7 +832,7 @@ test('who takes a stopped session up again hears at once that the end told befor
   // Whoever says so in words hears it too.
   const said = shop({
     ...{ plan: planted.plan, helpers: cut, change: { way: 'quick', stoppedAt: at(-700) } },
-    lines: [...planted.lines, line('toldEnd', { at: at(-880), end: at(-780), parts: 5 })],
+    lines: [...planted.lines, line('toldEnd', { at: at(-880), end: at(-780), parts: 5, as: [] })],
   })
   const goOn = async () => (await answerCall(said.$, makeRegistry(said.$), callOf('stop', 'coordinator', { goOn: true }), run)).text
   expect(await goOn()).toBe([stopTexts.lifted, estimateTexts.nameEnd('Later than I said (yesterday around 23:00): This will probably be done today around 12:40.')].join('\n\n'))
@@ -942,7 +941,7 @@ test('an end that moved says from which one, by the clock of the day it was told
 test('an end that hardly moved is told as it was told last, whichever conversation told it', async () => {
   // 163 minutes are counted, so 326 are likely, and 17:00 is no move from there.
   const given = { ...planted, change: { way: 'thorough' } as const }
-  const told = (...ends: readonly number[]) => ({ ...given, lines: [...planted.lines, ...ends.map((end) => line('toldEnd', { at: at(-90), end: at(end), parts: 4 }))] })
+  const told = (...ends: readonly number[]) => ({ ...given, lines: [...planted.lines, ...ends.map((end) => line('toldEnd', { at: at(-90), end: at(end), parts: 4, as: [] }))] })
   const one = shop(told(30, 300))
   const status = async (): Promise<string> => (await answerCall(one.$, makeRegistry(one.$), callOf('status', 'coordinator'), run)).text
   // The one that was here before told 12:30 first and 17:00 last.
@@ -964,7 +963,7 @@ test('of two conversations that had the folder in turn the one that told an end 
   const read = measured('S1-REVIEW-CODE', 'review-code', 20)
   const back = shop({
     ...{ plan: { items: [item('S1', { landed: '0a1b2c3' }), item('S2')] }, helpers: [read.helper] },
-    lines: [read.line, line('toldEnd', { at: at(-60), end: at(30), parts: 1 }), { ...line('toldEnd', { at: at(-30), end: at(150), parts: 2 }), conversation: 'other' }],
+    lines: [read.line, line('toldEnd', { at: at(-60), end: at(30), parts: 1, as: [] }), { ...line('toldEnd', { at: at(-30), end: at(150), parts: 2, as: [] }), conversation: 'other' }],
   })
   expect(await back.notice()).toContain('The time I said (around 14:30) no longer holds: ')
   for (const closes of [false, true]) {
@@ -979,7 +978,7 @@ test('of two conversations that had the folder in turn the one that told an end 
   // That it is due any moment is said once as well.
   const late = shop({
     ...{ plan: { items: [item('S1')] }, change: { way: 'quick' }, helpers: [built.helper, agent('S1', 'fix', { ...running, name: 'S1-FIX', dispatchedAt: at(-60) }), measured('OLD-FIX', 'fix', 12, old).helper] },
-    lines: [built.line, measured('OLD-FIX', 'fix', 12, old).line, line('toldEnd', { at: at(-90), end: at(-30), parts: 1 })],
+    lines: [built.line, measured('OLD-FIX', 'fix', 12, old).line, line('toldEnd', { at: at(-90), end: at(-30), parts: 1, as: [] })],
   })
   expect(await late.notice()).toContain('any moment now; it has already taken longer than usual')
   late.state.clear()
@@ -988,7 +987,7 @@ test('of two conversations that had the folder in turn the one that told an end 
 
 test("Claude's own look at the status names an end that moved for the person, once", async () => {
   const answer = async (one: ReturnType<typeof shop>, caller: Caller) => (await answerCall(one.$, makeRegistry(one.$), callOf('status', caller), run)).text
-  const moved = () => shop({ ...planted, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(30), parts: 5 })] })
+  const moved = () => shop({ ...planted, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(30), parts: 5, as: [] })] })
   const said = 'Later than I said (around 12:30): This will probably be done today around 16:30.'
   const one = moved()
   expect(await answer(one, 'coordinator')).toContain(`- ${estimateTexts.nameEnd(said)}\n`)
@@ -1011,7 +1010,7 @@ test("Claude's own look at the status names an end that moved for the person, on
 test('behind a start by a script nobody is told an end, but that the week does not hold the work', async () => {
   const opening = estimateTexts.nameEnd('').slice(0, -1)
   const over = { change: { way: 'quick' }, plan: { items: [item('S1', { landed: '0a1b2c3' })] } } as const
-  const moved = { ...planted, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(30), parts: 5 })] }
+  const moved = { ...planted, lines: [...planted.lines, line('toldEnd', { at: at(-30), end: at(30), parts: 5, as: [] })] }
   for (const [name, given] of [['nobody is planned any more', over], ['a first end', planted], ['one that moved', moved]] as const) {
     for (const origin of ['composer', 'sdk'] as const) {
       const one = shop(given)
@@ -1258,7 +1257,7 @@ function drawState({ upTo, oneOf, is }: ReturnType<typeof drawer>) {
   const told = is(0.4) ? { minutes: nearby(), parts: Math.max(1, parts.length + upTo(6) - 3) } : null
   if (told !== null) {
     lines.push(line('counted', { at: at(-290), minutes: 30, agents: 3, parts: Math.max(1, told.parts + upTo(6) - 3) }))
-    lines.push(line('toldEnd', { at: at(-280), end: at(told.minutes), parts: told.parts }))
+    lines.push(line('toldEnd', { at: at(-280), end: toldAt(now + told.minutes * 60_000, told.minutes + 280), parts: told.parts, as: [] }))
   }
   const said = is(0.5) ? { end: at(nearby()), parts: Math.max(1, parts.length - upTo(1)), isLeast: is(0.1), hasPause: false, at: '' } : null
   // Told in this week or in the one before, which was over at least four days ago.

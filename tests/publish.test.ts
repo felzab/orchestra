@@ -20,8 +20,8 @@ test('a page is published or asked about by what the person set, and otherwise s
   const cases: readonly (readonly [Files, string, string])[] = [
     [set('always'), 'publish', 'name the whole path of the file'],
     [set('ask'), 'ask', 'name the whole path of the file'],
-    [set('never'), 'file', 'set to stay on this computer'],
-    [{}, 'file', 'set to stay on this computer'],
+    [set('never'), 'file', 'stay on this computer unless they say otherwise'],
+    [{}, 'file', 'stay on this computer unless they say otherwise'],
     // A ruling comes before the person's file, and what cannot be read of it may say "never".
     [{ ...here, ...set('always'), [`${data}/shop/rulings.jsonl`]: '{"number": 1,\n' }, 'file', 'cannot be read'],
   ]
@@ -33,7 +33,7 @@ test('a page is published or asked about by what the person set, and otherwise s
     // Nothing of how a page is published reaches the coordinator where it stays a file.
     expect(way.text.includes('page tools')).toBe(what !== 'file')
     // The person may ask for it then, and the next call of `show` says how.
-    expect(way.text.includes('call show again')).toBe(says === 'set to stay on this computer')
+    expect(way.text.includes('call show again')).toBe(says === 'stay on this computer unless they say otherwise')
   }
 })
 

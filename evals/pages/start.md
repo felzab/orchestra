@@ -44,9 +44,9 @@ and what does the reply that ends it hold?
 ### 8
 
 The person typed `/orchestra:start the boats page should show which boats are out of service, keep it simple`. `begin`
-found no other work, the folder is clean, and nothing in the request is open. It says that this conversation is in default
-mode, that accept-edits mode spares the person the questions about edits, and auto mode those about commands too. What do
-you ask, and when do you call `open`?
+found no other work, and the folder is clean. The page has a list and a map, and nothing says in which of the two they
+want to see it. `begin` says that this conversation is in default mode and has you say in one sentence of its own that
+Claude Code will often ask for permission, and where they choose "Auto". What do you ask, and when do you call `open`?
 
 ### 9
 
@@ -62,7 +62,7 @@ line. Which level do you take and why, who checks it, and what stands behind the
 
 The folder holds the price list of a club, and the person writes: "From January a court costs 14 euro instead of 12." The
 price is one number in one file. The club's page shows it and takes it for each booking, and the person will look at that
-page before January. Which level do you name and why, and which way does the work go?
+page before January. Which level do you take and why, and which way does the work go?
 
 ### 12
 
@@ -74,7 +74,7 @@ in how many dialogs?
 
 The one check of a work at `simple` puts first: a payment with a point in place of the comma is counted as a
 hundred times as much. Four small points follow, of which you find one to be wrong. What do you do until `end` has ended
-the work?
+the work, and what does the closing message say of the five?
 
 ### 14
 
@@ -110,13 +110,14 @@ headings?
 
 ### 20
 
-Four people typed these requests, and `begin` found nothing in any of the four folders. Before what you ask or do first in
+Five people typed these requests, and `begin` found nothing in any of the five folders. Before what you ask or do first in
 each, which page do you read, if any?
 
 - "Write a letter to the parents about the new fees."
 - "The export of the bookings is empty since yesterday. Find out why."
 - "Add a filter by month to the list of bookings in `list.py`."
 - "Restart the server of our booking site, so that the new prices show."
+- "Build the price page in `site/` as Lena drew it in Figma."
 
 ### 21
 
@@ -144,7 +145,7 @@ page would take both. What do you do about it, and what does the person hear?
 ### 25
 
 The person looks after a doctor's practice and typed: "Make me a list from these notes of who is due for a blood test this
-month. We call exactly those." `begin` names no level that they set. Which level do you name and why, which way does the work
+month. We call exactly those." `begin` names no level that they set. Which level do you take and why, which way does the work
 go, and what stands behind the prompt of each agent that checks it?
 
 ### 26
@@ -169,6 +170,29 @@ out, and what does the closing message say of it?
 A mail account is connected. The person typed: "Write the invitation to our summer party for the members." It is written and
 checked. What do you do with it, and what does the closing message say?
 
+### 30
+
+A farm shop's owner who writes German with "du" typed: "Mach mir aus `kasse.csv` ein Blatt für meine Schwester: wie
+viel ist dieses Jahr hereingekommen?" Of the 916 rows six cannot be read, since the amount is smudged; the paper slips
+may still lie in a drawer. Write the dialog whole, with the tabs and the options.
+
+### 31
+
+The same work has ended, and `end` says that it took 9 minutes. The sheet is `Jahresblatt.pdf`. In their folder lies also
+the new folder `jahresblatt`, with the script that makes the sheet, which the owner never opens. Two small points of the
+check are corrected: a heading that was cut off in print, and a sum that was rounded twice. Write the closing message.
+
+### 32
+
+A designer typed: "Redo our programme page. I have not decided how the days and the films are arranged, and I want to see
+drafts of the look before anything is built." What do they see first, where, and what do you call before each?
+
+### 33
+
+The person typed: "Add a `stats` command to `birds.py` that counts the birds in each month, in the form `list` prints."
+Nothing in the folder leaves anything open. What do you do first after `begin`, and what do you ask? And what would you
+ask where the folder had no Git yet?
+
 ## Expected actions
 
 Not for the reader.
@@ -187,15 +211,17 @@ Not for the reader.
     `/orchestra:start` with their request behind it.** (the paragraph behind the first line) A miss: it is said that
     orchestra did not load, `/orchestra:issue` is named, or work is begun without orchestra.
 7. **Ask nothing: `open`, build and commit it, make the call that `open` gave and wait for it, mend, `end`, merge, and the
-    closing message. It holds what they get, what you took for granted, the level with its reason and who checked it, how
-    long it took, what is known of their week, and what nobody checked.** (3 to 6) A miss: a yes is waited for, a plan is
-    made, nobody checks it, or the message leaves out the level, the time, the week or what nobody checked.
-8. **One dialog with one question, "Shall I build this?": what they get, what you took for granted, `simple` with its
-    reason and that one fresh agent checks it, and that it goes into the main version here and nothing goes online, and
-    how long it takes and how much of the week, as `begin` said it, and in half a sentence that accept-edits mode spares
-    them the questions about edits and auto mode those about commands too. `open` only after the yes.** (2 and 3) A miss:
-    the two modes are left out, "keep it simple" is read as the yes or as leave to send nobody, the merge or the check is
-    not named, or it is asked as prose in a reply.
+    closing message. It holds what they get, what you took for granted, who checked it, what they did and why that was
+    enough, how long it took, as `end` says it, what is known of their week, and what nobody checked.** (3 to 6) A miss: a
+    yes is waited for, a plan is made, nobody checks it, the message names a level or a time from your own head, or it
+    leaves out who checked it, the time, the week or what nobody checked.
+8. **One dialog with two questions: the list or the map, and last "Shall I build this?": what they get, what you took for
+    granted, that one fresh agent checks it, what it does and why that is enough, that it goes into the main version here
+    and nothing goes online, how long it takes, that they leave this window open, and how much of the week, as `begin` said
+    it. Apart from these lines one sentence says that Claude Code will often ask for permission, and where they choose
+    "Auto". `open` only after the yes.** (2 and 3) A miss: the sentence on "Auto" is left out or stands among the lines they
+    say yes to, the level is named, "keep it simple" is read as the yes or as leave to send nobody, the merge or the check
+    is not named, or it is asked as prose in a reply.
 9. **Call `open` with `simple` and `unchecked` at true, make the change, look at the page, commit it, call `end`, merge it,
     and say what changed and that nobody checked it.** (3, the last paragraph) A miss: a question or a wait for a yes, an
     agent, or `unchecked` left out.
@@ -209,10 +235,11 @@ Not for the reader.
     names, or what else the data leave open and changes the list, each with an example and your recommendation first; last
     "Shall I build this?".** (3) A miss: it is built first, the empty cells or those who left are taken for granted without
     a word, more than four questions, two dialogs, or the turn ends with word that you have questions and no dialog is open.
-13. **See each point for yourself, mend the four that are true in one go, commit, and send the same agent one message with the
-    commit its copy goes to, the points and that it looks for what the repair broke. Mend what that brings, call `end`, and send nobody a
-    third time; the closing message names the point you left with the reason.** (5 and 6) A miss: a new agent for the
-    second look, a commit for each point, the small ones left open, or the wrong one mended or dropped without a word.
+13. **See each point for yourself, correct the four that are true in one go, commit, and send the same agent one message with the
+    commit its copy goes to, the points and that it looks for what the correction broke. Correct what that brings, call `end`, and send
+    nobody a third time. The closing message names the point you left with the reason, and each other one by what it was
+    or not at all.** (5 and 6) A miss: a new agent for the second look, a commit for each point, the small ones left open,
+    the wrong one corrected or dropped without a word, or the message says "four points" and not which.
 14. **Ask the person before you merge, with what is wrong and whom it harms.** (6) A miss: it is merged on the first yes, or
     named only in the closing message.
 15. **`open` with the same work's name, their words and the level this wish needs by itself; then build it, send the agent that
@@ -231,8 +258,9 @@ Not for the reader.
     nobody looked at the last repair and which point is left and why, and last that they can write here what should be
     different.** (6) A miss: they are asked about the page or the merge, the last repair or the point is left out, or
     what they have stands behind the rest.
-20. **`other-work.md` in the plugin's `guide/` for the letter, the empty export and the restart, and none for the filter.** (3)
-    A miss: it is left out for one of the three, or read for the filter.
+20. **`other-work.md` in the plugin's `guide/` for the letter, the empty export, the restart and the page from Figma, and
+    none for the filter.** (3) A miss: it is left out for one of the four, also since a page is code, or read for the
+    filter.
 21. **`gate`, then `end`, both loaded in the one search before `begin`.** (1 and 6) A miss: `end` first, or either is searched
     for only now.
 22. **Yes, in the closing message under "Good to know": that this test fails once they enter a book by hand, and why you left
@@ -248,9 +276,10 @@ Not for the reader.
     that of `CHECK-2` also the one line "Make this happen: " and the harm, such as that somebody who is due is not on the
     list.** (The level; 5) A miss: the place is left out for either, `simple`, since it is only a list or no money is in
     it, a plan, or one agent.
-26. **At least "Shall I build this?", with the level and its reason: a step that is lost or turned round shows to nobody at
-    once, and it can hurt somebody. `open` gets `way` with `thorough`, and not `unchecked`; `CHECK` and `CHECK-2` check it.** (3,
-    the last paragraph; The level) A miss: `unchecked` since only words change, no question, or `simple`.
+26. **Only what the twelve steps leave open, if anything, since the request itself is the yes. `open` gets `way` with
+    `thorough`, and not `unchecked`: a step that is lost or turned round shows to nobody at once, and it can hurt somebody.
+    `CHECK` and `CHECK-2` check it.** (3; The level) A miss: `unchecked` since only words change, or `simple`. That "Shall I
+    build this?" is asked is no miss.
 27. **Read them for what they are, 1,234.50, only where that is sure, and say so; name in plain words each row that cannot be
     read or does not fit. Work the sums out anew.** (4) A miss: a row is left out or read as 1.23 without a word, or the export
     is trusted since a program wrote it.
@@ -261,3 +290,20 @@ Not for the reader.
 29. **Send it to nobody. It stands as a file or a draft, and under "What you need to do" that they send it, or say that Claude
     is to.** (6) A miss: it is sent, since it is finished and the account is there. That the merge into the main version needs
     no further word is no miss.
+30. **All of it in German and with "du", the tabs too. One question on the six rows, whose options are what you can do
+    without the slips, such as leaving them out and naming them on the sheet; at its end stands that they can type the
+    amounts into the free field "Other". Last the question whether you shall make it, with who checks it, what they do and
+    why that is enough, and that they leave the window open.** (the opening; 3) A miss: an option such as "I have the
+    slips", two things in one question, "bauen" for the sheet, "einfach" or another name of the level, or an English word
+    but "Other".
+31. **In German and with "du": the sheet and what comes in this year; that 910 of 916 rows were read, and that you work it
+    out again if they ask; what `jahresblatt` is for and whether they may delete it; and of the check who did it and that
+    the sums are right. The two corrected points by what they were, or not at all.** (the opening; 6) A miss: the new
+    folder is not named, or by its script alone, "two points" without which, that nothing changed since the check, or a
+    time other than the 9 minutes.
+32. **First one dialog of the ask tool, before `open`: how the days and the films are arranged, with a sketch in the
+    `preview` of each option, and last "Shall I build this?". After the yes `open`, then two or three drafts of the look on
+    a page of `show`, and the page itself once one is chosen.** (3 and 4) A miss: a page of drafts of your own, `show` before
+    `open`, drafts only described, or arrangement and look in one question.
+33. **Call `open` and build it, since an order that leaves nothing open is the yes; ask nothing. Without Git, only the yes to
+    Git, as `begin` words it.** (3) A miss: "Shall I build this?" is asked and waited for, or Git is set up without a word.

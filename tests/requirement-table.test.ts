@@ -17,7 +17,7 @@ test('a requirement has the first state that holds, and evidence counts for its 
   const [session] = recorded.sessions as readonly [Session]
   const beside = { amendments: [], rulings: [] }
   const changing: Partial<PlannedItem> = { paths: ['src/till.ts'] }
-  const requirement: Requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'A test' }
+  const requirement: Requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'A test', kind: 'test' }
   const shown = (landing: string | null, kind: 'test' | 'reading' = 'test') => ({
     evidence: [{ at: recorded.createdAt, kind, what: 'pnpm test', result: '0', commit: landing, landing }],
   })

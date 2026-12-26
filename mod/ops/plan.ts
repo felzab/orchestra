@@ -374,7 +374,7 @@ async function recordAdded(
     .filter(({ own }) => own.length > 0)
     .map(({ ruling: { number, question, answer }, own }, index): Amendment => ({
       ...{ id: `AM-${String(highest + index + 1)}`, at, ruling: number, decidedBy: 'person', specificationLines: [] },
-      changes: own.map(({ id, statement, proof, kind = 'test' }) => ({
+      changes: own.map(({ id, statement, proof, kind }) => ({
         ...{ requirement: id, planned: null, added: true },
         built: { statement, proof: `${kind}: ${proof}` },
       })),

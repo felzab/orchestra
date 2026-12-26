@@ -257,9 +257,9 @@ test('an id given a second time with another statement is refused, with both sta
   const both = await callPlan(fresh, { items: [item(), item({ requirements: [coffee] })] })
   expect(both.exitCode).toBe(1)
   expect(both.text).toContain('"items[0].requirements[0]" gives REQ-7')
-  // A kind that the plan lacks is a difference too, and none that is passed over.
-  const old = folderOf({ [planPath]: JSON.stringify({ format: 1, sessions: [], requirements: [{ ...stored, kind: null }], items: [] }) })
-  expect((await callPlan(old, { items: [item()] })).text).toContain('"items[0].requirements[0].kind"')
+  // Another kind is a difference too, and none that is passed over.
+  const other = folderOf({ [planPath]: JSON.stringify({ format: 1, sessions: [], requirements: [{ ...stored, kind: 'driven' }], items: [] }) })
+  expect((await callPlan(other, { items: [item()] })).text).toContain('"items[0].requirements[0].kind"')
   expect(fresh.files.has(planPath)).toBe(false)
   expect((await callPlan(folder, { items: [item()] })).exitCode).toBe(0)
   expect(readPlan(folder).requirements).toEqual([stored])

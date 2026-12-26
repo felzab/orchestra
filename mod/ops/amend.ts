@@ -295,11 +295,10 @@ function findEntry(
 const strengths: Readonly<Record<ProofKind, number>> = { test: 3, command: 3, driven: 2, evaluation: 2, reading: 1, look: 1 }
 
 /**
- * Whether the new proof shows less than the old one by its kind. An old one without a kind may have been the strongest, and
- * a look is the person's own, for which nothing else stands.
+ * Whether the new proof shows less than the old one by its kind. A look is the person's own, for which nothing else stands.
  */
-const isWeaker = (now: ProofKind | undefined, before: ProofKind | undefined): boolean =>
-  now !== undefined && (before === 'look' ? now !== 'look' : strengths[now] < (before === undefined ? strengths.test : strengths[before]))
+const isWeaker = (now: ProofKind | undefined, before: ProofKind): boolean =>
+  now !== undefined && (before === 'look' ? now !== 'look' : strengths[now] < strengths[before])
 
 function faultsIn(
   given: Given,

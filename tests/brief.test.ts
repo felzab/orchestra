@@ -26,6 +26,7 @@ const requirement = {
   statement: 'The shop sells tea.',
   source: 'request, sentence 1',
   proof: 'by test, a cup is sold',
+  kind: 'test' as const,
 }
 const till: PlannedItem = { id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-7'], premises: [] }
 const design: PlannedItem = {

@@ -42,7 +42,7 @@ test('what is mended together goes out in as few groups as its files allow, each
   }
 
   // An item gets none by a file alone where the repair would mark it as built, or where `brief` refuses the order.
-  const wish = { id: 'REQ-1', statement: 'The sum is right.', source: 'sentence 1', proof: 'node --test' }
+  const wish = { id: 'REQ-1', statement: 'The sum is right.', source: 'sentence 1', proof: 'node --test', kind: 'test' as const }
   const states: readonly (readonly [string, object, object, string])[] = [
     ['still to be built', {}, {}, 'S1'],
     ['of a session to come', {}, { session: 'shop-3' }, 'S1'],

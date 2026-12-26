@@ -431,15 +431,15 @@ export const handbackTexts = {
   // Automatic updates
   updates: {
     terminal:
-      "- If you want new versions of orchestra to come by themselves: type `/plugin`, open Marketplaces, choose orchestra's and turn on auto-update.",
+      "- Orchestra can update itself from now on. For that, type `/plugin` once, open Marketplaces, choose orchestra's and turn on auto-update.",
     app:
-      '- If you want new versions of orchestra to come by themselves, say to Claude: "Turn on automatic updates for ' +
+      '- Orchestra can update itself from now on. For that, say to Claude once: "Turn on automatic updates for ' +
       'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
       'your Claude Code settings.',
     /** Where Claude Code does not say which of the two it is. */
     either:
-      '- If you want new versions of orchestra to come by themselves: in a terminal, type `/plugin`, open Marketplaces, ' +
-      'choose orchestra\'s and turn on auto-update; in the desktop app, say to Claude: "Turn on automatic updates for ' +
+      '- Orchestra can update itself from now on. For that, type `/plugin` once in a terminal, open Marketplaces, choose ' +
+      'orchestra\'s and turn on auto-update; in the desktop app, say to Claude once: "Turn on automatic updates for ' +
       'orchestra." Claude then sets `autoUpdate` to `true` at orchestra\'s marketplace under `extraKnownMarketplaces` in ' +
       'your Claude Code settings.',
   },
