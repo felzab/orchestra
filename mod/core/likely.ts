@@ -261,8 +261,8 @@ export type SaidEnd = ReturnType<typeof saidIn>[number]
 /** Whether an end so close is told in minutes, since a time of the clock would be past before it is read. */
 export const isNear = (end: string, now: number): boolean => Date.parse(end) - now <= 5 * 60_000
 
-/** Whether the end was told as a time of the clock. */
-export const hasClock = ({ end, at, as, isLeast }: SaidEnd): boolean => !isLeast && !as.includes('anyMoment') && !isNear(end, Date.parse(at))
+/** Whether the end was told as a time of the clock, and not as due any moment or in a few minutes. */
+export const hasClock = ({ end, at, isLeast }: SaidEnd): boolean => !isLeast && !isNear(end, Date.parse(at))
 
 /** With how many agents planned in all the person last heard that no further one is, `null` where an end was told since. */
 export const leftIn = (lines: readonly LogLine[], session: string): number | null =>

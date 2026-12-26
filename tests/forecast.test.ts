@@ -284,6 +284,7 @@ test('a repair, the second look at it and at thorough the second try are counted
     ['something found', whole([reader, user]), { minutes: 10 + 15 + 30, toCome: ['exercise'], isDone: false, isRepairLeft: true }],
     ['mended now', whole([reader, user, { ...fix, ...running, ...now0 }]), { minutes: 10 + 15 + 30, toCome: ['exercise'] }],
     ['mended', whole([reader, user, fix]), { minutes: 15 + 30, toCome: ['exercise'], isRepairLeft: true }],
+    ['a repair that failed', whole([reader, user, { ...fix, state: 'failed', report: null }]), { minutes: 10 + 15 + 30, isRepairLeft: true }],
     ['looked at again', whole([looked, user, fix]), { minutes: 30, toCome: ['exercise'] }],
     ['ordered to be tried again', whole([looked, user, fix], [stageOf('exercise', 'S1')]), { minutes: 0, isDone: true }],
     ['nothing found', whole([reader, user], [], { hasFindings: false }), { minutes: 0, toCome: [], isDone: true }],

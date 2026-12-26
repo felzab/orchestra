@@ -522,6 +522,8 @@ test("a work's first session takes its time from the project's newest ended work
     ['agents of the same names', begun, [{}], whole.replace('1 and 4.5 hours', '1.5 and 5 hours')],
     // The project's first work counted before anything was measured, so a fixed factor of two stands in.
     ['one that counted too early', plan, [{ counted: 0 }], whole.replace('14:30, in about 2.5 hours; it can take between 1 and 4.5 hours', '15:00, in about 3 hours; it can take between 1.5 and 6 hours')],
+    // S1 is still to be read, and S2 comes to the same as above. Who reads was measured by that work alone.
+    ['the same, where this work has measured the builds itself', begun, [{ counted: 0 }], whole.replace('14:30, in about 2.5 hours; it can take between 1 and 4.5 hours', '15:30, in about 3.5 hours; it can take between 1.5 and 6.5 hours')],
     ['the same, where this work has measured each job itself', own, [{ counted: 0 }], whole.replace('14:30, in about 2.5 hours; it can take between 1 and 4.5 hours', '15:30, in about 3.5 hours; it can take between 1.5 and 6.5 hours').replace('how an earlier work of this project went', 'the measured times of the agents so far')],
   ]
   for (const [name, given, works, wanted] of cases) {
@@ -536,14 +538,23 @@ test("a work's first session takes its time from the project's newest ended work
     expect([name, status.includes(rough.replace(/ 14:$/, '')), told, again]).toEqual([name, wanted !== none && !wanted.includes('nobody has measured'), wanted, wanted])
   }
 
+  // Behind a session of its own the last work gives a job that nobody here has measured. Its reader took 20, and the
+  // builders here 60.
+  const olds = ['OLD-1', 'OLD-2'].map((name) => measured(name, 'build', 60, old))
+  const second = shop({ ...plan, helpers: olds.map(({ helper }) => helper), lines: [before, ...olds.map((past) => past.line)] })
+  for (const [path, text] of endedWork('old-0', {})) second.files.set(path, text)
+  const answer = await second.estimate()
+  expect(answer).toStartWith('This will probably be done today around 16:00')
+  expect(answer).not.toContain('similar agents')
+
   // A review that goes on as a build within the conversation looks for one of its new kind.
   const turned = shop(plan)
   for (const [path, text] of [{ isReview: true }, { end: -4000 }].flatMap((work, index) => endedWork(`old-${String(index)}`, work))) turned.files.set(path, text)
   const file = `${data}/shop/work.json`
-  const before = JSON.parse(turned.files.get(file) ?? '') as object
-  turned.files.set(file, JSON.stringify({ ...before, kind: 'review' }))
+  const known = JSON.parse(turned.files.get(file) ?? '') as object
+  turned.files.set(file, JSON.stringify({ ...known, kind: 'review' }))
   expect(await turned.estimate()).toStartWith(`${rough.replace('14:', '12:')}45, in about 45 minutes`)
-  turned.files.set(file, JSON.stringify({ ...before, kind: 'build' }))
+  turned.files.set(file, JSON.stringify({ ...known, kind: 'build' }))
   expect(await turned.estimate()).toContain('14:30, in about 2.5 hours')
 })
 
