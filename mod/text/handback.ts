@@ -192,7 +192,7 @@ export const handbackTexts = {
    * `quick`, at which nobody has to read the rest and no other sentence says that nobody did.
    */
   readBy: (readers: number, isPart = false): string =>
-    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out ${isPart ? 'a part of ' : ''}the work, and what ` +
+    `${readers === 1 ? '1 agent' : `${String(readers)} agents`} that had built none of it read or tried out ${isPart ? 'at least a part of ' : ''}the work, and what ` +
     `${readers === 1 ? 'it' : 'they'} found is settled or stands below.`,
   /** Of a work of several sessions, at the end of its last. */
   readAtLast: (readers: number): string =>
@@ -251,11 +251,25 @@ export const handbackTexts = {
       ...(rest === 0 ? [] : [`  The remaining ${String(rest)} ${rest === 1 ? 'is' : 'are'} not rated important.`]),
     ].join('\n')
   },
-  /** What the person let stand, so that it is no work for anybody. `lines` name them where they are few. */
+  /**
+   * What stays by the person's word, so that it is no work for anybody. `lines` name them where they are few. That word can
+   * have been a general one, such as "take what you recommend", so none of these says that they decided on the thing itself.
+   */
   letStand: (count: number, lines: readonly string[]): string =>
     lines.length === 0
-      ? `- You decided to leave ${String(count)} things as they are.`
-      : [`- You decided to leave ${count === 1 ? 'this as it is' : 'these as they are'}:`, ...lines.map((one) => `  ${one}`)].join('\n'),
+      ? `- By what you said, ${String(count)} things stay as they are.`
+      : [`- By what you said, ${count === 1 ? 'this stays as it is' : 'these stay as they are'}:`, ...lines.map((one) => `  ${one}`)].join('\n'),
+  /**
+   * The findings that were closed by such a word, and so stand in no list any more. `first` is the one that matters most, of
+   * which several can be alike.
+   */
+  closedByWord: (count: number, first: string): string =>
+    count === 1
+      ? `- By what you said, 1 finding was closed and stays as it is: ${inBrief(first)}`
+      : `- By what you said, ${String(count)} findings were closed and stay as they are. None of them was rated as more important than this one: ${inBrief(first)}`,
+  /** The same with each in a line of its own. */
+  allClosedByWord: (texts: readonly string[]): string =>
+    [`- By what you said, ${texts.length === 1 ? 'this was closed and stays as it is' : 'these were closed and stay as they are'}:`, ...texts.map((one) => `  - ${sentence(one)}`)].join('\n'),
   /**
    * What Claude left by itself of what agents met beside their task. Each stands by itself however many they are, since the
    * person was not asked and can still say otherwise.
@@ -286,8 +300,18 @@ export const handbackTexts = {
   untriedBefore: (agent: string, count: number, pages: readonly string[]): string =>
     `- The agent ${agent} could not check ${count === 1 ? 'one thing' : `${String(count)} things`} at first, and its later ` +
     `report leaves open whether it did since. To find out, tell Claude to read these: ${pages.map((page) => `\`${page}\``).join(', ')}.`,
-  /** In place of both, the number of these agents alone. */
-  untriedBy: (agents: number): string => `- ${agents === 1 ? '1 agent' : `${String(agents)} agents`} could not check everything.`,
+  /**
+   * In place of both, the number of these agents alone. `pages` are the paths of their reports, for Claude, who says in its
+   * place what that was, and `null` where the person reads the answer as it stands.
+   */
+  untriedBy: (agents: number, pages: readonly string[] | null): string => {
+    const said = `- ${agents === 1 ? '1 agent' : `${String(agents)} agents`} could not check everything.`
+    if (pages === null) return said
+    return (
+      `${said} Claude: in place of this line, say in plain words what that was, each thing once, and leave out what was checked since. ` +
+      `It stands under "Not verified" in ${listed(pages.map((page) => `\`${page}\``))}.`
+    )
+  },
   /**
    * What an agent left that is in no landing. `item` is `null` where the plan holds none. How old it is stands nowhere,
    * since the person may read this days later.
@@ -358,7 +382,7 @@ export const handbackTexts = {
    */
   playback: (isLastRead: boolean): string =>
     'Claude: in place of this line, write the playback here as `guide/coordinator.md` has it, with the level and its reason, and ' +
-    `without its closing question. Leave the heading out ${isLastRead ? '' : 'where an earlier reply of yours holds the playback whole, and '}` +
+    `without its closing question and without the words that change the level, which no longer can. Leave the heading out ${isLastRead ? '' : 'where an earlier reply of yours holds the playback whole, and '}` +
     'for a small, clear wish, which needs none.',
 
   /** The words are fixed. `builds` is `null` for a session whose plan does not say it. */

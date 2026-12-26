@@ -542,7 +542,13 @@ test('what an ended work leaves is named once, with who has it, where it stands 
     "- The library rounds down. It is reported at https://example.org/issues/7. It is in this project's list as `shop-L-8`.",
     ...untried,
   ]
-  expect(parts.get(headings.left)?.split('\n')).toEqual(left(['- 4 agents could not check everything.']))
+  // Claude alone gets the pages, since the person reads the answer to their own command as it stands.
+  const pages = ['S1-BUILD.1', 'S5-BUILD.1', 'S5-BUILD.2', 'S7-BUILD.1', 'S7-BUILD.2', 'S7-BUILD.3'].map((name) => `\`${shop}/reports/${name}.md\``)
+  expect(parts.get(headings.left)?.split('\n')).toEqual(left([
+    '- 4 agents could not check everything. Claude: in place of this line, say in plain words what that was, each thing once, and leave out ' +
+      `what was checked since. It stands under "Not verified" in ${pages.join(', ')} and \`${shop}/reports/S8-BUILD.2.md\`.`,
+  ]))
+  expect(partsOf((await one.end('person')).text).get(headings.left)?.split('\n')).toEqual(left(['- 4 agents could not check everything.']))
   expect(partsOf(fullOf(one)).get(headings.left)?.split('\n')).toEqual(left([
     handbackTexts.untried('S1-BUILD', 2, `${shop}/reports/S1-BUILD.1.md`),
     // What the last report does not name may have been checked since, and what several name stands once.
@@ -598,7 +604,7 @@ test('of a long list the person gets what is theirs to do, the first important f
     '  The remaining 82 are not rated important.',
   ])
   expect(partsOf(text).get(headings.checked)).toBe('Shown to hold: 1 by a test.')
-  expect(partsOf(text).get(headings.left)).toBe('- 6 agents could not check everything.')
+  expect(partsOf(text).get(headings.left)).toStartWith('- 6 agents could not check everything. Claude: in place of this line, say ')
 
   // Few are named as ever, and Claude's own are told by the same rule, also where the work goes on.
   expect(partsOf(await ended(theirs.slice(1, 4))).get(headings.yours)?.split('\n')).toEqual(
@@ -644,12 +650,12 @@ test('of a long list the person gets what is theirs to do, the first important f
   expect(quiet.get(headings.yours)).toBe(handbackTexts.nothingYours)
   expect(quiet.get(headings.left)?.split('\n')).toEqual([
     expect.stringMatching(/fault 2 at the desk .*`shop-L-2`\.$/),
-    '- You decided to leave these as they are:',
+    '- By what you said, these stay as they are:',
     ...[10, 11].map((id) => expect.stringMatching(new RegExp(`^ {2}- A member .* fault ${String(id)} .*shop-L-${String(id)}`)) as unknown),
     handbackTexts.ownFaults(2, []),
   ])
   expect(partsOf(await ended(stand(6), { log: [] })).get(headings.left)).toBe(
-    '- You decided to leave 6 things as they are.',
+    '- By what you said, 6 things stay as they are.',
   )
   // What Claude left without a question stands by itself however much it is, so that the person can still say otherwise.
   const aside = Array.from({ length: 7 }, (_, at) => found(at + 20, 'nobody', { from: `S1-REVIEW-CODE 1 B${String(at + 1)}` }))
@@ -657,7 +663,7 @@ test('of a long list the person gets what is theirs to do, the first important f
   expect(both).toStartWith(`## ${headings.outcome}`)
   expect(partsOf(both).get(headings.yours)).toBe(handbackTexts.nothingYours)
   expect(partsOf(both).get(headings.left)?.split('\n')).toEqual([
-    '- You decided to leave 6 things as they are.',
+    '- By what you said, 6 things stay as they are.',
     '- Claude left these as they are, since they lie outside what you asked for. If you want one mended, type `/orchestra:start` and say so:',
     ...aside.map((_, at) => expect.stringMatching(new RegExp(`^ {2}- A member .* fault ${String(at + 20)} .*shop-L-${String(at + 20)}`)) as unknown),
   ])
@@ -765,6 +771,8 @@ test('the closing message says how many read a work of one session, and that nob
     ['quick', 0, [], handbackTexts.noReader],
     // The level was lowered once the first part was read, and nothing else says that nobody read the others.
     ['quick', 1, names, handbackTexts.readBy(1, true)],
+    // The same once three had.
+    ['quick', 3, names.slice(1), handbackTexts.readBy(3, true)],
   ]
   for (const [way, count, accepted, says] of cases) {
     const log = accepted.map((agent) => ({ kind: 'judged', agent, round: 1, verdict: 'accepted', reason: null }))
@@ -775,6 +783,45 @@ test('the closing message says how many read a work of one session, and that nob
     const said = [1, 3, 4].flatMap((number) => [handbackTexts.readBy(number), handbackTexts.readBy(number, true)]).concat(handbackTexts.noReader).filter((text) => checked.includes(text))
     expect([way, count, said]).toEqual([way, count, says === null ? [] : [says]])
   }
+})
+
+test('what was closed on the word of the person is counted with what is left, and the weightiest is named', async () => {
+  const close = (id: string, how: string, given: object = {}) => ({ id, at, event: 'close', how, evidence: 'ruling 1', ...given })
+  const found = (id: string, text: string, given: object = {}) => entry(id, 'finding', text, 'coordinator', given)
+  const ledger = [
+    found('L-1', 'The table is sorted by the day', { class: 'optional' }),
+    found('L-2', 'A space in a kind is counted twice', { class: 'minor' }),
+    found('L-3', 'The fee stands behind the total', { class: 'minor' }),
+    found('L-4', 'The door code stands on the page (src/a.ts :: code)', { class: 'important' }),
+    // Nobody weighed it.
+    found('L-5', 'The old test cannot fail', { from: 'S1-BUILD 1 B1' }),
+    // None of these: what was mended, an answer to a question about the finding itself, what an earlier session closed, a
+    // saving, and what was found of the plan.
+    ...[found('L-6', 'It rounds up'), close('L-6', 'fixed')],
+    ...[found('L-7', 'It is blue', { class: 'minor' }), { id: 'L-7', at, event: 'change', kind: 'question', holder: 'person' }, close('L-7', 'ruled')],
+    ...[found('L-8', 'It is long'), close('L-8', 'ruled', { at: '2026-01-01T00:00:00+00:00' })],
+    ...[found('L-9', 'One writer for both', saving), close('L-9', 'ruled')],
+    ...[found('L-10', 'REQ-1 says two things', { class: 'minor', from: 'shop-1-REQUIREMENTS-REVIEW-INTENT 1 F1' }), close('L-10', 'ruled')],
+  ]
+  /** What is left once these were closed on their word, and the others because their place is gone. */
+  const leftOf = async (...ruled: readonly string[]) => {
+    const closed = ['L-1', 'L-2', 'L-3', 'L-4', 'L-5'].map((id) => close(id, ruled.includes(id) ? 'ruled' : 'moot'))
+    const one = project({ files: { [`${data}/barn/work.json`]: earlier, [`${shop}/ledger/0001.jsonl`]: jsonLines([...ledger, ...closed]) } })
+    const { text } = await one.end()
+    return [text, fullOf(one)].map((said) => partsOf(said).get(headings.left)?.split('\n'))
+  }
+  expect(await leftOf('L-1', 'L-2', 'L-3', 'L-4', 'L-5')).toEqual([
+    ['- By what you said, 5 findings were closed and stay as they are. None of them was rated as more important than this one: The door code stands on the page.'],
+    [
+      '- By what you said, these were closed and stay as they are:',
+      ...['The door code stands on the page (src/a.ts :: code)', 'The old test cannot fail', 'A space in a kind is counted twice', 'The fee stands behind the total', 'The table is sorted by the day'].map((said) => `  - ${said}.`),
+    ],
+  ])
+  expect(await leftOf('L-1')).toEqual([
+    ['- By what you said, 1 finding was closed and stays as it is: The table is sorted by the day.'],
+    ['- By what you said, this was closed and stays as it is:', '  - The table is sorted by the day.'],
+  ])
+  expect(await leftOf()).toEqual([[handbackTexts.nothingLeft], [handbackTexts.nothingLeft]])
 })
 
 test('a saving that Claude applied by itself stands with what was done unasked, and one it refused does not', async () => {
@@ -810,6 +857,8 @@ test('the playback has a heading in front of how the next one begins, for Claude
     const parts = partsOf((await one.end(caller)).text)
     expect([name, [...parts.keys()].slice(five.length)]).toEqual([name, [...(isAsked ? [headings.playback] : []), headings.next]])
     expect([name, parts.get(headings.playback)]).toEqual([name, isAsked ? handbackTexts.playback(false) : undefined])
+    // The work is over, so nothing changes its level any more.
+    expect([name, parts.get(headings.playback)?.includes('without the words that change the level') === true]).toEqual([name, isAsked])
     // The kept version is the person's to open.
     expect([name, partsOf(fullOf(one)).has(headings.playback)]).toEqual([name, false])
   }
