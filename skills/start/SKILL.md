@@ -21,6 +21,10 @@ $ARGUMENTS
 
 ## 1. Look, then read
 
+Where Claude Code offers these tools by name alone, load all that a work needs in one search: `begin`, `open`,
+`config`, `rule`, `plan`, `plan-show`, `land`, `gate`, `prove`, `review`, `judge`, `settle`, `end`, and
+Claude Code's own `SendMessage`. Load any other once you need it, but never `report`, which is the agents' own.
+
 Call `begin` before any other tool of orchestra's:
 
 - **Nothing was typed, or words that only say yes or go on,** such as "go on" or "ja, weiter": without
