@@ -29,7 +29,7 @@ export const stopTexts = {
   afterTurn: 'Typed while Claude is working, the command counts once that turn has ended, in the app as in a terminal.',
   /** The two steps of a change of account, which every reply and every text of `/orchestra:switch` takes from there. */
   steps: [
-    '1. Change the account: in the desktop app, sign out and in from the app menu; in a terminal, type /login.',
+    '1. Change the account: in the desktop app, choose "Log out" in the app menu and log in with the other account; in a terminal, type /login.',
     '2. Type /orchestra:start; in the app, in a new session in this folder.',
   ].join('\n'),
 
