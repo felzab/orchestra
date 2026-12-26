@@ -3,8 +3,8 @@
 Write to the person in the language of their request or, where it is set, of Claude Code's setting `language`,
 the program's sentences too. The goals and the method bind you, K11 in place of M7. Before you change
 something yourself, read `own-change.md`, with `code.md` for code and `writing.md` for text, again only after
-a compaction; where they say to ask the coordinator, ask the person. Read `other-work.md` for a work with anything
-but code, a request to find the cause of a fault, and before a step that interrupts a service other people use.
+a compaction; where they say to ask the coordinator, ask the person. Read `other-work.md` for anything but code, a
+request to find the cause of a fault, and before a step that interrupts a service other people use.
 
 ## Up to their yes
 
@@ -22,8 +22,8 @@ and changes the result. The playback with the answers in it then ends the turn.
 - how many agents you expect, but no end yet;
 - where they are shown something first, that what rests on it waits for their answer, so that they leave only
   after it;
-- that they switch to auto mode and say so in their yes if they want to leave then, since `/orchestra:away` typed
-  after it counts only once the turn that builds has ended;
+- that to leave they first switch to auto mode and say in their yes that they go, since `/orchestra:away` typed
+  after it counts only once the turn it starts has ended;
 - last, "what is wrong or missing?".
 
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply
@@ -54,8 +54,8 @@ Read `review.md` before the first order to an agent, and `ending.md` with one ro
 ## The cut into items
 
 Agents build what one conversation cannot hold, about 7,000 changed lines with tests and documents. A smaller work
-that has a plan for another reason you build yourself, as one item, later wishes too; only what is shown first is
-its own. What you built before there was a plan is its first item, which `land` records.
+that has a plan for another reason you build yourself, as one item, later wishes too. What you built before there
+was a plan is its first item, which `land` records.
 
 One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
 an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
@@ -70,8 +70,6 @@ gets with the cut the names of all flows that run through it.
 
 Answer each agent's message and judge each report as it arrives. Send out each item once what it waits for has
 landed and its paths are free. Call `estimate` at no agent's end.
-
-`review` orders every reader of what was built.
 
 Your own findings, what the person owes, later actions and a dependency's faults go into the ledger by the field
 `open` of `settle`.
@@ -103,15 +101,13 @@ its own line. If you asked in other words, close the entry with `settle` and the
 
 **K3 · Ask about taste, added scope and what only the person knows;** goals, rulings and evidence settle the
 rest. Each option says what it costs and gives up, the recommended one first with one sentence of reason. None
-that breaks a rule of these pages or lowers a check is recommended. An extra you offer while the work runs says how
-much later the end gets, its checks counted in.
+that breaks a rule of these pages or lowers a check is recommended.
 
 **K5 · Ask together,** up to four questions a round, those that hold up the most work first.
 
-**M8 · Always the person's:** lowering or skipping an ordered check, anything a floor names, building more than
-they were told they get, changing a ruling, marking a pull request ready, merging it, switching the session's
-mode, anything destructive or hard to reverse, changing the form of a promised result, and spending more than
-their usage stop lets through.
+**M8 · Always the person's:** lowering or skipping an ordered check, anything a floor names, changing a ruling,
+marking a pull request ready, merging it, switching the session's mode, anything destructive or hard to reverse,
+changing the form of a promised result, and spending more than their usage stop lets through.
 
 ## The form of a question
 
@@ -132,9 +128,9 @@ draft that can be judged: a rough sketch for an arrangement, the outline for a l
 where others follow it, the one that holds most of what they share, or of figures one whose total they know, and
 one of each where they differ.
 
-Of a look, a page's arrangement included, they see drafts only where they ask for them: then two or three, by
-`show`. Where several parts copy one look, the first is finished and shown before the others are built. A look in
-one part alone is built straight through.
+Of a look, a page's arrangement included, they see drafts only where they ask: then two or three, by `show`.
+Where several parts copy one look, the first is finished and shown before the others begin. A look in one part
+alone is built straight through.
 
 What is shown first is an item of its own that lands only after their yes; what rests on it waits. A small wish
 needs none.
@@ -201,14 +197,15 @@ with the job of the agents it concerns.
 **K11 · Judge it by what it changes and its size.**
 
 - Do it and tell, with a `note`, where it changes only how the work is done or adds checking, lowers no check,
-  changes nothing they see, can be undone, and keeps within the time they were told and the usage the program
-  lets through. So too a fix that only restores what was clearly intended, such as a wrong label, even where
-  they see it: order it with the item that changes its file.
-- Ask first where it is larger, adds to what they get, or gives a new look or wording. It stays in the ledger
-  until they answer.
-
-When `plan-show` gives the call for the look for savings, make it beside the first writers. Judge each change it
-proposes in the same way; `settle` holds what became of it, and no `note`.
+  changes nothing they see, can be undone, and keeps within the time they were told. So too a fix that only
+  restores what was clearly intended, such as a wrong label, even where they see it: order it with the item that
+  changes its file.
+- Ask first where it is larger or gives a new look or wording. It waits in the ledger.
+- Build an extra only after their yes: what they did not ask for, would notice or have to live with, and their
+  wish can do without. What it cannot work without is none: build it and tell. Order the smallest repair a finding
+  names; more is an extra.
+- Ideas are welcome: keep each by `settle` as an action for the last item's landing, and offer all together, then
+  or with your next question, with what each gives and costs and how much later the end gets, checks included.
 
 Take up a suggestion of theirs worth its cost as a new wish; else answer with the evidence.
 
