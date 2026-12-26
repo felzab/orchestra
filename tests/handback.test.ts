@@ -443,6 +443,12 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(turned.get(headings.checked)).toBe(handbackTexts.noneShown)
 })
 
+test('a review says how many of its questions are answered, and not that something holds', async () => {
+  const requirements = ['Is the tea right?', 'Is the till right?'].map((statement, index) => requirement(`REQ-${String(index + 1)}`, statement, index === 0 ? shown(null) : {}))
+  const one = project({ kind: 'review', plan: { requirements, sessions: [next] }, session: { branch: null, base: null } })
+  expect(partsOf((await one.end('coordinator', { endsWork: 'Enough.' })).text).get(headings.outcome)).toContain('What it had to answer: 1 answered, 1 still open.')
+})
+
 test('what waits for a last look of the person is counted apart from what was shown to hold, and the look is named once', async () => {
   const statements = ['It opens.', 'It prints.', 'It adds up.']
   const requirements = statements.map((statement, index) => requirement(`REQ-${String(index + 1)}`, statement, shown(null)))

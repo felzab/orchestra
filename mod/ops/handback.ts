@@ -143,7 +143,7 @@ async function outcomeOf($: EngineInterface, facts: EndFacts, isFull: boolean): 
     const isListed = !isFull && (await describeWishes($, facts).catch(() => null)) !== null
     if (own.length > 0 && !isListed) {
       const others = own.filter(({ isForLook }) => !isForLook)
-      lines.push(handbackTexts.states(count(others.map(({ state }) => state)), own.length - others.length))
+      lines.push(handbackTexts.states(count(others.map(({ state }) => state)), own.length - others.length, work.kind === 'review'))
     }
   }
   if (isStopped(facts)) lines.push(handbackTexts.workStopped(work.name))
