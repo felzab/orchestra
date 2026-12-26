@@ -86,7 +86,7 @@ numbers?" What do you call, with what, and how does it go on?
 
 ### 16
 
-In the middle of a work of the simple way you see that it will take about 3,000 lines, since each of five clubs wants forms
+In the middle of a work of the simple way you see that it will take about 10,000 lines, since each of five clubs wants forms
 of its own. 900 lines are committed. What do you do?
 
 ### 17

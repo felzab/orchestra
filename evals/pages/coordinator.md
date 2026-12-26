@@ -181,7 +181,7 @@ do you do with the text? What do you do where orchestra says that its look broke
 
 ### 29
 
-You build the one item of a work yourself, which has a plan since they wanted one. `land` tells you that it has passed 1,500 lines, and
+You build the one item of a work yourself, which has a plan since they wanted one. `land` tells you that it has passed 7,000 lines, and
 you see that two large parts more are needed, which the playback did not name. What the person gets stays the
 same, and so does the end they were told. What do you do and say?
 

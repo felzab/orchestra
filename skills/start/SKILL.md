@@ -31,7 +31,7 @@ read `${CLAUDE_PLUGIN_ROOT}/guide/waiting.md` and do what stands there for it.
 
 Go the simple way, sections 3 to 6, unless one of these holds:
 
-- one conversation cannot hold it: about 1,500 changed lines or more, tests and documents among them;
+- one conversation cannot hold it: about 7,000 changed lines or more, tests and documents among them;
 - a part waits for something outside, or is to be used before the rest is built on it;
 - they ask for a plan, or for a review of what exists.
 

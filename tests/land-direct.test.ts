@@ -8,6 +8,7 @@ import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { land } from '../mod/ops/land.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { mostLines } from '../mod/text/land-direct.ts'
 import { agentFiles, callOf, cutAt, data, inProject, makeCaller, me, run, worked } from './caller.ts'
 
 const plan = `${data}/shop/plan.json`
@@ -271,15 +272,15 @@ test("the project's steps run here on the paths of all its commits, up to one th
   expect(refused.text).toContain('The step `list` of the project\'s `land.steps` was not allowed to run')
 })
 
-test('once the lines of one change pass 1,500 the answer says so, once, and the lines of writers are none of its', async () => {
+test('once the lines of one change pass the bound the answer says so, once, and the lines of writers are none of its', async () => {
   const lines = (count: number, text = 'line'): string => `${text}\n`.repeat(count)
   const cases: readonly (readonly [string, readonly Files[], readonly boolean[]])[] = [
-    ['1,500 in a new file', [{ 'new.txt': lines(1500) }], [false]],
-    ['1,501 in a new file', [{ 'new.txt': lines(1501) }], [true]],
-    ['1,501 in one git knows', [{ 'a.txt': `a\n${lines(1501)}` }], [true]],
+    ['as many as are allowed in a new file', [{ 'new.txt': lines(mostLines) }], [false]],
+    ['one more in a new file', [{ 'new.txt': lines(mostLines + 1) }], [true]],
+    ['one more in one git knows', [{ 'a.txt': `a\n${lines(mostLines + 1)}` }], [true]],
     [
       'a repair passes them, and the next one is behind them',
-      [{ 'new.txt': lines(1450) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
+      [{ 'new.txt': lines(mostLines - 50) }, { 'more.txt': lines(51) }, { 'a.txt': 'A\n' }],
       [false, true, false],
     ],
   ]
@@ -292,17 +293,17 @@ test('once the lines of one change pass 1,500 the answer says so, once, and the 
     const said: boolean[] = []
     for (const changes of commits) {
       const id = commit(changes)
-      said.push((await own(id)).text.includes('more than 1500'))
+      said.push((await own(id)).text.includes(`more than ${String(mostLines)}`))
       // The same call again says nothing new.
-      expect((await own(id)).text).not.toContain('more than 1500')
+      expect((await own(id)).text).not.toContain(`more than ${String(mostLines)}`)
     }
     expect([name, said]).toEqual([name, expected])
   }
   // It is said by a call that could not write everything too, since the next one finds the commit in the log.
   const { commit, own, holdFile } = shop()
-  const id = commit({ 'new.txt': lines(1501) })
+  const id = commit({ 'new.txt': lines(mostLines + 1) })
   holdFile(plan, 'EPERM', 1000)
-  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining('more than 1500') })
+  expect(await own(id)).toEqual({ exitCode: 1, text: expect.stringContaining(`more than ${String(mostLines)}`) })
 })
 
 test('a commit that takes a recorded one back is an undo and no change, and the whole change goes by one undo', async () => {

@@ -12,6 +12,7 @@ import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
+import { mostLines } from '../mod/text/land-direct.ts'
 import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
@@ -290,13 +291,13 @@ test('what the person ends without a check is named so, and so are files in no c
   expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop'), texts.notChecked, texts.inNoCommit(['loose.ts'])].join(' '))])
 })
 
-test('a work that outgrew one conversation is told so as its check goes out, and one with a plan gets no such check', async () => {
+test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {
   const folder = folderOf()
   const { text } = await folder.call('open', { ...wish, way: 'simple' })
-  folder.change('till.ts', lines(1500))
+  folder.change('till.ts', lines(mostLines))
   expect((await folder.send(text, 'x')).context).not.toContain('has grown')
-  folder.change('till.ts', lines(1501))
-  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'x')).context).toContain(texts.grown(1501))
+  folder.change('till.ts', lines(mostLines + 1))
+  expect((await folder.send(text.replaceAll('CHECK', 'CHECK-2'), 'x')).context).toContain(texts.grown(mostLines + 1))
   await folder.call('plan', { requirements: [{ statement: 'It adds up.', source: 'sentence 1', proof: 'a test', kind: 'test' }] })
   expect(folder.work().sessions[0]?.way).toBe('thorough')
   expect((await folder.send(text.replaceAll('CHECK', 'CHECK-3'), 'x')).deny).toContain('No order for the agent "CHECK-3"')

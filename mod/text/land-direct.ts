@@ -4,7 +4,7 @@ import { mostNamed } from './land-steps.ts'
 const nothing = 'Nothing was recorded.'
 
 /** How many changed lines a change of the coordinator's holds at most before it asks itself whether one conversation can still hold it. */
-export const mostLines = 1500
+export const mostLines = 7000
 
 interface ShownCommit {
   readonly id: string

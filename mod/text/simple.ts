@@ -65,9 +65,9 @@ export const simpleTexts = {
   sendWish: (name: string, message: string): string =>
     `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
 
-  /** Behind the result of the call, where the work has outgrown one conversation. */
+  /** Behind the result of the call. It is built by now, so this asks for no plan. */
   grown: (count: number): string =>
-    `This has grown to ${lines(count)}, more than one agent was ever tried on. Tell the person, and go over to a plan.`,
+    `This has grown to ${lines(count)}, more than one agent was ever tried on. Say in your closing message that one check may not reach all of it.`,
 
   // How far it is, in `status` and `begin`
   noneYet: 'Nothing is committed yet.',

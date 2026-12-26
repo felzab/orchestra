@@ -46,7 +46,7 @@ Read `review.md` before the first order to an agent, and `ending.md` with one ro
 
 ## The cut into items
 
-Agents build what one conversation cannot hold, about 1,500 changed lines with tests and documents. A smaller work
+Agents build what one conversation cannot hold, about 7,000 changed lines with tests and documents. A smaller work
 that has a plan for another reason you build yourself, as one item, later wishes too; only a draft for a yes is
 its own. What you built before there was a plan is its first item, which `land` records.
 
