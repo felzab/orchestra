@@ -161,6 +161,22 @@ test('each state is printed with the item, the session and what proves it', asyn
   )
 })
 
+test('of several proofs the last that ended with 0 is shown, and the last of all only where none did', async () => {
+  const [ran, refused] = ['0: Three books', 'Wrong use, refused'].map((result) => ({
+    ...{ at: recorded.createdAt, kind: 'driven' as const, what: `shelf list, ${result.slice(0, 5)}`, result, commit: 'b2', landing: 'b2' },
+  }))
+  if (ran === undefined || refused === undefined) throw new Error('no proof')
+  const older = { ...ran, result: '0: No book' }
+  const { call } = workOf([
+    numbered(1, { kind: 'driven', evidence: [older, ran, refused] }),
+    numbered(2, { kind: 'driven', evidence: [{ ...refused, result: 'No answer' }, refused] }),
+    // Another landing's counts for nothing.
+    numbered(3, { kind: 'driven', evidence: [{ ...ran, landing: 'a1' }, refused] }),
+  ])
+  const shownIn = (await call('plan-show')).text.match(/with the result "?[^,"]*(?:, refused)?/g)
+  expect(shownIn?.map((words) => words.replace(/^with the result "?/, ''))).toEqual(['Three books', 'Wrong use, refused', 'Wrong use, refused'])
+})
+
 test('a session ends only once each requirement of it and of the sessions before is closed, and each other is named', async () => {
   const [first] = recorded.sessions
   const second = [
