@@ -533,11 +533,25 @@ test('what the branch the work goes into brought is no part of its size, and is 
     const read = shop.orders().flatMap(([, { reads }]) => reads)
     expect([read.includes('other/1.ts'), read.includes('pnpm-lock.yaml')]).toEqual([!isLarge, true])
   }
+
+  // Where that branch has taken in the session's own work, what came back with it is told apart no more, and all of it is read.
+  const shop = project({ items: [{}, {}] })
+  for (const number of [1, 2]) shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: 'x\n'.repeat(3500) })
+  shop.commit('/shop', { 'src/own.ts': 'x\n' })
+  shop.git('/shop', 'switch', 'main')
+  shop.git('/shop', 'merge', '--no-ff', '-m', 'the session goes in', 'shop-1')
+  shop.commit('/shop', { 'other/1.ts': 'y\n' })
+  shop.git('/shop', 'switch', 'shop-1')
+  shop.commit('/shop', { 'src/last.ts': 'z\n' })
+  shop.git('/shop', 'merge', '--no-ff', '-m', 'main comes in', 'main')
+  await shop.review({ stage: 'whole' })
+  const [, , [, joints] = ['', null]] = shop.orders()
+  expect([shop.orders().length, joints?.reads.includes('src/own.ts')]).toEqual([6, true])
 })
 
 test("each piece of a large work gets all of the project's own checklists for whoever reads, and none of the plugin's", async () => {
   const own = Object.fromEntries(
-    [['prices', 'code'], ['tone', 'words'], ['runs', 'proof']].map(([name = '', perspective = '']) => [`/shop/.claude/orchestra/checklists/${name}.md`, headerOf('["**"]', perspective)]),
+    ([['prices', 'code'], ['tone', 'words'], ['runs', 'proof']] as const).map(([name, perspective]) => [`/shop/.claude/orchestra/checklists/${name}.md`, headerOf('["**"]', perspective)]),
   )
   const shop = project({ items: [{}, {}], files: own })
   for (const number of [1, 2]) shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: 'x\n'.repeat(3500) })
@@ -553,7 +567,7 @@ test('what is left of a stage goes on as its orders were written, whatever the s
   const landing = shop.land('S1', { 'src/1.md': lines }, null)
   shop.land('S2', { 'src/2.md': lines, 'src/1.md': `${lines}x\n` })
   await shop.review({ stage: 'whole' })
-  const [, [second = ''] = []] = shop.orders()
+  const second = shop.orders().at(1)?.[0] ?? ''
   shop.send(second, { unread: [{ what: 'S2', left: 'all of it' }] })
   // The landing is undone meanwhile, so one item alone holds all that is left.
   shop.note('undone', { landing, revert: shop.commit('/shop', { 'src/1.md': 'y\n' }, 'S1 is taken back'), item: 'S1' })
