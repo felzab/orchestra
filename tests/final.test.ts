@@ -8,7 +8,9 @@ import type { EndFacts, JsonObject } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { countLastReaders, describeFigures, describeWishes, finalParts } from '../mod/ops/end-final.ts'
+import { reviewParts } from '../mod/ops/end-review.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { finalTexts as texts } from '../mod/text/final.ts'
 import { planShowTexts } from '../mod/text/plan-show.ts'
 import { reviewAnswers } from '../mod/text/review-orders.ts'
@@ -450,6 +452,43 @@ test('a file that kept an older date counts as made once a reading of the whole 
     shop.files.set(`${folder}/work.json`, JSON.stringify({ ...work, sessions: [{ ...first, stages: last?.stages }, { ...last, stages: [] }] }))
     expect([paths, verdict, await said()]).toEqual([paths, verdict, `1. "Show the tea.": ${texts.unbuilt}.`])
   }
+})
+
+test('where only readings and small things hold the end, the refusal names the way out of a person who has had enough, and the message what nobody read', async () => {
+  const small = { id: 'L-1', at: later, event: 'open', kind: 'finding', class: 'minor', text: 'A late fee stands behind the total', holder: 'coordinator', from: 'S3-BUILD 1 F1', item: 'S3' }
+  const [requirements, landed] = [[wants('REQ-3', 'shop-2')], { landed: '0a1b2c3' }]
+  const [done, open] = [{ ...item('S3', ['REQ-3']), ...landed }, item('S3', ['REQ-3'])]
+  const shopOf = (last: object, entry: object = small, sessions: readonly object[] = []) => {
+    const shop = project({ plan: { requirements, items: [last], sessions } as Partial<Plan>, files: { [`${folder}/ledger/0001.jsonl`]: linesOf([entry]) } })
+    const path = `${folder}/plan.json`
+    shop.files.set(path, (shop.files.get(path) ?? '').replace(landed.landed, shop.git('rev-parse', 'HEAD')))
+    return shop
+  }
+  /** What each of the two bars says, the one on this session's readings and the one on the last of the whole work. */
+  const saidIn = async (shop: ReturnType<typeof project>): Promise<readonly (string | null | undefined)[]> => {
+    const [reading] = reviewParts(shop.$)
+    return [reading?.kind === 'bar' ? await reading.ask(await shop.facts()) : undefined, await shop.bar()]
+  }
+  const waiting = { number: 3, name: 'shop-3', state: 'planned', specification: null, preconditions: [] }
+  for (const [name, shop, names] of [
+    ['all is built', shopOf(done), [true, true]],
+    ['a part is still to be built', shopOf(open), [false, false]],
+    // Then the whole work is read later.
+    ['a session is still to come', shopOf(done, small, [waiting]), [false, null]],
+    // The bar on the whole work looks at its reading alone, and is asked once the first one lets the session end.
+    ['something important is open', shopOf(done, { ...small, class: 'important' }), [false, true]],
+  ] as const) {
+    const said = await saidIn(shop)
+    expect([name, said.map((text) => text?.endsWith(` ${coveredTexts.enough}`) ?? null)]).toEqual([name, names])
+  }
+
+  const shop = shopOf(done)
+  shop.report('S3-BUILD', {}, { type: 'orchestra:writer', job: 'build', item: 'S3' })
+  const { exitCode, text } = await shop.call('end', { endsWork: 'It is good enough for me now, please finish.' })
+  expect(exitCode).toBe(0)
+  const unread = text.split(`## ${coveredTexts.heading}\n\n`)[1]?.split('\n\n')[0]?.split('\n')
+  expect(unread).toEqual([coveredTexts.notRead('Part S3'), coveredTexts.notReadAtLast].map((line) => `- ${line}`))
+  expect(text).toContain('- A late fee stands behind the total. ')
 })
 
 test('the figures of a session are its share of the week and the first time named for its end, and what has no source is not measured', async () => {

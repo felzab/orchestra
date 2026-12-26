@@ -680,11 +680,11 @@ test('a requirement that comes with a repair is read with that repair, and by a 
     await made.readAgain('R1', repair, ['L-1'])
     // Nobody further is asked for while a finder is still to read the repair, since that one can answer for both.
     const waits = coveredTexts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: repair })
-    expect([name, await owedAtEnd(made)]).toEqual([name, coveredTexts.stays('shop-1', [waits])])
+    expect([name, await owedAtEnd(made)]).toEqual([name, coveredTexts.stays('shop-1', [waits, coveredTexts.enough])])
     await made.readAgain('R2', repair, ['L-2'])
     for (const one of answers) answer(made, one)
     const given = coveredTexts.gap({ kind: 'unread', item: 'S1', stage: 'slice', given: ['REQ-1'] }, { by: repair })
-    expect([name, await owedAtEnd(made)]).toEqual([name, isOwed ? coveredTexts.stays('shop-1', [given]) : null])
+    expect([name, await owedAtEnd(made)]).toEqual([name, isOwed ? coveredTexts.stays('shop-1', [given, coveredTexts.enough]) : null])
   }
 })
 

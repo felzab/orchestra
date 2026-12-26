@@ -168,6 +168,10 @@ export const coveredTexts = {
         'If you typed this yourself, tell Claude to do the following and then to end the session:',
       ...whys,
     ].join(' '),
+  /** Behind what is still missing, where that is only readings and what is small. */
+  enough:
+    'All that was planned is built. Where the person has said that it is enough, do nothing of this and call `end` with their words ' +
+    'in "endsWork": the closing message then names what nobody has read and what stays open.',
   outside: (paths: readonly string[]): string =>
     `Nobody read what was changed outside every item: ${listed(paths)}. Record a change of your own with \`land\`, or call ` +
     '`review` with the stage `whole`.',

@@ -160,8 +160,8 @@ async function inNoCommit(paths: readonly string[], way: 'normal' | 'thorough' =
   }
 }
 
-const unread = texts.stays('shop-1', [texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' })])
-const changed = texts.stays('shop-1', [texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: '' })])
+const unread = texts.stays('shop-1', [texts.gap({ kind: 'unread', item: null, stage: 'whole' }, { by: '' }), texts.enough])
+const changed = texts.stays('shop-1', [texts.gap({ kind: 'changed', item: 'S1', isInNoCommit: true }, { by: '' }), texts.enough])
 
 test('of an item that names a folder each file of this session is read, once, and again when it changes', async () => {
   // A plan can name it from the folder it starts in too.

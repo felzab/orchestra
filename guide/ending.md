@@ -71,11 +71,11 @@ If the handback did not reach them, they get it again by typing `/orchestra:do e
 
 ## The person ends the work
 
-"The work ends here", said by the person in whatever words, is their decision, whatever is still open.
-Words that can also mean this session or today are not that: ask once which they mean.
+"The work ends here", in whatever words, is the person's decision, whatever is still open. Once all that
+was planned is built, "good enough" and "please finish" say it too. Words that can also mean this session
+or today do not: ask once which they mean.
 
-First open the entries of step 2 with `settle`, which asks nothing. Then call `end` with their words in
-the field `endsWork`, also between two sessions. Ask nothing again: not whether they are sure, not the
-open questions, and propose no sentence. Prove nothing and send no reader. `end` itself still asks about
-agents that run. The planned sessions close with the work, and the handback names each requirement that
-was not built: give it to them as above.
+First open the entries of step 2 with `settle`. Then call `end` with their words in `endsWork`, also
+between two sessions. Ask nothing, no open question either, and propose no sentence. Prove nothing and
+send no reader. `end` itself still asks about agents that run. The planned sessions close with the work,
+and the handback names what was not built or read: give it to them as above.
