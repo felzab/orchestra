@@ -132,16 +132,22 @@ async function findAnswered(
 }
 
 /**
- * Lets the round of a page that waits count as answered, for a person who answered it in the chat. `missing` where the work
- * has no such page or no round of it waits, and then nothing is written.
+ * Lets the round of a page that waits count as answered, for a person who answered it in the chat by this ruling. `missing`
+ * where the work has no such page or no round of it waits, and then nothing is written.
  */
-export async function endRound($: EngineInterface, scope: Scope, folder: string, page: string): Promise<Written | { readonly kind: 'missing' }> {
+export async function endRound(
+  $: EngineInterface,
+  scope: Scope,
+  folder: string,
+  page: string,
+  ruling: number,
+): Promise<Written | { readonly kind: 'missing' }> {
   const path = askedFile(folder, page)
   const found = await readJson($, path, asAsked)
   if (found.kind === 'unreadable') return found
   if (found.kind === 'missing' || found.value.rounds.every(({ state }) => state !== 'waiting')) return { kind: 'missing' }
   return changeJson($, scope, path, asAsked, (old) =>
-    old === null ? null : { rounds: old.rounds.map((one) => (one.state === 'waiting' ? { ...one, state: 'answered' as const } : one)) },
+    old === null ? null : { rounds: old.rounds.map((one) => (one.state === 'waiting' ? { ...one, state: 'answered' as const, ruling } : one)) },
   )
 }
 
@@ -174,7 +180,7 @@ export async function addRound(
     link: old?.link ?? null,
     rounds: [
       ...(old?.rounds ?? []).map((one) => (one.state === 'waiting' ? { ...one, state: 'replaced' as const } : one)),
-      { round, at, state: 'waiting' as const, items },
+      { round, at, state: 'waiting' as const, ruling: null, items },
     ],
   }))
 }

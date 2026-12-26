@@ -291,6 +291,21 @@ test('a page that is sent after the person answered it in the chat records nothi
   await back.send(1, '1 note: Does it cost more?')
   await back.send(1, '1 as recommended')
   expect(back.stored().map(({ answer }) => answer)).toEqual(['Use euros everywhere.', 'Round'])
+  // Nor where they said it between the two.
+  const between = deskOf([asks({ ...choose, entry: 'L-1' })], ['L-1'])
+  await between.send(1, '1 note: Does it cost more?')
+  await between.call('rule', { words: 'Use euros everywhere.', reach: 'work' })
+  await between.send(1, '1 as recommended')
+  expect(between.stored().map(({ answer }) => answer)).toEqual(['Use euros everywhere.', 'Round'])
+
+  // Words that did end the page hold for a question they asked back on afterwards, whether it stood in the ledger or not.
+  for (const first of [{ ...choose, entry: 'L-1' }, choose]) {
+    const ended = deskOf([asks(first, choose)], ['L-1'])
+    await ended.call('rule', { words: no, page: 'k3f2', reach: 'question' })
+    await ended.send(1, '1 note: Does it cost more?', '2 as recommended')
+    const { text } = await ended.send(1, '1 to 2 as recommended')
+    expect([first, ended.stored().length, linesOf(text)]).toEqual([first, 1, [unclear(1, 1, no), unclear(2, 1, no)]])
+  }
 })
 
 test('a block of an older round is taken but for what a later round asks anew, and names what may rest on the old answer', async () => {

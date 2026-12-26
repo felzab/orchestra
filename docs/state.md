@@ -609,6 +609,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `rounds[].round` | a whole number, 1 or more | Which time |
 | `rounds[].at` | a time | When |
 | `rounds[].state` | one of `waiting`, `answered`, `replaced` | Whether it waits for your answers, has them, or a later one took its place |
+| `rounds[].ruling` | a whole number, 1 or more, or `null` | The number of your answer in the chat, in `rulings.jsonl`, by which the page counts as answered |
 | `rounds[].items` | a list | What the page asked, each with its number, and each picture by the path of its file and its SHA-256 in `sha256`. The pictures themselves are not kept here, and what looks like a secret is taken out |
 
 ### `<work>/log/<k>.jsonl`

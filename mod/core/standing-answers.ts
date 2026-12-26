@@ -53,7 +53,8 @@ const isWholeAt = (text: string, question: string, start: number): boolean =>
 interface Round {
   readonly round: number
   readonly at: string
-  readonly state: string
+  /** The number of the ruling of the chat that ended it, or `null`. */
+  readonly ruling: number | null
   readonly items: readonly JsonObject[]
 }
 
@@ -164,14 +165,11 @@ export function standingOf(
   const said = inChat.findLast(({ question }) => question !== null && isOfItem(question))
   const known = Math.max(earlier?.number ?? 0, by?.number ?? 0)
   const isSaid = said !== undefined && said.number > known
-  // Words that closed a question were meant for that one, and an entry opened since says that an answer left the item open.
-  const isLeftOpen = entry !== null && Date.parse(entry.at) >= Date.parse(own.at) && itemsOf(own).every((one) => one.entry !== entry.id)
-  // A block that asked back on it renews when it was asked, so words from before that did not end the round.
-  const askedAt = Date.parse(entry?.askedAt ?? '')
+  // The words that ended the page, unless they closed a question and so were meant for that one.
+  const ending = counts.find(({ numbers }) => numbers.some((one) => one === own.ruling))?.ruling
+  const isForAll = ended.every((other) => other.by !== ending?.number)
   const vague = inChat.findLast((one) =>
-    one.question === null
-      ? !isLeftOpen && !(askedAt >= Date.parse(one.at)) && ended.every((other) => other.by !== one.number) && isEndOf(one, { page, own }, counts)
-      : headOf(one.question)?.[1] === page && isAmong(item, heldIn(one.question)),
+    one.question === null ? one === ending && isForAll : headOf(one.question)?.[1] === page && isAmong(item, heldIn(one.question)),
   )
   const standing = {
     page,
@@ -188,17 +186,6 @@ export function standingOf(
 
 /** Whether a question that names the page leaves open that it is this item's: it holds others too, or none of the page. */
 const isAmong = (item: AskedItem, held: readonly AskedItem[]): boolean => held.length === 0 || (held.length > 1 && held.includes(item))
-
-/** Whether these words of the chat ended the round, before any answer of the page had. */
-const isEndOf = (
-  { number, source, withdraws }: Ruling,
-  { page, own }: { readonly page: string; readonly own: Round },
-  counts: Known['counts'],
-): boolean =>
-  source === 'chat' &&
-  withdraws === null &&
-  own.state === 'answered' &&
-  counts.every(({ ruling: one }) => one.page !== page || one.round !== own.round || one.number > number)
 
 export interface Decided {
   /** What the answer says of the item. */

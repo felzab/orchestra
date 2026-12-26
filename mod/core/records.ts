@@ -470,6 +470,8 @@ interface AskedRound {
   readonly round: number
   readonly at: string
   readonly state: 'waiting' | 'answered' | 'replaced'
+  /** The number of the ruling of the chat that ended it, or `null`. */
+  readonly ruling: number | null
   /** As `show` was given them, each with its `number`, and each picture as its file's path and SHA-256. */
   readonly items: readonly JsonObject[]
 }
@@ -1300,6 +1302,7 @@ const asked = object<Asked>({
       round: ordinal,
       at: time,
       state: { enum: ['waiting', 'answered', 'replaced'] },
+      ruling: orNull(ordinal),
       items: listOf({ type: 'object' }),
     }),
   ),

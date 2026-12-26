@@ -130,6 +130,7 @@ test('a session has one page, whose rounds follow each other under one link, and
         round: 1,
         at: expect.any(String) as unknown,
         state: 'waiting',
+        ruling: null,
         items: ['L-1', 'L-2', 'L-3'].map((entry, index) => ({
           kind: 'approve',
           question: `Is ${entry} right?`,

@@ -37,9 +37,9 @@ interface Asked extends Look {
 }
 
 /**
- * Each round in which somebody checked the work of this session, the oldest first, and all agents of the work. Whoever
- * checked it before may have answered a message on a later wish, so each round that a message of this session began
- * counts too. `wishAt` is when the last wish came into the open session, or `null` for none.
+ * Each round in which somebody checked the work of this session, in the order they were asked for, and all agents of the
+ * work. Whoever checked it before may have answered a message on a later wish, so each round that a message of this
+ * session began counts too. `wishAt` is when the last wish came into the open session, or `null` for none.
  */
 async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts, 'folder' | 'session'>) {
   const [helpers, reports, log] = await Promise.all([
@@ -62,7 +62,7 @@ async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts,
     }),
   )
   return {
-    looks: looks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at)),
+    looks: looks.sort((one, other) => Date.parse(one.askedAt) - Date.parse(other.askedAt) || Date.parse(one.at) - Date.parse(other.at)),
     wishAt: ofSession.findLast((line) => line.kind === 'wentOn' && line.operation === 'open')?.at ?? null,
     checkers,
     /** Whether somebody went out in this session, and not a message alone. */
@@ -177,7 +177,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
     last === undefined
       ? [session.way === 'quick' ? texts.onlyWords : texts.notChecked, isPerson ? null : texts.saySo]
       : [
-          texts.checked(count, from, to, looks.length > count),
+          texts.checked(count, from, to, from !== to || whole.length > new Set(whole.map(({ name }) => name)).size),
           since === null ? null : since.paths.length === 0 ? texts.nothingSince : texts.since(since.hasUncounted ? null : since.changedLines, since.paths),
         ]
   const facts = [

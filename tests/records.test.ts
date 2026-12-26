@@ -416,7 +416,7 @@ const asked = {
   page: 'colours',
   session: 'shop-1',
   link: 'https://example.com/colours',
-  rounds: [{ round: 1, at, state: 'waiting', items: [{}] }],
+  rounds: [{ round: 1, at, state: 'waiting', ruling: null, items: [{}] }],
 }
 
 interface Case {

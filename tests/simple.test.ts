@@ -319,8 +319,23 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   await cut.folder.send(early.text, '')
   await cut.folder.answer('CHECK-3', 'It adds up.')
   expect(await cut.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(`${texts.checked(2, built, built, false)} ${texts.nothingSince}`) })
-  // A later wish goes to them too, since they know all of it.
+  // A later wish goes to them too, since they know all of it, and `end` names them as `open` does.
   expect((await cut.folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })).text).toContain('send `CHECK-3`, who knows the work')
+  cut.folder.change('coffee.ts', lines(3))
+  expect((await cut.folder.call('end')).text).toContain('send `CHECK-3`, who knows the work')
+
+  // The one sent first answers last, of what stood before the change that somebody fresh has read.
+  const both = folderOf()
+  const sent = await both.call('open', { ...wish, way: 'simple' })
+  const older = both.change('till.ts', lines(3))
+  await both.send(sent.text, '')
+  await both.wait()
+  const newer = both.change('till.ts', lines(200))
+  await both.send(sent.text.replaceAll('CHECK', 'CHECK-2'), '')
+  await both.answer('CHECK-2', 'It adds up.')
+  await both.wait()
+  await both.answer('CHECK', 'It adds up.')
+  expect((await both.call('end')).text).toContain(`${texts.checked(2, older, newer, true)} ${texts.nothingSince}`)
 
   const left = await begin(true)
   await left.folder.answer('CHECK-2', 'It adds up.')

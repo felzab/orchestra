@@ -184,7 +184,7 @@ async function endPage(
   taken: readonly (string | null)[],
   left: readonly string[] = [],
 ): Promise<Outcome> {
-  const written = await step(ruleSteps.endPage, () => endRound($, call, folder, page))
+  const written = await step(ruleSteps.endPage, () => endRound($, call, folder, page, number))
   // Somebody else can have closed it since.
   const fault = written.kind === 'missing' ? null : endUnwritten(written)
   if (fault === null) return ran([...taken, ruleTexts.pageAnswered(page), ...left])

@@ -130,7 +130,8 @@ Each runs through `sh`, on Windows through the `bash` of Git for Windows, and in
   commit. That commit stays where one of them fails. Claude is told which files a command changed and commits those that
   belong to the change. A file in which you had a change of your own before is not named to it, though a command may
   have changed that file too.
-- `gate` runs in your folder, with your uncommitted changes in it. One command alone runs at each call. Of a list, each
+- `gate` runs in your folder, with the changes in it that were in no Git commit before the work began. While other files
+  are in no commit it does not run, unless you agree. One command alone runs at each call. Of a list, each
   runs where one of its patterns matches a file that landed, or was taken back, since that command last ended with 0. In a
   work without a plan nothing lands, and the files changed since the session began count in their place.
 
