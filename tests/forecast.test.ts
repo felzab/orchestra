@@ -237,9 +237,75 @@ test('parts that wait for nothing are no sooner done than the agents that run at
   const items = Array.from({ length: 40 }, (_none, index) => item(`S${String(index + 1)}`))
   const session = { name: 'shop-2', way: 'normal', branch: 'shop-2', stages: [] } as const
   const minutes = new Map([['build', 40], ['review-code', 15]])
-  // Each part takes 55, and one more reads the whole behind them for 15.
+  // Each part takes 55 and what follows its reading 27.5, and so does the reading of the whole behind them for 15.
   const left = (atOnce?: number) => forecastOf({ kind: 'build', plan: { format: 1, sessions: [], items }, session, helpers: [] }, minutes, now, atOnce)?.minutes
-  expect([left(20), left()]).toEqual([110 + 15, 55 + 15])
+  expect([left(20), left()]).toEqual([165 + 42.5, 82.5 + 42.5])
+})
+
+test('a repair, the second look at it and at thorough the second try are counted until each has been', () => {
+  const minutes = new Map([['build', 20], ['review-code', 10], ['exercise', 30]])
+  const built = agent('S1', 'build')
+  const read = agent('S1', 'review-code')
+  const now0 = { dispatchedAt: at(0) }
+  const again = { ...running, ...now0, rounds: 2 }
+  const of = (helpers: readonly Helper[], given: Partial<Stand> = {}) =>
+    forecastOf(
+      { kind: 'build', plan: { format: 1, sessions: [], items: [item('S1')] }, session: { name: 'shop-2', way: 'normal', branch: 'shop-2', stages: [] }, helpers, ...given },
+      minutes,
+      now,
+    )
+  const open = { hasFindings: true }
+  // A repair takes half of a build and a second look half of a reading, the later rounds of the same agents.
+  const parts: readonly (readonly [string, ReturnType<typeof of>, object])[] = [
+    ['read now', of([built, { ...read, ...running, ...now0 }]), { minutes: 10 + 10 + 5, toCome: [], isRepairLeft: false }],
+    ['read with nothing found', of([built, read]), { minutes: 0, isDone: true, isRepairLeft: false }],
+    ['read with something found', of([built, read], open), { minutes: 10 + 5, isDone: false, isRepairLeft: true }],
+    ['mended now', of([{ ...built, ...again }, read], open), { minutes: 10 + 5, isDone: false, isRepairLeft: false }],
+    ['looked at again', of([{ ...built, rounds: 2 }, { ...read, ...again }], open), { minutes: 5 }],
+    ['looked at twice', of([{ ...built, rounds: 2 }, { ...read, rounds: 2 }], open), { minutes: 0, isDone: true }],
+  ]
+  for (const [name, found, wanted] of parts) expect([name, found]).toMatchObject([name, wanted])
+
+  // Two parts were read and landed, and the whole was read and tried out.
+  const items = [item('S1', { landed: '0a1b2c3' }), item('S2', { landed: '0a1b2c3' }), item('W', { stage: 'whole', paths: [] }), item('U', { stage: 'exercise', paths: [] })]
+  const stages = [{ ...stageOf('whole', 'W'), readers: ['W-REVIEW-INTENT'] }, { ...stageOf('exercise', 'U'), readers: ['U-EXERCISE'] }]
+  const landed = ['S1', 'S2'].flatMap((id) => [agent(id, 'build'), agent(id, 'review-code')])
+  const reader = agent('W', 'review-intent', { name: 'W-REVIEW-INTENT', dispatchedAt: at(-60) })
+  const user = agent('U', 'exercise', { name: 'U-EXERCISE', dispatchedAt: at(-60) })
+  const fix = agent('S1', 'fix', { dispatchedAt: at(-20) })
+  const whole = (helpers: readonly Helper[], more: readonly SessionStage[] = [], given = open) =>
+    of([...landed, ...helpers], {
+      ...{ plan: { format: 1, sessions: [], items }, ...given },
+      session: { name: 'shop-2', way: 'thorough', branch: 'shop-2', stages: [...stages, ...more] },
+    })
+  // The longest of those who look again is the one who tried it out.
+  const looked = { ...reader, rounds: 2, dispatchedAt: at(-10) }
+  const wholes: readonly (readonly [string, ReturnType<typeof of>, object])[] = [
+    ['something found', whole([reader, user]), { minutes: 10 + 15 + 30, toCome: ['exercise'], isDone: false, isRepairLeft: true }],
+    ['mended now', whole([reader, user, { ...fix, ...running, ...now0 }]), { minutes: 10 + 15 + 30, toCome: ['exercise'] }],
+    ['mended', whole([reader, user, fix]), { minutes: 15 + 30, toCome: ['exercise'], isRepairLeft: true }],
+    ['a repair that failed', whole([reader, user, { ...fix, state: 'failed', report: null }]), { minutes: 10 + 15 + 30, isRepairLeft: true }],
+    ['looked at again', whole([looked, user, fix]), { minutes: 30, toCome: ['exercise'] }],
+    ['ordered to be tried again', whole([looked, user, fix], [stageOf('exercise', 'S1')]), { minutes: 0, isDone: true }],
+    ['nothing found', whole([reader, user], [], { hasFindings: false }), { minutes: 0, toCome: [], isDone: true }],
+  ]
+  for (const [name, found, wanted] of wholes) expect([name, found]).toMatchObject([name, wanted])
+})
+
+test('a job nobody measured goes by similar ones, a build by none, and each is named', () => {
+  const stand = { kind: 'build', plan: { format: 1, sessions: [], items: [item('S1')] }, session: { name: 'shop-2', way: 'thorough', branch: 'shop-2', stages: [] } } as const
+  const of = (...measured: readonly (readonly [string, number])[]) => {
+    const found = forecastOf({ ...stand, helpers: [agent('S1', 'build'), agent('S1', 'review-proof', { ...running, dispatchedAt: at(0) })] }, new Map(measured), now)
+    return found === null ? null : { minutes: found.minutes, guessed: found.guessed, unmeasured: found.unmeasured }
+  }
+  // The proofs are checked now and the result is used beside it, for as long as the one of the two that was measured. A
+  // repair and the second look follow.
+  expect(of(['build', 20], ['exercise', 30], ['review-code', 8])).toEqual({ minutes: 30 + 10 + 15, guessed: ['review-proof'], unmeasured: [] })
+  // With no such agent measured either, the mean of all is the best there is.
+  expect(of(['build', 20], ['review-code', 10])).toEqual({ minutes: 15 + 10 + 7.5, guessed: ['review-proof', 'exercise'], unmeasured: [] })
+  expect(of()).toEqual({ minutes: null, guessed: [], unmeasured: ['review-code', 'review-proof', 'exercise'] })
+  const unbuilt = forecastOf({ ...stand, helpers: [] }, new Map([['review-code', 10]]), now)
+  expect(unbuilt).toMatchObject({ unmeasured: ['build'], guessed: ['review-proof', 'exercise'] })
 })
 
 test('the last session of a work read at thorough counts the run of the earlier proofs and the two last readers', async () => {
@@ -262,9 +328,10 @@ test('the last session of a work read at thorough counts the run of the earlier 
   expect(last([proof, one], { hasProofs: true }, ordered)).toEqual(['review-intent'])
   const jobsAt = (helpers: readonly Helper[]) => toCome(stand(helpers, null))?.map(({ job }) => job)
   expect(jobsAt([one])).toEqual(jobsAt([]))
-  // S1 and S2 are still read for 10. Then the run of the proofs comes before the two, beside the readers of the whole.
-  const minutes = new Map([['proof', 30], ['review-intent', 20], ['review-code', 10]])
-  expect(forecastOf(stand([], { hasProofs: true }), minutes, now)?.minutes).toBe(60)
+  // The run of the proofs comes before the two, beside the readers of the whole, of whom the longest takes 40.
+  const minutes = new Map([['proof', 30], ['review-intent', 20], ['review-code', 10], ['exercise', 40]])
+  const until = (final: Stand['final']) => forecastOf(stand([], final), minutes, now)?.minutes ?? 0
+  expect(until({ hasProofs: true }) - until(null)).toBe(30 + 20 - 40)
 
   // Whether they come is settled by the levels of the sessions, and the answer names them.
   const requirement = { id: 'REQ-1', statement: 'It holds.', source: 'sentence 1', proof: 'pnpm test', kind: 'test', session: 'shop-1' } as const
@@ -300,7 +367,7 @@ test('a plan session calls for the readers its page names, whichever item they g
   expect(jobsOf('normal', [...written, own])).toEqual(['S5 read-plan'])
   // At work it fills the place of its own item too, and is one agent all the same.
   const atWork = forecastOf(standOf('normal', [...written, { ...own, ...running }]), new Map([['build', 20]]), now)
-  expect(atWork?.unmeasured).toEqual(['read-plan', 'read-plan'])
+  expect(atWork?.guessed).toEqual(['read-plan', 'read-plan'])
   expect(jobsOf('normal', [...written, agent('S5', 'read-plan')])).toEqual(['S3 read-plan', 'S7 research'])
   // One of the directions, two of the design and two of it once it is final; the study filled the inventory's place.
   const five = Array.from({ length: 5 }, () => 'S3 read-plan')

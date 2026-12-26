@@ -207,11 +207,10 @@ test('the reader of an item gets its lines, its questions and the words of its w
     ['code', 'src/1.ts', true, 'review-code', forCode, ['spareTest', 'shown', 'misuse']],
     ['texts', 'docs/1.md', false, 'review-words', ['words'], []],
     ['both', 'docs/1.md', false, 'review-code', [...forCode, 'words'], ['spareTest', 'shown', 'misuse']],
-    ['the only part', 'docs/1.md', false, 'review-words', ['words'], ['followed', 'intent']],
   ] as const) {
     const changes = name === 'both' ? { [path]: 'one\n', 'src/1.ts': 'one\n' } : { [path]: 'one\n' }
     const shop = project({
-      ...{ way: 'normal', remote: 'https://git.example/shop', items: [{ paths: Object.keys(changes) }, ...(name === 'the only part' ? [] : [{}])] },
+      ...{ way: 'normal', remote: 'https://git.example/shop', items: [{ paths: Object.keys(changes) }, {}] },
       files: rules ? { '/shop/REVIEW.md': '- No price is a float.\n' } : {},
     })
     const tip = shop.builds('S1', changes, built)
@@ -231,7 +230,7 @@ test('the reader of an item gets its lines, its questions and the words of its w
     ]) {
       expect([name, part, text.includes(part)]).toEqual([name, part, true])
     }
-    const further = (['spareTest', 'shown', 'misuse', 'followed', 'intent'] as const).filter((one) => text.includes(questionTexts[one]))
+    const further = (['spareTest', 'shown', 'misuse'] as const).filter((one) => text.includes(questionTexts[one]))
     expect([name, further, text.includes('/shop/REVIEW.md')]).toEqual([name, asked, rules])
     expect(shop.files.get(`${place}/change.diff`)).toContain('+one')
     // The call names what it wrote, and no agent has begun.

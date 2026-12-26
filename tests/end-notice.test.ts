@@ -104,7 +104,7 @@ test("an agent's end names the session's end where it has moved by a quarter, an
     expect([said, logged(one).filter((kind) => kind === 'counted').length]).toEqual([said, 2])
   }
   // Nobody of this session has reported yet, so its own minutes replace a time that rests on the session before.
-  expect(await shop({ items: ['S2'], way: 'normal', said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
+  expect(await shop({ items: ['S2'], said: 150 }).end()).toContain(`${opening}Earlier than I said (around 14:30): This will probably be done today around 14:00`)
   // A conversation that was compacted or cleared reads it all the same, from the log.
   const cleared = shop({ log: `${JSON.stringify(line('toldEnd', -20, { session: 'shop-1', end: at(220), parts: 4 }))}\n` })
   expect(await cleared.end()).toContain('\nThe end last told stands: around 15:30.')
@@ -136,20 +136,15 @@ test("an agent's end names the session's end where it has moved by a quarter, an
   )
 })
 
-test('the last end says that nobody is planned any more, and one that leaves agents out names them', async () => {
-  // S2 is at work for longer than its job takes, or for 60 more of its 100 minutes, and nobody has read yet.
-  const reader = { items: ['S2'], way: 'normal' } as const
-  expect(await shop({ ...reader }).end()).toContain('the week used up. Not counted yet: 1 agent that checks the proofs, so it can take longer. The share of the week is measured')
-  expect(await shop({ ...reader, late: 130 }).end()).not.toContain(opening)
-  // A time that still lies ahead stands though nobody measured who is left, and whoever asks hears it with who that is.
-  const stands = shop({ ...reader, late: 130, said: 15 })
-  expect(await stands.end()).not.toContain(opening)
-  const answer = await stands.estimate()
-  for (const words of ['done today around 12:15, in about 15 minutes; it can take', 'Not counted yet: 1 agent that checks the proofs']) expect(answer).toContain(words)
-  // Once it is due it is taken back, and once only.
-  const gone = shop({ ...reader, late: 130, said: 0 })
-  expect(await gone.end()).toContain(`${opening}The time I said (around 12:00) no longer holds: 1 agent that checks the proofs still has to finish, and nobody has measured how long that takes. So I cannot give a new one yet. That alone holds nothing up."`)
-  expect(gone.told().at(-1)?.isLeast).toBe(true)
+test('the last end says that nobody is planned any more, and one that counts agents nobody measured names them', async () => {
+  // S2 is at work for longer than its job takes, and nobody has read yet: a reader takes the 100 minutes of a build, and a
+  // repair and the second look 50 each. So 200 are left, and twice that is likely.
+  const reader = { items: ['S2'], way: 'normal', late: 130 } as const
+  const text = await shop({ ...reader }).end()
+  expect(text).toContain(`${opening}As a rough guess, this is done today around 18:30`)
+  expect(text).toContain('the week used up. Not measured yet and counted like similar agents, so only roughly: 1 agent that checks the proofs. The share of the week is measured')
+  // A time that leaves these out is told anew.
+  expect(await shop({ ...reader, said: 15 }).end()).toContain(`${opening}Later than I said (around 12:15): As a rough guess, this is done today around 18:30`)
   expect(await shop({ items: ['S2'], late: 130 }).end()).toContain('any moment now')
   const last = { items: ['S2'], late: null, said: 300 }
   // Behind one that failed the repair is what is left.

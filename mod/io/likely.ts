@@ -1,5 +1,6 @@
 // What the likely end is reckoned from, the work's earlier sessions among it, and what the log keeps of what was told.
 import type { EngineInterface } from 'claude-code'
+import { isLetStand } from '../core/covered.ts'
 import { type AskedPoint, askedPoints } from '../core/due.ts'
 import { type Forecast, forecastOf, minutesByJob, mostAtOnce, pointsForEach } from '../core/forecast.ts'
 import { findOpenSession } from '../core/holder.ts'
@@ -177,7 +178,8 @@ export async function readOutlook(
 ): Promise<Outlook | null> {
   const now = await $.clock.now()
   const final = await finalOf($, scope, { work, session, plan })
-  const known = { kind: work.kind, plan, session, helpers, final }
+  const hasFindings = ledger.some((one) => one.kind === 'finding' && !isLetStand(one))
+  const known = { kind: work.kind, plan, session, helpers, final, hasFindings }
   const parts = partsIn(known, asked)
   const earlier = work.sessions.filter(({ name }) => name !== session.name)
   const ownFactors = factorsOf(earlier, helpers, lines)
@@ -186,11 +188,11 @@ export async function readOutlook(
   const forecastBy = (some: ReadonlyMap<string, number>) => forecastOf({ ...known, helpers: inTheirRounds(helpers, lines) }, some, now, atOnce)
   const own = forecastBy(ownMinutes)
   if (own === null || parts === null) return null
-  const last = ownFactors !== null && own.unmeasured.length === 0 ? null : await readLastWork($, scope, work)
+  const last = ownFactors !== null && own.guessed.length + own.unmeasured.length === 0 ? null : await readLastWork($, scope, work)
   const factors = ownFactors ?? last?.factors ?? null
   const minutes = new Map([...Object.entries(last?.minutes ?? {}), ...ownMinutes])
   const forecast = forecastBy(minutes) ?? own
-  const { toCome, isDone, unmeasured } = forecast
+  const { toCome, isDone, guessed, unmeasured } = forecast
   const stand = await readStand($, scope)
   // The level calls for no repair, so one that a stop holds back is found in the ledger alone.
   const isWaiting = ledger.some(
@@ -199,8 +201,8 @@ export async function readOutlook(
   const isStopped = session.stoppedAt !== null
   const isHeld = (toCome.length > 0 || isWaiting) && (isStopped || stand?.isHeld === true)
   // One that counted before anything was measured leaves no factor, so its minutes alone can be what the time comes from.
-  const isOfOtherWork =
-    ownFactors === null && factors !== null && (factors.minutes !== null || unmeasured.length < own.unmeasured.length)
+  const isLess = guessed.length + unmeasured.length < own.guessed.length + own.unmeasured.length
+  const isOfOtherWork = ownFactors === null && factors !== null && (factors.minutes !== null || isLess)
   const told = saidIn(lines, session.name).at(-1) ?? null
   const lastFull = fullIn(lines, session.name)
   const hasExtra = session.mayUseCredits === true
@@ -209,31 +211,18 @@ export async function readOutlook(
   const least = forecast.minutes ?? 0
   const wasNamed = !isHeld && !isDone && said !== null && !said.isLeast
   const stands = wasNamed && !isDue(said, now, least)
-  // A time that still lies ahead is told again where nobody left was measured, where the level calls for readers of whom
-  // none has reported yet, and where the plan has grown so far that a first one would wait for more parts to land.
-  const counted = { ...forecast, minutes: stands ? least : forecast.minutes }
+  // A time that still lies ahead is told again where the level calls for readers of whom none has reported yet, and where
+  // the plan has grown so far that a first one would wait for more parts to land.
   const begun = stands ? { ...parts, isBegun: true } : parts
-  const reckoned = likelyOf({ forecast: counted, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, now, isHeld, stands })
+  const reckoned = likelyOf({ forecast, parts: begun, factors, isOfOtherWork, session: session.name, helpers, lines, stands })
   const rate = await readRate($, scope, { work, lines })
-  // Nothing is left of what was counted, and somebody without a time is still at work or to come. The end first told can lift
-  // the time reckoned from it, so the count itself says so.
-  const isOpen = least < 1 && unmeasured.length > 0
-  // Once all is done there is no end to name. Nor is there one where a build at work or to come was never measured, where
-  // only those at work now were measured and a stop holds the rest back, or where the end is open and no time told before
-  // still lies ahead.
-  const isUnknown =
-    isDone ||
-    unmeasured.includes('build') ||
-    (isHeld && toCome.length > 0 && toCome.every((job) => unmeasured.includes(job))) ||
-    (isOpen && !stands)
-  const isKnown = reckoned !== null && !isUnknown
-  // A time that was told goes where none can be told any more, unless a stop or the end of all is why: once it is due, or at
-  // once where a build that nobody measured has come in, since it did not count that one.
-  const isTold = isOpen && reckoned?.minutes.likely !== null
+  // Once all is done there is no end to name. Nor is there one where a job has no time and no like: a time told before goes at
+  // once then, since it did not count that one.
+  const isKnown = reckoned !== null && !isDone && unmeasured.length === 0
   // Only the raised level left it without a reader, so what was told rests on this session, and nothing bears out an earlier end.
   const isRaised = factors === null && !parts.isBegun
   const moved = isKnown ? moveOf(reckoned, said, now, least, parts.isBegun || isRaised) : null
-  const move = moved === null ? (wasNamed ? 'gone' : 'same') : isTold || (isRaised && moved === 'earlier') ? 'same' : moved
+  const move = moved === null ? (wasNamed ? 'gone' : 'same') : isRaised && moved === 'earlier' ? 'same' : moved
   // What a stop holds is told from its end on, and as no moment.
   const { likely, end } = isKnown ? asTold(reckoned, isHeld ? null : said, move, now) : { likely: null, end: null }
   const outlook = {

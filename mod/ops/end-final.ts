@@ -1,7 +1,7 @@
 // The final reading of a work, and what the person reads of the whole of it.
 import type { EngineInterface } from 'claude-code'
 import { findStage, isAccepted, type Ordered } from '../core/covered.ts'
-import { saidIn } from '../core/likely.ts'
+import { hasClock, saidIn } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, requestFile, workFile } from '../core/paths.ts'
 import { type Amendment, asHelper, asWork, type Helper, isOfKind, type LogLine, type Plan } from '../core/records.ts'
@@ -17,6 +17,7 @@ import { readUsage } from '../io/usage.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts } from '../text/covered.ts'
 import { askAboutFinal, finalTexts as texts } from '../text/final.ts'
+import { isByScript } from './open.ts'
 import { judgePlan } from './plan-show.ts'
 import { holdsAll } from './review-final.ts'
 
@@ -186,7 +187,8 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
 /** The part of the handback with the figures of the work, or `null`. It is not asked for where one paragraph said it all. */
 export async function describeFigures($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, session, lines } = facts
-  const told = saidIn(lines, session.name).find(({ isLeast }) => !isLeast)
+  // Where a script started the work nobody read a reply before this one, so nobody was told a time.
+  const told = (await isByScript($)) ? undefined : saidIn(lines, session.name).find(hasClock)
   // The facts stand as before this call, which has recorded the end by now.
   const work = session.end === null ? await readJson($, workFile(folder), asWork) : null
   const recorded = work?.kind === 'found' ? work.value.sessions.find(({ name }) => name === session.name)?.end : session.end
@@ -196,7 +198,7 @@ export async function describeFigures($: EngineInterface, facts: EndFacts): Prom
   const now = session.end === null ? await readUsage($) : null
   const share = shareOf(usage, now?.kind === 'read' ? now : undefined)
   call.signal.throwIfAborted()
-  // Whoever was told no end expects none to be compared.
+  // Whoever was told no time expects none to be compared.
   return part(texts.figures, [[texts.share(share), ...(told === undefined ? [] : [texts.end(told.end, ended, told.as.includes('paused'))])].join(' ')])
 }
 

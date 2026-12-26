@@ -584,15 +584,16 @@ test('status names the likely end in one sentence, as it was told last where it 
   const old = (name: string, from: number): Files => ({
     [`${data}/cart/agents/${name}.json`]: JSON.stringify({ name, session: 'cart-0', state: 'reported', report: 'a.md', job: 'build', dispatchedAt: at(from) }),
   })
-  // The session before took 180 minutes where it had counted 60, and a build takes 60, so 180 are left.
+  // The session before took 300 minutes where it had counted 100, which is held at twice, and a build takes 100, so 200 are
+  // left.
   const files = (more: Files = {}, change: Partial<Work['sessions'][0]> = {}): Files => ({
     [`${data}/cart/work.json`]: work('cart', session('cart-0', { end: longAgo }), session('cart-1', change)),
-    ...{ ...old('A', -900), ...old('B', -840), ...old('C', -780) },
+    ...{ ...old('A', -900), ...old('B', -800), ...old('C', -700) },
     [`${data}/cart/log/0001.jsonl`]: [
       line('usage', -999, { when: 'start', percent: 10, agents: 0, resetsAt: '2026-02-04T14:00:00.000Z' }),
-      line('counted', -950, { minutes: 60, agents: 3, parts: 9 }),
-      ...['A', 'B', 'C'].map((agent, index) => line('reported', -840 + 60 * index, { agent, round: 1 })),
-      line('usage', -700, { when: 'end', percent: 40, agents: 3, resetsAt: '2026-02-04T14:00:00.000Z' }),
+      line('counted', -950, { minutes: 100, agents: 3, parts: 9 }),
+      ...['A', 'B', 'C'].map((agent, index) => line('reported', -800 + 100 * index, { agent, round: 1 })),
+      line('usage', -590, { when: 'end', percent: 40, agents: 3, resetsAt: '2026-02-04T14:00:00.000Z' }),
     ].join(''),
     ...more,
   })
@@ -606,10 +607,10 @@ test('status names the likely end in one sentence, as it was told last where it 
   const done = (minutes: number): string => `This will probably be done ${clock(minutes)}.`
   const other = { [`${data}/held/${key}.json`]: holder('other', 'Cart 2') }
   for (const [what, given, told, percent, wanted, isNews = false] of [
-    ['reckoned anew', files(), null, 12, done(180), true],
-    ['it has hardly moved', files(), said(155), 12, done(155)],
-    ['the week will not hold it', files(), null, 75, done(180).replace('This will', 'Without the pause at your weekly stop this would').replace(/\.$/, `; with it, not before ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}.`), true],
-    ['in another conversation', files(other), null, 12, done(180)],
+    ['reckoned anew', files(), null, 12, done(200), true],
+    ['it has hardly moved', files(), said(170), 12, done(170)],
+    ['the week will not hold it', files(), null, 75, done(200).replace('This will', 'Without the pause at your weekly stop this would').replace(/\.$/, `; with it, not before ${momentOf('2026-02-04T14:00:00.000Z', ' at ')}.`), true],
+    ['in another conversation', files(other), null, 12, done(200)],
     ['held', files({}, { stoppedAt: today }), null, 12, null],
     ['no part planned', files({ [`${data}/cart/plan.json`]: '{"format":1,"sessions":[]}' }), null, 12, null],
     ['no session open', files({}, { end: today }), null, 12, null],
