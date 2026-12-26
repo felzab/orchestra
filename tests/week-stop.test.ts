@@ -253,8 +253,6 @@ test('a dispatch is held from the stop in force on, by the figure Claude Code gi
   const [first] = [await folderOf({ week: 95.5 }).ask()]
   expect(first?.sentence).toContain("95.5 % of the week is used and the person's stop is 95 %, so S9-BUILD waits")
   expect(first?.sentence).toContain(`lets new agents start again; it begins anew on ${said(23)}.`)
-  // The message for the person comes once, so where they had it Claude has to say it by itself.
-  expect(first?.sentence).toContain('tell them yourself in this reply')
   // Nothing can go on past the limit itself.
   expect(await folderOf({ week: 100, items: [item('S1')] }).turn()).not.toContain('run to the limit')
 })
@@ -505,6 +503,20 @@ test('the message on the stop says what happens at the reset, once for each rese
     expect(await folder.turn()).toContain('orchestra stops at 96 %')
     expect(await folder.turn()).toBeNull()
   }
+})
+
+test('a start refused at the stop leaves the news to the message at the end of that turn, and names a way on only where that came before', async () => {
+  const folder = folderOf({ items: [item('S1')] })
+  const begun = `96 % of the week is used and the person's stop is 95 %, so S9-BUILD waits in the ledger; orchestra names it once the week lets new agents start again; it begins anew on ${said(23)}. `
+  const leaves =
+    'Do not tell the person of this in your reply, nor name them a way on: as this turn ends, orchestra gives you the message for them, which says both. ' +
+    'While another agent still runs, let it finish and land its work: the message then comes once none runs, and until then you say only that S9-BUILD waits. ' +
+    'Where you gave them that message before, it does not come again: say in this reply that the week still holds new agents, and until when'
+  const refused = `${begun}${leaves}, and that "run to the limit" lets them start now all the same.`
+  expect([(await folder.ask())?.sentence, await folder.turn()]).toEqual([refused, expect.stringContaining(`${stopped} To go on now all the same, say "run to the limit".`)])
+  expect([(await folder.ask())?.sentence, await folder.turn()]).toEqual([refused, null])
+  // Nothing can go on past the limit itself.
+  expect((await folderOf({ week: 100 }).ask())?.sentence).toEndWith('and until when.')
 })
 
 test('where the week begins anew before the message on the stop came, the person hears once that the work waits for them', async () => {

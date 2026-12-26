@@ -448,12 +448,13 @@ test("a turn's end names the one repair once all has landed and was read, and th
   // Drafts go into no commit, so none of them is a part that is still to land.
   const drafts = planned('S3', 'The look', { paths: [`${shop}/design/look`] })
   const made = await reviewed({ plan: { items: [planned('S1', 'The till'), planned('S2', 'The drawer'), drafts] } })
-  const isNamed = async (): Promise<boolean> => {
+  const lineOf = async (): Promise<string | null> => {
     const live = await findLiveSession(made.$, made.scope)
     if (live === null) throw new Error('no session is open')
     made.state.set('toldDue', [])
-    return (await dueLine(made.$, made.scope, live)).line?.includes(texts.together([{ item: 'S1', ids: ['L-1'] }], true)) === true
+    return (await dueLine(made.$, made.scope, live)).line
   }
+  const isNamed = async (): Promise<boolean> => (await lineOf())?.includes(texts.together([{ item: 'S1', ids: ['L-1'] }], true)) === true
   await done(made)
   await made.find('L-1', 'W1', { stage: 'whole', class: 'minor' })
   expect(['a part is still to be built', await isNamed()]).toEqual(['a part is still to be built', false])
@@ -461,6 +462,15 @@ test("a turn's end names the one repair once all has landed and was read, and th
   expect(['nobody read the whole since', await isNamed()]).toEqual(['nobody read the whole since', false])
   await readAll(made, 'W2')
   expect(['all was read', await isNamed()]).toEqual(['all was read', true])
+  // Given to the person it waits for their word, and `end` still asks for it.
+  made.give('L-1', { holder: 'person' })
+  expect(['the person holds it', (await lineOf())?.includes('What is small') === true]).toEqual(['the person holds it', false])
+  expect(await ask(made)).toContain(texts.together([{ item: 'S1', ids: ['L-1'] }], true))
+  await made.find('L-3', 'W2', { stage: 'whole', class: 'minor' })
+  expect(['another one is left', await lineOf()]).toEqual(['another one is left', expect.stringContaining(texts.together([{ item: 'S1', ids: ['L-3'] }], true))])
+  made.append('ledger/0001.jsonl', { id: 'L-3', at: made.now(), event: 'close', how: 'moot', evidence: 'It is none.' })
+  made.give('L-1', { holder: 'coordinator' })
+  expect(['it is given back', await isNamed()]).toEqual(['it is given back', true])
   await made.find('L-2', 'W2', { stage: 'whole' })
   expect(['something of weight is open', await isNamed()]).toEqual(['something of weight is open', false])
 

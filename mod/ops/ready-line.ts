@@ -8,6 +8,7 @@ import { nobody } from '../core/covered.ts'
 import { endIn, partsIn } from '../core/likely.ts'
 import type { LedgerEntry } from '../core/records.ts'
 import type { Call } from '../core/types.ts'
+import { findRunning } from '../io/agents.ts'
 import type { Live } from '../io/holder.ts'
 import { readOpen } from '../io/ledger.ts'
 import { readOwn } from '../io/likely.ts'
@@ -82,5 +83,9 @@ async function replyBehind($: EngineInterface, call: Call, at: At, agent: string
   const isAny = page !== null || Object.values(counts).some((count) => count > 0)
   const others = isAny ? statusTexts.waitsForYou({ ...counts, isWhole, isBesidePage: page !== null, work: null }) : null
   const told = wasTold && likely !== null && end !== null ? estimateTexts.lastTold(endIn(likely), end, now, pause) : null
-  return [texts.wholeReply(statusTexts.partsIn(parts.all - parts.open, parts.all), [page, others].filter((one) => one !== null), told)]
+  const isRunning = parts.open === 0 && (await findRunning($, records.work.name, at.folder)).agents.length > 0
+  // With no part open an end still to come would contradict that all are done, and what is left is the last check.
+  const isLast = isRunning || (parts.open === 0 && told !== null)
+  const stand = isLast ? texts.allBuilt(isRunning) : statusTexts.partsIn(parts.all - parts.open, parts.all)
+  return [texts.wholeReply(stand, [page, others].filter((one) => one !== null), told, isLast)]
 }
