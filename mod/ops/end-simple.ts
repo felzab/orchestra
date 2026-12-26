@@ -4,9 +4,9 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
 import { agentsFolder, logFolder, planFile, reportPage, reportsFolder, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, asReport, type Session, type Work } from '../core/records.ts'
-import { freeCheckName, isChecker, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
+import { isChecker, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
 import type { EndFacts, EndPart, Place } from '../core/types.ts'
-import { runs } from '../io/agents.ts'
+import { nextCheckName, runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
@@ -104,7 +104,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   const names = all.map(({ name }) => name)
   /** The message on a wish built on `base` for whoever knows the work, or the call of somebody fresh. */
   const askLook = async (known: string | null, base: string | null): Promise<string> => {
-    const next = await callOfCheck($, call, { folder, session }, freeCheckName(names))
+    const next = await callOfCheck($, call, { folder, session }, await nextCheckName($, folder, names))
     const built = known === null ? null : await changesSince($, facts, base)
     if (known === null || base === null || built === null) return texts.unchecked(next)
     if (built.changedLines > linesOfOwnSize) return texts.unchecked(next, true)
@@ -120,7 +120,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
     if (built === null || built.paths.length > 0) return askLook(first, before.commit)
   }
   const isHarmful = session.way === 'thorough' && isByNew
-  if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(freeCheckName(names))
+  if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(await nextCheckName($, folder, names))
   // The first build gets one further look at its repairs, and a later wish the one look.
   const isWish = work.sessions.length > 1 || before !== undefined
   if (isWish || looks.length > (isHarmful ? 2 : 1)) return null

@@ -456,6 +456,16 @@ test('a later wish goes to whoever reported, and not to one that was cut off', a
   expect((await folder.call('open', { work: 'shop', request: ['And coffee.'] })).text).toContain('send `CHECK-2`, who knows the work')
 })
 
+test('whoever checks a second work of the conversation bears a name that nobody had in it', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  await folder.call('end')
+  const { exitCode, text } = await folder.call('open', { ...wish, work: 'cart', way: 'thorough' })
+  expect([exitCode, text.includes('"CHECK-2"')]).toEqual([0, true])
+  folder.change('cart.ts', lines(3))
+  expect((await folder.call('end')).text).toContain('"CHECK-2"')
+})
+
 test('no other conversation goes on with a work that ended here', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.')

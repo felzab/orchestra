@@ -16,7 +16,7 @@ import {
   type Started,
   type Work,
 } from '../core/records.ts'
-import { isCheckName } from '../core/simple.ts'
+import { freeCheckName, isCheckName } from '../core/simple.ts'
 import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
 import { findRoots, reach, readEntries, readJson, readLines, readText } from './store.ts'
@@ -38,7 +38,7 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   const listed = await reach($, briefsFolder(folder), $.fs.list(briefsFolder(folder)))
   if (listed.kind === 'unreadable') return listed
   const own = listed.kind === 'found' ? listed.value.map(({ name }) => name) : []
-  const numbers = [...own, ...(await ordersBeside($, folder))].flatMap((name) => {
+  const numbers = [...own, ...(await namesBeside($, folder)).map((name) => `${name}.md`)].flatMap((name) => {
     if (name === `${base}.md`) return [1]
     const number = name.startsWith(`${base}-`) ? /^([1-9]\d*)\.md$/.exec(name.slice(base.length + 1))?.[1] : undefined
     return number === undefined ? [] : [Number(number)]
@@ -47,13 +47,18 @@ export async function nextName($: EngineInterface, folder: string, item: string,
   return { kind: 'name', name: last === 0 ? base : `${base}-${String(last + 1)}` }
 }
 
-/** The files of the orders in each other work that this conversation worked on. What cannot be read of one is passed over. */
-async function ordersBeside($: EngineInterface, folder: string): Promise<readonly string[]> {
+/** The name of the next agent that checks a work without a plan. `names` are those the work has, and `folder` is as above. */
+export async function nextCheckName($: EngineInterface, folder: string, names: readonly string[]): Promise<string> {
+  return freeCheckName([...names, ...(await namesBeside($, folder))])
+}
+
+/** The names in the orders of each other work that this conversation worked on. What cannot be read of one is passed over. */
+async function namesBeside($: EngineInterface, folder: string): Promise<readonly string[]> {
   const [roots, conversation] = await Promise.all([findRoots($), $.session.id()])
   const isHere = ({ sessions }: Work): boolean => sessions.some(({ conversations }) => conversations.some(({ id }) => id === conversation))
   const others = (await findAllWorks($, roots)).items.filter(isHere).map(({ name }) => workFolder(roots, name)).filter((one) => one !== folder)
   const listed = await Promise.all(others.map((one) => reach($, briefsFolder(one), $.fs.list(briefsFolder(one)))))
-  return listed.flatMap((one) => (one.kind === 'found' ? one.value.map(({ name }) => name) : []))
+  return listed.flatMap((one) => (one.kind === 'found' ? one.value.flatMap(({ name }) => (name.endsWith('.md') ? [name.slice(0, -'.md'.length)] : [])) : []))
 }
 
 /** An order in a work's `briefs/`: its agent's name, its path, its text, and the agent whose work it takes up, or `null`. */
