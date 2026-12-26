@@ -200,6 +200,20 @@ function repairsFor(stand: Stand, open: readonly LedgerEntry[]): ReadonlyMap<Led
   )
 }
 
+/**
+ * The number of the repair that is due now, for whoever has something small mended before `end` named it, and the findings it
+ * is for. None behind a file that cannot be read, so that a reader is asked.
+ */
+export async function repairDue($: EngineInterface, folder: string): Promise<Pick<Small, 'repair'> & { readonly ids: readonly string[] }> {
+  try {
+    const { mend, repair } = smallOf(await readStand($, folder))
+    return { ids: mend.map(({ id }) => id), repair }
+  } catch (error) {
+    if (error instanceof FileShut) return { ids: [], repair: 1 }
+    throw error
+  }
+}
+
 /** Notes with each of them the repair it is named for, by which the next one is counted and the landing asks for no reader. */
 async function noteRepair($: EngineInterface, scope: Scope, { work }: Stand, { unnoted, repair }: Small): Promise<void> {
   const change = unnoted.map((id) => ({ id, fields: { repair } }))

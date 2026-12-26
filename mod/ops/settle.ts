@@ -53,6 +53,7 @@ import { secretStrings } from '../text/secrets.ts'
 import { settleByHand, settleFields, settleSteps, settleTexts } from '../text/settle.ts'
 import { statusTexts } from '../text/status.ts'
 import { workTexts } from '../text/work.ts'
+import { repairDue } from './end-review.ts'
 import { sayOnceWeighed } from './ready-line.ts'
 import { stepBeside } from './sections.ts'
 
@@ -646,11 +647,16 @@ async function write(
   /** Given once more without a sentence, it is mended as the finding asks. */
   const mendedAs = (id: string, as: string | null) =>
     as === null && standing.entries.find((one) => one.id === id)?.mendedAs === undefined ? {} : { mendedAs: as }
+  const mended = close.filter(({ id, how }) => how === 'fixed' && !fix.some((one) => one.id === id))
+  // What is small is mended in one repair with the rest of it, and the next is counted by that, though `end` was not asked yet.
+  const due = fix.length + mended.length === 0 ? null : await repairDue($, folder)
+  const inRepair = (id: string) => (due?.ids.includes(id) === true ? { repair: due.repair } : {})
   const lines = {
     open: [...open, ...steps],
     change: [
+      ...mended.flatMap(({ id }) => (due?.ids.includes(id) === true ? [{ id, fields: inRepair(id) }] : [])),
       // The person's word that it may stay ends with whatever else becomes of it.
-      ...fix.map(({ id, item, as = null }) => ({ id, fields: { item, holder: 'coordinator', ruling: null, ...mendedAs(id, as) } })),
+      ...fix.map(({ id, item, as = null }) => ({ id, fields: { item, holder: 'coordinator', ruling: null, ...inRepair(id), ...mendedAs(id, as) } })),
       ...weigh.map((one) => ({ id: one.id, fields: { class: one.class, classBy: byCoordinator } })),
       // Else the next landing of an item it had would close it as fixed.
       ...ask.map(({ id, leaves = null, ...question }) => ({
