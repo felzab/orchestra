@@ -1,8 +1,15 @@
 // How a large work is cut into pieces that are read one by one, and where two of them meet.
 import type { PlannedItem } from './records.ts'
 
-/** From so many changed lines on a work is read in pieces, and no piece holds more but a single larger item: the most that one reader was tried with. */
+/** From so many changed lines on a work is read in pieces, and it is what a piece holds: the most that one reader was tried with. */
 export const mostInPiece = 6500
+
+/** A rest of at most so many lines joins a piece beside it, which then goes that much over what it holds. */
+const smallRest = 650
+
+/** Whether a program wrote the file to fix the versions of packages, so that its lines say nothing of the size of a work. */
+export const isLockFile = (path: string): boolean =>
+  /(?:^|\/)(?:[^/]*[.-]lock(?:\.(?:json|ya?ml))?|bun\.lockb|npm-shrinkwrap\.json|gradle\.lockfile|go\.sum|Package\.resolved)$/.test(path)
 
 export interface Piece {
   readonly items: readonly string[]
@@ -13,7 +20,7 @@ export interface Piece {
 interface Changed {
   readonly items: readonly PlannedItem[]
   readonly pathsOf: ReadonlyMap<string, readonly string[]>
-  /** The changed lines of every changed file, 0 of one whose lines Git does not count. */
+  /** The changed lines of every changed file, 0 of one whose lines count for nothing. */
   readonly linesOf: ReadonlyMap<string, number>
 }
 
@@ -33,11 +40,12 @@ interface Unit extends Piece {
 }
 
 /**
- * As few pieces as hold the work, and of about one size, so that nobody goes out for a small rest. A file of several items goes
- * with the first of them. There is no piece where one item alone changed lines. It is worked out from these facts alone, so
- * the same work gives the same pieces each time.
+ * The pieces of a work, as few as hold it with the items in this order, and of about one size. A small rest joins a piece beside
+ * it, and an item that is larger than a piece has one of its own. A file of several items goes with the first of them. There
+ * are at least two pieces before a rest is joined, or as few as `fewest` says, and none where fewer items changed lines. It is
+ * worked out from these facts alone, so the same work gives the same pieces each time.
  */
-export function cutInPieces({ items, pathsOf, linesOf }: Changed): readonly Piece[] {
+export function cutInPieces({ items, pathsOf, linesOf }: Changed, fewest: 1 | 2 = 2): readonly Piece[] {
   const held = new Set<string>()
   const take = (files: readonly string[]): Pick<Unit, 'files' | 'lines'> => {
     const own = files.filter((path) => linesOf.has(path) && !held.has(path))
@@ -49,10 +57,10 @@ export function cutInPieces({ items, pathsOf, linesOf }: Changed): readonly Piec
     ...sideBySide(items).flatMap(({ id }) => byId.get(id) ?? []),
     ...[...linesOf.keys()].filter((path) => !held.has(path)).map((path) => ({ items: [], ...take([path]) })),
   ]
-  if (units.filter(({ lines }) => lines > 0).length < 2) return []
+  if (units.length === 0 || (fewest === 2 && units.filter(({ lines }) => lines > 0).length < 2)) return []
   // One that fills a piece by itself would part those beside it.
   const isLarge = ({ lines }: Unit): boolean => lines > mostInPiece
-  return spread([...units.filter((one) => !isLarge(one)), ...units.filter(isLarge)]).map((piece) => ({
+  return joinRests(spread([...units.filter((one) => !isLarge(one)), ...units.filter(isLarge)], fewest)).map((piece) => ({
     items: piece.flatMap((one) => one.items),
     files: piece.flatMap((one) => one.files),
   }))
@@ -71,21 +79,41 @@ function sideBySide(items: readonly PlannedItem[]): readonly PlannedItem[] {
   return [...placed]
 }
 
+const linesIn = (piece: readonly Unit[]): number => piece.reduce((sum, { lines }) => sum + lines, 0)
+
+/** The pieces, where each small rest has joined the smaller piece beside it. None takes a second rest that brings it further over. */
+function joinRests(pieces: readonly (readonly Unit[])[]): readonly (readonly Unit[])[] {
+  for (const [index, piece] of pieces.entries()) {
+    if (linesIn(piece) > smallRest) continue
+    const mostOf = (other: readonly Unit[]): number => Math.max(mostInPiece, ...other.map(({ lines }) => lines)) + smallRest
+    const [nearest] = [index - 1, index + 1]
+      .flatMap((place) => {
+        const other = pieces[place]
+        return other === undefined || linesIn(other) + linesIn(piece) > mostOf(other) ? [] : [{ place, lines: linesIn(other) }]
+      })
+      .sort((one, other) => one.lines - other.lines)
+    if (nearest === undefined) continue
+    const first = Math.min(index, nearest.place)
+    return joinRests([...pieces.slice(0, first), pieces.slice(first, first + 2).flat(), ...pieces.slice(first + 2)])
+  }
+  return pieces
+}
+
 /** A way to cut the first units into pieces: where each begins, and the sum of their lines squared. */
 interface Way {
   readonly cost: number
   readonly begins: readonly number[]
 }
 
-/** These units in their order, cut into the fewest pieces from two on, and of these cuts the one with the least cost. */
-function spread(units: readonly Unit[]): readonly (readonly Unit[])[] {
+/** These units in their order, cut into the fewest pieces from `fewest` on, and of these cuts the one with the least cost. */
+function spread(units: readonly Unit[], fewest: number): readonly (readonly Unit[])[] {
   /** For the units before each place the best way into as many pieces as this round has, or `null` where there is none. */
   let ways: readonly (Way | null)[] = [{ cost: 0, begins: [] }, ...units.map(() => null)]
   for (let count = 1; ; count += 1) {
     const before = ways
     ways = [null, ...units.map((_unit, end) => bestTo(units, end, before))]
     const found = ways.at(-1) ?? null
-    if (count > 1 && found !== null) return found.begins.map((begin, index) => units.slice(begin, found.begins[index + 1]))
+    if (count >= fewest && found !== null) return found.begins.map((begin, index) => units.slice(begin, found.begins[index + 1]))
   }
 }
 

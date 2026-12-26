@@ -1,6 +1,6 @@
 // How a large work is cut into pieces, and which places the order for the joints names.
 import { expect, test } from 'claude-code/testing'
-import { cutInPieces, jointsOf, mostInPiece } from '../mod/core/pieces.ts'
+import { cutInPieces, isLockFile, jointsOf, mostInPiece } from '../mod/core/pieces.ts'
 import type { PlannedItem } from '../mod/core/records.ts'
 
 const item = (id: string, given: Partial<PlannedItem> = {}): PlannedItem => ({ ...{ id, title: id, paths: [], requirements: [], premises: [] }, ...given })
@@ -71,11 +71,21 @@ test('the pieces are few and even, hold one flow together, and there are none wh
   // Filled up one after the other they would leave 1,000 lines to a third.
   const seven = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`S${String(n)}`, { [String(n)]: 2000 }]))
   expect(of(seven).map(({ length }) => length).sort()).toEqual([2, 2, 3])
-  expect(of({ S1: { a: 6000 }, S2: { b: 400 }, S3: { c: 6000 }, S4: { d: 600 } })).toEqual([['S1', 'S2'], ['S3'], ['S4']])
+  expect(of({ S1: { a: 6000 }, S2: { b: 400 }, S3: { c: 6000 }, S4: { d: 700 } })).toEqual([['S1', 'S2'], ['S3'], ['S4']])
+  // A small rest joins the smaller piece beside it, though that goes a little over, and a second one does not bring it further.
+  expect(of({ S1: { a: 6400 }, S2: { b: 600 }, S3: { c: 6300 } })).toEqual([['S1'], ['S2', 'S3']])
+  expect(of({ S1: { a: 600 }, S2: { b: 6450 }, S3: { c: 600 } })).toEqual([['S1', 'S2'], ['S3']])
+  expect(of({ S1: { a: 1 }, S2: { b: 5000 }, S3: { c: 9000 } })).toEqual([['S1', 'S2'], ['S3']])
+  expect(of({ S1: { a: 1 }, S2: { b: 9000 } })).toEqual([['S1', 'S2']])
   expect(of({ S1: { a: 3000 }, S2: { b: 3000 }, S3: { c: 3000 }, S4: { d: 3000 } }, { S1: { flows: ['Buy'] }, S4: { flows: ['Buy'] } })).toEqual([['S1', 'S4'], ['S2', 'S3']])
   // A larger item parts none of those beside it.
   expect(of({ S1: { a: 3000 }, S2: { b: 9000 }, S3: { c: 3000 } })).toEqual([['S1', 'S3'], ['S2']])
   // Even the least such work is cut in two, and a workbook makes no piece.
   expect(of({ S1: { a: 3250 }, S2: { b: 3250 }, S3: { 'c.xlsx': 0 } })).toHaveLength(2)
   expect(of({ S1: { a: 9000 }, S2: { 'c.xlsx': 0 }, outside: { d: 0 } })).toEqual([])
+})
+
+test('the lines of a file that fixes the versions of packages count for nothing, and those of any other count', () => {
+  const locks = ['pnpm-lock.yaml', 'web/package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'Cargo.lock', 'bun.lockb', 'packages.lock.json', 'go.sum', 'gradle.lockfile']
+  expect([...locks, 'src/lock.ts', 'package.json', 'src/block.json', 'lock.yaml', 'locks/a.md'].filter(isLockFile)).toEqual(locks)
 })
