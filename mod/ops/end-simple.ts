@@ -12,10 +12,12 @@ import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
 import { readEntries, readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
+import { gateTexts } from '../text/gate.ts'
 import { handbackSteps } from '../text/handback.ts'
 import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
 import { callOfCheck, harmOf } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
+import { gateStand } from './gate-stand.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
 
@@ -157,10 +159,13 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const { call, folder, work, session, stays } = ending
   const { looks } = await readLooks($, ending)
   const last = looks.at(-1)
-  const [since, listed] = await Promise.all([
+  const tip = session.branch === null ? null : await commitAt($, call.place.workspace, 'HEAD')
+  const [since, listed, gate] = await Promise.all([
     changesSince($, ending, last?.commit ?? null),
     session.branch === null ? null : listStatus($, call.place.workspace),
+    tip === null ? null : gateStand($, call, { folder, kind: work.kind, commit: tip }),
   ])
+  const refused = gate?.kind === 'notAsked' ? (gate.refused ?? []) : []
   const changes = listed?.kind === 'done' ? listed.changes : []
   const loose = changes.map(({ path }) => path).filter((path) => session.carried?.includes(path) !== true)
   const count = new Set(looks.map(({ name }) => name)).size
@@ -176,6 +181,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
         ]
   const facts = [
     ...[texts.ended(work.name), ...said, loose.length === 0 ? null : texts.inNoCommit(loose)],
+    refused.length === 0 ? null : gateTexts.saidNo(refused),
     last === undefined ? null : isPerson ? texts.askWhatFound : texts.notReached(looks.map(({ name, round }) => reportPage(folder, name, round))),
   ]
   return [facts.filter((one) => one !== null).join(' '), ...(stays ?? []).map(({ text }) => text)].join('\n\n')

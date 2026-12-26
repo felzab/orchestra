@@ -10,6 +10,8 @@ import { answerMessage } from '../mod/events/messages.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
+import { gateTexts } from '../mod/text/gate.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
 import { mostLines } from '../mod/text/land-direct.ts'
@@ -23,9 +25,9 @@ const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'
 const lines = (count: number): string => Array.from({ length: count }, (_, index) => `line ${String(index)}\n`).join('')
 
 /** A folder in which nothing is open yet. `mode` is Claude Code's permission mode. */
-function folderOf(mode = 'default') {
+function folderOf(mode = 'default', answers: readonly string[] = []) {
   const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`/plugin/${page}.md`, `# ${page}\n`]))
-  const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages } }))
+  const engine = inProject(makeCaller({ answers, files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages } }))
   const values = new Map<string, unknown>([['mode#', mode]])
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
   const listed: { id: string; name: string; status: string }[] = []
@@ -164,6 +166,16 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
       ].join(' '),
     )
   }
+})
+
+test('a check the person said no to keeps no work open, and the closing message names it', async () => {
+  const folder = folderOf('default', ['Do not run it'])
+  folder.change('.claude/orchestra/config.json', JSON.stringify({ gate: 'make till' }))
+  await checked(folder, 'It adds up.')
+  expect((await folder.call('end')).text).toContain(coveredTexts.gateDue(['make till']))
+  expect((await folder.call('gate')).exitCode).toBe(1)
+  const { exitCode, text } = await folder.call('end')
+  expect([exitCode, text.includes(gateTexts.saidNo(['make till']))]).toEqual([0, true])
 })
 
 test('the same agent looks again after a longer repair or one that Git counts no lines of, and after nothing else', async () => {
