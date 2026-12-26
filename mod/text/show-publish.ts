@@ -44,6 +44,6 @@ export const showPublishTexts = {
     'and call show again with the same title and items: its answer says how this page is published. Where they have begun ' +
     'to answer the file, let them finish that first.',
   unread:
-    'what is set for "publishPages" cannot be read, so the page stays a file on this computer. /orchestra:status says ' +
-    'what to mend.',
+    'what is set for "publishPages" cannot be read, so the page stays a file on this computer. /orchestra:status full ' +
+    'says what to mend.',
 }

@@ -83,7 +83,7 @@ export const ruleTexts = {
     `No page ${page} of this work waits for the person, so nothing was recorded. To record their words, make the call without "page".`,
   notStanding: (number: number): string => `No ruling that still counts has the number ${String(number)}.`,
   noYes: (command: string): string =>
-    `No yes to this command is stored for this folder; /orchestra:status names each one that is: ${command}`,
+    `No yes to this command is stored for this folder; /orchestra:status full names each one that is: ${command}`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

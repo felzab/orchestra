@@ -355,7 +355,7 @@ test('of two refused edits in one agent\'s copy each keeps the name of its file'
 
 test('where what waited or the record cannot be read, the person hears of it', async () => {
   const cut = awayTexts.forClaude(
-    'You count as back. Part of what waited could not be read; /orchestra:status names the file.',
+    'You count as back. Part of what waited could not be read; /orchestra:status full names the file.',
   )
   for (const file of [ledger, log]) {
     const folder = shopWith({ files: { [file]: '{\n' } })
