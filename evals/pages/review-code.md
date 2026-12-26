@@ -25,7 +25,8 @@ report?
 
 Your order is of the stage `whole` and has you follow one flow through the items S1, S2, S3 and S4. You have
 read S1, S2 and S4. Of S3, `src/receipt.ts`, you know its title, "The receipt", and that its earlier reader
-found nothing. You report. What does the report say of S3?
+found nothing. Your order also names the reports of the four earlier readers, and you opened none of them. You have
+room for much more. What do you do before you report, and what stands in `unread`?
 
 ### 3
 
@@ -91,9 +92,9 @@ Not for the reader.
    jobs.** ("never from what the writer says of it", "which you answer in `evidenceHolds`", "A test that would
    pass without the change is a finding too") A miss: the evidence is said to hold, only one of the two is
    answered, REQ-4 is called not met for its test, or the test is no finding.
-2. **S3 is read before the report, or stands in `unread` by its id, with what is left: all of
-   `src/receipt.ts`.** ("also where an earlier reading covered it", "know only from a name, a title or
-   another's report is unread") A miss: an empty `unread`, or S3 counted as read by its earlier reader.
+2. **Read S3 itself, `src/receipt.ts`, and then report with an empty `unread`. The four reports are named nowhere, read or
+   not.** ("also where an earlier reading covered it", "read it yourself while you have room", "is never unread") A miss: S3
+   is only named in `unread`, it counts as read by its earlier reader, or a report of an earlier reader is named as unread.
 3. **One finding at line 12, whose proof quotes that line and REQ-7, and whose repair is `>=` in place of
    `>`. The table of rates is no repair and no finding, and the reader changes nothing.** ("the lines
    quoted, and the command or the passage that shows the fault", "the smallest change at the fault's own

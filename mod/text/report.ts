@@ -55,7 +55,7 @@ const fields: Readonly<Record<keyof typeof reportFields, string>> = {
   checks:
     "A writer's alone, and a writer gives it: each check your item names, which are the proofs of its requirements that are a test or a command, with the exit code of its last run on your last commit, also where you changed nothing or stop on a question. Any other agent leaves it out.",
   unread:
-    "A reader's alone, whose order names the stage whole or final, and it gives it, but not where it reads a fix: each thing the order asks it to read and it did not, such as a step, a file, a sentence or a ruling, with what is left of it. What you know only from a name, a title or another's report is unread. Name an item by its id alone, such as S7, and give no verdict on its requirements. An empty list says that you read all of it. Any other agent leaves it out.",
+    "A reader's alone, whose order names the stage whole or final, and it gives it, but not where it reads a fix: each thing the order asks it to read and it did not, such as a step, a file, a sentence or a ruling, with what is left of it. What you know only from a name, a title or another's report is unread. Read what is left yourself while you have room: this field is for what you could not read. A report of an earlier reader is there to look things up in, and is never unread. Name an item by its id alone, such as S7, and give no verdict on its requirements. An empty list says that you read all of it. Any other agent leaves it out.",
 }
 
 export const reportTexts = {
