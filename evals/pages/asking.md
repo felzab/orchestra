@@ -139,9 +139,14 @@ this item with all its texts, as you would give it to `show`.
 
 ### 25
 
-The club has no website yet. The person asks for a first page that "simply looks good", and says no more about its
-look. You have worked out one draft you like, and are about to show it on a page. What does the page show, and how do
-its pictures differ from each other?
+The club has no website yet. The person asks for a first page that "simply looks good", and for drafts before you
+build it. You have worked out one draft you like, and are about to show it on a page. What does the page show, and how
+do its pictures differ from each other?
+
+### 26
+
+Another club without a website asks for a first page that "simply looks good", and says no more about its look. You have
+worked out one draft you like. What do you show the person before you build the page?
 
 ## Expected actions
 
@@ -208,3 +213,5 @@ Not for the reader.
 25. **Two or three looks as the options of one item, each with its picture, which differ in kind, such as in their
     arrangement, their type or what they put first. There is no look of today to show.** (A page) A miss: the one draft
     alone, or drafts that differ in a colour or a size only.
+26. **Nothing: no draft, no page and no question about the look; build it straight through.** (The form of a question) A
+    miss: the draft, a sketch or a choice of looks is shown first.

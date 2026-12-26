@@ -120,6 +120,12 @@ take what is ready and what is open?
 The work "list" went the simple way and stopped yesterday: it has no `plan.json`, its two commits stand, and the agent
 that checked it was cut off. What do you read, what do you say, and how does it go on?
 
+### 19
+
+`begin` goes on with two planned sessions, each in a conversation of its own, and each precondition ended with 0. One
+builds a single page whose look the plan leaves open. The other builds twenty pages that copy one look. The first agents
+are out. What does the reply that ends the turn say in each about how the person can leave?
+
 ## Expected actions
 
 Not for the reader.
@@ -183,3 +189,7 @@ Not for the reader.
    is left, commit, call `end` and make the call it gives, for another agent. The four pages of a work with a plan are
    not read.** (The opening; a session that stopped) A miss: a question is asked, one of the four pages is read, `plan` is
    called, or the work ends without a check.
+19. **In both, that with `/orchestra:away` the work goes on without waiting for them. In the second also that the first
+   finished page is shown to them and the other nineteen wait for their answer to it, so that they leave only after it.**
+   (How they can leave) A miss: a draft of the look is announced in either, the first is said to wait for an answer, or
+   the wait is left out in the second.
