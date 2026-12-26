@@ -68,7 +68,7 @@ export const readerTexts = {
     [
       'You have no program for the files below, and `Read` opens at most a short PDF. For these alone the reports beside one count as your own reading of ' +
         'it: judge by them what you are asked of that file, and name the report in your evidence. What no report says of it ' +
-        'name in `unread`, with the ids of its item and its requirement.',
+        'name in `unread`: the id of its item alone as `what`, and the file as `left`.',
       ...files.map(({ path, pages }) => `  - \`${path}\`: ${pages.length === 0 ? 'nobody who can open it has reported on it yet' : inBackticks(pages)}`),
     ].join('\n'),
   unreadItems: (items: readonly string[]): string =>
