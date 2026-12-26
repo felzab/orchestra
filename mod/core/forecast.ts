@@ -476,10 +476,13 @@ export function readingsIn(lines: readonly LogLine[], session: string, when: 'st
   return null
 }
 
-/** The points for each agent between two readings, or `null` where they say nothing of these agents. */
+/**
+ * The points for each agent between two readings, or `null` where they say nothing of these agents. Claude Code gives whole
+ * percents, so a difference of one can stand for nearly nothing: two agents that took 0.03 points were once told as 0.5 each.
+ */
 function pointsBetween(start: Reading, end: Reading, agents: number): number | null {
   const isOneWeek = start.resetsAt !== null && start.resetsAt === end.resetsAt
-  return isOneWeek && end.percent > start.percent && agents > 0 ? (end.percent - start.percent) / agents : null
+  return isOneWeek && end.percent - start.percent > 1 && agents > 0 ? (end.percent - start.percent) / agents : null
 }
 
 /** The points for each agent of every session with both lines, the oldest first. */

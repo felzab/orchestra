@@ -39,10 +39,10 @@ export const showPublishTexts = {
     `why, unless you have said it before: ${why} The file's button copies the answers: ask ` +
     'them to paste these into this conversation.',
   never:
-    'their pages are set to stay on this computer. If they would rather open them on their phone, they can say "publish ' +
-    'my pages" (the setting "publishPages"). Once they say so, set it with config and call show again with the same ' +
-    'title and items: its answer says how this page is published. Where they have begun to answer the file, let them ' +
-    'finish that first.',
+    'their pages are set to stay on this computer. Tell them as well that they can say ' +
+    '"publish my pages" to open them on their phone (the setting "publishPages"). Once they say so, set it with config ' +
+    'and call show again with the same title and items: its answer says how this page is published. Where they have begun ' +
+    'to answer the file, let them finish that first.',
   unread:
     'what is set for "publishPages" cannot be read, so the page stays a file on this computer. /orchestra:status says ' +
     'what to mend.',

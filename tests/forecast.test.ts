@@ -456,6 +456,8 @@ test('the points for each agent come from two readings of one week, and the dear
     week('shop-2', 10, 30, 4, '2026-01-12T00:00:00.000Z'),
     week('shop-2', 12, 20, 0),
     week('shop-2', 12, 12, 4),
+    // Read in whole percents, this can stand for nearly nothing.
+    week('shop-2', 12, 13, 2),
     [reading('shop-2', 'start', 12, 0)],
     // Its start was read only once all of them had gone out.
     [reading('shop-2', 'start', 12, 4), reading('shop-2', 'end', 20, 4)],

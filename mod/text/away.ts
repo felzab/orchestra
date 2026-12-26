@@ -129,7 +129,7 @@ export const awayTexts = {
       ...(prompts.length === 0 ? [] : [
             `These needed your permission and were not run: ${refused(prompts, morePrompts)}. Tell Claude which of them may run.`,
           ]),
-      ...(landed.length === 0 ? [] : [`Finished meanwhile, now in the session's Git branch: ${landed.join(', ')}.`]),
+      ...(landed.length === 0 ? [] : [`Finished meanwhile: ${landed.join(', ')}.`]),
       ...(isCut ? ['Part of what waited could not be read; /orchestra:status names the file.'] : []),
     ].join(' ')
   },

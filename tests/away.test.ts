@@ -329,7 +329,7 @@ test('the person hears what waits, what was refused and what landed while they w
     context: [
       awayTexts.forClaude(
         'You count as back. 2 questions wait for you. These needed your permission and were not run: Bash (git tag new). ' +
-          "Tell Claude which of them may run. Finished meanwhile, now in the session's Git branch: The price list (S1).",
+          "Tell Claude which of them may run. Finished meanwhile: The price list (S1).",
       ),
     ],
   })
