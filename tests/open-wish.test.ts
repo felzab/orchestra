@@ -1,10 +1,11 @@
 // A later wish on a work without a plan: what `open` finds of the work so far, and what it says of it.
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { sessionCutTexts } from '../mod/text/session-cut.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
 const wish = { work: 'shop', request: ['And coffee.'], unchecked: true }
@@ -13,8 +14,17 @@ const wish = { work: 'shop', request: ['And coffee.'], unchecked: true }
 async function endedShop() {
   const engine = inProject(makeCaller({ files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' } }))
   const { files, made } = engine
+  /** What GitHub says of the pull request of `shop-1`, whose last commit is that of the branch here. */
+  const hub: { pull: 'MERGED' | 'OPEN' | 'CLOSED' | null } = { pull: null }
   const $ = {
     ...engine.$,
+    process: {
+      run: (argv: string[], init?: ProcessRunInit) => {
+        if (argv[0] !== 'gh' || hub.pull === null) return engine.$.process.run(argv, init)
+        const oid = made.commitOf('refs/heads/shop-1')
+        return Promise.resolve({ exitCode: 0, stdout: JSON.stringify({ state: hub.pull, headRefOid: oid, commits: [{ oid }] }), stderr: '' })
+      },
+    },
     plugin: { name: 'orchestra', root: '/plugin' },
     agent: { list: () => Promise.resolve([]) },
     session: { ...engine.$.session, surfaces: () => Promise.resolve([]), usage: () => Promise.resolve({ rateLimits: [] }) },
@@ -34,7 +44,7 @@ async function endedShop() {
   build('till.ts')
   await call('settle', { open: [{ kind: 'step', text: 'Ask for the logo.', holder: 'person' }] })
   const { text: ended } = await call('end')
-  return { files, git, call, build, ended, sessions: () => (JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work).sessions }
+  return { files, hub, git, call, build, ended, sessions: () => (JSON.parse(files.get(`${data}/shop/work.json`) ?? '') as Work).sessions }
 }
 
 test('a wish on a work that left something open names it by the number that closes it from then on', async () => {
@@ -48,4 +58,20 @@ test('a wish on a work that left something open names it by the number that clos
   // Nothing is left open by now, so the next wish says nothing of it.
   await shop.call('end')
   expect((await shop.call('open', { ...wish, request: ['And cocoa.'] })).text).not.toContain('is its own again')
+})
+
+test('a wish begins at the base that holds the work by a merge on this computer, whatever became of its pull request', async () => {
+  for (const [pull, isMerged] of [['OPEN', true], ['CLOSED', true], ['OPEN', false]] as const) {
+    const shop = await endedShop()
+    shop.git('remote', 'add', 'origin', '../origin.git')
+    shop.git('push', 'origin', 'main')
+    shop.git('switch', 'main')
+    if (isMerged) shop.git('merge', '--ff-only', 'shop-1')
+    shop.build('other.ts')
+    shop.hub.pull = pull
+    const { exitCode, text } = await shop.call('open', wish)
+    expect([pull, isMerged, exitCode, text.includes(sessionCutTexts.onUnmerged('shop-1', 'main'))]).toEqual([pull, isMerged, 0, !isMerged])
+    const stands = [shop.sessions()[1]?.base, shop.files.has('/shop/till.ts'), shop.files.has('/shop/other.ts')]
+    expect([pull, isMerged, ...stands]).toEqual([pull, isMerged, isMerged ? 'main' : 'shop-1', true, isMerged])
+  }
 })

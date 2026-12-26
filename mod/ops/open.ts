@@ -21,6 +21,7 @@ import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
+import { isInBase } from '../io/merged-branch.ts'
 import { type Change, changeJson, changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
 import { leftName, waitingPlace } from '../io/waiting.ts'
 import { maskWords, type Masked } from '../io/words.ts'
@@ -328,7 +329,9 @@ async function setUp(
   return step(workSteps.makeWorkspace, async () => {
     const isOpen = before.length > 0 && judged.found?.hasGit === true && call.input.base === undefined
     const unmerged = isOpen ? await findUnmerged($, call, before, null) : null
-    if (unmerged === null) return makeWorkspace($, call, work, judged)
+    // The pull request of work that was merged on this computer can still stand on GitHub as open or closed.
+    const isMerged = unmerged !== null && (await isInBase($, call.place.workspace, `refs/heads/${unmerged.branch}`, unmerged.base, unmerged.remote))
+    if (unmerged === null || isMerged) return makeWorkspace($, call, work, judged)
     const { branch, base } = unmerged
     const made = await makeWorkspace($, { ...call, input: { ...call.input, base: branch } }, work, judged)
     return made.kind === 'goes' ? { ...made, said: [sessionCutTexts.onUnmerged(branch, base), ...made.said] } : made
