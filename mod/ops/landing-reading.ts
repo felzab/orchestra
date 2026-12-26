@@ -99,13 +99,16 @@ function builtOn(holding: readonly Holding[]): BuiltOn | null {
 
 /**
  * Whether the repair behind the item's first reading is over: a round of the agent began behind a finding that the item had, or
- * somebody has read a repair in it, which a message can have asked for without a word to the ledger.
+ * somebody has read a repair in it, which a message can have asked for without a word to the ledger. What the item was given
+ * before anybody built it is mended as it is built, and no repair of that.
  */
-function isMended({ id, landed }: PlannedItem, agent: Helper, { ledger, log, readings }: Stand): boolean {
+function isMended({ id, landed }: PlannedItem, agent: Helper, { helpers, ledger, log, readings }: Stand): boolean {
   const begun = begunAt(log, agent, agent.rounds ?? 1)
+  const builders = helpers.filter((one) => one.item === id && one.type === 'orchestra:writer' && one.job !== 'fix')
+  const built = builders.length === 0 ? 0 : Math.min(...builders.map((one) => begunAt(log, one, 1)))
   const findings = new Set(ledger.flatMap((line) => (line.event === 'open' && line.kind === 'finding' ? [line.id] : [])))
   const isRepairRead = readings.some((one) => isOfFindings(one) && one.items.includes(id))
-  return landed !== undefined || isRepairRead || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) < begun)
+  return landed !== undefined || isRepairRead || ledger.some((line) => findings.has(line.id) && line.event !== 'close' && line.item === id && Date.parse(line.at) >= built && Date.parse(line.at) < begun)
 }
 
 /** What is missing before the landing of this work counts as read: by the item's readers, or by whoever found what it mends. */

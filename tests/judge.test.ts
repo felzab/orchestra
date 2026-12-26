@@ -675,15 +675,25 @@ async function mendedOnce(plan = {}): Promise<{ readonly made: Reviewed; readonl
 const closed = [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] as const
 
 test('what is small behind the first repair of a part waits for the end, and the next call lands the part', async () => {
-  // Whoever made it still knows the work, so the first repair takes in the small ones too, also where it stands on the branch already.
-  for (const make of [(one: Reviewed) => one.build(name), (one: Reviewed) => one.change('src/S1.ts')]) {
+  // Whoever made it still knows the work, so the first repair takes in the small ones too, also where it stands on the branch
+  // already, or was built with a finding on another part that its item was given.
+  const given = async (one: Reviewed): Promise<string> => {
+    await one.find('L-9', 'R0', { stage: undefined, class: 'minor' })
+    await one.pass()
+    return one.build(name, { findings: ['L-9'] })
+  }
+  for (const [make, ids] of [
+    [(one: Reviewed) => one.build(name), ['L-1', 'L-2']],
+    [(one: Reviewed) => one.change('src/S1.ts'), ['L-1', 'L-2']],
+    [given, ['L-10', 'L-11']],
+  ] as const) {
     const first = await reviewed()
     const built = await make(first)
     await first.read(['R1'], built, { silent: ['R1'] })
     first.write('reports/R1.1.json', { name: 'R1', round: 1, at: first.now(), status: 'done', summary: 'Read.', done: [], requirements: [], questions: [], notVerified: [], wrongInBrief: [], besides: [], commit: built, findings: [finding('Slow'), finding('A longer name', 'optional')] })
     expect(beforeReply((await first.call('judge', { agent: 'R1', verdict: 'accepted' })).text).split('\n').slice(1)).toEqual([
-      ...[judgeTexts.fix, ...saidOf('L-1', 'Slow', 'minor')],
-      ...[judgeTexts.fixOrTurnDown, ...saidOf('L-2', 'A longer name', 'optional'), inReport('R1')],
+      ...[judgeTexts.fix, ...saidOf(ids[0], 'Slow', 'minor')],
+      ...[judgeTexts.fixOrTurnDown, ...saidOf(ids[1], 'A longer name', 'optional'), inReport('R1')],
     ])
   }
 
