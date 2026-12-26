@@ -19,6 +19,8 @@ const helper = (name: string, given: Partial<Helper> = {}): Helper => ({
   ...given,
 })
 
+const none = { helpers: [], log: [] }
+
 test('an item is ready once what it waits for is over, while no agent has it and its paths are free', () => {
   const plan: Plan = {
     format: 1,
@@ -37,10 +39,10 @@ test('an item is ready once what it waits for is over, while no agent has it and
     ],
   }
   const helpers = [helper('S6-BUILD', { item: 'S6' }), helper('S7-BUILD', { item: 'S7', state: 'reported' })]
-  const ready = (claimed: readonly string[]) => readyItems(plan, helpers, claimed).map(({ id }) => id)
+  const ready = (claimed: readonly string[]) => readyItems(plan, helpers, claimed, none).map(({ id }) => id)
   expect(ready([])).toEqual(['S3', 'S9', 'S10'])
   expect(ready(['docs/state.md', 'src/S3.ts'])).toEqual(['S10'])
-  expect(readyItems({ format: 1, sessions: [] }, [], [])).toEqual([])
+  expect(readyItems({ format: 1, sessions: [] }, [], [], none)).toEqual([])
 })
 
 test('an item can begin once the drafts it stands behind were approved, which land nowhere', () => {
@@ -48,7 +50,7 @@ test('an item can begin once the drafts it stands behind were approved, which la
   const look = { at: '2026-01-02T03:04:05+01:00', kind: 'look', what: 'ruling 1', result: 'Fits', commit: null, landing: null } as const
   const readyWith = (paths: readonly string[], ...evidence: readonly (typeof look)[]) => {
     const items = [item('S1', { paths, requirements: ['REQ-1'] }), item('S2', { after: ['S1'] })]
-    return readyItems({ format: 1, sessions: [], requirements: [{ ...requirement, evidence }], items }, [helper('S1-BUILD', { item: 'S1' })], []).map(({ id }) => id)
+    return readyItems({ format: 1, sessions: [], requirements: [{ ...requirement, evidence }], items }, [helper('S1-BUILD', { item: 'S1' })], [], none).map(({ id }) => id)
   }
   const drafts = ['/data/shop/design/look']
   expect([readyWith(drafts), readyWith(drafts, look), readyWith(['src/look.ts'], look)]).toEqual([[], ['S2'], []])

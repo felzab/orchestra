@@ -8,7 +8,7 @@ import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
-import { acceptedOf, idleItems, isElsewhere, isUnwanted, readyItems } from './ready.ts'
+import { acceptedOf, idleItems, isElsewhere, isLearned, isUnwanted, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import { isChecker } from './simple.ts'
@@ -298,7 +298,7 @@ function findCome(facts: DueFacts) {
 }
 
 function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
-  const { isWeekHeld, running, plan, helpers } = facts
+  const { isWeekHeld, running, plan, helpers, log } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
   if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
@@ -311,6 +311,7 @@ function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): stri
   if (event === 'landed') {
     const item = plan?.items?.find(({ id }) => id === name)
     if (item?.dropped !== undefined) return dueTexts.dropped(name, asOneLine(item.dropped))
+    if (item !== undefined && log !== null && isLearned(item, { helpers, log })) return dueTexts.studied(name)
     return item?.landed === undefined ? null : dueTexts.landed(name)
   }
   const agent = event === 'reported' ? helpers.find((one) => one.name === name) : undefined
@@ -523,7 +524,7 @@ function findReady(
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
   const isShared = (item: PlannedItem, { paths }: Pick<PlannedItem, 'paths'>): boolean =>
     paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))
-  const left = readyItems(plan, unlanded, claimed)
+  const left = readyItems(plan, unlanded, claimed, { helpers, log })
     .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
   const isAsked = (item: PlannedItem): boolean => askedOf(item, asked).length > 0
   const free = left

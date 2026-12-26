@@ -13,11 +13,13 @@ export const opening = 'Orchestra wrote this for Claude, not the person, who nee
 export const dueTexts = {
   opening: 'Due now:',
   unjudged: (name: string, round: number): string => `Judge the report of ${name}, round ${String(round)}.`,
-  /** An entry of the ledger whose trigger has come. `why` is one of the eight below, and `text` stands on one line. */
+  /** An entry of the ledger whose trigger has come. `why` is one of the nine below, and `text` stands on one line. */
   entry: (id: string, why: string, text: string): string => `${id} waits no longer, since ${why}: ${closed(text)}`,
   landed: (item: string): string => `the work of ${item} is merged with Git`,
   /** `reason` stands on one line. */
   dropped: (item: string, reason: string): string => `${item} was given up and not merged (${reason})`,
+  /** Of an item of which nothing lands. */
+  studied: (item: string): string => `the study of ${item} is done and its report accepted`,
   reported: (name: string): string => `${name} has filed its report`,
   unreported: (name: string): string => `${name} has ended without a report`,
   weekFree: "the week's usage lets new agents start again",
