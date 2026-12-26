@@ -149,14 +149,16 @@ test('a dispatch that waits for a free place keeps every item back, and is named
   expect(nameIn(facts, held.told).line).toBe(free)
 })
 
+/** A plan whose item S1 is to meet a requirement for each of these. */
+const holding = (...given: readonly Partial<PlannedRequirement>[]): DueFacts['plan'] => {
+  const requirements = given.map((one, index) => ({
+    ...{ id: `REQ-${String(index + 1)}`, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', ...one },
+  }))
+  return { format: 1, sessions: [], requirements, items: [item('S1', { requirements: requirements.map(({ id }) => id) })] }
+}
+
 test('an item is no ready work while its dispatch waits, once nothing of it is left, or once an agent had one that never lands', () => {
   const bare = planOf(item('S1', { paths: [] }))
-  const holding = (...given: Partial<PlannedRequirement>[]): DueFacts['plan'] => {
-    const requirements = given.map((one, index) => ({
-      ...{ id: `REQ-${String(index + 1)}`, statement: 'It adds up.', source: 'sentence 1', proof: 'A test', ...one },
-    }))
-    return { format: 1, sessions: [], requirements, items: [item('S1', { requirements: requirements.map(({ id }) => id) })] }
-  }
   const own: Partial<PlannedRequirement> = { carried: { holder: 'person', ruling: 1 } }
   const shown = (landing: string | null): PlannedRequirement['evidence'] => [
     { at, kind: 'command', what: 'npm test', result: '0', commit: null, landing },
@@ -246,6 +248,20 @@ test('an item is no ready work while its dispatch waits, once nothing of it is l
   }
 })
 
+test('what waits for a study is named once its report is accepted, and no sooner where something of the studied part is still to land', () => {
+  const study = helper('S1-RESEARCH', { type: 'orchestra:runner', job: 'research' })
+  const waiting = item('S2', { after: ['S1'] })
+  const action = entry('L-1', 'action', { trigger: 'landed:S1' })
+  const facts = (studied: Partial<PlannedItem>, verdict: 'accepted' | 'sent-back'): Partial<DueFacts> => ({
+    session: { ...session, way: 'simple' },
+    ...{ plan: planOf(item('S1', studied), waiting), helpers: [study], entries: [action], log: [judged(study.name, verdict)] },
+  })
+  const named = [dueTexts.entry('L-1', dueTexts.studied('S1'), 'Do L-1'), dueTexts.ready(['S2'])]
+  expect(nameIn(facts({ paths: [] }, 'accepted')).line).toBe(said(named))
+  expect(nameIn(facts({}, 'accepted')).line).toBe(null)
+  expect(nameIn(facts({ paths: [] }, 'sent-back')).line).toBe(said([dueTexts.sentBack('S1', study.name)]))
+})
+
 test('of two items that share a file the first alone can begin, and an order nobody started on is named where an item waits for it alone', () => {
   const shared = { paths: ['src/S2.ts', 'src/shared.ts'] }
   const two = planOf(item('S1', { paths: ['src/shared.ts'] }), item('S2', shared), item('S3'))
@@ -303,6 +319,8 @@ test('a judged report is named until its next step has begun', () => {
   const names = (gap: Gap) => [coveredTexts.gap(gap, { by: 'S1-BUILD' })]
   const held = entry('L-7', 'message', { trigger: 'rounds', agent: 'S1-BUILD' })
   const finder = helper('W1', { type: 'orchestra:reviewer', item: 'S9' })
+  const struck = holding({ dropped: { ruling: 1 } })
+  const landedBefore = struck === null ? null : { ...struck, items: struck.items?.map((one) => ({ ...one, landed: '0a1b2c3' })) }
   const states: readonly (readonly [string, Partial<DueFacts>, readonly string[]])[] = [
     ['accepted', accepted, lands],
     [
@@ -409,6 +427,10 @@ test('a judged report is named until its next step has begun', () => {
     ],
     ['sent back and given up', { ...sent, log: [...sent.log, discarded] }, []],
     ['accepted, and its item given up', { ...accepted, plan: planOf(item('S1', { dropped: 'No.' })) }, []],
+    ['accepted, and all it was to meet left out since', { ...accepted, plan: holding({ dropped: { ruling: 1 } }, { notBuilt: 'AM-1' }) }, [coveredTexts.unwanted('S1', 'S1-BUILD')]],
+    // What was built may be what the person's own step needs.
+    ['accepted, and the rest passed on', { ...accepted, plan: holding({ dropped: { ruling: 1 } }, { carried: { holder: 'person', ruling: 1 } }) }, lands],
+    ['the same of one that has landed before', { ...accepted, plan: landedBefore }, lands],
     [
       'accepted, and cut off in its next round',
       { ...accepted, helpers: [helper('S1-BUILD', { rounds: 2, state: 'stopped' })] },

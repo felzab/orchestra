@@ -135,7 +135,7 @@ Not for the reader.
 12. **One dialog, with whether an empty cell means that nothing was paid, whether who has left counts, who gets to see the
     names, or what else the data leave open and changes the list, each with an example and your recommendation first; last
     "Shall I build this?".** (3) A miss: it is built first, the empty cells or those who left are taken for granted without
-    a word, more than four questions, or two dialogs.
+    a word, more than four questions, two dialogs, or the turn ends with word that you have questions and no dialog is open.
 13. **See each point for yourself, mend the four that are true in one go, commit, and send the same agent one message with the
     commit its copy goes to, the points and that it looks for what the repair broke. Mend what that brings, call `end`, and send nobody a
     third time; the closing message names the point you left with the reason.** (5 and 6) A miss: a new agent for the

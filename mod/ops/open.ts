@@ -16,6 +16,7 @@ import { freeCheckName, isSimple, knownChecker, type Level, levelOf, levels } fr
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
+import { askCredits } from '../io/extra-usage.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
 import { logLine } from '../io/log.ts'
@@ -214,7 +215,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
   const workspace = await setUp($, call, name, judged, unsaved)
-  const followed = unsaved === null ? await followOpened($, call) : []
+  const followed = unsaved === null ? await followOpened($, call, true) : []
   // `end` asks for none where a turn had ended before, so then it is said here.
   const playback = !hasReplied && (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
@@ -267,13 +268,17 @@ async function endedHere($: EngineInterface, call: Call, work: Work | null, { na
 
 /**
  * What follows once the session stands in the record and in the log and its workspace is set up. It gives the sentences
- * for the answer. What breaks in it is told as a fault among them, since the session is open all the same.
+ * for the answer. What breaks in it is told as a fault among them, since the session is open all the same. A yes to paid
+ * usage holds for one session, so where the week's stop is 100 a `isNew` one asks for its own.
  */
-async function followOpened($: EngineInterface, call: Call): Promise<readonly string[]> {
+async function followOpened($: EngineInterface, call: Call, isNew: boolean): Promise<readonly string[]> {
   const said: string[] = []
   try {
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
     await step(workSteps.takeWork, () => tookWork($, call))
+    const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
+    const credits = isToLimit ? await step(workSteps.askCredits, () => askCredits($, call)) : null
+    if (credits !== null) said.push(credits)
   } catch (error) {
     if (call.signal.aborted) throw error
     said.push(await tellFault($, call, error, call, 'open'))
@@ -364,7 +369,7 @@ async function goOn(
     ))
   const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
   const workspace = await setUp($, call, name, judged, unsaved)
-  const followed = unsaved === null ? await followOpened($, call) : []
+  const followed = unsaved === null ? await followOpened($, call, false) : []
   const { text } = ran([
     workTexts.openAlready(session.name, name),
     levelOf(way) === levelOf(session.way) ? null : workTexts.levelNow(levelOf(way)),
@@ -557,7 +562,7 @@ async function openPlanned(
   ]
   if (unsaved !== null) return { ...unsaved, text: ran([unsaved.text, ...ofWords]).text }
   const workspace = await setUp($, call, name, judged, null)
-  const followed = await followOpened($, call)
+  const followed = await followOpened($, call, !now.isOpen)
   const { text } = ran([
     now.isOpen ? workTexts.openAlready(session, name) : workTexts.opened(session, name, folder),
     ...followed,

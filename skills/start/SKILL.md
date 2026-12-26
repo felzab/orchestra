@@ -54,6 +54,7 @@ result and nothing here tells you:
 - whether something private may stand where others see it, such as a name or the number of a lock;
 - which holds where two notes disagree.
 
+What you have to ask opens as a dialog in this same turn, never as an announcement.
 Ask all of it in one dialog of at most four questions, each with its background and an example, and your
 recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
 level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on

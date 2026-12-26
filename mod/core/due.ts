@@ -8,7 +8,7 @@ import { isDeclared } from './declared.ts'
 import { isWriter } from './jobs.ts'
 import { asOneLine, type OrderFacts } from './order.ts'
 import { isAskedPoint, type PlanReading, planReading } from './plan-reading.ts'
-import { acceptedOf, idleItems, isElsewhere, readyItems } from './ready.ts'
+import { acceptedOf, idleItems, isElsewhere, isLearned, isUnwanted, readyItems } from './ready.ts'
 import { type SavingsLook, savingsDue, unanswered } from './savings.ts'
 import { isForPerson } from './questions.ts'
 import { isChecker } from './simple.ts'
@@ -298,7 +298,7 @@ function findCome(facts: DueFacts) {
 }
 
 function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): string | null {
-  const { isWeekHeld, running, plan, helpers } = facts
+  const { isWeekHeld, running, plan, helpers, log } = facts
   if (trigger === 'reset') return isWeekHeld ? null : dueTexts.weekFree
   // The lift of the stop names it too, and the turn may have ended before it went out.
   if (trigger === 'go-on') return isWeekHeld ? null : dueTexts.wentOn
@@ -311,6 +311,7 @@ function whyCome({ id, kind, trigger = '' }: LedgerEntry, facts: DueFacts): stri
   if (event === 'landed') {
     const item = plan?.items?.find(({ id }) => id === name)
     if (item?.dropped !== undefined) return dueTexts.dropped(name, asOneLine(item.dropped))
+    if (item !== undefined && log !== null && isLearned(item, { helpers, log })) return dueTexts.studied(name)
     return item?.landed === undefined ? null : dueTexts.landed(name)
   }
   const agent = event === 'reported' ? helpers.find((one) => one.name === name) : undefined
@@ -356,8 +357,8 @@ function readJudgements({ helpers, log }: DueFacts): readonly Judgement[] {
 }
 
 /**
- * The items whose judged report still waits for its next step: the landing of a writer's accepted one, once no agent is
- * at work on the item and what its readers reported is judged, and a report that was sent back until an agent has taken it
+ * The items whose judged report still waits for its next step: the landing of a writer's accepted one, or that it is given
+ * up where nothing of the item is wanted any more, once no agent is at work on the item and what its readers reported is judged, and a report that was sent back until an agent has taken it
  * up. While the person's stop stands all are silent. `reports` are the unjudged ones.
  */
 function findJudged(facts: DueFacts, reports: ReturnType<typeof findUnjudged>) {
@@ -386,7 +387,8 @@ function findJudged(facts: DueFacts, reports: ReturnType<typeof findUnjudged>) {
       waits(name, 'message')
     return isTakenUp ? [] : [{ key: `sent-back ${id} ${name} ${String(last.round)}`, item: id, name }]
   })
-  const accepted = open.flatMap(({ id }) => {
+  const accepted = open.flatMap((item) => {
+    const { id } = item
     const work = session.stoppedAt === null ? acceptedOf(id, { helpers, log: log ?? [] }) : null
     if (work === null) return []
     const { name } = work.agent
@@ -396,6 +398,9 @@ function findJudged(facts: DueFacts, reports: ReturnType<typeof findUnjudged>) {
       orders.some((order) => order.succeeds === name && isOut(order.name)) ||
       waits(name, 'message')
     if (isTakenUp || unlanded?.some((one) => one.name === name) !== true) return []
+    if (plan !== null && isUnwanted(item, plan)) {
+      return [{ key: `unwanted ${id} ${name}`, sentence: coveredTexts.unwanted(id, name), item: id, name }]
+    }
     const step = landingOf(id, work, facts, reports)
     return step === null ? [] : [{ ...step, item: id, name }]
   })
@@ -519,7 +524,7 @@ function findReady(
   const ordered = orders.filter(({ name, job }) => isWriter(job) && isOpen(name))
   const isShared = (item: PlannedItem, { paths }: Pick<PlannedItem, 'paths'>): boolean =>
     paths.some((path) => isDeclared(item, path)) || item.paths.some((path) => isDeclared({ paths }, path))
-  const left = readyItems(plan, unlanded, claimed)
+  const left = readyItems(plan, unlanded, claimed, { helpers, log })
     .filter((item) => !others.has(item.id) && !held.includes(item.id) && !idle.has(item.id) && isOwn(item))
   const isAsked = (item: PlannedItem): boolean => askedOf(item, asked).length > 0
   const free = left

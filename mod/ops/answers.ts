@@ -102,8 +102,8 @@ async function recordIn(
   }
   const { kept, masked, fault } = await step(answersSteps.mask, () => maskGiven($, scope, given))
   const decided = items.map((item) => {
-    const { entry, standing: before } = standingOf(item, rounds, known)
-    return { item, entry, ...decide(item, kept.get(item.number) ?? null, before) }
+    const { words, entry, standing: before } = standingOf(item, rounds, known)
+    return { item, words, entry, ...decide(item, kept.get(item.number) ?? null, before) }
   })
 
   const added = decided.flatMap(({ add }) => (add === null ? [] : [add]))
@@ -117,7 +117,7 @@ async function recordIn(
     const { number, question } = one.item
     return answersTexts.item({ number, question, ruling: numberOf(one) }, one.said, one.note, masked.has(number))
   })
-  /** Two items in the same words share an entry. */
+  /** An item that names no entry can lead to the one another item names. */
   const sharing = ({ entry }: (typeof decided)[number]) => decided.filter((other) => entry !== null && other.entry?.id === entry.id)
   const answerOf = ({ add, by }: Decided): string => (add ?? rulings.items.find(({ number }) => number === by))?.answer ?? ''
   const isLeft = (one: (typeof decided)[number]): boolean =>
@@ -156,9 +156,9 @@ async function recordIn(
     if (closed !== null && closed.kind !== 'written') return closed
     // A block that comes again finds a finding that was left in the ledger already, and may not find it in the list.
     const kept = decided.filter(isLeft).flatMap(({ entry }) => entry?.id ?? [])
-    for (const { item, entry, note, isOpen } of decided) {
+    for (const { item, words, entry, note, isOpen } of decided) {
       if (!isOpen) continue
-      const left = await leaveUnanswered($, scope, questionOf(item, entry !== null && isForPerson(entry) ? entry : null, note))
+      const left = await leaveUnanswered($, scope, questionOf(item, words, entry !== null && isForPerson(entry) ? entry : null, note))
       if (left !== null && left.kind !== 'opened') return left
       if (left !== null) kept.push(left.id)
     }

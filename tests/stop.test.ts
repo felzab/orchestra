@@ -164,6 +164,34 @@ test('going on lifts the stop, where nothing is stopped it changes nothing, and 
   expect(shownIn(unwritten)).not.toContain(stopTexts.liftedByClaude)
 })
 
+test('going on names each stopped agent that left work in Git, but for one whose work is taken up already', async () => {
+  const waits = (kind: string, agent: string) =>
+    `${JSON.stringify({ id: 'L-1', at: timeAt(now), event: 'open', kind, text: holdTexts.dispatch(agent), holder: 'coordinator', trigger: 'go-on', agent })}\n`
+  const order = [briefTexts.agent('S1-BUILD-2'), briefTexts.succeeds('S1-BUILD')].join('\n')
+  const running = [{ id: 'a1', status: 'running' }]
+  const cases: readonly (readonly [string, boolean, Readonly<Record<string, string>>, readonly (typeof running)[number][], boolean])[] = [
+    ['stopped', true, {}, [], true],
+    ['with nothing in Git', false, {}, [], false],
+    ['still at work', true, {}, running, false],
+    ['named by a message', true, { [ledger]: waits('message', 'S1-BUILD') }, [], false],
+    ['taken up by an order', true, { [ledger]: waits('dispatch', 'S1-BUILD-2'), [briefFile(shop, 'S1-BUILD-2')]: `${order}\n` }, [], false],
+    ['taken up by an agent', true, { [`${shop}/agents/S1-BUILD-2.json`]: JSON.stringify({ name: 'S1-BUILD-2', session: 'shop-1', state: 'reported', report: 'reports/S1-BUILD-2.md', agentId: 'a2', succeeds: 'S1-BUILD' }) }, [], false],
+  ]
+  for (const [name, isLeft, files, listed, isNamed] of cases) {
+    const folder = inProject(folderOf({ ...agentOf('a1', 'S1-BUILD', 'stopped'), ...files }, listed, { stoppedAt: timeAt(now) }))
+    const tree = '/shop/.claude/worktrees/agent-a1'
+    const path = `${shop}/agents/S1-BUILD.json`
+    folder.files.set(path, JSON.stringify({ ...JSON.parse(folder.files.get(path) ?? '') as object, tree, branch: 'worktree-agent-a1' }))
+    folder.made.run('/shop', ['worktree', 'add', '-b', 'worktree-agent-a1', tree])
+    if (isLeft) {
+      folder.files.set(`${tree}/half.ts`, 'half\n')
+      for (const args of [['add', '-A'], ['commit', '-m', 'half']]) folder.made.run(tree, args)
+    }
+    const { exitCode, text } = await stopWith(folder, { goOn: true })
+    expect([name, exitCode, text.includes(workTexts.helpers('shop', [{ name: 'S1-BUILD' }]))]).toEqual([name, 0, isNamed])
+  }
+})
+
 test("an agent of orchestra's type that no index names is stopped too, and one another work's index names is not", async () => {
   const otherWork = JSON.stringify({
     ...JSON.parse(agentOf('c3', 'S9-BUILD')[`${data}/started/c3.json`] ?? '{}'),

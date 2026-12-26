@@ -33,10 +33,18 @@ export const answersTexts = {
     `${String(number)}. ${quoted(question)}${ruling === null ? '' : ` (ruling ${String(ruling)})`}: ${said}.` +
     sentence(note === null ? '' : `Note: ${quoted(note)}.`) +
     sentence(isMasked ? 'Part of this looked like a secret and was not kept.' : ''),
+  /** The question of an item that shares its words with another one of the page, as it stands in the list of what is open. */
+  ofItem: (
+    { page, round, number, short }: { readonly page: string; readonly round: number; readonly number: number; readonly short: string | null },
+    question: string,
+  ): string => `Page ${page}, round ${String(round)}, item ${String(number)}${short === null ? '' : ` (${short})`}: ${question}`,
   answered: (answer: string, isMarked: boolean): string => `${quoted(answer)}, ${isMarked ? 'marked' : 'as recommended'}`,
   stands: (answer: string, isMarked: boolean): string =>
     `${quoted(answer)} stands, ${isMarked ? 'marked' : 'left as recommended'} in answers that came before`,
   settled: 'not recorded, since this question was settled before these answers came, and what was said then stands',
+  /** The same mark as the person sent before, once they have answered the question in other words since. */
+  outdated: (answer: string, since: string): string =>
+    `${quoted(answer)} was sent before and was not recorded again, since the person's later answer stands: ${quoted(since)}`,
   open: 'not decided, so the question stays open',
   missing: 'these answers leave it out, so the question stays open',
   /** `answer` is what the person marked there, or `null`. */

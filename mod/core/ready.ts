@@ -1,5 +1,5 @@
 // Which items of the plan an agent can be sent out for now.
-import { isDeclared, isDrafts } from './declared.ts'
+import { goesIntoGit, isDeclared, isDrafts } from './declared.ts'
 import { isStage, partsOf } from './readers.ts'
 import {
   type Helper,
@@ -14,14 +14,20 @@ import {
 
 /**
  * The items that can begin, in the plan's order: each that is work and is not over, whose every item in `after` is over, by
- * its landing, by its drafts that were shown to hold or since it was given up, which no agent has, and none of whose paths is
- * claimed. `helpers` are the agents `unlandedAgents` in `mod/io/unlanded-agents.ts` gives, and no others: a record alone does
+ * its landing, by its drafts that were shown to hold, by its study's accepted report where nothing of it lands, or since it was
+ * given up, which no agent has, and none of whose paths is claimed. `helpers` are the agents `unlandedAgents` in `mod/io/unlanded-agents.ts` gives, and no others: a record alone does
  * not say that its agent's work was given up or that there is none. `claimed` are the paths the open claims of the ledger
- * name, from the repository's root.
+ * name, from the repository's root. `sent` are all agents and what was judged of them.
  */
-export function readyItems(plan: Plan, helpers: readonly Helper[], claimed: readonly string[]): readonly PlannedItem[] {
+export function readyItems(
+  plan: Plan,
+  helpers: readonly Helper[],
+  claimed: readonly string[],
+  sent: Pick<Sent, 'helpers' | 'log'>,
+): readonly PlannedItem[] {
   const { items = [] } = plan
-  const isOver = (one: PlannedItem): boolean => one.landed !== undefined || one.dropped !== undefined || hasShownDrafts(one, plan)
+  const isOver = (one: PlannedItem): boolean =>
+    one.landed !== undefined || one.dropped !== undefined || hasShownDrafts(one, plan) || isLearned(one, sent)
   const over = new Set(items.filter(isOver).map(({ id }) => id))
   const taken = new Set(helpers.map(({ item }) => item))
   return items.filter(
@@ -33,6 +39,13 @@ export function readyItems(plan: Plan, helpers: readonly Helper[], claimed: read
       !claimed.some((path) => isDeclared(one, path)),
   )
 }
+
+// A study made for an item that holds a requirement leaves that still to be built.
+const isStudied = ({ id, requirements }: PlannedItem, sent: Pick<Sent, 'helpers' | 'log'>): boolean =>
+  requirements.length === 0 && acceptedOf(id, sent, isStudy) !== null
+
+/** Whether the item is done with the accepted report of its study, since nothing of it lands. */
+export const isLearned = (item: PlannedItem, sent: Pick<Sent, 'helpers' | 'log'>): boolean => !goesIntoGit(item) && isStudied(item, sent)
 
 /** What is known of a work and its agents. */
 export interface Sent {
@@ -55,11 +68,8 @@ export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
   const parts = partsOf(plan, kind)
   const isRead = ({ id, paths }: PlannedItem): boolean =>
     (paths.length === 0 || kind === 'review') && sent.helpers.some(({ item }) => item === id)
-  // A study made for an item that holds a requirement leaves that still to be built.
-  const isStudied = ({ id, requirements }: PlannedItem): boolean =>
-    requirements.length === 0 && acceptedOf(id, sent, isStudy) !== null
   const isIdle = (item: PlannedItem): boolean =>
-    !parts.includes(item) || acceptedOf(item.id, sent) !== null || isStudied(item) || isRead(item) || hasNothingLeft(item, plan, begun)
+    !parts.includes(item) || acceptedOf(item.id, sent) !== null || isStudied(item, sent) || isRead(item) || hasNothingLeft(item, plan, begun)
   return new Set((plan.items ?? []).filter(isIdle).map(({ id }) => id))
 }
 
@@ -70,6 +80,15 @@ export function idleItems(plan: Plan, sent: Sent): ReadonlySet<string> {
 export function hasNothingLeft({ requirements: ids }: PlannedItem, { requirements = [] }: Plan, begun: readonly string[]): boolean {
   const held = requirements.filter(({ id }) => ids.includes(id))
   return held.length > 0 && held.every((one) => isElsewhere(one, begun))
+}
+
+/**
+ * Whether what an agent built of the item is to be given up: none of it was merged yet, and each requirement of it was left
+ * out since. One that was passed on may still need what was built.
+ */
+export function isUnwanted({ landed, requirements: ids }: PlannedItem, { requirements = [] }: Plan): boolean {
+  const held = requirements.filter(({ id }) => ids.includes(id))
+  return landed === undefined && held.length > 0 && held.every(({ dropped, notBuilt }) => dropped !== undefined || notBuilt !== undefined)
 }
 
 /** Whether the item is this session's: one of its requirements is, or none names a session. */

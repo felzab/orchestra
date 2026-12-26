@@ -13,6 +13,7 @@ import { answerCall } from '../mod/ops/do.ts'
 import { findOpenLanding } from '../mod/io/land-again.ts'
 import { land, landHold, type LandingSteps } from '../mod/ops/land.ts'
 import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
+import { coveredTexts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
 import {
   agentFiles,
@@ -591,6 +592,17 @@ test('one "override" passes what may be passed for the whole landing, and no oth
   made.state.set('passOnce', 'The person agreed.')
   expect((await landAs(made, {}, [passable])).exitCode).toBe(0)
   expect(logged(made).filter((kind) => kind === 'overridden' || kind === 'landed')).toEqual(['overridden', 'landed'])
+})
+
+test('work of which all was left out while it was built is not merged, unless the person agrees', async () => {
+  const made = shop()
+  made.commit(tree, { 'src/till.ts': 'till\n' })
+  const requirement = { id: 'REQ-1', statement: 'It adds up.', source: 'sentence 1', proof: 'A test', dropped: { ruling: 1 } }
+  const items = [{ ...item, requirements: ['REQ-1'] }]
+  made.files.set(plan, JSON.stringify({ format: 1, sessions: [], requirements: [requirement], items }))
+  await expectNoLanding(made, [coveredTexts.unwanted('S1', 'S1-BUILD'), 'override'])
+  made.state.set('passOnce', 'The person agreed.')
+  expect((await landAs(made)).exitCode).toBe(0)
 })
 
 test('a phase that stops ends the landing there with its text', async () => {

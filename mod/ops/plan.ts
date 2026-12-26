@@ -104,7 +104,7 @@ export function plan($: EngineInterface): Operation {
       objectOf({ claim: line, source: line }, ['claim', 'source']),
       'A new item needs it. What it takes as given, each claim with the place where it can be checked.',
     ),
-    after: listOf(itemId, 'The ids of all items that have to land before it begins.'),
+    after: listOf(itemId, 'The ids of all items that have to land before it begins, or whose study has to be done.'),
     dropped: { ...line, description: 'Why the item is given up. One that has landed is not.' },
     tier: { enum: ['high', false], description: planFields.tier },
     face: { type: 'boolean', description: planFields.face },

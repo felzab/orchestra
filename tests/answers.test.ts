@@ -216,6 +216,27 @@ test('a later block adds only what it changes, and never outweighs what the pers
   }
 })
 
+test('an answer given in the chat behind the page stands when the page is sent again, and a new mark takes its place', async () => {
+  const desk = deskOf([asks({ ...choose, entry: 'L-1' }, choose, choose)], ['L-1'])
+  await desk.send(1, '1 B', '2 B', '3 note: why?')
+  const words = 'No, leave it as it was.'
+  await desk.call('rule', { question: 'Question 2?', words, reach: 'question' })
+  // The page goes on naming what nobody marked as recommended.
+  await desk.call('rule', { question: 'Question 3?', words, reach: 'question' })
+  const { text } = await desk.send(1, '1 B', '2 B', '3 as recommended')
+  expect(desk.stored().map(({ item, answer }) => [item, answer])).toEqual([[1, 'Square'], [2, 'Square'], [undefined, words], [undefined, words]])
+  const item = (number: number, ruling: number | null) => ({ number, question: `Question ${String(number)}?`, ruling })
+  expect(linesOf(text)).toEqual([
+    answersTexts.item(item(1, 1), answersTexts.answered('Square', true), null, false),
+    answersTexts.item(item(2, 3), answersTexts.outdated('Square', words), null, false),
+    answersTexts.item(item(3, 4), answersTexts.settled, null, false),
+  ])
+  // Its note had left it open.
+  expect(await desk.open()).toEqual([])
+  await desk.send(1, '1 B', '2 A', '3 as recommended')
+  expect(desk.stored().slice(4).map(brief)).toEqual([[2, 'Round', true, null, 3]])
+})
+
 test('a block of an older round is taken but for what a later round asks anew, and names what may rest on the old answer', async () => {
   const first = asks({ ...choose, entry: 'L-1' }, choose, choose, { ...choose, entry: 'L-2' })
   // Item 3 has no entry in either round, so its words tell that it is the same.
@@ -339,18 +360,38 @@ test("a finding left as it is once its work has ended stands in the project's li
   }
 })
 
-test('two items in the same words share a question, which is closed once both are answered', async () => {
-  const same = { ...approve, question: 'Does it fit?' }
-  const desk = deskOf([asks(same, same)])
+test('of several items in the same words each has a question of its own, and a later round asks only the one it shows again', async () => {
+  const fits = (more: JsonObject): JsonObject => ({ ...approve, question: 'Does it fit?', ...more })
+  const [mail, bill, sign] = ['The mail', 'The bill', 'The sign'].map((short) => fits({ short, line: 'As it is sent.' }))
+  if (mail === undefined || bill === undefined || sign === undefined) throw new Error('no item')
+  const desk = deskOf([asks(mail, bill)])
   await desk.send(1, '1 note: why?', '2 note: how?')
+  const words = (number: number, short: string) => answersTexts.ofItem({ page: 'k3f2', round: 1, number, short }, 'Does it fit?')
+  const open = [{ id: 'L-1', text: words(1, 'The mail'), note: 'why?' }, { id: 'L-2', text: words(2, 'The bill'), note: 'how?' }]
+  expect(await desk.open()).toMatchObject(open)
   await desk.send(1, '1 fits')
-  expect(desk.stored()).toHaveLength(1)
-  expect(await desk.open()).toMatchObject([{ id: 'L-1', note: 'why?\nhow?' }])
+  expect(await desk.open()).toMatchObject(open.slice(1))
   await desk.send(1, '1 fits', '2 as recommended')
   expect([desk.stored().map(brief), await desk.open()]).toEqual([
     [[1, 'fits', true, null, null], [2, 'fits', false, null, null]],
     [],
   ])
+
+  // By all but its entry it is the mail.
+  const named = { ...mail, entry: 'L-1' }
+  const rounds: readonly (readonly [string, readonly JsonObject[], readonly JsonObject[], readonly number[]])[] = [
+    ['the second, with a new line below it', [mail, bill, sign], [{ ...bill, line: 'It is shorter now.' }], [1, 3]],
+    ['the second, by its entry alone', [mail, { ...bill, entry: 'L-1' }, sign], [named], [1, 3]],
+    ['two of the three', [mail, bill, sign], [sign, mail], [2]],
+    ['all of them in new words below', [mail, bill], [{ ...named, entry: undefined as unknown as string }, fits({ line: 'It is new.' })], []],
+    // Nothing says which it is.
+    ['one that is like each', [fits({}), fits({})], [fits({})], [1, 2]],
+  ]
+  for (const [name, first, second, recorded] of rounds) {
+    const twice = deskOf([asks(...first), asks(...second)], ['L-1'])
+    await twice.send(1, ...first.map((_, index) => `${String(index + 1)} change`))
+    expect([name, twice.stored().map(({ item }) => item)]).toEqual([name, recorded])
+  }
 })
 
 test("once the work has ended, an answered question leaves the project's list too, and a note alone stands in it", async () => {

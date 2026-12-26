@@ -850,6 +850,39 @@ test('between two sessions with none planned begin leads to the call of plan, wh
   }
 })
 
+test('between two sessions begin asks about work the person had taken back, until it stands again or was left out', async () => {
+  const later = timeAt(now)
+  const line = (kind: string, at: string, more: object) => JSON.stringify({ at, session: 'shop-1', conversation: 'old', kind, ...more })
+  const landed = line('landed', before, { agent: 'S2-BUILD', commit: 'b1', item: 'S2', paths: ['a.ts'], steps: [] })
+  const undone = (landing: string, revert: string, at: string) => line('undone', at, { landing, revert })
+  const requirement = { id: 'REQ-2', statement: 'It opens.', source: 'sentence 1', proof: 'A test' }
+  const item = { id: 'S2', title: 'The drawer', paths: ['a.ts'], requirements: ['REQ-2'], premises: [] }
+  const asked = workTexts.takenBack([item])
+  const old = '2025-01-02T03:04:05+00:00'
+  const cases = [
+    ['taken back', [landed, undone('b1', 'b2', later)], {}, {}, true],
+    // The undo since then names the commit that had brought the work back, and not its landing.
+    ['taken back again', [landed, undone('b1', 'b2', old), undone('b2', 'b3', old), undone('b3', 'b4', later)], {}, {}, true],
+    ['brought back', [landed, undone('b1', 'b2', later), undone('b2', 'b3', later)], { landed: 'b3' }, {}, false],
+    ['taken back within the session', [landed, undone('b1', 'b2', old)], {}, {}, false],
+    ['left out', [landed, undone('b1', 'b2', later)], {}, { dropped: { ruling: 1 } }, false],
+    ['nothing taken back', [landed], {}, {}, false],
+  ] as const
+  for (const [name, log, ofItem, ofRequirement, isAsked] of cases) {
+    const folder = folderOf({
+      ...betweenSessions(),
+      [`${shop}/plan.json`]: JSON.stringify({
+        ...plan(planned('shop-1', { state: 'ended' }), planned('shop-2')),
+        requirements: [{ ...requirement, ...ofRequirement }],
+        items: [{ ...item, ...ofItem }],
+      }),
+      [`${shop}/log/0001.jsonl`]: `${log.join('\n')}\n`,
+    })
+    const { text, exitCode } = await call(folder, 'begin', {})
+    expect([name, exitCode, text.includes(asked)]).toEqual([name, 0, isAsked])
+  }
+})
+
 test('beside a damaged plan begin names the file, and asks for no new one in its place', async () => {
   const given = { ...betweenSessions(), [`${shop}/plan.json`]: '{"format":' }
   const { text, exitCode } = await call(folderOf(given), 'begin', {})

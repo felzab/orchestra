@@ -543,7 +543,7 @@ Each precondition has a `command`, a `requirement` or both.
 | `items[].premises[].claim` | text | The claim |
 | `items[].premises[].source` | text | Where it can be checked |
 | `items[].landed` | text or `null` | The commit that brought its work into the session's branch, `null` until then and once that was undone |
-| `items[].after` | a list of texts or `null` | The ids of the items that have to land before it begins |
+| `items[].after` | a list of texts or `null` | The ids of the items that have to land before it begins, or whose study has to be done |
 | `items[].dropped` | text or `null` | Why it was given up |
 | `items[].stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | That it is no piece of work but a stage of the review |
 | `items[].tier` | `high`, `false` or `null` | Whether it touches sign-in, payments, stored data, security or what cannot be undone, `null` where nobody said |
@@ -722,7 +722,7 @@ the highest number.
 | `kind` | text or `null` | On `open` it is needed: what sort of entry it is, such as `finding`, `action`, `step`, `upstream`, `question`, `dispatch` and `message` for an agent's start or a message held back, or `claim` for a file an agent writes |
 | `text` | text or `null` | On `open` it is needed: what is to be done. With `claim`: the path of the file, from the top of the repository |
 | `holder` | text or `null` | On `open` it is needed: who has to do it, as `coordinator` for Claude, `person` for you, or an agent's name. `nobody` stands with a finding that an agent met beside its task and Claude left as it is, since it lies outside what you asked for. With `claim`: the agent that holds the file |
-| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `rounds`, for your answer on another round of fixes; `landed:S7`, for the landing of an item of the plan; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
+| `trigger` | text or `null` | What the entry waits for: `slot`, for room among the agents that run at once; `go-on`, for you to lift a stop; `reset`, for the week to let new agents start; `rounds`, for your answer on another round of fixes; `landed:S7`, for the landing of an item of the plan, or its study; `reported:NAME`, for an agent's report. With an agent's name behind `landed:` the start of an agent waits for that one's work |
 | `agent` | text or `null` | With `dispatch` and `message`: the agent whose start or message is held back. With `question`: the agent that asked |
 | `options` | a list of texts or `null` | With a question to you: what you can choose from |
 | `recommended` | text or `null` | With such a question: what is recommended |

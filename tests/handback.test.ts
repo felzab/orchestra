@@ -96,6 +96,25 @@ const partsOf = (text: string): ReadonlyMap<string, string> =>
       }),
   )
 
+test('a commit nobody recorded is named as a change, with its branch and the merge that is left', async () => {
+  for (const isCommitted of [true, false]) {
+    const one = project({ session: { base: 'main' } })
+    const began = one.made.run('/shop', ['rev-parse', 'HEAD']).stdout.trim()
+    const path = `${shop}/work.json`
+    one.files.set(path, (one.files.get(path) ?? '').replace('0a1b2c3', began))
+    if (isCommitted) {
+      one.files.set('/shop/own.txt', 'new\n')
+      for (const args of [['add', 'own.txt'], ['commit', '-m', 'own']]) one.made.run('/shop', args)
+    }
+    const { exitCode, text } = await one.end()
+    expect(exitCode).toBe(0)
+    const parts = partsOf(text)
+    const [done = '', yours = ''] = [headings.done, headings.yours].map((heading) => parts.get(heading))
+    expect(done).toStartWith(isCommitted ? `${handbackTexts.unrecorded(['own.txt'])}\n\n${handbackTexts.onBranch('shop-1')}` : handbackTexts.nothingDone)
+    expect(yours.includes(handbackTexts.toMerge('shop-1', 'main', null))).toBe(isCommitted)
+  }
+})
+
 const requirement = (id: string, statement: string, more: object = {}) => ({
   id,
   statement,

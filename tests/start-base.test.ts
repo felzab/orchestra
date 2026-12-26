@@ -205,6 +205,11 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
       { fetchFails: 'fatal: no such host\n' },
       { fails: true, said: 'fetched from the server (origin), so work may be missing here. Git said:\n> fatal: no such host' },
     ],
+    [
+      'the only remote under another name',
+      { remotes: ['hub'], after: (git, files) => { behind(git, files, 'hub') } },
+      { moves: true, said: 'was 2 commits behind hub/main, and was brought up to it' },
+    ],
     ['new work, out of reach', { fetchFails: 'fatal: no such host\n', input: { new: true } }, { said: /no such host$/ }],
     [
       'new work, out of reach and behind what was fetched before',
@@ -252,11 +257,11 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
       name,
       [`-c fetch.recurseSubmodules=false fetch --no-tags ${remote} +refs/heads/main:refs/remotes/${remote}/main`],
     ])
-    const tip = moves ? shop.made.commitOf('refs/remotes/origin/main') : before[0]
+    const tip = moves ? shop.made.commitOf(`refs/remotes/${remote}/main`) : before[0]
     const now = [shop.made.commitOf('refs/heads/main'), stays === undefined ? null : shop.files.get(stays)]
     expect([name, now]).toEqual([name, [tip, before[1]]])
     expect([name, text.includes(failed)]).toEqual([name, fails === true])
-    expect([name, /origin|upstream/.test(text)]).toEqual([name, said !== null])
+    expect([name, /origin|upstream|hub/.test(text)]).toEqual([name, said !== null])
     expect(text).toMatch(said ?? '')
     expect(shop.git('branch', '--show-current')).toBe(on)
   }
