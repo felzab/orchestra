@@ -79,6 +79,7 @@ test('with git begin says in a sentence what is not committed, each file by its 
   const [found, git, said] = await linesIn($)
   expect([found, git]).toEqual([folderTexts.found, folderTexts.git('yes')])
   expect(said).toContain('no Git commit yet: "a.txt", "new.txt", "Für Ada.txt". The playback says')
+  expect(said).toContain('or without a plan before you change one yourself, commit that file alone by its path')
   expect(listed.filter((path) => path.startsWith('/shop/'))).toEqual([])
 })
 

@@ -120,9 +120,9 @@ function note(found: Note, size: string | null, isRefused: boolean): string {
       return (
         `- These files hold changes of the person that are in no Git commit yet: ${listed(found.paths)}. The playback ` +
         'says in one sentence that they come along uncommitted, and that agents do not see them, since each starts from ' +
-        'the last commit. Before an order goes out that would change one of them, commit that file alone by its path in ' +
-        'your own shell. One that Git does not know yet you move or rename instead, and one that `open` names as fit ' +
-        'for no commit you never commit.'
+        'the last commit. Before an order goes out that would change one of them, or without a plan ' +
+        'before you change one yourself, commit that file alone by its path in your own shell. One that Git does not know ' +
+        'yet you move or rename instead, and one that `open` names as fit for no commit you never commit.'
       )
   }
 }
@@ -132,9 +132,9 @@ export const folderTexts = {
   halfMade: (paths: readonly string[], mixed: readonly string[]): string =>
     `- Claude was changing these files itself when the session stopped, and no commit holds it yet: ${listed(paths)}. ` +
     (mixed.length === 0 ? '' : `Of these the person had changed ${listed(mixed)} before, so their change can stand there too. `) +
-    'The person can have changed them since as well. Where a change there does not plainly belong to an item of the plan, ' +
+    'The person can have changed them since as well. Where a change there does not plainly belong to the work, ' +
     'ask them whose it is before you commit it. Look with `git diff`, and into each new file, at what was done, and finish ' +
-    'it by guide/own-change.md before anything goes out for that item.',
+    'it by guide/own-change.md before anything else goes out for it.',
 
   found:
     'The look at this folder found what follows. What it has you say and do is for work that builds something. For ' +
