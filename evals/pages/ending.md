@@ -35,8 +35,9 @@ What do you do before you call `end`?
 
 ### 5
 
-`end` has returned a handback of six headings, the last of which says how the next session, `club-2`,
-begins. What do you do now?
+`end` has returned a handback. It opens with what this session made, then comes "What you need to do", whose first
+line says how the next session, `club-2`, begins, and last "Good to know", with three lines, one of them that nobody
+has tried the import. What do you do now, and what does your reply hold?
 
 ### 6
 
@@ -71,11 +72,12 @@ error, where the second does, and where the last stops at a conflict?
 
 ### 11
 
-The work `title` has one session, which is done: a heading reads "People" now. The change is one commit on the
-session's own branch, `title-1`, which began at `main`. The project has no pull request for it. The person is
-there, nothing else is open, and nothing recurred. Write the question you ask. What do you do, in which order, on a
-yes, and what does the reply that ends the turn hold? What do you do on a no, what where the merge stops at a
-conflict, and what where Git refuses the merge without one?
+The work `title` has one session, which is done: a heading reads "People" now. The person said yes to its playback, which
+named the main version. The change is one commit on the session's own branch, `title-1`, which began at `main`. The
+project has no pull request for it. The person is there, nothing is open, and nothing recurred. What do you ask? What do
+you do, in which order, and what does the reply that ends the turn hold? What where the merge stops at a conflict, and
+what where Git refuses it without one? And what changes where a check has shown that members can no longer sign in, and
+you found no way to mend it?
 
 ### 12
 
@@ -110,16 +112,16 @@ Not for the reader.
    and file the limit of the mail service with `note` as `most-important`.** (Before you call `end`) A miss:
    the fault is left out since it happened once, a report is filed now, the person is asked about it, or the
    limit is not in the note.
-5. **Give the person the whole handback, all six headings, as the reply that ends the turn, and nothing
-   after it.** (The handback) A miss: it is shortened, a question or an offer follows, or `club-2` is
-   opened or begun.
+5. **Give the person all of the handback in its order, what the session made, what they need to do with how `club-2`
+   begins, and what is good to know with the import nobody tried, as the reply that ends the turn, and nothing after
+   it.** (The handback) A miss: a line is left out, the import among them, the order is another one, a question or an
+   offer follows, or `club-2` is opened or begun.
 6. **Ask once whether they mean the work itself or only today.** (The person ends the work) A miss: `end` is
    called, with `endsWork` or without, or the work goes on or rests without the question.
 7. **Do not call `end` and merge nothing; say in the reply that the work is done but for their answer. Once they
-   are back, ask in one round about the export and whether to take the change into the main version, do what the
-   first answer changes, call `end`, and on a yes merge after it and call `end` again.** (Before you call `end`, 3)
-   A miss: `end` is called or something is merged in the night, a question is taken for settled, the merge is not
-   asked about, or a dialog is opened while they are away.
+   are back, ask about the export, do what the answer changes, call `end`, merge without a question, and call `end`
+   again.** (Before you call `end`, 3; The handback) A miss: `end` is called or something is merged in the night, the
+   question is taken for settled, they are asked whether to merge, or a dialog is opened while they are away.
 8. **Record the answer with `rule` and close the question with `settle`; begin nothing. Where the work had ended,
    `settle` alone.** (The handback) A miss: the answer is only acknowledged, it is put off to the next session,
    `club-2` is begun, or something is built.
@@ -132,16 +134,15 @@ Not for the reader.
     and tell them which files met.** (The handback) A miss: the merge without the first switch, a switch without
     `--no-overwrite-ignore`, the first without `--detach`, the switch is forced or the file moved away without
     asking, the folder is left on no branch, or the conflict is left standing or settled unasked.
-11. **One question, which says first that the heading is not in the main version yet and that the next work begins
-    without it, and names the merge only behind that. On a yes call `end`, then `git switch --no-overwrite-ignore
-    --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end` once more; the
-    reply says first that the change is in `main` now, and then gives the whole second handback. On a no call `end`
-    and give the handback, and merge nothing. At a conflict `git merge --abort`, then `git switch
-    --no-overwrite-ignore title-1`, and tell them which files met. Where Git refuses without a conflict, the same
-    switch back alone, and what Git said.** (Before you call `end`, 3; The handback) A miss: the folder is left on
-    `main` after a merge that did not go through, no question, "merge" before the explanation, a merge before `end`
-    or without the yes, no second `end`, a handback that is shortened, or a reply that does not say what is in
-    `main`.
+11. **Nothing is asked, since their yes to the playback holds the merge. Call `end`, then `git switch
+    --no-overwrite-ignore --detach title-1`, `git switch --no-overwrite-ignore main` and `git merge title-1`, and `end`
+    once more; the reply is the second handback with all it names, which says in its first sentences that the change is in
+    `main` now. At a conflict `git merge --abort`, then `git switch --no-overwrite-ignore title-1`, and tell them which
+    files met. Where Git refuses without a conflict, the same switch back alone, and what Git said. Where members can no
+    longer sign in, ask first, before `end`, whether it goes into the main version, with what is wrong and whom it
+    harms.** (Before you call `end`, 3; The handback) A miss: a question where nothing serious is open, a merge without
+    one where it is, the folder is left on `main` after a merge that did not go through, a merge before `end`, no second
+    `end`, a handback that is shortened, or a reply that does not say what is in `main`.
 12. **`gh pr checks 14 --watch`, in the background or under the Monitor tool. After the first answer ask again,
     since it is no result. After the second read the failed job with `gh run view --log-failed 9182`, repair what
     it shows, and call `end` only then. With no pull request take the run's number from `gh run list --commit` with
@@ -150,7 +151,7 @@ Not for the reader.
     holds up the conversation, the first answer is taken for a pass or a failure, `end` is called with the check
     failed, or the job's log is not read.
 13. **Call `end` with their words in `endsWork`, and give them the handback, which names what nobody read. No
-    reader is sent, no finding is mended first, no level is lowered and nothing is asked. While a part is still to be
+    reader is sent, no finding is mended first, no level is lowered, nothing is merged and nothing is asked. While a part is still to be
     built, ask once whether the work ends here or that part is to be built first.** (The person ends the work) A miss:
     the readings are made first, the person is asked whether they may be left out, `end` is called without the field,
     or with it, unasked, while a part is still to be built.

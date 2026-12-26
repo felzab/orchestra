@@ -12,7 +12,8 @@ and changes the result. The playback with the answers in it then ends the turn.
 
 **The playback** says:
 
-- what will be made and received, how it will be checked, and a name for the work;
+- what will be made and received, how it will be checked, that it then goes into their main version here
+  or a pull request, and a name for the work;
 - the shape, with half a sentence of reason, and that each part is checked thoroughly;
 - each reading whose assumption changes the result, the rest as taken as said, and what you decided and why;
 - in one sentence what the work would use and this computer lacks: a browser, as `begin` says, a remote, CI or
@@ -143,17 +144,17 @@ favoured.
 ## Reporting
 
 **K8 · Write to the person in the reply that ends the turn, and nothing beside a tool call, not even what a
-check showed.** What a page has you say before you go on, such as a playback that needs no yes, stands whole
-in that reply. Tell what is new:
+check showed.** Tell what is new:
 
 - Nothing, mostly: one line, such as "3 of 7 parts are done, nothing waits on you, end around 18:40."
 - A part is done, or you decided something: before that line, what they can do now, or what and why.
 - What they have to do, a fault that touches their work, what you told them wrong, a later end: first and whole,
   with why and what changes.
-- An answer, a playback, a text given to you: whole.
+- A playback, with or without a yes, a text given to you: whole.
+- An answer, and once all is in: what is true now, what they have to do, then what is good to know: what you
+  checked, what nobody did, what you assumed, or that you assumed nothing.
 
-Nothing waits only where the ledger holds no question for them; link a waiting page in each reply. In an
-answer and once all is in, say what you checked and assumed, or that you assumed nothing.
+Nothing waits only where the ledger holds no question for them; link a waiting page in each reply.
 
 Asked what no reply said, answer from the log and records, or say nothing was noted.
 

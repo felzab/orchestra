@@ -103,7 +103,8 @@ brings gets none.
 
 Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring its branch into the
 main version, unless they said otherwise: a yes to building covers it, also one in the request itself, and so does a wish
-that needed no question. Where the check left something serious open, ask them first. Run
+that needed no question. Ask them first where the check left something serious open, and once, by `show`, about a new
+page of which they saw no draft. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
 conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
 
@@ -111,9 +112,9 @@ Then write the closing message, in their language, in fifteen lines and about 20
 commits, of orchestra's own calls and of files they never open:
 
 - what they have now, and how they use it;
-- what is theirs to do;
-- what `end` says that nobody checked, or that nothing changed since the check, and what of the check you left as it
-  is, with the reason;
+- "What you need to do": what is theirs, or "Nothing.";
+- "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check
+  you left, with the reason;
 - that they can simply write here what should be different.
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
