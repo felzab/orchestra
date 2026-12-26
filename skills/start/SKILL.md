@@ -18,8 +18,8 @@ $ARGUMENTS
 
 ## 1. Look
 
-Load in one search `begin`, `open`, `end`, `AskUserQuestion` and `SendMessage`, and look through the folder in the
-same step. Then call `begin` before any other tool of orchestra's:
+Load in one search `begin`, `open`, `gate`, `end`, `AskUserQuestion` and `SendMessage`, and look through the folder
+in the same step. Then call `begin` before any other tool of orchestra's:
 
 - **Nothing was typed, or words that only say yes or go on:** without fields.
 - **Any other words, also where you are not sure:** with `new` at true, which takes nothing yet.
@@ -41,10 +41,14 @@ turns out to hold later: commit what stands, and make it the first item of the p
 of these.
 
 **The level** is your choice, but the one they set, which `begin` names, stands above it, and what they ask for now
-above both: `thorough` where a mistake would take somebody's money, show or lose what is private or stored, or let the
-wrong person in, or where they ask for a thorough check, and `simple` for all else.
+above both: `thorough` where a mistake could do real harm that nobody would see in time to put it right, or that could
+not be undone, or where they ask for a thorough check, and `simple` for all else, such as what they can see and check
+for themselves at a glance.
 
 ## 3. Ask before you build
+
+Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for a work with anything but code, for a request to find the cause of a
+fault, and before any step that interrupts a service other people use.
 
 Read all that is there first, the data, the notes and the old pages too. Then ask what they would notice in the
 result and nothing here tells you:
@@ -58,9 +62,14 @@ What you have to ask opens as a dialog in this same turn, never as an announceme
 Ask all of it in one dialog of at most four questions, each with its background and an example, and your
 recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
 level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on
-this computer and nothing goes online, and how long it takes and how much of their week, as `begin` says it, in five
-lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end;
-but where `begin` says that nobody typed the start, its words count.
+this computer and nothing goes online, how long it takes and how much of their week, as `begin` says it, and in half a
+sentence the mode that spares them questions, where `begin` names one, in five lines at most. Where the request says yes
+already, or nobody can answer, ask nothing and say these lines at the end; but where `begin` says that nobody typed the
+start, its words count.
+
+An extra is what they did not ask for, would notice or have to live with, and their wish can do without. Offer each in
+that dialog, with what it gives, and build only what they pick; one that comes to you later, or where you ask nothing,
+you offer at the end. What the wish cannot work without is no extra: build it, and tell them.
 
 A wish that changes only words or the look of what is there needs no question: do it, with `unchecked` at true in
 `open`.
@@ -78,7 +87,7 @@ all of it yourself, as this project does such things. Besides:
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
 - Try things out in a copy outside their project, never in their own files, and delete it afterwards.
 - See each test of what matters fail once, also one for what must not be lost or changed unasked.
-- Open each Word or Excel file you made, and work its sums out anew.
+- Open each file you made in the form they get, such as one of Word or Excel, and work out anew each figure in it.
 - Commit your own files by their paths, and no password, private name or file of theirs.
 - A later wish goes into `open` with the work's name, beside your next step.
 - Where they ask how long it still takes, call `estimate`, and tell them what it says and what is still to do.
@@ -89,8 +98,8 @@ Once all of it is committed, make the call that `open` gave as it stands, and wa
 and says the rest. Only where the result is in no commit, say behind its prompt where it stands.
 
 At `thorough` make a second call beside it, the same but for the next number in its name and its path, `CHECK-2` where
-the first is `CHECK`, and with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong
-sum nobody notices".
+the first is `CHECK`, and with this line alone behind its prompt: "Make this happen: " and the one harm, such as
+"a date is a day off, and nobody notices".
 
 See each point for yourself, then mend all that are true in one go, the small ones too. Go through each report point by
 point: each is mended, or named to the person with the reason. What only the person can say you ask in one dialog. Then
@@ -101,20 +110,23 @@ brings gets none.
 
 ## 6. The end
 
-Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring its branch into the
-main version, unless they said otherwise: a yes to building covers it, also one in the request itself, and so does a wish
-that needed no question. Where the check left something serious open, ask them first. Run
-`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
-conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
+Where the project has a check of its own, call `gate`. Then call `end`. It names what is missing, or what nobody
+checked. Once it has ended the work, bring its branch into the main version, unless they said otherwise: a yes to
+building covers it, also one in the request itself, and so does a wish that needed no question. Where the check left
+something serious open, ask them first. Run `git switch --no-overwrite-ignore <main version>` and then
+`git merge <branch>`. Where Git refuses, or stops at a conflict, run `git merge --abort`, switch back to the branch and
+tell them what Git said.
 
 Then write the closing message, in their language, in fifteen lines and about 200 words at most, without the names of
 commits, of orchestra's own calls and of files they never open:
 
 - what they have now, and how they use it;
 - "What you need to do": what is theirs, or "Nothing.";
-- "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check
-  you left, with the reason;
-- that they can simply write here what should be different.
+- "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check,
+  or of what you saw yourself, you left as it is, with the reason; and where their request was the yes, what you took
+  for granted, the level it was checked at and why, how long it took and what is known of their week;
+- that they can simply write here what should be different, and with it each extra you thought of and did not build,
+  with what it gives.
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
 words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
