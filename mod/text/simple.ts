@@ -64,6 +64,13 @@ interface Changes {
   readonly hasUncounted: boolean
 }
 
+/** Those who looked at the last commit that was checked, where not all looked at that one alone. */
+interface Later {
+  readonly count: number
+  /** Whether each of them had looked before. */
+  readonly isAgain: boolean
+}
+
 export const simpleTexts = {
   // What `open` says
   /** `call` is the `Agent` call as it stands. */
@@ -114,10 +121,14 @@ export const simpleTexts = {
   notChecked: 'Nobody who did not build it has checked it.',
   /** Behind either of the two, for Claude. */
   saySo: 'Say so.',
-  /** `again` is whether somebody looked a second time, at the commit `last`. */
-  checked: (count: number, first: string | null, last: string | null, again: boolean): string =>
-    `${agents(count)} checked it${first === null ? '' : ` at ${first}`}` +
-    `${again ? ` and looked again${last === null ? '' : ` at ${last}`}` : ''}.`,
+  /** `later` is how many of them looked at the commit `last` after somebody's first look, or `null` where one look was all. */
+  checked: (count: number, first: string | null, last: string | null, later: Later | null): string => {
+    const at = (commit: string | null): string => (commit === null ? '' : ` at ${commit}`)
+    if (later === null) return `${agents(count)} checked it${at(first)}.`
+    if (later.isAgain && later.count === count) return `${agents(count)} checked it${at(first)} and looked again${at(last)}.`
+    const looked = later.isAgain ? `looked again${at(last)}` : `looked at a later state${last === null ? '' : `, ${last}`}`
+    return `${agents(count)} checked it${first === last ? '' : `, first${at(first)}`}, and ${String(later.count)} of them ${looked}.`
+  },
   nothingSince: 'Nothing changed since then.',
   /** `count` is `null` where Git counts no lines in one of them. */
   since: (count: number | null, paths: readonly string[]): string =>

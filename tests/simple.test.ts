@@ -160,7 +160,7 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
     expect(ended.text).toEndWith(
       [
         texts.ended('shop'),
-        texts.checked(1, built, mended, true),
+        texts.checked(1, built, mended, { count: 1, isAgain: true }),
         texts.since(1, ['till.ts']),
         texts.notReached([`${shop}/reports/CHECK.1.md`, `${shop}/reports/CHECK.2.md`]),
       ].join(' '),
@@ -301,12 +301,27 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   // The one with the harm answers last, of what stood before the repair that the other one has looked at.
   const slow = await begin(true)
   await slow.folder.answer('CHECK', 'A sum is 2 cents short.')
+  const first = slow.folder.git('rev-parse', 'HEAD')
   const repaired = slow.folder.change('till.ts', lines(200))
   await slow.folder.wake('CHECK', `Mended at ${repaired}.`)
   await slow.folder.answer('CHECK', 'It adds up.')
   await slow.folder.wait()
   await slow.folder.answer('CHECK-2', 'It adds up.')
-  expect(await slow.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(texts.nothingSince) })
+  const oneAgain = `2 fresh agents checked it, first at ${first}, and 1 of them looked again at ${repaired}. Nothing changed since then.`
+  expect(await slow.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(oneAgain) })
+  expect((await slow.folder.typed('end')).text).toContain('2 fresh agents checked it, and 1 of them looked again. Nothing changed since then.')
+
+  // Both looked at the repair.
+  const all = await begin(true)
+  for (const name of ['CHECK', 'CHECK-2']) await all.folder.answer(name, 'A sum is 2 cents short.')
+  const before = all.folder.git('rev-parse', 'HEAD')
+  const after = all.folder.change('till.ts', lines(200))
+  for (const name of ['CHECK', 'CHECK-2']) {
+    await all.folder.wake(name, `Mended at ${after}.`)
+    await all.folder.answer(name, 'It adds up.')
+  }
+  const bothAgain = `2 fresh agents checked it at ${before} and looked again at ${after}. Nothing changed since then.`
+  expect(await all.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(bothAgain) })
 
   const cut = await begin(true)
   await cut.folder.answer('CHECK-2', 'It adds up.')
@@ -319,7 +334,7 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   const built = cut.folder.change('till.ts', lines(900))
   await cut.folder.send(early.text, '')
   await cut.folder.answer('CHECK-3', 'It adds up.')
-  expect(await cut.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(`${texts.checked(2, built, built, false)} ${texts.nothingSince}`) })
+  expect(await cut.folder.call('end')).toEqual({ exitCode: 0, text: expect.stringContaining(`${texts.checked(2, built, built, { count: 1, isAgain: false })} ${texts.nothingSince}`) })
   // A later wish goes to them too, since they know all of it, and `end` names them as `open` does.
   expect((await cut.folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple' })).text).toContain('send `CHECK-3`, who knows the work')
   cut.folder.change('coffee.ts', lines(3))
@@ -336,7 +351,7 @@ test('whoever has one harm alone has looked at no repair and checked nothing who
   await both.answer('CHECK-2', 'It adds up.')
   await both.wait()
   await both.answer('CHECK', 'It adds up.')
-  expect((await both.call('end')).text).toContain(`${texts.checked(2, older, newer, true)} ${texts.nothingSince}`)
+  expect((await both.call('end')).text).toContain(`${texts.checked(2, older, newer, { count: 1, isAgain: false })} ${texts.nothingSince}`)
 
   const left = await begin(true)
   await left.folder.answer('CHECK-2', 'It adds up.')
@@ -407,7 +422,7 @@ test('a further look whose message names no commit counts for what stood as it w
   await folder.wait()
   folder.change('till.ts', lines(903))
   await folder.answer('CHECK', 'It adds up.')
-  expect((await folder.call('end')).text).toContain(`${texts.checked(1, built, mended, true)} ${texts.since(840, ['till.ts'])}`)
+  expect((await folder.call('end')).text).toContain(`${texts.checked(1, built, mended, { count: 1, isAgain: true })} ${texts.since(840, ['till.ts'])}`)
 })
 
 test('where a mistake does harm a second agent is asked for, and where only words change nobody is', async () => {
@@ -481,7 +496,7 @@ test('a later wish goes on with a work that ended here at a level of its own, an
   // What that look brings is mended, and nobody looks at it again, however long it is.
   folder.change('till.ts', lines(64))
   const ended = await folder.call('end')
-  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, false)} ${texts.since(60, ['till.ts'])} ${texts.notReached([`${shop}/reports/CHECK.2.md`])}`)])
+  expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, null)} ${texts.since(60, ['till.ts'])} ${texts.notReached([`${shop}/reports/CHECK.2.md`])}`)])
 
   // One of its own size goes to somebody fresh, and so does each where the message does not arrive.
   await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple', base: 'shop-2' })
@@ -616,7 +631,7 @@ test('the person who typed the end reads no commit, no path of a report and noth
   folder.change('sums.xlsx', 'PK\0\0\0')
   await folder.call('end')
   const { text } = await folder.typed('end')
-  expect(text).toEndWith([texts.ended('shop'), texts.checked(1, null, null, true), 'Since then `sums.xlsx` changed, which nobody has looked at.', texts.askWhatFound].join(' '))
+  expect(text).toEndWith([texts.ended('shop'), texts.checked(1, null, null, { count: 1, isAgain: true }), 'Since then `sums.xlsx` changed, which nobody has looked at.', texts.askWhatFound].join(' '))
 
   const unchecked = folderOf()
   await unchecked.call('open', { ...wish, unchecked: true })
