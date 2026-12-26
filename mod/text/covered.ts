@@ -125,6 +125,10 @@ export const coveredTexts = {
   },
   /** How the refusal of work without an item begins, by which the log's line of it is told. */
   ofNobody: (agent: string): string => `The work of ${agent} `,
+  /** Where all that the item was to meet was left out while `agent` built it. */
+  unwanted: (item: string, agent: string): string =>
+    `Nothing that ${item} was to do is wanted any more, so the work of ${agent} is not to be merged: give it up with \`discard\`, ` +
+    'which keeps it on its Git branch for some days.',
   noItem: (agent: string): string =>
     `${coveredTexts.ofNobody(agent)}belongs to no item of the plan, so nobody can be asked to read it. Order it anew on an item with ` +
     '`brief`, or land it by `override` where the person agrees to that.',

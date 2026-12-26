@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { begunAt } from '../core/covered.ts'
 import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
+import { isUnwanted } from '../core/ready.ts'
 import { logFolder, planFile } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
 import type {
@@ -37,6 +38,7 @@ import { FileShut, readStand } from '../io/readings.ts'
 import { reach, readJson, readLines } from '../io/store.ts'
 import { changedBeyondSetUp, leftBySetUp } from '../io/tree-setup.ts'
 import { endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
+import { coveredTexts } from '../text/covered.ts'
 import { landAgainTexts } from '../text/land-again.ts'
 import { landDirectByHand, landDirectTexts } from '../text/land-direct.ts'
 import { landSteps, landTexts } from '../text/land.ts'
@@ -201,9 +203,10 @@ async function judge(
     paths: landing.paths,
     stepPaths: prepared.stepPaths,
   }
-  const refusals = await step(landSteps.askChecks, () => steps.askChecks(checks, facts, call.notes))
-  const firm = findFirm(refusals)
+  const asked = await step(landSteps.askChecks, () => steps.askChecks(checks, facts, call.notes))
+  const firm = findFirm(asked)
   if (firm !== null) return firm
+  const refusals = prepared.unwanted === null ? asked : [{ reason: prepared.unwanted, instead: null, isPassable: true }, ...asked]
   const [refusal, ...others] = refusals
   if (refusal === undefined) return bring($, call, prepared, steps, facts)
   // The hold ends with this answer, since the refusal may stand.
@@ -216,6 +219,8 @@ interface Prepared extends BranchTip {
   readonly landing: Landing
   /** What the steps of an earlier call changed on the branch. */
   readonly stepPaths: readonly string[]
+  /** That nothing the item was to meet is wanted any more, or `null`. */
+  readonly unwanted: string | null
 }
 
 /** The agent whose work is to land, and where that work stands. */
@@ -289,7 +294,9 @@ async function prepare(
     ownCommits,
     leftBySetUp: await leftBySetUp($, scope, agentId),
   }
-  return { kind: 'goes', said: [], landing, tip, shared, stepPaths }
+  const { item } = landing
+  const isLeftOut = item !== null && plan.kind === 'found' && isUnwanted(item, plan.value)
+  return { kind: 'goes', said: [], landing, tip, shared, stepPaths, unwanted: isLeftOut ? coveredTexts.unwanted(item.id, agent.name) : null }
 }
 
 const nothing = { ownCommits: [], hasMerged: false, merges: [], paths: [], stepPaths: [], shared: null }

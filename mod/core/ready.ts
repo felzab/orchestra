@@ -72,6 +72,15 @@ export function hasNothingLeft({ requirements: ids }: PlannedItem, { requirement
   return held.length > 0 && held.every((one) => isElsewhere(one, begun))
 }
 
+/**
+ * Whether what an agent built of the item is to be given up: none of it was merged yet, and each requirement of it was left
+ * out since. One that was passed on may still need what was built.
+ */
+export function isUnwanted({ landed, requirements: ids }: PlannedItem, { requirements = [] }: Plan): boolean {
+  const held = requirements.filter(({ id }) => ids.includes(id))
+  return landed === undefined && held.length > 0 && held.every(({ dropped, notBuilt }) => dropped !== undefined || notBuilt !== undefined)
+}
+
 /** Whether the item is this session's: one of its requirements is, or none names a session. */
 export function isOfSession({ requirements = [] }: Plan, item: PlannedItem, session: string): boolean {
   const owners = requirements.filter(({ id }) => item.requirements.includes(id)).flatMap((one) => one.session ?? [])
