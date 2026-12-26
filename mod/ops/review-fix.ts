@@ -200,21 +200,21 @@ async function prepare($: EngineInterface, call: Call, isPassed: boolean): Promi
     const hasUsed = (one: string): boolean => stand.orders.some(({ name: of, text }) => of === one && asksUse(text))
     const isUse = !isSeen && (orders.some(({ job }) => job === 'exercise') || chain.some(hasUsed))
     const item = stand.plan.items?.find(({ id }) => id === stage.item)
-    // Only of a repair of code is it known that somebody new finds in it what whoever found the fault does.
-    const isOfCode = entries.length > 0 && finder.job === 'review-code' && !isUse && held?.isCode === true
-    const heirOn = item !== undefined && isOfCode && (await step(stageSteps.look, () => isDearToWake($, stand, name))) ? item : null
+    // The page of whoever is asked for a requirement alone speaks to one who has read the item.
+    const isForNew = entries.length > 0 && (await step(stageSteps.look, () => isDearToWake($, stand, name)))
+    const heir = isForNew && item !== undefined && finder.job !== null ? { item, job: finder.job } : null
     const unseen = [...before].filter(([path]) => needsShell(path)).map(([path, commit]) => ({ path, commit }))
-    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { chain: heirOn === null ? chain : [], given: lines, held, unseen, soFar, isUse, isSeen }))))
+    const unwritten = endUnwritten(await step(stageSteps.write, () => writeText($, call, page, fixPage(askedAbout, { chain: heir === null ? chain : [], given: lines, held, unseen, soFar, isUse: isUse && heir === null, isSeen }))))
     if (unwritten !== null) return failed(ran([...said, unwritten.text]).text)
     // `Read` shows it a PDF.
     const shut = orders.some(({ job }) => typeOf(job) === 'reviewer') ? paths.filter(isOffice) : []
     if (shut.length > 0) said.push(fixMessageTexts.noShell(name, shut))
     const message = `${fixMessageTexts.readFirst(page)}\n\n${fixMessage({ commit: fix.commit, tree, diff, entries, requirements })}`
-    if (heirOn === null) {
+    if (heir === null) {
       said.push(texts.send(name, message))
       continue
     }
-    const asked = { item: heirOn, stage, name, holds: mended?.requirements ?? [], commit: fix.commit, paths, message }
+    const asked = { ...heir, stage, name, finder: chain[0] ?? name, isUse, holds: mended?.requirements ?? [], commit: fix.commit, paths, message }
     const fresh = await step(stageSteps.write, () => orderFresh($, call, { live, stand }, asked))
     if (fresh.kind !== 'ran') return fresh.kind === 'failed' ? failed(ran([...said, fresh.text]).text) : fresh
     said.push(texts.sendFresh(name), fresh.text)

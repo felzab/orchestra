@@ -1,5 +1,6 @@
 // Orders a new agent for the reading of a fix in place of one whose conversation would cost more to wake than a fresh reading.
 import type { EngineInterface } from 'claude-code'
+import { getsTree, type Job, typeOf } from '../core/jobs.ts'
 import { type Earlier, readFacts } from '../core/order.ts'
 import { reportFile } from '../core/paths.ts'
 import { asReport, type PlannedItem, type SessionStage } from '../core/records.ts'
@@ -13,11 +14,10 @@ import { recordFirst } from '../io/messages.ts'
 import type { Stand } from '../io/readings.ts'
 import { readJson } from '../io/store.ts'
 import { endUnwritten, step } from '../io/work.ts'
-import { stageSteps } from '../text/frozen-copy.ts'
+import { frozenTexts as texts, stageSteps } from '../text/frozen-copy.ts'
+import { readerTexts } from '../text/review-orders.ts'
 import { giveCall, once, writeBrief } from './brief.ts'
 
-/** The one job on which somebody new reads a repair. */
-const job = 'review-code'
 /** What an agent wrote stays with Claude for five minutes. Behind that waking it pays for its whole conversation again. */
 const staysFor = 5 * 60_000
 /** The tokens of a conversation up to which waking it costs no more than what a new agent has to read. */
@@ -40,14 +40,21 @@ export function unsentAt({ helpers, orders }: Pick<Stand, 'helpers' | 'orders'>,
 
 /** The call that starts whoever such an order is for, once more. */
 export async function callAgain($: EngineInterface, call: Call, { name, path, text }: Filed): Promise<string> {
-  const { layers } = await readSettings($, call)
-  return giveCall({ name, job, item: readFacts(text, name)?.item ?? '', path, hasTree: false, layers })
+  const facts = readFacts(text, name)
+  if (facts === null) throw new Error(`the order of ${name} names no job`)
+  const { job, item } = facts
+  const [{ git }, { layers }] = await Promise.all([historyOf($, call.place.workspace), readSettings($, call)])
+  return giveCall({ name, job, item: item ?? '', path, hasTree: git === 'yes' && getsTree(job), layers })
 }
 
 /** What the new agent reads, and the message that the one before would have got. */
 interface Asked {
   readonly stage: SessionStage
   readonly name: string
+  /** Whom `review` ordered for the stage, whose work the one before may have taken up, with its job and whether it used the work. */
+  readonly finder: string
+  readonly job: Job
+  readonly isUse: boolean
   readonly item: PlannedItem
   /** The ids of the requirements it holds the fix against, as text. */
   readonly holds: readonly string[]
@@ -56,12 +63,12 @@ interface Asked {
   readonly message: string
 }
 
-/** Writes its order, which holds the message, and gives the call that starts it. */
+/** Writes its order, which holds the message and what the finder went out with, and gives the call that starts it. */
 export async function orderFresh(
   $: EngineInterface,
   call: Call,
   { live, stand }: { readonly live: Live; readonly stand: Stand },
-  { stage, name, item, holds, commit, paths, message }: Asked,
+  { stage, name, finder, job, isUse, item, holds, commit, paths, message }: Asked,
 ): Promise<Outcome> {
   const { folder, session } = live
   const { helpers, orders, plan, work } = stand
@@ -71,6 +78,14 @@ export async function orderFresh(
     if ((await readJson($, path, asReport)).kind === 'found') reports.push({ round, path })
   }
   const earlier: Earlier = { name, reports, order: null, messages: null, reported: null, open: [], tree: null, forerunners: [], isOfFix: true }
+  const order = orders.find((one) => one.name === finder)?.text ?? ''
+  const checklists = readFacts(order, finder)?.checklists ?? []
+  const flows = order.split('\n').find((line) => line.startsWith(`- ${readerTexts.flows([])}`))
+  const before = [
+    ...(typeOf(job) === 'runner' ? [`- ${readerTexts.ownTree} ${texts.tryThere}`] : []),
+    ...(flows === undefined ? [] : [flows]),
+    ...(isUse ? [`- ${texts.useFor(`${$.plugin.root}/jobs/exercise.md`)}`] : []),
+  ]
   const reader: ReadingFacts['reader'] = {
     ...{ job, perspectives: [], checklists: [], items: [], flows: [], files: [], asks: [], holds, questions: [], carries: [] },
   }
@@ -91,6 +106,10 @@ export async function orderFresh(
         return endUnwritten(await step(stageSteps.write, () => recordFirst($, call, { folder, name: heir }, { at, text: message })))
       },
     },
-    { parts: [], refusals: [], rules: [] },
+    {
+      parts: [{ name: 'what its finder had', applies: () => before.length > 0, text: () => Promise.resolve(`## ${readerTexts.before}\n\n${before.join('\n')}`) }],
+      refusals: [],
+      rules: [{ name: 'those of its finder', files: () => Promise.resolve({ items: checklists, unreadable: [] }) }],
+    },
   )
 }

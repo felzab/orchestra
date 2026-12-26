@@ -9,6 +9,8 @@ import { frozenTexts } from '../mod/text/frozen-copy.ts'
 import { fixMessageTexts } from '../mod/text/review-message.ts'
 import { startSteps } from '../mod/ops/registry.ts'
 import { lastRepair } from '../mod/core/covered.ts'
+import { type Job, typeOf } from '../mod/core/jobs.ts'
+import { readFacts } from '../mod/core/order.ts'
 import { fixReadingOf } from '../mod/core/review-message.ts'
 import type { RefusalFacts } from '../mod/core/types.ts'
 import { briefTexts } from '../mod/text/brief.ts'
@@ -543,47 +545,83 @@ test('of all who found something small in a repair one who ran the program and o
   }
 })
 
-test('a new agent reads a repair of code in place of a reader whose conversation is long and rested for over five minutes, and the landing takes its report', async () => {
-  const cases: readonly { name: string; isFresh?: true; isLate?: true; minutesAgo?: number; tokenCount?: number; job?: string; stage?: 'exercise'; isUser?: true; path?: string }[] = [
-    { name: 'long and rested', isFresh: true },
-    { name: 'one more commit before anybody went out', isFresh: true, isLate: true },
-    { name: 'rested for four minutes', minutesAgo: 4 },
-    { name: 'short', tokenCount: 100_000 },
-    { name: 'a reader of texts', job: 'review-words' },
-    { name: 'a runner', job: 'exercise', stage: 'exercise' },
-    { name: 'a reader of code who used the work too', isUser: true },
-    { name: 'a repair of a text', path: 'docs/till.md' },
+/** Claude Code lists these agents as ended, with a conversation of this size and their last request so long ago. */
+async function letRest(made: Reviewed, names: readonly string[], { minutesAgo = 6, tokenCount = 100_001 } = {}): Promise<void> {
+  const lastRequest = { at: (await made.$.clock.now()) - minutesAgo * 60_000 }
+  const idOf = (name: string) => (JSON.parse(made.files.get(`${shop}/agents/${name}.json`) ?? '{}') as Partial<Helper>).agentId
+  Object.assign(made.$, { agent: { list: () => Promise.resolve(names.map((name) => ({ id: idOf(name), status: 'completed', tokenCount, lastRequest }))) } })
+}
+/** The call of a new agent that an answer gives. */
+const callIn = (text: string) => JSON.parse(/^\{\n[^]*?\n\}$/m.exec(text)?.[0] ?? '{}') as { readonly name?: string; readonly subagent_type?: string; readonly isolation?: string }
+/** The new agent has gone out and calls these closed at this commit, or has not reported yet. */
+async function heirReads(made: Reviewed, heir: string, fix: string, ids: readonly string[] | null): Promise<void> {
+  const { job } = readFacts(made.files.get(`${shop}/briefs/${heir}.md`) ?? '', heir) ?? {}
+  await made.pass()
+  const record = { state: 'reported', type: `orchestra:${typeOf(job ?? 'build')}`, job: job ?? null, tree: null, branch: null, dispatchedAt: made.now() } as const
+  for (const [file, text] of Object.entries(agentFiles(`of-${heir}`, heir, record))) made.files.set(file, text)
+  if (ids === null) return
+  const report = JSON.parse(made.files.get(`${shop}/reports/R1.1.json`) ?? '') as object
+  made.write(`reports/${heir}.1.json`, { ...report, name: heir, at: made.now(), commit: fix, reread: ids.map((entry) => ({ entry, state: 'closed', evidence: 'Seen.' })) })
+  expect(await made.call('judge', { agent: heir, verdict: 'accepted' })).toMatchObject({ exitCode: 0 })
+}
+
+test('a new agent on the job of the finder reads a repair in place of one whose conversation is long and rested for over five minutes, and the landing takes its report', async () => {
+  interface Kind { readonly job: Job; readonly stage?: 'exercise'; readonly path?: string; readonly isUser?: true }
+  const kinds: Readonly<Record<string, Kind>> = {
+    'who read code': { job: 'review-code' },
+    'who read a text': { job: 'review-words', path: 'docs/till.md' },
+    'who read for the intent': { job: 'review-intent' },
+    'who tried it out': { job: 'exercise', stage: 'exercise' },
+    'who read it and used it too': { job: 'review-proof', isUser: true },
+  }
+  const rests: readonly { readonly rest: string; readonly isFresh?: true; readonly isLate?: true; readonly given?: Parameters<typeof letRest>[2] }[] = [
+    { rest: 'long and rested', isFresh: true },
+    { rest: 'one more commit before anybody went out', isFresh: true, isLate: true },
+    { rest: 'rested for four minutes', given: { minutesAgo: 4 } },
+    { rest: 'short', given: { tokenCount: 100_000 } },
   ]
-  for (const { name, isFresh, isLate, minutesAgo = 6, tokenCount = 100_001, job = 'review-code', stage = 'slice', isUser, path = 'src/S1.ts' } of cases) {
+  for (const [kind, { job, stage = 'slice', path = 'src/S1.ts', isUser }] of Object.entries(kinds)) for (const { rest, isFresh, isLate, given } of rests) {
+    // What does not depend on the job is seen on one.
+    if ((isLate === true || rest === 'short') && job !== 'review-code') continue
+    const name = `${kind}, ${rest}`
     const made = await reviewed()
     const built = await made.build('S1-BUILD')
     if (stage === 'exercise') await made.read(['R0'], built)
     await made.read(['R1'], built, { job, stage })
     const order = `${shop}/briefs/R1.md`
-    if (isUser === true) made.files.set(order, `${made.files.get(order) ?? ''}${readerTexts.useFirst}\n`)
+    const [flows, list] = [`- ${readerTexts.flows(['"Buy tea"'])}`, '/plugin/checklists/own.md']
+    made.files.set(order, `${made.files.get(order) ?? ''}${flows}\n\n## ${briefTexts.checklists}\n\n- \`${list}\`\n\n${isUser === true ? `${readerTexts.useFirst}\n` : ''}`)
     await made.find('L-1', 'R1', { stage, harm: 'A sale is lost.', proof: 'node till.js prints 0.' })
     await goOn(made, 'S1-BUILD')
     const fix = made.commit(made.treeOf('S1-BUILD'), path, 'mended\n')
-    const { agentId } = JSON.parse(made.files.get(`${shop}/agents/R1.json`) ?? '{}') as Partial<Helper>
-    const lastRequest = { at: (await made.$.clock.now()) - minutesAgo * 60_000 }
-    Object.assign(made.$, { agent: { list: () => Promise.resolve([{ id: agentId, status: 'completed', tokenCount, lastRequest }]) } })
+    await letRest(made, ['R1'], given)
     const { exitCode, text } = await made.call('review', { stage, fix: 'S1-BUILD' })
     expect([name, exitCode, askedIn(made, text).map(({ to }) => to)]).toEqual([name, 0, isFresh === true ? [] : ['R1']])
     if (isFresh !== true) continue
 
     // Its order and its first message ask what R1 would have been asked, and the page says all that R1 knew.
-    const [, heir = ''] = /"name": "([^"]+)"/.exec(text) ?? []
+    const sent = callIn(text)
+    const { name: heir = '' } = sent
     const own = made.files.get(`${shop}/briefs/${heir}.md`) ?? ''
     const reading = newestFixReading(made.files.get(`${shop}/messages/${heir}.md`) ?? '', null)
     expect(reading).toMatchObject({ commit: fix, entries: ['L-1'] })
     expect([own.includes(briefTexts.succeeds('R1')), own.includes(briefTexts.readFor('R1')), own.includes(`Diff: ${reading?.diff ?? ''}`)]).toEqual([true, true, true])
-    expect(made.files.get(/`([^`]+fix-\d+\.md)`/.exec(own)?.[1] ?? '')).toContain(fixMessageTexts.shownBy('A sale is lost.', 'node till.js prints 0.'))
+    const page = made.files.get(/`([^`]+fix-\d+\.md)`/.exec(own)?.[1] ?? '')
+    expect(page).toContain(fixMessageTexts.shownBy('A sale is lost.', 'node till.js prints 0.'))
+
+    // It goes out as what R1 was, and who has a shell has a tree at that commit too. Whoever has used nothing yet is told how.
+    const [isRunner, isUse] = [typeOf(job) === 'runner', job === 'exercise' || isUser === true]
+    expect([name, sent]).toEqual([name, expect.objectContaining({ subagent_type: `orchestra:${typeOf(job)}` })])
+    expect([name, sent.isolation]).toEqual([name, isRunner ? 'worktree' : undefined])
+    expect([name, readFacts(own, heir)]).toEqual([name, expect.objectContaining({ job, commit: fix, checklists: [list] })])
+    const has = [flows, frozenTexts.tryThere, frozenTexts.useFor('/plugin/jobs/exercise.md')].map((one) => own.includes(one))
+    expect([name, has, page?.includes(fixMessageTexts.useAgain)]).toEqual([name, [true, isRunner, isUse], false])
 
     // Before it has gone out the same call names it again and orders nobody else.
     const orders = (): number => [...made.files.keys()].filter((file) => file.startsWith(`${shop}/briefs/`)).length
     const count = orders()
     const again = await made.call('review', { stage, fix: 'S1-BUILD' })
-    expect([again.exitCode, again.text.includes(`"name": "${heir}"`), orders()]).toEqual([0, true, count])
+    expect([name, again.exitCode, callIn(again.text), orders()]).toEqual([name, 0, sent, count])
 
     // One more commit before it has gone out leaves its order behind, and the answer names what takes that back.
     if (isLate === true) {
@@ -597,15 +635,31 @@ test('a new agent reads a repair of code in place of a reader whose conversation
     }
 
     // Its report counts as that of R1 would, and nothing lands without one.
-    await expectLanding(made, 'nobody has read the repair', 'S1-BUILD', changedBy('S1-BUILD'))
-    const report = JSON.parse(made.files.get(`${shop}/reports/R1.1.json`) ?? '') as object
-    await made.pass()
-    for (const [file, record] of Object.entries(agentFiles('a99', heir, { state: 'reported', type: 'orchestra:reviewer', job, tree: null, branch: null, dispatchedAt: made.now() }))) made.files.set(file, record)
-    await expectLanding(made, 'it has gone out and not reported', 'S1-BUILD', changedBy('S1-BUILD'))
-    made.write(`reports/${heir}.1.json`, { ...report, name: heir, at: made.now(), commit: fix, reread: [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] })
-    expect(await made.call('judge', { agent: heir, verdict: 'accepted' })).toMatchObject({ exitCode: 0 })
-    await expectLanding(made, 'it has read the repair', 'S1-BUILD', null)
+    await expectLanding(made, `${name}: nobody has read the repair`, 'S1-BUILD', changedBy('S1-BUILD'))
+    await heirReads(made, heir, fix, null)
+    await expectLanding(made, `${name}: it has gone out and not reported`, 'S1-BUILD', changedBy('S1-BUILD'))
+    await heirReads(made, heir, fix, ['L-1'])
+    await expectLanding(made, `${name}: it has read the repair`, 'S1-BUILD', null)
     expect(await made.entries()).toEqual([])
+  }
+})
+
+test('a repair of what one read and another tried out has a new agent in place of each, and lands once both have reported', async () => {
+  const made = await reviewed()
+  const built = await made.build('S1-BUILD')
+  await made.read(['R1'], built)
+  await made.read(['U1'], built, { job: 'exercise', stage: 'exercise' })
+  await made.find('L-1', 'R1')
+  await made.find('L-2', 'U1', { stage: 'exercise' })
+  await goOn(made, 'S1-BUILD')
+  const fix = made.further('S1-BUILD', 'mended')
+  await letRest(made, ['R1', 'U1'])
+  const readers = [['slice', 'orchestra:reviewer', 'L-1', texts.gap({ kind: 'changed', item: 'S1', ids: ['L-2'] }, { by: 'S1-BUILD' })], ['exercise', 'orchestra:runner', 'L-2', null]] as const
+  for (const [stage, type, id, refusal] of readers) {
+    const { name = '', subagent_type: own } = callIn((await made.call('review', { stage, fix: 'S1-BUILD' })).text)
+    expect([stage, own]).toEqual([stage, type])
+    await heirReads(made, name, fix, [id])
+    await expectLanding(made, stage, 'S1-BUILD', refusal)
   }
 })
 
