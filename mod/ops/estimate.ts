@@ -158,10 +158,13 @@ function describe(
  */
 const trials = { from: 23, to: 33 } as const
 
-/** What these trials say of this work, or `null` where something was measured or the work is not like theirs. */
-function standInOf({ hasFigures, parts, forecast, session, isHeld, now }: Outlook): string | null {
+/**
+ * What these trials say of a work of which no time is known, or `null` where it is not like theirs. An earlier work whose
+ * builds the coordinator made itself measured none, so the trials stand in behind that one too.
+ */
+function standInOf({ parts, forecast, session, isHeld, now }: Outlook): string | null {
   // In a review nothing is built, and at the level `quick` nobody reads, so neither brings repairs.
-  if (hasFigures || parts.all !== 1 || !forecast.canBringRepairs) return null
+  if (parts.all !== 1 || !forecast.canBringRepairs) return null
   return estimateTexts.standIn(trials, isHeld || session.conversations.length > 1 ? null : Date.parse(session.start), now)
 }
 
@@ -169,7 +172,8 @@ function standInOf({ hasFigures, parts, forecast, session, isHeld, now }: Outloo
 function noTime(outlook: Outlook): string {
   const before = movedBy(outlook)
   const { hasFigures, forecast, parts } = outlook
-  return `${before}${hasFigures ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts, forecast.canBringRepairs, before !== '', standInOf(outlook))}`
+  const standIn = standInOf(outlook)
+  return `${before}${hasFigures && standIn === null ? estimateTexts.notMeasured(forecast.unmeasured, before !== '') : estimateTexts.firstFigure(parts, forecast.canBringRepairs, before !== '', standIn)}`
 }
 
 /** What the person is told: when it is done and how that differs from what they heard before, behind what the week does not hold. */

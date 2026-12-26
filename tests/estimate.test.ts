@@ -555,7 +555,8 @@ test("a work's first session takes its time from the project's newest ended work
     ['one still open', plan, [{ end: null }], none],
     ['one of another folder', plan, [{ workspace: '/bakery' }], none],
     ['a newer one of another kind', plan, [{ isReview: true }, { end: -4000 }], whole],
-    ['one of another kind alone', plan, [{ isReview: true }], estimateTexts.notMeasured(['build'])],
+    ['one of another kind alone', plan, [{ isReview: true }], none],
+    ['one the coordinator built itself alone', plan, [{ isByHand: true }], none],
     // One agent leaves no factor. Its 40 minutes stand for the reader too, and what is counted is taken twice.
     ['one of a single agent, and a whole one of another kind', plan, [{ isAlone: true }, { isReview: true }], alone],
     // What it was all about was measured by an older one alone.
@@ -581,7 +582,7 @@ test("a work's first session takes its time from the project's newest ended work
     // The works are looked through once in a conversation.
     for (const [path] of files) one.files.delete(path)
     const again = (await one.estimate()).split('\n\n')[0]
-    expect([name, status.includes(rough.replace(/ 14:$/, '')), told, again]).toEqual([name, wanted !== none && !wanted.includes('nobody has measured'), wanted, wanted])
+    expect([name, status.includes(rough.replace(/ 14:$/, '')), status.includes('trials of orchestra'), told, again]).toEqual([name, wanted !== none, wanted === none, wanted, wanted])
   }
 
   // Behind a session of its own the last work gives a job that nobody here has measured. Its reader took 20, and the
