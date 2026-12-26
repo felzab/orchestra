@@ -174,6 +174,15 @@ test('a stage closes once each reader was judged and what one left was given to 
     ['what one left was given to nobody', {}, leaves, texts.notRead('whole', [{ of: 'R1', what: 'S4' }], '')],
     ['the same at "normal"', { way: 'normal' }, leaves, null],
     [
+      'whoever was to read it anew broke off, and their stage was closed',
+      { stages: [{}, { number: 2, readers: ['R3'], tree: null, endedAt: recorded.createdAt }] },
+      (shop) => {
+        leaves(shop)
+        shop.agent('r3', 'R3', { state: 'stopped' })
+      },
+      texts.notRead('whole', [{ of: 'R1', what: 'S4' }], ''),
+    ],
+    [
       'it was given to one who was not judged',
       { stages: further },
       (shop) => {
