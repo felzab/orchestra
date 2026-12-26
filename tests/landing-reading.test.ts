@@ -138,7 +138,7 @@ test('a requirement that an item was given behind its reading keeps it from land
     const items = [planned('S1', 'The till', { requirements: [wish.id] }), planned('S2', 'The drawer')]
     made.write('plan.json', { format: 1, sessions: [], items, requirements: [{ ...wish, ...fields }] })
     const path = `${shop}/briefs/R1.md`
-    if (isNamed) made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${wish.id} · ${wish.statement}\n\n`)
+    if (isNamed) made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.requirements}\n\n- ${briefTexts.requirement(wish.id, wish.statement, wish.source, wish.proof)}\n\n`)
     await expectLanding(made, name, 'S1-BUILD', refusal)
   }
 })
@@ -496,28 +496,39 @@ test('the last repair lands unread, but for what its writer did not mend, which 
   expect(await idsOf(own)).toEqual(['L-2'])
 })
 
-/** The person wants one thing more of S1, from this source. */
-function wish(made: Reviewed, source = 'sentence 1'): void {
+const bill = 'It prints a bill.'
+/** The person wants one thing more of S1, from this source, or that in other words. */
+function wish(made: Reviewed, source = 'sentence 1', statement = bill): void {
   const { requirements = [], items = [], ...plan } = JSON.parse(made.files.get(`${shop}/plan.json`) ?? '') as Plan
-  const asked = items.map((one) => (one.id === 'S1' ? { ...one, requirements: [...one.requirements, 'REQ-9'] } : one))
-  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements, { id: 'REQ-9', statement: 'It prints a bill.', source, proof: 'node --test' }] })
+  const asked = items.map((one) => (one.id === 'S1' ? { ...one, requirements: [...new Set([...one.requirements, 'REQ-9'])] } : one))
+  made.write('plan.json', { ...plan, items: asked, requirements: [...requirements.filter(({ id }) => id !== 'REQ-9'), { id: 'REQ-9', statement, source, proof: 'node --test' }] })
+}
+/** The order of this reader has it in its first words. */
+function hold(made: Reviewed, reader: string): void {
+  const path = `${shop}/briefs/${reader}.md`
+  made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- ${briefTexts.requirement('REQ-9', bill, 'sentence 1', 'node --test')}\n\n`)
+}
+/** The last report of this reader has a verdict on it. */
+function answers(made: Reviewed, reader: string, round: number): void {
+  const path = `reports/${reader}.${String(round)}.json`
+  const report = JSON.parse(made.files.get(`${shop}/${path}`) ?? '') as object
+  made.write(path, { ...report, requirements: [{ id: 'REQ-9', verdict: 'met', evidence: 'Line 4.' }] })
 }
 
 test('a repair is no last one where its writer was to do more than mend, or it was named so in an earlier session', async () => {
-  const hold = (made: Reviewed): void => {
-    const path = `${shop}/briefs/W1.md`
-    made.files.set(path, `${made.files.get(path) ?? ''}## ${briefTexts.heldLines}\n\n- REQ-9 · It prints a bill.\n\n`)
-  }
-  const cases: readonly (readonly [string, 'fix' | 'build', (made: Reviewed) => void, boolean])[] = [
+  const cases: readonly (readonly [string, 'fix' | 'build', (made: Reviewed) => Promise<void> | void, boolean])[] = [
     ['it was sent out to build', 'build', () => undefined, false],
     ['the person asked for more since', 'fix', (made) => { wish(made) }, false],
-    ['what it is to meet was read', 'fix', (made) => { wish(made); hold(made) }, true],
+    ['what it is to meet was read', 'fix', (made) => { wish(made); hold(made, 'W1') }, true],
+    ['that has other words since', 'fix', (made) => { hold(made, 'W1'); wish(made, 'sentence 1', 'It prints a bill in euros.') }, false],
+    // The repair before this one was read with it.
+    ['its finder has answered for it', 'fix', async (made) => { wish(made); await made.readAgain('W1', tipOf(made), []); answers(made, 'W1', 2) }, true],
     ['a finding asks for it', 'fix', (made) => { wish(made, 'derived: L-1') }, true],
     ['the session began since', 'fix', (made) => { made.raise(() => ({ start: made.now() })) }, false],
   ]
   for (const [name, job, arrange, isLast] of cases) {
     const made = await mendLast(['L-1'], {}, {}, job)
-    arrange(made)
+    await arrange(made)
     await expectLanding(made, name, 'S1-FIX', isLast ? null : changedBy('S1-FIX'))
     expect([name, (await made.entries()).length]).toEqual([name, isLast ? 0 : 1])
   }
@@ -698,6 +709,8 @@ test('a repair whose own reader calls the finding open does not land, and one of
   expect(await askedFor()).toEqual(['L-1'])
   await made.readAgain('W1', fix, ['L-1'], 'open')
   await expectLanding(made, 'read as open', 'S1-FIX', texts.open('S1', ['L-1']))
+  // Nor does what was known before, though nobody has given it to the item yet.
+  await made.find('L-4', 'R1', { item: undefined })
   const other = await made.build('S1-FIX-B', { job: 'fix', findings: ['L-2'] })
   await made.readAgain('W1', other, ['L-2'])
   await expectLanding(made, 'another cause', 'S1-FIX-B', null)
@@ -717,6 +730,13 @@ test('a repair whose own reader calls the finding open does not land, and one of
   await broken.find('L-7', 'W1', { from: 'W1 2 F1', stage: 'whole' })
   await broken.build('S1-FIX-B', { job: 'fix', findings: ['L-7'] })
   await expectLanding(broken, 'a fault the repair brought', 'S1-FIX', texts.open('S1', ['L-7']))
+
+  // What was closed and is open again has another id and is on no item, and its finder is asked about it all the same.
+  const again = await landedOnce()
+  await again.build('S1-FIX', { job: 'fix', findings: ['L-1'] })
+  again.append('ledger/0001.jsonl', { id: 'L-1', at: again.now(), event: 'close', how: 'fixed', evidence: 'It reads right.' })
+  await again.find('L-5', 'W1', { from: 'W1 1 F1', stage: 'whole', item: undefined })
+  expect(fixReadingOf((await again.call('review', { stage: 'whole', fix: 'S1-FIX' })).text)?.entries).toEqual(['L-5'])
 })
 
 /** S1 was mended and read again so often, and L-1 is open on it each time. The dialog is given these answers. */
@@ -793,6 +813,7 @@ test('behind the first repair a message for what is small alone is refused, and 
     ['the person has answered what it asks', ruled],
     ["it waited for the person's word on another round", (made) => { made.append('ledger/0001.jsonl', { id: 'L-9', at: made.now(), event: 'open', kind: 'message', text: 'Mend it.', holder: 'coordinator', agent: 'S1-BUILD', trigger: 'rounds' }) }],
     ['another check would keep back what nobody has read', (made) => { made.further('S1-BUILD', 'more'); made.files.set('/shop/src/S1.ts', 'mine\n') }],
+    ['a requirement has new words', (made) => { hold(made, 'R1'); wish(made, 'sentence 1', 'It prints a bill in euros.') }],
     ['nothing small is left', (made) => { made.append('ledger/0001.jsonl', { id: 'L-2', at: made.now(), event: 'close', how: 'moot', evidence: 'It was none.' }) }],
     ['a report cannot be read', (made) => made.files.set(`${shop}/reports/R1.1.json`, '{')],
   ]
@@ -805,6 +826,19 @@ test('behind the first repair a message for what is small alone is refused, and 
     const after = await holds(made)
     // A file nobody can read holds each message, as before.
     expect([name, after?.trigger]).toEqual([name, name === 'a report cannot be read' ? 'rounds' : undefined])
+  }
+
+  // One about a requirement goes until a reader has answered for that with the repair, and the hold is back then.
+  for (const isNew of [true, false]) {
+    const late = await begin()
+    if (!isNew) hold(late, 'R1')
+    wish(late, 'sentence 1', isNew ? bill : 'It prints a bill in euros.')
+    expect([isNew, await holds(late)]).toEqual([isNew, null])
+    await goOn(late, 'S1-BUILD', 3)
+    await late.readAgain('R1', late.further('S1-BUILD', 'with a bill'), ['L-1'])
+    expect([isNew, await holds(late)]).toEqual([isNew, null])
+    answers(late, 'R1', 3)
+    expect([isNew, (await holds(late))?.trigger]).toEqual([isNew, 'landed:S1-BUILD'])
   }
 
   // Another one repairs what a writer met beside its task, so by itself it lets no message through.

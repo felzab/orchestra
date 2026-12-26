@@ -225,9 +225,9 @@ test('a report is stored with the stage and the commit of its order, or of the m
 
 test('whoever reads a fix answers for each requirement its message names, though the order names none of them', async () => {
   const folder = folderOf('orchestra:reviewer')
-  // The second reader of an item has its requirements as text alone.
-  for (const own of [['REQ-3'], []]) {
-    folder.files.set(orderPath, orderFor([briefTexts.job('review-code'), briefTexts.stage('slice-1'), briefTexts.reads('4d5e6f7')], own))
+  // The second reader of an item has its requirements as text alone, and one of the order can have other words by now.
+  for (const [own, stage] of [[['REQ-3'], 'slice-1'], [[], 'slice-1'], [['REQ-3', 'REQ-5'], 'slice-1'], [['REQ-3'], 'whole-1']] as const) {
+    folder.files.set(orderPath, orderFor([briefTexts.job('review-code'), briefTexts.stage(stage), briefTexts.reads('4d5e6f7')], own))
     const fix = fixMessage({ commit: '8e9f0a1', tree: '/tree', diff: '/fix-1.diff', entries: ['L-3'], requirements: ['REQ-5'] })
     folder.files.set(messagesFile(shop, 'S1-BUILD'), `${messageTexts.heading('2026-01-02T02:00:00+00:00', 2, 'S1-BUILD', false)}\n\n\`\`\`\n${fix}\n\`\`\`\n`)
     const onFix = { ...reader, requirements: [], reread: [{ entry: 'L-3', state: 'closed', evidence: 'It sums in cents.' }] }

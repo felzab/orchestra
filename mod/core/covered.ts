@@ -3,6 +3,7 @@
 // The landing, the end, the line at a turn's end and the handback all ask here, so that none of them lets pass what another
 // one names. How many readers a piece of work needs says `planReaders` alone.
 import { isDeclared } from './declared.ts'
+import { isPlanPoint } from './plan-reading.ts'
 import { isForFinding, isStage } from './readers.ts'
 import { hasNothingLeft, isOfSession } from './ready.ts'
 import {
@@ -17,7 +18,9 @@ import {
   type Session,
   type SessionStage,
   type Stage,
+  type Work,
 } from './records.ts'
+import { isSavingsProposal } from './savings.ts'
 
 /** An accepted report on something that was read. */
 export interface Reading {
@@ -84,7 +87,7 @@ interface Span {
 export type Gap = { readonly span?: Span } & (
   /** Fewer were ordered than the level asks for, or nobody. */
   | { readonly kind: 'unread'; readonly item: string | null; readonly stage: Stage }
-  /** It was read, and since then given these requirements, for which no reader has answered. */
+  /** It was read, and since then given these requirements, or other words for them, for which no reader has answered. */
   | { readonly kind: 'unread'; readonly item: string; readonly stage: 'slice'; readonly given: readonly string[] }
   /** They were ordered, and of these no report was accepted. */
   | { readonly kind: 'waits'; readonly item: string | null; readonly stage: Stage; readonly names: readonly string[] }
@@ -254,6 +257,64 @@ export const closedBy = (lines: readonly LedgerLine[], commits: readonly string[
 export function isLastRepair(stand: Numbered, commits: readonly string[]): boolean {
   const closed = closedBy(stand.ledger, commits)
   return closed.length > 0 && closed.every((entry) => isReadByNone(stand, entry))
+}
+
+/**
+ * The entries of one work that wait, those the person let stand, and those about orchestra itself. One of these
+ * says so in its text, as `guide/ending.md` has it, and may name others by their ids in brackets. One of those that is the
+ * person's or important waits all the same, since a text can name an entry for another reason too.
+ */
+export function sortEntries<T extends LedgerEntry>(items: readonly T[]) {
+  const reports = items.filter(({ kind, text }) => kind === 'finding' && /\bto report\b.*\borchestra's own\b/is.test(text))
+  const isMinor = ({ kind, holder, class: weight }: LedgerEntry): boolean =>
+    kind === 'finding' && holder === 'coordinator' && weight !== 'important'
+  const isOwnFault = (entry: LedgerEntry): boolean =>
+    reports.some((one) => one === entry || (isMinor(entry) && one.text.includes(`(${entry.id})`)))
+  const others = items.filter((entry) => !isOwnFault(entry))
+  return {
+    waiting: others.filter((entry) => !isLetStand(entry)),
+    letStand: others.filter(isLetStand),
+    ownFaults: items.filter(isOwnFault),
+  }
+}
+
+/** What says whether somebody is still to mend a finding. */
+export interface MendFacts {
+  readonly work: Pick<Work, 'kind'>
+  readonly plan: Pick<Plan, 'items'>
+  readonly session: Pick<Session, 'name'>
+  readonly helpers: readonly Helper[]
+  readonly log: readonly LogLine[]
+  readonly ledger: readonly LedgerLine[]
+  /** The open entries of the ledger. */
+  readonly entries: readonly LedgerEntry[]
+}
+
+/**
+ * The open findings that the session does not end before they are mended, what is important and what is small. In a review the
+ * findings are the result. A proposal to save is over with its plan, and what was found of the requirements before anybody built
+ * is no fault of anything built. What the coordinator opened itself for later work, as a lesson, and a fault of orchestra's own
+ * are meant to outlive this one. What a review found and the person did not choose stays too.
+ */
+export function toMend(facts: MendFacts): readonly LedgerEntry[] {
+  if (facts.work.kind === 'review') return []
+  const { waiting } = sortEntries(facts.entries)
+  const isSmall = (entry: LedgerEntry): boolean =>
+    waiting.includes(entry) && entry.kind === 'finding' && !isSavingsProposal(entry) && (entry.from !== undefined || entry.item !== undefined) && !isPassedOver(facts, entry)
+  return facts.entries.filter((entry) => !isPlanPoint(entry) && (entry.class === 'important' ? !isLetStand(entry) : isSmall(entry)))
+}
+
+/**
+ * Whether a review found it that went on to repairs since, and nobody ever gave it to an item, as is done with what the person
+ * chooses. Whatever was found before anything was built is the review's.
+ */
+function isPassedOver({ plan, session, helpers, log, ledger }: MendFacts, { id, at }: LedgerEntry): boolean {
+  if (plan.items?.some(({ stage }) => stage === 'slice') !== true) return false
+  const built = [
+    ...helpers.flatMap((one) => (one.type === 'orchestra:writer' && one.session === session.name ? [Date.parse(one.dispatchedAt ?? '')] : [])),
+    ...log.flatMap((line) => (isOfKind(line, 'landed') && line.session === session.name ? [Date.parse(line.at)] : [])),
+  ]
+  return !built.some((time) => time <= Date.parse(at)) && !ledger.some((line) => line.id === id && line.event !== 'close' && typeof line.item === 'string')
 }
 
 /** What is known of the findings. */

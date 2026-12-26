@@ -11,7 +11,7 @@ import { findSteps, findWaiting, nameDue } from '../mod/core/due.ts'
 import { findOpenSession } from '../mod/core/holder.ts'
 import type { Helper, LedgerEntry, Plan, PlannedItem, SessionStage, Work } from '../mod/core/records.ts'
 import { lastRepair } from '../mod/core/covered.ts'
-import { fixReadingOf } from '../mod/core/review-message.ts'
+import { type FixReading, fixReadingOf } from '../mod/core/review-message.ts'
 import type { Answer, EndFacts, JsonObject, RefusalFacts } from '../mod/core/types.ts'
 import { readDue } from '../mod/events/due.ts'
 import { findLiveSession } from '../mod/io/holder.ts'
@@ -417,19 +417,20 @@ async function play(walk: Walk, told: string[]) {
     if (strange.length > 0) throw new Fault('refused', `${name} is asked about ${strange.join(' ')}, which ${by?.name ?? ''} does not mend`)
     await answers(name, fix, edits.filter(({ line }) => lines.includes(`+${line}`)), isCalm)
   }
-  const answers = async (name: string, fix: { readonly commit?: string; readonly entries: readonly string[] }, seen: readonly Edit[], isCalm: boolean): Promise<void> => {
+  const answers = async (name: string, { commit, entries, requirements = [] }: Partial<FixReading> & Pick<FixReading, 'entries'>, seen: readonly Edit[], isCalm: boolean): Promise<void> => {
     message(name)
     await pass()
     sees(name, [...seen, ...(reread.get(name) ?? [])])
     reread.set(name, [])
     // What is small is called open often, so that a session comes to the last repair of it.
-    const isSmallFix = isCalm && fix.entries.length > 0 && fix.entries.every((id) => openedAs(id)?.class === 'minor')
+    const isSmallFix = isCalm && entries.length > 0 && entries.every((id) => openedAs(id)?.class === 'minor')
     const bad = isSmallFix ? smallLuck : luck
     const isOpen = isCalm ? bad.left > 0 && chance(isSmallFix ? 0.6 : 0.15) : chance(0.3)
     if (isOpen && isCalm) bad.left -= 1
-    say(`${name} reads the fix ${seen.map(({ line }) => line).join(' ')} for ${fix.entries.join(' ')} as ${isOpen ? 'open' : 'closed'}`)
-    await file(name, { ...(fix.commit === undefined ? {} : { commit: fix.commit }), reread: fix.entries.map((entry) => ({ entry, state: isOpen ? 'open' : 'closed', evidence: 'Seen.' })) })
+    say(`${name} reads the fix ${seen.map(({ line }) => line).join(' ')} for ${entries.join(' ')} as ${isOpen ? 'open' : 'closed'}`)
+    await file(name, { ...(commit === undefined ? {} : { commit }), reread: entries.map((entry) => ({ entry, state: isOpen ? 'open' : 'closed', evidence: 'Seen.' })), requirements: requirements.map((id) => ({ id, verdict: 'met', evidence: 'Seen.' })) })
     await judge(name)
+    if (!sentBack.has(name)) holdWithFix(requirements)
   }
   /** Sends out whom an answer of `review` names. */
   const sendAll = async ({ text }: Answer, isCalm: boolean): Promise<void> => {
@@ -523,6 +524,10 @@ async function play(walk: Walk, told: string[]) {
     const { item, stage } = readFacts(orderOf(originOf(name)), originOf(name)) ?? {}
     if (stage?.stage !== 'slice') return
     for (const [id] of orderOf(originOf(name)).matchAll(/REQ-\d+/g)) heldAgainst.add(`${item ?? ''} ${id}`)
+  }
+  /** So does whoever reads a repair, of each that its message names. */
+  const holdWithFix = (ids: readonly string[]): void => {
+    for (const { id, requirements } of plan().items ?? []) for (const one of requirements) if (ids.includes(one)) heldAgainst.add(`${id} ${one}`)
   }
   /** What one item was to meet is asked of another: where one was read already, of that one. */
   const moveWish = (to: string): void => {
@@ -806,12 +811,16 @@ async function play(walk: Walk, told: string[]) {
       }
     })
     // The whole and the use of it come last, as an answer lists them, and each finds what stands by then.
-    await each(/(S\d+) was changed after it was read\. Call `review` with "fix" as (\S+) and .*? finds nothing new, call `review` with the stage `slice`(?: and (?:the item S\d+|"span" as (\{.*?\})))?\./g, async ([item = '', by = '', span]) => {
+    /** Whoever found what the last change mends reads it, and where nobody did, or that brings nothing new, a further reader does. */
+    const readAnew = async ([item = '', by = '', span]: readonly string[]): Promise<void> => {
       const found = [...mends].filter(([who]) => who === by || (edits.some((one) => one.item === item && one.commit === who))).flatMap(([, ids]) => ids)
       const stage = found.length === 0 ? 'slice' : stageOf(found.at(-1) ?? '')
       const answer = await named('review', { stage, fix: by }, isNothingNew)
       if (answer.exitCode !== 0) await named('review', { stage: 'slice', ...spanOf('slice', item, span) })
-    })
+    }
+    const further = 'finds nothing new, call `review` with the stage `slice`(?: and (?:the item S\\d+|"span" as (\\{.*?\\})))?\\.'
+    await each(new RegExp(`(S\\d+) was changed after it was read\\. Call \`review\` with "fix" as (\\S+) and .*? ${further}`, 'g'), readAnew)
+    await each(new RegExp(`(S\\d+) was given .*? after it was read, .*? "fix" as (\\S+): that reader .*? ${further}`, 'g'), readAnew)
     await each(/(S\d+|The whole of the session|The result of the session) was not (?:read by all that its level asks for|tried out by anybody) yet\. Call `review` with the stage `(\w+)`(?: and "span" as (\{.*?\}))?/g, ([what = '', stage = '', span]) =>
       named('review', { stage, ...spanOf(stage, what.startsWith('S') ? what : null, span) }),
     )

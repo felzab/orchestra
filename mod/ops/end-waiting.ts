@@ -1,6 +1,6 @@
 // What is still open at an end: the reports nobody judged, and what a work leaves for its project.
 import type { EngineInterface } from 'claude-code'
-import { isLetStand } from '../core/covered.ts'
+import { sortEntries } from '../core/covered.ts'
 import { findUnjudged } from '../core/due.ts'
 import { agentsFolder, logFolder, reportsFolder } from '../core/paths.ts'
 import { isForPerson } from '../core/questions.ts'
@@ -22,25 +22,6 @@ import { endWaitingTexts } from '../text/end-waiting.ts'
  */
 export const outlives = (entry: LedgerEntry): boolean =>
   !isSavingsProposal(entry) && (['finding', 'step', 'upstream'].includes(entry.kind) || isForPerson(entry))
-
-/**
- * The entries of one work that wait, those the person let stand, and those about orchestra itself. One of these
- * says so in its text, as `guide/ending.md` has it, and may name others by their ids in brackets. One of those that is the
- * person's or important waits all the same, since a text can name an entry for another reason too.
- */
-export function sortEntries<T extends LedgerEntry>(items: readonly T[]) {
-  const reports = items.filter(({ kind, text }) => kind === 'finding' && /\bto report\b.*\borchestra's own\b/is.test(text))
-  const isMinor = ({ kind, holder, class: weight }: LedgerEntry): boolean =>
-    kind === 'finding' && holder === 'coordinator' && weight !== 'important'
-  const isOwnFault = (entry: LedgerEntry): boolean =>
-    reports.some((one) => one === entry || (isMinor(entry) && one.text.includes(`(${entry.id})`)))
-  const others = items.filter((entry) => !isOwnFault(entry))
-  return {
-    waiting: others.filter((entry) => !isLetStand(entry)),
-    letStand: others.filter(isLetStand),
-    ownFaults: items.filter(isOwnFault),
-  }
-}
 
 /** What the list took over: the sentence on it, and whether nothing is missing there. */
 interface LeftForProject {

@@ -297,6 +297,10 @@ test('each state is said in words, and a first session names no time before one 
   expect(await said({ plan: { items: [item('S1')] } })).toBe(
     'There is no measured figure yet of when this is done. The plan calls for 2 agents on 1 part so far, and repairs usually add more.',
   )
+  // Nobody looks for faults at the level quick, and a review mends none of its own accord.
+  for (const [given, agents] of [[{ change: { way: 'quick' } }, '1 agent'], [{ kind: 'review' }, '1 agent']] as const) {
+    expect(await said({ ...given, plan: { items: [item('S1')] } })).toBe(`There is no measured figure yet of when this is done. The plan calls for ${agents} on 1 part so far.`)
+  }
   // Five more to build at once and to read, for 60 and 20, and one reader of the whole for 20. Behind either reading a repair
   // takes 30 and the second look 10.
   expect(await said(first(1, both))).toBe(
@@ -986,7 +990,8 @@ test('a told time goes at once where a build nobody measured comes in, and with 
 
 test('while a finding is open the end counts its repair, though everyone has read, and one that the person lets stand holds nothing', async () => {
   const read = measured('S1-REVIEW-CODE', 'review-code', 10)
-  const finding = { id: 'L-1', at: at(-5), event: 'open', kind: 'finding', text: 'It loses a sale.', holder: 'coordinator' }
+  const own = { id: 'L-1', at: at(-5), event: 'open', kind: 'finding', text: 'It loses a sale.', holder: 'coordinator' }
+  const finding = { ...own, from: 'S1-REVIEW-CODE 1 F1' }
   const of = (entry: JsonObject | null) => {
     const one = shop({ plan: { items: [item('S1')] }, helpers: [built.helper, read.helper], lines: [before, built.line, read.line] })
     if (entry !== null) one.files.set(`${data}/shop/ledger/0001.jsonl`, `${JSON.stringify(entry)}\n`)
@@ -996,7 +1001,17 @@ test('while a finding is open the end counts its repair, though everyone has rea
   const answer = await of(finding).estimate()
   expect(answer).toStartWith('As a rough guess, this is done today around 12:30, in about 30 minutes; it can take between 15 minutes and 1 hour.')
   expect(answer).toEndWith('\n\nNo further agent is planned, but what was found is still to be mended and looked at again.')
-  for (const entry of [null, { ...finding, holder: 'person', ruling: 1 }]) expect([entry, await of(entry).estimate()]).toEqual([entry, estimateTexts.nothingLeft])
+  // Nor does what `end` leaves for later: a lesson and a fault of orchestra's own, a saving, and a point on the requirements.
+  const others = [
+    { ...finding, holder: 'person', ruling: 1 },
+    { ...own, class: 'minor', text: 'The bill was forgotten twice.' },
+    { ...finding, class: 'minor', text: "To report: orchestra's own line at a turn's end is wrong." },
+    { ...finding, class: 'optional', from: 'shop-2-SAVINGS-READ-PLAN 1 F1' },
+    { ...finding, class: 'important', from: 'shop-2-REQUIREMENTS-READ-PLAN 1 F1' },
+  ]
+  for (const entry of [null, ...others]) expect([entry, await of(entry).estimate()]).toEqual([entry, estimateTexts.nothingLeft])
+  // What is important is mended whoever opened it, and so is what somebody gave to a part.
+  for (const entry of [{ ...own, class: 'important' }, { ...own, class: 'minor', item: 'S1' }]) expect([entry, await of(entry).estimate()]).toEqual([entry, answer])
 })
 
 test('once the work has ended it says when, and that no conversation works here only where none did', async () => {

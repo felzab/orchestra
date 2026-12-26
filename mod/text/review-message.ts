@@ -12,13 +12,16 @@ export const fixMessageTexts = {
   tree: 'Tree: ',
   diff: 'Diff: ',
   findings: 'Findings: ',
-  /** Only where the item was given one since it was read. */
+  /** Only where the item was given one, or one got other words, since it was read. */
   requirements: 'Requirements: ',
   /** The page. */
   asks: [
     'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
     'Then call report. In `reread` say of each of these findings whether it is closed or still open, with the evidence. File as a finding only what is wrong in what the fix wrote or what it breaks elsewhere.',
   ].join('\n'),
+  /** Behind it, for whoever tried the work out, of whom nothing else asks that and in whose place nobody else is sent. */
+  useAgain:
+    'You tried the work out, so use it here too: go through each flow that the fix touches once more, from its first step to its last, as your order says and with the project as it stands at that commit. Under `done` name each of these runs with its commands, also where every step ended well. What you cannot run here goes in `notVerified`.',
   /**
    * Of files that only a program opens Git says no more than that they differ. `commit` holds the file as it was before the
    * fix.
@@ -34,7 +37,7 @@ export const fixMessageTexts = {
   /** Behind it, the requirements the message names, each as the line that an order has of it. */
   given: (requirements: readonly string[]): string =>
     [
-      'The item was given these requirements after it was read, and nobody has held it against them yet. Hold all of the item against each, as the tree has it at that commit, and not the diff alone. Give each its verdict in `requirements`, and say in `evidenceHolds` whether its evidence would fail if what meets it were taken away:',
+      'The item was given these requirements, or these words of them, after it was read, and nobody has held it against them yet. Hold all of the item against each, as the tree has it at that commit, and not the diff alone. Give each its verdict in `requirements`, and say in `evidenceHolds` whether its evidence would fail if what meets it were taken away:',
       listed(requirements),
     ].join('\n'),
   /** Behind it, where a checklist holds for what the fix changed. `checklists` are paths. */

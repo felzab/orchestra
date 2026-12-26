@@ -61,7 +61,7 @@ it does not hold, they change nothing and hand it back.
   `moot`, naming it.
 - Your own change you repair yourself, commit and record with `land`.
 - Each fix is read by whoever found the fault, by `review` with `fix`, or by its stage `slice` where no
-  reader found it. At `thorough`, where somebody had tried it out before, the flow it touched is then
+  reader found it. At `thorough`, where another agent had tried it out, the flow it touched is then
   tried again, by `exercise` with `item` and `flow`.
 
 **A second agent goes to one case alone:** a finding not of class `optional`, one without a class among them,
