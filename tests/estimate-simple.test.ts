@@ -20,21 +20,29 @@ const clock = (minutes: number): string => at(minutes).slice(11, 16)
 interface Made {
   readonly start: number
   readonly check?: number
+  /** When a further wish came into the open session, and when whoever checks it got a message on that. */
+  readonly wish?: number
+  readonly asked?: number
   readonly end?: number
   readonly week?: readonly [number, number]
   readonly session?: Partial<Work['sessions'][0]>
   readonly plan?: JsonObject
 }
 
-function filesOf(name: string, { start, check, end, week = [40, 40], session, plan }: Made): Record<string, string> {
+function filesOf(name: string, { start, check, wish, asked, end, week = [40, 40], session, plan }: Made): Record<string, string> {
   const folder = `${data}/${name}`
   const usage = { kind: 'usage', session: `${name}-1`, conversation: me, resetsAt: '2026-01-05T00:00:00.000Z', agents: 0 }
   const [first] = recorded.sessions
   const own = { ...first, name: `${name}-1`, start: at(start), end: end === undefined ? null : at(end), conversations: [{ id: me, title: null, since: at(start) }], ...session }
   const readings = [{ at: at(start), when: 'start', percent: week[0] }, ...(end === undefined ? [] : [{ at: at(end), when: 'end', percent: week[1] }])]
+  const line = { session: `${name}-1`, conversation: me }
+  const later = [
+    ...(wish === undefined ? [] : [{ ...line, at: at(wish), kind: 'wentOn', operation: 'open' }]),
+    ...(asked === undefined ? [] : [{ ...line, at: at(asked), kind: 'messaged', agent: 'CHECK', round: 2 }]),
+  ]
   return {
     [`${folder}/work.json`]: JSON.stringify({ ...recorded, name, end: end === undefined ? null : { at: at(end), how: 'done' }, sessions: [own] }),
-    [`${folder}/log/0001.jsonl`]: readings.map((one) => `${JSON.stringify({ ...usage, ...one })}\n`).join(''),
+    [`${folder}/log/0001.jsonl`]: [...readings.map((one) => ({ ...usage, ...one })), ...later].map((one) => `${JSON.stringify(one)}\n`).join(''),
     ...(check === undefined ? {} : { [`${folder}/agents/CHECK.json`]: JSON.stringify({ name: 'CHECK', session: `${name}-1`, state: 'reported', report: null, job: 'check', rounds: 1, dispatchedAt: at(check) }) }),
     ...(plan === undefined ? {} : { [`${folder}/plan.json`]: JSON.stringify(plan) }),
   }
@@ -48,10 +56,10 @@ const own: readonly Made[] = [
 ]
 const plan = { format: 1, sessions: [] }
 
-function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me }: { readonly share?: number; readonly holder?: string } = {}) {
+function folderOf(past: readonly Made[], open: Made | null, { share = 41, holder = me, files = {} }: { readonly share?: number; readonly holder?: string; readonly files?: Record<string, string> } = {}) {
   const works = past.map((one, index) => filesOf(`old-${String(index)}`, one))
   const standing = open === null ? {} : { ...filesOf('shop', open), [held]: JSON.stringify({ conversation: holder, title: 'shop-1', work: 'shop' }) }
-  const engine = inProject(makeCaller({ now, files: Object.assign({ '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }, ...works, standing) as Record<string, string> }))
+  const engine = inProject(makeCaller({ now, files: Object.assign({ '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}' }, ...works, standing, files) as Record<string, string> }))
   if (open !== null) engine.state.set('heldWork', 'shop')
   const submitted: string[] = []
   const $ = {
@@ -84,6 +92,8 @@ test('the typed estimate names the end of a work without a plan by the ended one
     ['being checked, with one time for the likely and the longest', own, { start: -30, check: -7 }, `Probably done by ${clock(3)} if it goes as usual.`],
     ['checked for longer than any', own, { start: -30, check: -14 }, 'The check and what it brings take longer than usual, so I name no end.'],
     ['one in which the computer slept', [...own, slept], building, 'Your last 4 such works mostly took 12 to 47 minutes in all'],
+    ['one of two in which the computer slept', [...own.slice(0, 1), slept], building, 'Your last 2 such works mostly took about 12 minutes in all'],
+    ['two that both count', own.slice(0, 2), building, 'Your last 2 such works mostly took 12 to 20 minutes in all'],
     ['one with a plan and one that nobody checked', [...own, { start: -99, check: -98, end: -1, plan }, { start: -99, end: -1 }], building, 'Your last 3 such works'],
     ['too few', own.slice(0, 1), building, 'Such works mostly took 6 to 43 minutes in all'],
     ['too few, being checked', [], { start: -30, check: 0 }, `Probably done around ${clock(8)}, between ${clock(3)} and ${clock(18)}. That goes by trials of orchestra itself`],
@@ -95,6 +105,31 @@ test('the typed estimate names the end of a work without a plan by the ended one
     const folder = folderOf(past, open)
     expect([name, await folder.type()]).toEqual([name, expect.stringContaining(says)])
     expect([name, folder.submitted]).toEqual([name, name === 'stopped' ? [] : [`${opening} ${texts.look}`]])
+  }
+})
+
+test('the typed estimate says that nobody looks over a plan of which nothing is left to build', async () => {
+  const item = { id: 'S1', title: 'The till', paths: ['a.ts'], requirements: [], premises: [] }
+  for (const [landed, isSaid] of [[{ landed: '4d5e6f7' }, true], [{}, false]] as const) {
+    const said = await folderOf([], { start: -10, plan: { ...plan, items: [{ ...item, ...landed }] } }).type()
+    expect([isSaid, said.endsWith(estimateTexts.nobodyLooks)]).toEqual([isSaid, isSaid])
+  }
+})
+
+test('the weekly stop holds back the end of a work whose check is still to go out, and of no other', async () => {
+  const waiting = { [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at: at(-3), event: 'open', kind: 'dispatch', text: 'Dispatch CHECK-2', holder: 'coordinator', trigger: 'reset', agent: 'CHECK-2' })}\n` }
+  const cases: readonly (readonly [string, Made, Record<string, string>, string])[] = [
+    ['no check yet', { start: -10 }, {}, 'There is no end to tell now'],
+    ['a second one waits', { start: -30, check: -4 }, waiting, 'There is no end to tell now'],
+    ['the check is out', { start: -30, check: -4 }, {}, 'Probably done around'],
+    ['a wish came since', { start: -30, check: -14, wish: -5 }, {}, 'There is no end to tell now'],
+    ['a wish came since, and its check is out', { start: -30, check: -14, wish: -5, asked: -4 }, {}, 'Probably done around'],
+    ['nobody checks it', { start: -3, session: { way: 'quick' } }, {}, texts.quick],
+  ]
+  for (const [name, open, files, says] of cases) {
+    const folder = folderOf(own, open, { share: 94, files })
+    expect([name, await folder.call('estimate')]).toEqual([name, expect.stringContaining(says)])
+    expect([name, (await folder.call('status')).includes('Probably done around')]).toEqual([name, name.endsWith('check is out')])
   }
 })
 

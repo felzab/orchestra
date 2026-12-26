@@ -12,6 +12,7 @@ import { git } from './git.ts'
 import { logLine } from './log.ts'
 import { settleBranch } from './merged-branch.ts'
 import { removeFolder } from './remove-folder.ts'
+import { baseBelow } from './session-cut.ts'
 import { changeJson, reach, readJson, readLines } from './store.ts'
 import { commitOf } from './tree-record.ts'
 import { listTrees } from './unlanded.ts'
@@ -72,18 +73,27 @@ export async function sweep($: EngineInterface, call: Call, isStart = false): Pr
   if (gone.sessions.length + gone.branches.length > 0) await logLine($, call, 'swept', gone)
 
   const from = await $.clock.now()
-  const standing = here
-    .flatMap(({ sessions }) => sessions)
+  const sessions = here.flatMap((work) => work.sessions)
+  const standing = sessions
     .filter(({ branch }) => branch !== null && branches.includes(branch))
     // The one that ended last comes first, so that old ones that stay for good use up no time that it needs.
     .sort((one, other) => Date.parse(other.end ?? never) - Date.parse(one.end ?? never))
   for (const session of standing) {
     call.signal.throwIfAborted()
     if ((await $.clock.now()) - from > longest) break
-    const sentence = await settleBranch($, call, session, isStart)
+    const sentence = await settleBranch($, call, { ...session, base: rootOf(sessions, session.base) }, isStart)
     if (sentence !== null) said.push(sentence)
   }
   return said
+}
+
+/**
+ * The base below the sessions that were cut one from the other, as a later wish is from work that is not merged. Work goes
+ * into that one, and the branch of an earlier session is deleted once it is merged.
+ */
+function rootOf(sessions: readonly Session[], base: string | null): string | null {
+  const below = baseBelow(sessions, base)
+  return below === base ? base : rootOf(sessions, below)
 }
 
 interface Cleared {

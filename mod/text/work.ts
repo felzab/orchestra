@@ -164,6 +164,9 @@ export const workTexts = {
     `No session of a work "${work}" is open in this conversation, so the request was not kept. A new work needs "kind" ` +
     `beside "request". A work of that name that waits here is gone on with by /orchestra:do begin work=${work}; then ` +
     'make the same call again.',
+  /** The same of one that ended and does not go on, since it had a plan or ended in another conversation. */
+  newWork: (work: string): string =>
+    `The work "${work}" has ended and does not go on here, so the request was not kept. Open it as a new work, with "kind" and a name of its own.`,
   opened: (session: string, work: string, folder: string): string =>
     `Session "${session}" of the work "${work}" is open. Its files stand in ${folder}.`,
   /** Of a work that had ended. */

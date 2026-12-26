@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 import { findOpenSession, minutesBetween } from '../core/holder.ts'
 import { agentsFolder, workFolder } from '../core/paths.ts'
 import { asHelper, type Helper, type Work } from '../core/records.ts'
+import { isChecker } from '../core/simple.ts'
 import type { Gathered, Section } from '../core/types.ts'
 import { ownTypeOf } from '../io/agents.ts'
 import { type Settings, settingsPath } from '../io/config.ts'
@@ -27,10 +28,13 @@ export function unlandedSection(
       const [{ items }, now, inForce] = await Promise.all([works, $.clock.now(), settings])
       const describe = async (work: Work): Promise<readonly string[]> => {
         const { name } = work
-        const left = (await unlandedWork($, call, name)).filter(({ isRunning }) => !isRunning)
-        if (left.length === 0) return []
+        const ended = (await unlandedWork($, call, name)).filter(({ isRunning }) => !isRunning)
+        if (ended.length === 0) return []
         const folder = workFolder(call.place.roots, name)
         const { items: records } = await readEntries($, agentsFolder(folder), asHelper)
+        // What whoever checks a work without a plan leaves in its copy are trials of its own, which `end` clears by itself.
+        const checkers = findOpenSession(work) === null ? [] : records.filter(({ value }) => isChecker(value)).map(({ value }) => value.name)
+        const left = ended.filter(({ agent }) => !checkers.includes(agent))
         const nameOf = call.caller === 'person' ? await readNames($, folder) : null
         const list = (heading: string, wanted: readonly Unlanded[]): readonly string[] => {
           const lines = wanted.map(({ at, ...one }) => {

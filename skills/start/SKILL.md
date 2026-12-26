@@ -40,9 +40,9 @@ Then name which one it is, read `coordinator.md`, `goals.md`, `method.md` and `t
 turns out to hold later: commit what stands, and make it the first item of the plan. "Check it thoroughly" is none
 of these.
 
-**The level** is your choice, but their own word on it stands above yours: `thorough` where a mistake would take
-somebody's money, show or lose what is private or stored, or let the wrong person in, or where they ask for a
-thorough check, and `simple` for all else.
+**The level** is your choice, but the one they set, which `begin` names, stands above it, and what they ask for now
+above both: `thorough` where a mistake would take somebody's money, show or lose what is private or stored, or let the
+wrong person in, or where they ask for a thorough check, and `simple` for all else.
 
 ## 3. Ask before you build
 
@@ -59,7 +59,8 @@ Ask all of it in one dialog of at most four questions, each with its background 
 recommendation first. The last one is always "Shall I build this?": what they get, what you took for granted, the
 level with half a sentence of reason and who checks it then, and that at the end it goes into their main version on
 this computer and nothing goes online, and how long it takes and how much of their week, as `begin` says it, in five
-lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end.
+lines at most. Where the request says yes already, or nobody can answer, ask nothing and say these lines at the end;
+but where `begin` says that nobody typed the start, its words count.
 
 A wish that changes only words or the look of what is there needs no question: do it, with `unchecked` at true in
 `open`.
@@ -75,6 +76,7 @@ all of it yourself, as this project does such things. Besides:
   counted or taken in silence.
 - Use the result once as they will and once wrongly, and look at each page as a picture and as it prints: what one sees
   first does what their words wish. Start a browser with `--headless --disable-gpu`, and nothing that opens a window.
+- Try things out in a copy outside their project, never in their own files, and delete it afterwards.
 - See each test of what matters fail once, also one for what must not be lost or changed unasked.
 - Open each Word or Excel file you made, and work its sums out anew.
 - Commit your own files by their paths, and no password, private name or file of theirs.
@@ -89,10 +91,12 @@ and says the rest. Only where the result is in no commit, say behind its prompt 
 At `thorough` make a second call beside it, the same with `CHECK-2` in place of `CHECK` in its name and its path, and
 with this line alone behind its prompt: "Make this happen: " and the one harm, such as "a wrong sum nobody notices".
 
-See each point for yourself, then mend all that are true in one go, the small ones too. What only the person can say
-you ask in one dialog. Then commit, and send the first of them one message: the commit, which its copy goes to by
-`git checkout --detach`, the points it is to try again, and that it looks for what your repair broke. Mend
-what that brings. Nobody looks a third time.
+See each point for yourself, then mend all that are true in one go, the small ones too. Go through each report point by
+point: each is mended, or named to the person with the reason. What only the person can say you ask in one dialog. Then
+commit, and send whoever checked all of it one message: the commit, which its copy goes to by `git checkout --detach`,
+the points it is to try again, and that it looks for what your repair broke. Mend what that brings. Nobody looks at that
+again, and `end` names it. A wish that came after a check gets one look of its own, which `end` words, and what it
+brings gets none.
 
 ## 6. The end
 
@@ -111,8 +115,8 @@ Then write the closing message, in their language and in fifteen lines at most:
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
 words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
-section 4, send whoever checked the work the one message that `open` gives in place of the calls of section 5, and go
-on there with what comes back.
+section 4, send whoever checked the work the one message that `open` gives in place of section 5, and mend what comes
+back: that one look is all it gets.
 
 Push, publish and delete only on their word. Where they say that they leave, call `away` with their words, build what
 you would have recommended, and name it at the end.

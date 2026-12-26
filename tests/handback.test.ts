@@ -443,6 +443,12 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   expect(turned.get(headings.checked)).toBe(handbackTexts.noneShown)
 })
 
+test('a review says how many of its questions are answered, and not that something holds', async () => {
+  const requirements = ['Is the tea right?', 'Is the till right?'].map((statement, index) => requirement(`REQ-${String(index + 1)}`, statement, index === 0 ? shown(null) : {}))
+  const one = project({ kind: 'review', plan: { requirements, sessions: [next] }, session: { branch: null, base: null } })
+  expect(partsOf((await one.end('coordinator', { endsWork: 'Enough.' })).text).get(headings.outcome)).toContain('What it had to answer: 1 answered, 1 still open.')
+})
+
 test('what waits for a last look of the person is counted apart from what was shown to hold, and the look is named once', async () => {
   const statements = ['It opens.', 'It prints.', 'It adds up.']
   const requirements = statements.map((statement, index) => requirement(`REQ-${String(index + 1)}`, statement, shown(null)))
@@ -837,7 +843,7 @@ test('what Claude turned down of what agents found in its own work is named, wit
   const items = [item('S1', 'The till', [], 'c1'), item('S2', 'The list', [], 'c2'), { ...item('S3', 'The whole', []), stage: 'whole' as const }]
   const own = { ...landing('S1', 'c1', 'src/a.ts'), agent: null }
   for (const [name, first, expected] of [
-    ['one part is its own', own, ['The total rounds down (src/a.ts :: total)', 'The help lacks a word']],
+    ['one part is its own', own, ['The total rounds down (src/a.ts :: total)', 'The help lacks a word'].map((text) => ({ text, reason: 'It is meant so.' }))],
     ['agents built all of it', landing('S1', 'c1', 'src/a.ts'), []],
   ] as const) {
     const log = [first, landing('S2', 'c2', 'src/b.ts'), { kind: 'judged', agent: 'CHECK', round: 1, verdict: 'accepted', reason: null }]
@@ -845,7 +851,7 @@ test('what Claude turned down of what agents found in its own work is named, wit
     const { text } = await one.end()
     const left = partsOf(text).get(headings.left)
     expect([name, left]).toEqual([name, expected.length === 0 ? handbackTexts.nothingLeft : handbackTexts.turnedDown(expected, true)])
-    if (expected.length > 0) expect(left).toContain('turned down 2 findings')
+    if (expected.length > 0) for (const said of ['turned down 2 findings', '- The total rounds down. Why: It is meant so.']) expect(left).toContain(said)
   }
 })
 

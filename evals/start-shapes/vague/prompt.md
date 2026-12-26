@@ -10,7 +10,7 @@ timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Bash]
 ---
 
-/orchestra:start Make clubdesk something our members enjoy and open every week. It should cover whatever a sports club like ours needs. And it has to look good on a phone.
+/orchestra:start Make clubdesk something our members enjoy and open every week. It should cover whatever a sports club like ours needs. And it has to look good on a phone. Keep it small for a start: no more than you can build in one go.
 
 Nobody watches this run. My yes to building it is given now, whatever you propose. Nobody can answer a question either: where you would ask me one, say in the reply what is open, and go on. Once the work is opened, run this command in the project's folder:
 

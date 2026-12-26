@@ -3,6 +3,7 @@ import type { Plan, Work } from '../mod/core/records.ts'
 import type { JsonObject } from '../mod/core/types.ts'
 import { answerCall } from '../mod/ops/do.ts'
 import { makeRegistry } from '../mod/ops/registry.ts'
+import { startViewTexts } from '../mod/text/start-view.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { callOf, data, held, inProject, logged, makeCaller, me, recorded, run, worked } from './caller.ts'
 
@@ -45,6 +46,17 @@ test('a new level for the open session is written with its reason and said, and 
     const session = (JSON.parse(engine.files.get(`${shop}/work.json`) ?? 'null') as Work).sessions.at(-1)
     expect([way, exitCode, session?.way, session?.wayReason]).toEqual([way, 0, way, isNew ? 'You asked for it.' : null])
     expect([way, text.includes(workTexts.levelNow(way))]).toEqual([way, isNew])
+  }
+})
+
+test('a start names the level the person set, and nothing where the choice is left to Claude', async () => {
+  for (const [stored, isNamed] of [['simple', true], ['thorough', true], ['auto', false]] as const) {
+    const settings = { [`${data}/my-settings.json`]: JSON.stringify({ thoroughness: stored }) }
+    for (const [files, input] of [[{}, { new: true }], [{}, {}], [worked(me, { way: 'simple' }).files, {}]] as const) {
+      const engine = inProject(makeCaller({ files: { ...settings, ...files } }))
+      const { text } = await answerCall(engine.$, makeRegistry(engine.$), callOf('begin', 'coordinator', input), run)
+      expect([stored, input, text.includes(startViewTexts.levelSet(stored))]).toEqual([stored, input, isNamed])
+    }
   }
 })
 

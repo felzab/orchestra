@@ -231,8 +231,10 @@ test('a finding closed by a commit that is given up opens again, and of an ended
       { id, at, event: 'open', kind: 'finding', text: `Finding ${id}.`, holder: 'coordinator', class: 'minor' },
       { id, at, event: 'close', how: 'fixed', evidence },
     ])
+    // What was proposed to save in a plan is over with the work.
+    const saving = { id: 'L-3', at, event: 'open', kind: 'finding', text: 'Drop S3.', holder: 'coordinator', class: 'optional', from: 'shop-1-SAVINGS-READ-PLAN 1 F1' }
     const path = `${data}/${work}/ledger/0001.jsonl`
-    made.files.set(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
+    made.files.set(path, [saving, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''))
     // The tree stays until the finding is open, nothing says before that the work is given up, and the same call goes on.
     made.holdFile(path, 'EPERM', 1000)
     const input: JsonObject = work === 'old' ? { reason, work } : { reason }
@@ -240,11 +242,11 @@ test('a finding closed by a commit that is given up opens again, and of an ended
     expect(made.discarded(`${data}/${work}/log/0001.jsonl`)).toEqual([])
     made.holdFile(path, 'EPERM', 0)
     expect([(await made.call(name, input)).exitCode, made.treeStands()]).toEqual([0, false])
-    const added = (made.files.get(path) ?? '').trim().split('\n').slice(4)
+    const added = (made.files.get(path) ?? '').trim().split('\n').slice(5)
     const text = `${workTexts.openAgain('L-2')}Finding L-2.`
-    expect(added.map((line) => JSON.parse(line) as object)).toMatchObject([{ id: 'L-3', event: 'open', text }])
+    expect(added.map((line) => JSON.parse(line) as object)).toMatchObject([{ id: 'L-4', event: 'open', text }])
     const list = [...made.files].filter(([one]) => one.includes('/waiting/')).map(([, entry]) => JSON.parse(entry) as object)
-    expect(list).toMatchObject(work === 'old' ? [{ id: 'L-3', work, text }] : [])
+    expect(list).toMatchObject(work === 'old' ? [{ id: 'L-4', work, text }] : [])
   }
 })
 
@@ -340,6 +342,18 @@ test('commits that no record would know get a branch of their own, and the first
     const standing = [branch, apart].filter((one) => made.git.commitOf(one) !== null)
     expect([state, standing, made.treeStands()]).toEqual([state, made.kept().map(([one]) => one), false])
   }
+})
+
+test('what an agent leaves on no branch once it was woken again stands beside what was kept before', async () => {
+  const made = shop()
+  const { does, write } = made
+  for (const path of ['a.ts', 'b.ts', 'c.ts']) {
+    if (!made.treeStands()) does('/shop', 'worktree', 'add', '-b', branch, tree)
+    does(tree, 'switch', '--detach', 'shop-1')
+    write(path)
+    expect([path, (await made.call()).exitCode, made.treeStands()]).toEqual([path, 0, false])
+  }
+  expect(made.kept()).toEqual([[apart, unfinished, ['a.ts']], [`${apart}-2`, unfinished, ['b.ts']], [`${apart}-3`, unfinished, ['c.ts']]])
 })
 
 test('where the files cannot all go into a commit nothing is given up, and the answer says why', async () => {

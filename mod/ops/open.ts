@@ -15,23 +15,30 @@ import { addToRequest } from '../core/request.ts'
 import { freeCheckName, isSimple, knownChecker, type Level, levelOf, levels } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
+import { fetchBase } from '../io/base-level.ts'
 import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
+import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
-import { type Change, changeJson, changeText, reach, readEntries, readJson, readLines, writeJson } from '../io/store.ts'
+import { isInBase } from '../io/merged-branch.ts'
+import { type Change, changeJson, changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
+import { leftName, waitingPlace } from '../io/waiting.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames, hasEndedHere } from '../io/works.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
+import { sessionCutTexts } from '../text/session-cut.ts'
 import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
 import { callOfCheck } from './check-order.ts'
+import { outlives } from './end-waiting.ts'
 import { type Judged, judgeWorkspace, makeWorkspace, type Wanted } from './open-workspace.ts'
 import { tellFault } from './sections.ts'
+import { findUnmerged } from './start-base.ts'
 import { tookWork } from './taken.ts'
 
 export function open($: EngineInterface): Operation {
@@ -65,7 +72,8 @@ export function open($: EngineInterface): Operation {
         },
         unchecked: {
           type: 'boolean',
-          description: 'True where only words or a look change, so that at the level simple nobody checks it.',
+          description:
+            'True where only words or a look change, so that nobody checks it, whatever level the person set. It covers this request alone, and beside the level thorough it counts for nothing.',
         },
         wayReason: { type: 'string', description: 'Why it is checked at that level.' },
         session: { type: 'string', minLength: 1, description: 'The planned session to begin.' },
@@ -138,8 +146,9 @@ async function runOpen($: EngineInterface, call: Call): Promise<Outcome> {
   if (reason !== null) return refuse(reason)
   const kind = 'kind' in given ? given.kind : undefined
   const isFull = 'session' in given || kind === 'plan' || kind === 'review'
-  const level = isFull ? 'thorough' : (given.way ?? (await readLevel($, call, given.work)))
-  const how: Way = { way: level === 'simple' && given.unchecked === true ? 'quick' : level, wayReason: given.wayReason ?? null }
+  const isUnchecked = given.unchecked === true && given.way !== 'thorough'
+  const way = isFull ? 'thorough' : isUnchecked ? 'quick' : (given.way ?? (await readLevel($, call, given.work)))
+  const how: Way = { way, wayReason: given.wayReason ?? null }
   return 'session' in given
     ? openPlanned($, call, given.work, { session: given.session, request: given.request ?? null, how })
     : openNew($, call, { name: given.work, kind: given.kind ?? null, request: given.request, isLevelGiven: given.way !== undefined, ...how })
@@ -168,7 +177,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   const known = record.kind === 'found' ? record.value : null
   const earlier = await endedHere($, call, known, given)
   const kind = given.kind ?? (isAgain ? record.value.kind : (earlier?.work.kind ?? null))
-  if (kind === null) return refuse(workTexts.notOpenHere(name))
+  if (kind === null) return refuse(known !== null && known.end !== null ? workTexts.newWork(name) : workTexts.notOpenHere(name))
   const session = kind === 'plan' ? `${name}-plan` : `${name}-${String((earlier?.work.sessions.length ?? 0) + 1)}`
   const settled = await settleFolder($, call, isAgain ? { kind: 'named', work: name } : { kind: 'new' })
   if (settled.kind !== 'free') return endUnsettled(settled)
@@ -214,8 +223,8 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
-  const workspace = await setUp($, call, name, judged, unsaved)
-  const followed = unsaved === null ? await followOpened($, call, true) : []
+  const workspace = await setUp($, call, name, judged, unsaved, earlier?.work.sessions)
+  const followed = unsaved === null ? await followOpened($, call, true, earlier === null ? null : name) : []
   // `end` asks for none where a turn had ended before, so then it is said here.
   const playback = !hasReplied && (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
@@ -269,11 +278,14 @@ async function endedHere($: EngineInterface, call: Call, work: Work | null, { na
 /**
  * What follows once the session stands in the record and in the log and its workspace is set up. It gives the sentences
  * for the answer. What breaks in it is told as a fault among them, since the session is open all the same. A yes to paid
- * usage holds for one session, so where the week's stop is 100 a `isNew` one asks for its own.
+ * usage holds for one session, so where the week's stop is 100 a `isNew` one asks for its own. `takenUp` is a work that had
+ * ended.
  */
-async function followOpened($: EngineInterface, call: Call, isNew: boolean): Promise<readonly string[]> {
+async function followOpened($: EngineInterface, call: Call, isNew: boolean, takenUp: string | null = null): Promise<readonly string[]> {
   const said: string[] = []
   try {
+    const back = takenUp === null ? [] : await takeBackLeft($, call, takenUp)
+    if (back.length > 0) said.push(wishTexts.takenBack(back))
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
     await step(workSteps.takeWork, () => tookWork($, call))
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
@@ -286,21 +298,46 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean): Pro
   return said
 }
 
+/**
+ * Takes what the ended work had left for its project out of that list: it is the work's own again, whose ledger holds it, and
+ * would stand there as open once it is closed here. `end` leaves what is still open by then. It gives the ids, since `settle`
+ * finds an entry by the name it had in that list no longer.
+ */
+async function takeBackLeft($: EngineInterface, call: Call, work: string): Promise<readonly string[]> {
+  const [place, { items }] = await Promise.all([waitingPlace($, call.place), readOpen($, call, work)])
+  for (const { id } of items) await removeFile($, call, `${place}/${leftName(work, id)}.json`)
+  return items.filter(outlives).map(({ id }) => id)
+}
+
 /** How the call ends before its first write where the folder does not take the session, or what was judged of it. */
 function judge($: EngineInterface, call: Call, wanted: Wanted): Promise<Outcome | Judged> {
   return step(workSteps.judgeWorkspace, () => judgeWorkspace($, call, wanted))
 }
 
-/** The workspace of a session whose record is written, or `null` where a write before it did not go through. */
+/**
+ * The workspace of a session whose record is written, or `null` where a write before it did not go through. `before` are the
+ * sessions a later wish goes on behind, whose work it builds on where that is not merged and the call names no other base.
+ */
 async function setUp(
   $: EngineInterface,
   call: Call,
   work: string,
   judged: Judged,
   unsaved: Outcome | null,
+  before: readonly Session[] = [],
 ): Promise<Phase | null> {
   if (unsaved !== null) return null
-  return step(workSteps.makeWorkspace, () => makeWorkspace($, call, work, judged))
+  return step(workSteps.makeWorkspace, async () => {
+    const isOpen = before.length > 0 && judged.found?.hasGit === true && call.input.base === undefined
+    // Only `begin` fetches otherwise, and no wish calls it, so a merge on GitHub since would not be known here.
+    const unmerged = isOpen ? await findUnmerged($, call, before, await fetchBase($, call, before)) : null
+    // The pull request of work that was merged on this computer can still stand on GitHub as open or closed.
+    const isMerged = unmerged !== null && (await isInBase($, call.place.workspace, `refs/heads/${unmerged.branch}`, unmerged.base, unmerged.remote))
+    if (unmerged === null || isMerged) return makeWorkspace($, call, work, judged)
+    const { branch, base } = unmerged
+    const made = await makeWorkspace($, { ...call, input: { ...call.input, base: branch } }, work, judged)
+    return made.kind === 'goes' ? { ...made, said: [sessionCutTexts.onUnmerged(branch, base), ...made.said] } : made
+  })
 }
 
 const sayings = (workspace: Phase | null): readonly string[] =>
@@ -367,12 +404,18 @@ async function goOn(
         return added?.text ?? null
       }),
     ))
-  const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session)))
-  const workspace = await setUp($, call, name, judged, unsaved)
+  // One that needs no look of its own begins no new count of them.
+  const isWish = added !== null && given !== 'quick'
+  const unsaved = unadded ?? (await save(workSteps.writeLog, () => logOpened($, call, folder, session, isWish)))
+  // A call that was cut short before the branch was made begins it where the first would have.
+  const isUncut = session.branch === null && (await readJson($, planFile(folder), asPlan)).kind === 'missing'
+  const before = isUncut && work.kind === 'found' ? work.value.sessions.slice(0, -1) : []
+  const workspace = await setUp($, call, name, judged, unsaved, before)
   const followed = unsaved === null ? await followOpened($, call, false) : []
   const { text } = ran([
     workTexts.openAlready(session.name, name),
     levelOf(way) === levelOf(session.way) ? null : workTexts.levelNow(levelOf(way)),
+    given === 'quick' && way !== given ? simpleTexts.keepsCheck(levelOf(way)) : null,
     ...followed,
     ...sayings(workspace),
     unadded !== null ? null : sayAdded(path, added),
@@ -385,7 +428,8 @@ async function goOn(
 
 /**
  * The level of an open session behind this call: the one it gives, but in a work that goes by a plan, which has one level. A later
- * wish of a work that nobody was to check is checked, unless the call says of it too that only words or a look change.
+ * wish of a work that nobody was to check is checked, unless the call says of it too that only words or a look change. Said
+ * of one wish alone, that takes no check from what was built before it.
  */
 async function levelFrom(
   $: EngineInterface,
@@ -396,7 +440,7 @@ async function levelFrom(
 ): Promise<Session['way']> {
   const plan = await readJson($, planFile(folder), asPlan)
   if (plan.kind !== 'missing' || (kind !== null && !isSimple({ kind }, null))) return 'thorough'
-  return given ?? (way === 'quick' ? 'simple' : way)
+  return given === 'quick' ? way : (given ?? (way === 'quick' ? 'simple' : way))
 }
 
 /** The text of `request.md` with what was added, and the first and the last new number. */
@@ -628,21 +672,23 @@ function sessionOf(call: Call, name: string, number: number, at: string, { way, 
 }
 
 /**
- * Writes the log's line `opened` where the session has none yet, and otherwise `wentOn` where another conversation wrote
- * the last one: by that line the next conversation sees that somebody is at work here.
+ * Writes the log's line `opened` where the session has none yet, and otherwise `wentOn` where a further wish came, since
+ * `end` counts from there who has looked, and where another conversation wrote the last one: by that line the next
+ * conversation sees that somebody is at work here.
  */
 async function logOpened(
   $: EngineInterface,
   call: Call,
   folder: string,
   { name, way }: Pick<Session, 'name' | 'way'>,
+  isWish = false,
 ): Promise<Written | null> {
   const { items } = await readLines($, logFolder(folder), asLogLine)
   if (!items.some((line) => line.kind === 'opened' && line.session === name)) {
     return logLine($, call, 'opened', { way })
   }
   const isLast = items.at(-1)?.conversation === call.place.conversation
-  return isLast ? null : logLine($, call, 'wentOn', { operation: 'open' })
+  return isLast && !isWish ? null : logLine($, call, 'wentOn', { operation: 'open' })
 }
 
 async function save(

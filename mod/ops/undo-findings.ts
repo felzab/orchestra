@@ -8,6 +8,7 @@ import { readOpen, reopenFixed } from '../io/ledger.ts'
 import { readJson } from '../io/store.ts'
 import { leaveOpen } from '../io/waiting.ts'
 import { endUnwritten } from '../io/work.ts'
+import { outlives } from './end-waiting.ts'
 import { isStanding, undosIn } from './undo-parts.ts'
 
 /** Opens again each finding that the landing, or a reading of what it brought, had closed as fixed. */
@@ -80,7 +81,7 @@ export async function reopenClosed(
   const record = await readJson($, workFile(workFolder(scope.place.roots, work)), asWork)
   if (record.kind !== 'found' || record.value.end === null) return null
   const { items } = await readOpen($, scope, work)
-  const findings = items.filter(({ kind }) => kind === 'finding')
+  const findings = items.filter((entry) => entry.kind === 'finding' && outlives(entry))
   const left = await leaveOpen($, scope, work, findings)
   return left.map(({ written }) => endUnwritten(written)).find((one) => one !== null)?.text ?? null
 }
