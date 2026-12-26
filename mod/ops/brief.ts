@@ -117,7 +117,7 @@ export function brief(
         },
         findings: {
           type: 'array',
-          items: { type: 'string', pattern: '^L-[1-9]\\d*$' },
+          items: { type: 'string', pattern: '^L-[1-9]\\d*$', description: 'an id such as L-7' },
           minItems: 1,
           description:
             'For the job fix alone: the ids of the open findings this agent mends, such as L-7, where the item was given those of more than one cause. Left out, it is all of them.',

@@ -21,7 +21,7 @@ export const reviewTexts = {
       'one reader for each piece, one for the places where they meet, and three who follow the records, one path and the words of the person through all of it.',
     'exercise: an agent uses what was built as a newcomer would. Without `item` call it beside `whole`: it ' +
       'gives one agent for each flow that runs through two or more items and one for the rest. With `item` it gives one agent for that item: before `land` where its tier is `high` or it writes where the data lies, and after a fix ' +
-      'for the item that was repaired.',
+      'for the repaired item where another agent had tried it out.',
     'final: the end of a work of several sessions. With no other field. Call it when the last session has nothing left to build and the earlier proofs have ' +
       'run once more. It gives two readers: one holds the request and every ruling, and one looks for what nobody asked for.',
     'A work of one item has three agents in all: `slice` gives two, `exercise` with that `item` gives one, ' +
@@ -60,7 +60,8 @@ export const reviewTexts = {
   fix:
     'Has a repair read by those who found the faults: the name of the agent that made it, before it lands, or the Git commit ' +
     'of a repair of your own, once `land` has recorded it. It goes beside a `stage` whose readers found one. It gives the ' +
-    'message to send with `SendMessage`, and starts nobody. Of those who found only small things one who ran the program reads ' +
+    'message to send with `SendMessage`, or for a repair of code whose reader would cost more to wake than a new agent, the ' +
+    'call of `Agent` for that one, and starts nobody. Of those who found only small things one who ran the program reads ' +
     'and one who only read, and each answers for the others of its kind too. Whoever found something ' +
     'important always reads. Where one of them read at another stage, the answer names that call. The reader then says of ' +
     'each finding whether it is closed.',
