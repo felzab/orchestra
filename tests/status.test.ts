@@ -657,31 +657,32 @@ test('a page that waits for answers is named first, with how many of its questio
   const ended = { end: today }
   const question = { kind: 'question', text: 'Which currency?' }
   const onlyWork = 'No agent is at work now.'
-  const it = 'If you have already answered it in the chat, leave the page as it is.'
-  const them = `${it.replace('it', 'them')}\nIf you have answered only some of them there, tell Claude the others there too.`
+  const it = ', unless you have already answered it in the chat'
+  const them = it.replace('it', 'them')
+  const others = 'If you have answered only some of them there, tell Claude the others there too.'
   for (const [what, files, says] of [
-    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page: ${link}\n${them}\n${onlyWork}`],
+    ['a published page', { ...asked(link, items), ...inLedger(question) }, `3 questions wait for you on this page${them}: ${link}\n${others}\n${onlyWork}`],
     [
       'beside another question',
       { ...asked(link, items), ...inLedger(question, { ...question, id: 'L-2' }) },
-      `3 questions wait for you on this page: ${link}\n${them}\n1 question waits for you as well. ${onlyWork}`,
+      `3 questions wait for you on this page${them}: ${link}\n${others}\n1 question waits for you as well. ${onlyWork}`,
     ],
-    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page: ${link}\n${them}\n${onlyWork}`],
+    ['one answered in the chat', asked(link, items), `2 questions wait for you on this page${them}: ${link}\n${others}\n${onlyWork}`],
     [
       'one that an answer in the chat would have closed',
       { ...asked(link, items.slice(2)), ...inLedger(question) },
       `1 question waits for you on this page: ${link}\n${onlyWork}`,
     ],
-    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page: ${file}\n${it}\n${onlyWork}`],
+    ['a file', { ...asked(null, items.slice(0, 1)), [file]: '<html>' }, `1 question waits for you on this page${it}: ${file}\n${onlyWork}`],
     [
       'a link that may show an earlier round',
       { ...asked(link, items.slice(0, 1)), [file]: '<html>' },
-      `1 question waits for you on this page: ${link}\nIf it shows older questions, open this file on your computer instead: ${file}\n${it}\n${onlyWork}`,
+      `1 question waits for you on this page${it}: ${link}\nIf it shows older questions, open this file on your computer instead: ${file}\n${onlyWork}`,
     ],
     [
       'a file nobody finds',
       asked(null, items.slice(0, 1)),
-      `1 question waits for you on a page. If you no longer find it, ask Claude for it.\n${it}\n${onlyWork}`,
+      `1 question waits for you on a page${it}. If you no longer find it, ask Claude for it.\n${onlyWork}`,
     ],
     ['each question answered in the chat', asked(link, items.slice(2)), idle],
     [
@@ -693,7 +694,7 @@ test('a page that waits for answers is named first, with how many of its questio
         ...asked(link, items.slice(2), 'waiting', 'ef56', 'cart-3'),
         '/home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html': '<html>',
       },
-      `1 question from an earlier session waits for you on this page: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html\n${it}\n${onlyWork}`,
+      `1 question from an earlier session waits for you on this page${it}: /home/ada/.cache/orchestra/cart/cart-2/pages/cd34-2.html\n${onlyWork}`,
     ],
     [
       'a part of the ledger that cannot be read',
@@ -1122,7 +1123,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     [`${data}/policies/b.json`]: JSON.stringify({ ...allowed, id: 'b', workspace: '/copy' }),
   })
   expect(beside).toStartWith(
-    '1 of 2 parts is done.\n1 question waits for you on a page. If you no longer find it, ask Claude for it in the conversation the work belongs to.\nIf you have already answered it in the chat, leave the page as it is.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.' +
+    '1 of 2 parts is done.\n1 question waits for you on a page, unless you have already answered it in the chat. If you no longer find it, ask Claude for it in the conversation the work belongs to.\n1 thing to do waits for you as well. The work "cart" belongs to the conversation \'Cart 2\'. To see whether an agent is at work, type /orchestra:status there.' +
       `${noEnd}\n\n`,
   )
   for (const line of [
