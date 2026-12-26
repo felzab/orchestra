@@ -9,8 +9,8 @@ const inBackticks = (paths: readonly string[]): string => paths.map((path) => `\
 export const questionTexts = {
   statements: '"Does the change do each statement?"',
   evidence:
-    '"Would the named evidence fail without the change? Break it so that it also loses or changes what nobody asked it to ' +
-    'touch: which test fails?"',
+    '"Would the named evidence fail without the change? If it also lost or changed what nobody asked it to touch, which test ' +
+    'would fail? Where none would, that is a finding."',
   spareTest:
     '"Which test here holds nothing of its own, because another test, the types or the tool itself holds it already?" ' +
     'File one finding of the class `minor` for each such test, and name in it what holds the same thing.',
