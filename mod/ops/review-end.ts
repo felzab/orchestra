@@ -161,14 +161,17 @@ const stagesBefore = ({ stages = [] }: Live['session'], { stage, number }: Sessi
 
 /**
  * Whether one of the stage's readers is none: the last word on what they said is that it is no reading, and nobody goes on
- * with it, or the stage was closed before they went out.
+ * with it, or the stage was closed before anybody had reported in their place, as where they broke off.
  */
 async function isNoReading($: EngineInterface, { folder }: Live, { readers, endedAt }: SessionStage): Promise<boolean> {
   const [{ items: orders }, { items: log }] = await Promise.all([readOrders($, folder), readLines($, logFolder(folder), asLogLine)])
   for (const reader of readers) {
     const name = orders.findLast((one) => lineOf(orders, one.name).includes(reader))?.name ?? reader
     const record = await readJson($, recordFile(folder, name), asHelper)
-    if (record.kind === 'found' ? isRefused(name, record.value.rounds ?? 1, log) : endedAt !== undefined) return true
+    const line = lineOf(orders, name)
+    const isRead = log.some((one) => isOfKind(one, 'judged') && one.verdict === 'accepted' && line.includes(one.agent))
+    if (endedAt !== undefined && !isRead) return true
+    if (record.kind === 'found' && isRefused(name, record.value.rounds ?? 1, log)) return true
   }
   return false
 }
