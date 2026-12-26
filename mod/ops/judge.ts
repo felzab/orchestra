@@ -316,11 +316,11 @@ async function sayNext(
   const { records, outlook } = own
   const { parts, said, move, likely, end, isHeld, now, pause } = outlook
   const wasTold = said?.isLeast === false && !isHeld
-  // Whoever ended since the last judgement before this report belongs to this turn too, and an end their text named is new.
+  // Whoever ended since the last judgement before this report belongs to this turn too, and what their text said of the end is new.
   const reported = records.lines.findLastIndex(({ kind, agent }) => (kind === 'reported' || kind === 'ended') && agent === quiet)
-  const since = records.lines.slice(0, reported).findLast(({ kind }) => kind === 'judged') ?? records.lines[reported]
-  const isEndNews =
-    outlook.forecast.isDone || (wasTold && (move !== 'same' || pause.move !== null)) || Date.parse(said?.at ?? '') >= Date.parse(since?.at ?? '')
+  const judged = records.lines.slice(0, reported).findLastIndex(({ kind }) => kind === 'judged')
+  const since = records.lines.slice(judged < 0 ? reported : judged)
+  const isEndNews = (wasTold && (move !== 'same' || pause.move !== null)) || since.some(({ kind }) => kind === 'toldEnd' || kind === 'weekFull')
   // A part of which nothing lands is done with the last report on it, so it was open while this agent was at work.
   const helpers = records.helpers.map((one) => (one.name === quiet ? { ...one, state: 'running' as const } : one))
   const before = partsIn({ kind: records.work.kind, plan: records.plan, session: at.session, helpers })

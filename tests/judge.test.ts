@@ -222,6 +222,8 @@ test('where a report brings nothing the person has to hear, the answer holds the
     ...{ format: 1, page: 'ab12', session: 'shop-1', link },
     rounds: [{ round: 1, at: atMinute(-60), state: 'waiting', items: [{ question: 'Which colour?', entry: 'L-1' }] }],
   })
+  const noneLeft = (at: number) => ({ ...told(at, at), agents: 5, as: ['noneLeft'] })
+  const allBuilt = planOf().replace('"id":"S5"', '"landed":"4d5e6f7","id":"S5"')
   const inLog = (...lines: readonly object[]) => ({ [log]: lines.map((line) => `${JSON.stringify(line)}\n`).join('') })
   const standing = { ...inLog(told(150), built), [planPath]: planOf() }
   const answerOf = async (fields: Parameters<ReturnType<typeof makeShop>['report']>[0], files: Readonly<Record<string, string>> = {}, input: JsonObject = {}, caller: Caller = 'coordinator') => {
@@ -239,6 +241,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
     ['nothing', quiet, {}, whole],
     ['an important one that is mended', { commit: '4d5e6f7', reread: [{ entry: 'L-1', state: 'closed', evidence: 'Seen.' }] }, { [ledgerPath]: open('finding', { holder: 'coordinator', class: 'important' }) }, whole],
     ['a small finding', { findings: [finding('Slow')] }, {}, whole],
+    ['nobody planned any more, as was heard before', quiet, { ...inLog(told(150), noneLeft(-39), built), [planPath]: allBuilt }, '4 of 5 parts are done, nothing waits on you.'],
     ['no end told', quiet, inLog(built), '3 of 5 parts are done, nothing waits on you.'],
     ['a stop of theirs', quiet, worked(me, cutAt('0a1b2c3', { way: 'quick', stoppedAt: atMinute(-1) })).files ?? {}, '3 of 5 parts are done, nothing waits on you.'],
     ['a question to them', quiet, { [ledgerPath]: open('question') }, '3 of 5 parts are done, the end is around 14:30.\n1 question waits for you.'],
@@ -270,8 +273,8 @@ test('where a report brings nothing the person has to hear, the answer holds the
     ['an end that has moved since', quiet, inLog(told(20), built)],
     ['an end that its own notice named', quiet, inLog(built, told(150, -30))],
     ['an end that the notice of another in this turn named', quiet, inLog(judgedBefore, told(150, -32), built)],
-    ['an end that was taken back in its notice', quiet, inLog(built, { ...told(150, -30), as: 'gone' })],
-    ['the last agent there is', quiet, { [planPath]: planOf().replace('"id":"S5"', '"landed":"4d5e6f7","id":"S5"') }],
+    ['an end that was taken back in its notice', quiet, inLog(built, { ...told(150, -30), as: ['gone'] })],
+    ['that nobody is planned any more, by its notice', quiet, { ...inLog(told(150), built, noneLeft(-30)), [planPath]: allBuilt }],
     ['a page that cannot be read', quiet, { [askedPath]: '{"cut' }],
     ['no plan', quiet, { [planPath]: JSON.stringify({ format: 1, sessions: [] }) }],
     ['a call that was typed or a script made', quiet, {}, {}, 'person'],
