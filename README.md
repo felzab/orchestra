@@ -9,7 +9,9 @@ dispatches the agents, each writer in its own git worktree. It then judges every
 reports, merges each branch into the session branch and reads CI. A program, `orchestra`, keeps the
 session's state in files outside your repository, so a session survives a compaction, a crash or a
 usage limit. Hooks hold the rules a program can check: an agent is refused until its brief is
-checked, and an agent that stops with its report incomplete is sent back to complete it.
+checked, and an agent that stops with its report incomplete is sent back to complete it. Building
+works of more than about 7,000 changed lines with it was tried, but never measured against Claude
+Code without it.
 
 ## Requirements
 
