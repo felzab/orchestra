@@ -224,6 +224,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
   const open = (kind: string, fields: JsonObject = {}): string =>
     `${JSON.stringify({ event: 'open', id: 'L-1', at: atMinute(-60), kind, text: 'Which colour?', holder: 'person', ...fields })}\n`
   const [planPath, ledgerPath, askedPath] = [`${shop}/plan.json`, `${ledger}/0001.jsonl`, `${shop}/asked/ab12.json`]
+  const reader = 'S1-REVIEW-CODE'
   const link = 'https://claude.ai/artifact/shop'
   const page = JSON.stringify({
     ...{ format: 1, page: 'ab12', session: 'shop-1', link },
@@ -236,6 +237,7 @@ test('where a report brings nothing the person has to hear, the answer holds the
   const answerOf = async (fields: Parameters<ReturnType<typeof makeShop>['report']>[0], files: Readonly<Record<string, string>> = {}, input: JsonObject = {}, caller: Caller = 'coordinator') => {
     const made = makeShop({ report: 'a.md', dispatchedAt: atMinute(-60) }, { now: noon, way: 'quick' })
     for (const [path, text] of Object.entries({ ...standing, ...files })) made.files.set(path, text)
+    if (`${shop}/agents/${reader}.json` in files) made.running.push('a8')
     made.report(fields)
     const { text, exitCode } = await made.judge(input, caller)
     expect(exitCode).toBe(0)
@@ -243,6 +245,9 @@ test('where a report brings nothing the person has to hear, the answer holds the
   }
 
   const quiet = { requirements: [met] }
+  // Every part is in, and somebody still reads the last repair.
+  const allIn = { [planPath]: allBuilt.replace('"id":"S1"', '"landed":"4d5e6f7","id":"S1"') }
+  const reads = agentFiles('a8', reader, { type: 'orchestra:reviewer', job: 'review-code', item: 'S1', dispatchedAt: atMinute(-10) })
   const whole = '3 of 5 parts are done, nothing waits on you, the end is around 13:00.'
   const lines: readonly (readonly [string, Partial<GivenReport>, Readonly<Record<string, string>>, string])[] = [
     ['nothing', quiet, {}, whole],
@@ -255,6 +260,8 @@ test('where a report brings nothing the person has to hear, the answer holds the
       whole,
     ],
     ['nobody planned any more, as was heard before', quiet, { ...inLog(told(60), noneLeft(-39), built), [planPath]: allBuilt }, '4 of 5 parts are done, nothing waits on you.'],
+    ['all built, and somebody still reads', quiet, { ...allIn, ...reads }, 'All is built and the last check still runs, nothing waits on you, my guess for the end is around 13:00.'],
+    ['all built, and nobody went out for the check yet', quiet, { ...worked(me, cutAt('0a1b2c3', { way: 'thorough' })).files, ...allIn, ...inLog(told(240), built) }, 'All is built and the last check is still to come, nothing waits on you, my guess for the end is around 16:00.'],
     ['no end told', quiet, inLog(built), '3 of 5 parts are done, nothing waits on you.'],
     ['a stop of theirs', quiet, worked(me, cutAt('0a1b2c3', { way: 'quick', stoppedAt: atMinute(-1) })).files ?? {}, '3 of 5 parts are done, nothing waits on you.'],
     ['a question to them', quiet, { [ledgerPath]: open('question') }, '3 of 5 parts are done, the end is around 13:00.\n1 question waits for you.'],
