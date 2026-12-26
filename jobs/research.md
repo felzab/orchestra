@@ -14,6 +14,9 @@ Keep what you read apart from what you tried. A passage says what a source claim
 with its exit code and output, says what happens here. Give each claim in `done` with its address or
 path, and say which of the two it rests on.
 
+Before you report, open each address you give, find each passage you quote there, and work out one figure of
+your answer anew from its source, since nobody may do so after you.
+
 Where you compare options, give each its cost: the work, what it adds to the project, and what it gives
 up. Cost first the option that needs nothing new, such as what the project or its tools already do.
 
