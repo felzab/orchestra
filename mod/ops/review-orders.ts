@@ -33,7 +33,7 @@ import { isGivenMore, type Stand as Readings } from '../io/readings.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { changeJson, inTurn, readLines, removeFile, writeText } from '../io/store.ts'
 import { nameFile, endUnreadable, endUnwritten, ran, refuse, step } from '../io/work.ts'
-import { orderSteps as steps, partTexts, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
+import { isOfLarge, orderSteps as steps, partTexts, readerTexts, reviewAnswers as texts, soFarTexts } from '../text/review-orders.ts'
 import { giveCall, nameEnd, once, writeBrief } from './brief.ts'
 import { clearOrders, findUnread, leftUnread, lookAtReaders } from './review-end.ts'
 import { findOpened, PartShut } from './review-parts.ts'
@@ -329,8 +329,10 @@ async function chooseReaders(
       const isAnywhere = left.some(({ item, what }) => item === null && !target.changed.includes(what))
       const index = first.findIndex((chain) => chain.includes(of))
       const [name = ''] = first[index] ?? []
-      const { reads = [] } = readFacts(stand.orders.find((one) => one.name === name)?.text ?? '', name) ?? {}
-      const orders = own.length === 0 ? [] : planReaders({ ...asked, left, leftBy: { index, count: first.length, reads } })
+      const order = stand.orders.find((one) => one.name === name)?.text ?? ''
+      const { reads = [] } = readFacts(order, name) ?? {}
+      const by = isOfLarge(order) ? { leftBy: { index, count: first.length, reads } } : {}
+      const orders = own.length === 0 ? [] : planReaders({ ...asked, left, ...by })
       drafts.push(...orders.map((one) => ({ plan: one, notes: readerTexts.left(own), of, isAnywhere })))
     }
     if (drafts.length === 0) return ran([texts.nothingLeft(nameOf(rest))])
@@ -491,6 +493,7 @@ async function writeStage($: EngineInterface, call: Call, writing: Writing): Pro
     texts.written(nameOf(noted), readers.length),
     kept === null || isRest ? null : texts.takenBack,
     target.ahead.length === 0 ? null : texts.ahead(target.ahead),
+    target.brought === undefined || !readers.some(({ plan: { reads } }) => reads !== undefined) ? null : texts.brought(target.brought),
     ...said,
     unopened.length === 0
       ? null

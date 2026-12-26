@@ -482,19 +482,24 @@ test('a large work is read in pieces, each order lists the files of its piece al
   expect(answer.text).toContain(`reads: ${partTexts.piece({ number: 2, count: 2 })}`)
 
   shop.send(second, { unread: [{ what: 'S4', left: 'all of it' }] })
-  shop.send(joints, { unread: [{ what: 'the way from S1 to S2', left: 'all of it' }] })
   expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
-  const [more = '', other = '', ...none] = shop.stages().at(-1)?.readers.slice(6) ?? []
-  expect(none).toEqual([])
+  // One more has gone out, and then two leave something, of which one names neither an item nor a file.
+  shop.send(joints, { unread: [{ what: 'the way from S1 to S2', left: 'all of it' }] })
+  shop.send(first, { unread: [{ what: 'the last third of it', left: 'all of it' }] })
+  expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+  const further = shop.stages().at(-1)?.further ?? []
+  expect(further.map(({ of }) => of).sort()).toEqual([first, second, joints].sort())
+  const [more = '', other = '', third = ''] = [second, joints, first].map((name) => further.find(({ of }) => of === name)?.name)
+  expect([[...shop.factsOf(third).reads].sort(), shop.textOf(third).includes(pieceTexts.piece({ number: 1, count: 2 }))]).toEqual([['src/1.ts', 'src/3.ts'], true])
   expect([shop.factsOf(more).reads, shop.textOf(more).includes(pieceTexts.piece({ number: 2, count: 2 }))]).toEqual([['src/4.ts'], true])
   expect([[...shop.factsOf(other).reads].sort(), shop.textOf(other).includes(pieceTexts.joints(2, false))]).toEqual([['src/1.ts', 'src/2.ts'], true])
 })
 
-test('of a large change that exists the parts are not read again, and the places where they meet get what no part holds', async () => {
+test('of a large change that exists the parts are not read again, and what no part holds is read in pieces', async () => {
   const shop = project({ kind: 'review', items: [], remote: 'https://git.example/shop' })
   const lines = 'x\n'.repeat(2200)
   shop.git('/shop', 'switch', '-c', 'feature')
-  shop.commit('/shop', { 'src/1.ts': lines, 'src/2.ts': lines, 'src/3.ts': lines })
+  shop.commit('/shop', { 'src/1.ts': lines, 'src/2.ts': lines, 'src/3.ts': lines, 'src/4.ts': `${lines}${lines}` })
   shop.git('/shop', 'switch', 'shop-1')
   const range = 'shop-1..feature'
   for (const path of ['src/1.ts', 'src/2.ts']) await shop.review({ stage: 'slice', span: { range, paths: [path], flows: ['Buy'] } })
@@ -505,8 +510,74 @@ test('of a large change that exists the parts are not read again, and the places
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
   const names = shop.orders().map(([name]) => name)
   const holding = (text: string): readonly number[] => names.flatMap((name, index) => (shop.textOf(name).includes(text) ? [index] : []))
-  expect([names.length, ...[pieceTexts.joints(2, true), pieceTexts.record, pieceTexts.path, pieceTexts.request].map(holding)]).toEqual([4, [0], [1], [2], [3]])
-  expect([readerTexts.beside(['src/3.ts']), readerTexts.disclosure, readerTexts.unreadItems(['S2'])].map(holding)).toEqual([[0], [0], [0]])
+  const questions = [pieceTexts.piece({ number: 3, count: 4 }), pieceTexts.piece({ number: 4, count: 4 }), pieceTexts.joints(4, true)]
+  expect([names.length, ...[...questions, pieceTexts.record, pieceTexts.path, pieceTexts.request].map(holding)]).toEqual([6, [0], [1], [2], [3], [4], [5]])
+  expect(names.slice(0, 2).map((name) => shop.factsOf(name).reads)).toEqual([['src/3.ts'], ['src/4.ts']])
+  expect([readerTexts.beside(['src/3.ts']), readerTexts.disclosure, readerTexts.unreadItems(['S2'])].map(holding)).toEqual([[0], [0, 1], [2]])
+})
+
+test('what the branch the work goes into brought is no part of its size, and is in no order of a large work', async () => {
+  for (const [count, readers] of [[300, 4], [3500, 6]] as const) {
+    const shop = project({ items: [{}, {}] })
+    const lines = (some: number): string => 'x\n'.repeat(some)
+    for (const number of [1, 2]) shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: lines(count) })
+    shop.git('/shop', 'switch', 'main')
+    shop.commit('/shop', { 'other/1.ts': lines(6000), 'other/2.ts': lines(6001) })
+    shop.git('/shop', 'switch', 'shop-1')
+    shop.git('/shop', 'merge', '--no-ff', '-m', 'main comes in', 'main')
+    // A lock file of the work itself is read and counts for nothing.
+    shop.commit('/shop', { 'pnpm-lock.yaml': lines(9000) })
+    const { exitCode, text } = await shop.review({ stage: 'whole' })
+    const isLarge = readers === 6
+    expect([exitCode, shop.orders().length, text.includes(texts.brought({ count: 2, branch: 'main' }))]).toEqual([0, readers, isLarge])
+    const read = shop.orders().flatMap(([, { reads }]) => reads)
+    expect([read.includes('other/1.ts'), read.includes('pnpm-lock.yaml')]).toEqual([!isLarge, true])
+  }
+})
+
+test("each piece of a large work gets all of the project's own checklists for whoever reads, and none of the plugin's", async () => {
+  const own = Object.fromEntries(
+    [['prices', 'code'], ['tone', 'words'], ['runs', 'proof']].map(([name = '', perspective = '']) => [`/shop/.claude/orchestra/checklists/${name}.md`, headerOf('["**"]', perspective)]),
+  )
+  const shop = project({ items: [{}, {}], files: own })
+  for (const number of [1, 2]) shop.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: 'x\n'.repeat(3500) })
+  const { text } = await shop.review({ stage: 'whole' })
+  expect(shop.orders().map(([, { checklists }]) => [...checklists].sort())).toEqual([['prices', 'runs', 'tone'], ['prices', 'runs', 'tone'], [], [], [], []])
+  expect(text.split('checklists: ').slice(1).map((one) => one.startsWith('none'))).toEqual([false, false, true, true, true, true])
+})
+
+test('what is left of a stage goes on as its orders were written, whatever the size of the work is by now', async () => {
+  const items = [{ paths: ['src/1.md'] }, { paths: ['src/1.md', 'src/2.md'] }]
+  const lines = 'x\n'.repeat(4000)
+  const shop = project({ items })
+  const landing = shop.land('S1', { 'src/1.md': lines }, null)
+  shop.land('S2', { 'src/2.md': lines, 'src/1.md': `${lines}x\n` })
+  await shop.review({ stage: 'whole' })
+  const [, [second = ''] = []] = shop.orders()
+  shop.send(second, { unread: [{ what: 'S2', left: 'all of it' }] })
+  // The landing is undone meanwhile, so one item alone holds all that is left.
+  shop.note('undone', { landing, revert: shop.commit('/shop', { 'src/1.md': 'y\n' }, 'S1 is taken back'), item: 'S1' })
+  expect((await shop.review({ stage: 'whole' })).exitCode).toBe(0)
+  const [further] = shop.stages().at(-1)?.further ?? []
+  const text = shop.textOf(further?.name ?? '')
+  expect([further?.of, shop.factsOf(further?.name ?? '').reads, text.includes(pieceTexts.piece({ number: 2, count: 2 }))]).toEqual([second, ['src/2.md'], true])
+
+  // An order of a work that was small as it was written, as an earlier orchestra wrote each, asks no question of a large one.
+  const old = project({ items: [{}, {}] })
+  for (const number of [1, 2]) old.land(`S${String(number)}`, { [`src/${String(number)}.ts`]: 'x\n' })
+  old.git('/shop', 'switch', 'main')
+  old.commit('/shop', { 'other/1.ts': lines, 'other/2.ts': `${lines}x\n` })
+  old.git('/shop', 'switch', 'shop-1')
+  old.git('/shop', 'merge', '--no-ff', '-m', 'main comes in', 'main')
+  await old.review({ stage: 'whole' })
+  const name = old.orders().find(([, { job }]) => job === 'review-code')?.[0] ?? ''
+  old.send(name, { unread: [{ what: 'S2', left: 'all of it' }] })
+  // Without the branch it goes into, all that came with that one counts.
+  const work = JSON.parse(old.files.get(`${folder}/work.json`) ?? '') as Work
+  old.write('work.json', { ...work, sessions: work.sessions.map((one) => ({ ...one, base: null })) })
+  expect((await old.review({ stage: 'whole' })).exitCode).toBe(0)
+  const last = old.factsOf(old.stages().at(-1)?.further?.[0]?.name ?? '')
+  expect([last.job, last.checklists, last.reads]).toEqual(['review-code', ['contract', 'data', 'logic', 'security'], ['src/2.ts']])
 })
 
 test('drafts that go into no commit are not named as a part that is still to land', async () => {

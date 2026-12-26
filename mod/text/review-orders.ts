@@ -31,17 +31,19 @@ export const questionTexts = {
   unmentioned: 'What the request does not mention, judge by what a reasonable person using it expects.',
 } as const
 
+const cutInto = 'The work was cut into'
+
 const report = 'Report each fault with the exact steps that show it, what happens and what should happen.'
 
 /** What each reader of a large work is asked, alone and in place of a checklist. The first two are the words that were measured. */
 export const pieceTexts = {
   piece: ({ number, count }: { readonly number: number; readonly count: number }): string =>
-    `The work was cut into ${String(count)} pieces for checking, by what belongs together. Yours is piece ${String(number)}: the files ` +
+    `${cutInto} ${String(count)} pieces for checking, by what belongs together. Yours is piece ${String(number)}: the files ` +
     `listed under "${briefTexts.readPaths}". Read whatever else you need to judge them. Others check the other pieces, and one the ` +
     `places where they meet. Please check all of yours, whatever the kind of fault. ${report}`,
   joints: (count: number, areRead: boolean): string =>
-    `The work was cut into ${String(count)} pieces for checking, by what belongs together, listed under "${meetingTexts.heading}" with ` +
-    `their files. Others ${areRead ? 'have checked' : 'check'} each piece by itself. Yours is where the pieces meet: what one hands ` +
+    `${cutInto} ${String(count)} pieces for checking, by what belongs together, listed under "${meetingTexts.heading}" with ` +
+    `their files. Others check each piece by itself${areRead ? ' or have done so' : ''}. Yours is where the pieces meet: what one hands ` +
     'to another, what two of them say or decide about the same thing, and what a person goes through from the first step to the ' +
     `last. Please check all of these places, also those the list does not name. ${report}`,
   record:
@@ -56,6 +58,10 @@ export const pieceTexts = {
     'Follow each thing the person asked for or decided, in their own words, to where the result does it. What was lost or changed ' +
     'on the way, and what is there that nobody asked for?',
 }
+
+/** Whether this order asks what a reader of a large work is asked, whatever the size of the work is by now. */
+export const isOfLarge = (order: string): boolean =>
+  [cutInto, pieceTexts.record, pieceTexts.path, pieceTexts.request].some((one) => order.includes(`## ${readerTexts.questions}\n\n${one}`))
 
 /** Where the pieces of a large work meet, for the one who reads just that. */
 export const meetingTexts = {
@@ -353,6 +359,10 @@ export const reviewAnswers = {
     'Agent below as it stands.',
   takenBack: 'The orders written for it before are gone, since nobody had gone out with them.',
   ahead: (ids: readonly string[]): string => `Not landed yet, and so in none of these orders: ${listed(ids)}.`,
+  /** Of a large work, whose readers get none of these files. */
+  brought: ({ count, branch }: { readonly count: number; readonly branch: string }): string =>
+    `${count === 1 ? 'One changed file' : `${String(count)} changed files`} came with a merge of the branch ${quoted(branch)} and stand as they do ` +
+    'there. They are no change of this work, so they count for nothing in its size, and none of these orders names them.',
   /** `openers` are those of these orders who can open the files. */
   unopened: (files: readonly string[], blind: readonly string[], openers: readonly string[]): string =>
     `Only a program opens ${inBackticks(files)}, and nobody who has one has reported on that yet. So ${listed(blind)} cannot judge ` +

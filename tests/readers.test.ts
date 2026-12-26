@@ -361,7 +361,7 @@ test('from 6,500 lines on a work of several parts at thorough is read in pieces,
     { items: ids(4, 2), files: ['src/4.ts', 'src/2.ts', 'setup.sh'] },
   ]
   const of = (number: number, given: Partial<ReaderPlan>) =>
-    order({ job: 'review-proof', perspectives: ['proof'], checklists: [], questions: ['piece'], piece: { number, count: 2 }, ...given })
+    order({ job: 'review-proof', perspectives: ['code', 'words', 'proof'], checklists: [], questions: ['piece'], piece: { number, count: 2 }, ...given })
   const first = of(1, { items: ids(1, 3), flows: ['A', 'B'], holds: requirements(1, 3), reads: pieces[0]?.files ?? [] })
   const beside = { files: ['setup.sh'], carries: ['disclosure'] } as const
   const second = of(2, { items: ids(2, 4), flows: ['B'], holds: requirements(2, 4), reads: pieces[1]?.files ?? [], ...beside })
@@ -376,18 +376,23 @@ test('from 6,500 lines on a work of several parts at thorough is read in pieces,
   const followers = [across({ questions: ['record'] }), across({ questions: ['path'], flows: ['A'] }), request]
   expect(ask(large)).toEqual([first, second, joints, ...followers])
 
-  const today = ask({ ...large, changedLines: 6499 })
+  const today = ask({ ...large, linesOf: new Map([...linesOf, ['setup.sh', 99]]) })
   expect(today.map(({ job }) => job)).toEqual(['review-intent', 'review-intent', 'review-intent', 'review-code', 'review-words', 'review-proof'])
   // The end asks without the lines of each file.
   expect(ask(uncounted)).toEqual(today)
   // One item that alone changed lines gives no two pieces, and neither `simple` nor a result in no commit is cut.
   expect(ask({ ...large, linesOf: new Map([...linesOf.keys()].map((path) => [path, path === 'src/1.ts' ? 9000 : 0])) })).toEqual(today)
-  for (const given of [{ way: 'simple' }, { isInCommit: false }] as const) expect(ask({ ...large, ...given })).toEqual(ask({ ...large, ...given, changedLines: 6499 }))
+  for (const given of [{ way: 'simple' }, { isInCommit: false }] as const) expect(ask({ ...large, ...given })).toEqual(ask({ ...uncounted, ...given }))
+  // What another branch brought is in no order.
+  expect(ask({ ...large, changed: [...changed, 'theirs.ts'] })).toEqual(ask(large))
 
-  // The parts of a review are its pieces, which somebody has read.
+  // The parts of a review are pieces that somebody has read, and what none of them holds makes pieces for readers of their own.
   const parts = items.map(({ id, paths }) => ({ items: [id], files: paths }))
-  const joined = jointsOf(parts, { items, pathsOf })
-  expect(ask({ ...large, kind: 'review' })).toEqual([across({ questions: ['joints'], cut: { pieces: parts, areRead: true, joints: joined }, ...beside }), ...followers])
+  const joined = { areRead: true, joints: jointsOf(parts, { items, pathsOf }) }
+  expect(ask({ ...large, kind: 'review', outside: [] })).toEqual([across({ questions: ['joints'], cut: { pieces: parts, ...joined } }), ...followers])
+  const fifth = of(5, { piece: { number: 5, count: 5 }, reads: ['setup.sh'], ...beside })
+  const five = [...parts, { items: [], files: ['setup.sh'] }]
+  expect(ask({ ...large, kind: 'review' })).toEqual([fifth, across({ questions: ['joints'], cut: { pieces: five, ...joined } }), ...followers])
 
   // What one left goes to one more of the same, of a piece by what its order held, whatever the cut is by now.
   const rest = (index: number, reads: readonly string[], left: ReadersAsked['left'], more: Partial<ReadersAsked> = {}) =>
@@ -398,6 +403,14 @@ test('from 6,500 lines on a work of several parts at thorough is read in pieces,
   const undone = { pathsOf: new Map([...pathsOf].filter(([id]) => id !== 'S1')) }
   expect(rest(1, second.reads ?? [], byProof('S4', 'S4'), undone)).toEqual([{ ...second, ...ofFour }])
   expect(rest(2, changed, byProof('S4', 'S4'))).toEqual([{ ...joints, ...ofFour }])
+  const ofReview = { kind: 'review', leftBy: { index: 0, count: 5, reads: ['setup.sh'] } } as const
+  expect(rest(0, [], byProof(null, 'setup.sh'), ofReview)).toEqual([{ ...fifth, items: [], holds: [] }])
+  // Its order says that it read a piece, though by now one item alone is left. One that went out before had none of a large work.
+  const single = { ...undone, linesOf: new Map([['src/4.ts', 9000]]) }
+  expect(rest(1, ['src/4.ts'], byProof('S4', 'S4'), single)).toEqual([{ ...second, ...ofFour, flows: ['B'], reads: ['src/4.ts'], carries: [] }])
+  const older = ask({ ...large, left: byProof('S4', 'S4') })
+  expect(older).toEqual(ask({ ...uncounted, left: byProof('S4', 'S4') }))
+  expect(older.map(({ job, checklists, questions }) => [job, checklists, questions])).toEqual([['review-proof', null, []]])
   expect(rest(5, changed, [{ job: 'review-intent', item: 'S2', what: 'S2' }])).toEqual([
     { ...request, items: ids(2), asks: requirements(2), carries: ['projectRules', 'intent'] },
   ])

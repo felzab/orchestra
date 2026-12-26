@@ -192,7 +192,7 @@ function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }
   const placesAt = (stage: Stage): readonly Place[] => {
     // Each item stands for the files it will change.
     const ids = asked.items.map(({ id }) => id)
-    const sizes = { pathsOf: new Map(ids.map((id) => [id, [id]])), linesOf: new Map(ids.map((id) => [id, linesOfItem])), changedLines: ids.length * linesOfItem }
+    const sizes = { pathsOf: new Map(ids.map((id) => [id, [id]])), linesOf: new Map(ids.map((id) => [id, linesOfItem])) }
     const orders = planReaders({ ...asked, ...sizes, stage })
     const standing = standingAt(stage, (one) => !singles.has(one))
     const holdsIntent = (some: readonly { readonly job: Job }[]): boolean => some.some(({ job }) => job === 'review-intent')

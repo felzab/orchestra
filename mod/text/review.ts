@@ -29,7 +29,8 @@ export const reviewTexts = {
     'A review of a change that exists has no item to name: call `slice` with `span` once for each part you cut the range ' +
       'into, then `whole` and `exercise`, each with the same `range`. `whole` and `exercise` go out once the reports of the parts are ' +
       'judged, and not beside them. The orders of the parts name no requirement: give each part its own with `plan` before you call ' +
-      '`whole`, whose Intent reader answers them. From 6,500 changed lines on the parts are the pieces, and nobody goes out for one again.',
+      '`whole`, whose Intent reader answers them. From 6,500 changed lines on the parts are the pieces, and nobody ' +
+      'goes out for one again: the files that no part holds are cut into further pieces, each with a reader.',
     'Where the result is in no Git commit, as with research or an answer, call no `slice`. Once the reports are judged, ' +
       '`whole` gives one Intent, one Words and one Proof reader, with one Code reader where the result holds code. They read a copy of the reports and of the files these name as the result.',
     'Every other reader reads a state that no later commit changes: a copy of the project at one commit, the change as ' +
