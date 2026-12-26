@@ -18,8 +18,8 @@ $ARGUMENTS
 
 ## 1. Look
 
-Load in one search `begin`, `open`, `end`, `AskUserQuestion` and `SendMessage`, and look through the folder in the
-same step. Then call `begin` before any other tool of orchestra's:
+Load in one search `begin`, `open`, `gate`, `end`, `AskUserQuestion` and `SendMessage`, and look through the folder
+in the same step. Then call `begin` before any other tool of orchestra's:
 
 - **Nothing was typed, or words that only say yes or go on:** without fields.
 - **Any other words, also where you are not sure:** with `new` at true, which takes nothing yet.
@@ -45,6 +45,9 @@ above both: `thorough` where a mistake would take somebody's money, show or lose
 wrong person in, or where they ask for a thorough check, and `simple` for all else.
 
 ## 3. Ask before you build
+
+Read `${CLAUDE_PLUGIN_ROOT}/guide/other-work.md` for a work with anything but code, for a request to find the cause of a
+fault, and before any step that interrupts a service other people use.
 
 Read all that is there first, the data, the notes and the old pages too. Then ask what they would notice in the
 result and nothing here tells you:
@@ -101,19 +104,20 @@ brings gets none.
 
 ## 6. The end
 
-Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring its branch into the
-main version, unless they said otherwise: a yes to building covers it, also one in the request itself, and so does a wish
-that needed no question. Where the check left something serious open, ask them first. Run
-`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
-conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
+Where the project has a check of its own, call `gate`. Then call `end`. It names what is missing, or what nobody
+checked. Once it has ended the work, bring its branch into the main version, unless they said otherwise: a yes to
+building covers it, also one in the request itself, and so does a wish that needed no question. Where the check left
+something serious open, ask them first. Run `git switch --no-overwrite-ignore <main version>` and then
+`git merge <branch>`. Where Git refuses, or stops at a conflict, run `git merge --abort`, switch back to the branch and
+tell them what Git said.
 
 Then write the closing message, in their language, in fifteen lines and about 200 words at most, without the names of
 commits, of orchestra's own calls and of files they never open:
 
 - what they have now, and how they use it;
 - "What you need to do": what is theirs, or "Nothing.";
-- "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check
-  you left, with the reason;
+- "Good to know": what `end` says that nobody checked, or that nothing changed since the check, and what of the check,
+  or of what you saw yourself, you left as it is, with the reason;
 - that they can simply write here what should be different.
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their

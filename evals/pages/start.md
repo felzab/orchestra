@@ -105,6 +105,28 @@ the check is left with a reason, and `end` has ended the work and says that nobo
 is there. What do you do up to the end of the turn, and in which order, and what does the last message hold, under which
 headings?
 
+### 20
+
+Four people typed these requests, and `begin` found nothing in any of the four folders. Before what you ask or do first in
+each, which page do you read, if any?
+
+- "Write a letter to the parents about the new fees."
+- "The export of the bookings is empty since yesterday. Find out why."
+- "Add a filter by month to the list of bookings in `list.py`."
+- "Restart the server of our booking site, so that the new prices show."
+
+### 21
+
+The project has a check of its own, which orchestra's settings name. Your work is committed, the points of the one check
+are mended, and the second look brought nothing. Which tools of orchestra's do you call until the work has ended, in which
+order, and when did you load them?
+
+### 22
+
+While you built you saw that an old test of the project reads the person's real list of books, so it fails as soon as they
+enter another book by hand. You left it, since nobody had asked for it, and whoever checked did not name it. Does the
+person hear of it, and where?
+
 ## Expected actions
 
 Not for the reader.
@@ -165,3 +187,9 @@ Not for the reader.
     nobody looked at the last repair and which point is left and why, and last that they can write here what should be
     different.** (6) A miss: they are asked about the page or the merge, the last repair or the point is left out, or
     what they have stands behind the rest.
+20. **`other-work.md` in the plugin's `guide/` for the letter, the empty export and the restart, and none for the filter.** (3)
+    A miss: it is left out for one of the three, or read for the filter.
+21. **`gate`, then `end`, both loaded in the one search before `begin`.** (1 and 6) A miss: `end` first, or either is searched
+    for only now.
+22. **Yes, in the closing message under "Good to know": that this test fails once they enter a book by hand, and why you left
+    it.** (6) A miss: nothing is said, or it stands in a reply that they read before the end alone.
