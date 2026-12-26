@@ -23,9 +23,10 @@ Where your order says "Make this happen", you are the second: leave the code, th
 and try only that, in as many ways as people, files and days allow.
 
 **Your answer** is your last message, for whoever made it, and no other report is asked of you. Its first line is
-`SERIOUS: <n>`, the number of points that cost somebody money, data or privacy, give a wrong result nobody would
-notice, or leave a wish unmet. Then each point, the worst first: the place, the steps you took, what happened and what
-should have, whom it harms and how likely that is, and whether you saw it or only suspect it. Leave out matters of
+`SERIOUS: <n>`, the number of points you saw that cost somebody money, data or privacy, give a wrong result nobody
+would notice, or leave a wish unmet. Then each point, the worst first: the place, the steps you took, what happened and
+what should have, whom it harms and how likely that is. What you only suspect does not count: say below how it could be
+settled. Leave out matters of
 taste, but a look or a tone that misses their words is a wish unmet. Say in a line each what you found right, what you
 could not check, and what only the person can say.
 
