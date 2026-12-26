@@ -14,7 +14,7 @@ import { weighing } from '../mod/ops/settle.ts'
 import { secretStrings } from '../mod/text/secrets.ts'
 import { answerAgent, settleTexts } from '../mod/text/settle.ts'
 import { workTexts } from '../mod/text/work.ts'
-import { callOf, data, faultsIn, makeCaller, me, recorded, run, worked } from './caller.ts'
+import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 
 const shop = `${data}/shop`
 const ledger = `${shop}/ledger/0001.jsonl`
@@ -47,7 +47,7 @@ function shopWith(
   branch: string | null = null,
 ) {
   const mine = worked(me, { conversations: [{ id: me, title: null, since: at }], branch })
-  const engine = makeCaller({
+  const engine = inProject(makeCaller({
     files: {
       ...mine.files,
       [`${shop}/briefs/S1-BUILD.md`]: 'The order.',
@@ -69,7 +69,8 @@ function shopWith(
       ...(entries.length === 0 ? {} : { [ledger]: linesOf(entries.map(openLine)) }),
       ...more,
     },
-  })
+  }))
+  if (branch !== null) engine.made.run('/shop', ['switch', '-c', branch])
   const $ = {
     ...engine.$,
     agent: { list: () => Promise.resolve([]) },
@@ -80,6 +81,12 @@ function shopWith(
     ...engine,
     $,
     settle: (input: JsonObject) => call('settle', input),
+    /** A commit on the branch that is checked out. */
+    commit: (): string => {
+      engine.files.set('/shop/till.ts', `${engine.files.get('/shop/till.ts') ?? ''}mended\n`)
+      for (const args of [['add', 'till.ts'], ['commit', '-m', 'mend']]) engine.made.run('/shop', args)
+      return engine.made.commitOf('HEAD') ?? ''
+    },
     status: async () => (await call('status')).text,
     scope: () => makeScope($, run),
     open: async (): Promise<readonly LedgerEntry[]> => (await readOpen($, await makeScope($, run))).items,
@@ -385,6 +392,10 @@ test('a finding closes only with what its word has to show, and as no defect onl
     },
     'shop-1',
   )
+  const mended = one.commit()
+  one.made.run('/shop', ['switch', '-c', 'other'])
+  const elsewhere = one.commit()
+  one.made.run('/shop', ['switch', 'shop-1'])
   const no = 'not a defect'
   const reason = 'A receipt is sent by mail.'
   const cases: readonly (readonly [id: string, how: string, evidence: string, refusal: string])[] = [
@@ -392,6 +403,9 @@ test('a finding closes only with what its word has to show, and as no defect onl
     ['L-4', no, '', settleTexts.noEvidence('L-4', { how: no, class: 'optional' })],
     ['L-5', 'fixed', '', settleTexts.noEvidence('L-5', { how: 'fixed' })],
     ['L-5', 'fixed', 'Seen.', settleTexts.namesNoCommit('L-5')],
+    // A run by its day and a mistyped name are no commits, and nor is one that lies elsewhere alone.
+    ['L-5', 'fixed', 'see run 20261226', settleTexts.unknownCommit('L-5', ['20261226'], true)],
+    ['L-5', 'fixed', elsewhere, settleTexts.unknownCommit('L-5', [elsewhere], true)],
     ['L-6', 'moot', '', settleTexts.noEvidence('L-6', { how: 'moot' })],
     ['L-7', 'ruled', '', settleTexts.noEvidence('L-7', { how: 'ruled' })],
     ['L-7', 'ruled', 'They said so.', settleTexts.namesNoRuling('L-7')],
@@ -422,13 +436,20 @@ test('a finding closes only with what its word has to show, and as no defect onl
     // Without a check, what is not important closes by a reason.
     ['L-2', no, reason],
     ['L-4', no, reason],
-    ['L-5', 'fixed', '4d5e6f7'],
+    ['L-5', 'fixed', mended],
     ['L-6', 'moot', 'git grep logo'],
     ['L-7', 'ruled', 'ruling 5'],
     ['L-8', no, 'CHECK corrected it to optional, and nobody books for that year.'],
   ]
   const { exitCode } = await one.settle({ close: good.map(([id = '', how = '', evidence = '']) => ({ id, how, evidence })) })
   expect([exitCode, one.closes()]).toEqual([0, [['L-3', no, reason], ...good]])
+
+  // What a writer mended counts before it has landed.
+  const early = shopWith([{ ...finding, text: 'The sum is wrong.' }], agentFiles('a7', 'S1-FIX', { branch: 'other' }), 'shop-1')
+  early.made.run('/shop', ['switch', '-c', 'other'])
+  const close = [{ id: 'L-1', how: 'fixed', evidence: `Mended by ${early.commit().slice(0, 9)}.` }]
+  early.made.run('/shop', ['switch', 'shop-1'])
+  expect((await early.settle({ close })).exitCode).toBe(0)
 })
 
 test('a verdict closes nothing before its report is accepted, nor once whoever found it gives it another class', async () => {
@@ -526,9 +547,12 @@ test('what an ended work left closes by the same evidence, and as no defect by a
     [refuted, settleTexts.notRefuted('old-L-1', 'important')],
     [close('ruled', 'They said so.'), settleTexts.namesNoRuling('old-L-1')],
     [close('fixed', 'Done.'), settleTexts.namesNoCommit('old-L-1')],
+    [close('fixed', 'see run 20261226'), settleTexts.unknownCommit('old-L-1', ['20261226'], false)],
   ] as const) {
     expect(await one.settle(input)).toEqual(refusedFor(refusal))
   }
+  // Its own branch may be gone, so a commit on any counts.
+  expect((await one.settle(close('fixed', one.commit()))).exitCode).toBe(0)
   // Nobody can be ordered in a work that has ended, so an agent of the work at hand says it by the longer name.
   const said = [
     checked(`${data}/old`, 1, 'Done.', [verdict('L-1', 'refuted')]),

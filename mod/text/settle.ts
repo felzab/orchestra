@@ -95,6 +95,9 @@ export const settleTexts = {
       : 'Its work has ended, so an agent on the job check-finding has to call it refuted first.'),
   namesNoCommit: (id: string): string =>
     `${id} closes as fixed only with the commit that fixed it as evidence, such as 4d5e6f7. Where it was mended outside Git, as in a setting on a website, close it as moot, and name the command or the page that shows that the fault is gone.`,
+  /** `isHere` is whether it is of the work at hand, whose branches are known. */
+  unknownCommit: (id: string, commits: readonly string[], isHere: boolean): string =>
+    `${id} closes as fixed only with a commit that Git holds${isHere ? " on the session's branch or a writer's" : ''}, and ${listed(commits)} is none. Look the commit up with git log, and name the one that fixed it.`,
   namesNoRuling: (id: string): string => `${id} closes as ruled only with the number of a ruling as evidence, such as "ruling 7".`,
   noItem: (named: string, item: string): string => `${named} names ${item}, and the plan holds no such item.`,
   givenUp: (id: string, item: string): string => `${id} cannot be fixed by ${item}, which was given up.`,

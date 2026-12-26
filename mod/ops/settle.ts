@@ -9,6 +9,7 @@ import { findOpenSession } from '../core/holder.ts'
 import { isSessionName } from '../core/names.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
 import {
+  agentsFolder,
   amendmentsFile,
   briefFile,
   ledgerFolder,
@@ -20,6 +21,7 @@ import {
   workFolder,
 } from '../core/paths.ts'
 import {
+  asHelper,
   asLedgerLine,
   asLogLine,
   asAmendment,
@@ -42,6 +44,7 @@ import { newWords } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { judgeRuling, standingRulings } from '../core/sources.ts'
 import type { Call, Gathered, InputSchema, JsonObject, Operation, Outcome, Schema, Unreadable } from '../core/types.ts'
+import { isIn } from '../io/git.ts'
 import { look } from '../io/holder.ts'
 import { enter, chainOf, type NewEntry, readOpen } from '../io/ledger.ts'
 import { changeJson, readEntries, readJson, readLines } from '../io/store.ts'
@@ -265,14 +268,27 @@ interface Closing {
   readonly upheld: readonly string[]
   /** Whether a ruling of this number counts. `null` for what an ended work left, since the ruling may stand in any work. */
   readonly stands: ((ruling: number) => boolean) | null
-  /** Whether the work's session has a branch, so that what fixed a finding stands in a commit. */
-  readonly hasBranch: boolean
+  /** The commits these closes name that Git holds, as `findHeld` says, or `null` where the work's session has no branch. */
+  readonly commits: readonly string[] | null
 }
 
 const hasBranch = ({ sessions }: Work): boolean => typeof sessions.at(-1)?.branch === 'string'
 
+/**
+ * The commits that a close as fixed names and that lie on one of these branches, or for `null` on whichever, since those of
+ * an ended work are gone. A date or a mistyped name is none.
+ */
+async function findHeld($: EngineInterface, { place }: Call, closes: readonly Close[], branches: readonly string[] | null): Promise<readonly string[]> {
+  const held: string[] = []
+  for (const commit of closes.flatMap(({ how, evidence = '' }) => (how === 'fixed' ? commitsIn(evidence) : []))) {
+    // Git calls a commit it has the ancestor of itself.
+    for (const at of branches ?? [commit]) if (await isIn($, place.workspace, commit, at, 'no')) held.push(commit)
+  }
+  return held
+}
+
 /** Why each of these closes is refused: for its word, or for the evidence it lacks. A finding needs that of its word. */
-function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, hasBranch: isInGit }: Closing): readonly string[] {
+function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, stands, commits }: Closing): readonly string[] {
   return closes.flatMap(({ id, how, evidence = '' }) => {
     if (!ends.includes(how)) return [settleTexts.wrongWord(id, how, ends)]
     const entry = entries.get(id)
@@ -284,7 +300,11 @@ function judgeCloses(closes: readonly Close[], { entries, turnedDown, upheld, st
     // What a check upheld is a fault, however small.
     if (how === 'not a defect' && finding.class !== 'optional' && (finding.class === 'important' || upheld.includes(id)) && !turnedDown.includes(id))
       return [settleTexts.notRefuted(id, finding.class)]
-    if (how === 'fixed' && isInGit && commitsIn(evidence).length === 0) return [settleTexts.namesNoCommit(id)]
+    if (how === 'fixed' && commits !== null) {
+      const named = commitsIn(evidence)
+      if (named.length === 0) return [settleTexts.namesNoCommit(id)]
+      if (!named.some((one) => commits.includes(one))) return [settleTexts.unknownCommit(id, named, stands !== null)]
+    }
     if (how !== 'ruled') return []
     // As every reader of a close finds the ruling that ended it.
     const [, number] = /\bruling ([1-9]\d*)\b/i.exec(evidence) ?? []
@@ -436,7 +456,7 @@ async function settleLeft($: EngineInterface, call: Call, closes: readonly Close
     const work = entry === null ? null : await readJson($, workFile(folder), asWork)
     const why = judgeCloses([one], {
       ...{ entries: new Map(entry === null ? [] : [[id, entry]]), turnedDown: turnedDown.items, upheld: turnedDown.upheld, stands: null },
-      hasBranch: work?.kind === 'found' && hasBranch(work.value),
+      commits: work?.kind === 'found' && hasBranch(work.value) ? await findHeld($, call, [one], null) : null,
     })
     refusals.push(...why, ...(why.length === 0 ? [] : turnedDown.unreadable.map(nameFile)))
     if (left.kind === 'missing') refusals.push(settleTexts.notLeft(id))
@@ -473,6 +493,8 @@ interface Standing {
   readonly turnedDown: readonly string[]
   /** Those that a verdict says hold. */
   readonly upheld: readonly string[]
+  /** The commits the call names that lie on the session's branch or an agent's, or `null` where the session has no branch. */
+  readonly commits: readonly string[] | null
   /** The class of each finding the call weighs, as `findGiven` has it. */
   readonly given: readonly Pick<LedgerEntry, 'id' | 'class'>[]
 }
@@ -494,6 +516,10 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     findTurnedDown($, given.close ?? [], [{ folder, nameOf: (entry) => entry }]),
     findGiven($, folder, (given.weigh ?? []).map(({ id }) => id)),
   ])
+  const branch = work.value.sessions.at(-1)?.branch ?? null
+  // The reader of a writer's work can call a finding mended before that has landed.
+  const helpers = branch === null ? [] : (await readEntries($, agentsFolder(folder), asHelper)).items
+  const branches = [branch, ...helpers.map(({ value }) => value.branch)].flatMap((one) => (one == null ? [] : [`refs/heads/${one}`]))
   const strangers: string[] = []
   for (const { trigger = '' } of given.open ?? []) {
     const [, agent] = /^reported:(.+)$/.exec(trigger) ?? []
@@ -509,6 +535,7 @@ async function settleOwn($: EngineInterface, call: Call, given: Given): Promise<
     turnedDown: turnedDown.items,
     upheld: turnedDown.upheld,
     given: classes.items,
+    commits: branch === null ? null : await findHeld($, call, given.close ?? [], branches),
   }
   const refusals = judge(given, standing)
   if (refusals.length > 0) {
@@ -533,7 +560,7 @@ function judge(given: Given, standing: Standing): readonly string[] {
     // One may be weighed and given its item at once.
     ...twiceIn(weigh.map(({ id }) => id)),
     ...twiceIn(carry.map(({ requirement }) => requirement)),
-    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, upheld: standing.upheld, stands, hasBranch: hasBranch(standing.work) }),
+    ...judgeCloses(close, { entries, turnedDown: standing.turnedDown, upheld: standing.upheld, stands, commits: standing.commits }),
     ...leave.flatMap(({ id, ruling }) =>
       ruling === undefined || stands(ruling) ? [] : [settleTexts.noRuling(id, ruling)],
     ),
