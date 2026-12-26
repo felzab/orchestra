@@ -82,8 +82,9 @@ async function judgeBase(
 }
 
 /**
- * The session before where its work is not merged. A squashed merge leaves none of its commits in the base, so GitHub is
- * asked first. A branch that is gone from here counts as merged unless GitHub says otherwise, since it is deleted only then.
+ * The last session with a branch, where its work is not merged. One that only read has no branch. A squashed merge leaves
+ * none of its commits in the base, so GitHub is asked first. A branch that is gone from here counts as merged unless GitHub
+ * says otherwise, since it is deleted only then.
  */
 export async function findUnmerged(
   $: EngineInterface,
@@ -91,7 +92,7 @@ export async function findUnmerged(
   sessions: readonly Session[],
   fetched: Fetched | null,
 ): Promise<Unmerged | null> {
-  const before = sessions.at(-1)
+  const before = sessions.findLast(({ branch }) => branch !== null)
   if (before?.isBranchOurs !== true || before.branch === null) return null
   const { workspace } = call.place
   const { name: session, branch } = before
