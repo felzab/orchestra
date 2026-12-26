@@ -41,8 +41,15 @@ export const dueTexts = {
   /** `reason` is a sentence of a check of the landing. */
   heldBack: (item: string, reason: string): string => `${item} is not to be merged with Git yet. ${closed(reason)}`,
   /** `ids` are the entries of the findings that hold it, an unmet requirement among them. */
-  kept: (item: string, name: string, ids: readonly string[], builtOn: BuiltOn | null = null): string =>
-    `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} `}Say with settle what becomes of each, or give each to ${item} with "fix" of settle and send ${name} a message.`,
+  kept: (item: string, name: string, ids: readonly string[], builtOn: BuiltOn | null = null): string => {
+    const isLater = builtOn !== null && builtOn.ids.length === ids.length
+    const [each, part] = [ids.length === 1 ? 'it' : 'each', isLater && builtOn.parts.length === 1 ? listed(builtOn.parts) : 'the one of these parts that changes its file']
+    return (
+      `${item} is not to be merged with Git yet: ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} open. ${builtOn === null ? '' : `${coveredTexts.restsOn(builtOn)} `}` +
+      `${isLater ? `Give ${each} to ${part} with "fix" of settle, whose order then names it, and call land. Where it cannot stand until then, say` : 'Say'} with settle ` +
+      `what becomes of each, or give each to ${item} with "fix" of settle and send ${name} a message.`
+    )
+  },
   /** The same of findings that keep no landing back. */
   lesser: (item: string, name: string, ids: readonly string[]): string =>
     `${item} can be merged with Git, but ${listed(ids)} ${ids.length === 1 ? 'is' : 'are'} still open. Give ${ids.length === 1 ? 'it' : 'them'} to ${item} with "fix" of settle and send ${name} a message to mend ${ids.length === 1 ? 'it' : 'them'} first, or say with settle what becomes of ${ids.length === 1 ? 'it' : 'each'}, and then call land with the agent ${name}.`,

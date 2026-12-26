@@ -937,7 +937,6 @@ async function play(walk: Walk, told: string[]) {
       }
     }
     await each(/important findings? (?:on S\d+ )?(?:is|are) open: (.*?)\. Have each mended/g, mendEach)
-    await each(/small findings? holds? S\d+ as well: .*? will change a file that (.*?) (?:is|are) about\. Have (?:it|each) mended/gi, mendEach)
     // No reader of this session answers for it, so it is taken off the item.
     await each(/ names ((?:L-\d+(?:, | and )?)+) under what its order has wrong, what it could not check or what it asks/g, async ([all = '']) => {
       const { exitCode, text: refused } = await call('settle', { leave: listed(all).map((id) => ({ id, holder: 'coordinator' })) })

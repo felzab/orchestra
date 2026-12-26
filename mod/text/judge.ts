@@ -84,7 +84,7 @@ export const judgeTexts = {
     `The agent filed no report, so only its last text was kept. ${ids.length === 0 ? '' : `It does not say whether these requirements are met: ${idsOf(ids)}. `}The text stands at ${page}.`,
   wrong: 'Wrong in the order, to put right in the item before anything more is ordered on it:',
   fix: 'Findings to fix in this session:',
-  /** Behind the first repair of a part on which nothing that matters is open. */
+  /** Behind the first repair of a part, also while something that matters is open on it. */
   later: 'Small findings, which wait for the one repair of all that is small, before the end. What is optional you may also turn down, or ask the person about where it would add something:',
   /** In a work that only reviews something, for all three classes. */
   result: 'Findings, which are the result of this review. Nothing is fixed before the person says so:',
