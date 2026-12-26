@@ -20,11 +20,16 @@ export const remotely = {
   env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'false', GH_PROMPT_DISABLED: '1' },
 }
 
-/** A pull request: its last commit, its first hundred, which are all that `gh` gives, and what became of it. */
+/**
+ * A pull request: its last commit, its first hundred, which are all that `gh` gives, what became of it, and the commit its
+ * merge made in the branch it went into, a squashed one too
+ * (https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request, "merge_commit_sha").
+ */
 export interface Pull {
   readonly head: string
   readonly commits: readonly string[]
   readonly state: 'OPEN' | 'CLOSED' | 'MERGED'
+  readonly merge: string | null
 }
 
 /** The calls that have fetched the base, so that what is remembered of the remote's is no older than they are. */
@@ -218,15 +223,16 @@ export async function isInBase(
 
 /** The branch's pull request, or `null` where there is none and where none can be asked for, as without `gh`. */
 export async function askPull($: EngineInterface, folder: string, branch: string): Promise<Pull | null> {
-  const question = ['gh', 'pr', 'view', branch, '--json', 'state,headRefOid,commits']
+  const question = ['gh', 'pr', 'view', branch, '--json', 'state,headRefOid,commits,mergeCommit']
   const answer = await answerOf($.process.run(question, { cwd: folder, ...remotely }))
   if (answer?.exitCode !== 0) return null
-  const { state, headRefOid, commits } = JSON.parse(answer.stdout) as {
+  const { state, headRefOid, commits, mergeCommit } = JSON.parse(answer.stdout) as {
     readonly state: Pull['state']
     readonly headRefOid: string
     readonly commits: readonly { readonly oid: string }[]
+    readonly mergeCommit: { readonly oid: string } | null
   }
-  return { head: headRefOid, commits: commits.map(({ oid }) => oid), state }
+  return { head: headRefOid, commits: commits.map(({ oid }) => oid), state, merge: mergeCommit?.oid ?? null }
 }
 
 /** What the program answered, or `null` where it could not be started or did not come back in its time. */

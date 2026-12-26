@@ -2,7 +2,7 @@
 import type { EngineInterface, ProcessRunInit } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import type { Session, Work, WrittenThing } from '../mod/core/records.ts'
-import type { Phase } from '../mod/core/types.ts'
+import type { JsonObject, Phase } from '../mod/core/types.ts'
 import { makeScope } from '../mod/events/session.ts'
 import { cutBranch } from '../mod/io/session-cut.ts'
 import { sessionCutTexts } from '../mod/text/session-cut.ts'
@@ -45,8 +45,11 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
   /** Each call of git the program made: its words, its folder, its time, and what the record held then. */
   const calls: { words: string; cwd?: string; timeoutMs?: number; held: Partial<Session> }[] = []
   const made = withGit(engine, git)
+  /** What GitHub says of the pull request of the branch that is checked out, and `null` without `gh`. */
+  const hub: { pull: JsonObject | null } = { pull: null }
   const process = {
     run: (argv: readonly string[], init: ProcessRunInit) => {
+      if (argv[0] === 'gh' && hub.pull !== null) return Promise.resolve({ exitCode: 0, stdout: JSON.stringify(hub.pull), stderr: '' })
       const { cwd, timeoutMs } = init
       calls.push({ words: argv.slice(1).join(' '), cwd, timeoutMs, held: session() })
       return made.$.process.run([...argv], init)
@@ -61,7 +64,7 @@ function shopOn(first: string, steps: Steps = [], change: Partial<Session> = {})
   }
   const switches = (): readonly string[] =>
     calls.map(({ words }) => words).filter((words) => words.startsWith('switch'))
-  return { files: engine.files, git, call, calls, cut, session, switches }
+  return { files: engine.files, git, call, calls, hub, cut, session, switches }
 }
 
 const ours = (branch: string, base: string | null): Partial<Session> => ({ branch, base, isBranchOurs: true })
@@ -156,6 +159,27 @@ test('a session begins at the branch that was given, else at the one that is set
     expect(shop.git.commitOf('shop-1')).toBe(tip)
     // A plain `git push` of the person's would aim at the base.
     expect(shop.git.run('/shop', ['config', 'branch.shop-1.merge']).exitCode).toBe(1)
+  }
+})
+
+test('the branch the folder stood on is to be merged only where the base is not seen to hold its work', async () => {
+  const squashed = ['side', 'switch main', more, 'switch side']
+  for (const [name, steps, pull, isHeld] of [
+    ['squashed on GitHub', squashed, { state: 'MERGED', merge: 'main' }, true],
+    ['merged on this computer', ['side', 'switch main', 'merge --no-ff --no-edit side', 'switch side'], null, true],
+    ['squashed, and a commit here behind it', [...squashed, more], { state: 'MERGED', head: 'side~1', merge: 'main' }, false],
+    ['squashed into another branch, or not fetched yet', [...squashed, 'switch main', 'other', 'switch side'], { state: 'MERGED', merge: 'other' }, false],
+    ['closed', squashed, { state: 'CLOSED', merge: null }, false],
+    ['without gh', squashed, null, false],
+  ] as readonly (readonly [string, Steps, { readonly state: string; readonly head?: string; readonly merge: string | null } | null, boolean])[]) {
+    const shop = shopOn('main', [remote, ...steps])
+    if (pull !== null) {
+      const oid = shop.call(`rev-parse ${pull.head ?? 'side'}`)
+      const mergeCommit = pull.merge === null ? null : { oid: shop.call(`rev-parse ${pull.merge}`) }
+      shop.hub.pull = { state: pull.state, headRefOid: oid, commits: [{ oid }], mergeCommit }
+    }
+    const said = isHeld ? sessionCutTexts.isCut('side', 'shop-1') : sessionCutTexts.leftBehind('side', 'shop-1', 'main')
+    expect([name, await shop.cut()]).toEqual([name, { kind: 'goes', said: [said] }])
   }
 })
 
