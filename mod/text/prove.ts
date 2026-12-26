@@ -72,6 +72,12 @@ export const proveTexts = {
   /** Of the agent's newest report that answers it. */
   notShown: (name: string, id: string, verdict: keyof typeof verdictWords): string =>
     `The report of ${name} calls ${id} "${verdictWords[verdict]}", so it does not show that ${id} holds.`,
+  /** Of an agent that ended without the call, or that waits on a question. */
+  saysNothing: (name: string): string =>
+    `No report of ${name} says what it read: it ended without one, or waits on a question. Answer that, or send another agent to read it.`,
+  /** Of a round that read the repair of what an earlier one called unmet. */
+  notMended: (name: string, round: number, id: string, entry: string): string =>
+    `Round ${String(round)} of ${name} calls ${entry} still open, which says that ${id} is not met, so it does not show that ${id} holds.`,
   noRuling: (what: string): string =>
     `${quoted(what)} names no decision of the person that stands. A look is proven by one, such as "ruling 3".`,
   noSession: 'No session of a work is open in this conversation, so nothing was proven.',

@@ -80,19 +80,31 @@ function shop(change: Partial<Session> = {}) {
     ...{ answer: `Answer ${String(number)}`, reach: 'question', source: 'chat', withdraws, sets: null },
   })
   files.set(`${folder}/rulings.jsonl`, [ruling(1, null), ruling(2, null), ruling(3, 2)].map((one) => `${JSON.stringify(one)}\n`).join(''))
-  files.set(`${folder}/reports/S1-READ.2.json`, '{}')
-  const report = (name: string, verdict: string | null): string => {
+  const report = (name: string, verdict: string | null, more: JsonObject = {}): string => {
     const [agent, round] = name.split('.')
     const none = { done: [], findings: [], questions: [], notVerified: [], wrongInBrief: [], besides: [] }
     const requirements = verdict === null ? [] : [{ id: 'REQ-1', verdict, evidence: 'It needs a printer.' }]
-    return JSON.stringify({ name: agent, round: Number(round), at: recorded.createdAt, status: 'done', summary: 'Read.', requirements, ...none })
+    return JSON.stringify({ name: agent, round: Number(round), at: recorded.createdAt, status: 'done', summary: 'Read.', requirements, ...none, ...more })
   }
   const said = [
-    ...([['S3-READ.1', 'not-seen'], ['S4-READ.9', 'not-seen'], ['S4-READ.10', 'met']] as const),
+    ...([['S1-READ.2', null], ['S3-READ.1', 'not-seen'], ['S4-READ.9', 'not-seen'], ['S4-READ.10', 'met']] as const),
     ...([['S5-READ.1', 'not-seen'], ['S5-READ.2', null], ['S6-READ.1', 'not-met'], ['S6-READ.2', null], ['S7-READ.1', 'not-met']] as const),
   ] as const
   for (const [name, verdict] of said) {
     files.set(`${folder}/reports/${name}.json`, report(name, verdict))
+  }
+  /** The text of an agent that ended without the call, as the program files it. */
+  const cut = (round: number): string =>
+    JSON.stringify({ name: 'S8-READ', round, at: recorded.createdAt, unstructured: 'REQ-1 is not met.' })
+  /** A round that read the repair of L-1, which says that REQ-1 is not met, and of L-2. */
+  const again = (round: number, state: 'open' | 'closed'): string =>
+    report(`S8-READ.${String(round)}`, null, { reread: [{ entry: 'L-1', state, evidence: 'e' }, { entry: 'L-2', state: 'open', evidence: 'e' }] })
+  const about = { at: recorded.createdAt, event: 'open', kind: 'finding', text: 'Not yet met.', holder: 'coordinator' }
+  /** Files these rounds of one reader's reports. */
+  const fileRounds = (...rounds: readonly string[]): void => {
+    for (const path of [...files.keys()]) if (path.includes('/S8-READ.')) files.delete(path)
+    for (const [place, text] of rounds.entries()) files.set(`${folder}/reports/S8-READ.${String(place + 1)}.json`, text)
+    files.set(`${folder}/ledger/0001.jsonl`, [{ ...about, id: 'L-1', requirement: 'REQ-1' }, { ...about, id: 'L-2' }].map((one) => `${JSON.stringify(one)}\n`).join(''))
   }
   return {
     files,
@@ -101,6 +113,7 @@ function shop(change: Partial<Session> = {}) {
     commit,
     land,
     setLanded,
+    rounds: { report, cut, again, fileRounds },
     prove: (...entries: readonly JsonObject[]): Promise<Answer> =>
       answerCall(engine.$, { operations: [prove(engine.$)] }, callOf('prove', 'coordinator', { entries }), run),
     evidence: (id: string) => read().requirements?.find((one) => one.id === id)?.evidence ?? [],
@@ -174,6 +187,33 @@ test('a proof counts on a commit of the branch that holds the landing, and on wh
   const rulings = `${folder}/rulings.jsonl`
   files.set(rulings, `${files.get(rulings) ?? ''}{"number": 4,\n`)
   expect((await prove(seen('ruling 1'))).text).toContain(rulings)
+})
+
+test('a reading that says nothing of a requirement, or that its repair does not hold, proves nothing', async () => {
+  const { land, prove, files, rounds: { report, cut, again, fileRounds } } = shop()
+  land()
+  const unmet = report('S8-READ.1', 'not-met')
+  const path = `${folder}/reports/S8-READ.2.json`
+  const asks = (round: number): string => report(`S8-READ.${String(round)}`, null, { status: 'needs-answer' })
+  const cases: readonly (readonly [string, readonly string[], string | null])[] = [
+    ['it ended without a report', [cut(1)], proveTexts.saysNothing('S8-READ')],
+    ['it waits on a question', [asks(1)], proveTexts.saysNothing('S8-READ')],
+    ['unmet, and then cut off', [unmet, cut(2)], proveTexts.notShown('S8-READ', 'REQ-1', 'not-met')],
+    ['unmet, and then a question', [unmet, asks(2)], proveTexts.notShown('S8-READ', 'REQ-1', 'not-met')],
+    ['unmet, and the repair does not hold', [unmet, again(2, 'open')], proveTexts.notMended('S8-READ', 2, 'REQ-1', 'L-1')],
+    ['unmet, and a damaged report on the repair', [unmet, '{'], path],
+    ['unmet, and the second repair holds', [unmet, again(2, 'open'), again(3, 'closed')], null],
+    ['met, whatever was found besides', [report('S8-READ.1', 'met'), again(2, 'open')], null],
+    ['nothing said of it, as by a reader who held it as text', [report('S8-READ.1', null)], null],
+  ]
+  const plan = files.get(planPath) ?? ''
+  for (const [name, filed, fault] of cases) {
+    files.set(planPath, plan)
+    fileRounds(...filed)
+    const { text, exitCode } = await prove({ requirements: ['REQ-1'], kind: 'reading', what: 'S8-READ', result: 'Nothing found' })
+    expect([name, exitCode, files.get(planPath) === plan]).toEqual([name, fault === null ? 0 : 1, fault !== null])
+    if (fault !== null) expect([name, text]).toEqual([name, expect.stringContaining(fault)])
+  }
 })
 
 test('a call is taken whole or not at all, and what it shows holds until the item lands again', async () => {
