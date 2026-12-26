@@ -1,4 +1,5 @@
 // What the coordinator or the person reads where `settle` is called.
+import { namedAtMost } from './end-waiting.ts'
 import { secretStrings } from './secrets.ts'
 import { noteByHand } from './work.ts'
 
@@ -147,6 +148,14 @@ export const settleTexts = {
   waitsOnThem: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'waits' : 'wait'} on the person from now on: the reply that ends this turn names ${ids.length === 1 ? 'it' : 'each'} ` +
     'in plain words, unless they have answered by then.',
+  /** `held` are the findings the person is to decide on. One that a question covers would be put to them twice. */
+  askedTwice: (questions: readonly string[], held: readonly string[]): string => {
+    const more = held.length - namedAtMost
+    return (
+      `Where ${questions.join(' or ')} covers a finding that the person holds (${listed(held.slice(0, namedAtMost))}${more > 0 ? ` and ${String(more)} more` : ''}), ` +
+      'close that finding with `settle` as `moot`, with the number of the question as its evidence, so that they are not asked twice.'
+    )
+  },
   /** Of findings that went to the person without a ruling, which `end` would name otherwise. */
   leftUnasked: (ids: readonly string[]): string =>
     `${listed(ids)} ${ids.length === 1 ? 'holds' : 'hold'} the end of the session open until the person has said that ${ids.length === 1 ? 'it' : 'they'} ` +
