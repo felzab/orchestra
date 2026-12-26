@@ -342,6 +342,18 @@ test('commits that no record would know get a branch of their own, and the first
   }
 })
 
+test('what an agent leaves on no branch once it was woken again stands beside what was kept before', async () => {
+  const made = shop()
+  const { does, write } = made
+  for (const path of ['a.ts', 'b.ts', 'c.ts']) {
+    if (!made.treeStands()) does('/shop', 'worktree', 'add', '-b', branch, tree)
+    does(tree, 'switch', '--detach', 'shop-1')
+    write(path)
+    expect([path, (await made.call()).exitCode, made.treeStands()]).toEqual([path, 0, false])
+  }
+  expect(made.kept()).toEqual([[apart, unfinished, ['a.ts']], [`${apart}-2`, unfinished, ['b.ts']], [`${apart}-3`, unfinished, ['c.ts']]])
+})
+
 test('where the files cannot all go into a commit nothing is given up, and the answer says why', async () => {
   // The last field: whether the branch for a tree on none was cut before that.
   const cases: readonly (readonly [string, (made: Shop) => unknown, boolean])[] = [
