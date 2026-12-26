@@ -2,7 +2,7 @@
 // reads after any compaction.
 import type { EngineInterface, SessionCompactInput, SessionCompactResult } from 'claude-code'
 import { StepFailed } from '../core/fault.ts'
-import { ledgerFolder, planFile, rulingsFile, workFolder } from '../core/paths.ts'
+import { ledgerFolder, planFile, requestFile, rulingsFile, workFolder } from '../core/paths.ts'
 import { asHelper, asPlan, type LedgerEntry } from '../core/records.ts'
 import { isSimple } from '../core/simple.ts'
 import type { GoingOn, Scope } from '../core/types.ts'
@@ -136,7 +136,7 @@ async function tellPages($: EngineInterface, scope: Scope, live: Live): Promise<
   const isBySelf = plan.kind === 'missing' && isSimple(live, null)
   const pages = isBySelf ? [`${$.plugin.root}/skills/start/SKILL.md`] : names.map((page) => `${$.plugin.root}/guide/${page}.md`)
   const { text } = ran([
-    seamTexts.readAgain(pages, rulingsFile(folder), ledgerFolder(folder)),
+    seamTexts.readAgain(pages, requestFile(folder), rulingsFile(folder), ledgerFolder(folder)),
     await tellWaiting($, scope, live),
   ])
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })

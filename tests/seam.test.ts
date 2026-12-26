@@ -281,11 +281,11 @@ test('after a compaction the coordinator of a live session finds which pages to 
   expect(row?.message.type).toBe('user')
   const named = [...text.matchAll(/^- .*[\\/](guide[\\/]\w+\.md)$/gm)].map(([, page = '']) => page.replaceAll('\\', '/'))
   expect(named).toEqual(['guide/coordinator.md', 'guide/goals.md', 'guide/method.md', 'guide/traps.md'])
-  // Without a plan the start's own page is all there is to go by.
+  // Without a plan the start's own page is all there is to go by, beside the person's own words.
   engine.files.delete(`${shop}/plan.json`)
   await compact({ trigger: 'manual' })
   const own = appended().at(-1)?.message.content[0]
-  expect(own?.type === 'text' ? String(own.text).replaceAll('\\', '/').match(/^- .*\/((?:guide|skills)\/.*)$/gm)?.map((line) => line.replace(/.*\/(?=skills|guide)/, '')) : null).toEqual(['skills/start/SKILL.md'])
+  expect(own?.type === 'text' ? String(own.text).replaceAll('\\', '/').match(/^- .*$/gm)?.map((line) => line.replace(/.*\/(?=skills|guide|shop\/request)/, '')) : null).toEqual(['skills/start/SKILL.md', 'shop/request.md'])
   expect(text).toContain('Before you decide or ask again, look in the rulings and the ledger.')
   for (const path of [`${shop}/rulings.jsonl`, `${shop}/ledger`]) expect(text).toContain(path)
   expect(faultsIn(engine)).toEqual([])
