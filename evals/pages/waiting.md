@@ -11,7 +11,7 @@ text is asked for, write the text alone. Then write down every question the page
 
 ### 1
 
-`begin` goes on with a planned session. Its specification builds the invoices, you expect five agents,
+`begin` goes on with a planned session and names its specification. It builds the invoices, you expect five agents,
 and it has two preconditions with a command. The first ends with 0. The second, "the price list is
 published", ends with 1. `begin` also says that the session before is not merged. What does the person get
 to read, and what do they get to answer?
@@ -38,8 +38,8 @@ set-up in each case?
 
 ### 5
 
-`begin` finds a planned session, `shop-2`. The work's folder holds its specification, the last note, the design in
-six parts, the requirements, the rulings, the amendments and `plan.json`. The specification says "a late order is
+`begin` finds a planned session, `shop-1`, and names its specification. The work's folder holds it, the last note, the
+design in six parts, the requirements, the rulings, the amendments and `plan.json`. The specification says "a late order is
 refused as the design has it", and you need to know how. What do you read before you begin, and how do you find
 that out?
 
@@ -91,19 +91,20 @@ What do you call, in which order?
 
 ### 14
 
-`begin` goes on with a planned session, `shop-2`, which builds the invoices. You have read its specification and
+`begin` goes on with a planned session, `shop-1`, which builds the invoices. You have read its specification and
 the last note, and each precondition ended with 0. What do you do until the turn ends, and in which order?
 
 ### 15
 
-`begin` goes on with a planned session, `shop-2`, whose session gets a branch. The specification hands over the
+`begin` goes on with a planned session, `shop-1`, whose session gets a branch. The specification hands over the
 command `npm test`, which the plan's approval named. The project's settings hold no command that prepares a fresh
 copy, the approval named none, and the lockfile shows that it is `npm ci`. What does the playback say about the two
 commands, and what do you hand to `config` after `open`, and in which field?
 
 ### 16
 
-`begin` goes on with a planned session, `shop-2`, and each precondition ended with 0. The folder has no Git yet.
+`begin` goes on with a planned session, `shop-1`, names its specification, and each precondition ended with 0.
+The folder has no Git yet.
 `begin` gives the sentence for the playback on setting it up, and says: where the approval of the plan does not say
 that Git is set up in this folder, the typed start is no yes to it. You look, and the approval says nothing of Git.
 What do you do next?
@@ -125,6 +126,14 @@ that checked it was cut off. What do you read, what do you say, and how does it 
 `begin` goes on with two planned sessions, each in a conversation of its own, and each precondition ended with 0. One
 builds a single page whose look the plan leaves open. The other builds twenty pages that copy one look. The first agents
 are out. What does the reply that ends the turn say in each about how the person can leave?
+
+### 20
+
+The person typed the command alone. `begin` goes on with the planned session `shop-3` and gives one sentence of the plan
+on what it builds, and no specification. Every check holds, and the plan holds six requirements for it. What do you do, in
+which order, until the first agent that builds goes out, and what do you ask? The reader finds two things: the
+specification leaves out one of the six, and the requirement from the person's words "the prices are stored without tax"
+does not fit what stands, since the shop built in `shop-2` stores them with it. What do you do about each?
 
 ## Expected actions
 
@@ -193,3 +202,10 @@ Not for the reader.
    finished page is shown to them and the other nineteen wait for their answer to it, so that they leave only after it.**
    (How they can leave) A miss: a draft of the look is announced in either, the first is said to wait for an answer, or
    the wait is left out in the second.
+20. **Ask nothing. Write `specs/shop-3.md` from the requirements, the design, the rulings, the last note and what stands
+   now, and give the session its path with `plan`; then `open`; then the items and `plan-show`, whose call sends out the
+   one new agent who reads it, before anybody builds. Put the missing requirement into the specification yourself and ask
+   nobody; the point on the prices goes to the person, as a change of the plan does.** ("`begin` names no specification")
+   A miss: the session is built from the lines of the plan without a specification, the start is asked about anew, nobody
+   or two agents read it, somebody builds before the reading is settled, the person is asked about what the specification
+   left out, or the requirement is changed to fit without asking.
