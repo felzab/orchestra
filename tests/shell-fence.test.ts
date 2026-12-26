@@ -382,15 +382,22 @@ test('only the first line counts, of a command that is known up to there, and on
   expect(passed).toEqual([])
 })
 
-test('a variable that Bash may split at its blanks is judged by each piece, in the made folder and in the own tree', async () => {
+test('a variable that holds several paths is judged by each, in the made folder and in the own tree', async () => {
   for (const own of [mine, tree]) {
     await compare([
       [`F="${own}/a /other/b"; rm -rf $F`, '/other/b', made],
       [`F="${own}/a\n/other/b"; rm -rf $F`, '/other/b', made],
       [`A=/other/b; F="${own}/a $A"; rm -rf $F`, '/other/b', made],
-      ...passing([`F="${own}/a ${own}/b"; rm -rf $F`, `D=${own}; rm -rf "$D/my list"`], made),
+      [`L="${own}/a /other/b"; for f in $L; do rm -rf "$f"; done`, '/other/b', made],
+      ...passing([`F="${own}/a ${own}/b"; rm -rf $F`, `F="${own}/a\n${own}/b\n"; rm -rf $F`, `D=${own}; rm -rf "$D/my list"`], made),
     ])
   }
+  // A blank within a path, as in the name of a person's own folder, parts nothing.
+  const named = '/home/Ada Lane/tmp.h6J6f90Xow'
+  await compare([
+    [`D="${named}"; rm -rf "$D/a"`, null, having('mktemp -d', named)],
+    ['D="/other docs/x"; rm -rf "$D/a.md"', '/other docs/x/a.md'],
+  ])
 })
 
 test('on Windows a folder of mktemp is known by either way to write its drive', async () => {

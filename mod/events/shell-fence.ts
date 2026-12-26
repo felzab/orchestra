@@ -187,30 +187,29 @@ function changedPaths({ parts, variables }: Pick<ShellCommand, 'parts' | 'variab
 /** The most steps in which the values of a word are worked out, so that `a=$b; b=$a` ends. */
 const mostSteps = 1000
 
+/** Where a value ends one path and begins the next. A blank ahead of anything else may belong to a name, as in `Ada Lane`. */
+const between = /\s*\n\s*|\s+(?=[/~]|[A-Za-z]:[\\/])/
+
 /**
  * The word with each value its variables are set to in the command. One set elsewhere, or worked out, gives none. A value
- * that holds a blank gives each piece beside the whole, since without quotes, which nobody knows here, Bash splits it.
+ * that holds several paths gives each, since Bash may split it.
  */
 function valuesOf(word: string, variables: ShellCommand['variables']): readonly string[] {
   const values: string[] = []
-  const open = [{ text: word, isSplit: false }]
+  const open = [word]
   for (let step = 0; step < mostSteps; step += 1) {
-    const next = open.pop()
-    if (next === undefined) break
-    const { text, isSplit } = next
+    const text = open.pop()
+    if (text === undefined) break
     const [written, plain, braced] = /\$(?:(\w+)|\{(\w+)\})/.exec(text) ?? []
     if (written === undefined) {
-      if (/\$[^\w\s/.]|`|[<>]\(/.test(text)) continue
-      // A name that holds a line break is nobody's, and Claude Code finds no file by one.
-      if (!isSplit || !text.includes('\n')) values.push(text)
-      if (isSplit) values.push(...text.split(/\s+/).filter((piece) => piece !== ''))
+      if (!/\$[^\w\s/.]|`|[<>]\(/.test(text)) values.push(...text.split(between).filter((path) => path !== ''))
       continue
     }
     const name = plain ?? braced ?? ''
     // One made from the variable itself, as by `F="$F.bak"`, never ends, and lies in the same folder as the others.
     const isOwn = new RegExp(`\\$\\{?${name}\\b`)
     const known = (variables[name] ?? []).filter((value) => !isOwn.test(value))
-    open.push(...known.map((value) => ({ text: text.replace(written, () => value), isSplit: isSplit || /\s/.test(value) })))
+    open.push(...known.map((value) => text.replace(written, () => value)))
   }
   return values
 }
@@ -242,13 +241,13 @@ const maker = String.raw`mktemp(?:[ \t]+(?:-[dtp]+|--directory)(?=[ \t]|[;)&\n]|
 /** What sets variables, or goes to a folder in full: a `cd` to any other may print where it went. */
 const ahead = String.raw`(?:(?:export[ \t]+)?\w+=(?:${word})?|cd[ \t]+(?=["']?(?:/|[A-Za-z]:))${word})`
 const named = String.raw`"?\$(?:\k<name>|\{\k<name>\})"?`
-const between = String.raw`(?:cp(?:[ \t]+-[Rapr]+)?(?:${operand})+|mkdir(?:[ \t]+-p)?(?:${operand})+|cd[ \t]+${named})`
+const filling = String.raw`(?:cp(?:[ \t]+-[Rapr]+)?(?:${operand})+|mkdir(?:[ \t]+-p)?(?:${operand})+|cd[ \t]+${named})`
 /**
  * A command whose first line is the path of what `mktemp` made: up to there nothing stands in it that could print a line of
  * its own, or be passed over without one. Bash sets the two names itself.
  */
 const making = new RegExp(
-  String.raw`^\s*(?:${ahead}${then})*(?:(?<direct>${maker})|(?<name>(?!OLDPWD|DIRSTACK)[A-Za-z]\w*)=(?<quote>"?)\$\([ \t]*(?<set>${maker})[ \t]*\)\k<quote>${then}(?:${between}${then})*echo[ \t]+${named})[ \t]*(?:;|&&|\n|$)`,
+  String.raw`^\s*(?:${ahead}${then})*(?:(?<direct>${maker})|(?<name>(?!OLDPWD|DIRSTACK)[A-Za-z]\w*)=(?<quote>"?)\$\([ \t]*(?<set>${maker})[ \t]*\)\k<quote>${then}(?:${filling}${then})*echo[ \t]+${named})[ \t]*(?:;|&&|\n|$)`,
 )
 
 /**
