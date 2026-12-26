@@ -552,7 +552,7 @@ const cases: readonly Case[] = [
     nullable: ['ruling', 'changes.0.planned', 'changes.0.built'],
     optional: ['added', 'notBuilt', 'dropped'].map((name) => `changes.0.${name}`),
   },
-  { file: '<work>/asked/<page>.json', form: asAsked, value: asked, nullable: ['link'] },
+  { file: '<work>/asked/<page>.json', form: asAsked, value: asked, nullable: ['link', 'rounds.0.ruling'] },
 ]
 
 const plain = (value: object): JsonObject => JSON.parse(JSON.stringify(value)) as JsonObject
