@@ -1817,7 +1817,7 @@ this page tries it.
 | `claude plugin test` | [plugin test](https://code.claude.com/docs/en/plugins/cli-reference) | | D6, D7, A JSON file in a mod's test, What a mod's test can stand in for |
 | `claude plugin eval` | [Command options](https://code.claude.com/docs/en/plugin-evals) | 2.1.269 | D50, An agent's tree inside an evaluation |
 | `claude plugin details` | [plugin details](https://code.claude.com/docs/en/plugins/cli-reference) | 2.1.139 | D52 |
-| Automatic updates of a plugin from a marketplace | [Which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading) | 2.0.70 for the switch of one marketplace | none |
+| Automatic updates of a plugin from a marketplace, and `autoUpdate` in the settings and in `known_marketplaces.json`, by which orchestra tells whether they are on | [Which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading) | 2.0.70 for the switch of one marketplace | none |
 | `allowManagedModsOnly` and `disableAllHooks`, which stop the mod | [Choose how much to allow](https://code.claude.com/docs/en/plugins/mods/admin) | 1.0.68 for `disableAllHooks` | none |
 | `claude plugin tag --dry-run` | [plugin tag](https://code.claude.com/docs/en/plugins/cli-reference) | 2.1.118 | none |
 | A headless run, `claude -p`, and a bare one, `--bare` | [Start faster with bare mode](https://code.claude.com/docs/en/headless) | 2.1.81 for `--bare` | D6, D33, D79, Agents at work when a headless run ends |
@@ -1894,6 +1894,7 @@ this page tries it.
 | `$.session.redact`, which masks the secrets in a text | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | Masking the secrets in a text |
 | `$.session.load` | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | 2.1.333 | D70, D71 |
 | `$.session.send` | [Send and receive messages between sessions](https://code.claude.com/docs/en/plugins/mods/api) | | D29 |
+| `$.session.messages` with an `agentId`, for what an agent's own `mktemp` printed | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | none |
 | `$.session.append`, whose `user` row the model reads and the person does not see | [`session: {`](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts) | | The first request of a turn |
 | `$.ui.log`, a dim line of the conversation that the model is never sent | [Show something without starting a turn](https://code.claude.com/docs/en/plugins/mods/api) | | The first request of a turn |
 | `$.agent.list` | [Send and receive messages between sessions](https://code.claude.com/docs/en/plugins/mods/api) | | What a mod learns of its session |
