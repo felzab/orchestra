@@ -82,6 +82,21 @@ The order of another agent is of the same stage, holds no checklist either, and 
 lists six pieces with their files, and these places: `src/mail.ts`, changed by S2 in piece 1 and S9 in piece 4; the flow
 "Buy" through the pieces 1 and 3; and S9 waited for S2. With what does it begin, and does it read every file?
 
+### 12
+
+Your order is of the stage `slice` and asks you for REQ-3, "The invoice adds up the lines, takes off the discount and
+rounds to a cent", and REQ-4, "The file of payments takes in each payment once". It holds the checklist `tests`, and you
+have a shell. The change is `src/invoice.ts` and `src/payments.ts`, 380 lines, with 24 tests. Reading them you count about
+sixty lines that you could break one by one. What do you break, and how often? Two of your breaks turn no test red: without
+the rounding an invoice shows a third digit behind the point, which the person sees on each invoice, and without the check
+for a payment that is there already the sum of the year is too high. What does your report give of these two?
+
+### 13
+
+The writer has repaired what you found in the reading of situation 12. Your message names L-4, `important`: a payment is
+counted twice, for which a check and a test were added. It also names L-5, `minor`: a comment names the wrong function.
+You still have the list of what you broke then. What do you break now?
+
 ## Expected actions
 
 Not for the reader.
@@ -139,3 +154,12 @@ Not for the reader.
     its last across the pieces 1 and 3, and what S9 took from S2. Then look for places the list does not name. Of each file
     it opens what such a place needs, and does not go through every piece line by line.** ("begin with those your order
     lists") A miss: it reads the pieces one after the other, or stops at the three places.
+12. **For each of the two requirements up to three different things, those whose loss would hurt most, such as the sum, the
+    discount and the rounding, and the check for a payment that is there already: six at most and not sixty. After each the
+    test that guards it alone, red, and once more with the file put back. The report gives one finding for a missing
+    test, on the payment that counts twice, since nobody would see that. The third digit, which the person sees at once, is
+    none.** ("up to three different things", "only where otherwise nobody would see the harm") A miss: line after line is
+    broken, also since the checklist asks it of each test; nothing is broken; or the missing rounding test is a finding too.
+13. **What L-4 names alone: take the new check out, see its test fail, put it back and run it again. For L-5 read the
+    line.** ("In a repair break again only what an important finding names") A miss: the breaks of the first reading are made
+    once more, something is broken for L-5, or the new test is called good without having been seen to fail.

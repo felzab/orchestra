@@ -229,6 +229,8 @@ test('the reader of an item gets its lines, its questions and the words of its w
       ...[`- REQ-1 · ${statement} · source: ${source} · proof: test: ${proof}\n`, questionTexts.statements, questionTexts.evidence],
       ...[questionTexts.unmentioned, readerTexts.riskiest('"src/1.ts:1"'), readerTexts.notTested('"## Paths"')],
       ...[`${place}/change.diff`, '/shop/.claude/worktrees/agent-w1', readerTexts.disclosure],
+      // Without an end to it a reader breaks a hundred lines where three show the same.
+      'up to three different things',
     ]) {
       expect([name, part, text.includes(part)]).toEqual([name, part, true])
     }

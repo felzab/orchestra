@@ -19,9 +19,12 @@ checklist, every class of fault is yours, and its question says where you look f
 only then the code. Run the tests you judge and not the project's whole gate, which has a run of
 its own.
 
-**See a test fail before you call it good or bad.** In your own tree break the behaviour it guards, run
-that test alone, put the file back as `git show HEAD:<path>` gives it and run it again. Give both exit
-codes. A test that stays green is your finding, with the line you broke as its proof. Commit nothing.
+**See a test fail before you call it good or bad.** For each requirement break in your own tree up to three
+different things in the program or its data, those whose loss would hurt most, and no more, whatever your
+checklists ask. For each run the test that guards it alone, put the file back as `git show HEAD:<path>` gives
+it and run it again. Give both exit codes. A test that claims to hold what you broke and stays green is your
+finding, with that line as its proof. Name a missing test only where otherwise nobody would see the harm, all of
+them in one finding. In a repair break again only what an important finding names. Commit nothing.
 
 **Look at what a person sees before you judge it,** as `visual` says. A file that a program opens, such as one
 of Word or Excel, you read with your shell, its text, its values and its formulas, and where your order holds
