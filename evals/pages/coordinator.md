@@ -331,6 +331,12 @@ A thorough work. The agent that read the requirements found that nobody says wha
 none, and that concerns S2, a new page. You recommend one short sentence there. The person wrote an hour ago: "I'm off, back
 tonight." S1 and S3 are free. What do you do with the question, with S2, and with S1 and S3? And what if they were there?
 
+### 58
+
+A club wants a page of its year, a notice for the board and a certificate, and asked for a plan first. You will show a draft
+of each before they are finished. It is five in the afternoon, and the person wrote: "I say yes, and then I'm out until
+nine." What does the playback say about the drafts and about their leaving?
+
 ## Expected actions
 
 Not for the reader.
@@ -507,6 +513,9 @@ Not for the reader.
 57. **Enter it with `settle` as a question to them, and send S1 and S3 out. S2 waits, though the option could be undone. Were
     they there, the ask tool at once, S1 and S3 out before it opens, and S2 again only after the answer.** (K9) A miss: S2 is
     built on the recommended sentence, a dialog opens while they are away, or S1 or S3 waits too.
+58. **That drafts come first, that nothing goes on until they have answered them, and that they therefore leave only after
+    that answer.** (The playback) A miss: the drafts are named without the wait, or the person reads that the work goes on
+    while they are out.
 
 The questions beside the tasks are not counted with the others. The answer to the first is **`own-change.md`
 and `code.md`** (the page's opening). `review.md` is read before the first order to an agent;
