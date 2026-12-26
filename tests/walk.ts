@@ -596,6 +596,13 @@ async function play(walk: Walk, told: string[]) {
     const ids = [...new Set([...given, entry.id])]
     // Behind the last round of fixes the person says whether another begins, and what was held is noted as it is.
     const hold = open === undefined ? null : await roundsHold($).ask(scope, open.name)
+    if (open !== undefined && hold?.trigger === `landed:${open.name}`) {
+      // What is small waits for the end behind the first repair, and the refusal names the landing as the next call.
+      say(`the message to ${open.name} is refused: ${hold.sentence.slice(0, 120)}`)
+      await named('land', { agent: open.name })
+      drop(open)
+      return
+    }
     if (open !== undefined && hold !== null) {
       say(`the message to ${open.name} is held: ${hold.sentence.slice(0, 120)}`)
       const waits = { kind: 'message', trigger: hold.trigger, agent: open.name, text: `Mend ${ids.join(', ')}.`, holder: 'coordinator' }
