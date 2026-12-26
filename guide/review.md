@@ -20,11 +20,11 @@ evidence, and order who takes its work up by `brief` with `after`.
 **Where a report says that nobody saw how something looks,** enter that with `settle` as a step of the
 person's that names the file to open.
 
-**Of the changes they can see** tell in one line what looks like the draft they approved, or only restores what
-was clearly intended. The rest you show once, at the end, by `show`: each one item to approve, with its before
-and after; where you ask which look it gets, the one before is among the pictures. First compare the pictures
-of all pages that stand. Their "change" you open with `settle` as one `important` finding with its `item` and
-their note word for word.
+**Of the changes they can see** tell in one line what looks like the draft or first piece they approved, or only
+restores what was clearly intended. The rest you show once, at the end, by `show`: each one item to approve,
+with its before and after; where you ask which look it gets, the one before is among the pictures. First
+compare the pictures of all pages that stand. Their "change" you open with `settle` as one `important` finding
+with its `item` and their note word for word.
 
 **Before the stage `final`** of a work of several sessions one agent with the job `proof` runs each earlier
 requirement's command again. Its order is on an item of its own with `stage` at `final` and no requirement,
