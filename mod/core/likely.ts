@@ -3,6 +3,7 @@ import { askedOf, type AskedPoint } from './due.ts'
 import type { CalledFor, Forecast, Stand } from './forecast.ts'
 import { isUnderWay, longestRound, toCome } from './forecast.ts'
 import { typeOf, type Job } from './jobs.ts'
+import { isPlanShows } from './plan-reading.ts'
 import { isStage } from './readers.ts'
 import { hasShownDrafts } from './ready.ts'
 import { type Helper, isOfKind, type LogFields, type LogLine, type PlannedItem, type Session, type WayTold } from './records.ts'
@@ -131,7 +132,7 @@ export interface Parts {
   readonly planned: number
   /**
    * Whether each of the two, who builds and who reads, has reported in this session or is called for by nobody. What the
-   * coordinator built itself has landed without the first.
+   * coordinator built itself has landed without the first. Whoever read the plan alone has read no part yet.
    */
   readonly isBegun: boolean
 }
@@ -155,7 +156,7 @@ export function partsIn(stand: Stand, asked: readonly AskedPoint[] = []): Parts 
   const isToShow = (item: PlannedItem): boolean =>
     kind === 'build' && session.branch !== null && item.paths.length > 0 && plan !== null && !hasShownDrafts(item, plan)
   const isOpen = (item: PlannedItem): boolean => item.landed === undefined && (isToShow(item) || waits.has(item.id))
-  const reported = helpers.filter((one) => one.session === session.name && one.report !== null).map(({ job }) => job)
+  const reported = helpers.filter((one) => one.session === session.name && one.report !== null && !isPlanShows(one)).map(({ job }) => job)
   const isMet = (isMeant: (job: Job) => boolean): boolean =>
     !called.some(({ job }) => isMeant(job)) || reported.some((job) => isMeant(job as Job))
   const sentOut = new Set(helpers.filter((one) => isUnderWay(one) || one.report !== null).map(({ item }) => item))

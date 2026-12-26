@@ -196,7 +196,8 @@ export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm
  * at wrong use, with the requirements as text. Over texts alone there is nothing to share out, and both have one order.
  *
  * A reader has no shell and takes no picture. So where the files need one to be opened, or at `simple` a person sees what
- * the item changes, the same order goes to the job that has both. At `thorough` whoever uses the result judges its look.
+ * the item changes, the same order goes to the job that has both. At `thorough` whoever uses the result judges its
+ * look in a work of one part, and in one of several the reader of the part does.
  * At `simple` nobody else comes to a work of one part, however long it is, so whoever reads its code uses it as well.
  */
 function readersOfItem(asked: ReadersAsked, item: PlannedItem): readonly ReaderPlan[] {

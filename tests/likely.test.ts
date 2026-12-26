@@ -193,6 +193,8 @@ test('the parts are counted over the whole plan of the session, and one is done 
   expect(of([helper('A', 'now', -90, { item: 'S2', state: 'failed', report: null })])).toMatchObject({ open: 2, toBegin: 2 })
   expect(of([...built, helper('C', 'now', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(true)
   expect(of([...built, helper('C', 'before', -90, { item: 'S2', job: 'review-code' })])?.isBegun).toBe(false)
+  // Who read the plan before anybody built tells nothing of how long the parts are read.
+  expect(of([...built, helper('C', 'now', -90, { item: 'now-REQUIREMENTS', job: 'review-code' })])?.isBegun).toBe(false)
   // What the coordinator built itself has landed, and no agent reports that it built it.
   expect(of([helper('C', 'now', -90, { item: 'S1', job: 'review-code' })])?.isBegun).toBe(true)
   // Nobody reads at the lowest level, so nobody is waited for.
