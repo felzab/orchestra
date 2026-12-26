@@ -25,6 +25,16 @@ const table = {
 
 export type Job = keyof typeof table
 
+/** Claude Code's own general agent, by its name and where a call names no type. */
+export const plainTypes: readonly unknown[] = ['general-purpose', undefined, '']
+
+/**
+ * What the call of an agent on this job names. Whoever checks a work without a plan starts as Claude Code's own agent, with
+ * no definition and no page of orchestra's: with them the same order found 3.3 of six known faults, and without them 4.0.
+ * To the program they are a runner all the same.
+ */
+export const calledAs = (job: Job): string => (job === 'check' ? 'general-purpose' : `orchestra:${typeOf(job)}`)
+
 /** The thirteen jobs, in the table's order. */
 export const jobs = Object.keys(table) as readonly Job[]
 

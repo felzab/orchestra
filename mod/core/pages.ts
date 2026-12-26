@@ -19,9 +19,6 @@ export const heldPages = (
   writing: words && paths.some(isReaderText),
 })
 
-/** The page of a job, or `null` for whoever checks a work without a plan, whose order alone says what to do. */
-export const jobPageOf = (root: string, job: Job): string | null => (job === 'check' ? null : `${root}/jobs/${job}.md`)
-
 /** What the pages are chosen by. */
 export interface PagesFor {
   readonly job: Job
@@ -59,7 +56,7 @@ export function guidePages(root: string, { job, paths, isPlanSession, stage, che
   const pages: [string, boolean][] = [
     ['goals', job === 'review-intent' || job === 'read-plan' || (builds && isPlanSession)],
     ['method', true],
-    ['traps', typeOf(job) !== 'reviewer' && job !== 'check'],
+    ['traps', typeOf(job) !== 'reviewer'],
     ['code', isCode || held.code || job === 'review-code'],
     ['writing', isWords || readsBoth || held.writing || readsWords],
   ]

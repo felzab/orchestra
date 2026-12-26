@@ -10,12 +10,12 @@ const block = (text: string): string => `---\n${text.trim()}\n---`
  * this plain one named the most of the faults that were known, so nothing is added that merely sounds sensible.
  */
 export const checkOrderTexts = {
-  task: 'What you check',
+  title: 'all that was made',
   opening: (where: string): string =>
     `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Do not change anything in the person's folder: try things out in your copy.`,
   commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
   /** Of a result that no commit holds. */
-  noCommit: (folder: string): string => `The work to check is in no commit: it stands in \`${folder}\`, or where the notes below say.`,
+  noCommit: (folder: string): string => `The work to check is in no commit: it stands in \`${folder}\`, or where the next lines say.`,
   request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
   answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
@@ -26,7 +26,7 @@ export const checkOrderTexts = {
     `Please try only one thing, in as many ways as people, files and days allow, and leave all else to somebody else: make this happen: ${harm}.`,
   answer:
     'Report each fault, the most serious first: file and line, the exact steps, what happens, what should happen, how serious it is for the person, and whether you saw it or only suspect it. ' +
-    'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives. Call no `report`.',
+    'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives.',
 }
 
 /** The message that has whoever checked a work check a later wish too. What is `null` Claude fills in. */

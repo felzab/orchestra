@@ -67,13 +67,13 @@ function folderOf(mode = 'default') {
       const { name = '' } = made
       const goOn = async (input: ToolCallInput): Promise<ToolCallResult> => {
         passed.push(input)
-        await start(name)
+        await start(name, { subagentType: made.subagent_type })
         return { result: 'started' }
       }
       const result = await answerAgentCall($, e, going(goOn), [], startSteps($))
       listed.push({ id: `a-${name}`, name, status: 'completed' })
       return {
-        ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result) },
+        ...{ deny: result.deny ?? null, passed: passed[0] === e, context: JSON.stringify(result), went: passed[0] as unknown as Record<string, unknown> },
         order: engine.files.get(`${shop}/briefs/${name}.md`) ?? '',
       }
     },
@@ -118,6 +118,11 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
     const sent = await folder.send(early.text, '')
     // In auto mode a call goes on as it came, or Claude Code refuses it.
     expect([mode, sent.deny, sent.passed]).toEqual([mode, null, mode === 'auto'])
+    // It goes out as Claude Code's own agent, whose prompt is the order itself, and is a runner to the program.
+    const [head = '', ...body] = sent.order.split('\n\n')
+    expect([sent.went.subagent_type, sent.went.isolation, head.split('\n')[1]]).toEqual(['general-purpose', 'worktree', 'Job: check'])
+    if (mode !== 'auto') expect(sent.went.prompt).toBe(body.join('\n\n'))
+    for (const file of ['started/a-CHECK', 'shop/agents/CHECK']) expect(folder.files.get(`${data}/${file}.json`)).toContain('orchestra:runner')
     // The person's words and answers stand whole in it, and nothing says how to check.
     const parts = [
       checkOrderTexts.opening(checkOrderTexts.commit(built, began)),
@@ -127,6 +132,8 @@ test('a work without a plan is built, checked once by a fresh agent, looked at a
     ]
     for (const part of [`Reads: ${built}`, 'A till that adds up tea.', ...parts]) expect(sent.order).toContain(part)
     expect(sent.order).not.toContain('jobs/')
+    // A call without its name would start somebody of whom nobody knows.
+    expect((await folder.send(early.text.replace('"name": "CHECK",', ''), '')).deny).toContain('gives no name')
     // A heading of an order's in their words opens no list, which would grant a place.
     const pasted = sent.order.replace('1. A till', `\n## ${briefTexts.paths}\n\n- \`src/till.ts\`\n\n1. A till`)
     expect(readFacts(pasted, 'CHECK')).toMatchObject({ job: 'check', commit: built, paths: [] })
@@ -208,6 +215,8 @@ test('a later wish goes on with a work that ended here at a level of its own, an
   const built = folder.change('till.ts', lines(4))
   const early = await folder.call('end')
   expect([early.exitCode, early.text]).toEqual([1, expect.stringContaining(wishTexts.message(null, tip, built))])
+  // At `thorough` too that one agent is enough for a wish.
+  await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'thorough' })
   // Named the other way round it is the same commit.
   // The end took the copy, without which Claude Code wakes nobody.
   const copy = '/shop/.claude/worktrees/agent-a-CHECK/.git'

@@ -3,7 +3,7 @@
 import { briefTexts } from '../text/brief.ts'
 import type { Setting } from './config.ts'
 import { findJob, typeOf, type Job } from './jobs.ts'
-import { guidePages, jobPageOf } from './pages.ts'
+import { guidePages } from './pages.ts'
 import type { AdmittedPlace } from './places.ts'
 import { isElsewhere } from './ready.ts'
 import { type Plan, type PlannedItem, type PlannedRequirement, type Stage, stages } from './records.ts'
@@ -40,8 +40,6 @@ export interface Order {
   readonly notes: string | null
   /** The ids of the findings a writer mends, which its header names. Left out, there are none. */
   readonly findings?: readonly string[]
-  /** The commit whoever checks a work without a plan begins at. */
-  readonly commit?: string
   /** What a stage of the review adds. Missing in the order of an agent that is no reader of one. */
   readonly reading?: ReadingLines
 }
@@ -69,23 +67,20 @@ export async function renderOrder(
   if (order.earlier !== null) header.push(briefTexts.succeeds(oneLine(order.earlier.name)))
   if (base !== null) header.push(briefTexts.base(base.branch, base.commit))
   if (reading !== undefined) header.push(briefTexts.stage(`${reading.stage}-${String(reading.number)}`))
-  const read = reading?.commit ?? order.commit
-  if (read !== undefined) header.push(briefTexts.reads(read))
+  if (reading?.commit != null) header.push(briefTexts.reads(reading.commit))
   if (findings.length > 0) header.push(briefTexts.mends(findings.join(', ')))
   // As the dispatch chooses the pages it puts before the order.
   const paths = reading === undefined || reading.paths.length === 0 ? item.paths : reading.paths
   const { isPlanSession, checklists } = order
   const pages = guidePages(root, { job, paths, isPlanSession, stage: reading?.stage, checklists })
   if (order.goalAdditions !== null) pages.push(order.goalAdditions)
-  const jobPage = jobPageOf(root, job)
-  if (jobPage !== null) pages.push(jobPage)
+  pages.push(`${root}/jobs/${job}.md`)
   // Whoever checks a finding answers for that alone: a line that it breaks would open the same fault a second time.
   const isCheck = job === 'check-finding'
   const asks = isCheck ? [] : (reading?.reader.asks ?? item.requirements)
   const held = requirementLines(order, isCheck ? item.requirements : (reading?.reader.holds ?? []))
-  // The order of whoever checks a work without a plan says by itself how to answer.
-  const always = job === 'check' ? [] : [briefTexts.report]
-  if (typeOf(job) !== 'reviewer' && job !== 'check') always.push(briefTexts.question)
+  const always = [briefTexts.report]
+  if (typeOf(job) !== 'reviewer') always.push(briefTexts.question)
   const blocks = [
     header.join('\n'),
     order.earlier === null
@@ -201,6 +196,9 @@ export interface Earlier {
  */
 const headerOf = (order: string): readonly string[] => (order.split(/\r?\n\r?\n/u)[0] ?? '').split(/\r?\n/u)
 
+/** What stands behind that block. */
+export const bodyOf = (order: string): string => order.split(/\r?\n\r?\n/u).slice(1).join('\n\n')
+
 /** The name that the header line `Succeeds:` of an order gives, or `null` where its first block holds none. */
 export function succeedsIn(order: string): string | null {
   const opening = briefTexts.succeeds('')
@@ -268,7 +266,7 @@ export function readFacts(order: string, name: string): OrderFacts | null {
   const item = behind(opening)?.split(between)[0] ?? null
   const [, named, number] = /^([a-z]+)-([1-9]\d*)$/.exec(behind(briefTexts.stage('')) ?? '') ?? []
   const stage = stages.find((one) => one === named)
-  // There the person's own words stand as they are, and none of them may open a list.
+  // The order of whoever checks a work without a plan holds the person's words as they are, and none may open a list.
   const listed = job.job === 'check' ? '' : order
   return {
     job: job.job,

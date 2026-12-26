@@ -326,7 +326,8 @@ test("a name that holds a path opens no running agent's order", async () => {
 // The prompt, the model and the isolation
 
 test('for each job the prompt holds the pages its order lists, the goal additions, the job page and the order', async () => {
-  for (const job of jobs) {
+  // Whoever checks a work without a plan gets the order alone, which tests/simple.test.ts holds.
+  for (const job of jobs.filter((one) => one !== 'check')) {
     const order = orderOf(job)
     const folder = await folderOf({ orders: [order] })
     const { made } = await dispatch(folder.$, callFor(order))
@@ -337,14 +338,13 @@ test('for each job the prompt holds the pages its order lists, the goal addition
     expect([job, call.isolation]).toEqual([job, hasTree ? 'worktree' : undefined])
     const path = briefFile(shop, order.name)
     const text = folder.files.get(path) ?? ''
-    // The order of whoever checks a work without a plan says all that a page would.
-    const jobPage = job === 'check' ? null : `${root}/jobs/${job}.md`
+    const jobPage = `${root}/jobs/${job}.md`
     const pages = listedIn(text).filter((page) => page !== jobPage)
-    expect([job, listedIn(text).at(-1)]).toEqual([job, jobPage ?? `${root}/guide/method.md`])
+    expect([job, listedIn(text).at(-1)]).toEqual([job, jobPage])
     expect(documentsOf(call.prompt)).toEqual([
       ...pages.map((page) => ({ source: page, text: `${guide[page] ?? ''}\n` })),
       { source: `${goalAdditions}, this project's own goals`, text: '# Our goals\n' },
-      ...(jobPage === null ? [] : [{ source: jobPage, text: jobPages[jobPage] }]),
+      { source: jobPage, text: jobPages[jobPage] },
       { source: path, text },
     ])
     expect(String(call.prompt).split('\n').at(-1)).toBe(`Your order is the file \`${path}\`.`)

@@ -280,7 +280,7 @@ test('nothing is said of an agent that is not of the work this conversation hold
 test('the timer ends with the last agent and begins with the next', async () => {
   await watched(async (folder) => {
     const agent = folder.add('a1')
-    folder.add('a9', { type: 'general-purpose' })
+    folder.add('a9', { type: 'Explore' })
     await pass(folder, 5)
     agent.status = 'idle'
     await pass(folder, 5)

@@ -2,7 +2,7 @@
 // decided in one place.
 import type { AgentStatus, EngineInterface } from 'claude-code'
 import { isUnderWay } from '../core/forecast.ts'
-import { jobs, typeOf, type AgentType, type Job } from '../core/jobs.ts'
+import { jobs, plainTypes, typeOf, type AgentType, type Job } from '../core/jobs.ts'
 import { readFacts, succeedsIn } from '../core/order.ts'
 import { agentsFolder, briefFile, briefsFolder, ledgerFolder, logFolder, startedFile } from '../core/paths.ts'
 import {
@@ -15,6 +15,7 @@ import {
   openEntries,
   type Started,
 } from '../core/records.ts'
+import { isCheckName } from '../core/simple.ts'
 import type { Found, Gathered, Scope, Unreadable } from '../core/types.ts'
 import { look, readHeld, type Standing } from './holder.ts'
 import { findRoots, reach, readEntries, readJson, readLines, readText } from './store.ts'
@@ -194,13 +195,19 @@ export function ownTypeOf(type: unknown): AgentType | null {
 /** Whether Claude Code's name of an agent's type is one of orchestra's three. */
 export const isOwnType = (type: unknown): boolean => ownTypeOf(type) !== null
 
+/** Whether a call may be one that sends somebody out to check a work without a plan, who bears no type of orchestra's. */
+export const mayBeCheck = (type: unknown, name: unknown): boolean => plainTypes.includes(type) && typeof name === 'string' && isCheckName(name)
+
+/** Whether an agent that Claude Code lists by this type can be orchestra's, as the entry of `started/` then says. */
+export const canBeOwn = (type: unknown): boolean => isOwnType(type) || plainTypes.includes(type)
+
 /**
- * Whether the agent of this id is orchestra's. The type decides where Claude Code lists the agent, so that a call of any
- * other agent reads no file, and an entry of `started/` where it does not.
+ * Whether the agent of this id is orchestra's. The type decides where Claude Code lists the agent, so that a call of most
+ * other agents reads no file, and an entry of `started/` where it does not or where the type is Claude Code's general one.
  */
 export async function isOwnAgent($: EngineInterface, agentId: string): Promise<boolean> {
   const listed = (await $.agent.list()).find(({ id }) => id === agentId)
-  if (listed !== undefined) return isOwnType(listed.type)
+  if (listed !== undefined && !plainTypes.includes(listed.type)) return isOwnType(listed.type)
   return (await findStarted($, agentId)).kind !== 'missing'
 }
 
