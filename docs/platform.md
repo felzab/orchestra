@@ -744,6 +744,7 @@ unless a line says otherwise:
 | The flag | Why it is there |
 | --- | --- |
 | `--headless` | no window; `--headless=old` gave the same picture |
+| `--disable-gpu` | the processor draws, since a fault of the graphics card's driver can bring down the whole computer. A page with gradients, shadows, a blur, a turned box and a canvas looked the same without it, at 390 and at 1,280 pixels, though single points differed. WebGL still got a context, from Microsoft's Basic Render Driver (Edge 159 on Windows; not tried on Linux or macOS) |
 | `--user-data-dir=<fresh folder>` | a profile of its own, deleted after the run |
 | `--no-first-run`, `--no-default-browser-check`, `--disable-extensions` | nothing of the browser's own stands in the way |
 | the system's flag on Windows, `--disable-features=msImplicitSignin` | without it Edge signs a new profile in to the Windows account by itself, once a page stays open for some seconds; `--inprivate` and `--disable-sync` do not stop that |

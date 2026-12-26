@@ -214,6 +214,11 @@ These refusals can be passed:
 - a page for questions that could be asked in the dialog;
 - an agent's change of a file that another agent holds, by `unchecked` alone.
 
+One refusal is passed by neither of the two: that of a command, or of a script Claude writes, that has a browser compute on
+the graphics card, as `--enable-gpu` or `--use-angle=vulkan` does. A fault of the card's driver can bring down your whole
+computer. Where your project needs the card, as a game does, Claude asks you in a dialog, and your yes there holds for this
+work.
+
 Every other refusal stands, such as one by your own permission rules, of an agent's change outside its places, of an agent
 that publishes, and of a landing over changes of yours that are in no Git commit.
 
