@@ -13,19 +13,19 @@ import type { Form, JsonObject, JsonValue, Read, Schema } from './types.ts'
 
 // Beside the works
 
-/** A stored yes, which the program itself reads later. */
+/** A stored yes to a command of the project's file, which the program itself reads later. */
 export interface Policy {
   readonly id: string
   /** The person's own words. */
   readonly words: string
-  readonly question: string | null
-  readonly argument: string | null
+  /** The command as it was shown. */
+  readonly question: string
   readonly work: string
   readonly at: string
-  /** With a yes to a command of the project's file: the folder it runs for, as `workspace` of `work.json` spells it. */
-  readonly workspace?: string
-  /** With such a yes: the SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
-  readonly digest?: string
+  /** The folder the command runs for, as `workspace` of `work.json` spells it. */
+  readonly workspace: string
+  /** The SHA-256 of the command's text, in hex, so that a changed command is shown once more. */
+  readonly digest: string
 }
 
 export const writtenKinds = ['excludeLine', 'git', 'gitConfig'] as const
@@ -883,19 +883,15 @@ const timeOrNull = orNull(time)
 const ordinal: Schema = { type: 'integer', minimum: 1 }
 const listOf = (items: Schema): Schema => ({ type: 'array', items })
 
-const policy = object<Policy>(
-  {
-    id: text,
-    words: text,
-    question: textOrNull,
-    argument: textOrNull,
-    work: text,
-    at: time,
-    workspace: text,
-    digest: text,
-  },
-  ['workspace', 'digest'],
-)
+const policy = object<Policy>({
+  id: text,
+  words: text,
+  question: text,
+  work: text,
+  at: time,
+  workspace: text,
+  digest: text,
+})
 
 const writtenThing = object<WrittenThing>({
   kind: { enum: writtenKinds },

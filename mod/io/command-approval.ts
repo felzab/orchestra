@@ -137,7 +137,7 @@ async function storeYes(
   const id = entryId(now)
   const { text: question } = await maskWords($, scope, shownAs(command))
   const digest = await digestOf(command)
-  const policy: Policy = { id, words, question, argument: null, work, at: timeAt(now), workspace, digest }
+  const policy: Policy = { id, words, question, work, at: timeAt(now), workspace, digest }
   // It throws where the disk is full.
   const written = await writeJson($, scope, `${policiesFolder(roots)}/${id}.json`, policy).catch(() => null)
   return written?.kind === 'written'

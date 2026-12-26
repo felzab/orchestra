@@ -145,11 +145,12 @@ const oneOfEach: Files = {
   }),
   [`${data}/policies/a.json`]: JSON.stringify({
     id: 'a',
-    words: 'Always use euros',
-    question: null,
-    argument: null,
+    words: 'Run it',
+    question: 'make test',
     work: 'old',
     at: longAgo,
+    workspace: '/shop',
+    digest: 'd1',
   }),
   [`${data}/policies/b.json`]: '{"id": "b", "wor',
   [`${data}/my-settings.json`]: '{"keepWorkingFilesDays": 30, "reviewFixRounds": 2}',
@@ -181,7 +182,7 @@ test('status names one of each in its order, and leaves every file as it was', a
       '- old-L-1: "Ask for the logo" (action, waits for you, left by the work old), with the note "why?"',
       '',
       statusTexts.policiesHeading,
-      '- "Always use euros" (2026-01-02, in the work old)',
+      '- "Run it" (2026-01-02, in the work old, for the folder /shop), for the command "make test"',
     ].join('\n'),
   )
   for (const path of ['policies/b.json', 'cart/plan.json']) {
@@ -1269,7 +1270,7 @@ test('what the person reads of agents that ended or wait, of another conversatio
     '- An agent that reads the code, for "The price list", was stopped before it reported; another agent takes its work up',
   ])
   const left = { ...entry('Ask for the logo'), work: 'old', movedAt: today }
-  const allowed = { id: 'a', words: 'Yes', question: 'make test', argument: null, work: 'old', at: longAgo }
+  const allowed = { id: 'a', words: 'Yes', question: 'make test', work: 'old', at: longAgo, digest: 'd1' }
   const items = [{ question: 'Which colour?' }]
   const beside = await typeStatus({
     [`${data}/cart/asked/ab12.json`]: JSON.stringify({

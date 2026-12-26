@@ -33,7 +33,7 @@ interface Computer {
 /** The person's yes to the command, as `mayRun` looks for it. */
 async function yesTo(text: string): Promise<Given['files']> {
   const digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))))
-  const entry = { id: 'p1', words: '', question: null, argument: null, work: 'shop', at: '2026-01-02T03:04:05+00:00' }
+  const entry = { id: 'p1', words: '', question: text, work: 'shop', at: '2026-01-02T03:04:05+00:00' }
   return { [`${data}/policies/p1.json`]: JSON.stringify({ ...entry, workspace: '/shop', digest }) }
 }
 

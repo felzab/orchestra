@@ -58,9 +58,8 @@ const at = '2026-01-02T03:04:05+01:00'
 
 const policy: Required<Policy> = {
   id: '20260102T030405Z-0a1b2c3d',
-  words: 'Never send a mail.',
-  question: 'May I send the mail?',
-  argument: 'It cannot be taken back.',
+  words: 'Run it',
+  question: 'pnpm test',
   work: 'shop',
   at,
   workspace: '/shop',
@@ -437,8 +436,6 @@ const cases: readonly Case[] = [
     file: 'policies/<id>.json',
     form: asPolicy,
     value: policy,
-    nullable: ['question', 'argument'],
-    optional: ['workspace', 'digest'],
   },
   {
     file: 'written/<id>.json',
