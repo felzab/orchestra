@@ -7,7 +7,8 @@ import { briefFile, messagesFile, planFile, requestFile, rulingsFile } from '../
 import { asPlan, asRuling } from '../core/records.ts'
 import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
-import { readSettings } from '../io/config.ts'
+import { readSettings, settingsPath } from '../io/config.ts'
+import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
@@ -45,10 +46,45 @@ export async function harmOf($: EngineInterface, folder: string, name: string): 
   return order.kind === 'found' ? (texts.harmIn.exec(order.value)?.[1] ?? null) : null
 }
 
+/**
+ * Which of these paths, seen from the folder, one of these agents was told of, by name or by a folder it lies in: in the
+ * lines of its order on where the result is, or in a message. The person's own words tell nobody where to look.
+ */
+export async function findTold($: EngineInterface, { place: { workspace } }: Pick<Scope, 'place'>, folder: string, names: readonly string[], paths: readonly string[]): Promise<readonly string[]> {
+  if (paths.length === 0) return []
+  const told = await Promise.all(
+    names.map(async (name) => {
+      const [order, messages] = await Promise.all([readText($, briefFile(folder, name)), readText($, messagesFile(folder, name))])
+      return [...(order.kind === 'found' ? [texts.whereIn(order.value)] : []), ...(messages.kind === 'found' ? messagesOf(messages.value).map(({ text }) => text) : [])]
+    }),
+  )
+  const said = told.flat().join('\n').replaceAll('\\', '/')
+  const top = workspace.split('/').at(-1) ?? ''
+  return paths.filter((path) => {
+    const parts = path.split('/')
+    const above = parts.slice(1).map((_part, index) => parts.slice(0, index + 1).join('/'))
+    // Behind another folder the same name is another file's, and a folder's name without a `/` may be a word like any other.
+    const seenFromHere = [parts.at(-1) ?? path, path, ...above.map((one) => `${one}/`)]
+    // In full a folder can be written in several ways, as by `~` or by either form of a drive, so its last name decides.
+    const inFull = [path, ...above].map((one) => `${top}/${one}`)
+    return seenFromHere.some((one) => isNamed(said, one)) || inFull.some((one) => isNamed(said, one, '/')) || isNamed(said, `/${top}`, '\\S')
+  })
+}
+
+/** Whether the text names it as a whole, and not a longer path or name that holds it. `before` are further signs that may stand in front. */
+const isNamed = (text: string, name: string, before = ''): boolean =>
+  new RegExp(`(?:^|[\\s"'\`(*${before}])(?:\\./)?${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}/?(?=[.,;:]?(?:[\\s"'\`)*]|$))`, 'i').test(text)
+
 /** Those of these agents that did not go out for one harm alone, so that they know all of the work. */
 export async function withoutHarm<T extends { readonly name: string }>($: EngineInterface, folder: string, helpers: readonly T[]): Promise<readonly T[]> {
   const harms = await Promise.all(helpers.map(({ name }) => harmOf($, folder, name)))
   return helpers.filter((_one, index) => harms[index] === null)
+}
+
+/** What in this file of settings does not count, each in one sentence. */
+async function faultsIn($: EngineInterface, scope: Scope, file: string): Promise<readonly string[]> {
+  const { refused, ignored } = await readSettings($, scope)
+  return [...refused, ...ignored].filter(({ path }) => path === file).map(({ text }) => text)
 }
 
 /**
@@ -76,6 +112,12 @@ export function writeCheckOrder(
     const harm = given?.replace(/\s+/g, ' ') ?? (await harmOf($, folder, name))
     const base = session.beganAt ?? null
     const isInCommit = base !== null && commit !== null
+    const span = isInCommit ? await spanOf($, workspace, { base, commit }) : null
+    const settings = settingsPath(scope, 'project')
+    const ownFile = settings.slice(workspace.length + 1)
+    // The program reads the file as it lies in the folder, so its word counts for the commit only where the two are one.
+    const listed = span?.paths.includes(ownFile) === true && (await $.fs.exists(settings)) ? await listStatus($, workspace, '--', ownFile) : null
+    const isRead = listed?.kind === 'done' && listed.changes.length === 0
     // The program reads these lines, and the agent's prompt leaves them out.
     const header = [
       ...[briefTexts.agent(name), briefTexts.job('check'), briefTexts.item(session.name, texts.title)],
@@ -88,14 +130,13 @@ export function writeCheckOrder(
       ...(where === '' ? [] : [where]),
       texts.request(request.value),
       ...(rulings.items.length === 0 ? [] : [texts.answers(rulings.items)]),
+      ...(isRead ? [texts.settings(ownFile, await faultsIn($, scope, settings))] : []),
       harm === null ? texts.all : texts.oneHarm(harm),
       texts.answer,
     ]
     const unwritten = endUnwritten(await writeText($, scope, briefFile(folder, name), `${parts.join('\n\n')}\n`))
     if (unwritten !== null) throw new Error(unwritten.text)
-    if (!isInCommit) return null
-    const { changedLines } = await spanOf($, workspace, { base, commit })
-    return changedLines > mostLines ? simpleTexts.grown(changedLines) : null
+    return span !== null && span.changedLines > mostLines ? simpleTexts.grown(span.changedLines) : null
   })
 }
 

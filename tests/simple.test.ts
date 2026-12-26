@@ -24,16 +24,27 @@ const shop = `${data}/shop`
 const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'] }
 const lines = (count: number): string => Array.from({ length: count }, (_, index) => `line ${String(index)}\n`).join('')
 
+const plugins = '/home/ada/.claude/plugins'
+/** What decides whether new versions come by themselves: `autoUpdate` in the settings, and in Claude Code's list where one stands. */
+interface Updates {
+  readonly inSettings?: boolean
+  readonly inList?: boolean
+}
+
 /** A folder in which nothing is open yet. `mode` is Claude Code's permission mode. */
-function folderOf(mode = 'default', answers: readonly string[] = []) {
-  const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`/plugin/${page}.md`, `# ${page}\n`]))
-  const engine = inProject(makeCaller({ answers, files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages } }))
+function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }) {
+  const plugin = `${plugins}/cache/orchestra/orchestra/1.0.0`
+  const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
+  const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
+  const settings = updates.inSettings === undefined ? undefined : { orchestra: { autoUpdate: updates.inSettings } }
+  const engine = inProject(makeCaller({ answers, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
   const values = new Map<string, unknown>([['mode#', mode]])
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
   const listed: { id: string; name: string; status: string }[] = []
   const $ = {
     ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
+    plugin: { name: 'orchestra', root: plugin },
+    settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
     state: {
       get: (ref: { key: string; id?: string }) => Promise.resolve({ value: values.get(place(ref)), version: 0 }),
       set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
@@ -399,7 +410,7 @@ test('a second agent that had to wait keeps its harm, and its entry names a call
 test('a result in no commit is looked for where Claude says it stands, before the harm too', async () => {
   const cases = [
     ['', '`/shop`.', checkOrderTexts.all],
-    ['It stands in /else.', '`/shop`, or where the next lines say. Do not', checkOrderTexts.all],
+    ['It stands in /else.', '`/shop`, or where the next lines say. Try things out in your copy, and let no trial change a file or an account of the person\'s or reach a real person', checkOrderTexts.all],
     ['Make this happen: a wrong sum.', '`/shop`.', checkOrderTexts.oneHarm('a wrong sum')],
     ['It stands in /else.\nMake this happen: a wrong sum.', '\n\nIt stands in /else.\n\n', checkOrderTexts.oneHarm('a wrong sum')],
   ] as const
@@ -645,6 +656,102 @@ test('what the person ends without a check is named so, and so are files in no c
   folder.files.set('/shop/loose.ts', 'new\n')
   const { exitCode, text } = await folder.call('end', { endsWork: 'Good enough.' })
   expect([exitCode, text]).toEqual([0, expect.stringContaining([texts.ended('shop'), texts.notChecked, texts.saySo, texts.inNoCommit(['loose.ts'])].join(' '))])
+})
+
+test('a file in no commit counts as looked at by nobody only where no order and no message names it', async () => {
+  const cases: readonly (readonly [behind: string, message: string | null, told: readonly string[], unseen: readonly string[]])[] = [
+    ['It stands in `/shop/Letters.docx`.', null, ['Letters.docx'], ['lists/Dues.xlsx']],
+    ['It stands in C:\\shop\\letters.docx, and in OldDues.xlsx.', null, ['Letters.docx'], ['lists/Dues.xlsx']],
+    ['It stands in /shop/lists.', null, ['lists/Dues.xlsx'], ['Letters.docx']],
+    ['It stands in /shop.', null, ['Letters.docx', 'lists/Dues.xlsx'], []],
+    ['', 'Dues.xlsx is mended.', ['lists/Dues.xlsx'], ['Letters.docx']],
+    ['Look at the lists and at /shop/till.ts too.', null, [], ['Letters.docx', 'lists/Dues.xlsx']],
+    // The same name in another folder is another file's, and the order's own words name none.
+    ['Read old/Dues.xlsx and docs/Letters.docx first.', 'I mended src/Dues.xlsx.', [], ['Letters.docx', 'lists/Dues.xlsx']],
+    ['', null, [], ['copy', 'mail']],
+    ['See ./lists/Dues.xlsx, ~/shop/Letters.docx.', null, ['Letters.docx', 'lists/Dues.xlsx'], []],
+  ]
+  for (const [behind, message, told, unseen] of cases) {
+    const folder = folderOf()
+    // The person named both, which tells nobody that a result stands there.
+    const { text: opened } = await folder.call('open', { ...wish, request: ['Fill in Letters.docx from lists/Dues.xlsx.'], way: 'simple' })
+    folder.change('till.ts', lines(3))
+    for (const path of [...told, ...unseen]) folder.files.set(`/shop/${path}`, 'new\n')
+    await folder.send(opened, behind)
+    await folder.answer('CHECK', 'It adds up.')
+    if (message !== null) {
+      await folder.wake('CHECK', message)
+      await folder.answer('CHECK', 'It adds up.')
+    }
+    const { text } = await folder.call('end')
+    const said = [...(told.length === 0 ? [] : [texts.toldOf(told)]), ...(unseen.length === 0 ? [] : [texts.inNoCommit(unseen)])]
+    expect([behind, message, text]).toEqual([behind, message, expect.stringContaining(`${texts.nothingSince} ${said.join(' ')} `)])
+    expect([behind, text.includes('looked at by nobody')]).toEqual([behind, unseen.length > 0])
+  }
+})
+
+test('the first end on this computer alone says how new versions come, and only where they do not come by themselves', async () => {
+  const cases: readonly (readonly [string, Updates, boolean])[] = [
+    ['nothing set', {}, true],
+    ['on in the settings', { inSettings: true }, false],
+    ['on in the list', { inList: true }, false],
+    ['off in the list', { inList: false }, true],
+    // The settings come first.
+    ['off in the settings', { inSettings: false, inList: true }, true],
+  ]
+  const words = 'If you want new versions of orchestra to come by themselves'
+  for (const [name, updates, isSaid] of cases) {
+    const folder = folderOf('default', [], updates)
+    await folder.call('open', { ...wish, unchecked: true })
+    const { exitCode, text } = await folder.call('end')
+    expect([name, exitCode, text.includes(words)]).toEqual([name, 0, isSaid])
+    if (isSaid) expect(text).toContain('Say too, in one sentence, how new versions come')
+    // Once: neither the same end again nor that of the next work says it.
+    expect([name, (await folder.typed('end')).text.includes(words)]).toEqual([name, false])
+    await folder.call('open', { ...wish, work: 'cart', unchecked: true })
+    expect([name, (await folder.call('end')).text.includes(words)]).toEqual([name, false])
+  }
+  // The person who typed it reads the sentence alone.
+  const typed = folderOf('default', [], {})
+  await typed.call('open', { ...wish, unchecked: true })
+  const { text } = await typed.typed('end')
+  expect([text.includes(`\n\n${words}`), text.includes('Say too')]).toEqual([true, false])
+})
+
+test("the order says that orchestra takes its own settings where the work changed that file, and else what of them it does not take", async () => {
+  const file = '.claude/orchestra/config.json'
+  const cases: readonly (readonly [string, string | null, readonly string[], boolean])[] = [
+    [file, '{"gate":"make till"}', ['takes each one, so their names and their form are right.'], true],
+    [file, '{"gate":7,"gates":"make till"}', ['does not take all: A value in /shop/', '"gates" in /shop/'], true],
+    ['docs/config.json', '{"gate":"make till"}', [], false],
+    // One that the work did not change is not named.
+    [file, null, [], false],
+  ]
+  for (const [path, content, says, isNamed] of cases) {
+    const folder = folderOf()
+    if (content === null) folder.change(file, '{"gate":"make till"}')
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change('till.ts', lines(3))
+    if (content !== null) folder.change(path, content)
+    const { order } = await folder.send(text, '')
+    expect([path, content, order.includes(`\n\n\`${file}\` holds settings of orchestra`)]).toEqual([path, content, isNamed])
+    for (const said of says) expect(order).toContain(said)
+  }
+
+  // Of a file that lies there otherwise than in the commit, or not at all, the program knows nothing.
+  for (const lies of ['{"gate":"make till"}', null]) {
+    const folder = folderOf()
+    folder.change(file, '{"gate":8}')
+    const { text } = await folder.call('open', { ...wish, way: 'simple' })
+    folder.change(file, '{"gate":7}')
+    if (lies === null) {
+      folder.files.delete(`/shop/${file}`)
+      folder.git('add', '-A')
+      folder.git('commit', '-m', 'away')
+    } else folder.files.set(`/shop/${file}`, lies)
+    const { order } = await folder.send(text, '')
+    expect([lies, order.includes(checkOrderTexts.all), order.includes('holds settings of orchestra')]).toEqual([lies, true, false])
+  }
 })
 
 test('a work larger than one agent was tried on is told so as its check goes out, and one with a plan gets no such check', async () => {

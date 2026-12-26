@@ -5,6 +5,9 @@ import { moment } from './holder.ts'
 
 const block = (text: string): string => `---\n${text.trim()}\n---`
 
+/** What stands before it in an order says where the result is. */
+const asked = 'What the person asked for, in their words:'
+
 /**
  * The order of whoever checks. An order in nearly these words was tried on two works against a page of steps, a shorter page
  * and one harm to look for, and named the most of the faults that were known, though from few readings. So nothing is added
@@ -13,14 +16,23 @@ const block = (text: string): string => `---\n${text.trim()}\n---`
 export const checkOrderTexts = {
   title: 'all that was made',
   opening: (where: string): string =>
-    `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Do not change anything in the person's folder: try things out in your copy.`,
+    `Please review this work with fresh eyes. It was made by somebody else: you did not build it. ${where} Try things out in your copy, and let no trial change a file or an account of the person's or reach a real person, as a mail would.`,
   commit: (commit: string, base: string): string => `The work to check stands at the commit ${commit}, as your copy does; ${base} is the state before.`,
   /** Of a result that no commit holds. `hasPlace` is whether Claude said behind the prompt where it stands. */
   noCommit: (folder: string, hasPlace: boolean): string =>
     `The work to check is in no commit: it stands in \`${folder}\`${hasPlace ? ', or where the next lines say' : ''}.`,
-  request: (words: string): string => `What the person asked for, in their words:\n\n${block(words)}`,
+  request: (words: string): string => `${asked}\n\n${block(words)}`,
+  /**
+   * Where the result is, as an order holds it: behind the lines the program reads, up to the person's words. An opening that
+   * speaks of a commit names no file, and its words, such as "copy" and "mail", are left out.
+   */
+  whereIn: (order: string): string =>
+    order.slice(order.indexOf('\n\n'), order.indexOf(`\n\n${asked}`)).replace(/^\n\n[^\n]*The work to check stands at the commit [^\n]*/, ''),
   answers: (given: readonly { readonly question: string | null; readonly answer: string }[]): string =>
     `What they were asked on the way, and what they answered:\n\n${block(given.map(({ question, answer }) => `${question === null ? '' : `Asked: ${question}\n`}Answer: ${answer}`).join('\n\n'))}`,
+  /** Of orchestra's own settings, whose form nobody else on the computer can tell. `faults` is what of them does not count. */
+  settings: (path: string, faults: readonly string[]): string =>
+    `\`${path}\` holds settings of orchestra, the program that gives you this order, which has read them and ${faults.length === 0 ? 'takes each one, so their names and their form are right.' : `does not take all: ${faults.join(' ')}`}`,
   all: 'Please check all of it.',
   /** For the second one, whom these words behind the prompt make it. What stands before them says where the result is. */
   harmBehind: /^([^]*?)\bMake this happen:\s*([^]+?)[\s.]*$/,
@@ -133,7 +145,13 @@ export const simpleTexts = {
   /** `count` is `null` where Git counts no lines in one of them. */
   since: (count: number | null, paths: readonly string[]): string =>
     `Since then ${count === null ? `${files(paths)} changed` : `${lines(count)} changed in ${files(paths)}`}, which nobody has looked at.`,
+  /** Of files that nobody was told of. */
   inNoCommit: (paths: readonly string[]): string => `In no commit, and looked at by nobody: ${files(paths)}.`,
+  /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */
+  toldOf: (paths: readonly string[]): string =>
+    `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
+  /** `line` is the one the handback of a work with a plan has. */
+  howUpdatesCome: (line: string): string => `Say too, in one sentence, how new versions come, since no end on this computer has said it yet. ${line}`,
   /** In its place for the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
