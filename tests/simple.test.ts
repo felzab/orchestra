@@ -260,6 +260,19 @@ test('the repair goes to whoever checked all of it, though the one with a single
   expect((await folder.call('end')).text).toContain('send `CHECK`, who knows the work')
 })
 
+test('a further look whose message names no commit counts for what stood as it went out', async () => {
+  const folder = folderOf()
+  const built = await checked(folder, 'A sum is 2 cents short.')
+  await folder.wait()
+  const mended = folder.change('till.ts', lines(63))
+  await folder.wait()
+  await folder.wake('CHECK', 'The sums are mended.')
+  await folder.wait()
+  folder.change('till.ts', lines(903))
+  await folder.answer('CHECK', 'It adds up.')
+  expect((await folder.call('end')).text).toContain(`${texts.checked(1, built, mended, true)} ${texts.since(840, ['till.ts'])}`)
+})
+
 test('where a mistake does harm a second agent is asked for, and where only words change nobody is', async () => {
   const harmful = folderOf()
   await checked(harmful, 'It adds up.', { way: 'thorough' })

@@ -9,7 +9,7 @@ import { isCheckName, isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
 import { spanOf } from '../io/frozen-copy.ts'
-import { commitAt } from '../io/git.ts'
+import { ask, commitAt } from '../io/git.ts'
 import { historyOf } from '../io/history.ts'
 import type { Live } from '../io/holder.ts'
 import { messagesOf } from '../io/messages.ts'
@@ -92,15 +92,20 @@ export function writeCheckOrder(
 
 /**
  * The commit somebody who checked looked at in a round: at first that of the order, and later the one that the message names:
- * of several where the branch stands, or else the last. Where the branch stands if it names none. `null` where the result is in no commit.
+ * of several where the branch stands, or else the last. Where it names none, the newest there was as it went out, since what
+ * was committed while they looked was never shown to them. `null` where the result is in no commit.
  */
 export async function commitOfRound($: EngineInterface, { place }: Scope, folder: string, name: string, round: number): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
   const facts = order.kind === 'found' ? readFacts(order.value, name) : null
   if (round === 1 || facts?.commit == null) return facts?.commit ?? null
   const messages = await readText($, messagesFile(folder, name))
-  const text = messages.kind === 'found' ? (messagesOf(messages.value).at(-1)?.text ?? '') : ''
-  const [head, ...named] = await Promise.all(['HEAD', ...(text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
+  const last = messages.kind === 'found' ? messagesOf(messages.value).at(-1) : undefined
+  const [head, ...named] = await Promise.all(['HEAD', ...(last?.text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
   const known = named.filter((commit) => commit !== null)
-  return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
+  if (known.length > 0 || last === undefined) return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
+  const since = await ask($, place.workspace, ['log', '--format=%cI %H', `${facts.commit}..HEAD`])
+  const sent = Date.parse(last.at)
+  const made = since.split('\n').map((line) => line.split(' ')).find(([at = '']) => Date.parse(at) <= sent)
+  return made?.[1] ?? facts.commit
 }
