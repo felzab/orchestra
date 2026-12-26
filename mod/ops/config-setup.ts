@@ -133,7 +133,8 @@ async function saveAnswers($: EngineInterface, call: Call): Promise<Outcome> {
           texts.isSecond,
           ...(await putDialog($, after, rest, week, texts.lastOnes(rest.length))),
           credits === null ? null : texts.sayLater(credits),
-          texts.ifClosed(inStart),
+          // A start has no second dialog.
+          texts.ifClosed(false),
         ]
   const { text } = ran([
     ...opening,
@@ -164,12 +165,12 @@ async function findTold($: EngineInterface, week: Week): Promise<readonly AskedN
   return askable.filter((name) => applies[name])
 }
 
-/**
- * Those it asks about. A start does not ask for the model of the agents: a person who came with a work cannot judge it, and
- * the recommended one holds. What is told behind the answers names it.
- */
+/** What a start does not ask, since a person who came with a work cannot judge it yet. What is told behind the answers names both. */
+const notInStart: readonly AskedName[] = ['continueAfterReset', 'agentModel']
+
+/** Those it asks about. In a start they fit into one dialog. */
 const askedOf = (told: readonly AskedName[], inStart: boolean): readonly AskedName[] =>
-  told.filter((name) => !inStart || name !== 'agentModel')
+  told.filter((name) => !inStart || !notInStart.includes(name))
 
 /** The settings, with the plan asked for anew where the person stored no weekly stop: the account may be another by now. */
 async function readAnew($: EngineInterface, call: Call): Promise<Settings> {

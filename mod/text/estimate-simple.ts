@@ -6,6 +6,8 @@ export interface Range {
   readonly from: number
   readonly likely: number
   readonly to: number
+  /** Under how many most of them stayed. The person's own are too few to say it of. */
+  readonly mostly?: number
 }
 
 const fiveMinutes = 300_000
@@ -16,14 +18,19 @@ const span = ({ from, to }: Range): string => {
   return least === most ? `about ${String(most)} ${most === 1 ? 'minute' : 'minutes'}` : `${String(least)} to ${String(most)} minutes`
 }
 
+const under = ({ mostly }: Range): string => (mostly === undefined ? '' : `, mostly under ${String(mostly)}`)
+
 /** Whose figures they are. `count` is how many of the person's own they rest on, and 0 where they are the trials'. */
 const byTrials = (count: number): string => (count > 0 ? '' : ' That goes by trials, until two such works of yours have ended here.')
 
 export const simpleEndTexts = {
   /** In front of the figures that `begin` gives. */
   beforeYes: 'For the question whether to build it, where it goes the simple way:',
-  took: (count: number, whole: Range): string =>
-    count > 0 ? `Their last ${String(count)} such works mostly took ${span(whole)}.` : `Such works took ${span(whole)} in trials. Say nothing of their week, since there are no figures of their own yet.`,
+  took: (count: number, whole: Range): string => `Their last ${String(count)} such works mostly took ${span(whole)}.`,
+  /** In place of that where too few of their own have ended: with one agent that checks, and with two. */
+  tookInTrials: (simple: Range, thorough: Range): string =>
+    `In trials such works took ${span(simple)}${under(simple)}, where one agent checks, and ${span(thorough)}${under(thorough)}, where two do. ` +
+    'Tell them only the one for the level you choose. Say nothing of their week, since there are no figures of their own yet.',
   /** The points of each. Claude Code gives the week in whole points, so that of one small work is mostly 0. */
   tookOfWeek: (points: readonly number[]): string => {
     const all = points.reduce((sum, one) => sum + one, 0)
@@ -35,7 +42,7 @@ export const simpleEndTexts = {
   quick: 'Only words or a look change here and nobody checks it, so it is done once it is built.',
   /** While nobody was sent to check it. Building takes as long as it takes, so a moment stands for nothing there. */
   building: (start: number | null, { count, whole, rest }: { readonly count: number; readonly whole: Range; readonly rest: Range }, now: number): string => {
-    const took = `${count > 0 ? `Your last ${String(count)} such works` : 'Such works'} mostly took ${span(whole)} in all`
+    const took = `${count > 0 ? `Your last ${String(count)} such works mostly` : 'Such works'} took ${span(whole)} in all${under(whole)}`
     const isLonger = start !== null && now > start + whole.to * 60_000
     return (
       `${took}${start === null ? '' : `, and this one began at ${clock(start)}`}.${isLonger ? ' It takes longer than they did, so I name no end.' : ''}` +

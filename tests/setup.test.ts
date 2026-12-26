@@ -268,14 +268,16 @@ test('the value in force is marked, and a question that does not apply is left o
   }
 })
 
-test('a set-up that a start puts first is one dialog where no page can be published, and a typed one still asks for the model', async () => {
-  const headers = async (page: 'start' | 'setup') => {
-    const desk = sit({ pages: false })
+test('a set-up that a start puts first is one dialog, and a typed one still asks about the weekly reset and the model', async () => {
+  const headers = async (page: 'start' | 'setup', has: Has) => {
+    const desk = sit(has)
     desk.state.set('typedStart', typed(page))
     return (await askAll(desk)).map((answer) => dialogIn(answer).map(({ header }) => header))
   }
-  expect(await headers('start')).toEqual([['Week', 'Reset', 'Checking', 'Reports']])
-  expect(await headers('setup')).toEqual([['Week', 'Reset', 'Checking', 'Model'], ['Reports']])
+  expect(await headers('start', {})).toEqual([['Week', 'Checking', 'Reports', 'Pages']])
+  expect(await headers('start', { pages: false })).toEqual([['Week', 'Checking', 'Reports']])
+  expect(await headers('setup', {})).toEqual([['Week', 'Reset', 'Checking', 'Model'], ['Reports', 'Pages']])
+  expect(await headers('setup', { pages: false })).toEqual([['Week', 'Reset', 'Checking', 'Model'], ['Reports']])
 })
 
 test('the first dialog is saved before the second is given out, and the reply comes once, for both', async () => {
@@ -563,8 +565,8 @@ test('a start the person typed says that the set-up is due while their file is m
     }
     const given = await ask(desk)
     expect([name, dialogIn(given).length, listsIn(given)]).toEqual([name, has.isUntyped === true ? 0 : 4, has.isUntyped === true])
-    // The model holds as recommended here, so the question on reports stands in its place.
-    if (has.isUntyped !== true) expect([name, dialogIn(given).map(({ header }) => header)]).toEqual([name, ['Week', 'Reset', 'Checking', 'Reports']])
+    // What happens after the weekly reset and the model hold as they are by default.
+    if (has.isUntyped !== true) expect([name, dialogIn(given).map(({ header }) => header)]).toEqual([name, ['Week', 'Checking', 'Reports', 'Pages']])
     // The person came with a work, so the first question says first what these are.
     expect([name, dialogIn(given).map(({ question }) => question.startsWith(texts.opening))]).toEqual([
       name,
@@ -572,18 +574,14 @@ test('a start the person typed says that the set-up is due while their file is m
     ])
     if (isDue) {
       // What was saved opens the dialog or the message that comes next, short, and the whole list is for who typed the set-up.
-      const closed = await save(desk, { usageStopPercent: 90 })
-      expect([name, dialogIn(closed).map(({ header }) => header)]).toEqual([name, ['Pages']])
-      expect([name, closed.text.includes('agents use Opus')]).toEqual([name, true])
-      const last = await save(desk, { publishPages: 'always' })
-      const stop = 'no new work begins once 90 % of your weekly limit is used, '
+      const saved = await save(desk, { usageStopPercent: 90, publishPages: 'always' })
+      const stop = 'no new work begins once 90 % of your weekly limit is used, work held back by the weekly stop waits for you, '
       // It stands in the next question, and the person reads no line of the program's beside it.
       expect([name, desk.logged.map(({ text }) => text).filter((text) => text.startsWith('Saved'))]).toEqual([name, []])
-      for (const answer of [closed, last]) expect([name, listsIn(answer)]).toEqual([name, false])
-      expect([name, closed.text.split('\n\n').at(-2)]).toEqual([name, texts.ifClosed(true)])
-      expect([name, last.text.split('\n\n')]).toEqual([name, [
+      expect([name, listsIn(saved), given.text.split('\n\n').at(-2)]).toEqual([name, false, texts.ifClosed(true)])
+      expect([name, saved.text.split('\n\n')]).toEqual([name, [
         'What you write before a dialog may not reach the person. So open the first question of your next dialog with this, or your next message to them where that comes first, as a paragraph of its own that ends with "Now to your work.":',
-        expect.stringMatching(new RegExp(`^Orchestra is set up: ${stop}.* and pages go to your Claude account\\. To change any of it, type \`/orchestra:setup\`\\.$`)),
+        expect.stringMatching(new RegExp(`^Orchestra is set up: ${stop}.*agents use Opus, .* and pages go to your Claude account\\. To change any of it, type \`/orchestra:setup\`\\.$`)),
       ]])
     }
     // It does not come back.
