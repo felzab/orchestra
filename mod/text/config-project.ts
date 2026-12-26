@@ -18,8 +18,9 @@ export const configProjectTexts = {
     'that names each, give it in "project" with their yes in "words". Otherwise orchestra shows them in a question before ' +
     'the first one runs.',
   noWords: (commands: readonly string[]): string =>
-    `The person has not said yes to this yet: ${named(commands)}. Nothing was saved. Name each command to them as it ` +
-    'stands, and once they agree make the same call with their yes in the field "words".',
+    `The person has not said yes to this yet: ${named(commands)}. Nothing was saved. Where they named it themselves ` +
+    'in their request and said yes to it, make the same call with those words in the field "words". Otherwise name each command to them as ' +
+    'it stands, and once they agree make it with their yes there.',
   notByScript:
     'A script may not say yes to a command for the person, since Claude can start one. Nothing was saved. Orchestra asks ' +
     'them itself before the command first runs.',

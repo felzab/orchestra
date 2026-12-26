@@ -165,12 +165,11 @@ export function standingOf(
   const said = inChat.findLast(({ question }) => question !== null && isOfItem(question))
   const known = Math.max(earlier?.number ?? 0, by?.number ?? 0)
   const isSaid = said !== undefined && said.number > known
-  // The words that ended the page, unless they closed a question and so were meant for that one.
+  // The words that ended the page hold for all of it, also where they closed a question or were said before it went out.
   const ending = counts.find(({ numbers }) => numbers.some((one) => one === own.ruling))?.ruling
-  const isForAll = ended.every((other) => other.by !== ending?.number)
-  const vague = inChat.findLast((one) =>
-    one.question === null ? one === ending && isForAll : headOf(one.question)?.[1] === page && isAmong(item, heldIn(one.question)),
-  )
+  const isOfPage = (one: Ruling): boolean =>
+    one.question !== null && headOf(one.question)?.[1] === page && isAmong(item, heldIn(one.question))
+  const vague = counts.map(({ ruling: one }) => one).findLast((one) => one === ending || (inChat.includes(one) && isOfPage(one)))
   const standing = {
     page,
     round,

@@ -29,7 +29,7 @@ export const gateTexts = {
     `- \`${command}\` was not allowed to run: ` +
     (why === 'refused'
       ? 'the person said no to it, so nothing here waits for it, and the closing message has to say that it did not run. The next conversation asks again, and so does this one once the command is changed.'
-      : 'the person has not said yes to it yet. The next call of "gate" asks again.'),
+      : 'the person has not said yes to it yet. Where they named it themselves in their request and said yes to it, give it to "config" in "project" with those words in "words". Otherwise the next call of "gate" asks again.'),
   /** Why nothing runs. A long list names its first files. */
   uncommitted: (paths: readonly string[]): string =>
     'These files are in no Git commit, and the commit may not pass without them: ' +

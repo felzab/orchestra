@@ -298,7 +298,22 @@ test('a page that is sent after the person answered it in the chat records nothi
   await between.send(1, '1 as recommended')
   expect(between.stored().map(({ answer }) => answer)).toEqual(['Use euros everywhere.', 'Round'])
 
-  // Words that did end the page hold for a question they asked back on afterwards, whether it stood in the ledger or not.
+  // The words that ended the page hold for the rest of it too where they closed one of its questions, before or after.
+  type Calls = readonly { readonly name: string; readonly input: JsonObject }[]
+  const closing: Calls = [
+    { name: 'rule', input: { words: no, page: 'k3f2', reach: 'question' } },
+    { name: 'settle', input: { close: [{ id: 'L-1', how: 'ruled', evidence: 'ruling 1' }] } },
+  ]
+  const pageLast: Calls = [{ name: 'rule', input: { words: no, reach: 'question' } }, ...closing.slice(1), { name: 'rule', input: { number: 1, page: 'k3f2' } }]
+  for (const calls of [closing, pageLast]) {
+    const partly = deskOf([asks({ ...approve, entry: 'L-1' }, choose)], ['L-1'])
+    for (const { name, input } of calls) expect([name, (await partly.call(name, input)).exitCode]).toEqual([name, 0])
+    // What they add once the page has ended stands in no way of that.
+    await partly.call('rule', { words: 'And be quick.', reach: 'question' })
+    const { text } = await partly.send(1, '1 to 2 as recommended')
+    expect([partly.stored().length, linesOf(text)[1]]).toEqual([2, unclear(2, 1, no)])
+  }
+  // Words that ended the page hold for a question they asked back on afterwards, whether it stood in the ledger or not.
   for (const first of [{ ...choose, entry: 'L-1' }, choose]) {
     const ended = deskOf([asks(first, choose)], ['L-1'])
     await ended.call('rule', { words: no, page: 'k3f2', reach: 'question' })
