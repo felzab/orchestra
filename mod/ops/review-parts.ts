@@ -201,7 +201,7 @@ function describeQuestions(root: string, { reading: { reader } }: Facts): string
   const ofEach = asks.length === 0 ? [] : (['statements', 'evidence'] as const).filter((one) => questions.includes(one))
   const others = (['spareTest', 'shown', 'misuse', 'ways', 'intent'] as const).filter((one) => questions.includes(one))
   return block(texts.questions, [
-    ...(questions.includes('use') ? [`${texts.useFirst} ${texts.useAs(`${root}/jobs/exercise.md`)}`] : []),
+    ...(questions.includes('use') ? [texts.wholeFirst, `${texts.useFirst} ${texts.useAs(`${root}/jobs/exercise.md`)}`] : []),
     ...(ofEach.length === 0 ? [] : [`${texts.forEach}\n${listOf(ofEach.map((one) => questionTexts[one]))}`]),
     ...(others.length === 0 ? [] : [`${texts.besides}\n${listOf(others.map((one) => questionTexts[one]))}`]),
     ...(questions.includes('unmentioned') ? [questionTexts.unmentioned] : []),

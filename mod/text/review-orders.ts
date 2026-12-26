@@ -79,6 +79,10 @@ export const readerTexts = {
   notTested: (words: string): string => `Not tested: ${words}`,
 
   questions: 'What you are asked',
+  /** Before all else, for the one agent that looks at a work. */
+  wholeFirst:
+    'Look over all of this work as somebody who has to rely on it, and find what is wrong with it, also what no list and no question of this order names. ' +
+    'Only then work through those.',
   /** For one who reads and uses it. It stands in the order as it is here, so that a later message to its reader can tell by it. */
   useFirst: 'You alone look at this work, so use it too, and first: before you open its source or the difference.',
   /** Behind it. `page` is that of the job of whoever uses a result and nothing else. */
