@@ -41,7 +41,7 @@ import { landAgainTexts } from '../text/land-again.ts'
 import { landDirectByHand, landDirectTexts } from '../text/land-direct.ts'
 import { landSteps, landTexts } from '../text/land.ts'
 import { noteByHand } from '../text/work.ts'
-import { landDirect } from './land-direct.ts'
+import { askToProveAgain, landDirect } from './land-direct.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
 import { askToTryAgain, mendedBy } from './landing-reading.ts'
@@ -508,6 +508,7 @@ async function settle(
   const [change] = landing.ownCommits
   const again =
     item === null || change === undefined ? null : await step(landSteps.record, () => askToTryAgain($, scope, folder, item.id, change))
+  const unproven = item === null ? null : await step(landSteps.record, () => askToProveAgain($, folder, item.id))
   const told = ran([
     (stepsRan === null ? landTexts.landedBefore : landTexts.landed)(name, sessionBranch, commit),
     isOfOther
@@ -518,6 +519,7 @@ async function settle(
     item === null || undeclared.length === 0 ? null : landTexts.undeclared(item.id, undeclared),
     stepsRan === null || stepsRan.length === 0 ? null : landTexts.steps(stepsRan),
     again,
+    unproven,
     ...said,
     ...cleared,
     ...new Set([unlogged?.text ?? null, ...unplanned]),
