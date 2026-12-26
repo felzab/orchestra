@@ -198,6 +198,12 @@ test('a session ends once each of the four conditions holds, and names the one t
       () => stays(texts.gateDue(['pnpm test'])),
     ],
     [
+      'the person said no to the check',
+      { answers: ['Do not run it'], files: settings('pnpm test') },
+      async (made) => { await done(made); expect(await made.call('gate')).toMatchObject({ exitCode: 1 }) },
+      () => null,
+    ],
+    [
       'the check failed, also at quick',
       { session: { way: 'quick' }, files: settings('pnpm test') },
       (made) => { ranOn(made, tip(made), 1); return Promise.resolve() },

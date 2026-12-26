@@ -83,6 +83,11 @@ function shop({ gate, file, lines = [], prints, codes = {}, answers = ['Run them
   return {
     ...made,
     git,
+    /** Gives the project another check, by a commit. */
+    set: (value: JsonValue): void => {
+      made.files.set(settings, JSON.stringify({ gate: value }))
+      for (const args of [['add', '-A'], ['commit', '-m', 'settings']]) git.run('/shop', args)
+    },
     started,
     during,
     commands: () => started.map(({ command }) => command),
@@ -268,8 +273,7 @@ test('a command nobody allowed is named, in the line only beside one that ran, a
   // One that was allowed before runs all the same.
   const half = shop({ gate: till, lines, answers: ['Run it'] })
   await half.call()
-  half.files.set(settings, JSON.stringify({ gate: [...twoProjects].reverse() }))
-  for (const args of [['add', '-A'], ['commit', '-m', 'settings']]) half.git.run('/shop', args)
+  half.set([...twoProjects].reverse())
   half.files.set(log, `${lines.join('\n')}\n`)
   const answer = await half.call()
   expect([answer.exitCode, half.commands()]).toEqual([1, [till, till]])
@@ -278,10 +282,14 @@ test('a command nobody allowed is named, in the line only beside one that ran, a
   // A no from before opens no dialog, so the person is still asked about the command behind it.
   const refused = shop({ gate: till, lines, answers: ['Do not run it', 'Run it'] })
   await refused.call()
-  refused.files.set(settings, JSON.stringify({ gate: twoProjects }))
+  refused.set(twoProjects)
   const later = await refused.call()
   expect(later.text).toContain(gateTexts.notRun(till, 'refused'))
   expect([later.exitCode, refused.commands()]).toEqual([1, [books]])
+  // Nothing waits for one the person said no to, and one beside it stays due.
+  expect(await refused.stand()).toEqual({ kind: 'notAsked', refused: [till] })
+  refused.files.set(log, `${lines.join('\n')}\n`)
+  expect(await refused.stand()).toEqual({ kind: 'due', commands: [books] })
 })
 
 test('nothing runs on another branch or without an open session, and the answer says why', async () => {

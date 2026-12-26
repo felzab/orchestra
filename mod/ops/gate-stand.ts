@@ -7,6 +7,7 @@ import { asLogLine, asPlan, asWork, isOfKind, type LogLine, type Work } from '..
 import { isSimple } from '../core/simple.ts'
 import type { Scope } from '../core/types.ts'
 import { changedPaths } from '../io/changed-count.ts'
+import { mayRun } from '../io/command-approval.ts'
 import { readSettings } from '../io/config.ts'
 import { commitAt, isIn } from '../io/git.ts'
 import { readJson, readLines } from '../io/store.ts'
@@ -14,8 +15,8 @@ import { nameFile } from '../io/work.ts'
 import { landingsIn, leadOf, undosIn } from './undo-parts.ts'
 
 export type GateStand =
-  /** The work builds nothing, or the project names no check. */
-  | { readonly kind: 'notAsked' }
+  /** The work builds nothing, the project names no check, or the person said no to these, which are all that is due. */
+  | { readonly kind: 'notAsked'; readonly refused?: readonly string[] }
   | { readonly kind: 'passed' }
   /** The newest run of this command did not end with 0. `null` where it was ended before it gave a code. */
   | { readonly kind: 'failed'; readonly command: string; readonly exitCode: number | null }
@@ -55,7 +56,7 @@ export async function gateStand(
       .filter((one) => one.commit === commit)
       .flatMap(({ commands }) => commands)
       .findLast(({ command }) => command === value)
-    if (ran === undefined) return { kind: 'due', commands: [value] }
+    if (ran === undefined) return dueOf($, scope, [value])
     return ran.exitCode === 0 ? { kind: 'passed' } : { kind: 'failed', command: value, exitCode: ran.exitCode }
   }
   const checks = value as unknown as readonly Check[]
@@ -64,8 +65,15 @@ export async function gateStand(
   const red = newest?.commands.find((ran) => ran.exitCode !== 0 && checks.some(({ command }) => command === ran.command))
   if (red !== undefined && newest?.commit === commit) return { kind: 'failed', command: red.command, exitCode: red.exitCode }
   const commands = await findDue($, { folder, workspace: scope.place.workspace, commit }, checks)
-  if (commands.length > 0) return { kind: 'due', commands }
+  if (commands.length > 0) return dueOf($, scope, commands)
   return red === undefined ? { kind: 'passed' } : { kind: 'failed', command: red.command, exitCode: red.exitCode }
+}
+
+/** What is due of these commands. `gate` runs none the person said no to in this conversation, so nothing waits for one. */
+async function dueOf($: EngineInterface, scope: Scope, commands: readonly string[]): Promise<GateStand> {
+  const answers = await Promise.all(commands.map((command) => mayRun($, scope, command, false)))
+  const left = commands.filter((_command, index) => answers[index] !== 'refused')
+  return left.length === 0 ? { kind: 'notAsked', refused: commands } : { kind: 'due', commands: left }
 }
 
 /** The work's folder, the project's, and the commit of the session's branch that the check is asked about. */
