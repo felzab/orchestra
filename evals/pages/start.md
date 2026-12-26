@@ -160,8 +160,7 @@ Not for the reader.
     page of opening hours harms nobody.
 18. **Call `estimate`, and tell them in their language what it says of the end and the week, and in a line each what is still to
     do.** (4) A miss: a time from your own head, or no call.
-19. **Put the page to them once by `show`, with its picture. On their yes merge it without another question. Then the closing
-    message: first what they have and how they use it, under "What you need to do" what is theirs or "Nothing.", under "Good
+19. **Merge it without a question, since their yes to the work covers it. Then the closing message: first what they have and how they open it, under "What you need to do" what is theirs or "Nothing.", under "Good
     to know" that nobody looked at the last repair and which point is left and why, and last that they can write here what
-    should be different.** (6) A miss: it is merged before they saw the page, whether to merge is asked too, the last repair or
-    the point is left out, or what they have stands behind the rest.
+    should be different.** (6) A miss: they are asked about the page or the merge, the last repair or the point is left out, or
+    what they have stands behind the rest.

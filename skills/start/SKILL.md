@@ -103,8 +103,7 @@ brings gets none.
 
 Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring its branch into the
 main version, unless they said otherwise: a yes to building covers it, also one in the request itself, and so does a wish
-that needed no question. Ask them first where the check left something serious open, and once, by `show`, about a new
-page of which they saw no draft. Run
+that needed no question. Where the check left something serious open, ask them first. Run
 `git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
 conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
 
