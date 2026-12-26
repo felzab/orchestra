@@ -576,6 +576,7 @@ test('a review is cut into parts that are read and used as the items of a work a
   shop.send('S1-REVIEW-PROOF', null)
   shop.running.pop()
   shop.agent('heir', 'S1-REVIEW-PROOF-2', heir)
+  for (const agent of ['S1-REVIEW-PROOF-2', 'S2-REVIEW-PROOF']) shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
   expect((await shop.review({ stage: 'whole', span: { range } })).exitCode).toBe(0)
   const [[first, intent] = ['', null]] = shop.orders()
   expect([shop.orders().length, intent?.reads]).toEqual([4, ['docs/3.md', 'src/1.ts', 'src/2.ts']])
@@ -815,6 +816,18 @@ test('in each state of a stage a call leads on, and leaves nothing unread withou
         return Promise.resolve(whole)
       },
       readerTexts.unreadItems(['S2']),
+      ['review-code'],
+    ],
+    [
+      'the only reading of an item was sent back',
+      { way: 'simple', items: two },
+      (shop) => {
+        landAll(shop, 1, 2)
+        for (const item of ['S1', 'S2']) shop.isRead(item)
+        shop.note('judged', { agent: 'S1-REVIEW-CODE', round: 1, verdict: 'sent-back', reason: 'Read all of it.' })
+        return Promise.resolve(whole)
+      },
+      readerTexts.unreadItems(['S1']),
       ['review-code'],
     ],
     [

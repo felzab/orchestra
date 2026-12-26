@@ -26,7 +26,7 @@ import { reach, readEntries, readJson, readLines, readText } from '../io/store.t
 import { finalTexts } from '../text/final.ts'
 import { questionTexts, readerTexts as texts } from '../text/review-orders.ts'
 import { tableTexts } from '../text/requirement-table.ts'
-import { lastReport, readersOf } from './review-span.ts'
+import { lastReport } from './review-span.ts'
 
 /** What a part throws where a file it needs cannot be read, which ends the call that names the file and is no fault. */
 export class PartShut extends Error {
@@ -139,15 +139,26 @@ async function describeSpan($: EngineInterface, { job, item, folder, scope, read
 /** A path cannot hold a line break in the order. */
 const oneWord = (path: string): string => path.replace(/\s*[\r\n]+\s*/g, ' ')
 
-/** The pages of the last reports of those who read these items by themselves, and the items that nobody has read so. */
+/** What the program holds of the readings of the work, where a file that cannot be read ends the call. */
+const readingsOf = ($: EngineInterface, folder: string) =>
+  readStand($, folder).catch((error: unknown) => {
+    throw error instanceof FileShut ? new PartShut(error.file) : error
+  })
+
+/**
+ * The pages of the last accepted reports of those who read these items by themselves, and the items that nobody has read
+ * so: a report that was sent back shows nothing of its item.
+ */
 async function findReadings($: EngineInterface, folder: string, items: readonly string[]) {
-  const [work, agents] = await Promise.all([readJson($, workFile(folder), asWork), readEntries($, agentsFolder(folder), asHelper)])
-  if (work.kind === 'unreadable') throw new PartShut(work.file)
-  const helpers = unshut(agents).map(({ value }) => value)
-  const read = items.map((id) => ({ id, readers: work.kind === 'found' ? readersOf({ work: work.value, helpers }, id) : [] }))
+  const { readings } = await readingsOf($, folder)
+  const read = items.map((id) => {
+    const own = readings.filter(({ stage }) => stage.stage === 'slice' && stage.item === id)
+    const names = new Set(own.filter(({ isReread }) => !isReread).map(({ name }) => name))
+    return { id, last: [...names].map((name) => ({ name, round: own.findLast((one) => one.name === name)?.round ?? 1 })) }
+  })
   return {
-    pages: read.flatMap(({ readers }) => readers.map(({ name, rounds = 1 }) => reportPage(folder, name, rounds))),
-    unread: read.filter(({ readers }) => readers.length === 0).map(({ id }) => id),
+    pages: read.flatMap(({ last }) => last.map(({ name, round }) => reportPage(folder, name, round))),
+    unread: read.filter(({ last }) => last.length === 0).map(({ id }) => id),
   }
 }
 
@@ -162,9 +173,7 @@ export async function findOpened(
 ): Promise<readonly { readonly path: string; readonly pages: readonly string[] }[]> {
   const files = paths.filter(needsShell)
   if (files.length === 0) return []
-  const { orders, readings } = await readStand($, folder).catch((error: unknown) => {
-    throw error instanceof FileShut ? new PartShut(error.file) : error
-  })
+  const { orders, readings } = await readingsOf($, folder)
   // Whoever took a reading up has an order that names what it takes up and no files.
   const readBy = (name: string): readonly string[] =>
     lineOf(orders, name).flatMap((one) => {
