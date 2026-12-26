@@ -462,7 +462,9 @@ test('with nothing to name the five parts stand alone, and each kind of session 
   // A file nobody can read may hold what is theirs to do.
   const cut = { ...files, [`${shop}/ledger/0001.jsonl`]: '{\n', [`${shop}/amendments.jsonl`]: '{\n' }
   const shut = project({ files: cut, plan: { sessions: [next] } })
-  const readable = shortOf((await shut.end()).text)
+  const { text: once } = await shut.end()
+  expect(once.split('\n').filter((line) => line.includes('0001.jsonl'))).toHaveLength(1)
+  const readable = shortOf(once)
   for (const one of [short.needs, short.know]) expect([one, readable.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
   const torn = partsOf(fullOf(shut))
   for (const one of [headings.yours, headings.left, headings.amended]) expect([one, torn.get(one)]).toEqual([one, expect.stringContaining('cannot be read')])
@@ -625,7 +627,7 @@ test('what an ended work leaves is named once, with who has it, where it stands 
   const untried = [
     '- 4 agents could not check everything. Claude: in place of this line, say in plain words what that was, each thing once, and leave out ' +
       `what was checked since. It stands under "Not verified" in ${pages.join(', ')} and \`${shop}/reports/S8-BUILD.2.md\`.`,
-    '- 4 agents could not check everything.',
+    '- 4 agents could not check everything. To hear what, ask Claude.',
   ]
   for (const [index, line] of untried.entries()) {
     expect(said[index]?.get(short.needs)?.split('\n')).toEqual([
@@ -935,7 +937,11 @@ test('what Claude turned down of what agents found in its own work is named, wit
     const { text } = await one.end()
     const left = partsOf(fullOf(one)).get(headings.left)
     expect([name, left]).toEqual([name, expect.stringContaining(expected.length === 0 ? handbackTexts.nothingLeft : handbackTexts.turnedDown(expected, true))])
-    expect([name, text.includes(handbackTexts.turnedDown(expected, true))]).toEqual([name, expected.length > 0])
+    // The person can do nothing with each of them, so the short version says how many they are.
+    expect([name, shortOf(text).get(short.know)?.split('\n').filter((line) => /turned down|rounds down|lacks a word/.test(line))]).toEqual([
+      name,
+      expected.length === 0 ? [] : ['- Claude turned down 2 findings of agents on what it built itself, by its own look alone, and names them if you ask.'],
+    ])
     if (expected.length > 0) for (const said of ['turned down 2 findings', '- The total rounds down. Why: It is meant so.']) expect(left).toContain(said)
   }
 })

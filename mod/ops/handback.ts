@@ -199,7 +199,9 @@ async function sayKnow($: EngineInterface, facts: EndFacts): Promise<string | nu
     }
   }
   const found = await Promise.all(looks.map(([name, look]) => stepBeside($, facts.call, 'end', name, () => orNamed(look))))
-  const lines = [...new Set(found.flat())]
+  // A file of the ledger that cannot be read is named with what is theirs to do.
+  const named = (await readStanding($, facts)).unreadable.map((file) => short.line(nameFile(file)))
+  const lines = [...new Set(found.flat())].filter((line) => !named.includes(line))
   return lines.length === 0 ? null : [short.know, ...lines].join('\n')
 }
 
@@ -278,7 +280,7 @@ async function sayLeft($: EngineInterface, facts: EndFacts): Promise<readonly st
     ...(unread.length === 0 ? [] : [short.unread(unread.length)]),
     ...listEntries(named, (entry) => short.open(entry.text, entry.kind === 'step', isClaudes(entry) ? null : entry.holder), { isOver }),
     ...(withClaude === 0 ? [] : [short.withClaude(withClaude)]),
-    ...(turnedDown.length === 0 ? [] : [handbackTexts.turnedDown(turnedDown, isOver)]),
+    ...(turnedDown.length === 0 ? [] : [short.turnedDown(turnedDown.length)]),
     ...(byClaude.length === 0 ? [] : [handbackTexts.leftOutside(byClaude.map(({ text }) => `- ${inBrief(text)}`), isOver)]),
     ...(stand.length === 0 ? [] : [short.letStand(stand)]),
     ...(ownFaults.length === 0 ? [] : [handbackTexts.ownFaults(ownFaults.length, [])]),
