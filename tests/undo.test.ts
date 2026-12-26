@@ -247,6 +247,8 @@ test('what names no landing, and a landing that was cut off, end with 1 and chan
   landed.land('S1-BUILD', { 'a.txt': 'till\n' })
   const own = landed.commit({ 'b.txt': 'mine\n' })
   const empty = shop()
+  empty.files.set(`${data}/shop/plan.json`, '{"format":1,"sessions":[]}')
+  const unplanned = shop()
   const cutOff = shop()
   cutOff.land('S1-BUILD', { 'a.txt': 'till\n' })
   cutOff.land('S2-BUILD', { 'new.txt': 'new\n' })
@@ -255,6 +257,7 @@ test('what names no landing, and a landing that was cut off, end with 1 and chan
     [landed, own, 'fits what you gave'],
     [landed, '--abort', 'fits what you gave'],
     [empty, undefined, 'Nothing has landed in the work "shop"'],
+    [unplanned, undefined, 'Claude can take its commits back with Git'],
     [cutOff, undefined, '/orchestra:do land agent=S2-BUILD finishes it'],
     [cutOff, 'S2-BUILD', '/orchestra:do land agent=S2-BUILD finishes it'],
   ]

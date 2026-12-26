@@ -56,6 +56,9 @@ export const undoTexts = {
     'end what is open there and check a branch out. Then make the same call again.',
   nothingLanded: (work: string): string =>
     `Nothing has landed in the work "${work}", so there is nothing to take back.`,
+  /** Nothing lands there, since one conversation builds it, so the log knows none of its commits. */
+  noPlan: (work: string): string =>
+    `Only work that went by a plan can be taken back this way, and "${work}" has none. Claude can take its commits back with Git: say which.`,
   unknown: (work: string): string =>
     `No landing in the work "${work}" fits what you gave: neither an agent's name nor the beginning of one single Git ` +
     'commit. Nothing was taken back. Without "landing" the last one is taken back.',
