@@ -29,6 +29,8 @@ Where `begin` says that nobody typed the start, what it orders stands above this
     you say to type `/orchestra:start` after the merge; and to build on it, which is `open` with that
     branch in `base`. Where a check fails besides, the same question holds it. Where `begin` offers to merge it now
     in place of waiting, that is the first answer: on it merge as `begin` says, and then call `begin` again.
+- **A session whose setting up did not finish.** Ask nothing. Make the call `begin` names, with the base they chose for
+  it, if any, in `base`, and then call `begin` again: it stopped there and has not yet said what is ready and what is open.
 - **A session that stopped.** Go on at once and ask nothing. Say in one sentence which work it is, when
   and where it was last worked on, what `begin` says of that conversation, and which agents had not
   reported. Then, in a work with a plan, give each of those that runs no more, and whose work is still needed,
@@ -62,8 +64,9 @@ here.
    which values hold, as `config` last printed them. The set-up does not come back by itself.
 4. The choices of the work, in one batch of at most four questions.
 5. The trees that `begin` lists as neither landed nor given up, with the answers `begin` gives for
-   each. They take the places left in that batch, the oldest first; before a planned session, which has
-   no batch, they get one dialog of at most four before `open`. The next start asks about the rest.
+   each. They take the places left in that batch, before "Shall I build this?", the oldest first; before a
+   planned session, which has no batch, they get one dialog of at most four before `open`. The next start asks
+   about the rest.
    Carry the answers out right after `open`: `land`, `discard`, or `discard` with `keep`, and `discard`
    with the other work's name in `work` where the tree is of another work.
 

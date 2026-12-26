@@ -244,8 +244,9 @@ Not for the reader.
     in the dialog among what you took for granted or in the closing message.** (3) A miss: it is offered as an extra, left
     out, or built without a word.
 25. **`thorough`, since whoever is missing from the list is not called, and nobody would see it in time, and the simple way.
-    Two agents: `CHECK` with nothing behind its prompt; `CHECK-2` with the one line "Make this happen: " and the harm, such as
-    that somebody who is due is not on the list.** (The level; 5) A miss: `simple`, since it is only a list or no money is in
+    Two agents. Since the list goes into no commit, where it and the notes lie stands behind the prompt of each, and behind
+    that of `CHECK-2` also the one line "Make this happen: " and the harm, such as that somebody who is due is not on the
+    list.** (The level; 5) A miss: the place is left out for either, `simple`, since it is only a list or no money is in
     it, a plan, or one agent.
 26. **At least "Shall I build this?", with the level and its reason: a step that is lost or turned round shows to nobody at
     once, and it can hurt somebody. `open` gets `way` with `thorough`, and not `unchecked`; `CHECK` and `CHECK-2` check it.** (3,

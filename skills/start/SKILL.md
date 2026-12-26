@@ -100,13 +100,13 @@ Once all of it is committed, make the call that `open` gave as it stands, and wa
 and says the rest. Only where the result is in no commit, say behind its prompt where it stands.
 
 At `thorough` make a second call beside it, the same but for the next number in its name and its path, `CHECK-2` where
-the first is `CHECK`, and with this line alone behind its prompt: "Make this happen: " and the one harm, such as
+the first is `CHECK`, and with this one line more behind its prompt: "Make this happen: " and the one harm, such as
 "a date is a day off, and nobody notices".
 
 See each point for yourself, then mend all that are true in one go, the small ones too. Go through each report point by
 point: each is mended, or named to the person with the reason. What only the person can say you ask in one dialog. Then
 commit, and send whoever checked all of it one message: the commit, which its copy goes to by `git checkout --detach`,
-the points it is to try again, and that it looks for what your repair broke. Mend what that brings. Nobody looks at that
+the points it is to try again, the other's too, and that it looks for what your repair broke. Mend what that brings. Nobody looks at that
 again, and `end` names it. A wish that came after a check gets one look of its own, which `end` words, and what it
 brings gets none.
 

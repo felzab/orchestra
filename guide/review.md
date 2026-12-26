@@ -57,7 +57,7 @@ makes one where it is `unproven`. Where it does not hold, they change nothing an
 - What could do real harm that nobody would see in time or that could not be undone, or gives a wrong result
   nobody would notice, is not small. Make it `important` with `settle`, unless an accepted check rated it
   lower.
-- What an agent met beside its task another one repairs. Only where it lies outside the request and
+- What an agent met beside its task goes to the item it lies in. Only where it lies outside the request and
   harms nothing there, leave it unasked, with `settle` to nobody.
 - Of several entries on one fault keep the one that says most, and close the others with `settle` as `moot`,
   naming it.

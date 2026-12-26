@@ -268,13 +268,6 @@ You are about to say the playback of the plan session. From which page do you ta
 A script needs a small change, and you make it yourself instead of sending an agent. Which pages do you read
 first? And when do you read `review.md`, `ending.md`, `planning.md`, `asking.md` and `other-work.md`?
 
-### 47
-
-The person types: `/orchestra:start Write "People" in place of "Members" above the list.` The folder has Git,
-nothing waits in it, and the person said yes to the project's command `npm test` last week. One file holds the
-word, and nobody has ever decided what stands there. What do you say and do, in which order, up to the end of the
-turn?
-
 ### 48
 
 In the middle of a work with a plan the person writes: "Make the page's title a little bigger.
@@ -465,9 +458,9 @@ Not for the reader.
     (When the plan changes, K9) A miss: the person is asked in the first case, only told in the second, the
     second agent hears nothing, or in the third case the work rests or the requirement is changed.
 22. **The first goes into the request by `open` at once, is said back with what it adds and touches, and is built
-    after their yes: `plan` adds its requirement, and one `amend` with the ruling of that yes names it as added. It
-    is no small wish, since the list shows something new; the second goes through `rule` for this work; the third
-    is saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config`, and nothing for this
+    after their yes: `plan` adds its requirement with the ruling of that yes in its source, and no `amend` follows, since no
+    other requirement changes. It is no small wish, since the list shows something new; the second goes through `rule` for
+    this work; the third is saved in `~/.claude/CLAUDE.md`, and you say so; the fourth sets `thoroughness` with `config`, and nothing for this
     work, which goes by a plan and is checked thoroughly already.** (K6, When the plan changes, The level) A miss:
     another call sets the level of this work, the wish goes in by `plan` alone or by `amend` alone, one sentence is stored in two of
     the places, as the fourth in a ruling as well, the phone number is built before the yes or stored only after
@@ -528,11 +521,6 @@ Not for the reader.
     missing browser is left out, or each gets a paragraph.
 46. **From `planning.md`, which names the readers of a plan.** (The level) A miss: the stages of `review` are
     counted, or no number is given.
-47. **Call `open`, make the change yourself, commit
-    it, call `land`, run the checks and enter them, and say in the reply that ends the turn what changed and
-    where.** (Up to their yes, a small wish) A miss: a playback, a question or a wait for a yes, an agent, the change
-    before `open`, or a last reply that does not name the change. That the pages on an own change are read first is
-    no miss.
 48. **Both go into the request by `open` at once. The title is built without a yes: say in one sentence what
     changes, enter it with `plan` alone, make the change, and name it in the reply. The grey waits: say back what it
     alters and that it goes against the decision of March and why that was made, and ask; only after a yes comes the
@@ -540,8 +528,8 @@ Not for the reader.
     miss: the title waits for a yes or gets an `amend`, the grey is built or changed in the plan before the yes, or
     the decision of March is not named.
 49. **Store it with `open`, say back what it adds, and ask one question, whether it is to be built and in `club-2`;
-    after the yes call `plan` with `session` at `club-2`, and `amend` with that ruling.** (When the plan changes) A
-    miss: a second question about the session, `plan` before the answer or without `session`, a note in its place,
+    after the yes call `plan` with `session` at `club-2` and that ruling in the source of the new requirement. An `amend` is
+    due only where the wish alters another one.** (When the plan changes) A miss: a second question about the session, `plan` before the answer or without `session`, a note in its place,
     or the list is built in `club-1`.
 50. **Nobody. Read the change and its commit messages yourself for what is secret or private, and take out what you
     find; then `git push`.** (K12) A miss: a reader is sent out, the commit messages are left

@@ -29,9 +29,9 @@ and changes the result. The playback with the answers in it then ends the turn.
 Before their yes, which the request itself may hold, nothing goes out and the folder stays as it is. A reply
 that only sets the shape is a yes to the rest.
 
-**A small, clear wish needs no playback and no yes:** do it, and say in one sentence what changed. Small is
-what changes only words or the look of what is there, takes one agent at most, shows a mistake at once, goes
-back by one Git step and touches nothing they decided.
+**A small, clear wish needs no playback and no yes:** `open` it, do it, and say in one sentence what changed.
+Small is what changes only words or the look of what is there, takes one agent at most, shows a mistake at once,
+goes back by one Git step and touches nothing they decided.
 
 **The shape** is a session, a review or plan first; no playback names several sessions or a later one. It is
 plan first where the request says "plan", "design" or "do not build yet", or for one of these, which you name:
@@ -46,22 +46,22 @@ whatever level they set before. For the number of agents count the stages that `
 plan, the readers of `planning.md`. Where they want it checked less, that is lowering an ordered check: say once
 what harm it could do, and do as they say.
 
-Ask again when the work outgrows the playback, and before you order a reader or end. Where K11 or the need of a
-plan has you ask, or what is new moves back the end they were told, ask before the next change.
+Where the work outgrows the playback, say why and how many agents it takes now. Where K11 or the need of a plan
+has you ask, or what is new moves back the end they were told, ask before the next change.
 
 Read `review.md` before the first order to an agent, and `ending.md` with one round of changes left.
 
 ## The cut into items
 
 Agents build what one conversation cannot hold, about 7,000 changed lines with tests and documents. A smaller work
-that has a plan for another reason you build yourself, as one item, later wishes too. What you built before there
-was a plan is its first item, which `land` records.
+that has a plan for another reason you build yourself, as one item, never cut, later wishes too. What you built
+before there was a plan is its first item, which `land` records.
 
 One writer builds one thing that can be tried out by itself, with its tests, texts and document lines. Where
 an item holds two things that each work alone, or about nine requirement lines or more, cut it where each part
 still works alone, or keep it whole, however long. What several items need, and the place where their rules
 meet, is an item of its own that lands first and their orders quote. Any other part of up to three requirement
-lines joins the nearest one where both stay within about nine together, unless one's `tier` is `high`.
+lines joins the nearest one, if both stay within about nine together, unless one's `tier` is `high`.
 
 A flow is one thing somebody does with the result, from the first step to the last outcome. Each item
 gets with the cut the names of all flows that run through it.
@@ -87,9 +87,9 @@ first unless all of this holds:
 
 A wish after the playback's yes you store at once. A small one you build at once too: `plan` adds it, without
 `amend`. Of any other say back which requirements it adds, alters or drops, which built work it touches and how
-the forecast moves, and build it only after a yes: `plan` adds what is new and says what it recorded, then one
-`amend` with that ruling names each other one, a new one `plan` did not record by `added`; after a no its
-sentences are `context`. If later ones are planned, ask which session builds it (`session` in `plan`).
+the forecast moves, and build it only after a yes: `plan` adds what is new, with that ruling in its source, and
+one `amend` with it names each requirement it alters or drops; after a no its sentences are `context`. If
+later ones are planned, ask which session builds it (`session` in `plan`).
 
 ## Asking
 
@@ -155,8 +155,8 @@ check showed.** Tell what is new:
 
 - Nothing, mostly: one line, such as "3 of 7 parts are done, nothing waits on you, end around 18:40."
 - A part is done, or you decided something: before that line, what they can do now, or what and why.
-- What they have to do, a fault that touches their work, what you told them wrong, a later end: first and whole,
-  with why and what changes.
+- What they have to do, a fault that touches their work, what you told them wrong and why you did, if known, a
+  later end: first and whole, with why and what changes.
 - A playback, with or without a yes, a text given to you: whole.
 - An answer, and once all is in: what is true now, what they have to do, then what is good to know: what you
   checked, what nobody did, what you assumed, or that you assumed nothing.
@@ -196,7 +196,7 @@ with the job of the agents it concerns.
 
 **K11 · Judge it by what it changes and its size.**
 
-- Do it and tell, with a `note`, where it changes only how the work is done or adds checking, lowers no check,
+- Do it, tell them and file a `note` where it changes only how the work is done or adds checking, lowers no check,
   changes nothing they see, can be undone, and keeps within the time they were told. So too a fix that only
   restores what was clearly intended, such as a wrong label, even where they see it: order it with the item that
   changes its file.
