@@ -17,7 +17,7 @@ import {
   sortEntries,
   toMend,
 } from '../core/covered.ts'
-import { isDeclared } from '../core/declared.ts'
+import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import { asOneLine } from '../core/order.ts'
 import { briefFile } from '../core/paths.ts'
 import { isPlanPoint } from '../core/plan-reading.ts'
@@ -267,7 +267,7 @@ export async function findTogether($: EngineInterface, scope: Scope, folder: str
     const stand = await letStand($, scope, await readStand($, folder))
     const { work, plan, session } = stand
     const isLeft = (one: PlannedItem): boolean =>
-      one.landed === undefined && one.paths.length > 0 && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name])
+      one.landed === undefined && goesIntoGit(one) && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, [session.name])
     const small = smallOf(stand)
     if (work.kind !== 'build' || session.branch === null || partsOf(plan, work.kind).some(isLeft) || small.mend.length === 0) return []
     const whys = [...(await whysOfReading($, scope, stand)), ...(await whysOfFindings($, scope, stand))]

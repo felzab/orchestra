@@ -20,7 +20,7 @@ import {
   type PlannedItem,
   type Session,
 } from '../core/records.ts'
-import type { TableRow } from '../core/requirement-table.ts'
+import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { isSavingsProposal } from '../core/savings.ts'
 import { readSource } from '../core/sources.ts'
 import type { Call, EndFacts, EndPart, Gathered } from '../core/types.ts'
@@ -102,7 +102,8 @@ function partsOf($: EngineInterface, isFull: boolean): readonly Part[] {
 }
 
 type Requirement = NonNullable<Plan['requirements']>[number]
-type Judged = TableRow
+/** `isForLook` is whether all of it was shown but a last step, which the person makes. */
+type Judged = TableRow & { readonly isForLook: boolean }
 
 /** The person ended the work here, in this call or in the one whose handback is given again. */
 const isStopped = ({ endsWork, work }: EndFacts): boolean => endsWork !== null || work.end?.how === 'stopped'
@@ -115,13 +116,15 @@ const isBetween = ({ endsWork, session }: EndFacts): boolean => endsWork !== nul
  * work, since that session never comes.
  */
 async function judge($: EngineInterface, facts: EndFacts): Promise<readonly Judged[]> {
-  const { folder, plan, work } = facts
+  const { call, folder, plan, work } = facts
   if (plan === null) return []
+  const { items: open } = await readOpen($, call, work.name)
   const isLost = ({ carried }: Requirement): boolean =>
     isStopped(facts) && plan.sessions.some(({ name }) => name === carried?.holder)
   return (await readTable($, folder, work, plan)).map((row) => ({
     ...row,
     state: row.state === 'carried' && isLost(row.requirement) ? 'open' : row.state,
+    isForLook: row.state === 'proven' && stepOfPerson(row.requirement.id, open) !== undefined,
   }))
 }
 
@@ -144,7 +147,10 @@ async function outcomeOf($: EngineInterface, facts: EndFacts, isFull: boolean): 
     lines.push(handbackTexts.ended(session.name, builds))
     // The list of everything the person asked for says the same in their own words. A fault in it is told in its place.
     const isListed = !isFull && (await describeWishes($, facts).catch(() => null)) !== null
-    if (own.length > 0 && !isListed) lines.push(handbackTexts.states(count(own.map(({ state }) => state))))
+    if (own.length > 0 && !isListed) {
+      const others = own.filter(({ isForLook }) => !isForLook)
+      lines.push(handbackTexts.states(count(others.map(({ state }) => state)), own.length - others.length))
+    }
   }
   if (isStopped(facts)) lines.push(handbackTexts.workStopped(work.name))
   else if (next === null) lines.push(handbackTexts.workDone(work.name))
@@ -255,11 +261,11 @@ async function describeDone($: EngineInterface, facts: EndFacts): Promise<string
   return part(headings.done, [...changes, ...where, '', handbackTexts.files(folder, isPlanning(work, session.name))])
 }
 
-/** How each requirement was shown to hold that was. */
+/** How each requirement was shown to hold that was, whole. */
 const kindsIn = (judged: readonly Judged[]) =>
-  judged.flatMap(({ requirement: { kind, evidence = [] }, state }) => {
+  judged.flatMap(({ requirement: { kind, evidence = [] }, state, isForLook }) => {
     const shown = kind ?? evidence.at(-1)?.kind
-    return state === 'proven' && shown !== undefined ? [shown] : []
+    return state === 'proven' && !isForLook && shown !== undefined ? [shown] : []
   })
 
 /** What the project's own checks said, or nothing in a session without a branch, which builds nothing they could look at. */
@@ -286,8 +292,14 @@ async function checksOf($: EngineInterface, facts: EndFacts, isFull: boolean): P
   const all = await judge($, facts)
   const own = ofSession(all, session.name)
   const kinds = kindsIn(own)
-  const held = own.filter(({ state }) => state === 'proven').map(({ requirement }) => requirement.statement)
-  const said = [kinds.length === 0 ? handbackTexts.noneShown : handbackTexts.shown(count(kinds)), ...(isFull ? held.map(line) : [])]
+  const held = own.filter(({ state, isForLook }) => state === 'proven' && !isForLook).map(({ requirement }) => requirement.statement)
+  const forLook = own.filter(({ isForLook }) => isForLook).map(({ requirement }) => line(requirement.statement))
+  const shown = kinds.length === 0 ? (forLook.length === 0 ? [handbackTexts.noneShown] : []) : [handbackTexts.shown(count(kinds))]
+  const said = [...shown, ...(isFull ? held.map(line) : [])]
+  if (forLook.length > 0) {
+    const waits = handbackTexts.forLook(forLook.length)
+    said.push(...(shown.length === 0 ? [] : ['']), ...(isFull ? [`${waits}:`, ...forLook] : [`${waits}.`]))
+  }
   const unshown = all.filter(({ state }) => state === 'built').map(({ requirement }) => line(requirement.statement))
   if (unshown.length > 0 && (isFull || unshown.length <= namedAtMost)) said.push('', handbackTexts.unshown, ...unshown)
   else if (unshown.length > 0) said.push('', `${handbackTexts.unshown} ${String(unshown.length)}.`)

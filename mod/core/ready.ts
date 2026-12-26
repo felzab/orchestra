@@ -1,5 +1,5 @@
 // Which items of the plan an agent can be sent out for now.
-import { isDeclared } from './declared.ts'
+import { goesIntoGit, isDeclared } from './declared.ts'
 import { isStage, partsOf } from './readers.ts'
 import {
   type Helper,
@@ -8,19 +8,20 @@ import {
   type Plan,
   type PlannedItem,
   type PlannedRequirement,
+  type ProofKind,
   type Work,
 } from './records.ts'
 
 /**
- * The items that can begin, in the plan's order: each that is work and has neither landed nor was given up, whose every item in
- * `after` has landed or was given up, which no agent has, and none of whose paths is claimed. `helpers` are the agents
- * `unlandedAgents` in `mod/io/unlanded-agents.ts` gives, and no others: a record alone does not say that its agent's work
- * was given up or that there is none. `claimed` are the paths the open claims of the ledger name, from the repository's
- * root.
+ * The items that can begin, in the plan's order: each that is work and is not over, whose every item in `after` is over, by
+ * its landing, by its drafts that were shown to hold or since it was given up, which no agent has, and none of whose paths is
+ * claimed. `helpers` are the agents `unlandedAgents` in `mod/io/unlanded-agents.ts` gives, and no others: a record alone does
+ * not say that its agent's work was given up or that there is none. `claimed` are the paths the open claims of the ledger
+ * name, from the repository's root.
  */
 export function readyItems(plan: Plan, helpers: readonly Helper[], claimed: readonly string[]): readonly PlannedItem[] {
   const { items = [] } = plan
-  const isOver = ({ landed, dropped }: PlannedItem): boolean => landed !== undefined || dropped !== undefined
+  const isOver = (one: PlannedItem): boolean => one.landed !== undefined || one.dropped !== undefined || hasShownDrafts(one, plan)
   const over = new Set(items.filter(isOver).map(({ id }) => id))
   const taken = new Set(helpers.map(({ item }) => item))
   return items.filter(
@@ -83,6 +84,20 @@ export const isElsewhere = (
   begun: readonly string[],
 ): boolean =>
   dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))
+
+/** Whether the item holds drafts, which go into no commit. What is about no file at all holds none. */
+const isDrafts = (item: PlannedItem): boolean => item.paths.length > 0 && !goesIntoGit(item)
+
+/** Whether evidence of this kind shows a requirement on this item: of the kind the plan names, or on drafts the person's look too. */
+export const showsIt = (given: ProofKind, { kind }: PlannedRequirement, item: PlannedItem | undefined): boolean =>
+  kind === undefined || given === kind || (given === 'look' && item !== undefined && isDrafts(item))
+
+/** Whether the item holds drafts and each requirement of it that is wanted here was shown to hold, by which the item is done. */
+export function hasShownDrafts(item: PlannedItem, { requirements = [] }: Plan): boolean {
+  const held = requirements.filter(({ id }) => item.requirements.includes(id))
+  const isShown = (one: PlannedRequirement): boolean => isElsewhere(one, []) || one.evidence?.some(({ kind }) => showsIt(kind, one, item)) === true
+  return isDrafts(item) && held.length > 0 && held.every(isShown)
+}
 
 const isWriter = ({ type }: Helper): boolean => type === 'orchestra:writer'
 const isStudy = ({ job }: Helper): boolean => job === 'research'

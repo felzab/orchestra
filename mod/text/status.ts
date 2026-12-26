@@ -120,7 +120,8 @@ export const statusTexts = {
    * A page with questions, on lines of its own. `link` is its address, and `file` its file where that is needed, each `null`
    * where it is not known. `isHere` is whether this conversation holds the work, `isOfEarlier` whether another session than the
    * newest one built the page, `isWhole` whether each answer in the chat that orchestra has could be read, and
-   * `mayBeAnswered` whether one could be unknown to it.
+   * `mayBeAnswered` whether one could be unknown to it, so that the sentence has to be true then too: Claude passes it on
+   * word for word.
    */
   pageWaits: (
     count: number,
@@ -136,13 +137,13 @@ export const statusTexts = {
     const [noun, verb] = count === 1 ? ['question', 'waits'] : ['questions', 'wait']
     const questions = `${String(count)} ${noun}${isOfEarlier ? ' from an earlier session' : ''}`
     const waits = `${isWhole ? '' : 'Up to '}${questions} ${verb} for you on`
+    const unless = mayBeAnswered ? `, unless you have already answered ${count === 1 ? 'it' : 'them'} in the chat` : ''
     const place = link ?? file
     return [
       place === null
-        ? `${waits} a page. If you no longer find it, ask Claude for it${isHere ? '' : ' in the conversation the work belongs to'}.`
-        : `${waits} this page: ${place}`,
+        ? `${waits} a page${unless}. If you no longer find it, ask Claude for it${isHere ? '' : ' in the conversation the work belongs to'}.`
+        : `${waits} this page${unless}: ${place}`,
       ...(link === null || file === null ? [] : [`If it shows older questions, open this file on your computer instead: ${file}`]),
-      ...(mayBeAnswered ? [`If you have already answered ${count === 1 ? 'it' : 'them'} in the chat, leave the page as it is.`] : []),
       ...(mayBeAnswered && count > 1 ? ['If you have answered only some of them there, tell Claude the others there too.'] : []),
     ].join('\n')
   },

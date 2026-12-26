@@ -333,6 +333,10 @@ interface Ended {
   readonly file?: 'old' | 'not added' | 'new'
   /** Whether the item names the folder of that file in its place. */
   readonly isFolder?: boolean
+  /** Whether it is drafts in the work's own folder. */
+  readonly isDrafts?: boolean
+  /** Whether its last step is the person's to do. */
+  readonly isForLook?: boolean
   /** What becomes of the finding that it is not met, which the last run of its proof opened. */
   readonly unmet?: 'open' | 'left as it is' | 'mended'
   readonly more?: Partial<PlannedRequirement>
@@ -350,6 +354,7 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['taken out by the person, though it landed', { landed: before, more: { dropped: { ruling: 1 } } }, decided],
     ['taken out without a word of theirs', { more: { notBuilt: 'AM-1' } }, 'left out: Too much'],
     ['shown', { isPathless: true, more: { evidence } }, 'settled'],
+    ['shown but for a look of the person', { isPathless: true, more: { evidence }, isForLook: true }, texts.forLook],
     ['shown, and not met at its last run', { isPathless: true, more: { evidence }, unmet: 'open' }, 'not met as planned, see below'],
     ['the same, and the person leaves it so', { isPathless: true, more: { evidence }, unmet: 'left as it is' }, 'not met as planned, see below'],
     ['the same, and it was mended', { isPathless: true, more: { evidence }, unmet: 'mended' }, 'settled'],
@@ -364,6 +369,7 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['nothing named, made by an agent', { isPathless: true, agent: 'build' }, shown],
     ['nothing named, studied', { isPathless: true, agent: 'research' }, 'looked into, but nobody has checked the answer yet'],
     ['made by an agent and never landed', { agent: 'build' }, never],
+    ['drafts, which never land', { agent: 'build', isDrafts: true }, shown],
     ['made and never landed, then put off to a session', { agent: 'build', ...putOff('shop-3') }, never],
     ['put off by the person, to themselves', putOff('person', 1), decided],
     ['put off to the person', putOff('person'), 'left out here and passed on to you'],
@@ -384,7 +390,7 @@ test('each state a wish can end in has the one ending that the records bear out'
     ['its file was there before', { file: 'old' }, never],
   ]
   for (const [hasGit, rows] of [[true, inGit], [false, inNoGit]] as const) {
-    const all = rows.map(([name, given, ending], index) => ({ name, ...given, ending, number: String(index + 1), path: `src/${given.isFolder === true ? `folder-${String(index + 1)}/` : ''}made-${String(index + 1)}.ts` }))
+    const all = rows.map(([name, given, ending], index) => ({ name, ...given, ending, number: String(index + 1), path: `${given.isDrafts === true ? `${folder}/design/` : 'src/'}${given.isFolder === true ? `folder-${String(index + 1)}/` : ''}made-${String(index + 1)}.ts` }))
     const changes = all.flatMap(({ number, changed }) => {
       const old = { statement: changed === 'its words' ? 'It was another.' : `REQ-${number} holds.`, proof: 'npm run old' }
       return changed === undefined ? [] : [{ requirement: `REQ-${number}`, planned: old, built: { statement: `REQ-${number} holds.`, proof: 'npm test' } }]
@@ -402,8 +408,9 @@ test('each state a wish can end in has the one ending that the records bear out'
       files: {
         ...Object.fromEntries(all.filter(({ file }) => file === 'old').map(({ path }) => [`/shop/${path}`, 'old\n'])),
         [`${folder}/ledger/0001.jsonl`]: linesOf(
-          all.flatMap(({ number, unmet }) => {
+          all.flatMap<object>(({ number, unmet, isForLook }) => {
             const [id, requirement] = [`L-${number}`, `REQ-${number}`]
+            if (isForLook === true) return [{ id, at: before, event: 'open', kind: 'step', text: 'Open it.', holder: 'person', requirement }]
             const opened = { id, at: before, event: 'open', kind: 'finding', class: 'important', text: 'It is rounded.', holder: 'coordinator', from: `R1 1 ${requirement}`, requirement }
             const then = { 'left as it is': [{ event: 'change', holder: 'person', ruling: 1 }], mended: [{ event: 'close', how: 'fixed', evidence: 'npm test: 0' }], open: [] }
             return unmet === undefined ? [] : [opened, ...then[unmet].map((one) => ({ id, at: before, ...one }))]
@@ -458,8 +465,8 @@ test('where only readings and small things hold the end, the refusal names the w
   const small = { id: 'L-1', at: later, event: 'open', kind: 'finding', class: 'minor', text: 'A late fee stands behind the total', holder: 'coordinator', from: 'S3-BUILD 1 F1', item: 'S3' }
   const [requirements, landed] = [[wants('REQ-3', 'shop-2')], { landed: '0a1b2c3' }]
   const [done, open] = [{ ...item('S3', ['REQ-3']), ...landed }, item('S3', ['REQ-3'])]
-  const shopOf = (last: object, entry: object = small, sessions: readonly object[] = []) => {
-    const shop = project({ plan: { requirements, items: [last], sessions } as Partial<Plan>, files: { [`${folder}/ledger/0001.jsonl`]: linesOf([entry]) } })
+  const shopOf = (last: object, entry: object = small, sessions: readonly object[] = [], beside: readonly object[] = []) => {
+    const shop = project({ plan: { requirements, items: [last, ...beside], sessions } as Partial<Plan>, files: { [`${folder}/ledger/0001.jsonl`]: linesOf([entry]) } })
     const path = `${folder}/plan.json`
     shop.files.set(path, (shop.files.get(path) ?? '').replace(landed.landed, shop.git('rev-parse', 'HEAD')))
     return shop
@@ -473,6 +480,7 @@ test('where only readings and small things hold the end, the refusal names the w
   for (const [name, shop, names] of [
     ['all is built', shopOf(done), [true, true]],
     ['a part is still to be built', shopOf(open), [false, false]],
+    ['beside it are drafts, which never land', shopOf(done, small, [], [item('S4', [], [`${folder}/design/look`])]), [true, true]],
     // Then the whole work is read later.
     ['a session is still to come', shopOf(done, small, [waiting]), [false, null]],
     // The bar on the whole work looks at its reading alone, and is asked once the first one lets the session end.

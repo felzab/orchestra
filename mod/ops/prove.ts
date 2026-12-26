@@ -3,6 +3,7 @@
 // A call is taken whole or not at all. Evidence is added and never taken off: each entry is kept with the landing its item
 // had and counts for that landing alone, so that an undo or a repair needs no step of its own here.
 import type { EngineInterface } from 'claude-code'
+import { goesIntoGit } from '../core/declared.ts'
 import { findOpenSession } from '../core/holder.ts'
 import { logFolder, planFile, reportFile, reportsFolder, rulingsFile, workFile, workFolder } from '../core/paths.ts'
 import {
@@ -18,12 +19,13 @@ import {
   type Session,
   type Work,
 } from '../core/records.ts'
-import { hasToLand, isBuilt, type RequirementState } from '../core/requirement-table.ts'
+import { hasToLand, isBuilt, type RequirementState, stepOfPerson } from '../core/requirement-table.ts'
 import { standingRulings } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, JsonObject, Operation, Outcome, Schema } from '../core/types.ts'
 import { commitAt, isIn } from '../io/git.ts'
 import { look } from '../io/holder.ts'
+import { asWritten, enter, readOpen } from '../io/ledger.ts'
 import { changeJson, reach, readJson, readLines } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, refuse, step } from '../io/work.ts'
 import { maskValue } from '../io/words.ts'
@@ -43,6 +45,7 @@ interface Given {
   readonly exitCode?: number
   readonly result?: string
   readonly commit?: string | undefined
+  readonly left?: { readonly step: string; readonly ruling: number }
 }
 
 /** The kinds whose proof is something that ran, so that it matters on which commit. */
@@ -73,6 +76,16 @@ export function prove($: EngineInterface): Operation {
                 pattern: '^[0-9a-f]{4,64}$',
                 description: proveFields.commit,
               },
+              left: {
+                type: 'object',
+                description: proveFields.left,
+                properties: {
+                  step: { ...line, description: proveFields.leftStep },
+                  ruling: { type: 'integer', minimum: 1, description: proveFields.leftRuling },
+                },
+                required: ['step', 'ruling'],
+                additionalProperties: false,
+              },
             },
             required: ['requirements', 'kind', 'what'],
             additionalProperties: false,
@@ -93,13 +106,14 @@ export function prove($: EngineInterface): Operation {
 const entriesIn = ({ entries }: JsonObject): readonly Given[] => (entries ?? []) as unknown as readonly Given[]
 
 function findMisfit(entries: readonly Given[]): string | null {
-  for (const [index, { kind, exitCode, result }] of entries.entries()) {
+  for (const [index, { requirements, kind, exitCode, result, left }] of entries.entries()) {
     const field = isRun(kind) ? 'exitCode' : 'result'
     const isGiven = field === 'result' ? result !== undefined : exitCode !== undefined
     // A driven run may have been a wrong use, which answers in words.
     if (!isGiven && !(kind === 'driven' && result !== undefined)) {
       return proveTexts.lacks(`entries[${String(index)}].${field}`, kind)
     }
+    if (left !== undefined && requirements.length > 1) return proveTexts.leftOfOne(`entries[${String(index)}].left`)
   }
   return null
 }
@@ -162,10 +176,13 @@ async function runProve($: EngineInterface, call: Call): Promise<Outcome> {
     const evidence = taken.findLast((one) => one.id === id)?.evidence
     return evidence === undefined ? [] : [{ requirement: id, how: 'fixed' as const, evidence: `${evidence.what}: ${evidence.result}` }]
   })
-  const { said, unwritten: left } = await closeUnmet($, call, shown)
+  const closed = await closeUnmet($, call, shown)
+  const steps = closed.unwritten === null ? await leaveSteps($, call, entries, proven) : { said: [], unwritten: null }
+  const left = closed.unwritten ?? steps.unwritten
   const { text } = ran([
     proven.length === 0 ? null : proveTexts.proven(proven),
-    said,
+    closed.said,
+    ...steps.said,
     ...taken.flatMap(({ id, evidence }) => {
       const asked = after.requirements?.find((one) => one.id === id)?.kind
       return proven.includes(id) || asked === undefined ? [] : [proveTexts.beside(id, evidence.kind, asked)]
@@ -175,6 +192,38 @@ async function runProve($: EngineInterface, call: Call): Promise<Outcome> {
     left?.text ?? null,
   ])
   return { ...(left ?? { kind: 'ran' }), text }
+}
+
+/**
+ * Gives the person each step that a ruling left with them, so that the closing message counts its requirement apart. One
+ * that stands already is only named.
+ */
+async function leaveSteps(
+  $: EngineInterface,
+  call: Call,
+  entries: readonly Given[],
+  proven: readonly string[],
+): Promise<{ readonly said: readonly string[]; readonly unwritten: ReturnType<typeof endUnwritten> }> {
+  const given = new Map(entries.flatMap(({ requirements: [id = ''], left }) => (left === undefined ? [] : [[id, left] as const])))
+  if (given.size === 0) return { said: [], unwritten: null }
+  return step(proveSteps.leaveSteps, async () => {
+    const { items } = await readOpen($, call)
+    const wanted = [...given].map(([id, left]) => ({ id, left, stands: stepOfPerson(id, items) }))
+    const toOpen = wanted.filter(({ id, stands }) => stands === undefined && proven.includes(id))
+    const open = toOpen.map(({ id, left }) => ({ kind: 'step', holder: 'person', text: left.step, requirement: id, note: proveTexts.leftBy(left.ruling) }))
+    const entered = open.length === 0 ? null : await enter($, call, { open })
+    const written = asWritten(entered)
+    const unwritten = written === null ? null : endUnwritten(written)
+    const ids = entered?.kind === 'entered' ? entered.ids : []
+    return {
+      said: wanted.flatMap(({ id, stands }) => {
+        if (stands === undefined && !proven.includes(id)) return [proveTexts.notLeft(id)]
+        const entry = stands?.id ?? ids[toOpen.findIndex((one) => one.id === id)]
+        return entry === undefined ? [] : [proveTexts.leftWith(id, entry)]
+      }),
+      unwritten,
+    }
+  })
 }
 
 /** The requirement with what this call showed of it. The same evidence stands once, whenever it was given. */
@@ -223,6 +272,10 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
   if (exitCode !== 0) faults.push(proveTexts.failedRun(kind, exitCode))
   const place = isRun(kind) ? null : await findPlaceFault($, facts.folder, { kind, what, requirements: entry.requirements })
   if (place !== null) faults.push(place)
+  if (entry.left !== undefined) {
+    const by = await findPlaceFault($, facts.folder, { kind: 'look', what: `ruling ${String(entry.left.ruling)}`, requirements: [] })
+    if (by !== null) faults.push(by)
+  }
   const { requirements = [], items = [] } = facts.plan
   for (const id of new Set(entry.requirements)) {
     const requirement = requirements.find((one) => one.id === id)
@@ -236,8 +289,8 @@ async function judge($: EngineInterface, call: Call, entry: Given, facts: Facts)
       const { branch } = facts.session
       const isToLand = (branch !== null && isBuilt(item, facts)) || hasToLand(requirement, item, facts)
       if (landing === null && isToLand) faults.push(proveTexts.notLanded(id, item.id))
-      // Without a branch, and for an item that changes no file, it does not matter on which commit it ran.
-      else if (branch === null || item.paths.length === 0 || !isRun(kind)) taken.push({ id, landing, commit: null })
+      // Without a branch, and for an item of which nothing goes into Git, it does not matter on which commit it ran.
+      else if (branch === null || !goesIntoGit(item) || !isRun(kind)) taken.push({ id, landing, commit: null })
       else {
         const found = await judgeCommit($, call, entry.commit, branch, { id: item.id, landed: landing }, facts)
         if ('fault' in found) faults.push(found.fault)

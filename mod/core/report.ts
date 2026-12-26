@@ -63,7 +63,7 @@ export interface Filer {
   readonly at: string
   readonly isWriter: boolean
   /** What its order says, or `null` where it has none: what only the order asks for is then taken as given. */
-  readonly order: Pick<OrderFacts, 'job' | 'requirements' | 'holds' | 'stage' | 'commit'> | null
+  readonly order: Pick<OrderFacts, 'job' | 'item' | 'requirements' | 'holds' | 'stage' | 'commit'> | null
   /** What the message that began its round asks it to read, where that is a fix. */
   readonly fix: Pick<FixReading, 'commit' | 'entries' | 'requirements'> | null
   /** The plan, or `null` where it cannot be read. */
@@ -80,9 +80,10 @@ export type Checked =
  * there but the lists of `emptyLists`, and a field nobody named is refused at any depth. A field `askedOf` does not ask of
  * this agent is left out or given as `null` or an empty list, and nothing of it is kept. A finding with no `proof` has to
  * be marked `unproven`. Where the order is known, `requirements` and `evidenceHolds` answer each id of it and no other,
- * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message. The reading of a fix
- * owes these two no id of the order, since it goes through the fix alone, but each requirement that its message names, also
- * one of the order that has other words by now. No list answers one id twice.
+ * but for the ids of an item named under `unread`, and `reread` does so for the entries of the message. What the plan gave a
+ * writer's item later it may answer and does not owe. The reading of a fix owes these two no id of the order, since it goes
+ * through the fix alone, but each requirement that its message names, also one of the order that has other words by now. No
+ * list answers one id twice.
  */
 export function checkReport(call: JsonValue, filer: Filer): Checked {
   if (!isObject(call)) return { kind: 'refused', faults: [fieldTexts.takes('', fieldTexts.object)] }
@@ -90,6 +91,8 @@ export function checkReport(call: JsonValue, filer: Filer): Checked {
   const named = fix?.requirements ?? []
   const ordered = (order?.requirements ?? []).filter((id) => !named.includes(id))
   const asked = [...ordered, ...named]
+  // What the plan gave the writer's item since its order was written, of which a message can have told it.
+  const added = isWriter ? requirementsOn(plan, [order?.item ?? '']).filter((id) => !asked.includes(id)) : []
   const isAsked = (name: string): boolean | null => askedOf[name]?.(filer) ?? (name in askedOf ? null : true)
   const unknown = Object.keys(call).filter((name) => !known.includes(name))
   const faults = [
@@ -114,8 +117,8 @@ export function checkReport(call: JsonValue, filer: Filer): Checked {
       ? []
       : [
           ...offOrder(
-            ...[call, 'requirements', asked] as const,
-            fix === null ? idsUnread(call, plan) : ordered,
+            ...[call, 'requirements', [...asked, ...added]] as const,
+            [...added, ...(fix === null ? idsUnread(call, plan) : ordered)],
             order.holds,
           ),
           ...(isAsked('evidenceHolds') === false
@@ -249,8 +252,11 @@ function offOrder(
 /** The ids of the requirements of each item the call names under `unread`, which its reader cannot answer. */
 function idsUnread({ unread }: JsonObject, plan: Filer['plan']): readonly string[] {
   const named = Array.isArray(unread) ? unread.map((one: JsonValue) => (isObject(one) ? one.what : null)) : []
-  return (plan?.items ?? []).filter(({ id }) => named.includes(id)).flatMap(({ requirements }) => requirements)
+  return requirementsOn(plan, named)
 }
+
+const requirementsOn = (plan: Filer['plan'], items: readonly unknown[]): readonly string[] =>
+  (plan?.items ?? []).filter(({ id }) => items.includes(id)).flatMap(({ requirements }) => requirements)
 
 /** What a writer that names no check is refused for: the ids of its order whose proof is a test or a command. */
 function unchecked(order: Filer['order'], plan: Filer['plan']): readonly string[] {

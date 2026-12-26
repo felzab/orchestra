@@ -1,7 +1,7 @@
 // What a call of `review` has read: the branch of a writer, a change of the coordinator's own, what the session changed, a
 // range of commits that stands already, or files in no commit.
 import type { EngineInterface } from 'claude-code'
-import { isDeclared } from '../core/declared.ts'
+import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import { isWriter } from '../core/jobs.ts'
 import { lineOf } from '../core/order.ts'
 import { isReaderText } from '../core/pages.ts'
@@ -140,8 +140,8 @@ export async function isMeant($: EngineInterface, call: Call, { live }: Stand, s
   return ends?.base != null && (await isOfRange($, call.place.workspace, stage, { base: ends.base, commit: ends.tip }))
 }
 
-const isBuilt = ({ live }: Stand, { paths }: PlannedItem): boolean =>
-  live.kind === 'build' && live.session.branch !== null && paths.length > 0
+const isBuilt = ({ live }: Stand, item: PlannedItem): boolean =>
+  live.kind === 'build' && live.session.branch !== null && goesIntoGit(item)
 
 async function mergeBase($: EngineInterface, folder: string, one: string, other: string): Promise<string | null> {
   const found = await git($, folder, ['merge-base', one, other])
@@ -295,7 +295,7 @@ async function ofSession($: EngineInterface, call: Call, stand: Stand, kept: Ses
   return {
     ...{ ...nothing, on: { paths: [] }, items, commit, base: beganAt, tree: 'worktree', changed, changedLines, pathsOf },
     ...{ outside: [...beside.outside, ...beside.passed], isInCommit: true, isOnePart, later },
-    // A study beside the code is in no commit, and what was built rests on it.
+    // A study or a draft beside the code is in no commit, and what was built rests on it.
     studies: parts
       .filter((one) => !isBuilt(stand, one))
       .flatMap(({ id }) => acceptedOn(stand, id).map(({ name, round }) => reportPage(live.folder, name, round))),

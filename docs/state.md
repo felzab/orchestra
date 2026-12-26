@@ -349,7 +349,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours |
 | `about` | a list of texts or `null` | With a question on another round of fixes: the ids of the findings it is about |
 | `calls` | a list of texts or `null` | With such a question: the calls that were held back until you answer, each once |
-| `note` | text or `null` | With such a question: what to know before you answer |
+| `note` | text or `null` | With such a question: what to know before you answer. With the last step of a requirement: the ruling that leaves it with you |
 | `askedAt` | a time or `null` | With such a question: when it was put to you |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters |
 | `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
@@ -358,7 +358,7 @@ The entry as it last stood in the [ledger](#workledgerkjsonl) of the work.
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | With a finding: the stage of the review that found it |
 | `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open |
-| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder, or whose last step you make yourself |
 | `repair` | a whole number or `null` | With a finding that is not important: in which of the repairs before the end it is mended. What the first brings is mended in the second, and nobody reads that |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `mendedAs` | text or `null` | With a finding: what Claude decided is made in place of what the finding asks for |
@@ -729,7 +729,7 @@ the highest number.
 | `leaves` | text or `null` | With such a question about a finding: the choice by which the finding stays as it is. Where you take it, the entry is a finding again and stays open as yours. In a line with `change`, `null` takes the choice off |
 | `about` | a list of texts or `null` | With a question on another round of fixes: the ids of the findings it is about |
 | `calls` | a list of texts or `null` | With such a question: the calls that were held back until you answer, each once |
-| `note` | text or `null` | With such a question: what to know before you answer |
+| `note` | text or `null` | With such a question: what to know before you answer. With the last step of a requirement: the ruling that leaves it with you |
 | `askedAt` | a time or `null` | With such a question: when it was put to you. In a line with `change`, `null` takes the time off |
 | `class` | one of `important`, `minor`, `optional`, or `null` | With a finding: how much it matters. In a line with `change`, `null` takes the class off |
 | `classBy` | text or `null` | With a finding whose class was changed: by whom. A check stands there with its round, such as `S1-CHECK 1`, and the agent that found it with the place in its later report, such as `S1-BUILD 2 F3`. `coordinator` is Claude, which only makes it higher. Where it is missing, the class is that of whoever found it |
@@ -738,7 +738,7 @@ the highest number.
 | `proof` | text or `null` | With a finding: what shows it |
 | `stage` | one of `slice`, `whole`, `exercise`, `final`, or `null` | With a finding: the stage of the review that found it |
 | `ruling` | a whole number, 1 or more, or `null` | With a finding: the number of your answer by which it stays open. In a line with `change`, `null` takes the number off |
-| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder |
+| `requirement` | text of the form REQ-7, or `null` | With a finding: the requirement it touches. With a step: the requirement that was handed on to its holder, or whose last step you make yourself |
 | `repair` | a whole number or `null` | With a finding that is not important: in which of the repairs before the end it is mended. What the first brings is mended in the second, and nobody reads that |
 | `item` | text of the form S7, or `null` | With a finding: the item of the plan that mends it. The next landing of that item whose work began after that closes the finding. In a line with `change`, `null` takes the item off |
 | `mendedAs` | text or `null` | With a finding: what Claude decided is made in place of what the finding asks for |

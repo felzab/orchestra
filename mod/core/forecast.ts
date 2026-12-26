@@ -1,4 +1,5 @@
 // When a session will be done, which agents it still takes and what they take of the week, from measured figures alone.
+import { goesIntoGit } from './declared.ts'
 import { type Job, jobs, typeOf } from './jobs.ts'
 import { lineOf } from './order.ts'
 import { isOneOfOnePart, isStage, isUsedAlone, partsOf, planReaders, type ReaderPlan, type ReadersAsked } from './readers.ts'
@@ -105,8 +106,7 @@ function placesOf(stand: Stand): Places | null {
  */
 function placesOfBuilding({ kind, session, helpers, final, hasFindings = false }: Stand, plan: Plan, own: readonly PlannedItem[]): Places {
   const isBuilt = kind !== 'review'
-  const isCommitted = ({ paths }: PlannedItem): boolean =>
-    !isBuilt || (kind === 'build' && session.branch !== null && paths.length > 0)
+  const isCommitted = (item: PlannedItem): boolean => !isBuilt || (kind === 'build' && session.branch !== null && goesIntoGit(item))
   const committed = own.filter(isCommitted)
   const isInCommit = committed.length > 0
   const isOnePart = own.some((item) => isOneOfOnePart(plan, item, kind))

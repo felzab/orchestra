@@ -438,7 +438,9 @@ test('where nothing is built neither the check nor a landing is asked for, and i
 })
 
 test("a turn's end names the one repair once all has landed and was read, and the person's own word ends the work before it", async () => {
-  const made = await reviewed()
+  // Drafts go into no commit, so none of them is a part that is still to land.
+  const drafts = planned('S3', 'The look', { paths: [`${shop}/design/look`] })
+  const made = await reviewed({ plan: { items: [planned('S1', 'The till'), planned('S2', 'The drawer'), drafts] } })
   const isNamed = async (): Promise<boolean> => {
     const live = await findLiveSession(made.$, made.scope)
     if (live === null) throw new Error('no session is open')
@@ -761,6 +763,13 @@ test('what the person asks for once the whole was read goes to whoever reads the
   const tell = async (made: Reviewed): Promise<string> => (await made.call('plan', { items: [{ id: 'S1', requirements: [more] }] })).text
   expect(await tell(early)).not.toContain(planTexts.toBeRead('S1', ['REQ-1']))
   expect(await tell(await begin())).toContain(planTexts.toBeRead('S1', ['REQ-1']))
+
+  // Drafts, which go into no commit, are no part that is still to land.
+  const drawn = await begin()
+  const { items: parts = [], ...others } = JSON.parse(drawn.files.get(`${shop}/plan.json`) ?? '') as Plan
+  drawn.write('plan.json', { ...others, items: [...parts, planned('S3', 'The look', { paths: [`${shop}/design/look`] })] })
+  wish(drawn)
+  expect(await ask(drawn)).toContain('REQ-9')
 
   // One part that the coordinator made first and an agent mended is no other case.
   const own = await reviewed({ plan: { items: [planned('S1', 'The till')] } })

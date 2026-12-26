@@ -1,13 +1,14 @@
 // The final reading of a work, and what the person reads of the whole of it.
 import type { EngineInterface } from 'claude-code'
 import { findStage, isAccepted, type Ordered } from '../core/covered.ts'
+import { goesIntoGit } from '../core/declared.ts'
 import { hasClock, saidIn } from '../core/likely.ts'
 import { asOneLine } from '../core/order.ts'
 import { agentsFolder, requestFile, workFile } from '../core/paths.ts'
 import { partsOf } from '../core/readers.ts'
 import { hasNothingLeft, isOfSession } from '../core/ready.ts'
 import { type Amendment, asHelper, asWork, type Helper, isOfKind, type LogLine, type Plan, type PlannedItem } from '../core/records.ts'
-import type { TableRow } from '../core/requirement-table.ts'
+import { stepOfPerson, type TableRow } from '../core/requirement-table.ts'
 import { readSource } from '../core/sources.ts'
 import { timeAt } from '../core/time.ts'
 import type { EndFacts, EndPart } from '../core/types.ts'
@@ -55,7 +56,7 @@ export function sayEnough({ work, session, plan }: Pick<Stand, 'work' | 'session
   const begun = work.sessions.map(({ name }) => name)
   const isAhead = plan.sessions.some(({ name, state }) => state === 'planned' && !begun.includes(name))
   const isUnbuilt = (one: PlannedItem): boolean =>
-    one.landed === undefined && one.paths.length > 0 && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, begun)
+    one.landed === undefined && goesIntoGit(one) && isOfSession(plan, one, session.name) && !hasNothingLeft(one, plan, begun)
   // Where the session has no branch nothing lands, and the look at the plan came before this one.
   const isLeft = work.kind === 'build' && session.branch !== null && partsOf(plan, work.kind).some(isUnbuilt)
   return isAhead || isLeft ? [] : [coveredTexts.enough]
@@ -81,7 +82,7 @@ export async function findMade(
   const owner = work.sessions.find(({ name }) => name === row.session)
   // One that was put off to a session that never came has no owner by now whose branch would say it.
   const isInGit = (owner === undefined ? work.sessions : [owner]).some(({ branch }) => branch !== null)
-  if (paths.length > 0 && isInGit) return null
+  if (goesIntoGit(item) && isInGit) return null
 
   const own = helpers.filter((one) => one.item === item.id)
   const taken = own.flatMap(({ name, type, rounds = 1 }) =>
@@ -160,7 +161,8 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
   }
   const { items: helpers } = await readEntries($, agentsFolder(folder), asHelper)
   // One that was put to the person is a question from then on. A step says who has it in hand, and not that it is not met.
-  const unmet = (await readOpen($, call)).items.flatMap(({ kind, requirement }) => (kind === 'step' ? [] : (requirement ?? [])))
+  const { items: open } = await readOpen($, call, work.name)
+  const unmet = open.flatMap(({ kind, requirement }) => (kind === 'step' ? [] : (requirement ?? [])))
   /** When its statement changed last, or 0. */
   const changedAt = (id: string): number => {
     const isIt = ({ requirement, planned, built }: Amendment['changes'][number]): boolean =>
@@ -175,7 +177,7 @@ export async function describeWishes($: EngineInterface, facts: EndFacts): Promi
     if (takenOut !== null) return takenOut
     // Its proof held once, and the last run of it says that it holds no more.
     if (unmet.includes(id)) return texts.unmet
-    if (row.state === 'proven') return texts.settled
+    if (row.state === 'proven') return stepOfPerson(id, open) === undefined ? texts.settled : texts.forLook
     const made = await findMade($, facts, helpers.map(({ value }) => value), row)
     if (made?.how === 'studied') return texts.studied
     if (made !== null) return made.at < changedAt(id) ? texts.changedSince : texts.unshown

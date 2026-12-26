@@ -1,7 +1,7 @@
 // Brings an agent's work from its tree onto the session's branch, as one commit that `undo` takes back.
 import type { EngineInterface } from 'claude-code'
 import { begunAt } from '../core/covered.ts'
-import { isDeclared } from '../core/declared.ts'
+import { goesIntoGit, isDeclared } from '../core/declared.ts'
 import type { Landing } from '../core/landing.ts'
 import { logFolder, planFile } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, isOfKind, type Helper, type PlannedItem } from '../core/records.ts'
@@ -235,7 +235,12 @@ async function findAgent($: EngineInterface, folder: string, name: string): Prom
   // On Windows the file opens under the name in other letters too, so the record's own name counts from here on.
   const agent = record.value
   const { agentId = null, tree: path = null, branch = null } = agent
-  if (agentId === null || path === null || branch === null) return stops(landTexts.noTree(agent.name))
+  if (agentId === null || path === null || branch === null) {
+    const plan = await readJson($, planFile(folder), asPlan)
+    const item = plan.kind === 'found' ? plan.value.items?.find(({ id }) => id === agent.item) : undefined
+    const isInGit = item === undefined || goesIntoGit(item)
+    return stops(isInGit ? landTexts.noTree(agent.name) : landTexts.onlyDrafts(agent.name, item.id))
+  }
   if (agent.type !== undefined && ownTypeOf(agent.type) !== 'writer') return stops(landTexts.noWriter(agent.name))
   return { kind: 'goes', said: [], agent, agentId, path, branch }
 }
