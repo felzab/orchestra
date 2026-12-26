@@ -320,6 +320,8 @@ export const estimateTexts = {
       ? `${opening}Once it goes on, what is left takes at least ${span(from)}, and usually more.`
       : `${opening}Once it goes on, what is left probably takes about ${span(likely)}${orBetween(from, to)}.`
   },
+  /** Behind the answer to the typed command, in the place of who looks the plan over. */
+  nobodyLooks: 'Nothing is left to build, so nobody looks it over.',
   nothingLeft: 'No further agent is planned; repairs, if any, and the ending are left.',
   lastOnes: 'No further agent is planned after those at work now; repairs can still follow.',
   /** In its place where nobody is at work either. */

@@ -100,6 +100,14 @@ test('the typed estimate names the end of a work without a plan by the ended one
   }
 })
 
+test('the typed estimate says that nobody looks over a plan of which nothing is left to build', async () => {
+  const item = { id: 'S1', title: 'The till', paths: ['a.ts'], requirements: [], premises: [] }
+  for (const [landed, isSaid] of [[{ landed: '4d5e6f7' }, true], [{}, false]] as const) {
+    const said = await folderOf([], { start: -10, plan: { ...plan, items: [{ ...item, ...landed }] } }).type()
+    expect([isSaid, said.endsWith(estimateTexts.nobodyLooks)]).toEqual([isSaid, isSaid])
+  }
+})
+
 test('the weekly stop holds back the end of a work whose check is still to go out, and of no other', async () => {
   const waiting = { [`${data}/shop/ledger/0001.jsonl`]: `${JSON.stringify({ id: 'L-1', at: at(-3), event: 'open', kind: 'dispatch', text: 'Dispatch CHECK-2', holder: 'coordinator', trigger: 'reset', agent: 'CHECK-2' })}\n` }
   const cases: readonly (readonly [string, Made, Record<string, string>, string])[] = [

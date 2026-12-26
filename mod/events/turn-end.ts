@@ -10,6 +10,7 @@ import { logLine } from '../io/log.ts'
 import { readJson } from '../io/store.ts'
 import type { Run } from '../ops/do.ts'
 import { opening } from '../text/due.ts'
+import { estimateTexts } from '../text/estimate.ts'
 import { simpleEndTexts } from '../text/estimate-simple.ts'
 import { lookTexts, savingsTexts } from '../text/savings.ts'
 import { tellNothingRuns } from './away.ts'
@@ -71,8 +72,10 @@ export async function noteEstimateTyped($: EngineInterface, run: Run): Promise<s
     submitLater($, `${opening} ${simpleEndTexts.look}`, before, before, () => Promise.resolve())
     return simpleEndTexts.looks
   }
-  const asked = savingsTyped(await readDue($, scope, live))
-  if (asked === null) return null
+  const facts = await readDue($, scope, live)
+  const asked = savingsTyped(facts)
+  // The command says of itself that the work is looked over, so that nobody does is said too.
+  if (asked === null) return facts.log === null || (facts.plan?.items ?? []).length === 0 ? null : estimateTexts.nobodyLooks
   if (asked.who === 'running') {
     submitLater($, `${opening} ${savingsTexts.running}`, before, before, () => Promise.resolve())
     return lookTexts.running
