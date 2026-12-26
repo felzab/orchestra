@@ -92,10 +92,12 @@ it looks for what your repair broke. Mend what that brings. Nobody looks a third
 
 ## 6. The end
 
-Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring the branch into the
-main version where their yes held that, by the last part of `${CLAUDE_PLUGIN_ROOT}/guide/ending.md`; where the check
-left something serious open, ask them first. Then write the closing message, in their language and in fifteen lines at
-most:
+Call `end`. It names what is missing, or what nobody checked. Once it has ended the work, bring its branch into the
+main version where their yes held that; where the check left something serious open, ask them first. Run
+`git switch --no-overwrite-ignore <main version>` and then `git merge <branch>`. Where Git refuses, or stops at a
+conflict, run `git merge --abort`, switch back to the branch and tell them what Git said.
+
+Then write the closing message, in their language and in fifteen lines at most:
 
 - what they have now, and how they use it;
 - what is theirs to do;

@@ -62,7 +62,7 @@ export const simpleTexts = {
     `Since then ${lines(count)} changed in ${files(paths)}, which nobody has looked at.`,
   inNoCommit: (paths: readonly string[]): string => `In no commit, and looked at by nobody: ${files(paths)}.`,
   notReached: (reports: readonly string[]): string =>
-    `What could not be checked stands at the end of ${reports.map((path) => `\`${path}\``).join(' and ')}. Say in plain words what nobody looked at.`,
+    `What could not be checked stands at the end of ${reports.map((path) => `\`${path}\``).join(', ')}. Say in plain words what nobody looked at.`,
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */
