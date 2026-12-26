@@ -545,8 +545,8 @@ async function readStanding($: EngineInterface, { call, work, next }: EndFacts):
   return { items: standing.map((entry) => ({ ...entry, text: plainText(entry) })), unreadable }
 }
 
-/** How updates come by themselves, at the first handback on this computer alone. */
-async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
+/** How updates come by themselves, at the first end on this computer alone, and not where they do already. */
+export async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonly string[]> {
   const { call, work, session } = facts
   const { items: works } = await findAllWorks($, call.place.roots)
   const isFirst =
@@ -554,7 +554,25 @@ async function findUpdates($: EngineInterface, facts: EndFacts): Promise<readonl
     works.every((one) =>
       one.sessions.every(({ name, end }) => end === null || (one.name === work.name && name === session.name)),
     )
-  return isFirst ? [handbackTexts.updates[await findWay($)]] : []
+  return isFirst && !(await areUpdatesOn($)) ? [handbackTexts.updates[await findWay($)]] : []
+}
+
+/**
+ * Whether new versions come by themselves, as Claude Code decides it: by `autoUpdate` at the marketplace in the settings,
+ * else in its own list of marketplaces, else not (https://code.claude.com/docs/en/plugins/loading, "Which marketplaces and
+ * plugins auto-update"). Where that cannot be read they are told how, which costs a sentence alone.
+ */
+async function areUpdatesOn($: EngineInterface): Promise<boolean> {
+  try {
+    // An installed copy lies in `<plugins>/cache/<marketplace>/<plugin>/<version>`, and one loaded for a session anywhere.
+    const [, plugins, marketplace = 'orchestra'] = /^(.*)\/cache\/([^/]+)\/[^/]+\/[^/]+$/.exec($.plugin.root.replaceAll('\\', '/')) ?? []
+    const switchIn = (list: unknown): unknown => (list as Partial<Record<string, { readonly autoUpdate?: unknown } | null>> | null | undefined)?.[marketplace]?.autoUpdate
+    const set = switchIn(await $.settings.read({ key: 'extraKnownMarketplaces' }))
+    if (typeof set === 'boolean' || plugins === undefined) return set === true
+    return switchIn(JSON.parse(await $.fs.read(`${plugins}/known_marketplaces.json`))) === true
+  } catch {
+    return false
+  }
 }
 
 /** Where the person can change a setting of Claude Code's, by what this session is drawn on. */

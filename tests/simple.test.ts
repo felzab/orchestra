@@ -24,16 +24,27 @@ const shop = `${data}/shop`
 const wish = { work: 'shop', kind: 'build', request: ['A till that adds up tea.'] }
 const lines = (count: number): string => Array.from({ length: count }, (_, index) => `line ${String(index)}\n`).join('')
 
+const plugins = '/home/ada/.claude/plugins'
+/** What decides whether new versions come by themselves: `autoUpdate` in the settings, and in Claude Code's list where one stands. */
+interface Updates {
+  readonly inSettings?: boolean
+  readonly inList?: boolean
+}
+
 /** A folder in which nothing is open yet. `mode` is Claude Code's permission mode. */
-function folderOf(mode = 'default', answers: readonly string[] = []) {
-  const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`/plugin/${page}.md`, `# ${page}\n`]))
-  const engine = inProject(makeCaller({ answers, files: { '/plugin/.claude-plugin/plugin.json': '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages } }))
+function folderOf(mode = 'default', answers: readonly string[] = [], updates: Updates = { inSettings: true }) {
+  const plugin = `${plugins}/cache/orchestra/orchestra/1.0.0`
+  const pages = Object.fromEntries(['guide/goals', 'guide/method'].map((page) => [`${plugin}/${page}.md`, `# ${page}\n`]))
+  const list: Record<string, string> = updates.inList === undefined ? {} : { [`${plugins}/known_marketplaces.json`]: JSON.stringify({ orchestra: { autoUpdate: updates.inList } }) }
+  const settings = updates.inSettings === undefined ? undefined : { orchestra: { autoUpdate: updates.inSettings } }
+  const engine = inProject(makeCaller({ answers, files: { [`${plugin}/.claude-plugin/plugin.json`]: '{"version":"1.0.0"}', '/shop/a.txt': 'old\n', ...pages, ...list } }))
   const values = new Map<string, unknown>([['mode#', mode]])
   const place = ({ key, id }: { key: string; id?: string }): string => `${key}#${id ?? ''}`
   const listed: { id: string; name: string; status: string }[] = []
   const $ = {
     ...engine.$,
-    plugin: { name: 'orchestra', root: '/plugin' },
+    plugin: { name: 'orchestra', root: plugin },
+    settings: { read: ({ key }: { key: string }) => Promise.resolve(key === 'extraKnownMarketplaces' ? settings : undefined) },
     state: {
       get: (ref: { key: string; id?: string }) => Promise.resolve({ value: values.get(place(ref)), version: 0 }),
       set: (ref: { key: string; id?: string }, value: unknown) => (values.set(place(ref), value), Promise.resolve({ isSet: true, version: 1 })),
@@ -673,6 +684,34 @@ test('a file in no commit counts as looked at by nobody only where no order and 
     expect([behind, message, text]).toEqual([behind, message, expect.stringContaining(`${texts.nothingSince} ${said.join(' ')} `)])
     expect([behind, text.includes('looked at by nobody')]).toEqual([behind, unseen.length > 0])
   }
+})
+
+test('the first end on this computer alone says how new versions come, and only where they do not come by themselves', async () => {
+  const cases: readonly (readonly [string, Updates, boolean])[] = [
+    ['nothing set', {}, true],
+    ['on in the settings', { inSettings: true }, false],
+    ['on in the list', { inList: true }, false],
+    ['off in the list', { inList: false }, true],
+    // The settings come first.
+    ['off in the settings', { inSettings: false, inList: true }, true],
+  ]
+  const words = 'If you want new versions of orchestra to come by themselves'
+  for (const [name, updates, isSaid] of cases) {
+    const folder = folderOf('default', [], updates)
+    await folder.call('open', { ...wish, unchecked: true })
+    const { exitCode, text } = await folder.call('end')
+    expect([name, exitCode, text.includes(words)]).toEqual([name, 0, isSaid])
+    if (isSaid) expect(text).toContain('Say too, in one sentence, how new versions come')
+    // Once: neither the same end again nor that of the next work says it.
+    expect([name, (await folder.typed('end')).text.includes(words)]).toEqual([name, false])
+    await folder.call('open', { ...wish, work: 'cart', unchecked: true })
+    expect([name, (await folder.call('end')).text.includes(words)]).toEqual([name, false])
+  }
+  // The person who typed it reads the sentence alone.
+  const typed = folderOf('default', [], {})
+  await typed.call('open', { ...wish, unchecked: true })
+  const { text } = await typed.typed('end')
+  expect([text.includes(`\n\n${words}`), text.includes('Say too')]).toEqual([true, false])
 })
 
 test("the order says that orchestra takes its own settings where the work changed that file, and else what of them it does not take", async () => {

@@ -18,6 +18,7 @@ import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
 import { callOfCheck, findTold, harmOf, withoutHarm } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 import { gateStand } from './gate-stand.ts'
+import { findUpdates } from './handback.ts'
 
 export const isSimpleEnd = ({ work, plan }: EndFacts): boolean => isSimple(work, plan)
 
@@ -25,6 +26,7 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
   return [
     { kind: 'bar', name: simpleSteps.askCheck, ask: (facts) => askCheck($, facts) },
     { kind: 'section', name: handbackSteps.outcome, text: (facts) => sayUnchecked($, facts) },
+    { kind: 'section', name: handbackSteps.updates, text: (facts) => sayUpdates($, facts) },
   ]
 }
 
@@ -161,6 +163,14 @@ function laterOf(looks: readonly Look[], commit: string | null) {
   const again = namesOf(atLast.filter((look) => looks.some(({ name, round }) => name === look.name && round < look.round)))
   if (again > 0) return { count: again, isAgain: true }
   return namesOf(atLast) === namesOf(looks) ? null : { count: namesOf(atLast), isAgain: false }
+}
+
+/** How updates come by themselves, once: not where the answer of an end that stands already is given again. */
+async function sayUpdates($: EngineInterface, facts: EndFacts): Promise<string | null> {
+  const [line] = facts.isAgain ? [] : await findUpdates($, facts)
+  if (line === undefined) return null
+  const plain = line.replace(/^- /, '')
+  return facts.call.caller === 'person' ? plain : texts.howUpdatesCome(plain)
 }
 
 /** That the work has ended, and what of it nobody checked, for the closing message. */

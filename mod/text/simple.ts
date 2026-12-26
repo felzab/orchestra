@@ -146,6 +146,8 @@ export const simpleTexts = {
   /** Of files that somebody who checked was told of. Git tells neither whether they looked nor what changed later. */
   toldOf: (paths: readonly string[]): string =>
     `In no commit, but named to whoever checked: ${files(paths)}. Only the report says whether ${paths.length === 1 ? 'it was' : 'they were'} looked at, and a change since then would show nowhere.`,
+  /** `line` is the one the handback of a work with a plan has. */
+  howUpdatesCome: (line: string): string => `Say too, in one sentence, how new versions come, since no end on this computer has said it yet. ${line}`,
   /** In its place for the person who typed the command. */
   askWhatFound: 'Ask Claude what the check found and what of it was left.',
   notReached: (reports: readonly string[]): string =>
