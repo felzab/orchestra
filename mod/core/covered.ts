@@ -182,7 +182,7 @@ export function isAccepted(name: string, round: number, log: readonly LogLine[])
 export const begunAt = (log: readonly LogLine[], { name, dispatchedAt = '' }: Helper, round: number): number =>
   Date.parse(log.findLast((line) => line.kind === 'messaged' && line.agent === name && line.round === round)?.at ?? dispatchedAt)
 
-/** Whether the person let the finding stand. One that only waits for their answer is as open as before. */
+/** Whether the person let the finding stand, or Claude what lies outside the request. One that only waits for their answer is as open as before. */
 export const isLetStand = (entry: LedgerEntry): boolean =>
   (entry.holder === 'person' && entry.ruling !== undefined) || (entry.holder === nobody && isMetBeside(entry))
 
