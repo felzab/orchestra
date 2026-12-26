@@ -227,7 +227,7 @@ are its own.
 
 ### Beside the works
 
-`/orchestra:remove`, typed alone, deletes all of these and every work, once it has listed them and you said yes.
+`/orchestra:remove`, typed alone, deletes all of these and every work, once you said yes. Its question can show you the whole list first.
 `my-settings.json` and `policies/` go only with "Delete everything". The note in `written/` on a
 repository that orchestra set up stays while that repository stands.
 

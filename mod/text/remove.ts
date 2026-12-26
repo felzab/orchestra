@@ -55,6 +55,7 @@ const answers = {
   works: 'Delete the works, keep my settings',
   /** Where the question is about one. */
   work: 'Delete this work',
+  list: 'Show me the whole list first',
   nothing: 'Delete nothing',
 }
 
@@ -81,11 +82,9 @@ const mayWork = (agents: readonly Agent[], shown = agents.length): string | null
         'Orchestra did not see these agents end, so they may still be at work:',
         ...agents.slice(0, shown).map(rowOf),
         ...(agents.length > shown ? [`- and ${String(agents.length - shown)} more`] : []),
-        `If the conversation that one of them works for is still open, choose "${answers.nothing}" and type /orchestra:stop in that conversation first. If none is open any more, you need not wait for them.`,
+        `If the conversation that one of them works for is still open, type /orchestra:stop in that conversation first. If none is open any more, you need not wait for them.`,
       ].join('\n')
 
-const goesIf = (own: readonly Going[] | null): string =>
-  own === null ? 'This is deleted if you say so:' : `This is deleted by each answer but "${answers.nothing}":`
 const ownIf = `This is what you set. It is deleted only by "${answers.everything}":`
 
 /** So many works stand in the question by their names, and of more the first ones and the number of the rest. */
@@ -112,16 +111,16 @@ export const removeTexts = {
   answers,
 
   // The question
-  /** The whole list, which stands in the conversation above the question. */
+  /** The whole list, which the person gets as the answer where they ask for it. */
   list: ({ works: [work, ...others], goes, own, stays, unsure, roots }: Listed): string =>
     paragraphs([
-      going(goesIf(own), goes, roots),
+      going('This would be deleted:', goes, roots),
       onNotes(goes, [...(work === undefined ? [] : [work]), ...others]),
       going(ownIf, own ?? [], roots),
       removeTexts.staying(stays),
       mayWork(unsure),
       own !== null && work !== undefined && others.length > 0
-        ? `To delete one work alone, choose "${answers.nothing}" and type the command with its name, as in /orchestra:remove work=${work}`
+        ? `To delete one work alone, type the command with its name, as in /orchestra:remove work=${work}`
         : null,
     ]),
   /**
@@ -148,17 +147,16 @@ export const removeTexts = {
         '- pages you have published, and what is on GitHub',
         ...(isAll ? [] : ['- your other works, and your settings for orchestra']),
         ...others.slice(0, othersNamed),
-        ...(others.length > othersNamed ? [`- ${String(others.length - othersNamed)} more, listed above`] : []),
+        ...(others.length > othersNamed ? [`- ${String(others.length - othersNamed)} more, which the list names`] : []),
       ].join('\n'),
       urgent.length === 0
         ? null
         : [
             "A project's folder is no longer where it was, so do this before you delete anything:",
             ...urgent.slice(0, shown).map(({ thing, stays: why }) => `- ${thing}: ${why}`),
-            ...(urgent.length > shown ? [`- and ${String(urgent.length - shown)} more, listed above`] : []),
+            ...(urgent.length > shown ? [`- and ${String(urgent.length - shown)} more, which the list names`] : []),
           ].join('\n'),
       mayWork(unsure, shown),
-      'The whole list stands in the conversation above, with its folders and how to delete what stays.',
     ])
   },
   staying: (stays: readonly Staying[]): string | null =>
@@ -187,6 +185,8 @@ export const removeTexts = {
 
   // Where nothing is deleted
   nothing: 'Nothing was deleted.',
+  /** In front of the list the person asked for. */
+  listFirst: 'Nothing is deleted yet. This is the whole list. Once you have seen it, type the command again to decide.',
   noAnswer: 'Nothing was deleted, since none of the offered answers was given.',
   /** `reason` is Claude Code's own words. */
   notAsked: (reason: string): string =>

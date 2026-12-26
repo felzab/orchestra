@@ -21,7 +21,7 @@ import { asHeld, asHelper, asLogLine, asStarted, asWaitingEntry } from '../core/
 import type { Call, Form, JsonObject, Operation, Outcome, Roots, Scope, Unreadable } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { setUpBefore } from '../io/home-branch.ts'
-import { askWhole, showLines } from '../io/long-question.ts'
+import { askWhole } from '../io/long-question.ts'
 import { removeFolder } from '../io/remove-folder.ts'
 import { takeHeld } from '../io/remove-held.ts'
 import { listOutside, takeOutside } from '../io/remove-outside.ts'
@@ -156,17 +156,21 @@ async function runRemove($: EngineInterface, call: Call): Promise<Outcome> {
 /** So many of the agents that nobody saw end stand in the question by name, and of the things to do before a yes. */
 const namedAtMost = 5
 
-/** Puts the whole list into the conversation and the question below it, and gives the answer that deletes, or how the call ends without one. */
+/**
+ * Puts the question, and gives the answer that deletes, or how the call ends without one. The whole list is the call's own answer
+ * where the person asks for it: what the program shows before a dialog stands in the app as loose lines, one a folder.
+ */
 async function ask($: EngineInterface, listed: Listed): Promise<string | Outcome> {
   const { answers } = removeTexts
   const { works, own } = listed
   const hasBoth = own !== null && own.length > 0 && works.length > 0
   const offered = own === null ? [answers.work] : [answers.everything, ...(hasBoth ? [answers.works] : [])]
   const list = removeTexts.list(listed)
-  showLines($, list)
   const question = (shown: number): string => removeTexts.question(listed, shown)
-  const asked = await askWhole($, { whole: question(namedAtMost), list: '', count: namedAtMost, short: question }, [...offered, answers.nothing])
+  const options = [...offered, answers.list, answers.nothing]
+  const asked = await askWhole($, { whole: question(namedAtMost), list: '', count: namedAtMost, short: question }, options)
   if (asked.kind === 'answered' && offered.includes(asked.words)) return asked.words
+  if (asked.kind === 'answered' && asked.words === answers.list) return ran([removeTexts.listFirst, list])
   if (asked.kind === 'answered' && asked.words === answers.nothing) return ran([removeTexts.nothing])
   // Where nobody can be asked, nobody may see what stands in the conversation either.
   return { kind: 'failed', text: asked.kind === 'notOpened' ? `${removeTexts.notAsked(asked.reason)}\n\n${list}` : removeTexts.noAnswer }
