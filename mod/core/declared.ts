@@ -7,6 +7,9 @@ import type { PlannedItem } from './records.ts'
  */
 export const goesIntoGit = ({ paths }: Pick<PlannedItem, 'paths'>): boolean => paths.some((path) => !/^(?:[A-Za-z]:)?[\\/]/.test(path))
 
+/** Whether the item holds drafts, which go into no commit. What is about no file at all holds none. */
+export const isDrafts = (item: Pick<PlannedItem, 'paths'>): boolean => item.paths.length > 0 && !goesIntoGit(item)
+
 /** Whether the item names this path or a folder above it. */
 export function isDeclared({ paths }: Pick<PlannedItem, 'paths'>, path: string): boolean {
   const plain = (one: string): string =>

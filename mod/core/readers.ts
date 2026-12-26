@@ -2,7 +2,7 @@
 //
 // One function says it for the operation that writes the orders, for the landing and the end that wait for the reports, and
 // for the forecast, so that none of them counts another reader than the rest do.
-import { isDeclared } from './declared.ts'
+import { isDeclared, isDrafts } from './declared.ts'
 import type { Job } from './jobs.ts'
 import { isReaderText } from './pages.ts'
 import { hasNothingLeft } from './ready.ts'
@@ -38,13 +38,16 @@ export function partsOf({ items = [] }: Pick<Plan, 'items'>, kind: Work['kind'])
 
 /**
  * Whether the item is the only part of its work. One that only repairs what belongs to no item is no part, and neither is
- * one of which nothing is left to build here: what goes to a later session stays with the work. In a review the plan holds
+ * one of which nothing is left to build here: what goes to a later session stays with the work. Drafts beside a part that goes
+ * into Git are none either: the person approves them, and no reader of the work is asked about them. In a review the plan holds
  * the parts cut so far, so where it named no part beforehand only the caller knows whether another follows.
  */
 export function isOneOfOnePart(plan: Plan, item: PlannedItem, kind: Work['kind']): boolean {
   const planned = plan.sessions.map(({ name }) => name)
   const parts = partsOf(plan, kind).filter((one) => !isForFinding(one, plan) && !hasNothingLeft(one, plan, planned))
-  return parts.length === 1 && parts[0]?.id === item.id
+  const built = parts.filter((one) => !isDrafts(one))
+  const [only, ...others] = built.length > 0 ? built : parts
+  return others.length === 0 && only?.id === item.id
 }
 
 /** Whether all that the item is to meet comes from findings, so that it is no part of the work but repairs one. */

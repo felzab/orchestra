@@ -1,5 +1,5 @@
 // Which items of the plan an agent can be sent out for now.
-import { goesIntoGit, isDeclared } from './declared.ts'
+import { isDeclared, isDrafts } from './declared.ts'
 import { isStage, partsOf } from './readers.ts'
 import {
   type Helper,
@@ -84,9 +84,6 @@ export const isElsewhere = (
   begun: readonly string[],
 ): boolean =>
   dropped !== undefined || notBuilt !== undefined || (carried !== undefined && !begun.includes(carried.holder))
-
-/** Whether the item holds drafts, which go into no commit. What is about no file at all holds none. */
-const isDrafts = (item: PlannedItem): boolean => item.paths.length > 0 && !goesIntoGit(item)
 
 /** Whether evidence of this kind shows a requirement on this item: of the kind the plan names, or on drafts the person's look too. */
 export const showsIt = (given: ProofKind, { kind }: PlannedRequirement, item: PlannedItem | undefined): boolean =>
