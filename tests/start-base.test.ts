@@ -207,7 +207,7 @@ test('begin fetches the base, brings it up by a fast-forward where the start was
     ],
     [
       'the only remote under another name',
-      { remotes: ['hub'], after: (git, files) => behind(git, files, 'hub') },
+      { remotes: ['hub'], after: (git, files) => { behind(git, files, 'hub') } },
       { moves: true, said: 'was 2 commits behind hub/main, and was brought up to it' },
     ],
     ['new work, out of reach', { fetchFails: 'fatal: no such host\n', input: { new: true } }, { said: /no such host$/ }],
