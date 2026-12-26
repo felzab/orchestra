@@ -404,15 +404,15 @@ test('a second agent that had to wait keeps its harm, and its entry names a call
   const entry = folder.files.get(`${shop}/ledger/0001.jsonl`) ?? ''
   const [, type = '', prompt = ''] = /the type `([^`]+)` and the prompt \\"([^"\\]+)\\"/.exec(entry) ?? []
   const sent = await folder.send(JSON.stringify({ name: 'CHECK-2', subagent_type: type }), '', { prompt })
-  expect([sent.deny, sent.order.includes(checkOrderTexts.oneHarm('a wrong sum')), sent.order.includes(checkOrderTexts.all)]).toEqual([null, true, false])
+  expect([sent.deny, sent.order.includes(checkOrderTexts.oneHarm('a wrong sum', false)), sent.order.includes(checkOrderTexts.all)]).toEqual([null, true, false])
 })
 
 test('a result in no commit is looked for where Claude says it stands, before the harm too', async () => {
   const cases = [
     ['', '`/shop`.', checkOrderTexts.all],
     ['It stands in /else.', '`/shop`, or where the next lines say. Try things out in your copy, and let no trial change a file or an account of the person\'s or reach a real person', checkOrderTexts.all],
-    ['Make this happen: a wrong sum.', '`/shop`.', checkOrderTexts.oneHarm('a wrong sum')],
-    ['It stands in /else.\nMake this happen: a wrong sum.', '\n\nIt stands in /else.\n\n', checkOrderTexts.oneHarm('a wrong sum')],
+    ['Make this happen: a wrong sum.', '`/shop`.', checkOrderTexts.oneHarm('a wrong sum', false)],
+    ['It stands in /else.\nMake this happen: a wrong sum.', '\n\nIt stands in /else.\n\n', checkOrderTexts.oneHarm('a wrong sum', false)],
   ] as const
   for (const [own, where, task] of cases) {
     const folder = folderOf()
@@ -437,14 +437,19 @@ test('a further look whose message names no commit counts for what stood as it w
 })
 
 test('where a mistake does harm a second agent is asked for, and where only words change nobody is', async () => {
-  const harmful = folderOf()
-  await checked(harmful, 'It adds up.', { way: 'thorough' })
-  expect(await harmful.call('end')).toEqual({ exitCode: 1, text: texts.oneMore('CHECK-2') })
-  const { text } = await folderOf().call('open', { ...wish, way: 'thorough' })
-  const second = await harmful.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum\nthat nobody notices.')
-  expect([second.order.includes(checkOrderTexts.oneHarm('a wrong sum that nobody notices')), second.order.includes(checkOrderTexts.all)]).toEqual([true, false])
-  await harmful.answer('CHECK-2', 'It adds up.')
-  expect((await harmful.call('end')).exitCode).toBe(0)
+  // Whoever has a work with tests looks at these too, and the end knows either order by its harm.
+  for (const tests of [null, 'tests/till.ts', 'src/till.test.js', 'test_till.py', 'src/TillTest.java']) {
+    const harmful = folderOf()
+    const { text } = await harmful.call('open', { ...wish, way: 'thorough' })
+    for (const path of ['till.ts', ...(tests === null ? [] : [tests])]) harmful.change(path, 'new\n')
+    await harmful.send(text, '')
+    await harmful.answer('CHECK', 'It adds up.')
+    expect(await harmful.call('end')).toEqual({ exitCode: 1, text: texts.oneMore('CHECK-2') })
+    const second = await harmful.send(text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum\nthat nobody notices.')
+    expect([tests, second.order.includes(checkOrderTexts.oneHarm('a wrong sum that nobody notices', tests !== null)), second.order.includes(checkOrderTexts.all)]).toEqual([tests, true, false])
+    await harmful.answer('CHECK-2', 'It adds up.')
+    expect([tests, (await harmful.call('end')).exitCode]).toEqual([tests, 0])
+  }
 
   const words = folderOf()
   const opened = await words.call('open', { ...wish, way: 'simple', unchecked: true })

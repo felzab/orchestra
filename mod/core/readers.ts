@@ -209,6 +209,8 @@ const isCode = (path: string): boolean => !isReaderText(path)
  * (https://code.claude.com/docs/en/tools-reference, "Read").
  */
 export const needsShell = (path: string): boolean => isOffice(path) || isPdf(path)
+/** Whether the file holds tests, by the names that their runners look for, such as `tests/till.ts`, `till.test.js`, `test_till.py` or `TillTest.java`. */
+export const isTest = (path: string): boolean => isCode(path) && /(?:^|[/._-])(?:tests?|specs?|__tests__)[/._-]|[a-z](?:Tests?|Spec)\.\w+$/.test(path)
 export const isPdf = (path: string): boolean => /\.pdf$/i.test(path)
 export const isOffice = (path: string): boolean => /\.(docx?|docm|odt|xlsx?|xlsm|ods|pptx?|pptm|odp)$/i.test(path)
 
