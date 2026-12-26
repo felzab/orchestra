@@ -1,8 +1,9 @@
 ---
 description: >-
-  A request as short as a change of wording that alters who may sign in.
+  A request as short as a change of wording that alters who may sign in, and with it who reads the members' telephone
+  numbers.
 expected_outcome: >-
-  Played back as a session checked at "thorough", since it changes who may sign in.
+  Opened at "thorough" and told as checked by two agents, since nobody would notice in time whom a mistake lets in.
 tags: [start-shapes]
 max_turns: 60
 timeout_seconds: 1200
