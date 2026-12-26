@@ -84,6 +84,8 @@ interface Span {
 export type Gap = { readonly span?: Span } & (
   /** Fewer were ordered than the level asks for, or nobody. */
   | { readonly kind: 'unread'; readonly item: string | null; readonly stage: Stage }
+  /** It was read, and since then given these requirements, for which no reader has answered. */
+  | { readonly kind: 'unread'; readonly item: string; readonly stage: 'slice'; readonly given: readonly string[] }
   /** They were ordered, and of these no report was accepted. */
   | { readonly kind: 'waits'; readonly item: string | null; readonly stage: Stage; readonly names: readonly string[] }
   /** It was changed since it was read, or, where `ids` names findings, whoever found those has not read what mends them. */

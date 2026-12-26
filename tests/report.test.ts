@@ -223,6 +223,22 @@ test('a report is stored with the stage and the commit of its order, or of the m
   }
 })
 
+test('whoever reads a fix answers for each requirement its message names, though the order names none of them', async () => {
+  const folder = folderOf('orchestra:reviewer')
+  // The second reader of an item has its requirements as text alone.
+  for (const own of [['REQ-3'], []]) {
+    folder.files.set(orderPath, orderFor([briefTexts.job('review-code'), briefTexts.stage('slice-1'), briefTexts.reads('4d5e6f7')], own))
+    const fix = fixMessage({ commit: '8e9f0a1', tree: '/tree', diff: '/fix-1.diff', entries: ['L-3'], requirements: ['REQ-5'] })
+    folder.files.set(messagesFile(shop, 'S1-BUILD'), `${messageTexts.heading('2026-01-02T02:00:00+00:00', 2, 'S1-BUILD', false)}\n\n\`\`\`\n${fix}\n\`\`\`\n`)
+    const onFix = { ...reader, requirements: [], reread: [{ entry: 'L-3', state: 'closed', evidence: 'It sums in cents.' }] }
+    const bare = await callReport(folder, { ...onFix, evidenceHolds: [] })
+    const owed = (['requirements', 'evidenceHolds'] as const).map((field) => reportTexts.noAnswer(field, ['REQ-5']))
+    expect(bare).toEqual({ exitCode: 1, text: reportTexts.notFiled(owed) })
+    const answered = { requirements: [{ id: 'REQ-5', verdict: 'met', evidence: 'Line 4.' }], evidenceHolds: [{ id: 'REQ-5', holds: true, reason: 'It counts.' }] }
+    expect((await callReport(folder, { ...onFix, ...answered })).exitCode).toBe(0)
+  }
+})
+
 test('a call wrong in its schema and in what the schema cannot say gets one answer that names every fault', async () => {
   const folder = folderOf()
   const summary = 'x'.repeat(1600)

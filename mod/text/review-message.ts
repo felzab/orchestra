@@ -4,7 +4,7 @@ import { questionTexts } from './review-orders.ts'
 const listed = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
 export const fixMessageTexts = {
-  /** The first line of the message. The program reads back the five behind it. */
+  /** The first line of the message. The program reads back the lines behind it. */
   readFirst: (page: string): string =>
     `Read \`${page}\` before anything else: it says how to read this fix and what your report has to answer.`,
   heading: 'Reading of a fix',
@@ -12,6 +12,8 @@ export const fixMessageTexts = {
   tree: 'Tree: ',
   diff: 'Diff: ',
   findings: 'Findings: ',
+  /** Only where the item was given one since it was read. */
+  requirements: 'Requirements: ',
   /** The page. */
   asks: [
     'The fix may have mended the findings your message names, and it may change more than they ask for: whether each is closed is yours to say. Read the diff it names, which holds what the fix changed and nothing else, and what that touches in the tree at that commit.',
@@ -29,6 +31,12 @@ export const fixMessageTexts = {
   /** The words of these findings, since the message holds their ids alone. */
   named: (findings: readonly string[]): string => ['The findings your message names:', listed(findings)].join('\n'),
   finding: (id: string, weight: string | null, text: string): string => `${id}${weight === null ? '' : `, ${weight}`}: ${text}`,
+  /** Behind it, the requirements the message names, each as the line that an order has of it. */
+  given: (requirements: readonly string[]): string =>
+    [
+      'The item was given these requirements after it was read, and nobody has held it against them yet. Hold all of the item against each, as the tree has it at that commit, and not the diff alone. Give each its verdict in `requirements`, and say in `evidenceHolds` whether its evidence would fail if what meets it were taken away:',
+      listed(requirements),
+    ].join('\n'),
   /** Behind it, where a checklist holds for what the fix changed. `checklists` are paths. */
   heldTo: (checklists: readonly string[], isCode: boolean): string =>
     [
