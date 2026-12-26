@@ -1,7 +1,7 @@
 // When one agent is to read the requirements before anybody builds from them, and how long that holds every item back.
 import { planReadingTexts as texts } from '../text/plan-reading.ts'
 import type { DueFacts } from './due.ts'
-import { isPrepared, onlyPlanned } from './names.ts'
+import { itemsOfSpecification, requirementsItem } from './forecast.ts'
 import { type Helper, isOfKind, type LedgerEntry } from './records.ts'
 import { hasWriter, partsOfSession, savingsItem } from './savings.ts'
 
@@ -25,8 +25,7 @@ type ReadingFacts = Pick<
 /** With one part there is no line of another that could contradict it, and one builder holds them all. */
 const fewestParts = 2
 
-/** The item in the order of whoever reads the requirements of a session, which stands in no plan. */
-export const requirementsItem = (session: string): string => `${session}-REQUIREMENTS`
+export { requirementsItem }
 
 /**
  * Whether this agent read a plan by an order of `plan-show`, which stands on no item of the plan. No other agent takes its
@@ -43,8 +42,9 @@ export const isAskedPoint = (entry: LedgerEntry): boolean => entry.kind === 'que
 
 /**
  * `null` where nothing is held back: in every session but one at `thorough` with two parts or more, before the first writer
- * who builds, also one whose start waits, and its first landing. A later session brings a wish of its own, but the lines of one
- * that a plan session prepared its readers have read, except at `quick`, where there were none.
+ * who builds, also one whose start waits, and its first landing. A session whose specification somebody has read, as in the
+ * plan session, needs no other reader. One that nobody has read yet is read with the requirements, also where one part holds
+ * them all.
  *
  * It stands until a report is accepted and each finding and question of it that is the coordinator's is settled or put to
  * the person, or until the order is taken back, which is how it is left out. The number of parts, a writer, a landing and
@@ -54,7 +54,8 @@ export const isAskedPoint = (entry: LedgerEntry): boolean => entry.kind === 'que
 export function planReading(facts: ReadingFacts, unjudged: readonly string[]): PlanReading | null {
   const { work, session, plan, helpers, running, entries, log, orders, takenBack, isShut } = facts
   if (work === null || plan === null || log === null) return null
-  const isRead = isPrepared(work, plan, session.name) && work.sessions.some((one) => onlyPlanned(work, one) && one.way !== 'quick')
+  const documents = new Set(itemsOfSpecification(plan, session.name).map(({ id }) => id))
+  const isRead = helpers.some(({ job, item, report }) => job === 'read-plan' && report !== null && documents.has(item ?? ''))
   if (work.kind !== 'build' || session.way !== 'thorough' || isRead) return null
 
   const isReader = (name = ''): boolean => name.startsWith(`${requirementsItem(session.name)}-`)
@@ -71,7 +72,8 @@ export function planReading(facts: ReadingFacts, unjudged: readonly string[]): P
   const names = entries.filter((one) => one.holder === 'coordinator' && isPoint(one)).map(({ id }) => id)
   if (isAccepted && names.length > 0) return isAtWork ? waits('at work') : { ...waits(`points ${names.join(' ')}`, texts.points(names)), names }
 
-  if (partsOfSession(plan, work.kind, session.name).length < fewestParts) return null
+  const hasSpecification = plan.sessions.some(({ name, specification }) => name === session.name && specification !== null)
+  if (partsOfSession(plan, work.kind, session.name).length < (hasSpecification ? 1 : fewestParts)) return null
   // Whoever only mends what was found builds nothing of the requirements, and neither does what they land.
   const fixers = helpers.filter(({ job }) => job === 'fix')
   const isHeldBuilder = ({ name, job }: (typeof orders)[number]): boolean =>
