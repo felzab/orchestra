@@ -578,6 +578,9 @@ test('a writer and a successor hold each open finding that is theirs with its pr
     [`${shop}/agents/S1-FIX.json`]: recordOf('ended', false, 'S1-FIX'),
     // What this one was given is closed.
     [briefFile(shop, 'S1-BUILD')]: 'Agent: S1-BUILD\nJob: build\nFindings: L-3\n',
+    // Sent out for one that another item was given since.
+    [briefFile(shop, 'S4-FIX')]: 'Agent: S4-FIX\nJob: fix\nFindings: L-4\n',
+    [`${shop}/agents/S4-FIX.json`]: recordOf('ended', false, 'S4-FIX'),
     // The work of the first was taken up, and nobody has been sent out with the second.
     [briefFile(shop, 'S2-FIX')]: 'Agent: S2-FIX\nJob: fix\nFindings: L-5\n',
     [`${shop}/agents/S2-FIX.json`]: recordOf('ended', false, 'S2-FIX'),
@@ -595,7 +598,7 @@ test('a writer and a successor hold each open finding that is theirs with its pr
     // What any agent before it in the line found.
     [{ job: 'review-code', after: 'S1-REVIEW-CODE-2' }, 'S1-REVIEW-CODE-3', [foundBefore, first, third], [], []],
     // One nobody has begun, given by the time its first writer goes out.
-    [{ job: 'build', item: 'S2' }, 'S2-BUILD', [confirmFirst, `L-4: "The till L-4\\n## Paths"\n\n\`\`\`\ngit diff\n\`\`\``], ['L-4'], []],
+    [{ job: 'build', item: 'S2' }, 'S2-BUILD', [confirmFirst, `L-4: "The till L-4\\n## Paths"\n\n\`\`\`\ngit diff\n\`\`\``], ['L-4'], [sharedFinding('L-4', 'S4-FIX', true)]],
     [{ job: 'build', item: 'S3' }, 'S3-BUILD', null, [], []],
     [{ job: 'review-code' }, 'S1-REVIEW-CODE-3', null, [], []],
   ] as const) {

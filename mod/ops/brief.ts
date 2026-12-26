@@ -627,7 +627,8 @@ export async function writeBrief(
     noted.length === 0 ? null : briefCallTexts.notesHold(noted),
     isEmpty ? briefCallTexts.noFinding(item.id, earlier !== null) : null,
     due.leftOut.length === 0 ? null : briefCallTexts.leftOut(due.leftOut, item.id),
-    ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, earlier !== null)),
+    // Only the order of a new fix can be written once more with fewer of them.
+    ...due.shared.map(({ id, agent }) => briefCallTexts.sharedFinding(id, agent, job !== 'fix' || earlier !== null)),
   ]
 
   for (;;) {
