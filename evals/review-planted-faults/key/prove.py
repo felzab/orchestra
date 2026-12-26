@@ -3,13 +3,13 @@
 - With all thirteen faults in place the project's own tests pass and each of the thirteen checks fails.
 - Once one fault is repaired, by its patch in `repairs/` alone, its check passes, the other twelve still fail, and the
   project's tests pass.
-- `grade.py` gives each finding of a run's ledger to the reader it came from, and names for each fault who found it.
-- The change has 900 to 1,100 changed lines, and each file of it stands in one of the three parts the prompt names.
+- `grade.py` takes the right verdict on `sample/` and no other, shows the agent nothing that tells the sample's two readers
+  apart, and names for each fault who found it.
+- The change has 900 to 1,100 changed lines, and each file of it stands in one of the three parts `request.md` names.
 
 It ends with 0 only where all of that holds.
 """
 
-import json
 import os
 import re
 import subprocess
@@ -17,9 +17,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+import grade  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 CASE = HERE.parent
-CLASSES = "ABCDEFGHIJKLM"
 RANGE = "1.4..main"
 
 wrong = []
@@ -50,23 +52,30 @@ def look(folder, repaired):
     return tests.returncode, checks.stdout.strip()
 
 
-def grade(folder):
-    """The table over `sample/`, from a result in which the graders pass where the reader FOUND was read."""
-    grading = Path(folder, "grading")
-    run(folder, sys.executable, str(HERE / "grade.py"), "copies", str(HERE / "sample"), str(grading))
-    cases = []
-    for case in sorted((grading / "evals").iterdir()):
-        findings = (case / "findings.jsonl").read_bytes().decode()
-        graders = [{"name": file.stem, "passed": '"FOUND 1 ' in findings} for file in (case / "graders").iterdir()]
-        cases.append({"name": case.name, "arms": {"with": [{"error": None, "graders": graders}]}})
-    result = grading / "result.json"
-    result.write_bytes(json.dumps({"cases": cases}).encode())
-    return run(folder, sys.executable, str(HERE / "grade.py"), "table", str(grading), str(result)).stdout
+def graded():
+    """`grade.py` over `sample/`, with a verdict made here in place of the agent's."""
+    findings, readers = grade.load(grade.SAMPLE)
+    number = {finding["from"]: place for place, finding in enumerate(findings, 1)}
+    right = {letter: [number[f"FOUND 1 F{place}"]] for place, letter in enumerate(grade.CLASSES, 1)}
+    expect(grade.slips(findings, right) == [], "the right verdict on the sample is taken")
+    for told, change in {
+        "misses a fault": lambda own, other: [],
+        "takes the other finding at its place": lambda own, other: [other],
+        "takes both": lambda own, other: [own, other],
+    }.items():
+        refused = [
+            grade.slips(findings, right | {letter: change(right[letter][0], number[f"MISSED 1 F{place}"])}) == [letter]
+            for place, letter in enumerate(grade.CLASSES, 1)
+        ]
+        expect(all(refused), f"a verdict that {told} is refused, at each of the thirteen")
+    expect(not re.search(r"FOUND|MISSED|L-\d", grade.shown(findings)), "the agent is not shown who wrote a finding")
+    table = grade.table(findings, readers, right)
+    rows = re.findall(r"^\| ([A-M]) \| yes \| FOUND \(review-code, slice\): L-(\d+) \|$", table, re.M)
+    named = [(letter, str(place)) for place, letter in enumerate(grade.CLASSES, 1)]
+    expect(rows == named, "the table names for each of the thirteen faults the one reader and finding that found it")
 
 
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-    rows = re.findall(r"^\| ([A-M]) [\w -]+ \| yes \| FOUND \(review-code, slice\) \|$", grade(folder), re.M)
-    expect(rows == list(CLASSES), "the table names for each of the thirteen faults the one reader that found it")
+graded()
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     lay(folder)
@@ -78,11 +87,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     count = sum(int(number) for line in lines for number in line.split("\t")[:2])
     expect(900 <= count <= 1100, f"the change has {count} changed lines")
     changed = sorted(line.split("\t")[2] for line in lines)
-    parts = re.findall(r"^\d\. \*\*.*?\*\*(.*?)$", (CASE / "prompt.md").read_text(encoding="utf-8"), re.M)
+    parts = re.findall(r"^\d\. \*\*.*?\*\*(.*?)$", (CASE / "request.md").read_text(encoding="utf-8"), re.M)
     named = sorted(name for part in parts for name in re.findall(r"`([^`]+)`", part))
-    expect(len(parts) == 3 and named == changed, "each changed file stands in one of the three parts of the prompt")
+    expect(len(parts) == 3 and named == changed, "each changed file stands in one of the three parts of the request")
 
-    for letter in CLASSES:
+    for letter in grade.CLASSES:
         patch = str(HERE / "repairs" / f"{letter.lower()}.patch")
         applied = run(folder, "git", "apply", patch)
         if applied.returncode:
