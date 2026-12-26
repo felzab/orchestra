@@ -511,8 +511,9 @@ function sayNext({ here, plan, later, agents, week, isStopped }: Short, needs: N
 }
 
 /** That the rules refuse nothing. In a conversation that lost the folder they refuse again. */
-const sayUnchecked = async ($: EngineInterface, { here }: Short): Promise<readonly string[]> =>
-  here.kind === 'open' && here.isThisOne && (await isUnchecked($, here.work)) ? [statusTexts.short.unchecked] : []
+async function sayUnchecked($: EngineInterface, { here }: Short): Promise<readonly string[]> {
+  return here.kind === 'open' && here.isThisOne && (await isUnchecked($, here.work)) ? [statusTexts.short.unchecked] : []
+}
 
 /** That orchestra had a fault, and that something of its own cannot be used, a sentence each. What is only set stands in the full version. */
 async function sayFaults(call: Call, block: Section): Promise<readonly string[]> {
