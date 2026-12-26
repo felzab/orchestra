@@ -309,8 +309,8 @@ S6 Part 6
 
 ${asOf(95)}
 
-18 agents are still to go out. With those at work they take 80 minutes, where each goes out as soon as what it waits for is done. \
-Repairs, the time between two agents and any job without minutes below are not in it.
+18 agents are still to go out. With those at work they take 520 minutes, where each goes out as soon as what it waits for is done. \
+One round of repairs is in it. Further ones and the time between two agents are not.
 
 - build: 3 to come, 40 minutes each. For each merged part it worked on 40 minutes, against 20 in the session before, and 1.5 times the usage it took there.
 - exercise: 2 to come.
@@ -320,7 +320,7 @@ Repairs, the time between two agents and any job without minutes below are not i
 - review-intent: 3 to come.
 
 The end first told for this session: about ${at(600).slice(11, 16)} on ${at(600).slice(0, 10)}. The likely end now, a rough guess by the times of the agents so far: \
-about ${at(720).slice(11, 16)} on ${at(720).slice(0, 10)}, without the jobs that have no minutes. 41 % of the week is used, and from 80 % on no new agent starts. \
+about ${at(1140).slice(11, 16)} on ${at(1140).slice(0, 10)}, with the jobs nobody has measured counted like similar ones. 41 % of the week is used, and from 80 % on no new agent starts. \
 At most 64 agents run at once.
 
 What waits for the person:
@@ -435,7 +435,7 @@ test('the order compares what is alike, and one agent that waited, one figure or
   expect(shut.text).not.toContain('"name"')
 })
 
-test('beside the end first told the order names the likely one now, and what that leaves out', async () => {
+test('beside the end first told the order names the likely one now, and what that rests on', async () => {
   // The session before took twice the 100 minutes it had counted.
   const old = [-900, -800].map((minutes, index) => agent(`OLD-${String(index)}`, 'build', { session: 'shop-1', item: 'S9', dispatchedAt: at(minutes) }))
   const usage = (when: string, percent: number, agents: number) =>
@@ -444,7 +444,7 @@ test('beside the end first told the order names the likely one now, and what tha
     line('counted', -910, { session: 'shop-1', minutes: 100, agents: 2, parts: 9 }),
     ...old.map(({ name }, index) => line('reported', -800 + 100 * index, { session: 'shop-1', agent: name, round: 1 })),
     // S1 was first sent out an hour ago and again a minute ago, so 49 of the 50 minutes of a second round are left, and
-    // S2 waits for it.
+    // S2 waits for it. Whoever has not been measured takes the 100 of a build. So S1 takes 199, S2 300 and the whole 300.
     line('messaged', 59, { agent: 'S1-BUILD', round: 2 }),
     line('toldEnd', 1, { end: at(200) }),
   ]
@@ -454,7 +454,7 @@ test('beside the end first told the order names the likely one now, and what tha
   const said = (minutes: number): string => `about ${at(minutes).slice(11, 16)} on ${at(minutes).slice(0, 10)}`
   // The person heard it to the half hour.
   const told = `The end first told for this session: ${said(210)}. `
-  const likely = `The likely end now, with the usual repairs: ${said(360)}, without the jobs that have no minutes`
+  const likely = `The likely end now, with the usual repairs: ${said(1650)}, with the jobs nobody has measured counted like similar ones`
   const cases: readonly (readonly [string, Parameters<typeof shopOf>[0], string])[] = [
     ['open', { log }, `${told}${likely}. At most`],
     ['with a pause to come', { log: [usage('start', 10, 0), usage('end', 60, 100), ...log], share: 75 }, `${told}${likely} and without the pause at the weekly stop. 75 % of the week`],
@@ -470,7 +470,7 @@ test('beside the end first told the order names the likely one now, and what tha
     await planShow()
     const order = files.get(`${shop}/briefs/${reader}.md`)
     expect([name, order]).toEqual([name, expect.stringContaining(says)])
-    expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 149 minutes')])
+    expect([name, order]).toEqual([name, expect.stringContaining('With those at work they take 799 minutes')])
   }
 
   // In a first session the time is a rough one, by an earlier work of the project or by the agents of this one.

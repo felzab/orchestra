@@ -128,7 +128,7 @@ export const savingsOrder = {
     (minutes === null
       ? 'Nobody has measured yet how long one takes.'
       : `With those at work they take ${count(minutes, 'minute', 'minutes')}, where each goes out as soon as what it waits for is ` +
-        'done. Repairs, the time between two agents and any job without minutes below are not in it.'),
+        'done. One round of repairs is in it. Further ones and the time between two agents are not.'),
   /** What is `null` was not measured. `usage` is the ratio to the session before. */
   job: (
     job: string,
@@ -159,12 +159,12 @@ export const savingsOrder = {
   /** `at` is as `estimate` tells it, and so is which time is a rough guess. */
   likelyEnd: (
     at: string,
-    { basis, isPartial, isPaused }: { readonly basis: Likely['basis']; readonly isPartial: boolean; readonly isPaused: boolean },
+    { basis, isGuessed, isPaused }: { readonly basis: Likely['basis']; readonly isGuessed: boolean; readonly isPaused: boolean },
   ): string => {
     const guess = 'a rough guess by the times of the agents so far'
     const how = { count: guess, parts: guess, last: 'with the usual repairs', work: 'a rough guess by the times of an earlier work of this project' }[basis]
-    const without = [isPartial ? 'without the jobs that have no minutes' : [], isPaused ? 'without the pause at the weekly stop' : []].flat()
-    return `The likely end now, ${how}: about ${clock(at)}${without.length === 0 ? '' : `, ${without.join(' and ')}`}.`
+    const beside = [isGuessed ? 'with the jobs nobody has measured counted like similar ones' : [], isPaused ? 'without the pause at the weekly stop' : []].flat()
+    return `The likely end now, ${how}: about ${clock(at)}${beside.length === 0 ? '' : `, ${beside.join(' and ')}`}.`
   },
   /** `isHeld` is false above the stop where what is left fits. */
   week: ({ share, stop, isHeld }: { readonly share: number; readonly stop: number; readonly isHeld: boolean }): string =>
