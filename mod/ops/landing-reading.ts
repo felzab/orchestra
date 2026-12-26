@@ -9,6 +9,7 @@ import {
   type Gap,
   isLastRepair,
   isNamedIn,
+  isReadBy,
   isOfReader,
   isReadByNone,
   linesToRead,
@@ -47,7 +48,7 @@ import { readJson } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { coveredTexts as texts, type SmallLeft } from '../text/covered.ts'
 import { landTexts } from '../text/land.ts'
-import { readerTexts } from '../text/review-orders.ts'
+import { isOfLarge, readerTexts } from '../text/review-orders.ts'
 import { findHolding, type Holding, letStand, mayGoOn } from './fix-rounds.ts'
 import { carriedCheck } from './landing-carried.ts'
 import { askChecks } from './landing-checks.ts'
@@ -621,17 +622,30 @@ async function missedOfOwn(
   return ids.length === 0 ? null : missed({ kind: 'changed', item: item.id, ids }, tip)
 }
 
-/** Whether an accepted report on all of the session, or on a range of a review, takes in this commit, but for readings of which `isOf` says no. */
+/** Whether a stage was read in pieces, and one of its own readers has not reported: what that one has nobody else read. */
+function isPieceLeft({ ordered, orders, readings }: Stand, stage: SessionStage): boolean {
+  if (!orders.some(({ name, text }) => stage.readers.includes(name) && isOfLarge(text))) return false
+  const isOwn = ({ reader }: { readonly reader: string }): boolean => stage.further?.some(({ name }) => name === reader) !== true
+  return ordered.some((one) => {
+    const readers = one.readers.filter(isOwn)
+    return one.stage === stage && !isReadBy(readers.length, { stage, readers }, readings)
+  })
+}
+
+/**
+ * Whether an accepted report on all of the session, or on a range of a review, takes in this commit, but for readings of which `isOf`
+ * says no. Of a stage in pieces the first report says nothing of what the others have.
+ */
 async function isReadInAll(
   $: EngineInterface,
   { place: { workspace } }: Scope,
-  { readings }: Stand,
+  stand: Stand,
   commit: string,
   isOf: (one: Stand['readings'][number]) => boolean = () => true,
 ): Promise<boolean> {
-  for (const one of readings) {
+  for (const one of stand.readings) {
     const { stage, isReread, commit: read } = one
-    if (isReread || read === null || !['whole', 'final'].includes(stage.stage) || !isOf(one)) continue
+    if (isReread || read === null || !['whole', 'final'].includes(stage.stage) || isPieceLeft(stand, stage) || !isOf(one)) continue
     if ((await isIn($, workspace, commit, read, 'no')) && (stage.base === null || !(await isIn($, workspace, commit, stage.base, 'no')))) return true
   }
   return false

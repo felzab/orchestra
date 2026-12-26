@@ -14,7 +14,7 @@ import { briefTexts } from '../mod/text/brief.ts'
 import { coveredTexts as texts } from '../mod/text/covered.ts'
 import { landTexts } from '../mod/text/land.ts'
 import { partTexts } from '../mod/text/long-question.ts'
-import { readerTexts } from '../mod/text/review-orders.ts'
+import { pieceTexts, readerTexts } from '../mod/text/review-orders.ts'
 import { agentFiles, faultsIn, run } from './caller.ts'
 import { planned, type Reviewed, reviewed, shop } from './reviewed.ts'
 import { answerAgentCall, answerSpawn } from '../mod/events/dispatch.ts'
@@ -421,6 +421,26 @@ test('where a finder cannot go on, whoever then reads the item from the start st
   await own.pass()
   own.append('ledger/0001.jsonl', { id: 'L-2', at: own.now(), event: 'close', how: 'fixed', evidence: mend })
   expect(await missing()).toEqual([{ kind: 'changed', item: 'S1', ids: ['L-2'] }])
+})
+
+test('of a whole read in pieces a repair counts as read once each piece has its report, and else once one reader has reported', async () => {
+  for (const isInPieces of [true, false]) {
+    const made = await landedOnce()
+    const repair = await made.change('src/S1.ts')
+    await made.read(['P1', 'P2'], repair, { stage: 'whole', item: 'S9', job: 'review-proof', silent: ['P2'] })
+    for (const number of isInPieces ? [1, 2] : []) {
+      const path = `${shop}/briefs/P${String(number)}.md`
+      made.files.set(path, `${made.files.get(path) ?? ''}## ${readerTexts.questions}\n\n${pieceTexts.piece({ number, count: 2 })}\n\n`)
+    }
+    // The first reads a later repair, so that the one before is all that is asked about.
+    await made.find('L-8', 'P1', { stage: 'whole' })
+    await made.readAgain('P1', await made.change('src/S1.ts', 'S1', 'mended\n'), ['L-8'])
+    const gaps = async () => (await lookAhead(made.$, made.scope, shop, [], true)).own?.map(({ gap, by }) => [gap.kind, by])
+    expect([isInPieces, await gaps()]).toEqual([isInPieces, isInPieces ? [['changed', repair]] : []])
+    made.files.set(`${shop}/reports/P2.1.json`, (made.files.get(`${shop}/reports/P1.1.json`) ?? '').replace('"P1"', '"P2"'))
+    made.log('judged', { agent: 'P2', round: 1, verdict: 'accepted', reason: null })
+    expect([isInPieces, await gaps()]).toEqual([isInPieces, []])
+  }
 })
 
 test('a turn that ends asks git as often about a repair, however much was read before', async () => {
