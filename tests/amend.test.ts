@@ -137,7 +137,8 @@ test('new words stand in the plan and in the one line of the specification, and 
 
 test("a line from the person's words takes a new proof without their ruling, and the order of who builds it holds that one alone", async () => {
   const items = [{ id: 'S1', title: 'The till', paths: ['src/till.ts'], requirements: ['REQ-2'], premises: [] }]
-  const folder = inProject(folderOf({ [planPath]: JSON.stringify({ ...plan, items }) }))
+  const sessions = plan.sessions.map((one) => ({ ...one, specification: null }))
+  const folder = inProject(folderOf({ [planPath]: JSON.stringify({ ...plan, items, sessions }) }))
   const $ = { ...folder.$, plugin: { name: 'orchestra', root: '/plugin' }, agent: { list: () => Promise.resolve([]) } } as unknown as EngineInterface
   folder.files.set('/plugin/checklists/logic.md', '---\napplies: always\nperspective: [code]\n---\n\n1. Is it so?\n')
   const proof = 'pnpm test names each sale'
