@@ -102,8 +102,10 @@ Where Windows has no `claude` on its path, write `node scripts/claude.ts` in pla
 two, as in `node scripts/claude.ts plugin test .`.
 
 `pnpm run gate` runs the type check, the linter, knip, which finds code and packages nothing uses, and the
-checks in `checks/`. While you work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says which of
-them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the others.
+checks in `checks/`, all four at once. What each one printed comes whole when that one ends, and all four run
+to their end where one fails. While you work, the table in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) says
+which of them your change needs. For a change in `docs/` alone `pnpm run checks` is enough: CI runs the
+others.
 
 On each pull request CI runs the same checks on Windows and Linux with the latest release of Claude
 Code, and reads the workflows for security faults. Its job `gate` is green only where all of that
