@@ -287,6 +287,20 @@ test('a later wish builds on the work that is not merged, wherever the folder st
   expect([beganAt, folder.git('rev-parse', 'shop-2')]).toEqual([built, built])
 })
 
+test('what the work had left for the project is its own again with a later wish, and is not left twice', async () => {
+  const folder = folderOf()
+  const listed = (): readonly string[] => [...folder.files.keys()].filter((path) => path.startsWith(`${data}/waiting/`)).map((path) => path.split('/').at(-1) ?? '')
+  await checked(folder, 'It adds up.')
+  await folder.call('settle', { open: ['Ask for the logo.', 'Ring the bank.'].map((text) => ({ kind: 'step', text, holder: 'person' })) })
+  await folder.call('end')
+  expect(listed()).toEqual(['shop-L-1.json', 'shop-L-2.json'])
+  await folder.call('open', { work: 'shop', request: ['Here is the logo.'], unchecked: true })
+  expect(listed()).toEqual([])
+  expect(await folder.call('settle', { close: [{ id: 'L-1', how: 'moot', evidence: 'It came.' }] })).toMatchObject({ exitCode: 0 })
+  expect((await folder.call('end')).exitCode).toBe(0)
+  expect(listed()).toEqual(['shop-L-2.json'])
+})
+
 test('no other conversation goes on with a work that ended here', async () => {
   const folder = folderOf()
   await checked(folder, 'It adds up.')

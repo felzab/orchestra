@@ -19,8 +19,10 @@ import { readSettings } from '../io/config.ts'
 import { askCredits } from '../io/extra-usage.ts'
 import { readHeld, settleFolder, takeFolder } from '../io/holder.ts'
 import { writeKept } from '../io/kept-answers.ts'
+import { readOpen } from '../io/ledger.ts'
 import { logLine } from '../io/log.ts'
-import { type Change, changeJson, changeText, reach, readEntries, readJson, readLines, writeJson } from '../io/store.ts'
+import { type Change, changeJson, changeText, reach, readEntries, readJson, readLines, removeFile, writeJson } from '../io/store.ts'
+import { leftName, waitingPlace } from '../io/waiting.ts'
 import { maskWords, type Masked } from '../io/words.ts'
 import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, step } from '../io/work.ts'
 import { findAstray, findNames, hasEndedHere } from '../io/works.ts'
@@ -219,7 +221,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
   const workspace = await setUp($, call, name, judged, unsaved, earlier?.work.sessions)
-  const followed = unsaved === null ? await followOpened($, call, true) : []
+  const followed = unsaved === null ? await followOpened($, call, true, earlier === null ? null : name) : []
   // `end` asks for none where a turn had ended before, so then it is said here.
   const playback = !hasReplied && (await isByScript($)) ? workTexts.playbackLast : workTexts.sayPlayback
   // The request may stand by now though a later write did not go through, so what it lacks is said in either case.
@@ -273,11 +275,13 @@ async function endedHere($: EngineInterface, call: Call, work: Work | null, { na
 /**
  * What follows once the session stands in the record and in the log and its workspace is set up. It gives the sentences
  * for the answer. What breaks in it is told as a fault among them, since the session is open all the same. A yes to paid
- * usage holds for one session, so where the week's stop is 100 a `isNew` one asks for its own.
+ * usage holds for one session, so where the week's stop is 100 a `isNew` one asks for its own. `takenUp` is a work that had
+ * ended.
  */
-async function followOpened($: EngineInterface, call: Call, isNew: boolean): Promise<readonly string[]> {
+async function followOpened($: EngineInterface, call: Call, isNew: boolean, takenUp: string | null = null): Promise<readonly string[]> {
   const said: string[] = []
   try {
+    if (takenUp !== null) await takeBackLeft($, call, takenUp)
     said.push(...(await step(workSteps.writeKept, () => writeKept($, call))))
     await step(workSteps.takeWork, () => tookWork($, call))
     const isToLimit = isNew && (await readSettings($, call)).inForce.usageStopPercent.value === 100
@@ -288,6 +292,15 @@ async function followOpened($: EngineInterface, call: Call, isNew: boolean): Pro
     said.push(await tellFault($, call, error, call, 'open'))
   }
   return said
+}
+
+/**
+ * Takes what the ended work had left for its project out of that list: it is the work's own again, whose ledger holds it, and
+ * would stand there as open once it is closed here. `end` leaves what is still open by then.
+ */
+async function takeBackLeft($: EngineInterface, call: Call, work: string): Promise<void> {
+  const [place, { items }] = await Promise.all([waitingPlace($, call.place), readOpen($, call, work)])
+  for (const { id } of items) await removeFile($, call, `${place}/${leftName(work, id)}.json`)
 }
 
 /** How the call ends before its first write where the folder does not take the session, or what was judged of it. */
