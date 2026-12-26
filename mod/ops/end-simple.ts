@@ -46,8 +46,15 @@ async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts,
   }
 }
 
+/** Whose session it is about, and where. */
+interface Where {
+  readonly call: { readonly place: Place }
+  readonly session: Session
+}
+
 /** What changed in the session's branch since this commit, or `null` where the result is in no commit. */
-async function changesSince($: EngineInterface, { workspace }: Place, { branch }: Session, commit: string | null) {
+async function changesSince($: EngineInterface, { call, session: { branch } }: Where, commit: string | null) {
+  const { workspace } = call.place
   if (commit === null || branch === null) return null
   // Its own branch is gone once it was merged and the end is asked for again.
   const tip = (await commitAt($, workspace, `refs/heads/${branch}`)) ?? (await commitAt($, workspace, 'HEAD'))
@@ -74,7 +81,7 @@ async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string
   if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(freeCheckName(names))
   // Nobody looks a third time at what the second look brought.
   if (looks.length > (isHarmful ? 2 : 1)) return null
-  const since = await changesSince($, call.place, session, last.commit)
+  const since = await changesSince($, facts, last.commit)
   const isUnsure = looks.some(({ serious }) => serious === null)
   const serious = looks.reduce((sum, look) => sum + (look.serious ?? 0), 0)
   if (!isUnsure && serious === 0 && since?.hasUncounted !== true && (since?.changedLines ?? 0) <= linesToLookAt) return null
@@ -88,7 +95,7 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
   const plan = await readJson($, planFile(folder), asPlan)
   if (session?.beganAt == null || plan.kind !== 'missing' || !isSimple(work, null)) return null
   const [built, { looks, checkers }] = await Promise.all([
-    changesSince($, place, session, session.beganAt),
+    changesSince($, { call: { place }, session }, session.beganAt),
     readLooks($, { folder, session }),
   ])
   if (built === null) return null
@@ -96,7 +103,7 @@ export async function sayStand($: EngineInterface, place: Place, work: Work): Pr
   const [listed, running, since] = await Promise.all([
     ask($, place.workspace, ['rev-list', `${session.beganAt}..${built.tip}`], 'throws'),
     Promise.all(checkers.map((one) => runs($, one))),
-    changesSince($, place, session, last?.commit ?? null),
+    changesSince($, { call: { place }, session }, last?.commit ?? null),
   ])
   const count = listed.split('\n').filter((line) => line !== '').length
   if (count === 0) return texts.noneYet
@@ -112,7 +119,7 @@ async function sayUnchecked($: EngineInterface, ending: EndFacts): Promise<strin
   const { looks } = await readLooks($, ending)
   const last = looks.at(-1)
   const [since, listed] = await Promise.all([
-    changesSince($, call.place, session, last?.commit ?? null),
+    changesSince($, ending, last?.commit ?? null),
     session.branch === null ? null : listStatus($, call.place.workspace),
   ])
   const changes = listed?.kind === 'done' ? listed.changes : []
