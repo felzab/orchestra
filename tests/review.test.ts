@@ -920,144 +920,144 @@ test('orders nobody went out with are taken back with their held starts, and the
   expect([other.briefs(), other.stages()[0]?.endedAt !== undefined]).toEqual([[], true])
 })
 
-test('at each level a stage has the readers it calls for, and says why where it has none', async () => {
-  const long = (lines: number): string => 'x\n'.repeat(lines)
-  const stored = { '/shop/.claude/orchestra/checklists/data.md': '---\napplies: ["src/2.ts"]\n---\n' }
-  type Shop = ReturnType<typeof project>
-  const reviews = (shop: Shop, lines: number, paths: readonly string[] | null) => {
-    shop.git('/shop', 'switch', '-c', 'feature')
-    shop.commit('/shop', { 'src/1.ts': long(lines), 'src/2.ts': '' })
-    return { stage: 'slice', span: { range: 'shop-1..feature', ...(paths === null ? {} : { paths }) } }
-  }
-  const slice = { stage: 'slice', item: 'S1' }
-  const two = [{}, {}]
-  for (const [name, given, arrange, says, exitCode = 0] of [
-    ['quick', { way: 'quick' }, () => slice, texts.atQuick],
-    ['one item, normal', { way: 'simple' }, (shop) => (landAll(shop, 1), shop.isRead('S1'), { stage: 'whole' }), texts.oneRead],
-    [
-      'one item beside the settings of the project',
-      {},
-      (shop) => (landAll(shop, 1), shop.isRead('S1'), shop.commit('/shop', { [config.slice('/shop/'.length)]: '{}' }), { stage: 'whole' }),
-      texts.oneRead,
-    ],
-    ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), slice), ['review-code', 'review-proof']],
-    ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
-    [
-      'new work on an item that landed once, with the words of who wrote the new',
-      { way: 'simple', items: two },
-      (shop) => {
-        shop.land('S1', { 'src/1.ts': 'one\n' }, 'S1-A')
-        shop.agent('w9', 'S1-A', { tree: null, branch: null }, { ...built, riskiestLine: 'src/1.ts:9' })
-        shop.builds('S1', { 'src/1.ts': 'two\n' }, built)
-        return slice
-      },
-      readerTexts.riskiest('"src/1.ts:1"'),
-    ],
-    [
-      'the whole of a range of which no part holds one file',
-      { kind: 'review', items: [] },
-      async (shop) => {
-        await shop.review(reviews(shop, 1, ['src/1.ts']))
-        shop.send('S1-REVIEW-CODE')
-        return { stage: 'whole', span: { range: 'shop-1..feature' } }
-      },
-      readerTexts.beside(['src/2.ts']),
-    ],
-    [
-      'one that landed with a reader whom no stage names, as an earlier orchestra had it, with the words of its writer',
-      { way: 'simple', items: two },
-      (shop) => {
-        landAll(shop, 1)
-        shop.agent('w9', 'S9-BUILD', { tree: null, branch: null }, built)
-        shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', tree: null, branch: null })
-        return slice
-      },
-      readerTexts.riskiest('"src/1.ts:1"'),
-    ],
-    ['two items, simple', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
-    [
-      'the use of one item, which holds no checklist',
-      { items: [{ tier: 'high' }, {}] },
-      (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { stage: 'exercise', item: 'S1' }),
-      ['exercise'],
-    ],
-    ['their use, normal', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), ['exercise']],
-    ['the use of one of them, normal', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise', item: 'S1' }), texts.noExercise],
-    [
-      'the high tier by its path',
-      { items: two, files: stored },
-      (shop) => (shop.builds('S2', { 'src/2.ts': '' }, built), { stage: 'slice', item: 'S2' }),
-      ['review-code', 'review-code'],
-    ],
-    [
-      "1,001 lines of the coordinator's own in two commits, with another landing between",
-      { items: two },
-      (shop) => {
-        shop.land('S1', { 'src/1.ts': long(1000) }, null)
-        shop.land('S2', { 'src/2.ts': long(500) })
-        shop.land('S1', { 'src/1.ts': long(1001) }, null)
-        shop.use('S1', ...both)
-        return slice
-      },
-      ['review-code', 'review-code'],
-    ],
-    [
-      'code and a text beside two items, simple',
-      { way: 'simple', items: two },
-      (shop) => (landAll(shop, 1, 2), shop.commit('/shop', { 'src/beside.ts': '', 'docs/beside.md': '' }), { stage: 'whole' }),
-      readerTexts.forFiles(['logic', 'words']),
-    ],
-    [
-      'a range read as one, which the plan had cut in two',
-      { kind: 'review', items: [{}, { paths: ['src/untouched.ts'] }] },
-      async (shop) => {
-        await shop.review(reviews(shop, 150, null))
-        for (const agent of ['S3-REVIEW-CODE', 'S3-REVIEW-PROOF']) {
-          shop.send(agent)
-          shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
-        }
-        return { stage: 'whole', span: { range: 'shop-1..feature' } }
-      },
-      texts.oneRead,
-    ],
-    [
-      'a branch merged by hand, whose file an item holds already',
-      { way: 'simple' },
-      (shop) => {
-        landAll(shop, 1)
-        shop.isRead('S1')
-        shop.land('S1', { 'src/2.ts': 'one\n' })
-        shop.git('/shop', 'switch', '-c', 'other', 'HEAD^')
-        shop.commit('/shop', { 'src/1.ts': 'three\n' })
-        shop.git('/shop', 'switch', 'shop-1')
-        shop.git('/shop', 'merge', '--no-ff', '--no-edit', 'other')
-        return { stage: 'whole' }
-      },
-      ['review-code'],
-    ],
-    ['every file of the range by its name', { kind: 'review', items: [] }, (shop) => reviews(shop, 150, ['src/1.ts', 'src/2.ts']), ['review-code', 'review-proof']],
-    [
-      'a second range behind the first',
-      { kind: 'review', items: [] },
-      async (shop) => {
-        await shop.review(reviews(shop, 150, ['src/1.ts']))
-        shop.git('/shop', 'switch', '-c', 'later', 'feature')
-        shop.commit('/shop', { 'src/1.ts': 'x\n' })
-        return { stage: 'whole', span: { range: 'feature..later' } }
-      },
-      texts.noParts,
-      1,
-    ],
-    ['a part of 1,001 lines', { kind: 'review', items: [] }, (shop) => reviews(shop, 1001, ['src/1.ts']), ['review-code', 'review-code']],
-    ['a small range', { kind: 'review', way: 'simple', items: [] }, (shop) => reviews(shop, 150, null), ['review-code']],
-  ] as readonly (readonly [string, Given, (shop: Shop) => JsonObject | Promise<JsonObject>, string | readonly string[], number?])[]) {
+const long = (lines: number): string => 'x\n'.repeat(lines)
+const stored = { '/shop/.claude/orchestra/checklists/data.md': '---\napplies: ["src/2.ts"]\n---\n' }
+type Shop = ReturnType<typeof project>
+const reviews = (shop: Shop, lines: number, paths: readonly string[] | null) => {
+  shop.git('/shop', 'switch', '-c', 'feature')
+  shop.commit('/shop', { 'src/1.ts': long(lines), 'src/2.ts': '' })
+  return { stage: 'slice', span: { range: 'shop-1..feature', ...(paths === null ? {} : { paths }) } }
+}
+const slice = { stage: 'slice', item: 'S1' }
+const two = [{}, {}]
+for (const [name, given, arrange, says, exitCode = 0] of [
+  ['quick', { way: 'quick' }, () => slice, texts.atQuick],
+  ['one item, normal', { way: 'simple' }, (shop) => (landAll(shop, 1), shop.isRead('S1'), { stage: 'whole' }), texts.oneRead],
+  [
+    'one item beside the settings of the project',
+    {},
+    (shop) => (landAll(shop, 1), shop.isRead('S1'), shop.commit('/shop', { [config.slice('/shop/'.length)]: '{}' }), { stage: 'whole' }),
+    texts.oneRead,
+  ],
+  ['one item, thorough', {}, (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), slice), ['review-code', 'review-proof']],
+  ['its use', {}, (shop) => (landAll(shop, 1), { stage: 'exercise' }), texts.oneUsed('S1')],
+  [
+    'new work on an item that landed once, with the words of who wrote the new',
+    { way: 'simple', items: two },
+    (shop) => {
+      shop.land('S1', { 'src/1.ts': 'one\n' }, 'S1-A')
+      shop.agent('w9', 'S1-A', { tree: null, branch: null }, { ...built, riskiestLine: 'src/1.ts:9' })
+      shop.builds('S1', { 'src/1.ts': 'two\n' }, built)
+      return slice
+    },
+    readerTexts.riskiest('"src/1.ts:1"'),
+  ],
+  [
+    'the whole of a range of which no part holds one file',
+    { kind: 'review', items: [] },
+    async (shop) => {
+      await shop.review(reviews(shop, 1, ['src/1.ts']))
+      shop.send('S1-REVIEW-CODE')
+      return { stage: 'whole', span: { range: 'shop-1..feature' } }
+    },
+    readerTexts.beside(['src/2.ts']),
+  ],
+  [
+    'one that landed with a reader whom no stage names, as an earlier orchestra had it, with the words of its writer',
+    { way: 'simple', items: two },
+    (shop) => {
+      landAll(shop, 1)
+      shop.agent('w9', 'S9-BUILD', { tree: null, branch: null }, built)
+      shop.agent('r1', 'S1-REVIEW-CODE', { job: 'review-code', tree: null, branch: null })
+      return slice
+    },
+    readerTexts.riskiest('"src/1.ts:1"'),
+  ],
+  ['two items, simple', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'whole' }), ['review-code']],
+  [
+    'the use of one item, which holds no checklist',
+    { items: [{ tier: 'high' }, {}] },
+    (shop) => (shop.builds('S1', { 'src/1.ts': '' }, built), { stage: 'exercise', item: 'S1' }),
+    ['exercise'],
+  ],
+  ['their use, normal', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise' }), ['exercise']],
+  ['the use of one of them, normal', { way: 'simple', items: two }, (shop) => (landAll(shop, 1, 2), { stage: 'exercise', item: 'S1' }), texts.noExercise],
+  [
+    'the high tier by its path',
+    { items: two, files: stored },
+    (shop) => (shop.builds('S2', { 'src/2.ts': '' }, built), { stage: 'slice', item: 'S2' }),
+    ['review-code', 'review-code'],
+  ],
+  [
+    "1,001 lines of the coordinator's own in two commits, with another landing between",
+    { items: two },
+    (shop) => {
+      shop.land('S1', { 'src/1.ts': long(1000) }, null)
+      shop.land('S2', { 'src/2.ts': long(500) })
+      shop.land('S1', { 'src/1.ts': long(1001) }, null)
+      shop.use('S1', ...both)
+      return slice
+    },
+    ['review-code', 'review-code'],
+  ],
+  [
+    'code and a text beside two items, simple',
+    { way: 'simple', items: two },
+    (shop) => (landAll(shop, 1, 2), shop.commit('/shop', { 'src/beside.ts': '', 'docs/beside.md': '' }), { stage: 'whole' }),
+    readerTexts.forFiles(['logic', 'words']),
+  ],
+  [
+    'a range read as one, which the plan had cut in two',
+    { kind: 'review', items: [{}, { paths: ['src/untouched.ts'] }] },
+    async (shop) => {
+      await shop.review(reviews(shop, 150, null))
+      for (const agent of ['S3-REVIEW-CODE', 'S3-REVIEW-PROOF']) {
+        shop.send(agent)
+        shop.note('judged', { agent, round: 1, verdict: 'accepted', reason: null })
+      }
+      return { stage: 'whole', span: { range: 'shop-1..feature' } }
+    },
+    texts.oneRead,
+  ],
+  [
+    'a branch merged by hand, whose file an item holds already',
+    { way: 'simple' },
+    (shop) => {
+      landAll(shop, 1)
+      shop.isRead('S1')
+      shop.land('S1', { 'src/2.ts': 'one\n' })
+      shop.git('/shop', 'switch', '-c', 'other', 'HEAD^')
+      shop.commit('/shop', { 'src/1.ts': 'three\n' })
+      shop.git('/shop', 'switch', 'shop-1')
+      shop.git('/shop', 'merge', '--no-ff', '--no-edit', 'other')
+      return { stage: 'whole' }
+    },
+    ['review-code'],
+  ],
+  ['every file of the range by its name', { kind: 'review', items: [] }, (shop) => reviews(shop, 150, ['src/1.ts', 'src/2.ts']), ['review-code', 'review-proof']],
+  [
+    'a second range behind the first',
+    { kind: 'review', items: [] },
+    async (shop) => {
+      await shop.review(reviews(shop, 150, ['src/1.ts']))
+      shop.git('/shop', 'switch', '-c', 'later', 'feature')
+      shop.commit('/shop', { 'src/1.ts': 'x\n' })
+      return { stage: 'whole', span: { range: 'feature..later' } }
+    },
+    texts.noParts,
+    1,
+  ],
+  ['a part of 1,001 lines', { kind: 'review', items: [] }, (shop) => reviews(shop, 1001, ['src/1.ts']), ['review-code', 'review-code']],
+  ['a small range', { kind: 'review', way: 'simple', items: [] }, (shop) => reviews(shop, 150, null), ['review-code']],
+] as readonly (readonly [string, Given, (shop: Shop) => JsonObject | Promise<JsonObject>, string | readonly string[], number?])[]) {
+  test(`each stage has the readers it calls for, and says why where it has none: ${name}`, async () => {
     const shop = project(given)
     const answer = await shop.review(await arrange(shop))
     const said = [answer.text, ...shop.orders().map(([order]) => shop.textOf(order))]
     const found = typeof says === 'string' ? said.some((one) => one.includes(says)) && says : shop.orders().map(([, { job }]) => job)
-    expect([name, answer.exitCode, found]).toEqual([name, exitCode, says])
-  }
-})
+    expect([answer.exitCode, found]).toEqual([exitCode, says])
+  })
+}
 
 test('a work without a plan has no stage to call, and is told what sends out who checks it', async () => {
   for (const kind of ['build', 'research'] as const) {

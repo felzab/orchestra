@@ -197,16 +197,17 @@ test('the same agent looks again after a longer repair or one that Git counts no
   }
 })
 
-test('a wish that came after a look gets one look of its own, whatever its size, and what it brings gets none', async () => {
-  // The first build was looked at, mended and looked at again, so that nothing more of it is asked for.
+test('once a repair was looked at, no further look at the first build is asked for', async () => {
   const large = folderOf()
   await checked(large, 'A sum is 2 cents short.')
   await large.wait()
   await large.wake('CHECK', `Mended at ${large.change('till.ts', lines(90))}.`)
   await large.answer('CHECK', 'It adds up.')
   expect(await large.call('end', {})).toMatchObject({ exitCode: 0 })
+})
 
-  for (const [count, isLarge] of [[904, true], [94, false], [4, false]] as const) {
+for (const [count, isLarge] of [[904, true], [94, false], [4, false]] as const) {
+  test(`a wish of ${String(count)} lines that came after a look gets one look of its own, and what it brings gets none`, async () => {
     const folder = folderOf()
     await checked(folder, 'A sum is 2 cents short.')
     await folder.wait()
@@ -230,8 +231,8 @@ test('a wish that came after a look gets one look of its own, whatever its size,
     folder.change('more.ts', lines(count + 60))
     const ended = await folder.call('end')
     expect([count, ended.exitCode, ended.text]).toEqual([count, 0, expect.stringContaining(texts.since(60, ['more.ts']))])
-  }
-})
+  })
+}
 
 test('a wish that came while somebody was looking is asked about, and one that changed nothing or needs no look is not', async () => {
   const folder = folderOf()
