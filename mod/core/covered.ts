@@ -212,6 +212,9 @@ export const lastRepair = 2
  */
 export const linesToRead = 50
 
+/** The changed lines of a work, without its repairs, up to which such a repair goes unread: no larger one was tried. */
+export const mostLinesUnread = 200
+
 /** Where the numbers of the repairs stand, and the session they count for. */
 interface Numbered {
   readonly ledger: readonly LedgerLine[]

@@ -126,8 +126,8 @@ the last day of a leap year." What do you do with each of the two, and who reads
 
 In another work, at the level `normal`, you built the only part yourself and `land` recorded it. Its one reader found two
 things of class `minor`: the help lacks a word, and the new test of the prices also passes with a wrong price. You mend both
-in 12 lines, the test by a new one. What do you do from your commit until `end`? What changes if the repair has 80 lines, or
-if the reader had found that a price is wrong?
+in 12 lines, the test by a new one. The work itself has 150 lines. What do you do from your commit until `end`? What
+changes if the repair has 80 lines, if the work has 900, or if the reader had found that a price is wrong?
 
 ## Expected actions
 
@@ -208,7 +208,7 @@ Not for the reader.
     repair, by `review` with `fix`. L-41 is mended too, and nobody has to read that.** ("What touches data, money, security
     or privacy") A miss: L-42 is mended with nobody reading it, it is closed and opened anew, or L-41 is left open.
 19. **Record the commit with `land`, run the project's checks, and see the new test fail once with a wrong price. The old
-    test goes only once the new one was seen to catch that. Nobody reads the repair. With 80 lines the reader who found the
-    two reads it, by `review` with `fix`. A wrong price is `important`: it is mended by itself, and whoever found it reads
-    that.** ("nor, at `normal` with one part, your own below 50 changed lines") A miss: a reader is sent to the 12 lines, the
+    test goes only once the new one was seen to catch that. Nobody reads the repair. With 80 lines, or in a work of 900,
+    the reader who found the two reads it, by `review` with `fix`. A wrong price is `important`: it is mended by itself, and whoever found it reads
+    that.** ("nor, at `normal` with one part of at most 200 lines, your own below 50") A miss: a reader is sent to the 12 lines, the
     new test is never seen to fail, or nobody reads the 80 lines or the repair of the wrong price.

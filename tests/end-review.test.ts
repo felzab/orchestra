@@ -70,11 +70,12 @@ async function add(made: Reviewed, item: string, reader: string): Promise<void> 
   expect(await made.call('land', { agent: `${item}-BUILD` })).toMatchObject({ exitCode: 0 })
 }
 /** The coordinator mends all that S1 was given so far, by one commit, whose landing closes that. */
-async function mendOwn(made: Reviewed, lines = 1): Promise<string> {
+async function mendWith(made: Reviewed, path: string, text: string): Promise<string> {
   await made.pass()
   made.made.clock.now = Date.parse(made.now())
-  return made.change('src/S1.ts', 'S1', `mended at ${made.now()}\n`.repeat(lines))
+  return made.change(path, 'S1', text)
 }
+const mendOwn = (made: Reviewed, lines = 1): Promise<string> => mendWith(made, 'src/S1.ts', `mended at ${made.now()}\n`.repeat(lines))
 const notUsed = texts.gap({ kind: 'unread', item: null, stage: 'exercise' }, { by: '' })
 const unreadAt = (...stages: readonly ('whole' | 'exercise')[]): string => stays(...stages.map((stage) => texts.gap({ kind: 'unread', item: null, stage }, { by: '' })))
 
@@ -645,7 +646,7 @@ function wish(made: Reviewed, source = 'sentence 1'): void {
 
 test("nobody reads what the coordinator repaired in a few lines of small faults, at `normal` in a work of one part", async () => {
   const onePart = { files: settings('pnpm test'), plan: { items: [planned('S1', 'The till')] } }
-  const cases: readonly (readonly [string, object, { lines?: number; weight?: 'minor' | 'important'; isAsked?: boolean; hasEarlier?: boolean }, boolean])[] = [
+  const cases: readonly (readonly [string, object, { lines?: number; weight?: 'minor' | 'important'; isAsked?: boolean; hasEarlier?: boolean; built?: string; mended?: string }, boolean])[] = [
     // One line goes and the others come.
     ['short', onePart, { lines: 48 }, true],
     ['long', onePart, { lines: 49 }, false],
@@ -654,9 +655,16 @@ test("nobody reads what the coordinator repaired in a few lines of small faults,
     ['the person asked for more since', onePart, { isAsked: true }, false],
     ['at `thorough`', { ...onePart, session: { way: 'thorough' } }, {}, false],
     ['a work of two parts', { files: onePart.files }, {}, false],
+    // One line of the work lies in the other file.
+    ['a work of 200 lines', onePart, { built: 'more\n'.repeat(199) }, true],
+    ['a work of 201 lines', onePart, { built: 'more\n'.repeat(200) }, false],
+    // Git counts no lines of a workbook, so nobody knows how much of it changed.
+    ['a workbook is mended', onePart, { mended: 'sheet\0' }, false],
+    ['a workbook was built', onePart, { built: 'sheet\0' }, false],
   ]
-  for (const [name, given, { lines = 1, weight = 'minor', isAsked = false, hasEarlier = false }, isUnread] of cases) {
+  for (const [name, given, { lines = 1, weight = 'minor', isAsked = false, hasEarlier = false, built, mended }, isUnread] of cases) {
     const made = await reviewed(given)
+    if (built !== undefined) await made.change('src/sums.xlsx', 'S1', built)
     await made.read(['R1', 'R2'], await made.change('src/S1.ts', 'S1', 'one\n'), { job: 'review-proof' })
     if (hasEarlier) {
       await made.find('L-2', 'R1', { class: 'minor' })
@@ -664,7 +672,7 @@ test("nobody reads what the coordinator repaired in a few lines of small faults,
     }
     await made.find('L-1', 'R1', { class: weight })
     if (isAsked) wish(made)
-    const fix = await mendOwn(made, lines)
+    const fix = mended === undefined ? await mendOwn(made, lines) : await mendWith(made, 'src/sums.xlsx', mended)
     ranOn(made, fix, 0)
     const said = (await ask(made)) ?? ''
     expect([name, said.includes(texts.gap({ kind: 'changed', item: 'S1' }, { by: fix }))]).toEqual([name, !isUnread])

@@ -12,6 +12,7 @@ import {
   isOfReader,
   isReadByNone,
   linesToRead,
+  mostLinesUnread,
   tipsOf,
 } from '../core/covered.ts'
 import { goesIntoGit } from '../core/declared.ts'
@@ -22,7 +23,7 @@ import { isForFinding, isOneOfOnePart, isStage, partsOf } from '../core/readers.
 import { acceptedOf, hasNothingLeft, isOfSession } from '../core/ready.ts'
 import { asReport, type Helper, isOfKind, type LedgerEntry, type LogLine, type PlannedItem, type SessionStage } from '../core/records.ts'
 import type { LandingCheck, LandingFacts, Scope } from '../core/types.ts'
-import { changedPaths, countCommit } from '../io/changed-count.ts'
+import { changedPaths, countAll, countCommit } from '../io/changed-count.ts'
 import { ask, commitAt, git, isIn } from '../io/git.ts'
 import { givenItems } from '../io/ledger.ts'
 import {
@@ -688,24 +689,33 @@ function isLastLanding(stand: Stand, { agent, item }: Own, commits: readonly str
   return isMendOnly(stand, agent, (order === undefined ? null : readFacts(order.text, agent))?.requirements ?? [])
 }
 
-/** Whether what the coordinator repairs itself of what is small is read by nobody, as long as it stays short. */
-export const mayBeUnread = ({ session, work, plan }: Pick<Stand, 'session' | 'work' | 'plan'>): boolean =>
-  session.way === 'normal' && work.kind === 'build' && session.branch !== null && partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind))
+/**
+ * Whether what the coordinator repairs itself of what is small is read by nobody, as long as it stays short: at `normal`, in a
+ * work of one part that is small itself. What mended a finding is none of the work's own change.
+ */
+export async function mayBeUnread($: EngineInterface, { place: { workspace } }: Scope, stand: Stand): Promise<boolean> {
+  const { session, work, plan, ledger } = stand
+  const isOnePart = partsOf(plan, work.kind).some((one) => isOneOfOnePart(plan, one, work.kind))
+  if (session.way !== 'normal' || work.kind !== 'build' || session.branch === null || !isOnePart) return false
+  const built = landedHere(stand).filter(({ commit }) => closedBy(ledger, [commit]).length === 0)
+  const lines = await countAll($, workspace, built.map(({ commit }) => commit))
+  return lines !== null && lines <= mostLinesUnread
+}
 
 /**
  * The repairs of the coordinator's own that nobody has to read though they are not the last: each closed what is small and
- * nothing else, and all of them together are short.
+ * nothing else, and all of them together are short. Where git counts no lines of one, nobody can say that it is.
  */
-async function ownUnread($: EngineInterface, { place: { workspace } }: Scope, stand: Stand): Promise<readonly string[]> {
-  if (!mayBeUnread(stand)) return []
+async function ownUnread($: EngineInterface, scope: Scope, stand: Stand): Promise<readonly string[]> {
+  if (!(await mayBeUnread($, scope, stand))) return []
   const isSmall = ({ commit, item, agent }: Own): boolean => {
     const closed = closedBy(stand.ledger, [commit])
     const isMend = agent === null && closed.length > 0 && closed.every((entry) => entry.class === 'minor' || entry.class === 'optional')
     return isMend && !isAskedSince(stand, stand.plan.items?.find(({ id }) => id === item)?.requirements ?? [])
   }
   const small = landedHere(stand).filter((one) => isSmall(one) && !isLastLanding(stand, one, [one.commit])).map(({ commit }) => commit)
-  const lines = await Promise.all(small.map((commit) => countCommit($, workspace, commit)))
-  return lines.reduce((sum, count) => sum + count, 0) < linesToRead ? small : []
+  const lines = await countAll($, scope.place.workspace, small)
+  return lines !== null && lines < linesToRead ? small : []
 }
 
 /** Whether each check of the project ran behind this landing and passed. The log names one that the person has not allowed. */

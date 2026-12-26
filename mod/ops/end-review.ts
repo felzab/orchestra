@@ -243,7 +243,8 @@ async function nameRepair($: EngineInterface, scope: Scope, stand: Stand, small:
   const groups = groupFindings(placed, { plan: stand.plan, sessions: stand.work.sessions, session: stand.session })
   if (small.repair >= lastRepair) return groups.map((group) => ({ ...group, isLast: true as const }))
   // What nobody has weighed may matter, so its repair is read.
-  const isShort = mayBeUnread(stand) && groups.every(({ unweighed = [] }) => unweighed.length === 0)
+  const isWeighed = groups.every(({ unweighed = [] }) => unweighed.length === 0)
+  const isShort = isWeighed && (await mayBeUnread($, scope, stand))
   return isShort ? groups.map((group) => ({ ...group, isOwnUnread: true as const })) : groups
 }
 

@@ -218,7 +218,7 @@ export const coveredTexts = {
           ]
         : isOwnUnread
           ? [
-              `Where you mend them yourself, in fewer than ${String(linesToRead)} changed lines together, nobody reads the repair: run the checks of the ` +
+              `Where you mend them yourself, in fewer than ${String(linesToRead)} changed lines together and in no file whose lines Git does not count, such as a workbook, nobody reads the repair: run the checks of the ` +
                 'project, see each new test fail once without what it guards, and take a test out only once you saw another one catch what it catches. ' +
                 `${closesAll} Where the repair is any other, have ${finders}`,
             ]
