@@ -225,7 +225,7 @@ async function findJobs($: EngineInterface, { place }: Scope, work: string) {
  * What of this work and of those that have ended waits for the person: the page, on lines of its own, and how many questions
  * and how much else beside it, but for what they let stand. `isWhole` is whether all of it could be read; a section below names what could not.
  */
-async function findForPerson($: EngineInterface, { place }: Scope, work: Work, isHere: boolean) {
+export async function findForPerson($: EngineInterface, { place }: Scope, work: Work, isHere: boolean) {
   const folder = workFolder(place.roots, work.name)
   const [ledger, left, asked] = await Promise.all([
     readLines($, ledgerFolder(folder), asLedgerLine),

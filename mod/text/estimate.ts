@@ -297,8 +297,11 @@ export const estimateTexts = {
   /** At an agent's end, with what `estimate` would say to the person. */
   nameEnd: (said: string): string => `Name this end to the person in your reply: "${said}"`,
   /** At an agent's end that moves nothing, for the coordinator alone: the end its replies go on naming, and that there is none. */
-  stands: (minutes: number, end: string, now: number, { isAhead }: PauseStand): string =>
-    `The end last told stands: ${whenOf(minutes, end, now).replace(/^today /, '')}${isAhead ? ', without the pause at the weekly stop' : ''}.`,
+  stands: (minutes: number, end: string, now: number, pause: PauseStand): string =>
+    `The end last told stands: ${estimateTexts.lastTold(minutes, end, now, pause)}.`,
+  /** That end alone, as `around 18:00`. */
+  lastTold: (minutes: number, end: string, now: number, { isAhead }: PauseStand): string =>
+    `${whenOf(minutes, end, now).replace(/^today /, '')}${isAhead ? ', without the pause at the weekly stop' : ''}`,
   nameNone: 'Name no end: the week holds new agents back.',
   /** For a person who typed the command where another conversation works. */
   notFromHere: 'This work belongs to another conversation; nothing was changed there.',

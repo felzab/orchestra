@@ -153,6 +153,16 @@ export const judgeTexts = {
   /** The other reports that nobody judged yet, of agents that came back together. */
   judgeToo: (reports: readonly { readonly name: string; readonly round: number }[]): string =>
     `Not judged yet: ${listed(reports.map(({ name, round }) => `the report of ${name}, round ${String(round)}`))}. Judge ${reports.length === 1 ? 'it' : 'each'} in this turn, before you write the person anything.`,
+  /** `parts` is a sentence, `waits` what waits for the person, a text each, and `end` the end last told, or `null`. */
+  wholeReply: (parts: string, waits: readonly string[], end: string | null): string => {
+    const line = [parts.slice(0, -1), ...(waits.length === 0 ? ['nothing waits on you'] : []), ...(end === null ? [] : [`the end is ${end}`])]
+    return [
+      'More is due only where this turn merged a part, judged another report with an important finding or a question, or answers the person. ' +
+        'Otherwise this is your whole reply to them, in their language, with nothing before or after it:',
+      `${line.join(', ')}.`,
+      ...waits,
+    ].join('\n')
+  },
 }
 
 /** The names of the steps, as the answer gives them where one breaks. */

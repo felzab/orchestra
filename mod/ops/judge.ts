@@ -3,6 +3,7 @@
 import type { EngineInterface } from 'claude-code'
 import { isLetStand } from '../core/covered.ts'
 import { findOpenSession } from '../core/holder.ts'
+import { endIn, partsIn } from '../core/likely.ts'
 import { asOneLine, readFacts } from '../core/order.ts'
 import {
   briefFile,
@@ -40,12 +41,14 @@ import type { Call, Operation, Outcome } from '../core/types.ts'
 import { isName, recordFile, runs } from '../io/agents.ts'
 import { type Live, look } from '../io/holder.ts'
 import { enter, givenItems, chainOf, isOpenedAgain, type NewEntry, readOpen } from '../io/ledger.ts'
+import { readOwn } from '../io/likely.ts'
 import { logLine } from '../io/log.ts'
 import { FileShut } from '../io/readings.ts'
 import { readJson, readLines, readText } from '../io/store.ts'
 import { endUnreadable, endUnwritten, nameFile, ran, step } from '../io/work.ts'
 import { maskWords } from '../io/words.ts'
 import { coveredTexts } from '../text/covered.ts'
+import { estimateTexts } from '../text/estimate.ts'
 import { judgeSteps, judgeTexts as texts } from '../text/judge.ts'
 import { landTexts } from '../text/land.ts'
 import { planReadingTexts } from '../text/plan-reading.ts'
@@ -53,6 +56,7 @@ import { reportTexts } from '../text/report.ts'
 import { savingsTexts } from '../text/savings.ts'
 import { secretStrings } from '../text/secrets.ts'
 import { settleTexts } from '../text/settle.ts'
+import { statusTexts } from '../text/status.ts'
 import { noteByHand } from '../text/work.ts'
 import { waitsFor } from './agents-section.ts'
 import { findUnread } from './end-waiting.ts'
@@ -60,6 +64,7 @@ import { findUndeclared } from './land.ts'
 import { smallAfter } from './landing-reading.ts'
 import { tellFault } from './sections.ts'
 import { foundAs, readFiled, weighing } from './settle.ts'
+import { findForPerson } from './status.ts'
 import { findGone } from './undo-findings.ts'
 
 export function judge($: EngineInterface): Operation {
@@ -231,7 +236,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
   const head = [texts.judged(name, round, verdict === 'accepted'), ...beyond].join('\n')
   const verdicts = verdictsIn([report, ...earlier])
   const shown = new Map(told.map(({ id }, index) => [id, [...own, ...before][index]?.class]))
-  const { rated, counts, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
+  const { rated, counts, isImportant, unreadable, unentered: unrated } = await rate($, call, { folder, work }, report, shown)
   if (unrated !== null) return unrated
   call.notes.push(...unreadable.map(nameFile))
   const isOnPlan = helper.item === requirementsItem(helper.session)
@@ -245,6 +250,10 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     return { id, line: texts.item(id, text) }
   })
   const past = verdict === 'accepted' ? verdicts.map(({ entry }) => entry).filter((entry) => !counts(entry)) : []
+  // What it found and what it checked, by the class that counts now. A fix that did not hold is news whatever its class.
+  const isMatter = [...told.map(({ id }) => id), ...verdicts.map(({ entry }) => entry)].some(isImportant) || unreadable.length > 0
+  const isMended = reread !== null && [reread.left, reread.again, reread.settled, unmended].every(({ length }) => length === 0)
+  const isQuiet = isMended && !isMatter && given?.questions.length === 0 && given.requirements.every((one) => one.verdict === 'met')
   const tail = [
     ...(settled.length === 0 ? [] : [texts.settled(settled)]),
     ...(verdicts.length === 0 ? [] : [texts.verdicts, ...verdicts.flatMap(sayVerdict)]),
@@ -260,7 +269,7 @@ async function runJudge($: EngineInterface, call: Call): Promise<Outcome> {
     ...(older.length === 0 ? [] : [texts.untriedBefore(older, verdict === 'accepted')]),
     ...(helper.isCompacted === true && /sonnet/i.test(helper.model ?? '') ? [texts.compacted(name)] : []),
     ...small.map((one) => coveredTexts.smallWait(one)),
-    ...(await stepBeside($, call, judgeSteps.sayNext, () => sayNext($, call, { work, folder, session }))),
+    ...(await stepBeside($, call, judgeSteps.sayNext, () => sayNext($, call, { work, folder, session }, isQuiet ? name : null))),
   ]
   // The order the agent was given and not the plan, which may have moved a requirement since.
   const isAsked = given === null || helper.job === 'read-plan'
@@ -289,11 +298,39 @@ async function stepBeside<T>($: EngineInterface, call: Call, name: string, look:
   }
 }
 
-/** What the coordinator does before it writes to the person. The answer to a script goes to nobody who writes to them. */
-async function sayNext($: EngineInterface, call: Call, at: Pick<Live, 'work' | 'folder' | 'session'>): Promise<readonly string[]> {
+/**
+ * What the coordinator does before it writes to the person, or else its whole reply, where the report of `quiet` brought
+ * nothing they have to hear. The answer to a script goes to nobody who writes to them.
+ */
+async function sayNext(
+  $: EngineInterface,
+  call: Call,
+  at: Pick<Live, 'work' | 'folder' | 'session'>,
+  quiet: string | null,
+): Promise<readonly string[]> {
   if (call.caller !== 'coordinator') return []
-  const { items } = await findUnread($, at)
-  return items.length === 0 ? [] : [texts.judgeToo(items)]
+  const { items, unreadable } = await findUnread($, at)
+  if (items.length > 0) return [texts.judgeToo(items)]
+  const own = quiet === null || unreadable.length > 0 ? null : await readOwn($, call)
+  if (own === null) return []
+  const { records, outlook } = own
+  const { parts, said, move, likely, end, isHeld, now, pause } = outlook
+  const wasTold = said?.isLeast === false && !isHeld
+  // Whoever ended since the last judgement before this report belongs to this turn too, and an end their text named is new.
+  const reported = records.lines.findLastIndex(({ kind, agent }) => (kind === 'reported' || kind === 'ended') && agent === quiet)
+  const since = records.lines.slice(0, reported).findLast(({ kind }) => kind === 'judged') ?? records.lines[reported]
+  const isEndNews =
+    outlook.forecast.isDone || (wasTold && (move !== 'same' || pause.move !== null)) || Date.parse(said?.at ?? '') >= Date.parse(since?.at ?? '')
+  // A part of which nothing lands is done with the last report on it, so it was open while this agent was at work.
+  const helpers = records.helpers.map((one) => (one.name === quiet ? { ...one, state: 'running' as const } : one))
+  const before = partsIn({ kind: records.work.kind, plan: records.plan, session: at.session, helpers })
+  if (parts.all === 0 || isEndNews || (before?.open ?? 0) > parts.open) return []
+  const { page, isWhole, ...counts } = await findForPerson($, call, records.work, true)
+  if (!isWhole) return []
+  const isAny = page !== null || Object.values(counts).some((count) => count > 0)
+  const others = isAny ? statusTexts.waitsForYou({ ...counts, isWhole, isBesidePage: page !== null, work: null }) : null
+  const told = wasTold && likely !== null && end !== null ? estimateTexts.lastTold(endIn(likely), end, now, pause) : null
+  return [texts.wholeReply(statusTexts.partsIn(parts.all - parts.open, parts.all), [page, others].filter((one) => one !== null), told)]
 }
 
 // What the ledger gets
@@ -539,6 +576,7 @@ async function rate(
     unreadable: filed.unreadable,
     unentered: entered === null || entered.kind === 'entered' ? null : endUnwritten(entered),
     rated: now.filter((one) => one.class !== one.held || (shown.has(one.id) && shown.get(one.id) !== one.class)),
+    isImportant: (entry: string): boolean => weigh(entry).class === 'important',
     counts: (entry: string): boolean => {
       const { newest, rated } = weigh(entry)
       return [newest, rated].some((one) => isOf(one?.by, name))
