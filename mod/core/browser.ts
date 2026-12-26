@@ -1,5 +1,5 @@
-// Which browser draws a page to a picture, and with which flags. The script that tests the page of questions reads both
-// here too, so nothing in this file needs Claude Code.
+// Which browser draws a page to a picture, and with which flags, and which flags have one compute on the graphics card. The
+// script that tests the page of questions reads the first two here too, so nothing in this file needs Claude Code.
 import type { Surroundings } from './paths.ts'
 
 type System = Surroundings['system']
@@ -99,4 +99,22 @@ export function browserFlags(
     `--force-device-scale-factor=${String(scale)}`,
     ...(scheme === undefined ? [] : [`--blink-settings=preferredColorScheme=${String(preferred[scheme])}`]),
   ]
+}
+
+/** By Chromium's own names. `swiftshader` is its driver that draws by the processor (its `docs/gpu/swiftshader.md`). */
+const cardFlag =
+  /(?<![\w-])--(?:enable-gpu(?![\w-])|use-(?:angle|gl)=(?!["']?swiftshader)[^\s"'`,;)\]]*|enable-features=["']?[^\s"'`;)\]]*vulkan)/gi
+
+/** What a line of a script says to a reader alone, up to the line's end. */
+const comment = /(?:^[^\S\n]*(?:\*|\/\*|rem\s|::)|(?:^|\s)(?:\/\/|#\s)).*$/gim
+
+/**
+ * Each flag in a script or in the words of a command, one to a line, that has a browser compute on the graphics card. ANGLE
+ * takes its driver from `--use-angle`, so `--use-gl=angle` beside `--use-angle=swiftshader` is none.
+ */
+export function cardFlagsIn(text: string): readonly string[] {
+  const code = text.replace(comment, '')
+  const found = Array.from(code.matchAll(cardFlag), ([flag]) => flag.toLowerCase())
+  const isByProcessor = /--use-angle=["']?swiftshader/i.test(code)
+  return found.filter((flag) => !(isByProcessor && flag === '--use-gl=angle'))
 }
