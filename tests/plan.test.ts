@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import { readyItems } from '../mod/core/ready.ts'
-import type { Plan, PlannedSession, Work } from '../mod/core/records.ts'
+import type { Plan, PlannedItem, PlannedSession, Work } from '../mod/core/records.ts'
 import type { Answer, JsonObject } from '../mod/core/types.ts'
 import { answerCall, answerTyped } from '../mod/ops/do.ts'
 import { plan } from '../mod/ops/plan.ts'
@@ -11,6 +11,7 @@ import { secretStrings } from '../mod/text/secrets.ts'
 import { workTexts } from '../mod/text/work.ts'
 import { agentFiles, callOf, data, faultsIn, inProject, makeCaller, me, recorded, run, worked } from './caller.ts'
 import type { Engine } from './engine.ts'
+import { planned as itemOf, reviewed } from './reviewed.ts'
 
 const shop = `${data}/shop`
 const planPath = `${shop}/plan.json`
@@ -568,6 +569,24 @@ test('the answer names what a change of an item leaves without one, and who work
   expect((await callPlan(folder, { items: [{ id: 'S3', paths: ['docs/'] }] })).text).toContain('S3-BUILD')
   const placed = await callPlan(folder, { items: [{ id: 'S4', requirements: [{ id: 'REQ-1' }] }] })
   expect(placed.text).not.toContain('On no item now')
+})
+
+test('a requirement given to an item that was read is named as still to be read, where somebody reads it', async () => {
+  const added = { statement: 'A sum below nothing is refused.', source: 'derived: L-1', proof: 'node --test ends with 0', kind: 'test' }
+  const toldAt = async (way: 'quick' | 'normal', isRead: boolean, landed: Partial<PlannedItem> = {}): Promise<string> => {
+    const made = await reviewed({ session: { way }, plan: { items: [itemOf('S1', 'The till', landed), itemOf('S2', 'The drawer')] } })
+    const tip = await made.build('S1-BUILD')
+    if (isRead) await made.read(['R1'], tip)
+    const { exitCode, text } = await made.call('plan', { items: [{ id: 'S1', requirements: [added] }] })
+    expect(exitCode).toBe(0)
+    return text
+  }
+  const said = planTexts.toBeRead('S1', ['REQ-1'])
+  expect(await toldAt('normal', true)).toContain(said)
+  expect(await toldAt('normal', false)).not.toContain(said)
+  expect(await toldAt('quick', true)).not.toContain(said)
+  // Whoever reads the whole has the requirements of each part.
+  expect(await toldAt('normal', true, { landed: '0a1b2c3' })).not.toContain(said)
 })
 
 test('an item is given up once it holds nothing that is open, and what waited for it can begin', async () => {
