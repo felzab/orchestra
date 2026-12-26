@@ -166,9 +166,11 @@ export function standingOf(
   const isSaid = said !== undefined && said.number > known
   // Words that closed a question were meant for that one, and an entry opened since says that an answer left the item open.
   const isLeftOpen = entry !== null && Date.parse(entry.at) >= Date.parse(own.at) && itemsOf(own).every((one) => one.entry !== entry.id)
+  // A block that asked back on it renews when it was asked, so words from before that did not end the round.
+  const askedAt = Date.parse(entry?.askedAt ?? '')
   const vague = inChat.findLast((one) =>
     one.question === null
-      ? !isLeftOpen && ended.every((other) => other.by !== one.number) && isEndOf(one, { page, own }, counts)
+      ? !isLeftOpen && !(askedAt >= Date.parse(one.at)) && ended.every((other) => other.by !== one.number) && isEndOf(one, { page, own }, counts)
       : headOf(one.question)?.[1] === page && isAmong(item, heldIn(one.question)),
   )
   const standing = {

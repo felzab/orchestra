@@ -285,6 +285,12 @@ test('a page that is sent after the person answered it in the chat records nothi
   await other.send(1, '1 as recommended')
   await other.send(1, '1 to 2 as recommended')
   expect(other.stored()).toHaveLength(3)
+  // Nor where the first block asked back on a question that stood in the ledger before the page.
+  const back = deskOf([asks({ ...choose, entry: 'L-1' })], ['L-1'])
+  await back.call('rule', { words: 'Use euros everywhere.', reach: 'work' })
+  await back.send(1, '1 note: Does it cost more?')
+  await back.send(1, '1 as recommended')
+  expect(back.stored().map(({ answer }) => answer)).toEqual(['Use euros everywhere.', 'Round'])
 })
 
 test('a block of an older round is taken but for what a later round asks anew, and names what may rest on the old answer', async () => {
