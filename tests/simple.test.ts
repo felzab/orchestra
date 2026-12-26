@@ -225,6 +225,16 @@ test('status and a start say how far a work without a plan is, by its commits an
   await stands(`Checked ${at}. 41 lines changed since, which nobody has looked at.`)
 })
 
+test('an answer stands though a command of its own wakes whoever checked, until a new answer takes its place', async () => {
+  const folder = folderOf()
+  await checked(folder, 'SERIOUS: 1\n\nA sum is 2 cents short.')
+  const whole = 'SERIOUS: 1\n\nA sum is 2 cents short.\n\nMy report stands.'
+  expect(await folder.answer('CHECK', 'My report stands.')).toBe(endTexts.answered('CHECK', whole, `${shop}/reports/CHECK.1.md`))
+  expect((await folder.call('end')).text).toContain('The check called 1 point serious')
+  expect(await folder.answer('CHECK', 'SERIOUS: 0\n\nI had misread it.')).toBe(endTexts.answered('CHECK', 'SERIOUS: 0\n\nI had misread it.', `${shop}/reports/CHECK.1.md`))
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
 test('what the person ends without a check is named so, and so are files in no commit', async () => {
   const folder = folderOf()
   await folder.call('open', { ...wish, way: 'simple' })

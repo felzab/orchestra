@@ -37,7 +37,12 @@ export interface Look {
   readonly serious: number | null
 }
 
-export function lookOf({ name, at, commit, unstructured }: UnstructuredReport): Look {
-  const [, count] = /^\W*SERIOUS:\W*(\d+)/m.exec(unstructured) ?? []
-  return { name, at, commit: commit ?? null, serious: count === undefined ? null : Number(count) }
+/** How many points such an answer calls serious, or `null` where it does not say, and so is none. */
+export function seriousIn(answer: string): number | null {
+  const [, count] = /^\W*SERIOUS:\W*(\d+)/m.exec(answer) ?? []
+  return count === undefined ? null : Number(count)
 }
+
+export const lookOf = ({ name, at, commit, unstructured }: UnstructuredReport): Look => ({
+  ...{ name, at, commit: commit ?? null, serious: seriousIn(unstructured) },
+})
