@@ -12,7 +12,7 @@ import { isSessionName, refuseName, refuseTaken } from '../core/names.ts'
 import { agentsFolder, logFolder, planFile, requestFile, workFile, workFolder } from '../core/paths.ts'
 import { asHelper, asLogLine, asPlan, asWork, type PlannedSession, type Session, type Work } from '../core/records.ts'
 import { addToRequest } from '../core/request.ts'
-import { freeCheckName, isSimple, type Level, levelOf, levels } from '../core/simple.ts'
+import { freeCheckName, isSimple, knownChecker, type Level, levelOf, levels } from '../core/simple.ts'
 import { timeAt } from '../core/time.ts'
 import type { Call, Operation, Outcome, Phase, Written } from '../core/types.ts'
 import { readSettings } from '../io/config.ts'
@@ -25,7 +25,7 @@ import { endUnreadable, endUnsettled, endUntaken, endUnwritten, ran, refuse, ste
 import { findAstray, findNames, hasEndedHere } from '../io/works.ts'
 import { nameTexts } from '../text/names.ts'
 import { secretStrings } from '../text/secrets.ts'
-import { simpleTexts } from '../text/simple.ts'
+import { simpleTexts, wishTexts } from '../text/simple.ts'
 import { noteByHand, statePage, workSteps, workTexts } from '../text/work.ts'
 import { heldByHand, mineByHand } from './begin.ts'
 import { callOfCheck } from './check-order.ts'
@@ -193,8 +193,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
   await $.state.set({ plugin: 'orchestra', key: 'hadReplied' }, hasReplied)
   const taken = endUntaken(await step(workSteps.takeFolder, () => takeFolder($, call, name, again.note)))
   const at = timeAt(await $.clock.now())
-  const wayNow = earlier === null ? way : await levelFrom($, folder, { work: name, kind }, earlier.last, given.isLevelGiven || way === 'quick' ? way : null)
-  const added = sessionOf(call, session, (earlier?.work.sessions.length ?? 0) + 1, at, { way: wayNow, wayReason: reason.text })
+  const added = sessionOf(call, session, (earlier?.work.sessions.length ?? 0) + 1, at, { way, wayReason: reason.text })
   const made: Work =
     earlier === null
       ? {
@@ -212,7 +211,7 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
       }),
     )) ??
     (await save(workSteps.writeWork, () => writeJson($, call, workFile(folder), made))) ??
-    (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way: wayNow })))
+    (await save(workSteps.writeLog, () => logLine($, call, 'opened', { way })))
   if (unsaved?.kind === 'refused') return unsaved
   const workspace = await setUp($, call, name, judged, unsaved)
   const followed = unsaved === null ? await followOpened($, call) : []
@@ -225,23 +224,38 @@ async function openNew($: EngineInterface, call: Call, given: NewWork): Promise<
     ...sayings(workspace),
     request.isMasked || reason.isMasked ? secretStrings.notKept : null,
     request.fault ?? reason.fault,
-    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? await sayNext($, call, folder, made, playback) : null,
+    unsaved === null && workspace?.kind !== 'stops' && call.caller === 'coordinator' ? await sayNext($, call, folder, { work: made, wish: earlier === null ? null : request.sentences.join('\n'), playback }) : null,
   ])
   return { kind: unsaved === null && workspace?.kind !== 'stops' ? 'ran' : 'failed', text }
 }
 
-/** What comes next: in a work without a plan the call of whoever checks it, but where nobody is to. */
-async function sayNext($: EngineInterface, call: Call, folder: string, work: Work, playback: string): Promise<string | null> {
+/**
+ * What comes next: in a work without a plan the call of whoever checks it, but where nobody is to. `wish` is what the person
+ * wished for once it had ended, which goes to whoever checked the work, since they know it.
+ */
+async function sayNext(
+  $: EngineInterface,
+  call: Call,
+  folder: string,
+  { work, wish, playback }: { readonly work: Work; readonly wish: string | null; readonly playback: string },
+): Promise<string | null> {
   const session = work.sessions.at(-1)
   if (!isSimple(work, null) || session === undefined) return playback
   if (session.way === 'quick') return null
-  const { items } = await readEntries($, agentsFolder(folder), asHelper)
-  return simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, freeCheckName(items.map(({ value }) => value.name))))
+  const helpers = (await readEntries($, agentsFolder(folder), asHelper)).items.map(({ value }) => value)
+  const known = wish === null ? null : knownChecker(helpers, session)
+  if (wish !== null && known !== null) {
+    // The commit it begins at was written as the workspace was set up.
+    const standing = await readJson($, workFile(folder), asWork)
+    const beganAt = standing.kind === 'found' ? standing.value.sessions.at(-1)?.beganAt : undefined
+    if (beganAt !== undefined) return simpleTexts.sendWish(known, wishTexts.message(wish, beganAt, null))
+  }
+  return simpleTexts.makeCall(await callOfCheck($, call, { folder, session }, freeCheckName(helpers.map(({ name }) => name))))
 }
 
 /**
  * The work of this name that ended in this conversation and had no plan, with its last session, or `null`. A later wish
- * goes on with it by a further session. In another conversation the name is taken, since nobody there has seen the work.
+ * goes on with it by a further session, at a level of its own. In another conversation the name is taken, since nobody there has seen the work.
  */
 async function endedHere($: EngineInterface, call: Call, work: Work | null, { name, kind }: NewWork) {
   const last = work?.sessions.at(-1)

@@ -1,4 +1,5 @@
 // What the program says where a work has no plan, so that one conversation builds it and fresh agents check it.
+import { linesOfOwnSize } from '../core/simple.ts'
 import { namedAtMost } from './end-waiting.ts'
 import { moment } from './holder.ts'
 
@@ -28,6 +29,16 @@ export const checkOrderTexts = {
     'Start a browser only with `--headless --disable-gpu`, and open no window. End every command you started before you answer: your last message is all that arrives. Call no `report`.',
 }
 
+/** The message that has whoever checked a work check a later wish too. What is `null` Claude fills in. */
+export const wishTexts = {
+  message: (wish: string | null, base: string, commit: string | null): string =>
+    [
+      `The person has a further wish, in their words:\n\n${wish === null ? '<the wish>' : block(wish)}`,
+      `It is built on the commit ${base} and stands at the commit ${commit ?? '<commit>'}. Bring your copy there first: \`git checkout --detach ${commit ?? '<commit>'}\`.`,
+      'Please check what changed.',
+    ].join('\n\n'),
+}
+
 const agents = (count: number): string => (count === 1 ? 'A fresh agent' : `${String(count)} fresh agents`)
 const lines = (count: number): string => (count === 1 ? '1 line' : `${String(count)} lines`)
 
@@ -51,6 +62,9 @@ export const simpleTexts = {
   makeCall: (call: string): string =>
     `Once all is built and committed, make this call as it stands:\n${call}`,
 
+  sendWish: (name: string, message: string): string =>
+    `Once it is built and committed, send \`${name}\`, who knows the work, this one message. Where it does not arrive, or the wish changed more than about ${String(linesOfOwnSize)} lines, call \`end\`, which gives the call of somebody fresh.\n\n${message}`,
+
   /** Behind the result of the call, where the work has outgrown one conversation. */
   grown: (count: number): string =>
     `This has grown to ${lines(count)}, more than one agent was ever tried on. Tell the person, and go over to a plan.`,
@@ -72,6 +86,8 @@ export const simpleTexts = {
   // Why `end` keeps the session open
   unchecked: (call: string): string =>
     `Nobody who did not build it has checked it yet. Commit what stands, and make this call as it stands:\n${call}`,
+  wishUnchecked: (name: string, message: string, call: string): string =>
+    `Nobody has checked the wish yet. Commit what stands, and send \`${name}\`, who knows the work, this one message:\n\n${message}\n\nWhere it does not arrive, make this call in its place, as it stands:\n${call}`,
   oneMore: (name: string): string => `One more is asked for here, \`${name}\`, with the harm it is to make happen.`,
   /** `changed` is `null` where Git counts no lines in a file. */
   lookAgain: (name: string, changed: number | null, commit: string): string =>

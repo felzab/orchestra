@@ -12,7 +12,7 @@ import { makeRegistry, startSteps } from '../mod/ops/registry.ts'
 import { briefTexts } from '../mod/text/brief.ts'
 import { endTexts } from '../mod/text/report.ts'
 import { moment } from '../mod/text/holder.ts'
-import { checkOrderTexts, simpleTexts as texts } from '../mod/text/simple.ts'
+import { checkOrderTexts, simpleTexts as texts, wishTexts } from '../mod/text/simple.ts'
 import { callOf, data, inProject, makeCaller, run } from './caller.ts'
 
 const shop = `${data}/shop`
@@ -41,7 +41,7 @@ function folderOf(mode = 'default') {
   const going = <T>(goOn: T) => ({ signal: new AbortController().signal, budget: { remainingMs: 40_000 }, know: () => undefined, goOn })
   const change = (path: string, text: string): string => {
     engine.files.set(`/shop/${path}`, text)
-    git('add', '-A')
+    git('add', path)
     git('commit', '-m', 'more')
     return git('rev-parse', 'HEAD')
   }
@@ -191,24 +191,50 @@ test('where a mistake does harm a second agent is asked for, and where only word
   expect((await more.call('end')).exitCode).toBe(1)
 })
 
-test('a later wish goes on with a work that ended here, whose next check looks at that wish alone, and no other conversation takes the name', async () => {
+test('a later wish goes on with a work that ended here at a level of its own, and in one message to whoever checked it', async () => {
   const folder = folderOf()
-  await checked(folder, 'It adds up.')
-  await folder.call('end')
+  await checked(folder, 'It adds up.', { way: 'thorough' })
+  await folder.send((await folderOf().call('open', { ...wish, way: 'thorough' })).text.replaceAll('CHECK', 'CHECK-2'), 'Make this happen: a wrong sum')
+  await folder.answer('CHECK-2', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
   const tip = folder.git('rev-parse', 'HEAD')
-  const later = await folder.call('open', { work: 'shop', request: ['And coffee.'], base: 'shop-1' })
+  const later = await folder.call('open', { work: 'shop', request: ['And coffee.'], way: 'simple', base: 'shop-1' })
   expect([later.exitCode, later.text]).toEqual([0, expect.stringContaining('The work "shop" goes on. Your words were added to its request.')])
-  expect(folder.work()).toMatchObject({ kind: 'build', end: null, sessions: [{ name: 'shop-1', way: 'simple' }, { name: 'shop-2', way: 'simple', end: null }] })
+  expect(folder.work()).toMatchObject({ kind: 'build', end: null, sessions: [{ name: 'shop-1', way: 'thorough' }, { name: 'shop-2', way: 'simple', end: null }] })
   expect(folder.files.get(`${shop}/request.md`)).toMatch(/^1\. A till that adds up tea\.[^]*^2\. And coffee\.$/m)
 
+  expect(later.text).toEndWith(texts.sendWish('CHECK', wishTexts.message('And coffee.', tip, null)))
+
   const built = folder.change('till.ts', lines(4))
-  expect((await folder.call('end')).text).toContain('Nobody who did not build it has checked it yet.')
-  const sent = await folder.send(later.text, '')
-  expect(sent.order).toContain(checkOrderTexts.commit(built, tip))
-  await folder.answer('CHECK-2', 'It adds up.')
+  const early = await folder.call('end')
+  expect([early.exitCode, early.text]).toEqual([1, expect.stringContaining(wishTexts.message(null, tip, built))])
+  // Named the other way round it is the same commit.
+  // The end took the copy, without which Claude Code wakes nobody.
+  const copy = '/shop/.claude/worktrees/agent-a-CHECK/.git'
+  expect(folder.files.has(copy)).toBe(false)
+  await folder.wake('CHECK', `The wish stands at ${built} and began at ${tip}. Please check what changed.`)
+  expect(folder.files.has(copy)).toBe(true)
+  await folder.answer('CHECK', 'It adds up.')
   const ended = await folder.call('end')
   expect([ended.exitCode, ended.text]).toEqual([0, expect.stringContaining(`${texts.checked(1, built, built, false)} ${texts.nothingSince}`)])
 
+  // One of its own size goes to somebody fresh, and so does each where the message does not arrive.
+  await folder.call('open', { work: 'shop', request: ['And cocoa.'], way: 'simple', base: 'shop-2' })
+  folder.change('till.ts', lines(304))
+  expect((await folder.call('end')).text).toContain(wishTexts.message(null, built, folder.git('rev-parse', 'HEAD')))
+  const large = folder.change('till.ts', lines(305))
+  const fresh = await folder.call('end')
+  expect([fresh.text.includes('Please check what changed.'), fresh.text.includes('"CHECK-3"')]).toEqual([false, true])
+  const sent = await folder.send(fresh.text, '')
+  expect(sent.order).toContain(checkOrderTexts.commit(large, built))
+  await folder.answer('CHECK-3', 'It adds up.')
+  expect((await folder.call('end')).exitCode).toBe(0)
+})
+
+test('no other conversation goes on with a work that ended here', async () => {
+  const folder = folderOf()
+  await checked(folder, 'It adds up.')
+  await folder.call('end')
   // Another conversation has not seen the work, so its wish is a new one under a name of its own.
   const kept = folder.files.get(`${shop}/work.json`) ?? ''
   folder.files.set(`${shop}/work.json`, kept.replace(/"id": ?"[^"]*"/g, '"id":"c-elsewhere"'))

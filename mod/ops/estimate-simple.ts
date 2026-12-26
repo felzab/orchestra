@@ -99,10 +99,12 @@ export function pastSection($: EngineInterface): Section {
 export const goesByPast = ({ work, plan }: Records): boolean => isSimple(work, plan)
 
 /** When the session will be done, in a sentence or two. */
-export async function sayEnd($: EngineInterface, roots: Roots, { helpers }: Records, session: Session): Promise<string> {
+export async function sayEnd($: EngineInterface, roots: Roots, { helpers, lines }: Records, session: Session): Promise<string> {
   if (session.way === 'quick') return texts.quick
   const [past, now] = [await readPast($, roots), await $.clock.now()]
-  const checkedAt = firstCheck(helpers, session)
+  // A later wish is checked by a message to whoever knows the work.
+  const sentAt = lines.find((line) => line.kind === 'messaged' && line.session === session.name && helpers.some((one) => isChecker(one) && one.name === line.agent))?.at
+  const checkedAt = firstCheck(helpers, session) ?? sentAt ?? null
   if (checkedAt !== null) return texts.ends(Date.parse(checkedAt), past.count, past.rest, now)
   return texts.building(Date.parse(session.start), past, now)
 }

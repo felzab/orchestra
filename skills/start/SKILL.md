@@ -109,8 +109,9 @@ Then write the closing message, in their language and in fifteen lines at most:
 - that they can simply write here what should be different.
 
 When they do, ask first what section 3 would have you ask, if anything. Then call `open` with the work's name, their
-words and, where this wish needs another, the level, and go on at section 4. The numbers in the names of whoever
-checks go on from there.
+words and the level that this wish needs by itself, whatever the work had, or with `unchecked`. Build it as in
+section 4, send whoever checked the work the one message that `open` gives in place of the calls of section 5, and go
+on there with what comes back.
 
 Push, publish and delete only on their word. Where they say that they leave, call `away` with their words, build what
 you would have recommended, and name it at the end.

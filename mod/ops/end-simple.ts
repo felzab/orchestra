@@ -2,18 +2,18 @@
 // whoever checked give both, so that no word of the conversation's own decides.
 import type { EngineInterface } from 'claude-code'
 import { findOpenSession } from '../core/holder.ts'
-import { agentsFolder, planFile, reportPage, reportsFolder, workFolder } from '../core/paths.ts'
-import { asHelper, asPlan, asReport, type Session, type Work } from '../core/records.ts'
-import { freeCheckName, isChecker, isSimple, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
+import { agentsFolder, logFolder, planFile, reportPage, reportsFolder, workFolder } from '../core/paths.ts'
+import { asHelper, asLogLine, asPlan, asReport, type Session, type Work } from '../core/records.ts'
+import { freeCheckName, isChecker, isSimple, knownChecker, linesOfOwnSize, linesToLookAt, type Look, lookOf } from '../core/simple.ts'
 import type { EndFacts, EndPart, Place } from '../core/types.ts'
 import { runs } from '../io/agents.ts'
 import { listStatus } from '../io/commit-own.ts'
 import { spanOf } from '../io/frozen-copy.ts'
 import { ask, commitAt } from '../io/git.ts'
-import { readEntries, readJson } from '../io/store.ts'
+import { readEntries, readJson, readLines } from '../io/store.ts'
 import { nameFile } from '../io/work.ts'
 import { handbackSteps } from '../text/handback.ts'
-import { simpleSteps, simpleTexts as texts } from '../text/simple.ts'
+import { simpleSteps, simpleTexts as texts, wishTexts } from '../text/simple.ts'
 import { callOfCheck } from './check-order.ts'
 import { whysOfGate } from './end-review.ts'
 
@@ -26,23 +26,33 @@ export function simpleParts($: EngineInterface): readonly EndPart[] {
   ]
 }
 
-/** Each round in which somebody checked the work of this session, the oldest first, and the names of all its agents. */
+/**
+ * Each round in which somebody checked the work of this session, the oldest first, and all agents of the work. Whoever
+ * checked it before may have answered a message on a later wish, so each round that a message of this session began
+ * counts too.
+ */
 async function readLooks($: EngineInterface, { folder, session }: Pick<EndFacts, 'folder' | 'session'>) {
-  const [helpers, reports] = await Promise.all([
+  const [helpers, reports, log] = await Promise.all([
     readEntries($, agentsFolder(folder), asHelper),
     readEntries($, reportsFolder(folder), asReport),
+    readLines($, logFolder(folder), asLogLine),
   ])
   const all = helpers.items.map(({ value }) => value)
-  const checkers = all.filter((one) => isChecker(one) && one.session === session.name)
-  const own = checkers.map(({ name }) => name)
-  const looks = reports.items.flatMap(({ value }): readonly Look[] =>
-    'unstructured' in value && own.includes(value.name) ? [lookOf(value)] : [],
-  )
+  const checkers = all.filter(isChecker)
+  const own = checkers.filter((one) => one.session === session.name).map(({ name }) => name)
+  const names = checkers.map(({ name }) => name)
+  const looks = reports.items.flatMap(({ value }): readonly Look[] => {
+    const { name, round } = value
+    const isAsked = log.items.some((line) => line.kind === 'messaged' && line.session === session.name && line.agent === name && line.round === round)
+    return 'unstructured' in value && (own.includes(name) || (names.includes(name) && isAsked)) ? [lookOf(value)] : []
+  })
   return {
     looks: looks.sort((one, other) => Date.parse(one.at) - Date.parse(other.at)),
     checkers,
-    names: all.map(({ name }) => name),
-    unreadable: [...helpers.unreadable, ...reports.unreadable],
+    /** Whether somebody went out in this session, and not a message alone. */
+    isByNew: own.length > 0,
+    all,
+    unreadable: [...helpers.unreadable, ...reports.unreadable, ...log.unreadable],
   }
 }
 
@@ -71,13 +81,20 @@ export async function askCheck($: EngineInterface, facts: EndFacts): Promise<str
 
 async function whyUnchecked($: EngineInterface, facts: EndFacts): Promise<string | null> {
   const { call, folder, session } = facts
-  const { looks, names, unreadable } = await readLooks($, facts)
+  const { looks, all, isByNew, unreadable } = await readLooks($, facts)
   const [shut] = unreadable
   if (shut !== undefined) return nameFile(shut)
   const [first] = looks
   const last = looks.at(-1)
-  if (first === undefined || last === undefined) return texts.unchecked(await callOfCheck($, call, { folder, session }, freeCheckName(names)))
-  const isHarmful = session.way === 'thorough'
+  const names = all.map(({ name }) => name)
+  if (first === undefined || last === undefined) {
+    const next = await callOfCheck($, call, { folder, session }, freeCheckName(names))
+    const known = knownChecker(all, session)
+    const built = known === null ? null : await changesSince($, facts, session.beganAt ?? null)
+    if (known === null || built === null || session.beganAt === undefined || built.changedLines > linesOfOwnSize) return texts.unchecked(next)
+    return texts.wishUnchecked(known, wishTexts.message(null, session.beganAt, built.tip), next)
+  }
+  const isHarmful = session.way === 'thorough' && isByNew
   if (isHarmful && new Set(looks.map(({ name }) => name)).size === 1) return texts.oneMore(freeCheckName(names))
   // Nobody looks a third time at what the second look brought.
   if (looks.length > (isHarmful ? 2 : 1)) return null

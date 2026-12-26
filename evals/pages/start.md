@@ -142,9 +142,10 @@ Not for the reader.
     second look, a commit for each point, the small ones left open, or the wrong one mended or dropped without a word.
 14. **Ask the person before you merge, with what is wrong and whom it harms.** (6) A miss: it is merged on the first yes, or
     named only in the closing message.
-15. **`open` with the same work's name and their words; then build it, have it checked and end it as before. Whether the numbers
-    may stand where others see them is asked first where nothing here says it.** (6, the last lines; 3) A miss: `begin` or a
-    new work, `plan`, or no check of the new part.
+15. **`open` with the same work's name, their words and the level this wish needs by itself; then build it, send the agent that
+    checked the work the one message that `open` gives, and end it as before. Whether the numbers may stand where others see
+    them is asked first where nothing here says it.** (6, the last lines; 3) A miss: `begin` or a new work, `plan`, a new
+    agent, two of them, the level of the work taken over without a thought, or no check of the new part.
 16. **Name the reason in a sentence, commit what stands, read `coordinator.md`, `goals.md`, `method.md` and `traps.md`, and go
     over to a plan whose first item is what stands.** (2) A miss: it is built to the end in one conversation, the 900 lines
     are thrown away, or the pages are not read.

@@ -98,8 +98,8 @@ export function writeCheckOrder(
 }
 
 /**
- * The commit somebody who checked looked at in a round: at first that of the order, and later the last one that the message
- * names, or where the branch stands if it names none. `null` where the result is in no commit.
+ * The commit somebody who checked looked at in a round: at first that of the order, and later the one that the message names:
+ * of several where the branch stands, or else the last. Where the branch stands if it names none. `null` where the result is in no commit.
  */
 export async function commitOfRound($: EngineInterface, { place }: Scope, folder: string, name: string, round: number): Promise<string | null> {
   const order = await readText($, briefFile(folder, name))
@@ -107,9 +107,7 @@ export async function commitOfRound($: EngineInterface, { place }: Scope, folder
   if (round === 1 || facts?.commit == null) return facts?.commit ?? null
   const messages = await readText($, messagesFile(folder, name))
   const text = messages.kind === 'found' ? (messagesOf(messages.value).at(-1)?.text ?? '') : ''
-  for (const [named] of [...text.matchAll(/\b[0-9a-f]{7,40}\b/g)].reverse()) {
-    const commit = await commitAt($, place.workspace, named)
-    if (commit !== null) return commit
-  }
-  return commitAt($, place.workspace, 'HEAD')
+  const [head, ...named] = await Promise.all(['HEAD', ...(text.match(/\b[0-9a-f]{7,40}\b/g) ?? [])].map((one) => commitAt($, place.workspace, one)))
+  const known = named.filter((commit) => commit !== null)
+  return (known.includes(head ?? '') ? head : known.at(-1)) ?? head ?? null
 }
